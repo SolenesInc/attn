@@ -7,7 +7,7 @@ import { Layer, Schema } from 'effect'
 import { Artifact, LoadArtifact, SendArtifactComments } from './ArtifactScreen'
 import { AskCommand } from './AskCommandScreen'
 import { Ask, CopyText, GetAskSeedMentions } from './AskScreen'
-import { Garden, GetSeed, MoveSeed, Seed } from './GardenScreen'
+import { Garden, GetSeed, MoveSeed, Seed, ToggleSeedTodo } from './GardenScreen'
 import { AppMessage, isOwnerMessage } from './model'
 import {
   AddNote,
@@ -217,6 +217,7 @@ export const appLayers = Layer.mergeAll(
   GetSeed.layer,
   AddNote.layer,
   MoveSeed.layer,
+  ToggleSeedTodo.layer,
   EndWait.layer,
   RunTiming.layer,
 )

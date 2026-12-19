@@ -14,6 +14,8 @@ import (
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/garden"
+	seedEvents "github.com/victorarias/attn/internal/garden/events"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
@@ -91,6 +93,8 @@ func iconPNG(member crew.Member) *string {
 
 const homeGatewayPushRulesAPI = 24
 
+const homeGatewayAttnDocAPI = 26
+
 func homeGatewayDelegationRole(role protocol.SessionDelegationRole) *homegateway.HomeGatewayDelegationRole {
 	out := &homegateway.HomeGatewayDelegationRole{Name: role.Name, Icon: role.Icon}
 	if role.Builtin != nil {
@@ -127,6 +131,7 @@ type homeGatewayConn struct {
 	sendMu        sync.Mutex
 	changed       chan struct{}
 	gardenChanged chan struct{}
+	seedChanges   chan struct{}
 	pinged        chan struct{}
 	api           int
 	sent          *homegateway.HomeGatewaySessions
@@ -195,8 +200,13 @@ func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
 	} else if askStrandingFacts.Matches(ev.Name) && d.mayStrandShownAsks(ev) {
 		d.homeGateway.nudge()
 	}
-	if strings.HasPrefix(ev.Name, "garden.seed.") {
+	if strings.HasPrefix(ev.Name, "garden.seed.") && ev.Name != seedEvents.NameBodyEdited && ev.Name != seedEvents.NamePlanted {
 		d.homeGateway.seedChanged(ev.Subject)
+	}
+	if ev.Name == FactDocumentChanged {
+		if seedID, ok := strings.CutPrefix(ev.Subject, docstore.Target(garden.Namespace, garden.CollectionSeedBodies)+"/"); ok && seedID != "" {
+			d.homeGateway.seedChanged(seedID)
+		}
 	}
 	if ev.Name == FactArtifactChanged {
 		d.homeGateway.artifactChanged(ev.Subject)
@@ -255,7 +265,7 @@ func (g *homeGatewayConns) seedChanged(seedID string) {
 		conn.changedSeeds[seedID] = struct{}{}
 		conn.changedSeedsMu.Unlock()
 		select {
-		case conn.gardenChanged <- struct{}{}:
+		case conn.seedChanges <- struct{}{}:
 		default:
 		}
 	}
@@ -286,7 +296,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	stopClosing := context.AfterFunc(d.life.Context(), func() { stream.Close() })
 	defer stopClosing()
 
-	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
+	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
 		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}}
 	d.homeGateway.add(conn)
 	defer d.homeGateway.remove(conn)
@@ -320,6 +330,10 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			}
 			if err := d.homeGatewaySendGarden(conn); err != nil {
 				return err
+			}
+		case <-conn.seedChanges:
+			if !d.phoneAccessEnabled() {
+				return d.homeGatewayRefuse(conn, phoneAccessOff)
 			}
 			if err := d.homeGatewaySendSeedChanges(conn); err != nil {
 				return err

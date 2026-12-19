@@ -1715,6 +1715,38 @@
     ],
     "type": "object"
   },
+  "HomeGatewaySeedBlockToggle": {
+    "properties": {
+      "block_id": {
+        "type": "string"
+      },
+      "body_doc_sha256": {
+        "type": "string"
+      },
+      "checked": {
+        "type": "boolean"
+      },
+      "cmd": {
+        "const": "seed_block_toggle",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "seed_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "seed_id",
+      "block_id",
+      "checked",
+      "body_doc_sha256"
+    ],
+    "type": "object"
+  },
   "HomeGatewaySeedBodyChunk": {
     "properties": {
       "body_sha256": {
@@ -1755,6 +1787,14 @@
     ],
     "type": "object"
   },
+  "HomeGatewaySeedBodyFormat": {
+    "enum": [
+      "markdown",
+      "attndoc",
+      "unknown"
+    ],
+    "type": "string"
+  },
   "HomeGatewaySeedBodyGet": {
     "properties": {
       "body_sha256": {
@@ -1763,6 +1803,9 @@
       "cmd": {
         "const": "seed_body_get",
         "type": "string"
+      },
+      "format": {
+        "$ref": "HomeGatewaySeedBodyFormat.json"
       },
       "offset": {
         "maximum": 2147483647,
@@ -1856,6 +1899,17 @@
     "properties": {
       "body": {
         "type": "string"
+      },
+      "body_doc_json": {
+        "type": "string"
+      },
+      "body_doc_sha256": {
+        "type": "string"
+      },
+      "body_doc_too_large_bytes": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
       },
       "body_sha256": {
         "type": "string"
@@ -2053,6 +2107,9 @@
   },
   "HomeGatewaySeedResult": {
     "properties": {
+      "body_doc_sha256": {
+        "type": "string"
+      },
       "error": {
         "type": "string"
       },

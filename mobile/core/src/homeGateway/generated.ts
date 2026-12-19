@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayArtifactBox = Convert.toHomeGatewayArtifactBox(json);
 //   const homeGatewayArtifactChanged = Convert.toHomeGatewayArtifactChanged(json);
@@ -74,7 +74,9 @@
 //   const homeGatewayPushRules = Convert.toHomeGatewayPushRules(json);
 //   const homeGatewayRefused = Convert.toHomeGatewayRefused(json);
 //   const homeGatewaySeed = Convert.toHomeGatewaySeed(json);
+//   const homeGatewaySeedBlockToggle = Convert.toHomeGatewaySeedBlockToggle(json);
 //   const homeGatewaySeedBodyChunk = Convert.toHomeGatewaySeedBodyChunk(json);
+//   const homeGatewaySeedBodyFormat = Convert.toHomeGatewaySeedBodyFormat(json);
 //   const homeGatewaySeedBodyGet = Convert.toHomeGatewaySeedBodyGet(json);
 //   const homeGatewaySeedBodyMismatch = Convert.toHomeGatewaySeedBodyMismatch(json);
 //   const homeGatewaySeedChanged = Convert.toHomeGatewaySeedChanged(json);
@@ -1130,6 +1132,20 @@ export interface HomeGatewaySeed {
     [property: string]: any;
 }
 
+export interface HomeGatewaySeedBlockToggle {
+    block_id:        string;
+    body_doc_sha256: string;
+    checked:         boolean;
+    cmd:             HomeGatewaySeedBlockToggleCmd;
+    request_id:      string;
+    seed_id:         string;
+    [property: string]: any;
+}
+
+export enum HomeGatewaySeedBlockToggleCmd {
+    SeedBlockToggle = "seed_block_toggle",
+}
+
 export interface HomeGatewaySeedBodyChunk {
     body_sha256: string;
     data_base64: string;
@@ -1148,6 +1164,7 @@ export enum HomeGatewaySeedBodyChunkEvent {
 export interface HomeGatewaySeedBodyGet {
     body_sha256?: string;
     cmd:          HomeGatewaySeedBodyGetCmd;
+    format?:      HomeGatewaySeedBodyFormat;
     offset:       number;
     request_id:   string;
     seed_id:      string;
@@ -1156,6 +1173,12 @@ export interface HomeGatewaySeedBodyGet {
 
 export enum HomeGatewaySeedBodyGetCmd {
     SeedBodyGet = "seed_body_get",
+}
+
+export enum HomeGatewaySeedBodyFormat {
+    Attndoc = "attndoc",
+    Markdown = "markdown",
+    Unknown = "unknown",
 }
 
 export interface HomeGatewaySeedBodyMismatch {
@@ -1198,17 +1221,20 @@ export enum HomeGatewayCheckState {
 }
 
 export interface HomeGatewaySeedDetail {
-    body:                  string;
-    body_sha256?:          string;
-    body_too_large_bytes?: number;
-    checks:                CheckElement[];
-    children:              Seed[];
-    event:                 HomeGatewaySeedDetailEvent;
-    log:                   LogElement[];
-    log_total:             number;
-    max_frame_bytes?:      number;
-    request_id:            string;
-    seed:                  Seed;
+    body:                      string;
+    body_doc_json?:            string;
+    body_doc_sha256?:          string;
+    body_doc_too_large_bytes?: number;
+    body_sha256?:              string;
+    body_too_large_bytes?:     number;
+    checks:                    CheckElement[];
+    children:                  Seed[];
+    event:                     HomeGatewaySeedDetailEvent;
+    log:                       LogElement[];
+    log_total:                 number;
+    max_frame_bytes?:          number;
+    request_id:                string;
+    seed:                      Seed;
     [property: string]: any;
 }
 
@@ -1304,10 +1330,11 @@ export enum HomeGatewaySeedNoteCommandCmd {
 }
 
 export interface HomeGatewaySeedResult {
-    error?:     string;
-    event:      HomeGatewaySeedResultEvent;
-    request_id: string;
-    seed_id:    string;
+    body_doc_sha256?: string;
+    error?:           string;
+    event:            HomeGatewaySeedResultEvent;
+    request_id:       string;
+    seed_id:          string;
     [property: string]: any;
 }
 
@@ -2214,12 +2241,28 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewaySeed")), null, 2);
     }
 
+    public static toHomeGatewaySeedBlockToggle(json: string): HomeGatewaySeedBlockToggle {
+        return cast(JSON.parse(json), r("HomeGatewaySeedBlockToggle"));
+    }
+
+    public static homeGatewaySeedBlockToggleToJson(value: HomeGatewaySeedBlockToggle): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySeedBlockToggle")), null, 2);
+    }
+
     public static toHomeGatewaySeedBodyChunk(json: string): HomeGatewaySeedBodyChunk {
         return cast(JSON.parse(json), r("HomeGatewaySeedBodyChunk"));
     }
 
     public static homeGatewaySeedBodyChunkToJson(value: HomeGatewaySeedBodyChunk): string {
         return JSON.stringify(uncast(value, r("HomeGatewaySeedBodyChunk")), null, 2);
+    }
+
+    public static toHomeGatewaySeedBodyFormat(json: string): HomeGatewaySeedBodyFormat {
+        return cast(JSON.parse(json), r("HomeGatewaySeedBodyFormat"));
+    }
+
+    public static homeGatewaySeedBodyFormatToJson(value: HomeGatewaySeedBodyFormat): string {
+        return JSON.stringify(uncast(value, r("HomeGatewaySeedBodyFormat")), null, 2);
     }
 
     public static toHomeGatewaySeedBodyGet(json: string): HomeGatewaySeedBodyGet {
@@ -3296,6 +3339,14 @@ const typeMap: any = {
         { json: "wait", js: "wait", typ: u(undefined, r("Wait")) },
         { json: "waits_for", js: "waits_for", typ: a("") },
     ], "any"),
+    "HomeGatewaySeedBlockToggle": o([
+        { json: "block_id", js: "block_id", typ: "" },
+        { json: "body_doc_sha256", js: "body_doc_sha256", typ: "" },
+        { json: "checked", js: "checked", typ: true },
+        { json: "cmd", js: "cmd", typ: r("HomeGatewaySeedBlockToggleCmd") },
+        { json: "request_id", js: "request_id", typ: "" },
+        { json: "seed_id", js: "seed_id", typ: "" },
+    ], "any"),
     "HomeGatewaySeedBodyChunk": o([
         { json: "body_sha256", js: "body_sha256", typ: "" },
         { json: "data_base64", js: "data_base64", typ: "" },
@@ -3308,6 +3359,7 @@ const typeMap: any = {
     "HomeGatewaySeedBodyGet": o([
         { json: "body_sha256", js: "body_sha256", typ: u(undefined, "") },
         { json: "cmd", js: "cmd", typ: r("HomeGatewaySeedBodyGetCmd") },
+        { json: "format", js: "format", typ: u(undefined, r("HomeGatewaySeedBodyFormat")) },
         { json: "offset", js: "offset", typ: 0 },
         { json: "request_id", js: "request_id", typ: "" },
         { json: "seed_id", js: "seed_id", typ: "" },
@@ -3331,6 +3383,9 @@ const typeMap: any = {
     ], "any"),
     "HomeGatewaySeedDetail": o([
         { json: "body", js: "body", typ: "" },
+        { json: "body_doc_json", js: "body_doc_json", typ: u(undefined, "") },
+        { json: "body_doc_sha256", js: "body_doc_sha256", typ: u(undefined, "") },
+        { json: "body_doc_too_large_bytes", js: "body_doc_too_large_bytes", typ: u(undefined, 0) },
         { json: "body_sha256", js: "body_sha256", typ: u(undefined, "") },
         { json: "body_too_large_bytes", js: "body_too_large_bytes", typ: u(undefined, 0) },
         { json: "checks", js: "checks", typ: a(r("CheckElement")) },
@@ -3390,6 +3445,7 @@ const typeMap: any = {
         { json: "seed_id", js: "seed_id", typ: "" },
     ], "any"),
     "HomeGatewaySeedResult": o([
+        { json: "body_doc_sha256", js: "body_doc_sha256", typ: u(undefined, "") },
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "event", js: "event", typ: r("HomeGatewaySeedResultEvent") },
         { json: "request_id", js: "request_id", typ: "" },
@@ -3759,11 +3815,19 @@ const typeMap: any = {
     "HomeGatewayRefusedEvent": [
         "refused",
     ],
+    "HomeGatewaySeedBlockToggleCmd": [
+        "seed_block_toggle",
+    ],
     "HomeGatewaySeedBodyChunkEvent": [
         "seed_body_chunk",
     ],
     "HomeGatewaySeedBodyGetCmd": [
         "seed_body_get",
+    ],
+    "HomeGatewaySeedBodyFormat": [
+        "attndoc",
+        "markdown",
+        "unknown",
     ],
     "HomeGatewaySeedBodyMismatchEvent": [
         "seed_body_mismatch",

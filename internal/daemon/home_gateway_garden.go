@@ -7,14 +7,18 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
+	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 const homeGatewayClosedSeedShownFor = 24 * time.Hour
@@ -246,19 +250,37 @@ func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegatewa
 	if err != nil {
 		return homegateway.HomeGatewaySeedDetail{}, err
 	}
-	body, err := d.readSeedBody(seed.ID)
-	if err != nil {
-		return homegateway.HomeGatewaySeedDetail{}, err
-	}
 	detail := homegateway.HomeGatewaySeedDetail{
 		Event:     "seed_detail",
 		RequestID: command.RequestID,
 		Seed:      read.homeGatewaySeed(seed, conn.api),
-		Body:      body,
 		Checks:    []homegateway.HomeGatewaySeedCheck{},
 		Children:  []homegateway.HomeGatewaySeed{},
 		Log:       make([]homegateway.HomeGatewaySeedLogEntry, 0, len(notes)),
 		LogTotal:  total,
+	}
+	if conn.api < homeGatewayAttnDocAPI {
+		body, err := d.readSeedBody(seed.ID)
+		if err != nil {
+			return homegateway.HomeGatewaySeedDetail{}, err
+		}
+		detail.Body = body
+	} else {
+		sb, err := d.readSeedBodyDoc(seed.ID)
+		if err != nil {
+			return homegateway.HomeGatewaySeedDetail{}, err
+		}
+		if sb.HasDoc() || d.on(setting.AttnDocsEnabled) {
+			raw, err := seedHomeGatewayDocBytes(sb)
+			if err != nil {
+				return homegateway.HomeGatewaySeedDetail{}, err
+			}
+			docJSON := string(raw)
+			detail.BodyDocJson = &docJSON
+			detail.BodyDocSha256 = protocol.Ptr(garden.BodySHA256(docJSON))
+		} else {
+			detail.Body = sb.Body
+		}
 	}
 	for _, check := range read.checks(seed.ID) {
 		if check.Removed {
@@ -280,12 +302,43 @@ func (d *Daemon) homeGatewaySeedDetail(conn *homeGatewayConn, command homegatewa
 	return detail, nil
 }
 
+func seedHomeGatewayDocBytes(sb garden.SeedBody) ([]byte, error) {
+	if sb.HasDoc() {
+		return sb.DocJSON, nil
+	}
+	return attndoc.MarshalCanonical(sb.ResolveDoc())
+}
+
 func (d *Daemon) homeGatewaySeedBodyGet(conn *homeGatewayConn, command homegateway.HomeGatewaySeedBodyGet) error {
 	seed, err := d.homeGatewayProfileSeed(conn, strings.TrimSpace(command.SeedID))
 	if err != nil {
 		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: command.RequestID, Message: err.Error()})
 	}
-	body, err := d.readSeedBody(seed.ID)
+	format := homegateway.HomeGatewaySeedBodyFormatMarkdown
+	if command.Format != nil && *command.Format != "" {
+		format = *command.Format
+	}
+	var body string
+	switch format {
+	case homegateway.HomeGatewaySeedBodyFormatMarkdown:
+		body, err = d.readSeedBody(seed.ID)
+	case homegateway.HomeGatewaySeedBodyFormatAttndoc:
+		var sb garden.SeedBody
+		sb, err = d.readSeedBodyDoc(seed.ID)
+		if err == nil {
+			var raw []byte
+			raw, err = seedHomeGatewayDocBytes(sb)
+			if err == nil {
+				body = string(raw)
+			}
+		}
+	default:
+		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{
+			Event:     "seed_error",
+			RequestID: command.RequestID,
+			Message:   fmt.Sprintf("unsupported seed body format %q", format),
+		})
+	}
 	if err != nil {
 		return homeGatewaySend(conn, homegateway.HomeGatewaySeedError{Event: "seed_error", RequestID: command.RequestID, Message: err.Error()})
 	}
@@ -326,6 +379,14 @@ func homeGatewayDetailFrame(detail homegateway.HomeGatewaySeedDetail) ([]byte, e
 			return frame, err
 		}
 		switch {
+		case detail.BodyDocJson != nil && *detail.BodyDocJson != "":
+			raw := *detail.BodyDocJson
+			detail.BodyDocTooLargeBytes = protocol.Ptr(len(raw))
+			if detail.BodyDocSha256 == nil || *detail.BodyDocSha256 == "" {
+				detail.BodyDocSha256 = protocol.Ptr(garden.BodySHA256(raw))
+			}
+			detail.MaxFrameBytes = protocol.Ptr(cloudlink.MaxMessageBytes)
+			detail.BodyDocJson = nil
 		case detail.Body != "":
 			detail.BodyTooLargeBytes = protocol.Ptr(len(detail.Body))
 			detail.BodySha256 = protocol.Ptr(garden.BodySHA256(detail.Body))
@@ -357,6 +418,88 @@ func newestLogThatFits(detail homegateway.HomeGatewaySeedDetail, log []homegatew
 		}
 	}
 	return best, nil
+}
+
+func findAttnDocBlock(blocks []attndoc.Block, id string) (attndoc.Block, bool) {
+	for _, blk := range blocks {
+		if blk.ID == id {
+			return blk, true
+		}
+		if len(blk.Kids) > 0 {
+			if found, ok := findAttnDocBlock(blk.Kids, id); ok {
+				return found, true
+			}
+		}
+	}
+	return attndoc.Block{}, false
+}
+
+func (d *Daemon) homeGatewaySeedBlockToggle(conn *homeGatewayConn, command homegateway.HomeGatewaySeedBlockToggle) error {
+	result := homegateway.HomeGatewaySeedResult{Event: "seed_result", RequestID: command.RequestID, SeedID: command.SeedID}
+	nextSHA, err := d.homeGatewayToggleSeedBlock(conn, command)
+	if err != nil {
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.BodyDocSha256 = protocol.Ptr(nextSHA)
+	}
+	return homeGatewaySend(conn, result)
+}
+
+func (d *Daemon) homeGatewayToggleSeedBlock(conn *homeGatewayConn, command homegateway.HomeGatewaySeedBlockToggle) (string, error) {
+	seed, err := d.homeGatewayProfileSeed(conn, strings.TrimSpace(command.SeedID))
+	if err != nil {
+		return "", err
+	}
+	blockID := strings.TrimSpace(command.BlockID)
+	if blockID == "" {
+		return "", protocol.Refuse(protocol.RefusalInvalidInput, "block_id is required to toggle a checklist item")
+	}
+	expectedSHA := strings.TrimSpace(command.BodyDocSha256)
+	if expectedSHA == "" {
+		return "", protocol.Refuse(protocol.RefusalInvalidInput, "body_doc_sha256 is required to toggle a checklist item")
+	}
+	currentSB, err := d.readSeedBodyDoc(seed.ID)
+	if err != nil {
+		return "", err
+	}
+	currentRaw, err := seedHomeGatewayDocBytes(currentSB)
+	if err != nil {
+		return "", err
+	}
+	if garden.BodySHA256(string(currentRaw)) != expectedSHA {
+		return "", protocol.Refuse(protocol.RefusalConflict, "%s's body changed; refresh before toggling %s", seed.ID, blockID)
+	}
+	currentDoc, err := attndoc.ParseStrict(currentRaw)
+	if err != nil {
+		return "", err
+	}
+	target, found := findAttnDocBlock(currentDoc.Blocks, blockID)
+	if !found {
+		return "", protocol.Refuse(protocol.RefusalNotFound, "block %s does not exist in %s", blockID, seed.ID)
+	}
+	if target.T != attndoc.BlockTodo {
+		return "", protocol.Refuse(protocol.RefusalInvalidInput, "block %s in %s is %s, not a checklist item", blockID, seed.ID, target.T)
+	}
+	ops := []attndoc.Op{{
+		Op:      attndoc.OpSetAttr,
+		BlockID: blockID,
+		Key:     "checked",
+		Value:   json.RawMessage(strconv.FormatBool(command.Checked)),
+	}}
+	nextDoc, appliedOps, err := attndoc.ApplyOps(currentDoc, ops)
+	if err != nil {
+		return "", err
+	}
+	nextRaw, err := attndoc.MarshalCanonical(nextDoc)
+	if err != nil {
+		return "", err
+	}
+	preBackingHash := seedBackingHash(currentSB)
+	if err := d.commitSeedInlineDocEdit(seed.ID, nextDoc, nextRaw, preBackingHash, conn.caller); err != nil {
+		return "", err
+	}
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preBackingHash, appliedOps, nextDoc, livedoc.Author{Kind: livedoc.AuthorUser}, "")
+	return garden.BodySHA256(string(nextRaw)), nil
 }
 
 func (d *Daemon) homeGatewaySeedNote(conn *homeGatewayConn, command homegateway.HomeGatewaySeedNoteCommand) error {

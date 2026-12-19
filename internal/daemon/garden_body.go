@@ -199,15 +199,27 @@ func (d *Daemon) readSeedBody(id string) (string, error) {
 }
 
 func (d *Daemon) readSeedBodyDoc(id string) (garden.SeedBody, error) {
+	sb, _, err := d.readSeedBodyDocWithRev(id)
+	return sb, err
+}
+
+func (d *Daemon) readSeedBodyDocWithRev(id string) (garden.SeedBody, int64, error) {
 	schema, err := d.seedBodiesCollection()
 	if err != nil {
-		return garden.SeedBody{}, err
+		return garden.SeedBody{}, 0, err
 	}
 	doc, found, err := d.store.GetDocument(*schema, id)
-	if err != nil || !found {
-		return garden.SeedBody{}, err
+	if err != nil {
+		return garden.SeedBody{}, 0, err
 	}
-	return garden.DecodeSeedBodyDoc(doc.Body)
+	if !found {
+		return garden.SeedBody{}, docstore.ExpectAbsent, nil
+	}
+	sb, err := garden.DecodeSeedBodyDoc(doc.Body)
+	if err != nil {
+		return garden.SeedBody{}, 0, err
+	}
+	return sb, doc.Rev, nil
 }
 
 func (d *Daemon) withSeedBodies(seeds []protocol.Seed) []protocol.Seed {
@@ -383,7 +395,7 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 		if err != nil {
 			return nil, err
 		}
-		currentSB, err := d.readSeedBodyDoc(seed.ID)
+		currentSB, bodyRev, err := d.readSeedBodyDocWithRev(seed.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -413,6 +425,8 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 			nextBody = msg.Body
 			nextStamp = garden.BodySHA256(msg.Body)
 		}
+		expectedBodyRev := bodyRev
+		bodyCommit.Write.Expected = &expectedBodyRev
 
 		latest, err := d.latestSeedBodyVersion(seed.ID)
 		if err != nil {
@@ -517,13 +531,16 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 		if err != nil {
 			return err
 		}
-		currentSB, err := d.readSeedBodyDoc(seed.ID)
+		currentSB, bodyRev, err := d.readSeedBodyDocWithRev(seed.ID)
 		if err != nil {
 			return err
 		}
 		if expectedBackingHash != "" && seedBackingHash(currentSB) != expectedBackingHash {
 			return seedBodyConflictError(fmt.Sprintf("%s's body changed before it could be saved", seed.ID))
 		}
+		attemptBodyCommit := bodyCommit
+		expectedBodyRev := bodyRev
+		attemptBodyCommit.Write.Expected = &expectedBodyRev
 		latest, err := d.latestSeedBodyVersion(seed.ID)
 		if err != nil {
 			return err
@@ -549,7 +566,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 					return err
 				}
 				commits := []store.DocumentCommit{
-					bodyCommit,
+					attemptBodyCommit,
 					{Write: store.DocumentWrite{Schema: *versionSchema, ID: verID, Body: verBytes, Expected: &verDoc.Rev}, Fact: documentChangedFact(garden.Namespace, garden.CollectionBodyVersions, verID, false)},
 				}
 				_, _, err = d.store.CommitDocumentWritesWithEvents(commits, nil, now)
@@ -560,6 +577,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 					return err
 				}
 				d.seedBodyCoalesce.record(seed.ID, win.version, now)
+				d.announceCommitted()
 				return nil
 			}
 		}
@@ -601,7 +619,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 		commits := append([]store.DocumentCommit{
 			{Write: store.DocumentWrite{Schema: *seedSchema, ID: seed.ID, Body: seedBody, Expected: &doc.Rev}, Fact: documentChangedFact(garden.Namespace, garden.CollectionSeeds, seed.ID, false)},
 		}, log.commits...)
-		commits = append(commits, bodyCommit)
+		commits = append(commits, attemptBodyCommit)
 		for _, saved := range versions {
 			body, err := saved.Encode()
 			if err != nil {

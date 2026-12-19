@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 25;
+const HOME_GATEWAY_API_VERSION = 26;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -980,13 +980,22 @@ model HomeGatewaySeedLogEntry {
   created_at: utcDateTime;
 }
 
+enum HomeGatewaySeedBodyFormat {
+  markdown,
+  attndoc,
+  format_unknown: "unknown",
+}
+
 // body is the seed's markdown. children lists every seed part of it, closed
 // ones included, newest first. log holds the newest entries, newest first, as
 // many as fit one frame; log_total counts them all. body_too_large_bytes is
 // set, and body left empty, when the body alone does not fit a frame of
 // max_frame_bytes; since api 25, body_sha256 carries the UTF-8 body's lowercase
 // hex SHA-256 so the phone streams it via seed_body_get, while older phones
-// keep the body_too_large_bytes fallback.
+// keep the body_too_large_bytes fallback. Since api 26, capable phones receive
+// canonical attn doc JSON in body_doc_json (or chunked via
+// body_doc_too_large_bytes + body_doc_sha256 with format="attndoc"), while
+// older phones continue receiving markdown in body.
 model HomeGatewaySeedDetail {
   event: "seed_detail";
   request_id: string;
@@ -999,6 +1008,9 @@ model HomeGatewaySeedDetail {
   body_too_large_bytes?: int32;
   max_frame_bytes?: int32;
   body_sha256?: string;
+  body_doc_json?: string;
+  body_doc_too_large_bytes?: int32;
+  body_doc_sha256?: string;
 }
 
 // Since api 25: reads one chunk of a seed's UTF-8 body from offset. When
@@ -1006,12 +1018,15 @@ model HomeGatewaySeedDetail {
 // lowercase hex SHA-256 and answers seed_body_mismatch if the body changed
 // mid-transfer so the phone can restart cleanly from offset 0. Chunks follow
 // ask_image's rule: every chunk but the last holds the same number of bytes.
+// Since api 26: format defaults to "markdown"; "attndoc" streams canonical attn
+// doc JSON pinned to body_doc_sha256.
 model HomeGatewaySeedBodyGet {
   cmd: "seed_body_get";
   request_id: string;
   seed_id: string;
   offset: int32;
   body_sha256?: string;
+  format?: HomeGatewaySeedBodyFormat;
 }
 
 model HomeGatewaySeedBodyChunk {
@@ -1090,11 +1105,25 @@ enum HomeGatewaySeedWaitAction {
   action_unknown: "unknown",
 }
 
+// Since api 26: toggles a todo block's checked attribute inside a seed's attn
+// doc, pinned to body_doc_sha256 so stale taps refuse cleanly. The home answers
+// seed_result with the updated body_doc_sha256 on success.
+model HomeGatewaySeedBlockToggle {
+  cmd: "seed_block_toggle";
+  request_id: string;
+  seed_id: string;
+  block_id: string;
+  checked: boolean;
+  body_doc_sha256: string;
+}
+
 // error is absent on success; the seed's change reaches the phone as garden
-// frames.
+// frames. For seed_block_toggle, body_doc_sha256 carries the updated canonical
+// attn doc digest.
 model HomeGatewaySeedResult {
   event: "seed_result";
   request_id: string;
   seed_id: string;
   error?: string;
+  body_doc_sha256?: string;
 }

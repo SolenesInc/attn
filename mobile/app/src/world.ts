@@ -176,7 +176,7 @@ const gatewaySeed = (seed: GardenSeed): HomeGatewaySeed => ({
 const gatewayDetail = (
   detail: SeedDetail,
   requestId: string,
-  extra?: { readonly bodySha256?: string },
+  extra?: { readonly bodySha256?: string; readonly bodyDocSha256?: string },
 ): HomeGatewaySeedDetail => ({
   event: 'seed_detail' as HomeGatewaySeedDetailEvent,
   request_id: requestId,
@@ -186,6 +186,18 @@ const gatewayDetail = (
     ? {}
     : { body_too_large_bytes: detail.bodyTooLarge.bytes, max_frame_bytes: detail.bodyTooLarge.limit }),
   ...(extra?.bodySha256 === undefined ? {} : { body_sha256: extra.bodySha256 }),
+  ...(detail.bodyDocJson === null ? {} : { body_doc_json: detail.bodyDocJson }),
+  ...(detail.bodyDocTooLarge === null
+    ? {}
+    : {
+        body_doc_too_large_bytes: detail.bodyDocTooLarge.bytes,
+        max_frame_bytes: detail.bodyDocTooLarge.limit,
+      }),
+  ...(extra?.bodyDocSha256 !== undefined
+    ? { body_doc_sha256: extra.bodyDocSha256 }
+    : detail.bodyDocSha256 === null
+      ? {}
+      : { body_doc_sha256: detail.bodyDocSha256 }),
   checks: detail.checks.map((check) => ({
     id: check.id,
     text: check.text,
@@ -713,7 +725,7 @@ const makeWorld = (options: Options) =>
       seedDetail: (
         call: Extract<Call, { kind: 'request' }>,
         detail: SeedDetail,
-        extra?: { readonly bodySha256?: string },
+        extra?: { readonly bodySha256?: string; readonly bodyDocSha256?: string },
       ) => answer(call, gatewayDetail(detail, `r-${++requestCount}`, extra) as Reply),
       refuseImage: (call: Extract<Call, { kind: 'fetchImage' }>, message: string) =>
         Effect.andThen(

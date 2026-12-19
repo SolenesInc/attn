@@ -47,6 +47,7 @@ import { AppRoute, showRoot } from './routes'
 import {
   OwnerMessage,
   OwnerModel,
+  SeedVisuals,
   ownerTags,
   type Composer,
   type DiagramState,
@@ -691,10 +692,13 @@ const wantDiagrams = (diagrams: OwnerModel['diagrams'], wanted: Iterable<string>
   return kept
 }
 
-const shownMarkdowns = (homes: ReadonlyArray<Home>, seedMarkdowns: ReadonlyArray<ReadonlyArray<string>>) => [
+const shownMarkdowns = (homes: ReadonlyArray<Home>, seedVisuals: ReadonlyArray<SeedVisuals>) => [
   ...homes.flatMap((home) => home.asks.flatMap(askMarkdowns)),
-  ...seedMarkdowns.flat(),
+  ...seedVisuals.flatMap((shown) => shown.markdowns),
 ]
+
+const shownSeedDiagrams = (seedVisuals: ReadonlyArray<SeedVisuals>): ReadonlyArray<string> =>
+  seedVisuals.flatMap((shown) => shown.diagrams)
 
 export const emptyNote: NoteDraft = { text: '', sending: false, error: '' }
 
@@ -742,7 +746,7 @@ const receiveGarden = (
 
 const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<PhoneAsk>): Out => {
   const homes = updateHome(model.homes, pairingId, (home) => ({ ...home, asks }))
-  const markdowns = shownMarkdowns(homes, model.seedMarkdowns)
+  const markdowns = shownMarkdowns(homes, model.seedVisuals)
   keepParsed(markdowns)
   const listed = new Set(homes.flatMap((home) => home.asks.map((ask) => askKey(home.pairing.id, ask.id))))
   const ofListed = <V>(record: Readonly<Record<string, V>>) =>
@@ -778,7 +782,10 @@ const receiveAsks = (model: OwnerModel, pairingId: string, asks: ReadonlyArray<P
       homes,
       pushSync: synced.sync,
       images,
-      diagrams: wantDiagrams(model.diagrams, visualsOf(markdowns).diagrams),
+      diagrams: wantDiagrams(model.diagrams, [
+        ...visualsOf(markdowns).diagrams,
+        ...shownSeedDiagrams(model.seedVisuals),
+      ]),
       drafts: ofListed(model.drafts),
       answering: ofListed(model.answering),
     },
@@ -891,7 +898,7 @@ const clock = Subscription.make(
 )
 
 const ticks = (model: OwnerModel) =>
-  model.seedMarkdowns.length > 0 ||
+  model.seedVisuals.length > 0 ||
   model.homes.some(
     (home) =>
       home.asks.length > 0 ||
@@ -935,7 +942,7 @@ export const initialModel: OwnerModel = {
   seedNotes: {},
   seedChanges: {},
   gardenChanges: {},
-  seedMarkdowns: [],
+  seedVisuals: [],
   waitRequests: {},
   pushToken: null,
   pushNote: '',
@@ -953,8 +960,8 @@ export const Owner = Native.component({
     value: ({ model }) => model,
     receives: ownerTags,
     collects: {
-      schema: Schema.Array(Schema.String),
-      onChange: (shown) => OwnerMessage.ShowedSeeds({ markdowns: shown }),
+      schema: SeedVisuals,
+      onChange: (shown) => OwnerMessage.ShowedSeeds({ visuals: shown }),
     },
   },
 }).make({
@@ -1294,12 +1301,13 @@ export const Owner = Native.component({
     },
     FailedAddNote: ($, { key, message }) =>
       withNote($.model, key, (note) => ({ ...note, sending: false, error: `Not added: ${message}` })),
-    ShowedSeeds: ($, { markdowns }) => {
-      keepParsed(shownMarkdowns($.model.homes, markdowns))
+    ShowedSeeds: ($, { visuals }) => {
+      const markdowns = shownMarkdowns($.model.homes, visuals)
+      keepParsed(markdowns)
       return $.evolve({
-        seedMarkdowns: markdowns,
+        seedVisuals: visuals,
         diagrams: (diagrams) =>
-          wantDiagrams(diagrams, visualsOf(shownMarkdowns($.model.homes, markdowns)).diagrams),
+          wantDiagrams(diagrams, [...visualsOf(markdowns).diagrams, ...shownSeedDiagrams(visuals)]),
       })
     },
     PressedWakeNow: ($, { pairingId, seedId }) => {

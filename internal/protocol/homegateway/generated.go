@@ -1010,6 +1010,26 @@ type HomeGatewaySeed struct {
 	WaitsFor []string `json:"waits_for"`
 }
 
+type HomeGatewaySeedBlockToggle struct {
+	// BlockID corresponds to the JSON schema field "block_id".
+	BlockID string `json:"block_id"`
+
+	// BodyDocSha256 corresponds to the JSON schema field "body_doc_sha256".
+	BodyDocSha256 string `json:"body_doc_sha256"`
+
+	// Checked corresponds to the JSON schema field "checked".
+	Checked bool `json:"checked"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID string `json:"seed_id"`
+}
+
 type HomeGatewaySeedBodyChunk struct {
 	// BodySha256 corresponds to the JSON schema field "body_sha256".
 	BodySha256 string `json:"body_sha256"`
@@ -1033,12 +1053,21 @@ type HomeGatewaySeedBodyChunk struct {
 	Size int `json:"size"`
 }
 
+type HomeGatewaySeedBodyFormat string
+
+const HomeGatewaySeedBodyFormatAttndoc HomeGatewaySeedBodyFormat = "attndoc"
+const HomeGatewaySeedBodyFormatMarkdown HomeGatewaySeedBodyFormat = "markdown"
+const HomeGatewaySeedBodyFormatUnknown HomeGatewaySeedBodyFormat = "unknown"
+
 type HomeGatewaySeedBodyGet struct {
 	// BodySha256 corresponds to the JSON schema field "body_sha256".
 	BodySha256 *string `json:"body_sha256,omitempty,omitzero"`
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// Format corresponds to the JSON schema field "format".
+	Format *HomeGatewaySeedBodyFormat `json:"format,omitempty,omitzero"`
 
 	// Offset corresponds to the JSON schema field "offset".
 	Offset int `json:"offset"`
@@ -1092,6 +1121,16 @@ type HomeGatewaySeedCheck struct {
 type HomeGatewaySeedDetail struct {
 	// Body corresponds to the JSON schema field "body".
 	Body string `json:"body"`
+
+	// BodyDocJson corresponds to the JSON schema field "body_doc_json".
+	BodyDocJson *string `json:"body_doc_json,omitempty,omitzero"`
+
+	// BodyDocSha256 corresponds to the JSON schema field "body_doc_sha256".
+	BodyDocSha256 *string `json:"body_doc_sha256,omitempty,omitzero"`
+
+	// BodyDocTooLargeBytes corresponds to the JSON schema field
+	// "body_doc_too_large_bytes".
+	BodyDocTooLargeBytes *int `json:"body_doc_too_large_bytes,omitempty,omitzero"`
 
 	// BodySha256 corresponds to the JSON schema field "body_sha256".
 	BodySha256 *string `json:"body_sha256,omitempty,omitzero"`
@@ -1203,6 +1242,9 @@ type HomeGatewaySeedNoteCommand struct {
 }
 
 type HomeGatewaySeedResult struct {
+	// BodyDocSha256 corresponds to the JSON schema field "body_doc_sha256".
+	BodyDocSha256 *string `json:"body_doc_sha256,omitempty,omitzero"`
+
 	// Error corresponds to the JSON schema field "error".
 	Error *string `json:"error,omitempty,omitzero"`
 

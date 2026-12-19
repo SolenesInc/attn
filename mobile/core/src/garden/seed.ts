@@ -54,6 +54,9 @@ export const SeedDetail = Schema.Struct({
   seed: GardenSeed,
   body: Schema.String,
   bodyTooLarge: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite, limit: Schema.Finite })),
+  bodyDocJson: Schema.NullOr(Schema.String),
+  bodyDocSha256: Schema.NullOr(Schema.String),
+  bodyDocTooLarge: Schema.NullOr(Schema.Struct({ bytes: Schema.Finite, limit: Schema.Finite })),
   checks: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -99,6 +102,16 @@ export const fromHomeGatewayDetail = (detail: HomeGatewaySeedDetail): SeedDetail
   bodyTooLarge:
     detail.body_too_large_bytes !== undefined
       ? { bytes: detail.body_too_large_bytes, limit: detail.max_frame_bytes ?? 0 }
+      : null,
+  bodyDocJson: detail.body_doc_json ?? null,
+  bodyDocSha256:
+    detail.body_doc_sha256 ??
+    (detail.body_doc_json !== undefined
+      ? bytesToHex(sha256(new TextEncoder().encode(detail.body_doc_json)))
+      : null),
+  bodyDocTooLarge:
+    detail.body_doc_too_large_bytes !== undefined
+      ? { bytes: detail.body_doc_too_large_bytes, limit: detail.max_frame_bytes ?? 0 }
       : null,
   checks: detail.checks.map((check) => ({
     id: check.id,
@@ -163,11 +176,19 @@ export const maxSeedBodyBytes = 4 << 20
 // Tripwire bounding mid-transfer restarts if a seed mutates continuously while streaming.
 export const maxSeedBodyRestarts = 3
 
+export type SeedBodyFormat = 'markdown' | 'attndoc'
+
 export type SeedBodyChunkRequest = {
   readonly cmd: 'seed_body_get'
   readonly seed_id: string
   readonly offset: number
   readonly body_sha256: string
+  readonly format?: SeedBodyFormat
+}
+
+export type LoadedSeedBody = {
+  readonly body: string
+  readonly bodySha256: string
 }
 
 export type SeedBodyChunkReply = HomeGatewayEvent
@@ -190,9 +211,10 @@ export const loadChunkedSeedBody = (options: {
   readonly seedId: string
   readonly bodySha256: string
   readonly size: number
+  readonly format?: SeedBodyFormat
   readonly request: (command: SeedBodyChunkRequest) => Effect.Effect<SeedBodyChunkReply, string>
   readonly unexpectedReply?: (event: string) => string
-}): Effect.Effect<string, string> =>
+}): Effect.Effect<LoadedSeedBody, string> =>
   Effect.gen(function* () {
     const requestChunk = (offset: number, bodySha256: string) =>
       options
@@ -201,6 +223,7 @@ export const loadChunkedSeedBody = (options: {
           seed_id: options.seedId,
           offset,
           body_sha256: bodySha256,
+          ...(options.format === undefined ? {} : { format: options.format }),
         })
         .pipe(
           Effect.filterOrFail(isBodyReply, (reply) =>
@@ -213,7 +236,7 @@ export const loadChunkedSeedBody = (options: {
     let sha256Hex = options.bodySha256
     let size = options.size
     for (let attempt = 0; attempt <= maxSeedBodyRestarts; attempt++) {
-      if (size === 0) return ''
+      if (size === 0) return { body: '', bodySha256: sha256Hex }
       if (size > maxSeedBodyBytes) return yield* Effect.fail(seedBodyTooLarge(size))
 
       const first = yield* requestChunk(0, sha256Hex)
@@ -222,7 +245,7 @@ export const loadChunkedSeedBody = (options: {
         size = first.size
         continue
       }
-      if (first.size === 0) return ''
+      if (first.size === 0) return { body: '', bodySha256: first.body_sha256 }
       if (first.size > maxSeedBodyBytes) return yield* Effect.fail(seedBodyTooLarge(first.size))
 
       const head = fromBase64(first.data_base64)
@@ -259,8 +282,9 @@ export const loadChunkedSeedBody = (options: {
         size = state.mismatch.size
         continue
       }
-      if (bytesToHex(sha256(bytes)) !== first.body_sha256) return yield* Effect.fail(seedBodyDamaged)
-      return new TextDecoder().decode(bytes)
+      const digest = bytesToHex(sha256(bytes))
+      if (digest !== first.body_sha256) return yield* Effect.fail(seedBodyDamaged)
+      return { body: new TextDecoder().decode(bytes), bodySha256: digest }
     }
     return yield* Effect.fail(seedBodyChangedTooOften)
   })

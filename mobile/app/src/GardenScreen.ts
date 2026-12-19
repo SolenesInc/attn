@@ -1,6 +1,10 @@
 import { Pressable, VirtualList } from '@effect/ui-native/kit'
 import * as Native from '@effect/ui-native/Native'
 import * as Command from '@effect/ui/Command'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { marshalAttnDocCanonical, parseAttnDocTolerant } from 'attn-phone-core/attndoc/codec'
+import { applyBlockOps } from 'attn-phone-core/attndoc/ot'
 import {
   Verb,
   fromHomeGatewayDetail,
@@ -27,12 +31,15 @@ import type { Pairing } from 'attn-phone-core/pairing'
 import { homeGardenApi } from 'attn-phone-core/link'
 import type { LinkStatus } from 'attn-phone-core/queue'
 import { Effect, Schema } from 'effect'
+import { AttnDoc, parsedSeedAttnDoc, type AttnDocContext } from './AttnDoc'
 import { Markdown, plainContext, type MarkdownContext } from './Markdown'
 import {
   AppMessage,
   MoveDraft,
   SeedPage,
+  TodoToggleState,
   type NoteDraft,
+  type SeedVisuals,
   Zoom,
   isOwnerMessage,
   type OwnerModel,
@@ -83,9 +90,13 @@ export type GardenHome = {
 export type OpenSeed = {
   readonly pairing: Pairing
   readonly live: boolean
+  readonly dark: boolean
+  readonly gardenSeeds: ReadonlyArray<GardenSeed>
   readonly page: SeedPage
   readonly note: NoteDraft
   readonly move: MoveDraft | null
+  readonly toggledBlocks: Readonly<Record<string, boolean>>
+  readonly todoToggle: TodoToggleState
   readonly waitRequest: WaitRequest | undefined
   readonly now: number
 }
@@ -417,6 +428,25 @@ export const SeedScreen = (
   ]
     .filter(Boolean)
     .join(' · ')
+  const attnDocContext: AttnDocContext = {
+    palette,
+    dark: open.dark,
+    pairingId: open.pairing.id,
+    profileId: open.pairing.profileId,
+    live: open.live,
+    canToggleTodo: detail.bodyDocSha256 !== null,
+    seeds: open.gardenSeeds,
+    diagram: context.diagram,
+    toggleOpen: (blockId, defaultCollapsed) => open.toggledBlocks[blockId] ?? !defaultCollapsed,
+    optimisticTodo: (blockId) => (open.todoToggle.blockId === blockId ? open.todoToggle.checked : null),
+    togglingTodo: open.todoToggle.blockId !== null,
+  }
+  const bodyTooLargeNotice = (tooLarge: { readonly bytes: number; readonly limit: number }) =>
+    Alert(
+      h,
+      palette,
+      `This seed's body holds ${Math.ceil(tooLarge.bytes / 1024)} KiB, more than the ${Math.floor(tooLarge.limit / 1024)} KiB one phone message carries. Read it on your computer.`,
+    )
   return h.view
     .prop('testID', 'seed-screen')
     .style({ gap: 12, paddingTop: 4 })
@@ -460,13 +490,14 @@ export const SeedScreen = (
           SeedEntry(h, palette, child.id, child, seedLine(child, null), open.live, open.pairing.id),
         ),
       ),
-      detail.bodyTooLarge
-        ? Alert(
-            h,
-            palette,
-            `This seed's body holds ${Math.ceil(detail.bodyTooLarge.bytes / 1024)} KiB, more than the ${Math.floor(detail.bodyTooLarge.limit / 1024)} KiB one phone message carries. Read it on your computer.`,
-          )
-        : Markdown(h, context, detail.body),
+      open.todoToggle.error ? Alert(h, palette, open.todoToggle.error) : null,
+      detail.bodyDocJson !== null
+        ? AttnDoc(h, attnDocContext, detail)
+        : detail.bodyDocTooLarge
+          ? bodyTooLargeNotice(detail.bodyDocTooLarge)
+          : detail.bodyTooLarge
+            ? bodyTooLargeNotice(detail.bodyTooLarge)
+            : Markdown(h, context, detail.body),
       detail.checks.length > 0
         ? h.view.style({ gap: 6 }).children(
             SubHeading(h, palette, `Checks · ${detail.checks.length}`),
@@ -792,6 +823,61 @@ export class MoveSeed extends Command.Service<MoveSeed>()('attn/MoveSeed', {
   )
 }
 
+export class ToggleSeedTodo extends Command.Service<ToggleSeedTodo>()('attn/ToggleSeedTodo', {
+  args: {
+    pairingId: Schema.String,
+    seedId: Schema.String,
+    blockId: Schema.String,
+    checked: Schema.Boolean,
+    bodyDocSha256: Schema.String,
+  },
+  success: AppMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ pairingId, seedId, blockId, checked, bodyDocSha256 }) =>
+        phone
+          .request(pairingId, {
+            cmd: 'seed_block_toggle',
+            seed_id: seedId,
+            block_id: blockId,
+            checked,
+            body_doc_sha256: bodyDocSha256,
+          })
+          .pipe(
+            Effect.match({
+              onSuccess: (reply) =>
+                reply.event !== 'seed_result'
+                  ? AppMessage.FailedToggleSeedTodo({
+                      pairingId,
+                      seedId,
+                      blockId,
+                      message: replyFailure(reply.event),
+                    })
+                  : reply.error
+                    ? AppMessage.FailedToggleSeedTodo({
+                        pairingId,
+                        seedId,
+                        blockId,
+                        message: reply.error,
+                      })
+                    : AppMessage.SucceededToggleSeedTodo({
+                        pairingId,
+                        seedId,
+                        blockId,
+                        checked,
+                        baseSha: bodyDocSha256,
+                        bodyDocSha256: reply.body_doc_sha256 ?? null,
+                      }),
+              onFailure: ({ message }) =>
+                AppMessage.FailedToggleSeedTodo({ pairingId, seedId, blockId, message }),
+            }),
+          )
+    }),
+  )
+}
+
 export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
   args: { pairingId: Schema.String, seedId: Schema.String },
   success: AppMessage,
@@ -811,22 +897,47 @@ export class GetSeed extends Command.Service<GetSeed>()('attn/GetSeed', {
             })
           }
           const detail = fromHomeGatewayDetail(reply)
-          if (reply.body_too_large_bytes === undefined || reply.body_sha256 === undefined) {
-            return AppMessage.SucceededGetSeed({ pairingId, seedId, detail })
+          if (reply.body_doc_too_large_bytes !== undefined && reply.body_doc_sha256 !== undefined) {
+            const loaded = yield* loadChunkedSeedBody({
+              seedId,
+              bodySha256: reply.body_doc_sha256,
+              size: reply.body_doc_too_large_bytes,
+              format: 'attndoc',
+              request: (command) =>
+                phone.request(pairingId, command).pipe(Effect.mapError((error) => error.message)),
+              unexpectedReply: replyFailure,
+            })
+            return AppMessage.SucceededGetSeed({
+              pairingId,
+              seedId,
+              detail: {
+                ...detail,
+                bodyDocJson: loaded.body,
+                bodyDocSha256: loaded.bodySha256,
+                bodyDocTooLarge: null,
+              },
+            })
           }
-          const body = yield* loadChunkedSeedBody({
-            seedId,
-            bodySha256: reply.body_sha256,
-            size: reply.body_too_large_bytes,
-            request: (command) =>
-              phone.request(pairingId, command).pipe(Effect.mapError((error) => error.message)),
-            unexpectedReply: replyFailure,
-          })
-          return AppMessage.SucceededGetSeed({
-            pairingId,
-            seedId,
-            detail: { ...detail, body, bodyTooLarge: null },
-          })
+          if (
+            reply.body_doc_json === undefined &&
+            reply.body_too_large_bytes !== undefined &&
+            reply.body_sha256 !== undefined
+          ) {
+            const loaded = yield* loadChunkedSeedBody({
+              seedId,
+              bodySha256: reply.body_sha256,
+              size: reply.body_too_large_bytes,
+              request: (command) =>
+                phone.request(pairingId, command).pipe(Effect.mapError((error) => error.message)),
+              unexpectedReply: replyFailure,
+            })
+            return AppMessage.SucceededGetSeed({
+              pairingId,
+              seedId,
+              detail: { ...detail, body: loaded.body, bodyTooLarge: null },
+            })
+          }
+          return AppMessage.SucceededGetSeed({ pairingId, seedId, detail })
         }).pipe(
           Effect.catch((error) =>
             Effect.succeed(
@@ -879,8 +990,38 @@ const changedSince = (seen: Seen, now: Seen, page: SeedPage) =>
 const sameSeen = (seen: Seen | null, now: Seen) =>
   seen !== null && seen.change === now.change && seen.online === now.online && seen.listed === now.listed
 
-const markdownsOf = (page: SeedPage): ReadonlyArray<string> =>
-  page.status === 'loaded' ? [page.detail.body, ...page.detail.log.map((entry) => entry.body)] : []
+const emptyTodoToggle: TodoToggleState = { blockId: null, checked: false, error: '' }
+
+const applyTodoChecked = (bodyDocJson: string, blockId: string, checked: boolean) => {
+  const parsed = parseAttnDocTolerant(bodyDocJson)
+  if (!parsed.ok) return null
+  try {
+    const next = applyBlockOps(parsed.doc, [
+      { op: 'set_attr', block_id: blockId, key: 'checked', value: checked },
+    ])
+    const json = marshalAttnDocCanonical(next.doc)
+    return { json, sha256: bytesToHex(sha256(new TextEncoder().encode(json))) }
+  } catch {
+    return null
+  }
+}
+
+const visualsOfPage = (page: SeedPage): SeedVisuals => {
+  if (page.status !== 'loaded') return { markdowns: [], diagrams: [] }
+  const { detail } = page
+  const logMarkdowns = detail.log.map((entry) => entry.body)
+  const parsedDoc = parsedSeedAttnDoc(detail)
+  if (parsedDoc !== null) {
+    return {
+      markdowns: logMarkdowns,
+      diagrams: [...parsedDoc.diagrams],
+    }
+  }
+  return {
+    markdowns: [detail.body, ...logMarkdowns],
+    diagrams: [],
+  }
+}
 
 export const Seed = Native.component({
   name: 'Seed',
@@ -888,6 +1029,8 @@ export const Seed = Native.component({
   model: Schema.Struct({
     page: SeedPage,
     move: Schema.NullOr(MoveDraft),
+    toggledBlocks: Schema.Record(Schema.String, Schema.Boolean),
+    todoToggle: TodoToggleState,
     zoom: Schema.NullOr(Zoom),
     zoomWidth: Schema.NullOr(Schema.Finite),
     seen: Schema.NullOr(Seen),
@@ -898,7 +1041,7 @@ export const Seed = Native.component({
     owner: {
       owner: Owner,
       onChange: () => AppMessage.ChangedOwner(),
-      report: (model) => markdownsOf(model.page),
+      report: (model) => visualsOfPage(model.page),
     },
   },
 }).make({
@@ -906,6 +1049,8 @@ export const Seed = Native.component({
     $.set({
       page: { status: 'loading' },
       move: null,
+      toggledBlocks: {},
+      todoToggle: emptyTodoToggle,
       zoom: null,
       zoomWidth: null,
       seen: null,
@@ -928,7 +1073,10 @@ export const Seed = Native.component({
       }
       case 'SucceededGetSeed':
         return message.seedId === seedId && message.pairingId === pairingId
-          ? $.evolve({ page: { status: 'loaded', detail: message.detail } })
+          ? $.evolve({
+              page: { status: 'loaded', detail: message.detail },
+              todoToggle: (current) => (current.blockId === null ? emptyTodoToggle : current),
+            })
           : $.model
       case 'FailedGetSeed':
         return $.model.page.status === 'loaded'
@@ -936,6 +1084,67 @@ export const Seed = Native.component({
           : $.evolve({ page: { status: 'failed', message: message.message } })
       case 'PressedReloadSeed':
         return $.evolve({ page: { status: 'loading' } }).run(GetSeed.make(open))
+      case 'PressedToggleAttnDocBlock': {
+        const wasOpen = $.model.toggledBlocks[message.blockId] ?? !message.defaultCollapsed
+        return $.evolve({
+          toggledBlocks: (blocks) => ({ ...blocks, [message.blockId]: !wasOpen }),
+        })
+      }
+      case 'PressedToggleSeedTodo': {
+        if ($.model.page.status !== 'loaded' || $.model.todoToggle.blockId !== null) return $.model
+        const { detail } = $.model.page
+        const home = $.reads.owner.homes.find((candidate) => candidate.pairing.id === pairingId)
+        if (
+          !home ||
+          home.status !== 'online' ||
+          detail.bodyDocJson === null ||
+          detail.bodyDocSha256 === null
+        ) {
+          return $.model
+        }
+        return $.evolve({
+          todoToggle: { blockId: message.blockId, checked: message.checked, error: '' },
+        }).run(
+          ToggleSeedTodo.make({
+            pairingId,
+            seedId,
+            blockId: message.blockId,
+            checked: message.checked,
+            bodyDocSha256: detail.bodyDocSha256,
+          }),
+        )
+      }
+      case 'SucceededToggleSeedTodo': {
+        if (message.pairingId !== pairingId || message.seedId !== seedId) return $.model
+        if ($.model.page.status !== 'loaded') {
+          return $.evolve({ todoToggle: emptyTodoToggle })
+        }
+        const { detail } = $.model.page
+        const bodyDocJson = detail.bodyDocJson
+        if (bodyDocJson === null || detail.bodyDocSha256 !== message.baseSha) {
+          return $.evolve({ todoToggle: emptyTodoToggle })
+        }
+        const updated = applyTodoChecked(bodyDocJson, message.blockId, message.checked)
+        return $.evolve({
+          page: updated
+            ? {
+                status: 'loaded',
+                detail: {
+                  ...detail,
+                  bodyDocJson: updated.json,
+                  bodyDocSha256: message.bodyDocSha256 ?? updated.sha256,
+                },
+              }
+            : $.model.page,
+          todoToggle: emptyTodoToggle,
+        })
+      }
+      case 'FailedToggleSeedTodo':
+        return message.pairingId === pairingId && message.seedId === seedId
+          ? $.evolve({
+              todoToggle: { blockId: null, checked: false, error: `Not updated: ${message.message}` },
+            })
+          : $.model
       case 'PressedMove':
         return $.evolve({ move: { verb: message.verb, text: '', sending: false, error: '' } })
       case 'UpdatedMoveText':
@@ -987,9 +1196,13 @@ export const Seed = Native.component({
                 {
                   pairing: home.pairing,
                   live: home.status === 'online',
+                  dark: owner.dark,
+                  gardenSeeds: home.garden ?? [],
                   page: model.page,
                   note: owner.seedNotes[seedKey(pairingId, h.props.seedId)] ?? emptyNote,
                   move: model.move,
+                  toggledBlocks: model.toggledBlocks,
+                  todoToggle: model.todoToggle,
                   waitRequest: owner.waitRequests[waitKey(pairingId, h.props.seedId)],
                   now: owner.now,
                 },

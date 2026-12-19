@@ -321,3 +321,22 @@ export const marshalAttnDocCanonical = (doc: AttnDoc): string => {
   const blocks = doc.blocks.map((blk) => canonicalBlock(blk, 1)).join(',\n')
   return `${out},"blocks":[\n${blocks}\n]}\n`
 }
+
+export const plainTextOfRuns = (runs: ReadonlyArray<Run> | undefined): string =>
+  runs ? runs.map((run) => run.text).join('') : ''
+
+const collectMermaid = (blocks: ReadonlyArray<Block>, out: Array<string>) => {
+  for (const blk of blocks) {
+    if (blk.t === 'mermaid') {
+      const code = plainTextOfRuns(blk.c)
+      if (code.trim() !== '') out.push(code)
+    }
+    if (blk.kids) collectMermaid(blk.kids, out)
+  }
+}
+
+export const mermaidCodesOfDoc = (doc: AttnDoc): ReadonlyArray<string> => {
+  const out: Array<string> = []
+  collectMermaid(doc.blocks, out)
+  return out
+}

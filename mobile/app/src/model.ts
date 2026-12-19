@@ -112,6 +112,19 @@ export const PushControlState = Schema.Union([
 ])
 export type PushControlState = typeof PushControlState.Type
 
+export const SeedVisuals = Schema.Struct({
+  markdowns: Schema.Array(Schema.String),
+  diagrams: Schema.Array(Schema.String),
+})
+export type SeedVisuals = typeof SeedVisuals.Type
+
+export const TodoToggleState = Schema.Struct({
+  blockId: Schema.NullOr(Schema.String),
+  checked: Schema.Boolean,
+  error: Schema.String,
+})
+export type TodoToggleState = typeof TodoToggleState.Type
+
 export const OwnerModel = Schema.Struct({
   composers: Schema.Record(Schema.String, Composer),
   dark: Schema.Boolean,
@@ -133,7 +146,7 @@ export const OwnerModel = Schema.Struct({
   seedNotes: Schema.Record(Schema.String, NoteDraft),
   seedChanges: Schema.Record(Schema.String, Schema.Finite),
   gardenChanges: Schema.Record(Schema.String, Schema.Finite),
-  seedMarkdowns: Schema.Array(Schema.Array(Schema.String)),
+  seedVisuals: Schema.Array(SeedVisuals),
   waitRequests: Schema.Record(Schema.String, WaitRequest),
   pushToken: Schema.NullOr(PushToken),
   pushNote: Schema.String,
@@ -244,7 +257,7 @@ const ownerCases = {
   },
   SucceededPushPrefs: { pairingId: Schema.String },
   FailedPushPrefs: { pairingId: Schema.String, message: Schema.String },
-  ShowedSeeds: { markdowns: Schema.Array(Schema.Array(Schema.String)) },
+  ShowedSeeds: { visuals: Schema.Array(SeedVisuals) },
 }
 
 const screenCases = {
@@ -289,6 +302,16 @@ const screenCases = {
   PressedConfirmMove: {},
   SucceededMoveSeed: { key: Schema.String },
   FailedMoveSeed: { key: Schema.String, message: Schema.String },
+  PressedToggleAttnDocBlock: { blockId: Schema.String, defaultCollapsed: Schema.Boolean },
+  PressedToggleSeedTodo: { blockId: Schema.String, checked: Schema.Boolean },
+  SucceededToggleSeedTodo: {
+    ...Seeded,
+    blockId: Schema.String,
+    checked: Schema.Boolean,
+    baseSha: Schema.String,
+    bodyDocSha256: Schema.NullOr(Schema.String),
+  },
+  FailedToggleSeedTodo: { ...Seeded, blockId: Schema.String, message: Schema.String },
   PressedKey: { key: Schema.Literals(terminalKeys) },
   PressedHideKeyboard: {},
   TappedTerminal: {},
