@@ -345,6 +345,7 @@ var jsonEdgeCases = []struct {
 	{"number", `42`},
 	{"string", `"probe"`},
 	{"null", `null`},
+	{"boolean", `true`},
 	{"object-without-type", `{}`},
 	{"type-not-a-string", `{"type":42}`},
 	{"trailing-text", `{"type":"keep_alive"} trailing`},
