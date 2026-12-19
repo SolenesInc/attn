@@ -9,7 +9,6 @@ import (
 
 type spawnState struct{}
 
-// ToolsOption is Options.tools: the built-in tools by name, where an empty list turns every one off, or a preset.
 type ToolsOption struct {
 	Names  []string
 	Preset string
@@ -22,7 +21,6 @@ func ToolNames(names ...string) ToolsOption {
 	return ToolsOption{Names: names}
 }
 
-// ToolsPresetClaudeCode is Claude Code's default tools, the preset {type: 'preset', preset: 'claude_code'}.
 var ToolsPresetClaudeCode = ToolsOption{Preset: "claude_code"}
 
 func (t ToolsOption) MarshalJSON() ([]byte, error) {
@@ -50,7 +48,6 @@ func (t *ToolsOption) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// ThinkingConfig is Options.thinking, one of ThinkingAdaptive, ThinkingEnabled and ThinkingDisabled by Type.
 type ThinkingConfig struct {
 	Type         string       `json:"type"`
 	BudgetTokens Opt[float64] `json:"budgetTokens,omitzero"`
@@ -67,7 +64,6 @@ type TaskBudget struct {
 	Total float64 `json:"total"`
 }
 
-// OutputFormat is Options.outputFormat; json_schema is its one Type.
 type OutputFormat struct {
 	Type   string          `json:"type"`
 	Schema json.RawMessage `json:"schema"`
@@ -75,7 +71,6 @@ type OutputFormat struct {
 
 const OutputFormatJSONSchema = "json_schema"
 
-// EffortLevel values are the ones sdk.d.ts names; Options.Effort passes any other string through, as the SDK does.
 const (
 	EffortLow    = "low"
 	EffortMedium = "medium"
@@ -84,7 +79,6 @@ const (
 	EffortMax    = "max"
 )
 
-// SdkBetaContext1M is the one beta sdk.d.ts names; Options.Betas passes any other string through.
 const SdkBetaContext1M = "context-1m-2025-08-07"
 
 func argvExecutableArgs(o *Options) []string { return o.ExecutableArgs.Or(nil) }
@@ -264,7 +258,6 @@ func refuseSpawn(o *Options) error {
 	return refuseUnsendable(o)
 }
 
-// refuseUnsendable refuses an option with no JSON form, as the SDK refuses one it cannot send to Claude Code.
 func refuseUnsendable(o *Options) error {
 	v := reflect.ValueOf(*o)
 	for i, field := range reflect.VisibleFields(v.Type()) {

@@ -38,8 +38,6 @@ func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparit
 	return sdkparity.Scrub(sdkparity.Portable(rec, InProcessRoot))
 }
 
-// WithoutSpawnHook is r without the spawn hook's calls, whose input is the host's command line and environment,
-// which only a live run shares with the reference.
 func WithoutSpawnHook(r sdkparity.Recording) sdkparity.Recording {
 	r.Callbacks = slices.DeleteFunc(slices.Clone(r.Callbacks), func(line json.RawMessage) bool {
 		var c struct {
@@ -50,8 +48,6 @@ func WithoutSpawnHook(r sdkparity.Recording) sdkparity.Recording {
 	return r
 }
 
-// InProcessRoot stands for the run root in a run with no folder of its own, as HostEnv's HOME sits under it, so a
-// recording's placeholders, such as a loopback port, compare.
 const InProcessRoot = "/sdk-parity"
 
 // HostEnv is the environment an in-process run gives the port: a fixed stand-in for the base environment with the
@@ -73,19 +69,14 @@ type process struct {
 	wrote *atomic.Bool
 }
 
-// settled hands the port the stand-in's first output after the port wrote to it only once the bubble settled, as
-// the reference's CLI takes real time to answer what it reads: what the port does meanwhile without waiting on the
-// CLI, such as taking the next item of its prompt stream, comes first (turns/control-item-in-prompt-stream). Output
-// the port did not write before, such as a second line of the same answer, comes at once (lifecycle/duplicate-request-id).
-type settled struct {
+type settleAfterWrite struct {
 	io.ReadCloser
 	wrote *atomic.Bool
 }
 
-// settleStep is the least the bubble's clock moves.
 const settleStep = time.Nanosecond
 
-func (s settled) Read(b []byte) (int, error) {
+func (s settleAfterWrite) Read(b []byte) (int, error) {
 	n, err := s.ReadCloser.Read(b)
 	if s.wrote.Swap(false) {
 		time.Sleep(settleStep)
@@ -104,7 +95,7 @@ func (w written) Write(b []byte) (int, error) {
 }
 
 func (p process) Stdin() io.WriteCloser           { return written{p.p.Stdin(), p.wrote} }
-func (p process) Stdout() io.ReadCloser           { return settled{p.p.Stdout(), p.wrote} }
+func (p process) Stdout() io.ReadCloser           { return settleAfterWrite{p.p.Stdout(), p.wrote} }
 func (p process) Stderr() io.ReadCloser           { return p.p.Stderr() }
 func (p process) Signal(sig syscall.Signal) error { return p.p.Signal(sig) }
 

@@ -11,8 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// hooksCallbacks gives Options.Hooks one matcher group per scenario entry, with the events in the order the scenario
-// files list them, which is sorted.
 func hooksCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	if len(cb.Hooks) == 0 {
 		return
@@ -49,8 +47,6 @@ type hookArguments struct {
 	ToolUseID claudesdk.Opt[string] `json:"toolUseID,omitzero"`
 }
 
-// hookAnswer is a callback that records each call and returns the scenario's answer, or throws its {"throw": …},
-// once a resolve step releases its wait label.
 func (d *driver) hookAnswer(event string, h sdkparity.HookAnswer) claudesdk.HookCallback {
 	answer := h.Answer
 	return func(ctx context.Context, input claudesdk.HookInput, toolUseID claudesdk.Opt[string]) (claudesdk.HookJSONOutput, error) {

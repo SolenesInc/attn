@@ -7,8 +7,6 @@ import (
 
 func onSystemElicitationComplete(s *State, m Message, to Effects) { s.yield(m, to) }
 
-// ElicitationCompleteMessage is SDKElicitationCompleteMessage: the MCP server confirmed the URL elicitation
-// ElicitationID was completed.
 type ElicitationCompleteMessage struct {
 	McpServerName string `json:"mcp_server_name"`
 	ElicitationID string `json:"elicitation_id"`

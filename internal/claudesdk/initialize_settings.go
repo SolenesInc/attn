@@ -35,17 +35,12 @@ func initSkills(o *Options) (any, bool) {
 	return nil, false
 }
 
-// settingsLayer is the flag settings layer the SDK hands the CLI: a file path, or an inline object (settings given as
-// an object or a JSON string, merged with the sandbox option) with text, its JSON as JSON.stringify writes it.
 type settingsLayer struct {
 	path   string
 	inline Record[json.RawMessage]
 	text   string
 }
 
-// SettingsNotAppliedError refuses a session whose CLI answered initialize without settings_applied: true for the
-// settings it carried; the SDK throws a plain Error (settings/initialize-settings-unconfirmed,
-// settings/initialize-settings-refused).
 type SettingsNotAppliedError struct{}
 
 func (*SettingsNotAppliedError) Error() string {
@@ -121,15 +116,11 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 	return layer, nil
 }
 
-// inlineJSON says a settings string is JSON text rather than a file path, as the MIT Python SDK (a1ee244,
-// _build_settings_value) reads it: trimmed, it starts with { and ends with }.
 func inlineJSON(s string) bool {
 	s = strings.TrimSpace(s)
 	return strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}")
 }
 
-// withFailIfUnavailable turns failIfUnavailable on for a sandbox option that sets enabled: true, unless the option or
-// the settings' own sandbox block sets it.
 func withFailIfUnavailable(option, base Record[json.RawMessage]) Record[json.RawMessage] {
 	enabled, _ := option.Get("enabled")
 	_, inOption := option.Get("failIfUnavailable")
@@ -140,9 +131,6 @@ func withFailIfUnavailable(option, base Record[json.RawMessage]) Record[json.Raw
 	return append(option, Field[json.RawMessage]{Key: "failIfUnavailable", Value: json.RawMessage("true")})
 }
 
-// sandboxCombinedLists are the restriction lists that take the entries of both the settings and the option, and
-// sandboxReplacedWhole the objects the option replaces instead of merging, by their dotted path (sdk.d.ts,
-// Options.sandbox).
 var (
 	sandboxCombinedLists = map[string]bool{
 		"filesystem.denyRead": true, "filesystem.denyWrite": true, "network.deniedDomains": true,
@@ -151,8 +139,6 @@ var (
 	sandboxReplacedWhole = map[string]bool{"ripgrep": true, "network.tlsTerminate": true}
 )
 
-// mergeSandbox merges the sandbox option over the settings' sandbox block: a value the option sets replaces the one
-// at its path, nested objects merge key by key, and a key keeps its place.
 func mergeSandbox(base, option Record[json.RawMessage], path string) Record[json.RawMessage] {
 	merged := append(Record[json.RawMessage]{}, base...)
 	for _, f := range option {
@@ -174,9 +160,6 @@ func mergeSandbox(base, option Record[json.RawMessage], path string) Record[json
 	return merged
 }
 
-// sandboxExceptions applies what the merge does beyond replacing and combining (settings/sandbox-merge-exceptions):
-// without an allowRead of the option's own, a settings allowRead entry at or inside a path of the option's denyRead
-// is dropped, and a settings filesystem.disabled is dropped when the option lists credentials.files.
 func sandboxExceptions(merged, option Record[json.RawMessage]) Record[json.RawMessage] {
 	raw, ok := merged.Get("filesystem")
 	filesystem := sandboxObject(raw)

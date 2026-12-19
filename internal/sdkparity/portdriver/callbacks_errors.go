@@ -5,7 +5,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// errorsCallbacks gives Options a stderr callback that records each chunk, as the reference's driver does.
 func errorsCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	if !cb.Stderr {
 		return

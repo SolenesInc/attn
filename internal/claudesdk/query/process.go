@@ -25,7 +25,6 @@ func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClau
 	return start(claudesdk.SpawnOptions{Command: l.Command, Args: l.Args, Cwd: l.Dir, Env: l.Env, Signal: signal})
 }
 
-// Exec starts the CLI with os/exec in its own process group, as the SDK starts it without a spawn hook.
 func Exec(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 	if o.Cwd != "" {
 		if _, err := os.Stat(o.Cwd); errors.Is(err, fs.ErrNotExist) {
@@ -53,7 +52,7 @@ func Exec(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 		return nil, err
 	}
 	p.exited = make(chan struct{})
-	go p.reap()
+	go p.waitThenKillGroup()
 	return p, nil
 }
 
@@ -71,10 +70,7 @@ func (p *execProcess) Stdout() io.ReadCloser           { return p.stdout }
 func (p *execProcess) Stderr() io.ReadCloser           { return p.stderr }
 func (p *execProcess) Signal(sig syscall.Signal) error { return p.cmd.Process.Signal(sig) }
 
-// reap waits for the CLI to exit, then kills what it left running in its process group, attn's addition to the SDK's
-// close order (the group-kill deviation). The kill also ends a pipe a leftover held open, so reading stdout to its end
-// still ends. It waits on the process, not on exec.Cmd, which would close stdout before every line was read.
-func (p *execProcess) reap() {
+func (p *execProcess) waitThenKillGroup() {
 	state, err := p.cmd.Process.Wait()
 	_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
 	if err == nil {
@@ -84,7 +80,6 @@ func (p *execProcess) reap() {
 	close(p.exited)
 }
 
-// Wait returns the CLI's exit once stdout and stderr were read to their end, and releases the pipes.
 func (p *execProcess) Wait() (claudesdk.Opt[int], string) {
 	<-p.exited
 	for _, pipe := range []io.Closer{p.stdin, p.stdout, p.stderr} {
@@ -157,8 +152,7 @@ type lineWriter struct {
 	lines   [][]byte
 	closing bool
 	gone    bool
-	// closed closes once the writer stopped: stdin ended, or the CLI is gone.
-	closed chan struct{}
+	closed  chan struct{}
 }
 
 func newLineWriter(w io.WriteCloser) *lineWriter {

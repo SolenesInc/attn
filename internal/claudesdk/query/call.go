@@ -40,7 +40,7 @@ func (q *Query) Call(method string, args ...any) (json.RawMessage, error) {
 		return nil, err
 	}
 	q.state = state
-	q.tickAt(q.state.Due())
+	q.scheduleTick(q.state.Due())
 	q.issuedCall()
 	q.mu.Unlock()
 	r := <-answer
@@ -55,7 +55,6 @@ func (q *Query) issuedCall() {
 	q.issued = make(chan struct{})
 }
 
-// NextCall is closed once the next method call has reached the core, which has written its request by then.
 func (q *Query) NextCall() <-chan struct{} {
 	q.mu.Lock()
 	defer q.mu.Unlock()

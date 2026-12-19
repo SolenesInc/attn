@@ -6,16 +6,11 @@ import (
 	"strconv"
 )
 
-// McpServerConfig is one entry of Options.mcpServers. JSON is the entry as the caller wrote it, which reaches the CLI
-// unchanged: a stdio, sse or http server the CLI runs or dials, or an in-process server's {type: "sdk", name}.
-// Instance is an in-process server's MCP server, the instance createSdkMcpServer returns.
 type McpServerConfig struct {
 	JSON     json.RawMessage
 	Instance McpServerInstance
 }
 
-// McpServerInstance is an in-process MCP server: it answers one JSON-RPC message from the CLI, with nil for a
-// notification or a response, which get no answer.
 type McpServerInstance interface {
 	Answer(ctx context.Context, message json.RawMessage) (json.RawMessage, error)
 }
@@ -32,8 +27,6 @@ func (c *McpServerConfig) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// InProcess says the entry is an in-process server, which the SDK runs itself and names to the CLI in
-// sdkMcpServers.
 func (c McpServerConfig) InProcess() bool {
 	var head struct {
 		Type string `json:"type"`
@@ -49,8 +42,6 @@ const (
 
 func mcpDelivery(o *Options) string { return o.McpServersDelivery.Or(mcpDeliveryInitialize) }
 
-// mcpServers splits Options.mcpServers, in the caller's order, into the servers the CLI runs or dials and the
-// in-process ones.
 func mcpServers(o *Options) (process, inProcess Record[McpServerConfig]) {
 	servers, _ := o.McpServers.Get()
 	for _, f := range servers {
@@ -87,9 +78,6 @@ func argvStrictMcpConfig(o *Options) []string {
 	return nil
 }
 
-// argvAwaitInitialize tells the CLI to read the initialize request at launch, which it needs for every field it
-// reads only then: mcpServers, plugins and settings (sdk.d.ts on SDKControlInitializeRequest). The options sweep
-// shows the flag exactly when one of the three is in the request, in all 2347 cases.
 func argvAwaitInitialize(o *Options) []string {
 	for _, field := range []func(*Options) (any, bool){initMcpServers, initPlugins, initSettings} {
 		if _, ok := field(o); ok {
@@ -99,9 +87,6 @@ func argvAwaitInitialize(o *Options) []string {
 	return nil
 }
 
-// refuseMcp refuses what the SDK refuses at option intake: a delivery other than initialize or argv
-// (sweep mcpServersDelivery#2), and dialog kinds declared without onUserDialog to answer them (sdk.d.ts on
-// supportedDialogKinds, sweep supportedDialogKinds#2).
 func refuseMcp(o *Options) error {
 	if d := mcpDelivery(o); d != mcpDeliveryInitialize && d != mcpDeliveryArgv {
 		return &OptionError{Option: "mcpServersDelivery", Reason: strconv.Quote(d) + " is not initialize or argv"}

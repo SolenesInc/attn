@@ -5,24 +5,17 @@ import (
 	"slices"
 )
 
-// backgroundState holds the CLI's live background tasks as its latest system/background_tasks_changed listed them,
-// with each subagent that frame says waits on a listed task: it starts again when that task ends
-// (background/agent-restarts-after-its-command).
 type backgroundState struct {
 	Tasks []Task `json:"tasks,omitzero"`
 }
 
-// Task is one background task of the CLI process, keyed by its task_id. A task that runs again keeps its ID and gets
-// a new RunID.
 type Task struct {
 	ID          string `json:"id"`
 	RunID       string `json:"run_id,omitzero"`
 	Type        string `json:"type,omitzero"`
 	Description string `json:"description,omitzero"`
-	// Ambient is a task the CLI says is not activity, such as a watcher.
-	Ambient bool `json:"ambient,omitzero"`
-	// Waiting is a subagent that finished a run and waits on a background task it started before it runs again.
-	Waiting bool `json:"waiting,omitzero"`
+	Ambient     bool   `json:"ambient,omitzero"`
+	Waiting     bool   `json:"waiting,omitzero"`
 }
 
 func (b backgroundState) find(id string) int {
@@ -67,8 +60,6 @@ func (s *State) replaceTasks(m Message) {
 	s.touch()
 }
 
-// startTask brings a listed task to the run a task_started names, unless that run sorts before the one it holds:
-// run ids sort in the order a task's runs open, so such a frame is late (sdk.d.ts, SDKTaskStartedMessage.run_id).
 func (s *State) startTask(m Message) {
 	var f struct {
 		TaskID string `json:"task_id"`

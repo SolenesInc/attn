@@ -82,8 +82,6 @@ type Options struct {
 	SpawnClaudeCodeProcess          SpawnClaudeCodeProcess             `json:"-"`
 }
 
-// UnmarshalJSON reads Options as a scenario or a caller writes them in JSON: env is an object of variables, where a
-// null value leaves the variable out.
 func (o *Options) UnmarshalJSON(b []byte) error {
 	type plain Options
 	if err := json.Unmarshal(b, (*plain)(o)); err != nil {

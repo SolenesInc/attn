@@ -6,8 +6,6 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
-// BackgroundTasks is backgroundTasks(toolUseId?): it moves the running foreground task toolUseID started to the
-// background, or every one when toolUseID is absent, and reports false only when toolUseID named none.
 func (q *Query) BackgroundTasks(toolUseID claudesdk.Opt[string]) (bool, error) {
 	var args []any
 	if id, ok := toolUseID.Get(); ok {

@@ -35,7 +35,6 @@ func onToolUseSummary(s *State, m Message, to Effects) { s.yield(m, to) }
 
 func onSystemUiInvalidate(s *State, m Message, to Effects) { s.yield(m, to) }
 
-// kindsView decodes m into a view of one kind. A field the view does not name stays in m.Raw.
 func kindsView(m Message, kind string, view any) error {
 	if m.Kind() != kind {
 		return fmt.Errorf("claudesdk: a %q message is not %q", m.Kind(), kind)
@@ -46,8 +45,6 @@ func kindsView(m Message, kind string, view any) error {
 	return nil
 }
 
-// ActiveGoalMessage is SDKActiveGoalMessage: a /goal check found the goal met, which clears it (Value is null), or
-// not met yet.
 type ActiveGoalMessage struct {
 	Value     Null[ActiveGoal] `json:"value"`
 	UUID      string           `json:"uuid"`
@@ -67,8 +64,6 @@ func (m Message) ActiveGoal() (ActiveGoalMessage, error) {
 	return v, kindsView(m, "active_goal", &v)
 }
 
-// ConversationResetMessage is SDKConversationResetMessage: the conversation was discarded, by /clear among others,
-// and goes on under NewConversationID.
 type ConversationResetMessage struct {
 	NewConversationID string      `json:"new_conversation_id"`
 	Trigger           Opt[string] `json:"trigger,omitzero"`
@@ -83,7 +78,6 @@ func (m Message) ConversationReset() (ConversationResetMessage, error) {
 	return v, kindsView(m, "conversation_reset", &v)
 }
 
-// PromptSuggestionMessage is SDKPromptSuggestionMessage: a predicted next prompt, after a turn.
 type PromptSuggestionMessage struct {
 	Suggestion string `json:"suggestion"`
 	UUID       string `json:"uuid"`
@@ -95,8 +89,6 @@ func (m Message) PromptSuggestion() (PromptSuggestionMessage, error) {
 	return v, kindsView(m, "prompt_suggestion", &v)
 }
 
-// ControlRequestProgressMessage is SDKControlRequestProgressMessage: progress of a long control request the caller
-// sent, named by RequestID. The retry counters come only with Status "api_retry".
 type ControlRequestProgressMessage struct {
 	RequestID    string      `json:"request_id"`
 	Status       string      `json:"status"`
@@ -113,7 +105,6 @@ func (m Message) ControlRequestProgress() (ControlRequestProgressMessage, error)
 	return v, kindsView(m, "system/control_request_progress", &v)
 }
 
-// FilesPersistedEvent is SDKFilesPersistedEvent: files the CLI uploaded, and those it failed to.
 type FilesPersistedEvent struct {
 	Files       []PersistedFile   `json:"files"`
 	Failed      []UnpersistedFile `json:"failed"`
@@ -137,8 +128,6 @@ func (m Message) FilesPersisted() (FilesPersistedEvent, error) {
 	return v, kindsView(m, "system/files_persisted", &v)
 }
 
-// InformationalMessage is SDKInformationalMessage: a plain-text banner at a level, such as a hook's feedback or a
-// warning. PreventContinuation says execution stops after it.
 type InformationalMessage struct {
 	Content             string      `json:"content"`
 	Level               string      `json:"level"`
@@ -154,7 +143,6 @@ func (m Message) Informational() (InformationalMessage, error) {
 	return v, kindsView(m, "system/informational", &v)
 }
 
-// MemoryRecallMessage is SDKMemoryRecallMessage: memories the CLI brought into the turn.
 type MemoryRecallMessage struct {
 	Mode      string           `json:"mode"`
 	Memories  []RecalledMemory `json:"memories"`
@@ -173,7 +161,6 @@ func (m Message) MemoryRecall() (MemoryRecallMessage, error) {
 	return v, kindsView(m, "system/memory_recall", &v)
 }
 
-// MirrorErrorMessage is SDKMirrorErrorMessage: a batch of transcript lines a session store refused, now dropped.
 type MirrorErrorMessage struct {
 	Error     string         `json:"error"`
 	Key       MirrorErrorKey `json:"key"`
@@ -192,7 +179,6 @@ func (m Message) MirrorError() (MirrorErrorMessage, error) {
 	return v, kindsView(m, "system/mirror_error", &v)
 }
 
-// NotificationMessage is SDKNotificationMessage: a text notification with a key and a priority.
 type NotificationMessage struct {
 	Key       string      `json:"key"`
 	Text      string      `json:"text"`
@@ -208,8 +194,6 @@ func (m Message) Notification() (NotificationMessage, error) {
 	return v, kindsView(m, "system/notification", &v)
 }
 
-// ThinkingTokensMessage is SDKThinkingTokensMessage: an estimate of the thinking tokens so far in the current
-// thinking block, for progress only.
 type ThinkingTokensMessage struct {
 	EstimatedTokens      int64       `json:"estimated_tokens"`
 	EstimatedTokensDelta int64       `json:"estimated_tokens_delta"`
@@ -223,7 +207,6 @@ func (m Message) ThinkingTokens() (ThinkingTokensMessage, error) {
 	return v, kindsView(m, "system/thinking_tokens", &v)
 }
 
-// WorkerShuttingDownMessage is SDKWorkerShuttingDownMessage: a remote worker's reason for going away.
 type WorkerShuttingDownMessage struct {
 	Reason    string `json:"reason"`
 	UUID      string `json:"uuid"`
@@ -235,7 +218,6 @@ func (m Message) WorkerShuttingDown() (WorkerShuttingDownMessage, error) {
 	return v, kindsView(m, "system/worker_shutting_down", &v)
 }
 
-// ToolProgressMessage is SDKToolProgressMessage: a tool call, or a hook, still running after ElapsedTimeSeconds.
 type ToolProgressMessage struct {
 	ToolUseID          string                         `json:"tool_use_id"`
 	ToolName           string                         `json:"tool_name"`
@@ -250,7 +232,6 @@ type ToolProgressMessage struct {
 	SessionID          string                         `json:"session_id"`
 }
 
-// ToolProgressSubagentRetry is a subagent waiting out an API retry.
 type ToolProgressSubagentRetry struct {
 	AgentID       string      `json:"agent_id"`
 	Attempt       int64       `json:"attempt"`
@@ -265,7 +246,6 @@ func (m Message) ToolProgress() (ToolProgressMessage, error) {
 	return v, kindsView(m, "tool_progress", &v)
 }
 
-// ToolUseSummaryMessage is SDKToolUseSummaryMessage: a summary of the tool calls named by PrecedingToolUseIDs.
 type ToolUseSummaryMessage struct {
 	Summary             string   `json:"summary"`
 	PrecedingToolUseIDs []string `json:"preceding_tool_use_ids"`
@@ -278,7 +258,6 @@ func (m Message) ToolUseSummary() (ToolUseSummaryMessage, error) {
 	return v, kindsView(m, "tool_use_summary", &v)
 }
 
-// SessionCronSummary is a scheduled wakeup of the session, as a Stop or SubagentStop hook's input lists it.
 type SessionCronSummary struct {
 	ID        string `json:"id"`
 	Schedule  string `json:"schedule"`

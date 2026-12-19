@@ -54,8 +54,6 @@ type RunEnded struct {
 // Refused says an event reached a State that cannot take it, such as the zero State.
 type Refused struct{ Err error }
 
-// Ended says the query is over: nil after a clean end, else the error the caller sees. Stop says the CLI still runs
-// and the driver stops it at once: SIGTERM now and SIGKILL KillAfter later.
 type Ended struct {
 	Err  error
 	Stop bool

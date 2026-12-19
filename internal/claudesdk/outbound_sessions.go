@@ -12,12 +12,10 @@ type RewindFilesRequest struct {
 
 func (RewindFilesRequest) Subtype() string { return "rewind_files" }
 
-// RewindFilesOptions is the second argument of rewindFiles.
 type RewindFilesOptions struct {
 	DryRun Opt[bool] `json:"dryRun,omitzero"`
 }
 
-// RewindFilesResult is the CLI's answer to rewind_files as it wrote it.
 type RewindFilesResult = json.RawMessage
 
 func callRewindFiles(s *State, ref string, args []json.RawMessage, to Effects) error {

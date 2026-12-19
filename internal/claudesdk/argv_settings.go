@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// settingsState says the initialize request carried settings, which the CLI must confirm it applied.
 type settingsState struct {
 	SentSettings bool `json:"sent_settings,omitzero"`
 }
@@ -22,7 +21,6 @@ type (
 	SkillsOption    = json.RawMessage
 )
 
-// SettingSource is one settings file layer the CLI reads.
 type SettingSource = string
 
 const (
@@ -31,8 +29,6 @@ const (
 	SettingSourceLocal   SettingSource = "local"
 )
 
-// DeliveryArgv and DeliveryInitialize are the values of settingsDelivery and pluginDelivery: on the command line, or in
-// the initialize request of a CLI started with --await-initialize.
 const (
 	DeliveryArgv       = "argv"
 	DeliveryInitialize = "initialize"
@@ -47,8 +43,6 @@ func argvAgent(o *Options) []string {
 	return nil
 }
 
-// argvAllowedTools writes allowedTools, then a Skill rule for each enabled skill the caller did not already allow,
-// as one flag (settings/allowed-tools-and-skills).
 func argvAllowedTools(o *Options) []string {
 	tools := slices.Clone(o.AllowedTools.Or(nil))
 	add := func(rule string) {
@@ -78,8 +72,6 @@ func argvSettingSources(o *Options) []string {
 	return []string{"--setting-sources=" + strings.Join(sources, ",")}
 }
 
-// argvInitializeFields also writes --await-initialize when settings or plugins go by initialize and the row before
-// it, which owns that flag, did not.
 func argvInitializeFields(o *Options) []string {
 	var args []string
 	settings := settingsByInitialize(o)
@@ -92,8 +84,6 @@ func argvInitializeFields(o *Options) []string {
 	return args
 }
 
-// argvPluginDir writes every plugin in the option's order, each with its own flag, so --plugin-dir= and
-// --plugin-dir-no-mcp= interleave (settings/plugins-mixed-mcp-discovery).
 func argvPluginDir(o *Options) []string {
 	if pluginsByInitialize(o) {
 		return nil
@@ -109,7 +99,6 @@ func argvPluginDir(o *Options) []string {
 	return args
 }
 
-// argvPluginDirNoMcp writes nothing: argvPluginDir writes --plugin-dir-no-mcp= among the plugins in their order.
 func argvPluginDirNoMcp(o *Options) []string { return nil }
 
 func argvManagedSettings(o *Options) []string {
@@ -177,7 +166,6 @@ func pluginsByInitialize(o *Options) bool {
 	return o.PluginDelivery.Or(DeliveryArgv) == DeliveryInitialize && len(o.Plugins.Or(nil)) > 0
 }
 
-// skillsOf reads the skills option: all for 'all', names for a list, ok false when it is absent or neither.
 func skillsOf(o *Options) (all bool, names []string, ok bool) {
 	raw, set := o.Skills.Get()
 	if !set {
@@ -193,15 +181,12 @@ func skillsOf(o *Options) (all bool, names []string, ok bool) {
 	return false, names, true
 }
 
-// SkillNameError refuses a skill name that a Skill(name) rule cannot carry; the SDK throws it as a TelemetrySafeError.
 type SkillNameError struct{ OptionError }
 
 func (e *SkillNameError) Unwrap() error { return &e.OptionError }
 
 func (e *SkillNameError) Kind() ErrorKind { return ErrorKind{Name: "TelemetrySafeError"} }
 
-// skillNameDelimiters are the characters the CLI's --allowedTools tokenizer splits on and no skill folder name holds,
-// as _validate_skill_name in the MIT Python SDK (a1ee244, transport/subprocess_cli.py) has them; see NOTICE.
 var skillNameDelimiters = regexp.MustCompile(`[(),\x00-\x1f\x7f-\x9f\x{feff}]`)
 
 func refuseSkills(o *Options) error {

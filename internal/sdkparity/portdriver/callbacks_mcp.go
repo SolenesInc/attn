@@ -16,8 +16,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// mcpCallbacks gives the query the scenario's onElicitation and onUserDialog, each answering its calls in order and
-// recording them, and gives each in-process server the scenario declares its fake server as the instance.
 func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	if len(cb.OnElicitation) > 0 {
 		o.OnElicitation = claudesdk.OnElicitation(d.inOrder("onElicitation", cb.OnElicitation))
@@ -34,8 +32,6 @@ func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	}
 }
 
-// inProcess gives an in-process server the scenario declares its instance: the SDK's own server built with
-// query.CreateSdkMcpServer when the scenario asks for createSdkMcpServer, else its fake server.
 func (d *driver) inProcess(name string, c claudesdk.McpServerConfig) claudesdk.McpServerConfig {
 	spec, declared := d.sc.MCP[name]
 	if !declared || spec.Transport != sdkparity.MCPSDK || !c.InProcess() {
@@ -57,7 +53,6 @@ func (d *driver) inProcess(name string, c claudesdk.McpServerConfig) claudesdk.M
 	return query.CreateSdkMcpServer(query.CreateSdkMcpServerOptions{Name: name, Tools: tools})
 }
 
-// inOrder answers the n-th call with the n-th answer and records each call's input beside it.
 func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(context.Context, json.RawMessage) (json.RawMessage, error) {
 	var mu sync.Mutex
 	next := 0
@@ -92,9 +87,6 @@ func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(conte
 	}
 }
 
-// fakeMCPServer is a scenario's in-process server: the fake MCP server's answers, one JSON-RPC message at a time. As
-// the reference's server does, it holds its answer to a method its wait names until a resolve step names the label,
-// and once it handed its answer over the run sees mcp:<server>/<method>.
 type fakeMCPServer struct {
 	d    *driver
 	name string

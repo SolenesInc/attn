@@ -2,7 +2,6 @@ package claudesdk
 
 import "encoding/json"
 
-// onSystemCommandsChanged keeps the pushed command list, which supportedCommands answers from then on.
 func onSystemCommandsChanged(s *State, m Message, to Effects) {
 	var frame struct {
 		Commands json.RawMessage `json:"commands"`

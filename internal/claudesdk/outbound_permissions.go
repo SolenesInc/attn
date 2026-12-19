@@ -28,7 +28,6 @@ type SetPermissionModeRequest struct {
 
 func (SetPermissionModeRequest) Subtype() string { return "set_permission_mode" }
 
-// SetPermissionModeResponse is what setPermissionMode resolves with: the mode now in effect.
 type SetPermissionModeResponse struct {
 	Mode PermissionMode `json:"mode"`
 }
@@ -45,8 +44,6 @@ func callSetPermissionMode(s *State, ref string, args []json.RawMessage, to Effe
 	return nil
 }
 
-// resultSetPermissionMode is the CLI's mode as {mode}, or null, the TypeScript undefined, when the answer names no
-// PermissionMode.
 func resultSetPermissionMode(response json.RawMessage) (json.RawMessage, error) {
 	var answer struct {
 		Mode json.RawMessage `json:"mode"`

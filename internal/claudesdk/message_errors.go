@@ -16,8 +16,6 @@ func onSystemSessionWritesLost(s *State, m Message, to Effects) { s.yield(m, to)
 
 func onSystemModelFallback(s *State, m Message, to Effects) { s.yield(m, to) }
 
-// AssistantMessageError is SDKAssistantMessageError: why the CLI ended a turn or retried a request, on an assistant
-// message's error, on api_retry and on the StopFailure hook. The CLI may add values.
 type AssistantMessageError string
 
 const (
@@ -36,8 +34,6 @@ const (
 	AssistantErrorCloudCredentialError AssistantMessageError = "cloud_credential_error"
 )
 
-// APIRetryMessage is SDKAPIRetryMessage, system/api_retry: a failed request the CLI retries after RetryDelayMs.
-// ErrorStatus is null for a failure with no HTTP response.
 type APIRetryMessage struct {
 	Attempt      int                     `json:"attempt"`
 	MaxRetries   int                     `json:"max_retries"`
@@ -55,13 +51,11 @@ type APIRetryNoResponse struct {
 	RetryWaitMs float64 `json:"retry_wait_ms"`
 }
 
-// APIRetryUsageLimit is a retry that waits for the account's usage limit to reset at ResetsAt, in unix seconds.
 type APIRetryUsageLimit struct {
 	RateLimitType Opt[string] `json:"rate_limit_type,omitzero"`
 	ResetsAt      float64     `json:"resets_at"`
 }
 
-// AuthStatusMessage is SDKAuthStatusMessage, auth_status: a sign-in in progress, or its failure in Error.
 type AuthStatusMessage struct {
 	IsAuthenticating bool        `json:"isAuthenticating"`
 	Output           []string    `json:"output"`
@@ -70,14 +64,12 @@ type AuthStatusMessage struct {
 	SessionID        string      `json:"session_id"`
 }
 
-// RateLimitEvent is SDKRateLimitEvent, rate_limit_event: the subscription's rate limit changed.
 type RateLimitEvent struct {
 	RateLimitInfo RateLimitInfo `json:"rate_limit_info"`
 	UUID          string        `json:"uuid"`
 	SessionID     string        `json:"session_id"`
 }
 
-// RateLimitInfo is SDKRateLimitInfo. Its string fields carry the CLI's values, which may grow.
 type RateLimitInfo struct {
 	Status                          string       `json:"status"`
 	ResetsAt                        Opt[float64] `json:"resetsAt,omitzero"`
@@ -96,9 +88,6 @@ type RateLimitInfo struct {
 	HasChargeableSavedPaymentMethod Opt[bool]    `json:"hasChargeableSavedPaymentMethod,omitzero"`
 }
 
-// ModelFallbackMessage is system/model_fallback, a kind sdk.d.ts does not declare: FallbackModel answers in place of
-// OriginalModel for the reason Trigger names, model_not_found in errors/model-not-found-fallback and last_resort in
-// hooks/stop-failure.
 type ModelFallbackMessage struct {
 	Trigger       string `json:"trigger"`
 	OriginalModel string `json:"original_model"`
@@ -108,8 +97,6 @@ type ModelFallbackMessage struct {
 	SessionID     string `json:"session_id"`
 }
 
-// ModelRefusalFallbackMessage is SDKModelRefusalFallbackMessage, system/model_refusal_fallback: a refused turn
-// retried on FallbackModel. RetractedMessageUUIDs are messages the caller drops from its transcript.
 type ModelRefusalFallbackMessage struct {
 	Trigger                string        `json:"trigger"`
 	Direction              string        `json:"direction"`
@@ -126,8 +113,6 @@ type ModelRefusalFallbackMessage struct {
 	SessionID              string        `json:"session_id"`
 }
 
-// ModelRefusalNoFallbackMessage is SDKModelRefusalNoFallbackMessage, system/model_refusal_no_fallback: a refused
-// turn that no fallback retries.
 type ModelRefusalNoFallbackMessage struct {
 	OriginalModel          string       `json:"original_model"`
 	RequestID              Null[string] `json:"request_id"`
@@ -139,8 +124,6 @@ type ModelRefusalNoFallbackMessage struct {
 	SessionID              string       `json:"session_id"`
 }
 
-// SessionWritesLostMessage is SDKSessionWritesLostMessage, system/session_writes_lost: the CLI could not save what
-// Lost names, for the reason ErrorCode names.
 type SessionWritesLostMessage struct {
 	ErrorCode            string        `json:"error_code"`
 	Lost                 []string      `json:"lost"`
@@ -177,7 +160,6 @@ func (m Message) SessionWritesLost() (SessionWritesLostMessage, bool) {
 	return errorsView[SessionWritesLostMessage](m, "system/session_writes_lost")
 }
 
-// errorsView reads m as the view of its kind; false when m is another kind or its fields do not fit the view.
 func errorsView[V any](m Message, kind string) (V, bool) {
 	var v V
 	if m.Kind() != kind {

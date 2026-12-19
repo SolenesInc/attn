@@ -47,8 +47,6 @@ type Answer struct {
 	Silent bool
 }
 
-// EndInput says the caller's prompt ended; StringPrompt says it was a string, which a query started by startup()
-// learns only here.
 type EndInput struct {
 	At           int64
 	StringPrompt bool
@@ -116,9 +114,6 @@ func Begin(l Launch, b Beginning, to Effects) State {
 	return s
 }
 
-// Beginning is what a driver knows when it starts the CLI: the time, a seed for request ids, whether the caller
-// used startup(), whether its prompt is a string, and startup()'s initializeTimeoutMs in nanoseconds, which unset
-// leaves at InitializeBudget.
 type Beginning struct {
 	At                int64
 	Seed              uint64
@@ -184,7 +179,6 @@ func (s *State) line(ev Line, to Effects) {
 	s.armCeiling(ev.At)
 }
 
-// yield gives the caller m, unless the caller closed the query, after which the SDK's iterator is done.
 func (s *State) yield(m Message, to Effects) {
 	if s.d.Lifecycle.Closing {
 		return
@@ -266,7 +260,6 @@ type ControlError struct{ Message, Code string }
 
 func (e *ControlError) Error() string { return "claudesdk: the CLI refused the request: " + e.Message }
 
-// Kind is how the SDK throws a refused request: an Error of class control_request_failed (sessions/rewind-files).
 func (e *ControlError) Kind() ErrorKind {
 	return ErrorKind{Name: "Error", Fields: Record[any]{{Key: "errorClass", Value: "control_request_failed"}}}
 }
@@ -324,9 +317,6 @@ func (s *State) inbound(m Message, to Effects) {
 	}
 }
 
-// answeredAlone is an inbound request the SDK answers itself, without running caller code, when the caller gave
-// nothing to answer it, such as an elicitation without onElicitation. Its answer goes out before the CLI's next line
-// is read.
 type answeredAlone interface {
 	answerAlone(s *State) (Answer, bool)
 }

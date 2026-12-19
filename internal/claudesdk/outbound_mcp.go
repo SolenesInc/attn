@@ -19,8 +19,6 @@ type McpReconnectRequest struct {
 
 func (McpReconnectRequest) Subtype() string { return "mcp_reconnect" }
 
-// McpSetServersRequest replaces the servers the session's earlier setMcpServers calls and in-process servers gave
-// the CLI. Each entry goes as the caller wrote it.
 type McpSetServersRequest struct {
 	Servers Record[McpServerConfig] `json:"servers"`
 }
@@ -38,7 +36,6 @@ type McpToggleRequest struct {
 
 func (McpToggleRequest) Subtype() string { return "mcp_toggle" }
 
-// SetMcpPermissionModeOverrideRequest pins a server's permission mode, "default" or "auto", or clears it with null.
 type SetMcpPermissionModeOverrideRequest struct {
 	ServerName string       `json:"serverName"`
 	Mode       Null[string] `json:"mode"`
@@ -48,7 +45,6 @@ func (SetMcpPermissionModeOverrideRequest) Subtype() string {
 	return "set_mcp_permission_mode_override"
 }
 
-// methodArgs decodes a method's JSON arguments into their Go values, in order; a missing argument keeps its zero.
 func methodArgs(method string, args []json.RawMessage, into ...any) error {
 	for i, arg := range args {
 		if i >= len(into) {
@@ -69,7 +65,6 @@ func callMcpServerStatus(s *State, ref string, args []json.RawMessage, to Effect
 	return nil
 }
 
-// resultMcpServerStatus is the answer's mcpServers list (mcp/server-methods).
 func resultMcpServerStatus(response json.RawMessage) (json.RawMessage, error) {
 	var r struct {
 		McpServers json.RawMessage `json:"mcpServers"`
@@ -111,7 +106,6 @@ func callSetMcpPermissionModeOverride(s *State, ref string, args []json.RawMessa
 	return nil
 }
 
-// resultSetMcpPermissionModeOverride is the answer, or {} when the CLI answers with no body (mcp/server-methods).
 func resultSetMcpPermissionModeOverride(response json.RawMessage) (json.RawMessage, error) {
 	if len(response) == 0 || string(response) == "null" {
 		return json.RawMessage("{}"), nil

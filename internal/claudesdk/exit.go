@@ -8,8 +8,6 @@ type errorsState struct {
 	StartupFailureReason string `json:"startup_failure_reason,omitzero"`
 }
 
-// ExitError ends a query whose CLI exited with an error: FromResult when an error result came before the exit, and
-// StartupFailureReason the startup_failure_reason of that result, as frames/error-result-without-idle records it.
 type ExitError struct {
 	Code                 Opt[int]
 	Signal               string

@@ -6,7 +6,6 @@ import (
 	"strconv"
 )
 
-// HookEvent names an event the CLI runs hooks for: a key of Options.Hooks.
 type HookEvent = string
 
 const (
@@ -47,7 +46,6 @@ const (
 	HookPreSkillShellCommand HookEvent = "PreSkillShellCommand"
 )
 
-// HookEvents is the SDK's HOOK_EVENTS, in its order.
 var HookEvents = []HookEvent{
 	HookPreToolUse, HookPostToolUse, HookPostToolUseFailure, HookPostToolBatch, HookNotification, HookUserPromptSubmit,
 	HookUserPromptExpansion, HookSessionStart, HookSessionEnd, HookStop, HookStopFailure, HookInterrupt,
@@ -58,7 +56,6 @@ var HookEvents = []HookEvent{
 	HookPreSkillShellCommand,
 }
 
-// ExitReason is why a session ended, as SessionEndHookInput.reason gives it.
 type ExitReason = string
 
 const (
@@ -69,10 +66,8 @@ const (
 	ExitOther           ExitReason = "other"
 )
 
-// ExitReasons is the SDK's EXIT_REASONS, in its order.
 var ExitReasons = []ExitReason{ExitClear, ExitResume, ExitLogout, ExitPromptInputExit, ExitOther}
 
-// HookPermissionDecision is a PreToolUse answer's hookSpecificOutput.permissionDecision.
 type HookPermissionDecision = string
 
 const (
@@ -82,19 +77,12 @@ const (
 	HookDefer HookPermissionDecision = "defer"
 )
 
-// HookInput is what the CLI passes a hook callback: one of the SDK's *HookInput types, as JSON.
 type HookInput = json.RawMessage
 
-// HookJSONOutput is a hook callback's answer, a SyncHookJSONOutput or an AsyncHookJSONOutput as JSON. The CLI reads
-// it as the callback returned it.
 type HookJSONOutput = json.RawMessage
 
-// HookCallback answers one call of a hook: input is the event's HookInput, toolUseID the call's tool_use_id when the
-// CLI gave one. ctx ends when the query is aborted. An error is what a TypeScript callback throws.
 type HookCallback func(ctx context.Context, input HookInput, toolUseID Opt[string]) (HookJSONOutput, error)
 
-// HookCallbackMatcher is one matcher group of Options.Hooks: its callbacks run for each call of the event that
-// Matcher matches, or for every call without one. Timeout is in seconds.
 type HookCallbackMatcher struct {
 	Matcher   Opt[string]
 	Hooks     []HookCallback
@@ -109,15 +97,11 @@ type sdkHookCallbackMatcher struct {
 	OnFailure       Opt[string]  `json:"onFailure,omitzero"`
 }
 
-// HookCallbacks names each callback of Options.Hooks by the callback id the initialize request announces for it.
 func HookCallbacks(o Options) map[string]HookCallback {
 	_, byID := registerHooks(o)
 	return byID
 }
 
-// registerHooks numbers the callbacks hook_0, hook_1, … in the order Options.Hooks lists its events, their matcher
-// groups and their callbacks, and gives the initialize request's hooks field. An event with no matcher group is left
-// out.
 func registerHooks(o Options) (Record[[]sdkHookCallbackMatcher], map[string]HookCallback) {
 	hooks, _ := o.Hooks.Get()
 	request := Record[[]sdkHookCallbackMatcher]{}
@@ -140,9 +124,6 @@ func registerHooks(o Options) (Record[[]sdkHookCallbackMatcher], map[string]Hook
 	return request, byID
 }
 
-// HooksNotAppliedError refuses a session with an onFailure: 'block' hook whose CLI answered initialize without
-// hook_on_failure_supported, or with hooks_applied: false; the SDK throws a plain Error
-// (hooks/on-failure-block-unsupported, hooks/on-failure-block-not-applied).
 type HooksNotAppliedError struct{}
 
 func (*HooksNotAppliedError) Error() string {
@@ -151,7 +132,6 @@ func (*HooksNotAppliedError) Error() string {
 
 func (*HooksNotAppliedError) Kind() ErrorKind { return ErrorKind{Name: "Error"} }
 
-// HookOnFailureBlock is onFailure: 'block': a callback that throws blocks the tool use.
 const HookOnFailureBlock = "block"
 
 func hooksBlock(o *Options) bool {

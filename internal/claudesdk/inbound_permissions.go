@@ -8,12 +8,8 @@ import (
 
 type permissionsState struct{}
 
-// CanUseTool is the canUseTool option: it decides whether the CLI runs a tool call. A nil result is the TypeScript
-// callback returning null, after which the SDK writes no answer and the call waits. ctx ends when the CLI cancels the
-// ask or the query ends, as the callback's abort signal does.
 type CanUseTool func(ctx context.Context, toolName string, input json.RawMessage, options ToolPermissionOptions) (*PermissionResult, error)
 
-// ToolPermissionOptions is what canUseTool receives besides the tool's name and input, under the SDK's names.
 type ToolPermissionOptions struct {
 	Suggestions             Opt[[]PermissionUpdate] `json:"suggestions,omitzero"`
 	BlockedPath             Opt[string]             `json:"blockedPath,omitzero"`
@@ -35,14 +31,12 @@ type ToolPermissionOptions struct {
 	MatchedAskRule          Opt[MatchedAskRule]     `json:"matchedAskRule,omitzero"`
 }
 
-// MatchedAskRule is the ask rule that forced a prompt, as canUseTool's options carry it.
 type MatchedAskRule struct {
 	Source      string      `json:"source"`
 	ToolName    string      `json:"toolName"`
 	RuleContent Opt[string] `json:"ruleContent,omitzero"`
 }
 
-// CanUseToolRequest is the CLI's can_use_tool request: it asks whether a tool call may run.
 type CanUseToolRequest struct {
 	ToolName  string
 	ToolInput json.RawMessage
@@ -109,7 +103,6 @@ func (CanUseToolRequest) Subtype() string { return "can_use_tool" }
 
 func (CanUseToolRequest) Callback() string { return "canUseTool" }
 
-// Input is canUseTool's arguments: the tool's name, its input and the options.
 func (r CanUseToolRequest) Input() json.RawMessage {
 	b, err := json.Marshal(CanUseToolArgs{ToolName: r.ToolName, Input: r.ToolInput, Options: r.Options})
 	if err != nil {
@@ -118,14 +111,12 @@ func (r CanUseToolRequest) Input() json.RawMessage {
 	return b
 }
 
-// CanUseToolArgs is canUseTool's arguments in one JSON object, as InboundRequest.Input gives them.
 type CanUseToolArgs struct {
 	ToolName string                `json:"toolName"`
 	Input    json.RawMessage       `json:"input"`
 	Options  ToolPermissionOptions `json:"options"`
 }
 
-// Response is the callback's answer with toolUseID set to the request's tool_use_id.
 func (r CanUseToolRequest) Response(answer json.RawMessage) (json.RawMessage, error) {
 	var result Record[json.RawMessage]
 	if err := json.Unmarshal(answer, &result); err != nil {
@@ -141,8 +132,6 @@ func (r CanUseToolRequest) Response(answer json.RawMessage) (json.RawMessage, er
 	return json.Marshal(append(result, Field[json.RawMessage]{Key: "toolUseID", Value: id}))
 }
 
-// PermissionResult is canUseTool's answer: allow, with the input to run and rules to add, or deny, with the message
-// Claude reads and whether the turn stops.
 type PermissionResult struct {
 	Behavior               PermissionBehavior                    `json:"behavior"`
 	UpdatedInput           json.RawMessage                       `json:"updatedInput,omitempty"`
@@ -161,12 +150,8 @@ const (
 	PermissionAsk   PermissionBehavior = "ask"
 )
 
-// PermissionDecisionClassification says who decided an answer: user_temporary, user_permanent, user_reject or
-// config.
 type PermissionDecisionClassification string
 
-// PermissionUpdate changes the session's permissions: Type addRules, replaceRules or removeRules with Rules and
-// Behavior, setMode with Mode, addDirectories or removeDirectories with Directories.
 type PermissionUpdate struct {
 	Type        string                      `json:"type"`
 	Rules       Opt[[]PermissionRuleValue]  `json:"rules,omitzero"`
@@ -181,6 +166,4 @@ type PermissionRuleValue struct {
 	RuleContent Opt[string] `json:"ruleContent,omitzero"`
 }
 
-// PermissionUpdateDestination is where a PermissionUpdate is kept: userSettings, projectSettings, localSettings,
-// session or cliArg.
 type PermissionUpdateDestination string

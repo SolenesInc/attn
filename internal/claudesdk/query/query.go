@@ -24,8 +24,6 @@ type Params struct {
 	Spawn claudesdk.SpawnClaudeCodeProcess
 }
 
-// StartupParams are Startup's: no prompt yet, and the budget for the initialize answer, which zero leaves at
-// claudesdk.InitializeBudget. HostEnv and Spawn are as in Params.
 type StartupParams struct {
 	Options           claudesdk.Options
 	InitializeTimeout time.Duration
@@ -41,31 +39,25 @@ type Query struct {
 	proc    claudesdk.SpawnedProcess
 	stdin   *lineWriter
 
-	mu      sync.Mutex
-	state   claudesdk.State
-	out     []claudesdk.Message
-	changed chan struct{}
-	ending  sync.Once
-	refs    uint64
-	waiting map[string]chan<- claudesdk.Resolve
-	asks    map[string]context.CancelFunc
-	// instances are the in-process MCP servers by name, from Options.McpServers and setMcpServers.
+	mu        sync.Mutex
+	state     claudesdk.State
+	out       []claudesdk.Message
+	changed   chan struct{}
+	ending    sync.Once
+	refs      uint64
+	waiting   map[string]chan<- claudesdk.Resolve
+	asks      map[string]context.CancelFunc
 	instances map[string]claudesdk.McpServerInstance
 	issued    chan struct{}
 	asked     int
-	// yielded and taken count the messages the core yielded and the caller took; reading says the caller waits in
-	// Messages for the next.
-	yielded int
-	taken   int
-	reading bool
-	// endSignal ends the spawn hook's SpawnOptions.Signal; aborted says the query is shutting down for an abort.
+	yielded   int
+	taken     int
+	reading   bool
 	endSignal context.CancelFunc
 	aborted   bool
 	exited    bool
 	due       int64
 	tick      *time.Timer
-	// callbacks counts the caller's callbacks still running; settled closes once the query ended, they returned and
-	// the CLI is gone, which gone says.
 	callbacks sync.WaitGroup
 	gone      chan struct{}
 	settled   chan struct{}
@@ -75,8 +67,6 @@ type Query struct {
 }
 
 // Start starts the CLI and sends it the prompt. Cancelling ctx aborts the query, as the SDK's abortController does.
-// A ctx already cancelled starts no CLI: with a string prompt Start fails with an AbortError, and with a prompt stream
-// the query's first read does, as query() throws or fails its first read.
 func Start(ctx context.Context, p Params) (*Query, error) {
 	if ctx.Err() != nil {
 		if p.Prompt.text != nil {
@@ -92,10 +82,6 @@ func Start(ctx context.Context, p Params) (*Query, error) {
 	return q, nil
 }
 
-// Startup starts the CLI and returns once it answered initialize, as the SDK's startup() does, so the prompt the Warm
-// sends goes out only after the answer. It fails with the query's error when the CLI exits first, and with an
-// InitializeTimeoutError when no answer came within the budget; then it closes the CLI as Close does and returns once
-// the CLI is gone.
 func Startup(ctx context.Context, p StartupParams) (*Warm, error) {
 	initialized := make(chan claudesdk.Resolve, 1)
 	b := claudesdk.Beginning{Startup: true}
@@ -121,19 +107,16 @@ func Startup(ctx context.Context, p StartupParams) (*Warm, error) {
 	return nil, r.Err
 }
 
-// Warm is a CLI that answered initialize and waits for its prompt, as the SDK's WarmQuery.
 type Warm struct {
 	q    *Query
 	once sync.Once
 }
 
-// Query sends the prompt and returns the running query. Only the first call sends a prompt.
 func (w *Warm) Query(p Prompt) *Query {
 	w.once.Do(func() { go w.q.feed(p) })
 	return w.q
 }
 
-// Close ends the CLI without sending a prompt.
 func (w *Warm) Close() { _ = w.q.Close() }
 
 func launch(ctx context.Context, o claudesdk.Options, host []string, start claudesdk.SpawnClaudeCodeProcess, b claudesdk.Beginning, initialized chan<- claudesdk.Resolve) (*Query, error) {
@@ -165,7 +148,7 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 	b.At, b.Seed = now(), rand.Uint64()
 	q.mu.Lock()
 	q.state = claudesdk.Begin(l, b, effects{q})
-	q.tickAt(q.state.Due())
+	q.scheduleTick(q.state.Due())
 	q.mu.Unlock()
 	go q.stdin.run()
 	go q.read()
@@ -185,8 +168,6 @@ func newQuery(ctx context.Context, o claudesdk.Options) *Query {
 	}
 }
 
-// abortedBeforeStart is the query of a prompt stream whose ctx was cancelled before Start: no CLI, a first read that
-// fails with an AbortError, and the stream read to its end and dropped, as a running query reads it.
 func abortedBeforeStart(ctx context.Context, p Prompt) *Query {
 	q := newQuery(ctx, claudesdk.Options{})
 	close(q.gone)
@@ -235,7 +216,6 @@ func (q *Query) Messages() iter.Seq2[claudesdk.Message, error] {
 	}
 }
 
-// Done is closed once the query ended, every callback it ran returned and the CLI is gone.
 func (q *Query) Done() <-chan struct{} { return q.settled }
 
 // Err is the error that ended the query, nil before it ended and after a clean end.
@@ -249,11 +229,10 @@ func (q *Query) step(ev claudesdk.Event) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.state = claudesdk.Step(q.state, ev, effects{q})
-	q.tickAt(q.state.Due())
+	q.scheduleTick(q.state.Due())
 }
 
-// tickAt steps a Tick when the core's next deadline comes, such as the run ceiling, and only once for each deadline.
-func (q *Query) tickAt(due int64) {
+func (q *Query) scheduleTick(due int64) {
 	if due == q.due || q.ended {
 		return
 	}
@@ -302,7 +281,7 @@ func (fx effects) Ask(a claudesdk.Ask) {
 	fx.q.asks[a.ID] = cancel
 	before := fx.q.yielded
 	fx.q.callbacks.Go(func() {
-		fx.q.handedOver(before)
+		fx.q.waitUntilReaderTook(before)
 		result, err := answer(ctx, a.Request.Input())
 		ev := claudesdk.Answer{At: now(), ID: a.ID, Result: result, Silent: err == nil && (result == nil || string(result) == "null")}
 		if err != nil {
@@ -312,10 +291,7 @@ func (fx effects) Ask(a claudesdk.Ask) {
 	})
 }
 
-// handedOver waits until a caller waiting in Messages took the first n messages, so the messages the CLI wrote
-// before an ask reach a waiting loop before the ask's callback runs, as they reach the SDK's waiting iterator. A caller
-// that is not waiting holds nothing up.
-func (q *Query) handedOver(n int) {
+func (q *Query) waitUntilReaderTook(n int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for q.reading && q.taken < n {
@@ -328,14 +304,11 @@ func (q *Query) handedOver(n int) {
 
 type askOrderKey struct{}
 
-// AskOrder is where the ask a callback answers comes among the query's asks that reached one of the caller's
-// callbacks, from 1, in the order the CLI sent them. Callbacks run concurrently, so one that must act in the CLI's order reads it.
 func AskOrder(ctx context.Context) (int, bool) {
 	n, ok := ctx.Value(askOrderKey{}).(int)
 	return n, ok
 }
 
-// answered steps a callback's answer and releases the context its callback ran with.
 func (q *Query) answered(ev claudesdk.Answer) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -344,7 +317,7 @@ func (q *Query) answered(ev claudesdk.Answer) {
 		delete(q.asks, ev.ID)
 	}
 	q.state = claudesdk.Step(q.state, ev, effects{q})
-	q.tickAt(q.state.Due())
+	q.scheduleTick(q.state.Due())
 }
 
 func (q *Query) callback(name string) callback {
@@ -363,7 +336,6 @@ func (q *Query) callback(name string) callback {
 	return nil
 }
 
-// Cancel stops the callback answering the ask, as the SDK aborts its signal; what it still answers is written.
 func (fx effects) Cancel(c claudesdk.Cancel) {
 	if cancel, ok := fx.q.asks[c.ID]; ok {
 		cancel()
@@ -382,14 +354,12 @@ func (fx effects) Refused(r claudesdk.Refused) { fx.q.end(r.Err) }
 
 func (fx effects) Ended(e claudesdk.Ended) {
 	if e.Stop {
-		go fx.q.stopRefused()
+		go fx.q.stopAfterStdinEnds()
 	}
 	fx.q.end(e.Err)
 }
 
-// stopRefused sends SIGTERM once stdin ended and SIGKILL claudesdk.KillAfter later if the CLI still runs, as the SDK
-// stops a CLI it refused (lifecycle/mcp-servers-unconfirmed-stubborn-cli).
-func (q *Query) stopRefused() {
+func (q *Query) stopAfterStdinEnds() {
 	<-q.stdin.closed
 	if q.endSignal != nil {
 		q.endSignal()

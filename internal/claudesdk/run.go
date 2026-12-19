@@ -14,10 +14,8 @@ type framesState struct {
 	Results   int             `json:"results,omitzero"`
 	Ended     int             `json:"ended,omitzero"`
 	Result    json.RawMessage `json:"result,omitzero"`
-	// Ceiling replaces RunCeiling when the CLI's environment sets RunCeilingEnv; zero is RunCeiling.
-	Ceiling time.Duration `json:"ceiling,omitzero"`
-	// Due is when the open run ends at the ceiling, on the driver's clock; zero while no result waits for idle.
-	Due int64 `json:"due,omitzero"`
+	Ceiling   time.Duration   `json:"ceiling,omitzero"`
+	Due       int64           `json:"due,omitzero"`
 }
 
 // RunCeiling is how long the SDK waits for idle after a run's result before it ends the run: 600,007.3 ms from the
@@ -38,7 +36,6 @@ const (
 	RunEndExit    RunEnd = "exit"
 )
 
-// SessionState is the state a session_state_changed frame reports.
 type SessionState string
 
 const (
@@ -47,8 +44,6 @@ const (
 	SessionIdle           SessionState = "idle"
 )
 
-// SessionStateChanged is a system/session_state_changed frame. The CLI writes each one with HostOnly set, and the SDK
-// consumes those; one without HostOnly the SDK yields too.
 type SessionStateChanged struct {
 	State     SessionState `json:"state"`
 	HostOnly  bool         `json:"sdk_host_only"`
@@ -126,7 +121,6 @@ func (s *State) runResult() *Message {
 	return &m
 }
 
-// armCeiling starts the ceiling once a line at the given time left a run open with a result that waits for idle.
 func (s *State) armCeiling(at int64) {
 	f := &s.d.Frames
 	if !f.Open || f.Results == 0 || f.Due != 0 {
@@ -140,7 +134,6 @@ func (s *State) armCeiling(at int64) {
 	s.touch()
 }
 
-// expire ends the open run at the ceiling when an event comes at or after it, before the event itself.
 func (s *State) expire(at int64, to Effects) {
 	if s.d.Frames.Due == 0 || at < s.d.Frames.Due {
 		return
@@ -157,9 +150,6 @@ func (s *State) runEnded(by RunEnd, result *Message, to Effects) {
 	s.mayCloseInput(to)
 }
 
-// mayCloseInput ends stdin once the caller's input ended and the SDK would: a string prompt at its first result, a
-// prompt stream at once, and with a canUseTool callback only once a run ended and no other is open. An ask the CLI
-// sent is answered first, and a CLI that exited gets nothing.
 func (s *State) mayCloseInput(to Effects) {
 	if !s.d.InputEnded || s.d.InputClosed || s.d.Ended || len(s.d.Asks) > 0 || s.waitsForInitialize() {
 		return

@@ -5,7 +5,6 @@ import (
 	"fmt"
 )
 
-// GetSettingsRequest asks the CLI for its effective settings; no TypeScript method sends it (attn's Query.Settings).
 type GetSettingsRequest struct{}
 
 func (GetSettingsRequest) Subtype() string { return "get_settings" }
@@ -44,19 +43,15 @@ type SetModelRequest struct {
 
 func (SetModelRequest) Subtype() string { return "set_model" }
 
-// ReadFileOptions are readFile's options: Encoding is "utf-8" or "base64".
 type ReadFileOptions struct {
 	MaxBytes Opt[int64]  `json:"maxBytes,omitzero"`
 	Encoding Opt[string] `json:"encoding,omitzero"`
 }
 
-// UsageOptions are usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET's options.
 type UsageOptions struct {
 	SkipBehaviors Opt[bool] `json:"skipBehaviors,omitzero"`
 }
 
-// AccountInfo, SlashCommand, ModelInfo, AgentInfo, UsageReport and ReadFileResponse are parts of the CLI's answers,
-// as the CLI wrote them.
 type (
 	AccountInfo      struct{ Raw json.RawMessage }
 	SlashCommand     struct{ Raw json.RawMessage }
@@ -79,15 +74,12 @@ func (v *UsageReport) UnmarshalJSON(b []byte) error      { return unmarshalRaw(&
 func (v ReadFileResponse) MarshalJSON() ([]byte, error)  { return marshalRaw(v.Raw) }
 func (v *ReadFileResponse) UnmarshalJSON(b []byte) error { return unmarshalRaw(&v.Raw, b) }
 
-// AppliedSettings is the applied part of the CLI's get_settings answer: the model and effort in force, and the rest
-// as the CLI wrote it.
 type AppliedSettings struct {
 	Model  string
 	Effort string
 	Raw    json.RawMessage
 }
 
-// ReadAppliedSettings reads the applied settings out of the CLI's answer to a GetSettingsRequest.
 func ReadAppliedSettings(response json.RawMessage) (AppliedSettings, error) {
 	var answer struct {
 		Applied json.RawMessage `json:"applied"`
@@ -112,7 +104,6 @@ func ReadAppliedSettings(response json.RawMessage) (AppliedSettings, error) {
 	return s, nil
 }
 
-// args decodes a method's JSON arguments into into, in order; an argument the caller left out keeps its zero value.
 func args(method string, raw []json.RawMessage, into ...any) error {
 	if len(raw) > len(into) {
 		return fmt.Errorf("claudesdk: %s takes %d arguments, got %d", method, len(into), len(raw))
@@ -125,7 +116,6 @@ func args(method string, raw []json.RawMessage, into ...any) error {
 	return nil
 }
 
-// answerPart is one top-level field of the CLI's answer, nil when the answer lacks it.
 func answerPart(object json.RawMessage, name string) (json.RawMessage, error) {
 	var fields Record[json.RawMessage]
 	if err := json.Unmarshal(object, &fields); err != nil {
@@ -172,9 +162,6 @@ func callReadFile(s *State, ref string, raw []json.RawMessage, to Effects) error
 
 func resultReadFile(response json.RawMessage) (json.RawMessage, error) { return response, nil }
 
-// callReinitialize sends the initialize request again as Begin wrote it; the CLI's answer leaves the first one, which
-// initializationResult reads, in place. An ask its answer lists that the caller never got is delivered then
-// (control/reinitialize-redelivers-unseen-ask).
 func callReinitialize(s *State, ref string, raw []json.RawMessage, to Effects) error {
 	if err := args("reinitialize", raw); err != nil {
 		return err
@@ -188,9 +175,6 @@ func callReinitialize(s *State, ref string, raw []json.RawMessage, to Effects) e
 
 func resultReinitialize(response json.RawMessage) (json.RawMessage, error) { return response, nil }
 
-// redeliver asks the caller every request a reinitialize answer lists in pending_permission_requests that is not
-// pending already; one
-// still pending keeps its first callback, whose answer settles it (control/reinitialize-pending-ask).
 func (s *State) redeliver(frame json.RawMessage, to Effects) {
 	var r struct {
 		Pending []json.RawMessage `json:"pending_permission_requests"`
@@ -246,8 +230,6 @@ func resultSupportedAgents(response json.RawMessage) (json.RawMessage, error) {
 	return answerPart(response, "agents")
 }
 
-// callSupportedCommands answers with the newest command list: the one the last system/commands_changed pushed, else
-// the initialize answer's.
 func callSupportedCommands(s *State, ref string, raw []json.RawMessage, to Effects) error {
 	if err := args("supportedCommands", raw); err != nil {
 		return err
@@ -288,5 +270,4 @@ func callUsageExperimental(s *State, ref string, raw []json.RawMessage, to Effec
 
 func resultUsageExperimental(response json.RawMessage) (json.RawMessage, error) { return response, nil }
 
-// decodeInternalOnly is an internal-only subtype (D6), which the SDK answers with unsupported_request when the CLI sends it.
 func decodeInternalOnly(string, json.RawMessage) (InboundRequest, error) { return nil, ErrNotPorted }

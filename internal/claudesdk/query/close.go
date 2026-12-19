@@ -33,8 +33,6 @@ func (q *Query) shutdown(ev claudesdk.Event) {
 	q.ending.Do(func() { go q.finish() })
 }
 
-// stopCallbacks tells every callback still answering to stop, as close() and an abort abort their signals; the core
-// writes nothing they answer afterwards.
 func (q *Query) stopCallbacks() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -43,7 +41,6 @@ func (q *Query) stopCallbacks() {
 	}
 }
 
-// endSignalAfterAbort ends the spawn hook's signal once an abort's graceful close has run.
 func (q *Query) endSignalAfterAbort() {
 	q.mu.Lock()
 	aborted := q.aborted

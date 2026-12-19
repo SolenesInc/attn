@@ -34,14 +34,12 @@ type UpdateSettingsRequest struct {
 
 func (UpdateSettingsRequest) Subtype() string { return "update_settings" }
 
-// ReloadPluginsOptions is the argument of reloadPlugins.
 type ReloadPluginsOptions struct {
 	HoldOnCacheImpact Opt[bool]              `json:"holdOnCacheImpact,omitzero"`
 	AddPlugins        Opt[[]SdkPluginConfig] `json:"addPlugins,omitzero"`
 	RefuseIfBusy      Opt[bool]              `json:"refuseIfBusy,omitzero"`
 }
 
-// The answers of the reload methods, which each method hands back as the CLI wrote them.
 type (
 	ReloadOutputStylesResponse = json.RawMessage
 	ReloadPluginsResponse      = json.RawMessage
@@ -100,7 +98,6 @@ func callUpdateSettings(s *State, ref string, args []json.RawMessage, to Effects
 
 func resultUpdateSettings(json.RawMessage) (json.RawMessage, error) { return nil, nil }
 
-// settingsArgument is the i-th argument of a method call, nil when the caller left it out or passed undefined or null.
 func settingsArgument(args []json.RawMessage, i int) json.RawMessage {
 	if i >= len(args) || string(args[i]) == "null" {
 		return nil

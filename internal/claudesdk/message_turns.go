@@ -24,7 +24,6 @@ func onUser(s *State, m Message, to Effects) { s.yield(m, to) }
 
 func onCommandLifecycle(s *State, m Message, to Effects) { s.yield(m, to) }
 
-// SystemInit is a view over the system/init frame that opens each turn (SDKSystemMessage). Raw is the whole line.
 type SystemInit struct {
 	Raw               json.RawMessage `json:"-"`
 	UUID              string          `json:"uuid"`
@@ -36,8 +35,6 @@ type SystemInit struct {
 	Tools             []string        `json:"tools"`
 }
 
-// Assistant is a view over an assistant frame (SDKAssistantMessage): one completed content block of a reply in
-// Message. Raw is the whole line.
 type Assistant struct {
 	Raw              json.RawMessage `json:"-"`
 	UUID             string          `json:"uuid"`
@@ -49,8 +46,6 @@ type Assistant struct {
 	UserMessageUUIDs []string        `json:"user_message_uuids"`
 }
 
-// User is a view over a user frame the CLI writes, such as a tool result (SDKUserMessage), or a user message it
-// echoes back (SDKUserMessageReplay, IsReplay). Raw is the whole line.
 type User struct {
 	Raw             json.RawMessage `json:"-"`
 	UUID            string          `json:"uuid"`
@@ -62,8 +57,6 @@ type User struct {
 	IsReplay        bool            `json:"isReplay"`
 }
 
-// PartialAssistant is a view over a stream_event frame (SDKPartialAssistantMessage): one streaming event of the reply
-// being generated, written only with includePartialMessages. Raw is the whole line.
 type PartialAssistant struct {
 	Raw              json.RawMessage `json:"-"`
 	UUID             string          `json:"uuid"`
@@ -74,8 +67,6 @@ type PartialAssistant struct {
 	UserMessageUUIDs []string        `json:"user_message_uuids"`
 }
 
-// LocalCommandOutput is a view over the output of a local slash command (SDKLocalCommandOutputMessage). Raw is the
-// whole line.
 type LocalCommandOutput struct {
 	Raw       json.RawMessage `json:"-"`
 	UUID      string          `json:"uuid"`
@@ -83,8 +74,6 @@ type LocalCommandOutput struct {
 	Content   string          `json:"content"`
 }
 
-// Result is a view over the result frame that ends each turn, success or error (SDKResultSuccess, SDKResultError).
-// TotalCostUSD and ModelUsage are the query's totals so far, not the turn's. Raw is the whole line.
 type Result struct {
 	Raw               json.RawMessage `json:"-"`
 	Subtype           string          `json:"subtype"`
@@ -105,8 +94,6 @@ type Result struct {
 	UserMessageUUIDs  []string        `json:"user_message_uuids"`
 }
 
-// TerminalReason is why a turn ended, on its result. An aborted_ reason, not the result's subtype, tells a turn the
-// caller stopped (turns/priority-now-during-tool).
 type TerminalReason string
 
 const (
@@ -169,8 +156,6 @@ func (m Message) Result() (Result, bool) {
 	return v, ok
 }
 
-// view decodes m into V when m is of V's kind. A frame has a kind only when it is a JSON object, and a field the
-// frame lacks or holds in another shape stays zero.
 func view[V any](m Message, ofKind bool) (V, bool) {
 	var v V
 	if !ofKind {

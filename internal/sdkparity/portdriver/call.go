@@ -122,7 +122,6 @@ func (r *run) call(s sdkparity.StepSpec) error {
 	return nil
 }
 
-// IsThrows says a call argument is the marker `$throws`: an iterable whose first read throws.
 func IsThrows(arg json.RawMessage) bool { return string(bytes.TrimSpace(arg)) == `"$throws"` }
 
 func throwsAtFirstRead(yield func(claudesdk.UserMessage, error) bool) {

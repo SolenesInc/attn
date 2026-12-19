@@ -23,16 +23,12 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// Host is where the port's queries run: the executable they start (the port's default when empty), the environment
-// and cwd the CLI inherits, Spawn when the CLI runs in process, and the fake API whose holds a release step lifts,
-// empty when no model answers the CLI, as under the player.
 type Host struct {
 	Executable string
 	Cwd        string
 	Env        []string
 	Spawn      claudesdk.SpawnClaudeCodeProcess
 	API        string
-	// MCPServers is the mcpServers entry of each MCP server the scenario declares that the CLI starts or dials.
 	MCPServers map[string]json.RawMessage
 }
 
@@ -79,13 +75,11 @@ type driver struct {
 	sessions []string
 }
 
-// QueryOptions is the Options the driver gives the query spec of sc on h, its callbacks those a scenario answers.
 func QueryOptions(sc sdkparity.Scenario, spec sdkparity.QuerySpec, h Host, sessions []string) (claudesdk.Options, error) {
 	d := &driver{sc: sc, host: h, sessions: sessions}
 	return d.options(spec)
 }
 
-// QueryMarkers is what the markers of sc stand for in a query on h, after the queries that yielded sessions.
 func QueryMarkers(sc sdkparity.Scenario, h Host, sessions []string) Markers {
 	d := &driver{sc: sc, host: h, sessions: sessions}
 	return d.markers()
@@ -95,8 +89,6 @@ func (d *driver) markers() Markers {
 	return Markers{Env: d.host.Env, Sessions: d.sessions, MCP: d.mcpEntries()}
 }
 
-// mcpEntries is what each $mcp:<name> marker stands for: the host's entry for a server the CLI starts or dials, and
-// {type: "sdk", name} for an in-process one, whose instance mcpCallbacks gives.
 func (d *driver) mcpEntries() map[string]json.RawMessage {
 	entries := map[string]json.RawMessage{}
 	for name, e := range d.host.MCPServers {
@@ -110,8 +102,6 @@ func (d *driver) mcpEntries() map[string]json.RawMessage {
 	return entries
 }
 
-// ReplayMCPServers is each MCP server's entry as a recording holds it, for a replay whose CLI starts and dials no
-// server.
 func ReplayMCPServers(sc sdkparity.Scenario) map[string]json.RawMessage {
 	entries := map[string]json.RawMessage{}
 	for name, spec := range sc.MCP {
@@ -177,8 +167,6 @@ func (d *driver) options(q sdkparity.QuerySpec) (claudesdk.Options, error) {
 	return o, nil
 }
 
-// spawnHook records what the spawn hook receives, as the reference's driver does, then starts the CLI as the host
-// would without it.
 func (d *driver) spawnHook(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 	keys := make([]string, 0, len(o.Env))
 	for _, kv := range o.Env {
@@ -258,9 +246,7 @@ type run struct {
 	q       *query.Query
 	input   chan inputItem
 	ended   bool
-	// lastAs ends once the last call made with "as" returned and recorded: such calls record in the order they were
-	// made, which is the order the CLI answers them in every recording.
-	lastAs chan struct{}
+	lastAs  chan struct{}
 
 	mu       sync.Mutex
 	seen     map[string]int
@@ -305,8 +291,6 @@ func (r *run) start(p query.Prompt) {
 	go r.read()
 }
 
-// read takes the query's messages as the reference's driver does: one at a time, each only once the steps wait and
-// nothing paused the reader, and after a return step it returns from the loop instead of taking the next.
 func (r *run) read() {
 	defer close(r.done)
 	defer func() {
@@ -348,7 +332,6 @@ func (r *run) read() {
 	r.event("end")
 }
 
-// launch starts the query as the scenario's entry does: query() itself, or startup() and then its warm query.
 func (r *run) launch(p query.Prompt) (*query.Query, string, error) {
 	if r.spec.Entry != sdkparity.EntryStartup {
 		q, err := query.Start(r.ctx, query.Params{Prompt: p, Options: r.options, HostEnv: r.d.host.Env, Spawn: r.d.host.Spawn})
@@ -400,8 +383,6 @@ func (r *run) event(name string) {
 	r.mu.Unlock()
 }
 
-// await waits for the scenario's next event of that name, or for the query's messages to end first; a call's event
-// always comes, so its await outlasts the messages, as the reference's driver settles the call.
 func (r *run) await(name string) {
 	ended := r.done
 	if strings.HasPrefix(name, "call:") {
@@ -439,8 +420,6 @@ func (r *run) await(name string) {
 	r.mu.Unlock()
 }
 
-// quiescent waits until the steps wait and the reader is not paused. The reader is idle from here until it takes
-// its next message.
 func (r *run) quiescent() {
 	r.mu.Lock()
 	r.reading = false
@@ -454,9 +433,6 @@ func (r *run) quiescent() {
 	r.mu.Unlock()
 }
 
-// park says the steps wait until wake holds, as the reference's runner parks: the callbacks resolve steps released
-// continue first, in the order they were released, each until the query took its answer, and then the reader may take
-// a message. The event that makes wake hold unparks the steps at once, before the reader can take another.
 func (r *run) park(wake func() bool) {
 	for {
 		r.mu.Lock()
@@ -555,7 +531,6 @@ func (r *run) endInput() {
 	}
 }
 
-// finish ends the prompt stream, reads the query to its end and then lets go of every callback still waiting.
 func (r *run) finish() {
 	r.endInput()
 	r.park(nil)
@@ -566,7 +541,6 @@ func (r *run) finish() {
 	}
 }
 
-// abandon ends a query the scenario cannot drive further, so none of its goroutines outlive the driver.
 func (r *run) abandon() {
 	r.mu.Lock()
 	r.paused, r.returned = false, true
@@ -578,9 +552,6 @@ func (r *run) abandon() {
 	r.finish()
 }
 
-// Callback is what each family's scenario callback calls before it answers, as the reference's driver does: the
-// run sees callback:<name>, and an entry with a wait label holds its answer until a resolve step names the label,
-// letting the next callback in first. It returns an error when the query ends first, which leaves the answer unsent.
 func (d *driver) Callback(ctx context.Context, name, wait string, release func()) error {
 	r := d.current()
 	if r == nil {
@@ -597,11 +568,6 @@ func (d *driver) Callback(ctx context.Context, name, wait string, release func()
 	return r.waitFor(wait, w)
 }
 
-// enter holds a callback until the callbacks of earlier asks let it in and the reader finished the message it took,
-// and returns what lets the next one in: the callback calls it before it waits on a resolve step, and it runs on its
-// own once the query took the callback's answer and ended its ctx. So callbacks take their scenario entries, record
-// and answer in the order the CLI asked, after the reader came back for more, as the reference's callbacks do on one
-// thread.
 func (d *driver) enter(ctx context.Context) func() {
 	order, ok := query.AskOrder(ctx)
 	r := d.current()
@@ -629,7 +595,6 @@ func (d *driver) enter(ctx context.Context) func() {
 	return release
 }
 
-// abortWatch records a callback's abort line once its ctx ends, as the reference's callbacks do on their signal.
 type abortWatch struct {
 	stop     func() bool
 	recorded chan struct{}
@@ -644,15 +609,12 @@ func (d *driver) watchAbort(ctx context.Context, name string, input any) abortWa
 	return w
 }
 
-// settle waits for the abort line of a ctx that already ended, so an answer that follows the abort records after it.
 func (w abortWatch) settle(ctx context.Context) {
 	if ctx.Err() != nil && !w.stop() {
 		<-w.recorded
 	}
 }
 
-// Aborted is what each family's scenario callback calls when the SDK aborts its call: the callbacks channel records
-// the abort and the run sees abort:<name>.
 func (d *driver) Aborted(name string, input any) {
 	d.record(&d.out.Callbacks, claudesdk.Record[any]{
 		{Key: "callback", Value: name}, {Key: "event", Value: "abort"}, {Key: "input", Value: input},
@@ -668,11 +630,8 @@ func (d *driver) current() *run {
 	return d.run
 }
 
-// waiter is a callback held on a label: once a resolve step names the label and the steps next wait, release closes,
-// and taken closes once the query took the callback's answer.
 type waiter struct{ release, taken chan struct{} }
 
-// waiter queues a callback on label before the run sees the callback, so a resolve step that follows it finds it.
 func (r *run) waiter(label string) waiter {
 	w := waiter{make(chan struct{}), make(chan struct{})}
 	r.mu.Lock()
@@ -681,8 +640,6 @@ func (r *run) waiter(label string) waiter {
 	return w
 }
 
-// waitFor holds a callback until a resolve step releases label, as the reference's callbacks wait on their promise
-// whatever their abort signal says; the end of the query lets it go.
 func (r *run) waitFor(label string, w waiter) error {
 	r.event("wait:" + label)
 	select {
@@ -693,8 +650,6 @@ func (r *run) waitFor(label string, w waiter) error {
 	}
 }
 
-// resolve releases the first callback waiting on label, as the reference's driver resolves the first promise: the
-// callback goes on once the steps next wait.
 func (r *run) resolve(label string) error {
 	r.mu.Lock()
 	queue := r.waiting[label]
@@ -708,9 +663,6 @@ func (r *run) resolve(label string) error {
 	return nil
 }
 
-// UserMessage builds the stream message a send step gives, as the reference's driver builds it: the step's item as it
-// is, or a user message whose content is the step's text or content, with the step's other keys, such as uuid and
-// priority, beside it.
 func UserMessage(s sdkparity.Send) claudesdk.UserMessage {
 	if len(s.Item) > 0 {
 		return claudesdk.UserMessage{Raw: s.Item}
@@ -735,7 +687,6 @@ func UserMessage(s sdkparity.Send) claudesdk.UserMessage {
 	return claudesdk.UserMessage{Raw: line}
 }
 
-// release lifts the fake API's hold the scenario names, as the reference's driver does.
 func (d *driver) release(name string) error {
 	if d.host.API == "" {
 		return nil
@@ -752,8 +703,6 @@ func (d *driver) release(name string) error {
 	return nil
 }
 
-// startSource is where the reference reports an error query.Start returns: query() throws when it refuses its
-// options, and with a string prompt when its abortController was already aborted; anything else fails the first read.
 func startSource(err error) string {
 	var refused *claudesdk.OptionError
 	var aborted *claudesdk.AbortError
@@ -772,9 +721,6 @@ func YieldedLine(m claudesdk.Message) json.RawMessage {
 	return line
 }
 
-// asJavaScriptReads is a message as a TypeScript caller holds it and its driver's JSON writes it: JSON.parse reads
-// each number as a double, a number out of range as Infinity, which JSON writes as null, and -0 as negative zero,
-// which JSON writes as 0, and it keeps the last of duplicate keys. The port's Message.Raw keeps the CLI's bytes.
 func asJavaScriptReads(raw json.RawMessage) any {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()

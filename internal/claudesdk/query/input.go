@@ -30,7 +30,6 @@ func Messages(ch <-chan claudesdk.UserMessage) Prompt {
 // stream that throws does.
 func Stream(seq iter.Seq2[claudesdk.UserMessage, error]) Prompt { return Prompt{stream: seq} }
 
-// UnmarshalJSON reads a JSON array of user messages as a stream that yields each in turn.
 func (p *Prompt) UnmarshalJSON(b []byte) error {
 	var messages []json.RawMessage
 	if err := json.Unmarshal(b, &messages); err != nil {
@@ -46,7 +45,6 @@ func (p *Prompt) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// messages is the prompt as the user lines it sends: a string prompt is one.
 func (p Prompt) messages() iter.Seq2[claudesdk.UserMessage, error] {
 	if p.text != nil {
 		return func(yield func(claudesdk.UserMessage, error) bool) { yield(claudesdk.StringPrompt(*p.text), nil) }
@@ -65,9 +63,6 @@ func (q *Query) feed(p Prompt) {
 	q.step(claudesdk.EndInput{At: now(), StringPrompt: p.text != nil})
 }
 
-// StreamInput writes each message of p to the CLI as it comes, then ends the CLI's input, as streamInput does once
-// its iterable ends, even while the query's own prompt stream is still open. It returns the error p yields, if any,
-// without ending the input.
 func (q *Query) StreamInput(p Prompt) error {
 	for m, err := range p.messages() {
 		if err != nil {

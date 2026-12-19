@@ -46,7 +46,6 @@ func (e *environ) unset(key string) {
 	e.vars = slices.DeleteFunc(e.vars, func(kv string) bool { return strings.HasPrefix(kv, key+"=") })
 }
 
-// ToolConfig is Options.toolConfig.
 type ToolConfig struct {
 	AskUserQuestion Opt[AskUserQuestionConfig] `json:"askUserQuestion,omitzero"`
 }
@@ -60,7 +59,6 @@ const (
 	PreviewFormatHTML     = "html"
 )
 
-// EntrypointSDK is the CLAUDE_CODE_ENTRYPOINT the SDK names itself with when the environment names none.
 const EntrypointSDK = "sdk-ts"
 
 func envBunEnableCrashReporting(o *Options, e *environ) {

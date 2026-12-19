@@ -12,10 +12,6 @@ type lifecycleState struct {
 	Startup startupClock `json:"startup,omitzero"`
 }
 
-// startupClock is startup()'s wait for the initialize answer. Due is when it gives up; while a SessionStart hook runs
-// under the default budget, which does not count hook time (lifecycle/startup-hook-time-uncounted), Due is zero and
-// Left holds what remains. Hooks are the SessionStart hooks running, and Mark the last startup mark the CLI reported,
-// at MarkAt, which the timeout error carries (lifecycle/startup-hook-open-at-expiry).
 type startupClock struct {
 	Due      int64    `json:"due,omitzero"`
 	Left     int64    `json:"left,omitzero"`
@@ -37,7 +33,6 @@ func newStartupClock(b Beginning) startupClock {
 
 func (c startupClock) waiting() bool { return c.Due != 0 || c.Left != 0 }
 
-// observeStartup follows the startup marks and SessionStart hooks the CLI reports while startup() waits.
 func (s *State) observeStartup(m Message, at int64) {
 	c := &s.d.Lifecycle.Startup
 	if !c.waiting() {
@@ -78,8 +73,6 @@ func (s *State) observeStartup(m Message, at int64) {
 	s.touch()
 }
 
-// expireStartup fails startup() once its budget passed without an answer; the driver then closes the CLI as close()
-// does.
 func (s *State) expireStartup(at int64, to Effects) {
 	c := s.d.Lifecycle.Startup
 	if c.Due == 0 || at < c.Due {
@@ -125,8 +118,6 @@ func (*AbortError) Kind() ErrorKind {
 	return ErrorKind{Name: "Error", InstanceOf: "AbortError", Fields: Record[any]{{Key: "errorClass", Value: "aborted"}}}
 }
 
-// InitializeTimeoutError fails a startup whose CLI did not answer initialize within its budget: the SessionStart hooks
-// still running, the last startup mark, none when there was none, and the milliseconds since that mark.
 type InitializeTimeoutError struct {
 	HooksOpen int
 	Mark      string

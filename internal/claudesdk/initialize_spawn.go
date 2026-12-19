@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 )
 
-// SystemPrompt is Options.systemPrompt. A string, a list of blocks and a custom prompt hold Prompt; the claude_code
-// preset holds Preset and what it appends.
 type SystemPrompt struct {
 	Type                   string
 	Prompt                 []string
@@ -21,7 +19,6 @@ const (
 	SystemPromptPreset = "preset"
 )
 
-// SystemPromptDynamicBoundary, as a block of its own, ends the part of a block list that every session shares.
 const SystemPromptDynamicBoundary = "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__"
 
 func (p SystemPrompt) MarshalJSON() ([]byte, error) {

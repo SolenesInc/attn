@@ -5,9 +5,6 @@ import (
 	"slices"
 )
 
-// controlState is the initialize exchange: Holds says the SDK writes nothing more until the CLI answers, as it does
-// when initialize carries mcpServers (lifecycle/mcp-servers-unconfirmed) or settings (settings/settings-by-initialize)
-// but not plugins (settings/plugins-by-argv-and-initialize).
 type controlState struct {
 	Holds    bool            `json:"holds,omitzero"`
 	Answered bool            `json:"answered,omitzero"`
@@ -17,7 +14,6 @@ type controlState struct {
 	Request  json.RawMessage `json:"request,omitzero"`
 }
 
-// InitializeResult is the CLI's answer to initialize, as the CLI wrote it.
 type InitializeResult struct{ Raw json.RawMessage }
 
 func (r InitializeResult) MarshalJSON() ([]byte, error) { return marshalRaw(r.Raw) }
@@ -66,8 +62,6 @@ func (s *State) initialized(res Resolve, to Effects) {
 	s.mayCloseInput(to)
 }
 
-// McpServersNotAppliedError refuses a session whose CLI answered initialize without mcp_servers_applied: true for the
-// mcpServers it carried; the SDK throws it as a TelemetrySafeError (lifecycle/mcp-servers-unconfirmed).
 type McpServersNotAppliedError struct{}
 
 func (*McpServersNotAppliedError) Error() string {
@@ -83,9 +77,6 @@ func serversApplied(answer json.RawMessage) bool {
 	return json.Unmarshal(answer, &a) == nil && a.Applied
 }
 
-// refuse ends the query at once with nothing held written, so the caller's lines never reach a CLI that runs without
-// what initialize carried, and ends stdin. With stop the driver also stops the CLI at once, as the SDK does when the
-// CLI did not apply the mcpServers (lifecycle/mcp-servers-unconfirmed-stubborn-cli).
 func (s *State) refuse(err error, stop bool, reads []string, to Effects) {
 	calls := s.d.Calls
 	s.d.Calls, s.d.Held, s.d.Ended = nil, nil, true
@@ -100,9 +91,6 @@ func (s *State) refuse(err error, stop bool, reads []string, to Effects) {
 	to.Ended(Ended{Err: err, Stop: stop})
 }
 
-// readAnswer answers a method that reads the initialize answer: at once once the CLI answered, else when it does.
-// A waiting read sits among the pending calls under the initialize request's id, so the CLI's exit answers it with
-// ErrClosed as it answers every call.
 func (s *State) readAnswer(ref string, to Effects) {
 	if s.d.Control.Answered {
 		to.Resolve(Resolve{Ref: ref, Value: s.d.Control.Answer})

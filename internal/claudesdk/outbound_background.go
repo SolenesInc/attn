@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// BackgroundTasksRequest moves running foreground tasks to the background: the one ToolUseID started, or every one
-// when ToolUseID is absent.
 type BackgroundTasksRequest struct {
 	ToolUseID Opt[string] `json:"tool_use_id,omitzero"`
 }
@@ -28,9 +26,6 @@ func callBackgroundTasks(s *State, ref string, args []json.RawMessage, to Effect
 	return nil
 }
 
-// resultBackgroundTasks reads the CLI's answer: {"backgrounded": false} for a toolUseId that names no running
-// foreground task (background/move-to-background), and {} after moving every task, which backgroundTasks() reports as
-// true.
 func resultBackgroundTasks(response json.RawMessage) (json.RawMessage, error) {
 	var r struct {
 		Backgrounded *bool `json:"backgrounded"`

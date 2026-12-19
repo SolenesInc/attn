@@ -11,8 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// permissionsCallbacks answers canUseTool from the scenario: each call takes the first unused entry whose tool
-// matches, and the callbacks channel records the call with its answer, or an abort when the signal fires first.
 func permissionsCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	if len(cb.CanUseTool) == 0 {
 		return
@@ -61,7 +59,6 @@ type callbackAnswer struct {
 	Answer   json.RawMessage `json:"answer"`
 }
 
-// withInput is a scenario's answer with each "$input" string replaced by the tool's input.
 func withInput(answer, input json.RawMessage) json.RawMessage {
 	var v any
 	if err := json.Unmarshal(answer, &v); err != nil {
@@ -91,8 +88,6 @@ func replaceInput(v, input any) any {
 	return v
 }
 
-// permissionResult reads a scenario's answer: null for no answer, {"throw": message} for a callback that throws,
-// else the result it returns.
 func permissionResult(answer json.RawMessage) (*claudesdk.PermissionResult, error) {
 	var throw struct {
 		Throw *string `json:"throw"`

@@ -5,9 +5,6 @@ import (
 	"fmt"
 )
 
-// callStreamInput writes the messages it is given, if any, then ends the CLI's input as the SDK does once
-// streamInput's iterable ends, even while the query's own prompt stream is still open, and resolves to nothing
-// (turns/stream-input-call).
 func callStreamInput(s *State, ref string, args []json.RawMessage, to Effects) error {
 	if len(args) > 0 {
 		var messages []json.RawMessage

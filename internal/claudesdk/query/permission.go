@@ -31,8 +31,6 @@ func (q *Query) canUseTool() callback {
 	}
 }
 
-// SetPermissionMode changes the session's permission mode and returns the mode now in effect, nil when the CLI's
-// answer names no PermissionMode.
 func (q *Query) SetPermissionMode(mode claudesdk.PermissionMode) (*claudesdk.SetPermissionModeResponse, error) {
 	raw, err := q.Call("setPermissionMode", mode)
 	if err != nil {

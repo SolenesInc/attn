@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 )
 
-// mcpProtocolVersion is the MCP version the SDK asks its in-process servers for in their handshake: the fake server
-// of recordings/mcp/sdk-tool echoes it as sdkMcpServerManifests.notes.initializeResult.protocolVersion, 2025-11-25.
+// recordings/mcp/sdk-tool's fake server echoes it as sdkMcpServerManifests.notes.initializeResult.protocolVersion.
 const mcpProtocolVersion = "2025-11-25"
 
 func initMcpServers(o *Options) (any, bool) {
@@ -26,8 +25,6 @@ func initSdkMcpServers(o *Options) (any, bool) {
 	return names, len(names) > 0
 }
 
-// initSdkMcpServerConfigs carries the timeout and tool policy an in-process server's entry sets, which sdk.d.ts
-// declares the CLI reads only from this field; an entry with neither has no line (sweep mcpServers#2).
 func initSdkMcpServerConfigs(o *Options) (any, bool) {
 	_, inProcess := mcpServers(o)
 	var configs Record[Record[json.RawMessage]]
@@ -51,8 +48,6 @@ func initSdkMcpServerConfigs(o *Options) (any, bool) {
 	return configs, len(configs) > 0
 }
 
-// McpServerManifest is what an in-process server answered its handshake with, which the CLI then skips: its
-// initialize result and, when it offers tools, its tools/list result.
 type McpServerManifest struct {
 	InitializeResult json.RawMessage `json:"initializeResult"`
 	ToolsListResult  json.RawMessage `json:"toolsListResult,omitzero"`
@@ -72,9 +67,6 @@ func initSdkMcpServerManifests(o *Options) (any, bool) {
 	return manifests, len(manifests) > 0
 }
 
-// handshake initializes an in-process server as a client that declares no capabilities and lists its tools. A server
-// whose initialize fails has no manifest, and the CLI shakes hands with it over mcp_message; a listing that pages
-// (nextCursor) is left out, and the CLI lists over mcp_message.
 func handshake(server McpServerInstance) (McpServerManifest, bool) {
 	ctx := context.Background()
 	initialize, ok := mcpResult(server.Answer(ctx, mcpRequest(0, "initialize", map[string]any{
@@ -106,7 +98,6 @@ func handshake(server McpServerInstance) (McpServerManifest, bool) {
 	return m, true
 }
 
-// mcpRequest is a JSON-RPC request, or a notification when id is nil.
 func mcpRequest(id any, method string, params any) json.RawMessage {
 	message := Record[any]{{Key: "jsonrpc", Value: "2.0"}}
 	if id != nil {

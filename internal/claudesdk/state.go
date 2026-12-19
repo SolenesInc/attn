@@ -44,7 +44,6 @@ type stateData struct {
 	Lifecycle   lifecycleState   `json:"lifecycle,omitzero"`
 }
 
-// A pendingCall with Redeliver is reinitialize(): its answer's pending_permission_requests carry asks to deliver.
 type pendingCall struct {
 	ID        string `json:"id"`
 	Ref       string `json:"ref"`

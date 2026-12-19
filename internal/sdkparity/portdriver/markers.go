@@ -10,9 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
-// Markers is what a scenario's markers stand for in a run: Env is the host's environment for `$parent:<NAME>`,
-// Sessions the first session id each earlier query yielded for `$session:N`, MCP each server's mcpServers entry for
-// `$mcp:<name>`, and Tasks the task_id of each system/task_started message the query yielded for `$task:N`.
 type Markers struct {
 	Env      []string
 	Sessions []string
@@ -20,14 +17,10 @@ type Markers struct {
 	Tasks    []string
 }
 
-// ResolveMarkers resolves only `$parent:<NAME>` against env, for options that carry no other marker.
 func ResolveMarkers(options json.RawMessage, env []string) (json.RawMessage, error) {
 	return Markers{Env: env}.Resolve(options)
 }
 
-// Resolve replaces each marker string in v with what it stands for, and leaves out an object member whose
-// `$parent:<NAME>` the host does not hold, as the reference's env option leaves out a variable its parent lacks.
-// Objects keep their key order.
 func (m Markers) Resolve(v json.RawMessage) (json.RawMessage, error) {
 	r := markers{Markers: m}
 	resolved, _ := r.walk(v)
@@ -126,7 +119,6 @@ func (r *markers) encode(v any) json.RawMessage {
 	return b
 }
 
-// SessionID is the session_id a yielded message carries, or "" when it carries none.
 func SessionID(raw json.RawMessage) string {
 	var m struct {
 		SessionID string `json:"session_id"`
@@ -135,7 +127,6 @@ func SessionID(raw json.RawMessage) string {
 	return m.SessionID
 }
 
-// TaskStarted is the task_id of a system/task_started message, or "" for any other message.
 func TaskStarted(m claudesdk.Message) string {
 	if m.Type != "system" || m.Subtype != "task_started" {
 		return ""
