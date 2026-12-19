@@ -109,7 +109,12 @@ func TestAHeldReplyStopsAfterItsNamedEventUntilAReleaseStep(t *testing.T) {
 type messageReply struct {
 	ID         string `json:"id"`
 	StopReason string `json:"stop_reason"`
-	Content    []struct {
+	Usage      struct {
+		InputTokens              int `json:"input_tokens"`
+		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	} `json:"usage"`
+	Content []struct {
 		Type string          `json:"type"`
 		Text string          `json:"text"`
 		ID   string          `json:"id"`
@@ -124,7 +129,8 @@ func TestRulesMatchThePromptByPhraseAndRunOutAfterTheirTimes(t *testing.T) {
 			"body": {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}}}}},
 		{"when": {"prompt": "retry me"}, "reply": {"text": "Answered after the retry."}},
 		{"when": {"prompt": "use two tools"}, "reply": {"tool_use": [{"name": "Write", "input": {"file_path": "a"}}, {"name": "mcp__notes__lookup", "input": {"word": "w"}}]}},
-		{"when": {"prompt": "refuse"}, "reply": {"text": "No.", "stop_reason": "refusal"}}
+		{"when": {"prompt": "refuse"}, "reply": {"text": "No.", "stop_reason": "refusal"}},
+		{"when": {"prompt": "fill the context"}, "reply": {"text": "Full.", "context_tokens": 980000}}
 	]`)
 	answer := func(prompt string, tools ...string) (*httptest.ResponseRecorder, messageReply) {
 		rec := httptest.NewRecorder()
@@ -154,6 +160,10 @@ func TestRulesMatchThePromptByPhraseAndRunOutAfterTheirTimes(t *testing.T) {
 	if refused.StopReason != "refusal" {
 		t.Fatalf("stop_reason %q, want refusal", refused.StopReason)
 	}
+	_, full := answer("fill the context", "Bash")
+	if u := full.Usage; u.CacheCreationInputTokens+u.CacheReadInputTokens != 980000 {
+		t.Fatalf("a reply with context_tokens 980000 reported usage %+v", u)
+	}
 	ids := map[string]bool{tools.ID: true, retried.ID: true, refused.ID: true}
 	if len(ids) != 3 {
 		t.Fatalf("message ids %q, %q and %q repeat; every reply gets its own", tools.ID, retried.ID, refused.ID)
@@ -171,6 +181,7 @@ func TestParseScriptNamesTheRuleAndTheFix(t *testing.T) {
 		{`[{"when": {"prompt": "p"}, "reply": {"text": "x", "hold": {"name": "h", "after": "content_block_stop:1"}}}]`, "its events are message_start, content_block_start:0"},
 		{`[{"when": {"prompt": "p"}, "reply": {"text": "x", "hold": {"name": "h", "after": "message_start"}}},
 		   {"when": {"prompt": "q"}, "reply": {"text": "y", "hold": {"name": "h", "after": "message_start"}}}]`, "model[1].reply.hold.name"},
+		{`[{"when": {"prompt": "p"}, "reply": {"text": "x", "context_tokens": 1000}}]`, "model[0].reply.context_tokens"},
 		{`[{"when": {"prompt": "p"}, "reply": {"txt": "x"}}]`, "unknown field"},
 	}
 	for _, c := range cases {

@@ -133,6 +133,7 @@ Every step waits only on what a caller can see. A stream prompt has one `end` st
 | `text` | a text block, after the thinking |
 | `tool_use` | `[{name, input}]`: a `tool_use` block for each call, any tool, after the text |
 | `stop_reason` | `end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn` or `refusal`; the default is `tool_use` when the reply calls a tool and `end_turn` otherwise |
+| `context_tokens` | the cached context, in tokens, the reply's usage reports in place of the model's; above the 40,000-token cached prefix every reported context holds |
 | `error` | `{status, headers, body}`: the HTTP error the fake API answers with, alone in its reply |
 | `hold` | `{name, after}`: the stream stops after the event `after` names until a `release` step names the hold. The events are `message_start`, `message_delta`, and `content_block_start`, `content_block_delta` and `content_block_stop` followed by `:<block index>` |
 

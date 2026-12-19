@@ -30,13 +30,15 @@ type When struct {
 
 // A Reply is an HTTP error or a message: a thinking block, a text block and tool_use blocks, in that
 // order. StopReason defaults to tool_use when the message calls a tool and end_turn otherwise.
+// ContextTokens, when set, is the cached context the message's usage reports, in place of the model's.
 type Reply struct {
-	Thinking   string     `json:"thinking,omitempty"`
-	Text       string     `json:"text,omitempty"`
-	ToolUse    []ToolUse  `json:"tool_use,omitempty"`
-	StopReason string     `json:"stop_reason,omitempty"`
-	Error      *HTTPError `json:"error,omitempty"`
-	Hold       *Hold      `json:"hold,omitempty"`
+	Thinking      string     `json:"thinking,omitempty"`
+	Text          string     `json:"text,omitempty"`
+	ToolUse       []ToolUse  `json:"tool_use,omitempty"`
+	StopReason    string     `json:"stop_reason,omitempty"`
+	ContextTokens int        `json:"context_tokens,omitempty"`
+	Error         *HTTPError `json:"error,omitempty"`
+	Hold          *Hold      `json:"hold,omitempty"`
 }
 
 type ToolUse struct {
@@ -117,7 +119,7 @@ func (r Rule) check(at string) error {
 	}
 	reply := r.Reply
 	if reply.Error != nil {
-		if reply.Thinking != "" || reply.Text != "" || len(reply.ToolUse) > 0 || reply.StopReason != "" || reply.Hold != nil {
+		if reply.Thinking != "" || reply.Text != "" || len(reply.ToolUse) > 0 || reply.StopReason != "" || reply.ContextTokens != 0 || reply.Hold != nil {
 			return fmt.Errorf("%s.reply: an error reply has only error", at)
 		}
 		if reply.Error.Status < 400 || reply.Error.Status > 599 {
@@ -139,6 +141,9 @@ func (r Rule) check(at string) error {
 		if json.Unmarshal(t.Input, &input) != nil || input == nil {
 			return fmt.Errorf("%s.reply.tool_use[%d].input: a tool's input is a JSON object", at, i)
 		}
+	}
+	if reply.ContextTokens != 0 && reply.ContextTokens <= cachedPrefixTokens {
+		return fmt.Errorf("%s.reply.context_tokens: %d is not above the %d-token cached prefix every reported context holds", at, reply.ContextTokens, cachedPrefixTokens)
 	}
 	if reply.StopReason != "" && !slices.Contains(stopReasons, reply.StopReason) {
 		return fmt.Errorf("%s.reply.stop_reason: %q is not one of %s", at, reply.StopReason, strings.Join(stopReasons, ", "))
@@ -261,6 +266,9 @@ func (m *Model) reply(w http.ResponseWriter, r *http.Request, rule *scriptedRule
 		return
 	}
 	usage := m.usage()
+	if reply.ContextTokens != 0 {
+		usage = contextUsage(reply.ContextTokens)
+	}
 	blocks := reply.blocks()
 	if !stream {
 		w.Header().Set("Content-Type", "application/json")

@@ -324,7 +324,11 @@ func (m *Model) usage() map[string]any {
 	if m.contextTokens == 0 {
 		return map[string]any{"input_tokens": 1200, "output_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
 	}
-	written := m.contextTokens - cachedPrefixTokens
+	return contextUsage(m.contextTokens)
+}
+
+func contextUsage(tokens int) map[string]any {
+	written := tokens - cachedPrefixTokens
 	return map[string]any{
 		"input_tokens": 2, "output_tokens": 2,
 		"cache_creation_input_tokens": written,
