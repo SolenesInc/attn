@@ -520,3 +520,107 @@ fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
     assert!(said(&window).contains("entry i29"), "{}", said(&window));
     assert_eq!(cursor_and_scroll(&window), before, "{}", said(&window));
 }
+
+const HEADED: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+
+local items
+items = kept.list("t.items", {
+	order = function(it, read)
+		return { if it.rank % 2 == 0 then "even" else "odd", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text((if at.selected then "at " else "") .. "item " .. it.name, {})
+	end,
+	head = function(section)
+		return ui.text("head " .. section .. " " .. items:count(section), {})
+	end,
+})
+
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("sections " .. table.concat(items:sections(), ","), {}),
+			ui.list({ key = "items", from = items }),
+		})
+	end,
+}
+"#;
+
+fn lines(window: &Window) -> Vec<String> {
+    let tree = window.rt.accessibility_json();
+    let list = list_node(&tree).expect("the list is drawn").clone();
+    (list["children"][0]["children"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default())
+    .iter()
+    .filter_map(|row| row["name"].as_str().map(str::to_owned))
+    .collect()
+}
+
+#[test]
+fn a_list_with_a_head_function_shows_each_sections_head_in_its_one_scroll() {
+    let mut window = Window::screen("items", HEADED);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 2),
+            item("cedar", 1),
+            item("dogwood", 4),
+        ])
+    });
+    window.frames(3);
+    assert_eq!(
+        lines(&window),
+        [
+            "head even 2",
+            "item birch",
+            "item dogwood",
+            "head odd 2",
+            "item cedar",
+            "item ash"
+        ]
+    );
+    assert!(
+        said(&window).contains("sections even,odd"),
+        "{}",
+        said(&window)
+    );
+
+    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    for _ in 0..3 {
+        window.rt.key(rune::KeyEvent {
+            key: rune::Key::Down,
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+    assert!(
+        lines(&window).contains(&"at item cedar".to_owned()),
+        "the cursor walks items, not heads: {:?}",
+        lines(&window)
+    );
+
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![item("birch", 5), item("dogwood", 7)])
+    });
+    window.frames(3);
+    assert_eq!(
+        lines(&window),
+        [
+            "head odd 4",
+            "at item cedar",
+            "item ash",
+            "item birch",
+            "item dogwood"
+        ]
+    );
+    assert!(said(&window).contains("sections odd"), "{}", said(&window));
+}
