@@ -19,7 +19,7 @@ type Document struct {
 const frontmatterFence = "---"
 
 func Parse(raw []byte) (Document, error) {
-	fm, body, ok := splitFrontmatter(string(raw))
+	fm, body, ok := SplitFrontmatter(string(raw))
 	if !ok {
 		return Document{Body: body}, nil
 	}
@@ -170,7 +170,7 @@ func (d Document) Summary() string { return d.frontmatterString("summary") }
 
 func (d Document) Updated() string { return d.frontmatterString("updated") }
 
-func splitFrontmatter(s string) (fm, body string, ok bool) {
+func SplitFrontmatter(s string) (fm, body string, ok bool) {
 	nl := strings.IndexByte(s, '\n')
 	if nl < 0 {
 		return "", s, false

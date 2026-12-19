@@ -217,27 +217,12 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string,
 	if !exists {
 		return "", false, fmt.Errorf("%s not found", src.Display())
 	}
+	docJSON, restored, err := d.exactAttnDoc(profileID, src, raw)
+	if err != nil {
+		return "", false, err
+	}
 
 	curSHA := notebook.Hash([]byte(raw))
-	canonicalKey := conversionLRUKey(src)
-	restored := false
-	var doc attndoc.Doc
-	if entry, found, err := d.store.LookupAttnDocConversionLRU(profileID, canonicalKey, curSHA, d.clock.Now().UTC()); err == nil && found {
-		if parsed := attndoc.ParseTolerant(entry.DocJSON); !parsed.RawFallback {
-			doc = attndoc.RestoreFromSnapshot(raw, parsed.Doc, entry.ExportedMD)
-			restored = true
-		} else {
-			doc = attndoc.ImportMarkdown(raw)
-		}
-	} else {
-		doc = attndoc.ImportMarkdown(raw)
-	}
-
-	docJSON, err := attndoc.MarshalCanonical(doc)
-	if err != nil {
-		return "", false, fmt.Errorf("marshal attn doc: %w", err)
-	}
-
 	var writeErr error
 	d.mutateRoot(src.root, func() []notebook.SelfWrite {
 		curBytes, err := os.ReadFile(src.abs)
@@ -272,6 +257,58 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string,
 	d.evictLiveDocBacking(src)
 	d.broadcastFsChanged(src.root, originUI, src.rel, targetRel)
 	return targetBacking.Display(), restored, nil
+}
+
+func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) ([]byte, bool, error) {
+	entry, found, err := d.store.LookupAttnDocConversionLRU(profileID, conversionLRUKey(src), notebook.Hash([]byte(md)), d.clock.Now().UTC())
+	if err == nil && found {
+		if parsed := attndoc.ParseTolerant(entry.DocJSON); !parsed.RawFallback {
+			docJSON, exported, err := marshalAndExport(attndoc.RestoreFromSnapshot(md, parsed.Doc, entry.ExportedMD))
+			if err != nil || exported == md {
+				return docJSON, err == nil, err
+			}
+		}
+	}
+	docJSON, exported, err := marshalAndExport(importNoteMarkdown(md))
+	if err != nil {
+		return nil, false, err
+	}
+	if exported != md {
+		return nil, false, fmt.Errorf("cannot convert %s without changing its text (first difference at line %d)", src.Display(), firstDifferingLine(md, exported))
+	}
+	return docJSON, false, nil
+}
+
+func marshalAndExport(doc attndoc.Doc) ([]byte, string, error) {
+	docJSON, err := attndoc.MarshalCanonical(doc)
+	if err != nil {
+		return nil, "", fmt.Errorf("marshal attn doc: %w", err)
+	}
+	return docJSON, attndoc.ExportMarkdown(attndoc.ParseTolerant(docJSON).Doc), nil
+}
+
+func importNoteMarkdown(md string) attndoc.Doc {
+	_, body, ok := notebook.SplitFrontmatter(md)
+	if !ok {
+		return attndoc.ImportMarkdownKeepingSource(md)
+	}
+	doc := attndoc.ImportMarkdownKeepingSource(body)
+	frontmatter := attndoc.Block{
+		ID: attndoc.DeterministicBlockID(notebook.Hash([]byte(md)), "frontmatter"),
+		T:  attndoc.BlockRawMD,
+		C:  []attndoc.Run{{Text: strings.TrimRight(md[:len(md)-len(body)], "\n")}},
+	}
+	doc.Blocks = append([]attndoc.Block{frontmatter}, doc.Blocks...)
+	return doc
+}
+
+func firstDifferingLine(a, b string) int {
+	aLines, bLines := strings.Split(a, "\n"), strings.Split(b, "\n")
+	i := 0
+	for i < len(aLines) && i < len(bLines) && aLines[i] == bLines[i] {
+		i++
+	}
+	return i + 1
 }
 
 func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopyToNotebookMessage) {

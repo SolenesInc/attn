@@ -73,6 +73,44 @@ func requestDocCopyBack(app *testworld.Peer, reqID, nbPath string, confirmFull b
 	})
 }
 
+func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	root := fsNotebookRoot(t, w)
+
+	note := "---\ntitle: Weekly plan\ntags: [a, b]\n---\n\n# Plan\n\nRun **bold `code`** now.\n\n> quote one\n> quote two\n\n* item one\n  wrapped line\n"
+	md := filepath.Join(root, "notes", "plan.md")
+	ad := filepath.Join(root, "notes", "plan.attndoc")
+	fsWriteFile(t, md, []byte(note))
+	open := liveOpen(t, app, "notes/plan.md")
+
+	mark := app.EventCount()
+	if res := requestDocConvert(app, "exact-there", "notes/plan.md", "", protocol.DocConvertTargetAttndoc); !res.Success {
+		t.Fatalf("convert to attn doc: %s", protocol.Deref(res.Error))
+	}
+	testworld.AwaitSince(app, mark, protocol.EventLiveDocRefused, func(m protocol.LiveDocRefusedMessage) bool { return m.Doc == open.doc })
+	if res := requestDocConvert(app, "exact-back", "notes/plan.attndoc", "", protocol.DocConvertTargetMarkdown); !res.Success {
+		t.Fatalf("convert back to markdown: %s", protocol.Deref(res.Error))
+	}
+	if got, err := os.ReadFile(md); err != nil || string(got) != note {
+		t.Fatalf("round trip changed the note: err=%v\ngot:  %q\nwant: %q", err, got, note)
+	}
+
+	for i, changed := range []string{"# Title\nbody right under the heading\n", "no final newline", "---\ntitle: x\n---\n# Title\n"} {
+		fsWriteFile(t, md, []byte(changed))
+		res := requestDocConvert(app, fmt.Sprintf("inexact-%d", i), "notes/plan.md", "", protocol.DocConvertTargetAttndoc)
+		if res.Success || !strings.Contains(protocol.Deref(res.Error), "without changing its text") {
+			t.Fatalf("convert %q = %+v, want a refusal", changed, res)
+		}
+		if got, err := os.ReadFile(md); err != nil || string(got) != changed {
+			t.Fatalf("refused convert touched the note: err=%v got %q want %q", err, got, changed)
+		}
+		if _, err := os.Stat(ad); !os.IsNotExist(err) {
+			t.Fatalf("refused convert of %q left an .attndoc: %v", changed, err)
+		}
+	}
+}
+
 func TestAttnDocConvertLRURenameEditFailureAndProfileIsolation(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()
