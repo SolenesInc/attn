@@ -71,6 +71,7 @@ type driver struct {
 	host Host
 	mu   sync.Mutex
 	out  Channels
+	run  *run
 }
 
 func (d *driver) record(into *[]json.RawMessage, v any) {
@@ -119,7 +120,10 @@ func (d *driver) query(spec sdkparity.QuerySpec) error {
 	if spec.Aborted {
 		abort()
 	}
-	r := &run{d: d, ctx: ctx, abort: abort, options: o, spec: spec, seen: map[string]int{}, changed: make(chan struct{})}
+	r := &run{d: d, ctx: ctx, abort: abort, options: o, spec: spec, seen: map[string]int{}, changed: make(chan struct{}), waiting: map[string][]chan struct{}{}, quit: make(chan struct{})}
+	d.mu.Lock()
+	d.run = r
+	d.mu.Unlock()
 	steps := spec.Steps
 	if spec.Prompt == sdkparity.PromptString {
 		if len(steps) == 0 || steps[0].Send == nil {
@@ -131,8 +135,13 @@ func (d *driver) query(spec sdkparity.QuerySpec) error {
 		r.input = make(chan inputItem)
 		r.start(query.Stream(r.stream))
 	}
+	if r.q == nil {
+		r.finish()
+		return nil
+	}
 	for _, step := range steps {
 		if err := r.step(step); err != nil {
+			r.abandon()
 			return err
 		}
 	}
@@ -162,7 +171,9 @@ type run struct {
 	changed  chan struct{}
 	paused   bool
 	returned bool
+	waiting  map[string][]chan struct{}
 	done     chan struct{}
+	quit     chan struct{}
 }
 
 func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
@@ -222,7 +233,13 @@ func (r *run) event(name string) {
 	r.mu.Unlock()
 }
 
+// await waits for the scenario's next event of that name, or for the query's messages to end first; a call's event
+// always comes, so its await outlasts the messages, as the reference's driver settles the call.
 func (r *run) await(name string) {
+	ended := r.done
+	if strings.HasPrefix(name, "call:") {
+		ended = nil
+	}
 	r.mu.Lock()
 	if r.awaited == nil {
 		r.awaited = map[string]int{}
@@ -234,7 +251,7 @@ func (r *run) await(name string) {
 		r.mu.Unlock()
 		select {
 		case <-changed:
-		case <-r.done:
+		case <-ended:
 			r.mu.Lock()
 			if r.seen[name] < want {
 				r.mu.Unlock()
@@ -277,6 +294,9 @@ func (r *run) step(s sdkparity.StepSpec) error {
 		return r.call(s)
 	case s.Release != "":
 		return r.d.release(s.Release)
+	case s.Resolve != "":
+		r.await("wait:" + s.Resolve)
+		return r.resolve(s.Resolve)
 	case s.Pause:
 		r.mu.Lock()
 		r.paused = true
@@ -327,12 +347,88 @@ func (r *run) endInput() {
 	}
 }
 
+// finish ends the prompt stream, reads the query to its end and then lets go of every callback still waiting.
 func (r *run) finish() {
 	r.endInput()
 	<-r.done
+	close(r.quit)
 	if r.q != nil {
 		<-r.q.Done()
 	}
+}
+
+// abandon ends a query the scenario cannot drive further, so none of its goroutines outlive the driver.
+func (r *run) abandon() {
+	r.mu.Lock()
+	r.paused, r.returned = false, true
+	close(r.changed)
+	r.changed = make(chan struct{})
+	r.mu.Unlock()
+	if r.q != nil {
+		r.q.Close()
+	}
+	r.finish()
+}
+
+// Callback is what each family's scenario callback calls before it answers, as the reference's driver does: the
+// run sees callback:<name>, and an entry with a wait label holds its answer until a resolve step names the label. It
+// returns an error when ctx ends or the query ends first, which leaves the answer unsent.
+func (d *driver) Callback(ctx context.Context, name, wait string) error {
+	r := d.current()
+	if r == nil {
+		return fmt.Errorf("%s ran outside a query", name)
+	}
+	r.event("callback:" + name)
+	if wait == "" {
+		return nil
+	}
+	return r.waitFor(ctx, wait)
+}
+
+// Aborted is what each family's scenario callback calls when the SDK aborts its call: the callbacks channel records
+// the abort and the run sees abort:<name>.
+func (d *driver) Aborted(name string, input any) {
+	d.record(&d.out.Callbacks, claudesdk.Record[any]{
+		{Key: "callback", Value: name}, {Key: "event", Value: "abort"}, {Key: "input", Value: input},
+	})
+	if r := d.current(); r != nil {
+		r.event("abort:" + name)
+	}
+}
+
+func (d *driver) current() *run {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.run
+}
+
+func (r *run) waitFor(ctx context.Context, label string) error {
+	release := make(chan struct{})
+	r.mu.Lock()
+	r.waiting[label] = append(r.waiting[label], release)
+	r.mu.Unlock()
+	r.event("wait:" + label)
+	select {
+	case <-release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-r.quit:
+		return errors.New("the query ended before a resolve step released " + label)
+	}
+}
+
+// resolve releases the first callback waiting on label, as the reference's driver resolves the first promise.
+func (r *run) resolve(label string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	queue := r.waiting[label]
+	if len(queue) == 0 {
+		return fmt.Errorf("resolve %s: no callback waits on it", label)
+	}
+	close(queue[0])
+	r.waiting[label] = queue[1:]
+	return nil
 }
 
 // UserMessage builds the stream message a send step gives, as the reference's driver builds it: a user message
