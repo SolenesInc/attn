@@ -1,0 +1,1 @@
+Converting a note with front matter to an attn doc now works for notes where the heading directly follows the front matter: 96 of 100 real notes with front matter convert, up from 39. The conversion's own front matter handling is gone, since the Markdown importer keeps those bytes itself.
