@@ -179,7 +179,7 @@ func tellPosts(posts []string) string {
 		return ""
 	}
 	slices.Reverse(posts)
-	return "Since your last turn, attn posted these messages in this chat as yours, and the user saw them as yours. They are context, not a request.\n\n" + strings.Join(posts, "\n\n")
+	return "Since your last turn, your routines posted these messages in this chat as yours, and the user saw them as yours. A routine's run is you, working in a conversation of its own in your folder, so what a message says is what you found there. They are context, not a request.\n\n" + strings.Join(posts, "\n\n")
 }
 
 func told(d chatlog.Data) string {

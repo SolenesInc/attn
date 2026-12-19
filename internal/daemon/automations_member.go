@@ -36,6 +36,9 @@ func (d *Daemon) deliverAutomationMessage(run *store.AutomationRun, req automati
 	if member.Retired {
 		return fmt.Errorf("%s is retired, so the message was not delivered", member.Name)
 	}
+	if member.SessionKind() == protocol.SessionKindChat {
+		return d.startRoutineRun(run, req, definition, member)
+	}
 	to := who.Member(member.Key).Address()
 	inputPath, err := d.ensureAutomationOccurrenceInput(req)
 	if err != nil {

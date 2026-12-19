@@ -398,8 +398,9 @@ func (d *Daemon) crewPrimeForSession(sessionID protocol.SessionID, agentTools bo
 		}
 		return crew.Member{}, "", false, err
 	}
+	runOf, isRun := d.routineRunMember(sessionID)
 	for _, member := range members {
-		if member.BindingSession != sessionID {
+		if member.BindingSession != sessionID && !(isRun && member.ID == runOf.ID) {
 			continue
 		}
 		priming, err := d.crewPriming(member, agentTools)
