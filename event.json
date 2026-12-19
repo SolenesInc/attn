@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestEveryCommandStartsWithoutPayingForInitItNeverUses: package-init allocations 6571 > 4500",
+  "at": "2026-12-19T06:52:51.479Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50449609928",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "c303788a5028a75c0de8d12193061095eee1c2e2"
+}
