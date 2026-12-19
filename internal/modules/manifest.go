@@ -292,6 +292,7 @@ const (
 	CodeBadPath       = "bad_path"
 	CodeBadValue      = "bad_value"
 	CodeNotAllowed    = "not_allowed"
+	CodeNotRunning    = "not_running"
 )
 
 type Refusal struct {

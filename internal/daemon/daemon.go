@@ -858,6 +858,9 @@ func (d *Daemon) Start() error {
 		if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 			d.logf("ask commands: ending the runs no daemon watches: %v", err)
 		}
+		if err := d.store.EndRunningModuleCommandRuns(recoveryStartedAt, runEndedWithTheHome); err != nil {
+			d.logf("module commands: ending the runs no daemon watches: %v", err)
+		}
 		d.settleStartupMoveCheckTerminals()
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
 		d.reconcileOutpostCommandTerminals()

@@ -7,9 +7,9 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleApplyResult, ModuleDataChangeResult, ModuleDataResult, ModuleListResult, ModuleListing,
-    ModuleProgramListing, ModuleProgramResult, ModuleProgramsResult, ModuleRemoveResult,
-    ModuleResult, ModuleShowResult,
+    ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
+    ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramResult,
+    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult,
 };
 
 struct Module;
@@ -83,6 +83,19 @@ impl Family for Module {
             "start" | "stop" => {
                 let changed: ModuleProgramResult = command::decode(run, self, cmd, &result)?;
                 program_summary(&changed.program)
+            }
+            "run" => {
+                let ran: ModuleCommandRunResult = command::decode(run, self, cmd, &result)?;
+                let reason = ran.reason.as_deref().unwrap_or("no reason given");
+                let outcome = match ran.outcome.as_str() {
+                    "ok" => "ok".to_string(),
+                    "refused" => format!("refused: {reason}"),
+                    _ => format!("unknown: {reason}; it may or may not have happened"),
+                };
+                format!(
+                    "{} of {}: {outcome}\nrun: {}\n",
+                    ran.command, ran.module, ran.run_id
+                )
             }
             "data get" => {
                 let read: ModuleDataResult = command::decode(run, self, cmd, &result)?;

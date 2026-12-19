@@ -74,9 +74,12 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		for name, args := range map[string]any{
-			"module ls":    command.ModuleLsArgs{},
-			"module new":   command.ModuleNewArgs{Module: "notes"},
-			"module apply": command.ModuleApplyArgs{Module: "sessions"},
+			"module ls":       command.ModuleLsArgs{},
+			"module new":      command.ModuleNewArgs{Module: "notes"},
+			"module apply":    command.ModuleApplyArgs{Module: "sessions"},
+			"module programs": command.ModuleProgramsArgs{},
+			"module run":      command.ModuleRunArgs{Module: "notes", Command: "go"},
+			"module data get": command.ModuleDataGetArgs{Module: "notes", Path: "cards"},
 		} {
 			if _, message := refusedModule(t, cli, name, args); !strings.Contains(message, "modules_enabled") {
 				t.Errorf("%s with modules off: %q, want a refusal naming modules_enabled", name, message)

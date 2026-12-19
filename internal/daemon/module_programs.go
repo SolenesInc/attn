@@ -49,6 +49,7 @@ type modulePrograms struct {
 	keys      map[string]programKey
 	processes map[programKey]*programProcess
 	every     map[programKey]*everyProgram
+	runs      map[runKey]*commandRun
 }
 
 type everyProgram struct {
@@ -73,6 +74,7 @@ func (d *Daemon) modulePrograms() *modulePrograms {
 			keys:      map[string]programKey{},
 			processes: map[programKey]*programProcess{},
 			every:     map[programKey]*everyProgram{},
+			runs:      map[runKey]*commandRun{},
 		}
 		d.programs.sup = supervise.New(supervise.Options{
 			Clock:            programClock{d.clock},
@@ -187,6 +189,7 @@ func (p *programProcess) Wait() supervise.Exit {
 		delete(ps.processes, p.key)
 	}
 	ps.mu.Unlock()
+	p.d.endUnansweredRuns(p)
 	close(p.exited)
 	return exit
 }
@@ -217,8 +220,6 @@ func (p *programProcess) end(closing bool) {
 }
 
 func (p *programProcess) closeStdin() {
-	p.writing.Lock()
-	defer p.writing.Unlock()
 	_ = p.stdin.Close()
 }
 
@@ -238,18 +239,25 @@ func (p *programProcess) readLines(out *os.File) {
 }
 
 type programLine struct {
-	Put    []string        `json:"put"`
-	Remove []string        `json:"remove"`
-	Value  json.RawMessage `json:"value"`
+	Put     []string        `json:"put"`
+	Remove  []string        `json:"remove"`
+	Value   json.RawMessage `json:"value"`
+	Done    string          `json:"done"`
+	Outcome string          `json:"outcome"`
+	Reason  string          `json:"reason"`
 }
 
 func (d *Daemon) programSaid(p *programProcess, raw []byte) {
-	if p.stopped.Load() {
-		return
-	}
 	var line programLine
 	if err := json.Unmarshal(raw, &line); err != nil {
 		p.complain("a line that is not a JSON object: %v", err)
+		return
+	}
+	if line.Done != "" {
+		d.programAnswered(p, line.Done, line.Outcome, line.Reason)
+		return
+	}
+	if p.stopped.Load() {
 		return
 	}
 	var change modules.Change
@@ -264,7 +272,7 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 	case line.Remove != nil && line.Put == nil:
 		change = modules.Change{Path: line.Remove}
 	default:
-		p.complain("a line with neither one put nor one remove: %s", raw)
+		p.complain("a line with no one put, remove or done: %s", raw)
 		return
 	}
 	if _, err := d.changeModuleData(p.key.profile, p.source.Manifest, change); err != nil {

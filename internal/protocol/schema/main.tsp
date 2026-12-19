@@ -5068,6 +5068,43 @@ model ModuleProgramSetResultEvent {
   program?: ModuleProgramListing; // The program as it runs after the change
 }
 
+// How a run of a module's command ended. ok: the program did it; refused: the program declined, saying why;
+// unknown: the program ended, or the home restarted, before it answered, so it may or may not have acted.
+enum ModuleCommandOutcome {
+  ok,
+  refused,
+  `unknown`,
+}
+
+model ModuleCommandRunResult {
+  module: string;
+  command: string;
+  run_id: string;
+  outcome: ModuleCommandOutcome;
+  reason?: string;
+}
+
+// An app runs a module's command for the person. A run id names one run: the home runs it once, and a
+// repeated id answers with the outcome recorded for it.
+@extension("x-on", #{ home: true })
+model RunModuleCommandMessage {
+  cmd: "run_module_command";
+  profile_id: string;
+  module: string;
+  command: string;
+  args?: Record<unknown>;
+  run_id: string;
+  request_id?: string;
+}
+
+model RunModuleCommandResultEvent {
+  event: "run_module_command_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  result?: ModuleCommandRunResult;
+}
+
 // stopped: the person has not started it, or stopped it; changed: started on files the running version no longer
 // has, so stopped until the person starts it again; parked: crashed too often, so stopped until started again; waiting:
 // a program that runs every so often, between its runs.
@@ -12271,6 +12308,7 @@ alias DaemonEvent =
   | ModuleRemovedEvent
   | ModuleDataChangedEvent
   | ModuleProgramSetResultEvent
+  | RunModuleCommandResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent

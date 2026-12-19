@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f539daea7612";
+pub const PROTOCOL_VERSION: &str = "f025dec6a00f";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12969,6 +12969,16 @@ pub struct ModuleCommand {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
 }
+pub type ModuleCommandOutcome = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleCommandRunResult {
+    pub command: String,
+    pub module: String,
+    pub outcome: ModuleCommandOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub run_id: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleData {
     #[serde(deserialize_with = "null_as_default")]
@@ -17088,6 +17098,69 @@ impl Default for RunCommandMessage {
 }
 
 impl RunCommandMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunModuleCommandMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<BTreeMap<String, serde_json::Value>>,
+    pub cmd: String,
+    pub command: String,
+    pub module: String,
+    pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub run_id: String,
+}
+
+impl Default for RunModuleCommandMessage {
+    fn default() -> Self {
+        Self {
+            args: Default::default(),
+            cmd: "run_module_command".to_string(),
+            command: Default::default(),
+            module: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            run_id: Default::default(),
+        }
+    }
+}
+
+impl RunModuleCommandMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunModuleCommandResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ModuleCommandRunResult>,
+    pub success: bool,
+}
+
+impl Default for RunModuleCommandResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "run_module_command_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl RunModuleCommandResultEvent {
     #[must_use]
     pub fn new() -> Self {
         Self::default()

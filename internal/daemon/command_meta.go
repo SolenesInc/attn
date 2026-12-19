@@ -119,6 +119,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdKeptConversationKeep:       commandMetadata(false, true),
 	protocol.CmdKeptConversationForget:     commandMetadata(false, true),
 	protocol.CmdModuleProgramSet:           commandMetadata(false, true),
+	protocol.CmdRunModuleCommand:           commandMetadata(false, true),
 	protocol.CmdWorktreeList:               commandMetadata(false, true),
 	protocol.CmdWorktreeKeep:               commandMetadata(false, true),
 	protocol.CmdWorktreeSweepLog:           commandMetadata(false, true),

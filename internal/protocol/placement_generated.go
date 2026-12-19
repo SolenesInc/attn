@@ -187,6 +187,7 @@ var Placements = map[string][]Placement{
 	"review_search":                  {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"review_sent":                    {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"run_command":                    {Placement{LocatorCommand, "command"}},
+	"run_module_command":             {Placement{LocatorHome, ""}},
 	"seed_authorization":             {Placement{LocatorHome, ""}},
 	"seed_check":                     {Placement{LocatorHome, ""}},
 	"seed_file_path_here":            {Placement{LocatorMachine, "host"}},
@@ -2302,6 +2303,18 @@ func (m RunCommandMessage) Placement() Placement {
 }
 
 func (m RunCommandMessage) Locate() string {
+	return ""
+}
+
+func (RunModuleCommandMessage) CommandName() string {
+	return "run_module_command"
+}
+
+func (m RunModuleCommandMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m RunModuleCommandMessage) Locate() string {
 	return ""
 }
 

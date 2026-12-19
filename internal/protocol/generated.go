@@ -11065,6 +11065,29 @@ type ModuleCommand struct {
 	Program *string `json:"program,omitempty,omitzero"`
 }
 
+type ModuleCommandOutcome string
+
+const ModuleCommandOutcomeOk ModuleCommandOutcome = "ok"
+const ModuleCommandOutcomeRefused ModuleCommandOutcome = "refused"
+const ModuleCommandOutcomeUnknown ModuleCommandOutcome = "unknown"
+
+type ModuleCommandRunResult struct {
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome ModuleCommandOutcome `json:"outcome"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+}
+
 type ModuleData struct {
 	// By corresponds to the JSON schema field "by".
 	By []ModuleCaller `json:"by"`
@@ -14571,6 +14594,46 @@ type RunCommandMessage struct {
 }
 
 type RunCommandMessageGitEnvironment map[string]string
+
+type RunModuleCommandMessage struct {
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Command corresponds to the JSON schema field "command".
+	Command string `json:"command"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+}
+
+type RunModuleCommandResultEvent struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Result corresponds to the JSON schema field "result".
+	Result *ModuleCommandRunResult `json:"result,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
 
 type RuntimeRespawnedMessage struct {
 	// Event corresponds to the JSON schema field "event".

@@ -109,6 +109,18 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "run",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "command", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "args", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "run", cli: Cli::Flag("run"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "data get",
         result: true,
         runs_without_daemon: false,
