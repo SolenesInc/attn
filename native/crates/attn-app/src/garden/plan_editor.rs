@@ -42,11 +42,10 @@ pub(super) struct PlanSurface {
     placeholder: bool,
     pub(super) editor: AttnDocEditor,
     seeded_doc_json: Option<String>,
-    session: Option<Session>,
+    session: Session,
     attaching: Option<u64>,
     reconnect_wanted: bool,
     attach_failed: bool,
-    pre_attach_ops: Vec<BlockOp>,
     pub(super) annotating: Option<AnnotationDraft>,
 }
 
@@ -63,9 +62,27 @@ pub(super) struct AnnotationDraft {
 struct Session {
     doc_id: String,
     client_id: String,
+    attached: bool,
     rev: i64,
+    confirmed: Doc,
     in_flight: Option<(String, Vec<BlockOp>)>,
     queued: Vec<BlockOp>,
+    replayed: bool,
+}
+
+impl Session {
+    fn detached(confirmed: Doc) -> Self {
+        Session {
+            doc_id: String::new(),
+            client_id: String::new(),
+            attached: false,
+            rev: 0,
+            confirmed,
+            in_flight: None,
+            queued: Vec::new(),
+            replayed: false,
+        }
+    }
 }
 
 impl PlanEditors {
@@ -128,15 +145,11 @@ pub(crate) fn edited(state: &mut State, editor_key: &str, tx: &mut Tx) {
         else {
             return;
         };
-        if let Some(sess) = &mut surface.session {
-            sess.queued.extend(ops);
-            false
-        } else {
-            surface.pre_attach_ops.extend(ops);
-            surface.attaching.is_none()
-                && !surface.attach_failed
-                && state.facts.connection == attn_client::Connection::Connected
-        }
+        surface.session.queued.extend(ops);
+        !surface.session.attached
+            && surface.attaching.is_none()
+            && !surface.attach_failed
+            && state.facts.connection == attn_client::Connection::Connected
     };
     if needs_attach {
         attach(state, editor_key, tx);
@@ -579,7 +592,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             });
             let next_raw = if !replace
                 && let Some(surface) = existing
-                && surface.session.is_none()
+                && !surface.session.attached
                 && surface.editor.edit_rev == 0
                 && let Some(raw) = shown
                     .and_then(|s| s.body_doc_json.as_deref())
@@ -601,6 +614,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             };
             detach_and_remove(state, &w.editor_key);
             let (editor, seeded_doc_json, placeholder) = built;
+            let session = Session::detached(editor.doc.clone());
             state.window.garden.plan_editors.surfaces.insert(
                 w.editor_key.clone(),
                 PlanSurface {
@@ -610,11 +624,10 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                     placeholder,
                     editor,
                     seeded_doc_json,
-                    session: None,
+                    session,
                     attaching: None,
                     reconnect_wanted: !connected,
                     attach_failed: false,
-                    pre_attach_ops: Vec::new(),
                     annotating: None,
                 },
             );
@@ -638,6 +651,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         if let Some(raw) = next_raw_doc
             && let ParseOutcome::Parsed { doc, .. } = parse_tolerant(&raw)
         {
+            surface.session.confirmed = doc.clone();
             surface.editor.follow_doc(doc);
             surface.placeholder = false;
             surface.editor.read_only = surface.read_only;
@@ -647,7 +661,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         }
 
         if connected
-            && surface.session.is_none()
+            && !surface.session.attached
             && surface.attaching.is_none()
             && (!surface.attach_failed || surface.reconnect_wanted)
         {
@@ -680,9 +694,9 @@ pub(crate) fn detach_key(state: &mut State, editor_key: &str) {
 
 fn detach_and_remove(state: &mut State, editor_key: &str) {
     if let Some(surface) = state.window.garden.plan_editors.surfaces.remove(editor_key)
-        && let Some(sess) = surface.session
+        && surface.session.attached
     {
-        close_remote(state, sess.doc_id, sess.client_id);
+        close_remote(state, surface.session.doc_id, surface.session.client_id);
     }
 }
 
@@ -692,14 +706,14 @@ fn attach(state: &mut State, editor_key: &str, tx: &mut Tx) {
         let Some(surface) = pe.surfaces.get_mut(editor_key) else {
             return;
         };
-        if let Some(prev) = surface.session.take() {
-            let doc_id = prev.doc_id;
-            let client_id = prev.client_id;
-            let _ = state.daemon.send(&DocBlockCloseMessage {
-                doc: doc_id,
-                client: client_id,
-                ..DocBlockCloseMessage::new()
-            });
+        let stale = std::mem::take(&mut surface.session.attached).then(|| {
+            (
+                surface.session.doc_id.clone(),
+                surface.session.client_id.clone(),
+            )
+        });
+        if let Some((doc_id, client_id)) = stale {
+            close_remote(state, doc_id, client_id);
         }
         let pe = &mut state.window.garden.plan_editors;
         pe.attach_gen += 1;
@@ -761,7 +775,7 @@ fn attach(state: &mut State, editor_key: &str, tx: &mut Tx) {
                 },
                 None => None,
             };
-            let prev_session = {
+            {
                 let Some(surface) = state.window.garden.plan_editors.surfaces.get_mut(&ek) else {
                     close_remote(state, doc_id, client_id);
                     return;
@@ -769,29 +783,29 @@ fn attach(state: &mut State, editor_key: &str, tx: &mut Tx) {
                 surface.attaching = None;
                 surface.attach_failed = false;
                 surface.placeholder = false;
-                if let Some((doc, raw)) = parsed_doc {
-                    surface.editor.follow_doc(doc);
-                    surface.editor.read_only = surface.read_only;
-                    surface.seeded_doc_json = Some(raw);
-                } else {
-                    surface.editor.read_only = surface.read_only;
-                }
-                let pre = std::mem::take(&mut surface.pre_attach_ops);
-                let queued = if !pre.is_empty() && surface.editor.apply_remote_ops(&pre).is_ok() {
-                    pre
-                } else {
-                    Vec::new()
+                let (snapshot, raw) = match parsed_doc {
+                    Some((doc, raw)) => (doc, Some(raw)),
+                    None => (surface.session.confirmed.clone(), None),
                 };
-                surface.session.replace(Session {
-                    doc_id,
-                    client_id,
-                    rev: snap.rev.unwrap_or(0),
-                    in_flight: None,
-                    queued,
-                })
-            };
-            if let Some(prev) = prev_session {
-                close_remote(state, prev.doc_id, prev.client_id);
+                let sess = &mut surface.session;
+                let in_flight = sess.in_flight.take().map(|(_, ops)| ops);
+                let queued = std::mem::take(&mut sess.queued);
+                let (doc, kept) =
+                    ot::replay_unconfirmed(&sess.confirmed, &snapshot, in_flight, queued);
+                sess.confirmed = snapshot;
+                sess.doc_id = doc_id;
+                sess.client_id = client_id;
+                sess.rev = snap.rev.unwrap_or(0);
+                sess.attached = true;
+                sess.replayed = !kept.is_empty();
+                sess.queued = kept;
+                if surface.editor.doc != doc {
+                    surface.editor.follow_doc(doc);
+                }
+                surface.editor.read_only = surface.read_only;
+                if raw.is_some() {
+                    surface.seeded_doc_json = raw;
+                }
             }
             state.window.garden.revision += 1;
             flush_session(state, &ek);
@@ -816,10 +830,10 @@ fn mark_attach_failed(state: &mut State, editor_key: &str, expected: u64) {
 
 pub(crate) fn disconnected(state: &mut State) {
     for surface in state.window.garden.plan_editors.surfaces.values_mut() {
-        if surface.session.is_some() || surface.attaching.is_some() {
+        if surface.session.attached || surface.attaching.is_some() {
             surface.reconnect_wanted = true;
         }
-        surface.session = None;
+        surface.session.attached = false;
         surface.attaching = None;
         surface.attach_failed = false;
     }
@@ -831,14 +845,12 @@ fn flush_session(state: &mut State, editor_key: &str) {
         let Some(surface) = pe.surfaces.get_mut(editor_key) else {
             return;
         };
-        let Some(sess) = &mut surface.session else {
-            return;
-        };
-        if sess.in_flight.is_some() || sess.queued.is_empty() {
+        let sess = &mut surface.session;
+        if !sess.attached || sess.in_flight.is_some() || sess.queued.is_empty() {
             return;
         }
         pe.next_op += 1;
-        let op_id = format!("seed-op-{}", pe.next_op);
+        let op_id = format!("{}-{}", sess.client_id, pe.next_op);
         let ops = std::mem::take(&mut sess.queued);
         let ops_json = ot::encode_ops_json(&ops);
         let msg = DocBlockOpMessage {
@@ -876,32 +888,41 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
     }
 }
 
-fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
-    let key = state
+fn attached_surface(state: &State, doc: &str, client: &str) -> Option<String> {
+    state
         .window
         .garden
         .plan_editors
         .surfaces
         .iter()
         .find(|(_, s)| {
-            s.session
-                .as_ref()
-                .is_some_and(|sess| sess.doc_id == msg.doc && sess.client_id == msg.client)
+            s.session.attached && s.session.doc_id == doc && s.session.client_id == client
         })
-        .map(|(k, _)| k.clone());
-    let Some(key) = key else {
+        .map(|(k, _)| k.clone())
+}
+
+fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
+    let Some(key) = attached_surface(state, &msg.doc, &msg.client) else {
         return false;
     };
 
-    let current_rev = state
+    let (current_rev, acks_in_flight) = state
         .window
         .garden
         .plan_editors
         .surfaces
         .get(&key)
-        .and_then(|s| s.session.as_ref())
-        .map_or(0, |s| s.rev);
-    if msg.rev <= current_rev {
+        .map(|s| {
+            (
+                s.session.rev,
+                s.session
+                    .in_flight
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == msg.op_id),
+            )
+        })
+        .unwrap_or_default();
+    if msg.rev <= current_rev && !acks_in_flight {
         return true;
     }
     if msg.rev > current_rev + 1 {
@@ -909,11 +930,18 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         return true;
     }
 
-    let Ok(server_ops) = ot::decode_ops_json(&msg.ops_json) else {
-        attach(state, &key, tx);
-        return true;
+    let stale_ack = acks_in_flight && msg.rev <= current_rev;
+    let server_ops = if stale_ack {
+        Vec::new()
+    } else {
+        let Ok(ops) = ot::decode_ops_json(&msg.ops_json) else {
+            attach(state, &key, tx);
+            return true;
+        };
+        ops
     };
 
+    let mut mirror_failed = false;
     let (is_ack, apply_to_view) = {
         let Some(sess) = state
             .window
@@ -921,17 +949,18 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
             .plan_editors
             .surfaces
             .get_mut(&key)
-            .and_then(|s| s.session.as_mut())
+            .map(|s| &mut s.session)
         else {
             return true;
         };
-        sess.rev = msg.rev;
-        if sess
-            .in_flight
-            .as_ref()
-            .is_some_and(|(id, _)| *id == msg.op_id)
-        {
+        sess.rev = sess.rev.max(msg.rev);
+        match ot::apply_ops(&sess.confirmed, &server_ops) {
+            Ok((confirmed, _)) => sess.confirmed = confirmed,
+            Err(_) => mirror_failed = true,
+        }
+        if acks_in_flight {
             sess.in_flight = None;
+            sess.replayed = false;
             (true, Vec::new())
         } else {
             let mut to_apply = server_ops;
@@ -949,7 +978,7 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         }
     };
 
-    let mut needs_reattach = false;
+    let mut needs_reattach = mirror_failed;
     if !apply_to_view.is_empty()
         && let Some(surface) = state.window.garden.plan_editors.surfaces.get_mut(&key)
     {
@@ -972,21 +1001,20 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
 }
 
 fn on_refused(state: &mut State, msg: DocBlockRefusedMessage, tx: &mut Tx) -> bool {
-    let key = state
+    let Some(key) = attached_surface(state, &msg.doc, &msg.client) else {
+        return false;
+    };
+    if let Some(sess) = state
         .window
         .garden
         .plan_editors
         .surfaces
-        .iter()
-        .find(|(_, s)| {
-            s.session
-                .as_ref()
-                .is_some_and(|sess| sess.doc_id == msg.doc && sess.client_id == msg.client)
-        })
-        .map(|(k, _)| k.clone());
-    let Some(key) = key else {
-        return false;
-    };
+        .get_mut(&key)
+        .map(|s| &mut s.session)
+        && std::mem::take(&mut sess.replayed)
+    {
+        sess.in_flight = None;
+    }
     attach(state, &key, tx);
     true
 }

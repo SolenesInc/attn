@@ -8,8 +8,8 @@ use rune::Tx;
 
 use super::model::{Draft, Home, Surface, SurfaceId};
 use crate::State;
+use crate::attndoc::Doc;
 use crate::attndoc::ot::{self, BlockOp};
-use crate::attndoc::{Block, Doc};
 
 #[derive(Default)]
 pub(crate) struct BlockDocs {
@@ -155,7 +155,7 @@ fn adopt_snapshot(
         });
     let in_flight = sess.in_flight.take().map(|(_, ops)| ops);
     let queued = std::mem::take(&mut sess.queued);
-    let (doc, kept) = replay_unconfirmed(&sess.confirmed, &snapshot, in_flight, queued);
+    let (doc, kept) = ot::replay_unconfirmed(&sess.confirmed, &snapshot, in_flight, queued);
     sess.confirmed = snapshot;
     sess.doc_id = doc_id;
     sess.client_id = client_id;
@@ -176,45 +176,6 @@ fn adopt_snapshot(
         open.edited_at = None;
     }
     flush_session(state, id);
-}
-
-fn replay_unconfirmed(
-    confirmed: &Doc,
-    snapshot: &Doc,
-    in_flight: Option<Vec<BlockOp>>,
-    queued: Vec<BlockOp>,
-) -> (Doc, Vec<BlockOp>) {
-    let landed = in_flight
-        .as_deref()
-        .and_then(|ops| ot::apply_ops(confirmed, ops).ok())
-        .map(|(landed, _)| landed)
-        .filter(|landed| landed == snapshot);
-    let base = landed.as_ref().unwrap_or(confirmed);
-    let pending = in_flight
-        .filter(|_| landed.is_none())
-        .into_iter()
-        .flatten()
-        .chain(queued);
-    let text_of = |doc: &Doc, id: &str| doc.block(id).map(Block::plain_text);
-    let mut doc = snapshot.clone();
-    let mut kept = Vec::new();
-    for op in pending {
-        let edited_text_block = match &op {
-            BlockOp::Splice { block_id, .. }
-            | BlockOp::Format { block_id, .. }
-            | BlockOp::Split { block_id, .. } => Some(block_id.as_str()),
-            BlockOp::Join { target_id, .. } => Some(target_id.as_str()),
-            _ => None,
-        };
-        if edited_text_block.is_some_and(|b| text_of(base, b) != text_of(snapshot, b)) {
-            continue;
-        }
-        if let Ok((next, committed)) = ot::apply_ops(&doc, std::slice::from_ref(&op)) {
-            doc = next;
-            kept.extend(committed);
-        }
-    }
-    (doc, kept)
 }
 
 fn fall_back_to_file(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
