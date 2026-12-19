@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Seed editor op ids repeat across app launches: typing after a restart never reaches the Seed",
+  "at": "2026-12-19T04:50:19.856Z",
+  "detail": "The Seed editor named its ops seed-op-N from a per-launch counter, so after an app restart the daemon's op-id dedup (by profile, doc, op_id over the last 500 ops) answered with the old op, and the app, which ignores a non-newer rev, kept the op in flight forever: typing after a restart never reached the Seed. This is the Seed-side twin of bug 1eb1ed3 (Notebook, fixed in 98e01b127). Found and fixed by the fixer of bug 79c212d in the same commit (406c8db0a: op ids now carry the daemon client id); registered here for the record.",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/garden/plan_editor.rs"
+  },
+  "culprit": "9284568e851848801c7ec237ea8d5c6b9aa7608e"
+}
