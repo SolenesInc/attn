@@ -18,6 +18,9 @@ const usage = `usage: sdk-parity <command>
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
   sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
+  live [--family f] [--cli path] [family/name ...]  run the reference and the Go port on the pinned CLI and compare every live channel; every scenario in force when none is named
+  prove [--out dir] [family]               run the port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
+  port-driver run.json                     drive the Go port through a run as driver.mjs drives the SDK (run by live)
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
 Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.
@@ -57,6 +60,12 @@ func main() {
 		err = sweepCommand(os.Args[2:])
 	case "fixture":
 		err = fixtureCommand(os.Args[2:])
+	case "live":
+		err = liveCommand(os.Args[2:])
+	case "prove":
+		err = proveCommand(os.Args[2:])
+	case portDriverCommand:
+		err = portDriver(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return

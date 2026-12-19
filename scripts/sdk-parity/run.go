@@ -33,6 +33,10 @@ type runSpec struct {
 	standIn       *standIn
 	extraEnv      []string
 	sdkEntrypoint bool
+	// port runs the Go port through scenario's queries in place of the TypeScript SDK.
+	port bool
+	// cli is the claude the tap runs in place of the pinned CLI in the cache.
+	cli string
 }
 
 // standIn names the fakeagent binary that runs as claude instead of the real CLI: the player when recording names
@@ -132,11 +136,10 @@ func runReference(spec runSpec) (runResult, error) {
 		return runResult{}, err
 	}
 	defer driverLog.Close()
-	nodePath, err := nodeBinary()
+	node, err := driverCommand(spec, self, runFile)
 	if err != nil {
 		return runResult{}, err
 	}
-	node := exec.Command(nodePath, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "driver.mjs"), runFile)
 	node.Env = base
 	node.Dir = work
 	node.Stdout, node.Stderr = driverLog, driverLog
@@ -186,6 +189,18 @@ func runReference(spec runSpec) (runResult, error) {
 	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused}, nil
 }
 
+// driverCommand is the caller the run drives the CLI with: the reference's node driver, or this binary's port-driver.
+func driverCommand(spec runSpec, self, runFile string) (*exec.Cmd, error) {
+	if spec.port {
+		return exec.Command(self, portDriverCommand, runFile), nil
+	}
+	nodePath, err := nodeBinary()
+	if err != nil {
+		return nil, err
+	}
+	return exec.Command(nodePath, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "driver.mjs"), runFile), nil
+}
+
 // linkClaude puts the claude the reference spawns in the run's bin folder: the tap in front of the pinned CLI, or a
 // stand-in that writes its own process log.
 func linkClaude(spec runSpec) (string, error) {
@@ -200,7 +215,11 @@ func linkClaude(spec runSpec) (string, error) {
 		if err := os.Symlink(self, claude); err != nil {
 			return "", err
 		}
-		return claude, writeJSON(filepath.Join(bin, "tap.json"), tapConfig{CLI: filepath.Join(spec.versionDir, "cli", "claude"), Out: out})
+		cli := spec.cli
+		if cli == "" {
+			cli = filepath.Join(spec.versionDir, "cli", "claude")
+		}
+		return claude, writeJSON(filepath.Join(bin, "tap.json"), tapConfig{CLI: cli, Out: out})
 	}
 	if err := os.Symlink(spec.standIn.fakeagent, claude); err != nil {
 		return "", err
