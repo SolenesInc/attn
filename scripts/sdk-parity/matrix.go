@@ -218,8 +218,12 @@ func matrixRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	if failed > 0 {
-		fail("player fidelity: %d of %d recordings were not reproduced", failed, len(names))
+	if len(failed) > 0 {
+		fail("player fidelity: %d of %d recordings were not reproduced", len(failed), len(names))
+		fmt.Fprintln(w, "== player fidelity, paired: each recording not reproduced, replayed once more")
+		if _, err := replayAll(w, failed, f, pinnedDir, filepath.Join(plan.Batch, "replay-ts-paired"), standIns); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(w, "== player fidelity took %s\n", time.Since(step).Round(time.Second))
 	for _, c := range plan.CLIs {

@@ -41,16 +41,16 @@ func replayCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	if failed > 0 {
-		return fmt.Errorf("%d of %d recordings were not reproduced", failed, len(names))
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d recordings were not reproduced", len(failed), len(names))
 	}
 	return nil
 }
 
-// replayAll replays the reference against each named recording and returns how many it did not reproduce. It stops
+// replayAll replays the reference against each named recording and returns those it did not reproduce. It stops
 // only when interrupted.
-func replayAll(w io.Writer, names []string, f fetched, versionDir, batch string, standIns *standIns) (int, error) {
-	failed := 0
+func replayAll(w io.Writer, names []string, f fetched, versionDir, batch string, standIns *standIns) ([]string, error) {
+	var failed []string
 	for _, name := range names {
 		diffs, err := replayScenario(w, name, f, versionDir, batch, standIns)
 		switch {
@@ -58,18 +58,18 @@ func replayAll(w io.Writer, names []string, f fetched, versionDir, batch string,
 			return failed, err
 		case err != nil:
 			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
-			failed++
+			failed = append(failed, name)
 		case len(diffs) > 0:
 			for _, d := range diffs {
 				fmt.Fprintf(w, "%s: %s\n", name, d)
 			}
 			fmt.Fprintf(w, "%s: the reference against the player differs from the recording on %d channels\n", name, len(diffs))
-			failed++
+			failed = append(failed, name)
 		default:
 			fmt.Fprintf(w, "%s: the reference against the player reproduces the recording on every compared channel\n", name)
 		}
 	}
-	fmt.Fprintf(w, "replay-ts: %d of %d recordings reproduced\n", len(names)-failed, len(names))
+	fmt.Fprintf(w, "replay-ts: %d of %d recordings reproduced\n", len(names)-len(failed), len(names))
 	return failed, nil
 }
 
