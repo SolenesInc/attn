@@ -20,6 +20,7 @@ pub(crate) fn page(wide: bool, children: Vec<El>) -> El {
     col()
         .w_full()
         .max_w(max_w)
+        .self_center()
         .gap(Space::S6.pt())
         .children(children)
 }

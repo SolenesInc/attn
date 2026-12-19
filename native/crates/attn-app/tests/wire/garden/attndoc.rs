@@ -1015,3 +1015,65 @@ fn a_seed_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
     );
     assert_eq!(b2_value(&world), "Move the cache to Postgres.!");
 }
+
+#[test]
+fn seed_tile_a1_plan_and_annotations_are_horizontally_centered_in_normal_mode() {
+    let seed = a1_seed("s-center");
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        profiles: Some(vec![profile()]),
+        desktops: Some(vec![desktop(seed_tile("s-center"), 1)]),
+        settings: Some(a1_settings()),
+        ..initial(vec![seed.clone()], vec![])
+    });
+    let doc_seed = seed.clone();
+    daemon.on("seed_document_get", move |req| {
+        tile::document(req, doc_seed.clone(), Vec::new(), &[])
+    });
+    daemon.on("doc_block_open", |req| {
+        snapshot_reply(req, "doc-seed-center", "client-center", A1_DOC_JSON)
+    });
+    daemon.on("markdown_annotations_get", |req| {
+        message(MarkdownAnnotationsGetResultMessage {
+            request_id: req["request_id"].as_str().unwrap().into(),
+            success: true,
+            document_uri: req["document_uri"].as_str().unwrap().into(),
+            generation: 1,
+            annotations: Vec::new(),
+            ..MarkdownAnnotationsGetResultMessage::new()
+        })
+    });
+
+    let mut world = World::start_sized(daemon, (1400.0, 900.0));
+    world.open_desktop();
+    world.settle();
+
+    let plan = world
+        .screen()
+        .bounds(Target::key("seed-tile.t.plan"))
+        .expect("seed plan container");
+    let editor = world
+        .screen()
+        .bounds(Target::key("seed-tile.t.plan.editor"))
+        .expect("seed a1 plan editor");
+    let annotations = world
+        .screen()
+        .bounds(Target::key("seed-tile.t.plan.editor.annotations"))
+        .expect("seed annotations bar");
+
+    let left = editor[0] - plan[0];
+    let right = (plan[0] + plan[2]) - (editor[0] + editor[2]);
+    assert!(
+        editor[2] <= 641.0,
+        "seed normal mode should stay at reading measure, got width {}",
+        editor[2]
+    );
+    assert!(
+        left > 100.0 && (left - right).abs() <= 2.0,
+        "seed a1 plan must be horizontally centered: left={left}, right={right}, editor={editor:?}, plan={plan:?}"
+    );
+    assert!(
+        (annotations[0] - editor[0]).abs() <= 2.0,
+        "seed annotations bar should align with centered plan: annotations={annotations:?}, editor={editor:?}"
+    );
+    assert!(world.runtime_is_at_rest());
+}

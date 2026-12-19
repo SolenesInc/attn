@@ -1906,3 +1906,53 @@ fn converting_a_pinned_tile_updates_tile_params_with_an_absolute_path() {
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn attndoc_page_is_horizontally_centered_in_normal_and_wide_modes() {
+    let raw = r#"{"v":1,"blocks":[{"id":"b1","t":"p","c":["Centered reading column."]}]}"#;
+    let disk = Disk::with(&[("centered.attndoc", raw)]);
+    let mut world = start_with(&disk, Some(editor_tile("n", "centered.attndoc")));
+    world.resize((1400.0, 900.0));
+    world.settle();
+
+    let scroll = world
+        .screen()
+        .bounds(Target::key("notebook.tile.n.scroll"))
+        .expect("notebook scroll container");
+    let editor_normal = world
+        .screen()
+        .bounds(Target::key("notebook.tile.n.editor"))
+        .expect("attndoc editor region in normal mode");
+    let left_normal = editor_normal[0] - scroll[0];
+    let right_normal = (scroll[0] + scroll[2]) - (editor_normal[0] + editor_normal[2]);
+    assert!(
+        editor_normal[2] <= 641.0,
+        "normal mode should stay at reading measure, got width {}",
+        editor_normal[2]
+    );
+    assert!(
+        left_normal > 100.0 && (left_normal - right_normal).abs() <= 2.0,
+        "normal mode must be horizontally centered: left={left_normal}, right={right_normal}, editor={editor_normal:?}, scroll={scroll:?}"
+    );
+
+    world.gesture(|d| d.click(Target::key("notebook.tile.n.editor.page-width")));
+    flush_autosave(&mut world);
+
+    let editor_wide = world
+        .screen()
+        .bounds(Target::key("notebook.tile.n.editor"))
+        .expect("attndoc editor region in wide mode");
+    let left_wide = editor_wide[0] - scroll[0];
+    let right_wide = (scroll[0] + scroll[2]) - (editor_wide[0] + editor_wide[2]);
+    assert!(
+        editor_wide[2] > 900.0 && editor_wide[2] <= 1081.0,
+        "wide mode should expand up to wide measure, got width {}",
+        editor_wide[2]
+    );
+    assert!(
+        (left_wide - right_wide).abs() <= 2.0,
+        "wide mode must stay horizontally centered in wider viewports: left={left_wide}, right={right_wide}, editor={editor_wide:?}, scroll={scroll:?}"
+    );
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}

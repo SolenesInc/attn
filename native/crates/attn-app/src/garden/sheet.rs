@@ -7,7 +7,8 @@ use attn_ui::blocks::{
     Block, Byline, Card, Entry, Head, Inline, Prose, Section, Stack, Standing, entries,
 };
 use attn_ui::system::{
-    Button, FieldState, Link, Look, Said, Size, Tone, Type, area_box, meter, tag, words,
+    ATTNDOC_WIDE_MEASURE, Button, FieldState, Link, Look, Said, Size, Tone, Type, WRITTEN_MEASURE,
+    area_box, meter, tag, words,
 };
 use rune::{El, KeyEvent, TextEdit, Tx, col, memo, row};
 use rune_kit::TextArea;
@@ -521,7 +522,7 @@ impl Sheet<'_> {
         };
         let annotations = match (&self.go, self.drafts) {
             (Go::Tile { .. }, Some(drafts)) => {
-                Some(self.seed_annotations(here, editor_key, drafts))
+                Some(self.seed_annotations(here, editor_key, editor.is_wide(), drafts))
             }
             _ => None,
         };
@@ -548,6 +549,7 @@ impl Sheet<'_> {
         &self,
         here: &Seed,
         editor_key: &str,
+        wide: bool,
         drafts: &crate::markdown::Drafts,
     ) -> El {
         let t = self.t;
@@ -556,9 +558,16 @@ impl Sheet<'_> {
             .get(&uri)
             .map(|d| d.marks.as_slice())
             .unwrap_or_default();
+        let max_w = if wide {
+            ATTNDOC_WIDE_MEASURE
+        } else {
+            WRITTEN_MEASURE
+        };
         let mut stack = Stack::tight()
             .key(format!("{editor_key}.annotations"))
-            .w_full();
+            .w_full()
+            .max_w(max_w)
+            .self_center();
 
         let ek_start = editor_key.to_owned();
         let annotate_btn: El = Button::new("Annotate")
