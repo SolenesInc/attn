@@ -854,7 +854,7 @@ fn shell(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> El {
             state.notebook.window_w = w;
             state.notebook.revision += 1;
         })
-        .children(crate::sidebar::view(state, t))
+        .children(crate::module::sidebar(state, t).or_else(|| crate::sidebar::view(state, t)))
         .children(main_area(state, t, (scale, reduced)))
 }
 

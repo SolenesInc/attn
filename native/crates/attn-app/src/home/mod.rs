@@ -123,33 +123,17 @@ pub(crate) fn show_tile(state: &mut State, view: BuiltInView, tx: &mut Tx) {
     let Some(desktop) = state.facts.current_desktop() else {
         return;
     };
-    let shown = shown_on(desktop).find(|(_, shown)| *shown == view);
-    let desktop = desktop.id.clone();
-    if let Some((tile, _)) = shown {
-        state.window.show_desktop(tx);
-        crate::desktop::show_leaf(state, &desktop, &tile, tx);
-        return;
-    }
-    let tile_id = view.tile_id();
-    let docked = (desktop.clone(), tile_id.clone());
-    state.act(
-        move |request_id| attn_protocol::DesktopDockTileMessage {
-            request_id,
-            desktop_id: desktop,
-            tile_id,
-            tile_kind: "markdown".into(),
-            tile_params: Some(view.params()),
-            edge: "right".into(),
-            ..attn_protocol::DesktopDockTileMessage::new()
-        },
-        crate::requests::Refused::Prefixed("Could not show the view"),
-        move |state, _, tx| {
-            let (desktop, tile) = docked;
-            state.window.show_desktop(tx);
-            crate::desktop::show_leaf(state, &desktop, &tile, tx);
-        },
-        tx,
-    );
+    let shown = shown_on(desktop)
+        .find(|(_, shown)| *shown == view)
+        .map(|(tile, _)| tile);
+    let docked = crate::desktop::Docked {
+        desktop: desktop.id.clone(),
+        tile: view.tile_id(),
+        kind: "markdown",
+        params: view.params(),
+        refused: "Could not show the view",
+    };
+    crate::desktop::show_or_dock(state, shown, docked, tx);
 }
 
 pub(crate) fn go(state: &mut State, following: bool, tx: &mut Tx) {

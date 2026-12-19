@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/modules"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -324,4 +326,32 @@ func (d *Daemon) toProfileClients(profile string, message any) {
 			d.sendToClient(client, message)
 		}
 	})
+}
+
+type moduleTile struct {
+	Module string `json:"module"`
+	Screen string `json:"screen"`
+}
+
+func (d *Daemon) moduleTileParams(params string) (string, error) {
+	if !d.on(setting.ModulesEnabled) {
+		return "", profiles.Errorf(profiles.CodeInvalid, "a module tile needs the setting %s on", setting.ModulesEnabled.Key)
+	}
+	var tile moduleTile
+	if err := json.Unmarshal([]byte(params), &tile); err != nil {
+		return "", profiles.Errorf(profiles.CodeInvalid, "module tile_params %s are not {\"module\", \"screen\"}", params)
+	}
+	if _, _, err := parseModuleScreen(tile.Module + "/" + tile.Screen); err != nil {
+		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
+	}
+	encoded, _ := json.Marshal(tile)
+	return string(encoded), nil
+}
+
+func parseModuleScreen(value string) (module, screen string, err error) {
+	module, screen, _ = strings.Cut(strings.TrimSpace(value), "/")
+	if !modules.ValidName(module) || !modules.ValidName(screen) {
+		return "", "", fmt.Errorf("a module screen is <module>/<screen>, such as sessions/sessions, not %q", value)
+	}
+	return module, screen, nil
 }

@@ -312,7 +312,9 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
 }
 
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let shown = shown(state, tx);
+    crate::module::feed(state);
+    let mut shown = shown(state, tx);
+    shown.extend(crate::module::shown(state, tx));
     hand_keyboard(state, &shown, tx);
     for place in &shown {
         if let Some(content) = scripted(state, place) {
@@ -329,7 +331,14 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     for asked in follow.asked {
         carry_out(state, asked, tx);
     }
-    for report in state.views.scripts.reports() {
+    for called in follow.called {
+        crate::module::carry_out(state, called, tx);
+    }
+    let reports = state.views.scripts.reports();
+    for report in reports
+        .into_iter()
+        .filter(|report| !crate::module::owns(&state.facts, &report.tile))
+    {
         let _ = state.daemon.send(&ViewScriptReportMessage {
             desktop_id: report.tile.desktop,
             tile_id: report.tile.tile,
@@ -434,7 +443,7 @@ fn heard(view: &ViewDocument) -> BTreeMap<String, Data> {
         .collect()
 }
 
-fn data(value: &Value) -> Data {
+pub(crate) fn data(value: &Value) -> Data {
     match value {
         Value::Null => Data::Nil,
         Value::Bool(b) => Data::Bool(*b),

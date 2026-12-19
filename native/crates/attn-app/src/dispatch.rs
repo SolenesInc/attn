@@ -28,7 +28,9 @@ pub fn dispatch(state: &mut State, action: Action, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
-    if let Some(ran) = crate::machines::run(state, &action, tx) {
+    if let Some(ran) =
+        crate::module::step(state, &action, tx).or_else(|| crate::machines::run(state, &action, tx))
+    {
         return if ran {
             Outcome::Ran
         } else {
@@ -147,6 +149,9 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::BrowserDevTools => return Outcome::Unavailable,
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowView { view } => crate::home::show_tile(state, view, tx),
+        Action::ShowModuleScreen { module, screen } => {
+            crate::module::show_tile(state, &module, &screen, tx)
+        }
         Action::OpenInEditor { session } => crate::editor::open_session(state, &session, tx),
         Action::OpenStake { session, seed } => {
             crate::garden::open_tile_beside(state, &seed, Some(session), tx)

@@ -335,3 +335,48 @@ func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T
 		awaitModuleSource(fresh, 0, "sessions", 0)
 	})
 }
+
+func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		_, anchor := placedPane(t, w, "s1")
+		dock := func(params string) protocol.ProfileActionResultMessage {
+			return dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
+				AnchorID: protocol.Ptr(anchor), Edge: protocol.LayoutDockEdgeRight, TileID: "tile-sessions", TileKind: "module", TileParams: protocol.Ptr(params),
+			})
+		}
+		screen := `{"module":"sessions","screen":"sessions"}`
+		if refused := dock(screen); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "modules_enabled") {
+			t.Fatalf("a module tile with modules off: %+v, want a refusal naming modules_enabled", refused)
+		}
+
+		setSetting(t, app, "modules_enabled", "true")
+		if refused := dock(`{"module":"sessions"}`); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
+			t.Fatalf("a module tile with no screen: %+v, want a refusal naming <module>/<screen>", refused)
+		}
+		if docked := dock(screen); !docked.Success {
+			t.Fatalf("docking the sessions screen: %s", protocol.Deref(docked.Error))
+		}
+		if got := desktopTree(t, currentDesktop(t, w)).tiles()["tile-sessions"]; got.TileKind != "module" || got.TileParams != screen {
+			t.Fatalf("the docked tile is %s %q, want module %q", got.TileKind, got.TileParams, screen)
+		}
+
+		if refused := trySetSetting(app, "sidebar.screen", "sessions"); protocol.Deref(refused.Success) || !strings.Contains(protocol.Deref(refused.Error), "<module>/<screen>") {
+			t.Fatalf("sidebar.screen = sessions: %+v, want a refusal naming <module>/<screen>", refused)
+		}
+		sidebar := func(value string) string {
+			mark := len(app.Log())
+			setSetting(t, app, "sidebar.screen", value)
+			return testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+				return protocol.Deref(m.ChangedKey) == "sidebar.screen"
+			}).Settings["sidebar.screen"].(string)
+		}
+		if got := sidebar("sessions/sessions"); got != "sessions/sessions" {
+			t.Fatalf("after setting sidebar.screen the app sees %q, want sessions/sessions", got)
+		}
+		if got := sidebar(""); got != "" {
+			t.Fatalf("after clearing sidebar.screen the app sees %q, want attn's own sidebar back", got)
+		}
+	})
+}

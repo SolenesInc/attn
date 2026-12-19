@@ -138,7 +138,7 @@ var (
 	})
 	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Modules",
-		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and no app draws a module's screens yet.",
+		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and the desktop app draws a module's sidebar and tile screens, such as the built-in Sessions.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
@@ -260,6 +260,7 @@ var (
 	PullRequestOwnComments       = add(&Setting{Key: "pull_requests.own_comments", Class: Home, Kind: Checked, Scope: PerProfile, Description: "How a pull request watch treats the comments and review bodies your GitHub account wrote, and the reopened review threads you started on your own pull requests: quiet skips them, ring delivers them to the agent. Agents post as you, so quiet keeps an agent's own comments from coming back to it; ring lets you steer agents with your comments. Comments by others and state changes always reach the agent. Empty means quiet, the default."})
 	GardenTenderResume           = add(&Setting{Key: "garden.tender_resume", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether the end of a seed's wait resumes the closed session tending it: on resumes it, off never resumes a session, and the wake waits in the seed's mailbox. attn starts a session for a crew member tending a seed either way. Empty means on, the default."})
 	PhonePushRoles               = add(&Setting{Key: "phone_push.roles", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Which agents of this profile notify its paired phones: all, none, or a comma list of crew (the Chief and crew), orchestrator, builder, pathfinder, prototyper and other (any other agent). A session's own phone notification setting overrides it. Empty means all, the default."})
+	SidebarScreen                = add(&Setting{Key: "sidebar.screen", Class: Home, Kind: Checked, Scope: PerProfile, Description: "The module screen this profile's sidebar shows in place of attn's own, as <module>/<screen>, such as sessions/sessions, while modules_enabled is on. Empty shows attn's own sidebar."})
 	PhonePushAsksAlways          = add(&Setting{Key: "phone_push.asks_always", Class: Home, Kind: Checked, Scope: PerProfile, Description: "Whether asks notify this profile's paired phones even from agents phone_push.roles leaves out: on or off. A session's own phone notification setting still applies. Empty means on, the default."})
 	KeybindingsConfig            = add(&Setting{Key: "keybindings_config", Class: Home, Kind: Checked, Description: "Keyboard shortcut overrides as JSON. Empty restores default shortcuts."})
 	SessionsFilters              = add(&Setting{Key: "sessions.filters", Class: Home, Kind: Checked, Description: "Saved ledger filters as JSON. Empty restores default filters."})

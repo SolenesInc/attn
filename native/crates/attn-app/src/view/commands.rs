@@ -441,6 +441,11 @@ fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) 
             "hand-over" => {
                 crate::garden::hand_over(state, &id, tx);
             }
+            "settle" | "snooze" => {
+                if let Err(why) = crate::module::act(state, command.name, &id, None, tx) {
+                    state.window.notify(why, tx);
+                }
+            }
             _ => {}
         }
     })

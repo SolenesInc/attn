@@ -529,6 +529,48 @@ pub(crate) fn show_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut T
     show_leaf_as(state, desktop, leaf, true, tx);
 }
 
+pub(crate) struct Docked {
+    pub(crate) desktop: String,
+    pub(crate) tile: String,
+    pub(crate) kind: &'static str,
+    pub(crate) params: String,
+    pub(crate) refused: &'static str,
+}
+
+pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Docked, tx: &mut Tx) {
+    let Docked {
+        desktop,
+        tile,
+        kind,
+        params,
+        refused,
+    } = docked;
+    if let Some(shown) = shown {
+        state.window.show_desktop(tx);
+        show_leaf(state, &desktop, &shown, tx);
+        return;
+    }
+    let goes_to = (desktop.clone(), tile.clone());
+    state.act(
+        move |request_id| attn_protocol::DesktopDockTileMessage {
+            request_id,
+            desktop_id: desktop,
+            tile_id: tile,
+            tile_kind: kind.into(),
+            tile_params: Some(params),
+            edge: "right".into(),
+            ..attn_protocol::DesktopDockTileMessage::new()
+        },
+        Refused::Prefixed(refused),
+        move |state, _, tx| {
+            let (desktop, tile) = goes_to;
+            state.window.show_desktop(tx);
+            show_leaf(state, &desktop, &tile, tx);
+        },
+        tx,
+    );
+}
+
 fn show_leaf_as(state: &mut State, desktop: &str, leaf: &str, announced: bool, tx: &mut Tx) {
     give_keyboard(state, desktop, leaf, tx);
     show_leaf_only(state, desktop, leaf, announced, tx);

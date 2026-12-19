@@ -98,6 +98,7 @@ struct List {
     clocked: HashSet<String>,
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
+    sectioned: HashMap<Rc<[String]>, Rc<[String]>>,
     moved: u64,
 }
 
@@ -113,6 +114,7 @@ impl List {
             clocked: HashSet::new(),
             cursor: None,
             keys: None,
+            sectioned: HashMap::new(),
             moved: 0,
         }
     }
@@ -127,11 +129,32 @@ impl List {
             .clone()
     }
 
+    fn keys_in(&mut self, sections: Option<&Rc<[String]>>) -> Rc<[String]> {
+        let Some(sections) = sections else {
+            return self.keys();
+        };
+        if let Some(keys) = self.sectioned.get(sections) {
+            return keys.clone();
+        }
+        let keys: Rc<[String]> = (self.ordered.keys_in(sections))
+            .map(str::to_owned)
+            .collect();
+        self.sectioned.insert(sections.clone(), keys.clone());
+        keys
+    }
+
     fn under(&self, key: &str) -> Path {
         let mut path = self.path.clone();
         path.push(key.to_owned());
         path
     }
+}
+
+struct Walk {
+    id: usize,
+    open: Option<Press>,
+    sections: Option<Rc<[String]>>,
+    viewport: String,
 }
 
 /// One screen's lists and the reads of the function running now.
@@ -366,6 +389,7 @@ impl Screen {
             }
         }
         list.keys = None;
+        list.sectioned.clear();
         list.moved += 1;
         drop(lists);
         if let Some(placing) = self.placing.borrow_mut().as_mut() {
@@ -447,20 +471,49 @@ impl Screen {
         key: String,
         row_height: f32,
         open: Option<Press>,
+        sections: Option<Rc<[String]>>,
     ) -> El {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
             .unwrap_or_default();
-        let Some(keys) = self.lists.borrow_mut().get_mut(id).map(List::keys) else {
+        let Some(keys) =
+            (self.lists.borrow_mut().get_mut(id)).map(|list| list.keys_in(sections.as_ref()))
+        else {
             return col().key(key);
         };
-        let moved = self.lists.borrow()[id].moved;
+        let moved = {
+            let mut h = DefaultHasher::new();
+            (self.lists.borrow()[id].moved, sections.as_deref()).hash(&mut h);
+            h.finish()
+        };
         let minute = self.shared.now_s() / 60;
         let row_keys = keys.clone();
         let rows = keys.clone();
         let screen = self.clone();
         let open_row = open.clone();
         let list_key = key.clone();
+        let build = move |key: &str| {
+            let (selected, version) = {
+                let lists = screen.lists.borrow();
+                let list = &lists[id];
+                let selected = list.cursor.as_deref() == Some(key);
+                let mut h = DefaultHasher::new();
+                (list.versions.get(key), selected).hash(&mut h);
+                if list.clocked.contains(key) {
+                    minute.hash(&mut h);
+                }
+                (selected, h.finish())
+            };
+            let memo = format!("{prefix}{list_key}/{key}");
+            rune::memo::memo_with_hash(memo.clone(), version, || {
+                let row = screen.build_row::<S>(id, key, selected);
+                let row = match &open_row {
+                    Some(open) => open.attach(row, vec![("key", Data::from(key))]),
+                    None => row,
+                };
+                row.key(memo)
+            })
+        };
         let stack = col()
             .key("rows")
             .w_full()
@@ -469,35 +522,16 @@ impl Screen {
                 keys.len(),
                 row_height,
                 move |_: &S, i| Cow::Owned(row_keys.get(i).cloned().unwrap_or_default()),
-                move |_: &S, i| {
-                    let Some(key) = rows.get(i) else {
-                        return rune::el();
-                    };
-                    let (selected, version) = {
-                        let lists = screen.lists.borrow();
-                        let list = &lists[id];
-                        let selected = list.cursor.as_deref() == Some(key.as_str());
-                        let mut h = DefaultHasher::new();
-                        (list.versions.get(key), selected).hash(&mut h);
-                        if list.clocked.contains(key) {
-                            minute.hash(&mut h);
-                        }
-                        (selected, h.finish())
-                    };
-                    let memo = format!("{prefix}{list_key}/{key}");
-                    rune::memo::memo_with_hash(memo.clone(), version, || {
-                        let row = screen.build_row::<S>(id, key, selected);
-                        let row = match &open_row {
-                            Some(open) => open.attach(row, vec![("key", Data::from(key.as_str()))]),
-                            None => row,
-                        };
-                        row.key(memo)
-                    })
-                },
+                move |_: &S, i| rows.get(i).map_or_else(rune::el, |key| build(key)),
             )
             .virtual_rows_version(moved);
         let screen = self.clone();
-        let scroll = key.clone();
+        let walk = Walk {
+            id,
+            open,
+            sections,
+            viewport: key.clone(),
+        };
         col()
             .key(key)
             .w_full()
@@ -505,21 +539,12 @@ impl Screen {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .focusable(true)
-            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
-                screen.key(s, id, ev, open.as_ref(), &scroll, tx)
-            })
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| screen.key(s, &walk, ev, tx))
             .child(stack)
     }
 
-    fn key<S: 'static>(
-        &self,
-        s: &mut S,
-        id: usize,
-        ev: &KeyEvent,
-        open: Option<&Press>,
-        scroll: &str,
-        tx: &mut Tx,
-    ) -> bool {
+    fn key<S: 'static>(&self, s: &mut S, walk: &Walk, ev: &KeyEvent, tx: &mut Tx) -> bool {
+        let (id, open, scroll) = (walk.id, walk.open.as_ref(), walk.viewport.as_str());
         if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
             return false;
         }
@@ -529,7 +554,7 @@ impl Screen {
                 let Some(list) = lists.get_mut(id) else {
                     return false;
                 };
-                let keys = list.keys();
+                let keys = list.keys_in(walk.sections.as_ref());
                 if keys.is_empty() {
                     return false;
                 }
@@ -595,6 +620,27 @@ impl Screen {
     fn since(&self, at: &str) -> i64 {
         self.read_clock.set(true);
         self.shared.now_s() - epoch(at)
+    }
+
+    fn clock(&self, at: &str) -> String {
+        self.read_clock.set(true);
+        let (at, now) = (epoch(at) * 1000, self.shared.now_s() * 1000);
+        let local = rune::time::LocalTime::at(at);
+        let time = format!("{}:{:02}", local.hour, local.minute);
+        let day = |ms: i64| {
+            let l = rune::time::LocalTime::at(ms);
+            (l.year, l.month, l.day)
+        };
+        if day(at) == day(now) {
+            return time;
+        }
+        if day(at) == day(now + 86_400_000) {
+            return format!("tmrw {time}");
+        }
+        let days = (at.div_euclid(1000) + i64::from(local.offset)).div_euclid(86_400);
+        let weekday =
+            ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][(days + 4).rem_euclid(7) as usize];
+        format!("{weekday} {time}")
     }
 
     fn declare(&self, path: &str) -> usize {
@@ -710,6 +756,11 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
     read.raw_set(
         "since",
         lua.create_function(move |_, at: String| Ok(s.since(&at) as f64))?,
+    )?;
+    let s = screen.clone();
+    read.raw_set(
+        "clock",
+        lua.create_function(move |_, at: String| Ok(s.clock(&at)))?,
     )?;
     read.set_readonly(true);
     let s = screen.clone();

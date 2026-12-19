@@ -107,6 +107,8 @@ attn's view commands:
 - `new-session`: starts a session. On a pull request row, starts it in a new worktree of that branch. Draws as an icon shown while its row is under the pointer or highlighted.
 - `choose-harness`: picks the harness of a new session. Draws as an icon shown while its row is under the pointer or highlighted.
 - `unsnooze`: brings a snoozed session back. Draws as an icon always shown on its row.
+- `settle`: settles the turn the row's session owes the user. Draws as an icon shown while its row is under the pointer or highlighted.
+- `snooze`: snoozes the row's session: opens the menu of times, or, from a module's `attn.run`, snoozes until `until`: an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday and monday. Draws as an icon shown while its row is under the pointer or highlighted.
 - `wake-now`: ends a seed's wait now and wakes its tender with the wait's note. Draws as the words "Wake now".
 - `cancel-wait`: ends a seed's wait without waking its tender. Draws as the words "Cancel". Asks "Cancel the wait on {id}? Nothing wakes {tender} then." first.
 - `resume-here`: resumes the closed session that tends a seed whose wake could not resume it. Draws as the words "Resume here".

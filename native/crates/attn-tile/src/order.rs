@@ -222,6 +222,14 @@ impl Ordered {
         self.order.iter().map(|(_, key)| key.as_str())
     }
 
+    pub fn keys_in<'a>(&'a self, sections: &'a [String]) -> impl Iterator<Item = &'a str> {
+        (self.order.iter())
+            .filter(|(position, _)| {
+                section_of(position).is_some_and(|s| sections.iter().any(|n| n == s))
+            })
+            .map(|(_, key)| key.as_str())
+    }
+
     pub fn len(&self) -> usize {
         self.order.len()
     }

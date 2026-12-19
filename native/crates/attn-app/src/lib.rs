@@ -47,6 +47,7 @@ mod machine;
 mod machines;
 mod markdown;
 mod migration_failure;
+mod module;
 #[cfg(target_os = "macos")]
 pub mod network;
 mod notebook;
@@ -167,6 +168,7 @@ pub struct State {
     hidden: bool,
     frame_cost: view::FrameCost,
     pub(crate) audio: audio::Audio,
+    modules: module::Feed,
 }
 
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;

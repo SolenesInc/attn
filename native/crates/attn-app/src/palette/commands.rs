@@ -526,6 +526,52 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             .describe("Put it in a tile on this desktop, or go to the tile that shows it")
         }));
     }
+    for screen in crate::module::screens(facts) {
+        if screen.opens_in_a_tile() && facts.current_desktop().is_some() {
+            commands.push(
+                Command::new(
+                    &format!("module-tile-{}", screen.named()),
+                    &format!("Show {} in a tile", screen.title()),
+                    &["module", "screen", "tile", "dock", &screen.module, &screen.name],
+                    Action::ShowModuleScreen {
+                        module: screen.module.clone(),
+                        screen: screen.name.clone(),
+                    },
+                )
+                .describe("Put the module's screen in a tile on this desktop, or go to the tile that shows it"),
+            );
+        }
+        if screen.place == "sidebar" {
+            let shown =
+                crate::module::sidebar_screen(facts).is_some_and(|s| s.named() == screen.named());
+            let (title, value) = match shown {
+                true => ("Show attn's own sidebar".to_owned(), String::new()),
+                false => (
+                    format!("Show {} in the sidebar", screen.title()),
+                    screen.named(),
+                ),
+            };
+            commands.push(
+                Command::new(
+                    &format!("module-sidebar-{}", screen.named()),
+                    &title,
+                    &[
+                        "module",
+                        "screen",
+                        "sidebar",
+                        "queue",
+                        &screen.module,
+                        &screen.name,
+                    ],
+                    Action::SetSetting {
+                        key: crate::module::SIDEBAR_SETTING.to_owned(),
+                        value,
+                    },
+                )
+                .describe("Switch the sidebar between the module's screen and attn's own"),
+            );
+        }
+    }
     commands.push(
         Command::new(
             "sessions",

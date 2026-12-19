@@ -1,0 +1,223 @@
+use std::collections::BTreeMap;
+
+use attn_app::Action;
+use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent, Session};
+use attn_testkit::{Daemon, Target, World};
+
+use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, snoozed, turn};
+use super::sidebar::{chord, session};
+
+const SESSIONS: &str =
+    include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
+
+fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
+    let settings = message.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "sessions/sessions".into());
+    message
+}
+
+fn the_sessions_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "sessions".into(),
+        profile_id: "work".into(),
+        version: 0,
+        files: BTreeMap::from([("sessions.luau".to_owned(), SESSIONS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "sessions".into(),
+            place: "sidebar".into(),
+            script: "sessions.luau".into(),
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn started(sessions: Vec<Session>) -> World {
+    started_with(queue(one_desktop(sessions)))
+}
+
+fn started_with(state: InitialStateMessage) -> World {
+    let world = World::start(Daemon::scripted().state(with_the_sessions_sidebar(state)));
+    world.daemon.emit(the_sessions_module());
+    let mut world = world;
+    world.settle_until("the sessions screen lists its agents", |world| {
+        !rows(world).is_empty()
+    });
+    world
+}
+
+fn sidebar(world: &World) -> Vec<attn_testkit::Node> {
+    world
+        .screen()
+        .find(Target::key("module.sidebar"))
+        .map(|_| world.screen().descendants(Target::key("module.sidebar")))
+        .unwrap_or_default()
+}
+
+fn rows(world: &World) -> Vec<String> {
+    (sidebar(world).into_iter())
+        .filter(|node| node.role == "list-item")
+        .filter_map(|node| node.name?.strip_prefix("Open ").map(str::to_owned))
+        .collect()
+}
+
+fn says(world: &World, words: &str) -> bool {
+    sidebar(world)
+        .into_iter()
+        .any(|node| node.name.as_deref() == Some(words))
+}
+
+fn shown(world: &World) -> Vec<String> {
+    world
+        .daemon
+        .sent_of("desktop_show_session")
+        .iter()
+        .map(|m| m["session_id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_commands_did() {
+    let (a, b, w1, s1) = (
+        turn("a", 30),
+        turn("b", 10),
+        session("w1", "working"),
+        snoozed("s1", 60),
+    );
+    let mut world = started(vec![a.clone(), b.clone(), w1.clone(), s1.clone()]);
+    assert_eq!(rows(&world), ["a", "b"], "owed turns, oldest first");
+    assert!(says(&world, "2 waiting"));
+
+    let b = Session {
+        priority: Some(true),
+        ..b
+    };
+    changes(&mut world, b.clone());
+    assert_eq!(rows(&world), ["b", "a"], "a priority turn moves ahead");
+
+    world.gesture(|app| app.key(chord(Action::SessionNext)));
+    let all = [&a, &b, &w1, &s1];
+    for (on_screen, step) in [
+        ("b", Action::SessionNext),
+        ("a", Action::SessionNext),
+        ("w1", Action::SessionPrev),
+    ] {
+        daemon_shows(&mut world, &all, on_screen);
+        world.gesture(|app| app.key(chord(step)));
+    }
+    assert_eq!(
+        shown(&world),
+        ["b", "a", "w1", "a"],
+        "next and previous agent follow the screen's order, from its head"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Settle a")));
+    assert_eq!(sent_ids(&world, "settle_turn"), ["a"]);
+    assert!(
+        says(&world, "Settled a"),
+        "the screen shows the settle's outcome"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Show every agent in this profile")));
+    assert_eq!(rows(&world), ["b", "a", "w1", "s1"]);
+    world.gesture(|app| app.click(Target::role("button").name("Unsnooze s1")));
+    assert_eq!(sent_ids(&world, "wake_turn"), ["s1"]);
+    assert!(
+        says(&world, "Unsnoozed s1"),
+        "the screen shows the unsnooze's outcome"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Snooze w1")));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("menu").name("Snooze w1"))
+            .is_some()
+    );
+    world.gesture(|app| app.click(Target::role("menu-item").name("For an hour")));
+    assert_eq!(sent_ids(&world, "snooze_turn"), ["w1"]);
+}
+
+#[test]
+fn attn_s_own_sidebar_shows_while_modules_are_off() {
+    let mut message = with_the_sessions_sidebar(queue(one_desktop(vec![turn("a", 5)])));
+    message
+        .settings
+        .as_mut()
+        .unwrap()
+        .insert("modules_enabled".into(), "false".into());
+    let world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(the_sessions_module());
+    let mut world = world;
+    world.settle();
+    assert!(world.screen().find(Target::key("module.sidebar")).is_none());
+    assert!(world.screen().find(Target::key("sidebar.queue")).is_some());
+}
+
+const W1_FIRST: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local sessions = kept.list("attn.sessions", {
+	order = function(s, read)
+		return { "all", if s.id == "w1" then 0 else 1, s.id }
+	end,
+	row = function(s, read, at)
+		return ui.text(s.id, { role = "listitem", label = "Open " .. s.id })
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "all", from = sessions })
+	end,
+}
+"#;
+
+#[test]
+fn next_agent_follows_a_module_s_own_order_where_it_differs_from_attn_s() {
+    let mut world = started(vec![turn("a", 30), turn("b", 10), session("w1", "working")]);
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), W1_FIRST.to_owned())]),
+        ..the_sessions_module()
+    });
+    world.settle_until("the module's order puts w1 first", |world| {
+        rows(world).first().map(String::as_str) == Some("w1")
+    });
+    world.gesture(|app| app.key(chord(Action::SessionNext)));
+    assert_eq!(shown(&world), ["w1"]);
+}
+
+#[test]
+fn next_agent_steps_desktops_while_the_attention_queue_flow_is_off() {
+    let mut world = started_with(one_desktop(vec![turn("a", 30), turn("b", 10)]));
+    world.gesture(|app| app.key(chord(Action::SessionNext)));
+    assert!(
+        shown(&world).is_empty(),
+        "the sidebar screen leaves next and previous to the desktops"
+    );
+}
+
+#[test]
+fn a_sidebar_screen_draws_in_the_app_s_dark_appearance() {
+    let mut world = started(vec![turn("a", 30)]);
+    world.daemon.emit(ModuleSourceEvent {
+        version: 2,
+        files: BTreeMap::from([(
+            "sessions.luau".to_owned(),
+            r#"
+local ui = require("@rune/ui")
+return {
+	render = function(view)
+		return ui.text(if view.dark then "Drawn dark" else "Drawn light")
+	end,
+}
+"#
+            .to_owned(),
+        )]),
+        ..the_sessions_module()
+    });
+    world.settle_until("the screen draws again", |world| {
+        says(world, "Drawn dark") || says(world, "Drawn light")
+    });
+    assert!(says(&world, "Drawn dark"));
+}

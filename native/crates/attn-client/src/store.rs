@@ -128,6 +128,7 @@ const PROFILE_SETTINGS: &[&str] = &[
     "phone_push.roles",
     "phone_push.asks_always",
     "home_paths.fix_seed",
+    "sidebar.screen",
 ];
 
 /// The daemon's facts as this process last heard them. Each slice sits behind its own `Arc`,

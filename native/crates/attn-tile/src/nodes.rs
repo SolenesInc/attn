@@ -116,9 +116,21 @@ fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
             .map_err(|_| "ui.list needs from = a list kept.list made".to_owned())?;
         let key = args.string("key").unwrap_or("list").to_owned();
         let height = args.number("rowHeight").unwrap_or(28.0) as f32;
-        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen")))
+        let sections = match args.data("sections") {
+            None | Some(Data::Nil) => None,
+            Some(Data::List(names)) => Some(
+                (names.iter())
+                    .map(|name| name.as_str().map(str::to_owned))
+                    .collect::<Option<Rc<[String]>>>()
+                    .ok_or_else(|| {
+                        "ui.list sections are names, such as { \"waiting\" }".to_owned()
+                    })?,
+            ),
+            Some(_) => return Err("ui.list sections are names, such as { \"waiting\" }".to_owned()),
+        };
+        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), sections))
     })
-    .props(|name| matches!(name, "from" | "onOpen" | "rowHeight"))
+    .props(|name| matches!(name, "from" | "onOpen" | "rowHeight" | "sections"))
 }
 
 /// A script's `ui.keys`: the keys it binds and the function it runs on them, the function

@@ -1,0 +1,597 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+
+use attn_client::{Facts, TileKey};
+use attn_protocol::{Session, SnoozeTurnMessage};
+use attn_tile::kept::Change;
+use attn_tile::{Called, Data};
+use attn_ui::Tokens;
+use rune::{El, Tx, col};
+
+use crate::State;
+use crate::setting;
+use crate::sidebar::{actions, queue, snooze};
+
+pub(crate) const KIND: &str = "module";
+pub(crate) const ENABLED: &str = "modules_enabled";
+pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
+const SIDEBAR: &str = "module.sidebar";
+const SIDEBAR_PLACE: &str = "sidebar";
+const TILE_PLACE: &str = "tile";
+
+pub(crate) fn enabled(facts: &Facts) -> bool {
+    setting::on(&facts.settings, ENABLED)
+}
+
+#[derive(Clone)]
+pub(crate) struct Screen {
+    pub(crate) module: String,
+    pub(crate) name: String,
+    pub(crate) place: String,
+    entry: String,
+    files: Arc<BTreeMap<String, String>>,
+}
+
+impl Screen {
+    pub(crate) fn title(&self) -> String {
+        title_of(&self.name)
+    }
+
+    pub(crate) fn named(&self) -> String {
+        format!("{}/{}", self.module, self.name)
+    }
+
+    pub(crate) fn params(&self) -> String {
+        serde_json::json!({ "module": self.module, "screen": self.name }).to_string()
+    }
+
+    pub(crate) fn opens_in_a_tile(&self) -> bool {
+        self.place == TILE_PLACE || self.place == SIDEBAR_PLACE
+    }
+
+    fn draw(&self, state: &State, key: &TileKey, name: &str, t: &Tokens) -> El {
+        state
+            .views
+            .scripts
+            .draw_screen(key, name, &self.entry, &self.files, t.dark)
+    }
+}
+
+pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
+    if !enabled(facts) {
+        return Vec::new();
+    }
+    (facts.modules.iter())
+        .flat_map(|(module, source)| {
+            source.screens.iter().map(|screen| Screen {
+                module: module.clone(),
+                name: screen.name.clone(),
+                place: screen.place.clone(),
+                entry: screen.script.clone(),
+                files: source.files.clone(),
+            })
+        })
+        .collect()
+}
+
+fn screen(facts: &Facts, named: &str) -> Option<Screen> {
+    let (module, name) = named.split_once('/')?;
+    screens(facts)
+        .into_iter()
+        .find(|s| s.module == module && s.name == name)
+}
+
+pub(crate) fn sidebar_screen(facts: &Facts) -> Option<Screen> {
+    let named = facts.settings.get(SIDEBAR_SETTING)?;
+    screen(facts, named.trim()).filter(|s| s.place == SIDEBAR_PLACE)
+}
+
+fn sidebar_key(screen: &Screen) -> TileKey {
+    TileKey {
+        desktop: SIDEBAR.to_owned(),
+        tile: screen.named(),
+    }
+}
+
+fn sidebar_drawn(state: &State) -> Option<Screen> {
+    if crate::desktop::shows_an_agent_alone(state) || state.window.sidebar_hidden {
+        return None;
+    }
+    sidebar_screen(&state.facts)
+}
+
+fn sidebar_in_view(state: &State, tx: &Tx) -> Option<Screen> {
+    if !tx.window_visible() || crate::shell::holds_the_window(state) {
+        return None;
+    }
+    sidebar_drawn(state)
+}
+
+pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
+    let screen = sidebar_drawn(state)?;
+    Some(
+        col()
+            .key("module.sidebar")
+            .role("navigation")
+            .label("Sidebar")
+            .w(crate::sidebar::width::of(state))
+            .h_full()
+            .fill(t.bg_panel)
+            .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
+            .child(screen.draw(state, &sidebar_key(&screen), "sidebar", t)),
+    )
+}
+
+fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
+    if !enabled(facts) {
+        return Err(format!("Module screens show while {ENABLED} is on"));
+    }
+    let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
+    let field = |name: &str| {
+        named
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+    };
+    let named = format!("{}/{}", field("module"), field("screen"));
+    screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
+}
+
+pub(crate) fn tile_title(params: &str) -> String {
+    let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
+    let name = named
+        .get("screen")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("Module");
+    title_of(name)
+}
+
+fn title_of(name: &str) -> String {
+    let mut chars = name.chars();
+    (chars
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>())
+        .unwrap_or_default()
+        + chars.as_str())
+    .replace(['-', '_'], " ")
+}
+
+pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, t: &Tokens) -> El {
+    match tile_screen(&state.facts, params) {
+        Ok(screen) => {
+            let key = TileKey {
+                desktop: desktop.to_owned(),
+                tile: leaf.to_owned(),
+            };
+            screen.draw(state, &key, leaf, t)
+        }
+        Err(why) => col()
+            .key(format!("module.{leaf}.missing"))
+            .w_full()
+            .grow(1.0)
+            .center()
+            .child(attn_ui::system::words(
+                why,
+                attn_ui::system::Type::Small,
+                t.text_muted,
+            )),
+    }
+}
+
+fn in_profile(facts: &Facts, profile_id: &str) -> bool {
+    let selected = &facts.profiles.selected;
+    selected.is_empty() || profile_id.is_empty() || profile_id == selected
+}
+
+fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
+    let on = enabled(facts);
+    (facts.desktops.iter())
+        .filter(move |d| on && in_profile(facts, &d.profile_id))
+        .flat_map(|d| d.leaves().into_iter().map(move |leaf| (d, leaf)))
+        .filter_map(|(d, leaf)| {
+            let (kind, params) = leaf.tile()?;
+            (kind == KIND).then(|| {
+                (
+                    TileKey {
+                        desktop: d.id.clone(),
+                        tile: leaf.id.clone(),
+                    },
+                    params,
+                )
+            })
+        })
+}
+
+pub(crate) fn places(facts: &Facts) -> Vec<TileKey> {
+    if !enabled(facts) {
+        return Vec::new();
+    }
+    (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
+        .chain(module_tiles(facts).map(|(key, _)| key))
+        .collect()
+}
+
+pub(crate) fn owns(facts: &Facts, key: &TileKey) -> bool {
+    key.desktop == SIDEBAR || module_tiles(facts).any(|(tile, _)| &tile == key)
+}
+
+pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
+    if !enabled(&state.facts) {
+        return HashSet::new();
+    }
+    let mut shown: HashSet<TileKey> = sidebar_in_view(state, tx)
+        .map(|s| sidebar_key(&s))
+        .into_iter()
+        .collect();
+    if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
+        shown.extend(
+            module_tiles(&state.facts)
+                .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                .map(|(key, _)| key),
+        );
+    }
+    shown
+}
+
+#[derive(Default)]
+pub(crate) struct Feed {
+    profile: Option<String>,
+    sessions_at: usize,
+    revisions_at: usize,
+    desktops_at: usize,
+    settings_at: usize,
+    reach_at: (usize, usize, bool),
+    asks_at: usize,
+    sessions: HashMap<String, u64>,
+    slices: HashMap<&'static str, BTreeMap<String, Data>>,
+    second: i64,
+}
+
+fn at<T>(arc: &Arc<T>) -> usize {
+    Arc::as_ptr(arc) as *const () as usize
+}
+
+fn path(parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|part| (*part).to_owned()).collect()
+}
+
+impl Feed {
+    fn slice(
+        &mut self,
+        name: &'static str,
+        now: BTreeMap<String, Data>,
+        changes: &mut Vec<Change>,
+    ) {
+        let old = self.slices.entry(name).or_default();
+        for (key, value) in &now {
+            if old.get(key) != Some(value) {
+                changes.push(Change::put(path(&["attn", name, key]), value.clone()));
+            }
+        }
+        for key in old.keys().filter(|key| !now.contains_key(*key)) {
+            changes.push(Change::remove(path(&["attn", name, key])));
+        }
+        *old = now;
+    }
+
+    fn feed(&mut self, facts: &Facts) -> Vec<Change> {
+        let mut changes = Vec::new();
+        let profile = facts.profiles.selected.clone();
+        if self.profile.as_ref() != Some(&profile) {
+            for id in self.sessions.keys() {
+                changes.push(Change::remove(path(&["attn", "sessions", id])));
+            }
+            for (name, slice) in &self.slices {
+                for key in slice.keys() {
+                    changes.push(Change::remove(path(&["attn", name, key])));
+                }
+            }
+            *self = Feed {
+                profile: Some(profile.clone()),
+                ..Feed::default()
+            };
+        }
+        let mine: Vec<&Session> = (facts.sessions.iter())
+            .filter(|s| in_profile(facts, &s.profile_id))
+            .collect();
+        let sessions_moved = at(&facts.sessions) != self.sessions_at;
+        if sessions_moved || at(&facts.session_revisions) != self.revisions_at {
+            self.revisions_at = at(&facts.session_revisions);
+            let mut seen = HashSet::with_capacity(mine.len());
+            for session in &mine {
+                seen.insert(session.id.as_str());
+                let revision = facts
+                    .session_revisions
+                    .of
+                    .get(&session.id)
+                    .copied()
+                    .unwrap_or(0);
+                if self.sessions.get(&session.id) != Some(&revision) {
+                    self.sessions.insert(session.id.clone(), revision);
+                    let value = serde_json::to_value(session).unwrap_or_default();
+                    changes.push(Change::put(
+                        path(&["attn", "sessions", &session.id]),
+                        crate::view::data_of(&value),
+                    ));
+                }
+            }
+            self.sessions.retain(|id, _| {
+                let kept = seen.contains(id.as_str());
+                if !kept {
+                    changes.push(Change::remove(path(&["attn", "sessions", id])));
+                }
+                kept
+            });
+        }
+        if sessions_moved || at(&facts.desktops) != self.desktops_at {
+            self.desktops_at = at(&facts.desktops);
+            let (desktops, placements) = desktops_and_placements(facts, &mine);
+            self.slice("desktops", desktops, &mut changes);
+            self.slice("placements", placements, &mut changes);
+        }
+        if at(&facts.settings) != self.settings_at {
+            self.settings_at = at(&facts.settings);
+            let settings = (facts.settings.iter())
+                .map(|(key, value)| (key.clone(), Data::from(value.as_str())))
+                .collect();
+            self.slice("settings", settings, &mut changes);
+        }
+        let reach_at = (
+            at(&facts.sessions),
+            at(&facts.outposts),
+            facts.machine.connected,
+        );
+        if reach_at != self.reach_at {
+            self.reach_at = reach_at;
+            let machines = machines(facts, &mine);
+            self.slice("machines", machines, &mut changes);
+        }
+        if sessions_moved || at(&facts.asks) != self.asks_at {
+            self.asks_at = at(&facts.asks);
+            let asks = (mine.iter())
+                .map(|s| (s.id.clone(), crate::asks::of_session(facts, s).len()))
+                .filter(|(_, open)| *open > 0)
+                .map(|(id, open)| {
+                    (
+                        id,
+                        Data::Map(BTreeMap::from([(
+                            "open".to_owned(),
+                            Data::Integer(open as i64),
+                        )])),
+                    )
+                })
+                .collect();
+            self.slice("asks", asks, &mut changes);
+        }
+        self.sessions_at = at(&facts.sessions);
+        changes
+    }
+}
+
+fn desktops_and_placements(
+    facts: &Facts,
+    mine: &[&Session],
+) -> (BTreeMap<String, Data>, BTreeMap<String, Data>) {
+    let ours: Vec<&attn_client::Desktop> = (facts.desktops.iter())
+        .filter(|d| in_profile(facts, &d.profile_id))
+        .collect();
+    let desktops = (ours.iter())
+        .map(|d| {
+            let fields = BTreeMap::from([
+                ("order_key".to_owned(), Data::from(d.order_key.as_str())),
+                (
+                    "slot".to_owned(),
+                    Data::Integer(d.shortcut_slot.filter(|s| *s > 0).unwrap_or(0)),
+                ),
+                (
+                    "name".to_owned(),
+                    Data::from(crate::sidebar::model::desktop_title(d, &facts.desktops)),
+                ),
+            ]);
+            (d.id.clone(), Data::Map(fields))
+        })
+        .collect();
+    let desktop_of: HashMap<&str, &str> = (ours.iter())
+        .flat_map(|d| {
+            d.panes
+                .iter()
+                .map(|p| (p.session_id.as_str(), d.id.as_str()))
+        })
+        .collect();
+    let mut order: HashMap<&str, i64> = HashMap::new();
+    let placements = (mine.iter())
+        .filter_map(|s| {
+            let desktop = *desktop_of.get(s.id.as_str())?;
+            let at = order.entry(desktop).or_default();
+            *at += 1;
+            let fields = BTreeMap::from([
+                ("desktop".to_owned(), Data::from(desktop)),
+                ("order".to_owned(), Data::Integer(*at)),
+            ]);
+            Some((s.id.clone(), Data::Map(fields)))
+        })
+        .collect();
+    (desktops, placements)
+}
+
+fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
+    let reachable = |host: Option<&str>| {
+        let reach = !crate::outpost::reach(host, facts).offline();
+        Data::Map(BTreeMap::from([(
+            "reachable".to_owned(),
+            Data::Bool(reach),
+        )]))
+    };
+    let mut machines = BTreeMap::from([("local".to_owned(), reachable(None))]);
+    for host in mine.iter().filter_map(|s| s.host.as_deref()) {
+        if !machines.contains_key(host) {
+            machines.insert(host.to_owned(), reachable(Some(host)));
+        }
+    }
+    machines
+}
+
+pub(crate) fn feed(state: &mut State) {
+    if !enabled(&state.facts) {
+        return;
+    }
+    let changes = state.modules.feed(&state.facts);
+    if !changes.is_empty() {
+        state.views.scripts.apply(changes);
+    }
+    let second = state.wall_ms().div_euclid(1000);
+    if second != state.modules.second {
+        state.modules.second = second;
+        state
+            .views
+            .scripts
+            .set_now(&crate::calendar::iso(second * 1000));
+    }
+}
+
+fn until_of(until: &str, now_ms: i64) -> Option<String> {
+    if let Some(choice) = snooze::CHOICES.into_iter().find(|c| c.id() == until) {
+        return Some(crate::calendar::iso(choice.until(now_ms)));
+    }
+    crate::calendar::ms_of_rfc3339(until).map(|_| until.to_owned())
+}
+
+pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
+    let Called {
+        command,
+        args,
+        outcome,
+        ..
+    } = called;
+    let field = |name: &str| match &args {
+        Data::Map(fields) => fields.get(name).and_then(Data::as_str).map(str::to_owned),
+        _ => None,
+    };
+    let Some(id) = field("id") else {
+        return outcome.refused(format!(
+            "attn.run(\"{command}\") needs id, the session's id"
+        ));
+    };
+    match act(state, &command, &id, field("until"), tx) {
+        Ok(()) => outcome.ok(),
+        Err(why) => outcome.refused(why),
+    }
+}
+
+pub(crate) fn act(
+    state: &mut State,
+    command: &str,
+    id: &str,
+    until: Option<String>,
+    tx: &mut Tx,
+) -> Result<(), String> {
+    let Some(session) = (state.facts.sessions.iter())
+        .find(|s| s.id == id && in_profile(&state.facts, &s.profile_id))
+        .cloned()
+    else {
+        return Err(format!("No agent {id} in this profile"));
+    };
+    let name = crate::sidebar::display_name(&session, &state.facts.harnesses);
+    let now_ms = state.wall_ms();
+    let can = queue::actions(&state.facts, &session, now_ms);
+    let offline = crate::outpost::offline(&session, &state.facts);
+    let away = || format!("{name} is on a machine attn cannot reach");
+    match command {
+        "open" => crate::sidebar::open_agent(state, id, tx),
+        "settle" if offline => return Err(away()),
+        "settle" if !can.settle => return Err(format!("{name} owes no turn to settle")),
+        "settle" => actions::settle(state, id),
+        "snooze" if offline => return Err(away()),
+        "snooze" if !can.snooze => {
+            return Err(format!(
+                "Snoozing {name} needs the attention queue flow, and an agent that is not snoozed"
+            ));
+        }
+        "snooze" => match until {
+            None => snooze::open(state, id, name, None, tx),
+            Some(until) => {
+                let until = until_of(&until, now_ms).ok_or_else(|| format!(
+                    "until is an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday or monday, not {until}"
+                ))?;
+                let _ = state.daemon.send(&SnoozeTurnMessage {
+                    session_id: id.to_owned(),
+                    until,
+                    ..SnoozeTurnMessage::new()
+                });
+            }
+        },
+        "unsnooze" if !queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms) => {
+            return Err(format!("{name} is not snoozed"));
+        }
+        "unsnooze" => actions::wake(state, id),
+        _ => {
+            return Err(format!(
+                "attn.run(\"{command}\"): a screen runs open, settle, snooze or unsnooze"
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Option<bool> {
+    let by = match action {
+        crate::Action::SessionPrev => -1,
+        crate::Action::SessionNext => 1,
+        _ => return None,
+    };
+    if !actions::queue_flow(state) {
+        return None;
+    }
+    let screen = sidebar_drawn(state)?;
+    let order = state.views.scripts.order(&sidebar_key(&screen))?;
+    let reachable: Vec<&str> = (order.iter())
+        .map(String::as_str)
+        .filter(|id| {
+            (state.facts.sessions.iter())
+                .find(|s| s.id == *id)
+                .is_some_and(|s| !crate::outpost::offline(s, &state.facts))
+        })
+        .collect();
+    let n = reachable.len() as isize;
+    if n == 0 {
+        return Some(false);
+    }
+    let on_screen = state.window.on_screen(&state.facts);
+    let next = match reachable
+        .iter()
+        .position(|id| Some(*id) == on_screen.as_deref())
+    {
+        None if by > 0 => 0,
+        None => n - 1,
+        Some(at) => (at as isize + by).rem_euclid(n),
+    };
+    let id = reachable[next as usize].to_owned();
+    crate::sidebar::open_agent(state, &id, tx);
+    Some(true)
+}
+
+pub(crate) fn show_tile(state: &mut State, module: &str, name: &str, tx: &mut Tx) {
+    let Some(screen) = screen(&state.facts, &format!("{module}/{name}")) else {
+        return;
+    };
+    let Some(desktop) = state.facts.current_desktop() else {
+        return;
+    };
+    let params = screen.params();
+    let shown = (desktop.leaves().into_iter())
+        .find(|leaf| {
+            leaf.tile().is_some_and(|(kind, p)| {
+                kind == KIND
+                    && tile_screen(&state.facts, p).is_ok_and(|s| s.named() == screen.named())
+            })
+        })
+        .map(|leaf| leaf.id.clone());
+    let docked = crate::desktop::Docked {
+        desktop: desktop.id.clone(),
+        tile: format!("tile-module-{}-{}", screen.module, screen.name),
+        kind: KIND,
+        params,
+        refused: "Could not show the screen",
+    };
+    crate::desktop::show_or_dock(state, shown, docked, tx);
+}

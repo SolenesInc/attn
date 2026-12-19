@@ -331,12 +331,16 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         name: &str,
         entry: &str,
         files: &Arc<BTreeMap<String, String>>,
+        dark: bool,
     ) -> El {
         let source = Source::Module {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        self.draw_source(key, name, source, 0, Given::default)
+        self.draw_source(key, name, source, u64::from(dark), || Given {
+            dark,
+            ..Given::default()
+        })
     }
 
     fn draw_source(

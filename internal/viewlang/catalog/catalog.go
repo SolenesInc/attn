@@ -242,6 +242,8 @@ var Commands = []Command{
 	{Name: "new-session", Doc: "starts a session. On a pull request row, starts it in a new worktree of that branch", Runs: RunsInApp, Glyph: "pop-out"},
 	{Name: "choose-harness", Doc: "picks the harness of a new session", Runs: RunsInApp, Glyph: "caret-down", Key: "H"},
 	{Name: "unsnooze", Doc: "brings a snoozed session back", Runs: RunsAtHome, Glyph: "undo", Reveal: ShowsAlways},
+	{Name: "settle", Doc: "settles the turn the row's session owes the user", Runs: RunsInApp, Glyph: "check"},
+	{Name: "snooze", Doc: "snoozes the row's session: opens the menu of times, or, from a module's `attn.run`, snoozes until `until`: an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday and monday", Runs: RunsInApp, Glyph: "moon"},
 	{Name: "wake-now", Doc: "ends a seed's wait now and wakes its tender with the wait's note", Runs: RunsAtHome, Label: "Wake now", Reveal: ShowsAlways},
 	{Name: "cancel-wait", Doc: "ends a seed's wait without waking its tender", Runs: RunsAtHome, Label: "Cancel", Confirm: "Cancel the wait on {id}? Nothing wakes {tender} then."},
 	{Name: "resume-here", Doc: "resumes the closed session that tends a seed whose wake could not resume it", Runs: RunsInApp, Label: "Resume here", Reveal: ShowsAlways},
