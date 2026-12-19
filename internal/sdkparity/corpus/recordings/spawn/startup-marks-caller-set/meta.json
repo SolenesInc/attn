@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/startup-marks-caller-set",
+  "scenario_sha256": "6723c7a964c123940b6adedf91ae09830472c025f56be56cd9c22058a56eaf0e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 207,
+  "identical_runs": 10
+}

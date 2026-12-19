@@ -62,6 +62,8 @@ func envClaudeCodeEntrypoint(o *Options, e *environ) {}
 
 func envClaudeCodeQuestionExtended(o *Options, e *environ) {}
 
+func envClaudeCodeQuestionOptionalDescriptions(o *Options, e *environ) {}
+
 func envClaudeCodeQuestionPreviewFormat(o *Options, e *environ) {}
 
 func envClaudeCodeSdkReadsSessionState(o *Options, e *environ) {

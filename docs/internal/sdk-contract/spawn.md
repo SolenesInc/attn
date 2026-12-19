@@ -9,6 +9,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts the CLI: its command line, 
 - A list value is joined with commas and never escaped, so an entry holding a comma reads as two: `disallowedTools: ["-x", "a,b=c"]` becomes `--disallowedTools=-x,a,b=c`. (sweep `disallowedTools#1`)
 - An empty string adds no flag for `model`, `fallbackModel`, `effort`, `agent`, `debugFile`, `resume`, `resumeSessionAt`, `sessionId` and `permissionPromptToolName`. `maxTurns: 0` adds none either. An empty `projectConfigRoot` or `resumeDropsTurn` adds its flag with an empty value. (sweep `model#2`, `maxTurns#1`, `projectConfigRoot#2`)
 - `thinking` maps to flags before `--effort=`: `adaptive` to `--thinking=adaptive`, `enabled` with `budgetTokens` to `--max-thinking-tokens=<n>` and without them to `--thinking=adaptive`, and `disabled` to `--thinking=disabled`. A `display` adds `--thinking-display=<display>`, except on `disabled`. `maxThinkingTokens: 0` alone gives `--thinking=disabled`. Beside `thinking`, `thinking` wins. (scenario `spawn/thinking-forms`)
+- `thinking` `enabled` with `budgetTokens: 0` gives `--max-thinking-tokens=0`. (scenario `spawn/thinking-enabled-zero-budget`)
 - `tools` as a list gives `--tools=<names>`, an empty list `--tools=`, and the `claude_code` preset `--tools=default`. `outputFormat` gives `--json-schema=<schema JSON>` and the same schema as `jsonSchema` in initialize. `toolAliases` goes in initialize only. (scenario `spawn/tools-and-output`)
 - `includePartialMessages: true` gives `--include-partial-messages`. `forwardSubagentText` and `promptSuggestions` go in initialize. (scenario `spawn/stream-options`)
 - Each `additionalDirectories` entry gives its own `--add-dir=<entry>` as written, relative paths unresolved. (scenario `spawn/cwd-and-directories`)
@@ -33,7 +34,8 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts the CLI: its command line, 
 - A `BUN_ENABLE_CRASH_REPORTING` the caller sets wins over the SDK's `0`, inherited from the parent or given in an `env` option. Without an `env` option the SDK's `NoDefaultCurrentDirectoryInExePath=1` replaces an inherited value. An `env` option's own `NoDefaultCurrentDirectoryInExePath` reaches the CLI as given. (scenario `spawn/caller-sets-crash-reporting-and-exe-path`)
 - The caller's `CLAUDE_AGENT_SDK_VERSION` in an `env` option wins over the SDK's. A key that matches `CLAUDE_CODE_SDK_READS_SESSION_STATE` in any letter case stops the SDK from adding it. `CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES` and `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT` in the option reach the CLI. (scenario `spawn/env-replaces-parent`)
 - From a parent that is itself a Claude Code session, the CLI inherits that session's variables and its `CLAUDE_CODE_ENTRYPOINT=cli`, and reports `sdk-cli` in its User-Agent. The SDK removes the inherited `CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES`, `CLAUDE_CODE_QUESTION_EXTENDED`, `DEBUG` and `NODE_OPTIONS`, and keeps `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT`. (scenario `spawn/host-session-parent`)
-- `toolConfig.askUserQuestion.previewFormat` sets `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT`. (scenario `spawn/tools-and-output`)
+- `toolConfig.askUserQuestion.previewFormat` sets `CLAUDE_CODE_QUESTION_PREVIEW_FORMAT`. (scenario `spawn/tools-and-output`) It wins over a value inherited from the parent and over one given in an `env` option. (scenario `spawn/question-preview-format-from-option-and-env`)
+- The SDK removes an inherited `CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS`. One given in an `env` option reaches the CLI. (scenario `spawn/inherited-question-optional-descriptions`)
 - `enableFileCheckpointing: true` sets `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true`. (scenario `sessions/rewind-files`)
 
 ## cwd moves the CLI, and the spawn hook gets the same command
@@ -44,6 +46,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts the CLI: its command line, 
 ## startup() sends initialize before any prompt
 
 - `startup()` starts the CLI at once, sets `CLAUDE_CODE_SDK_READS_STARTUP_MARKS=1`, and sends initialize before any prompt. (scenario `spawn/startup-entry`)
+- `startup()` sets `CLAUDE_CODE_SDK_READS_STARTUP_MARKS` only when it is unset: a value inherited from the parent or given in an `env` option reaches the CLI as it is. `query()` keeps an inherited value too. (scenario `spawn/startup-marks-caller-set`)
 - When the CLI has not answered initialize within `startupTimeout`, `startup()` throws `initialize_timeout` with `startupHooksOpen: 0` and `startupMark: "none"`, and the SDK ends the CLI's stdin. (scenario `spawn/startup-budget-expires`)
 
 ## Some options are refused before a CLI starts

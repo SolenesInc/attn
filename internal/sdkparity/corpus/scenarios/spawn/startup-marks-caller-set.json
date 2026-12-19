@@ -1,0 +1,90 @@
+{
+  "parentEnv": {
+    "CLAUDE_CODE_SDK_READS_STARTUP_MARKS": "0"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "entry": "startup",
+      "steps": [
+        {
+          "send": "after startup"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "env": {
+          "PATH": "$parent:PATH",
+          "HOME": "$parent:HOME",
+          "CLAUDE_CONFIG_DIR": "$parent:CLAUDE_CONFIG_DIR",
+          "ANTHROPIC_CONFIG_DIR": "$parent:ANTHROPIC_CONFIG_DIR",
+          "ANTHROPIC_BASE_URL": "$parent:ANTHROPIC_BASE_URL",
+          "ANTHROPIC_API_KEY": "$parent:ANTHROPIC_API_KEY",
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "$parent:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+          "DISABLE_AUTOUPDATER": "$parent:DISABLE_AUTOUPDATER",
+          "HTTPS_PROXY": "$parent:HTTPS_PROXY",
+          "HTTP_PROXY": "$parent:HTTP_PROXY",
+          "https_proxy": "$parent:https_proxy",
+          "http_proxy": "$parent:http_proxy",
+          "NO_PROXY": "$parent:NO_PROXY",
+          "no_proxy": "$parent:no_proxy",
+          "CLAUDE_CODE_SDK_READS_STARTUP_MARKS": "0"
+        }
+      },
+      "entry": "startup",
+      "steps": [
+        {
+          "send": "after startup with an env option"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "without startup"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}

@@ -157,6 +157,7 @@ var envTable = []envRow{
 	{"capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "sessions", envClaudeCodeEnableSdkFileCheckpointing},
 	{"capture.env:CLAUDE_CODE_ENTRYPOINT", "spawn", envClaudeCodeEntrypoint},
 	{"capture.env:CLAUDE_CODE_QUESTION_EXTENDED", "spawn", envClaudeCodeQuestionExtended},
+	{"capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS", "spawn", envClaudeCodeQuestionOptionalDescriptions},
 	{"capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT", "spawn", envClaudeCodeQuestionPreviewFormat},
 	{"capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE", "spawn", envClaudeCodeSdkReadsSessionState},
 	{"capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS", "spawn", envClaudeCodeSdkReadsStartupMarks},

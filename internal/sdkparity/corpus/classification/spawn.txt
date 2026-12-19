@@ -81,6 +81,7 @@ capture.env:CLAUDE_AGENT_SDK_VERSION                       ported          claud
 capture.env:CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES           planned
 capture.env:CLAUDE_CODE_ENTRYPOINT                         planned
 capture.env:CLAUDE_CODE_QUESTION_EXTENDED                  planned
+capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS     planned
 capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT            planned
 capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            ported          claudesdk.envClaudeCodeSdkReadsSessionState
 capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            planned

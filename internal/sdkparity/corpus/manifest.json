@@ -1479,6 +1479,7 @@
     {"id":"capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING","kind":"capture","hash":"b1d0e625136eeb3c"},
     {"id":"capture.env:CLAUDE_CODE_ENTRYPOINT","kind":"capture","hash":"fc8593f5bcdc4548"},
     {"id":"capture.env:CLAUDE_CODE_QUESTION_EXTENDED","kind":"capture","hash":"f1723dfd296507d1"},
+    {"id":"capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS","kind":"capture","hash":"36f27777492dc429"},
     {"id":"capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT","kind":"capture","hash":"d256e953bb506c44"},
     {"id":"capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE","kind":"capture","hash":"f0132d2c93e62eb8"},
     {"id":"capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS","kind":"capture","hash":"0076597574b31ada"},
