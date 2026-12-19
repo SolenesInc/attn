@@ -17,7 +17,7 @@ member:Options.env.[index]                                 ported          claud
 member:Options.executable                                  planned         built in claudesdk.Options.Executable; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.executableArgs                              planned         built in claudesdk.argvExecutableArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.extraArgs                                   planned         built in claudesdk.argvExtraArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
-member:Options.fallbackModel                               planned
+member:Options.fallbackModel                               planned         refused beside an equal model in claudesdk.refuseSpawn; in force with spawn/model-and-limits once errors ports --fallback-model=
 member:Options.forwardSubagentText                         planned         built in claudesdk.initForwardSubagentText; in force with spawn/stream-options once turns ports stream_event and context system/status
 member:Options.includePartialMessages                      planned         built in claudesdk.argvIncludePartialMessages; in force with spawn/stream-options once turns ports stream_event and context system/status
 member:Options.maxBudgetUsd                                planned         built in claudesdk.argvMaxBudgetUsd; in force with spawn/model-and-limits once errors ports --fallback-model=
@@ -28,7 +28,7 @@ member:Options.outputFormat                                planned         built
 member:Options.pathToClaudeCodeExecutable                  ported          claudesdk.Options.PathToClaudeCodeExecutable
 member:Options.projectConfigRoot                           ported          claudesdk.argvProjectConfigRoot
 member:Options.promptSuggestions                           planned         built in claudesdk.initPromptSuggestions; in force with spawn/stream-options once turns ports stream_event and context system/status
-member:Options.spawnClaudeCodeProcess                      planned
+member:Options.spawnClaudeCodeProcess                      planned         in force with spawn/spawn-hook once the port driver gives a hook that records the spawnClaudeCodeProcess callback
 member:Options.systemPrompt                                ported          claudesdk.initSystemPrompt
 member:Options.systemPrompt.append                         ported          claudesdk.SystemPrompt.Append
 member:Options.systemPrompt.excludeDynamicSections         ported          claudesdk.SystemPrompt.ExcludeDynamicSections
@@ -90,7 +90,7 @@ capture.env:CLAUDE_CODE_QUESTION_EXTENDED                  ported          claud
 capture.env:CLAUDE_CODE_QUESTION_OPTIONAL_DESCRIPTIONS     planned
 capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT            ported          claudesdk.envClaudeCodeQuestionPreviewFormat
 capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            ported          claudesdk.envClaudeCodeSdkReadsSessionState
-capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            planned
+capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            planned         built in claudesdk.PrepareStartup; in force with spawn/startup-entry once query has startup()
 capture.env:Claude_Code_Sdk_Reads_Session_State            ported          claudesdk.envClaudeCodeSdkReadsSessionState
 capture.env:DEBUG                                          ported          claudesdk.envDebug
 capture.env:EMPTY_VALUE                                    ported          claudesdk.newEnviron
@@ -129,10 +129,10 @@ export:ThinkingDisabled                                    ported          claud
 export:ThinkingEnabled                                     ported          claudesdk.ThinkingEnabled
 export:ToolConfig                                          ported          claudesdk.ToolConfig
 export:Transport                                           not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
-export:WarmQuery                                           planned
+export:WarmQuery                                           planned         needs query.Warm; see export:startup
 export:prewarm                                             not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
 export:query                                               ported          query.Start
-export:startup                                             planned
+export:startup                                             planned         needs query.Startup, in a query file families.txt does not yet give spawn, and the port driver's startup entry
 member:BaseOutputFormat.type                               ported          claudesdk.OutputFormat.Type
 member:ClaimOptions.*                                      not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
 member:JsonSchemaOutputFormat.schema                       ported          claudesdk.OutputFormat.Schema
@@ -162,8 +162,7 @@ member:ThinkingEnabled.type                                ported          claud
 member:ToolConfig.askUserQuestion                          ported          claudesdk.ToolConfig.AskUserQuestion
 member:ToolConfig.askUserQuestion.previewFormat            ported          claudesdk.AskUserQuestionConfig.PreviewFormat
 member:Transport.*                                         not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
-member:WarmQuery.*                                         planned
-
+member:WarmQuery.*                                         planned         needs query.Warm; see export:startup
 # entry points
 ./bridge:*                                                 not-applicable  remote-control worker over SSE, not a local CLI (D6)
 ./browser:*                                                not-applicable  query over WebSocket to a remote session, not a local CLI (D6)

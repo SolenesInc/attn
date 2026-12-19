@@ -28,10 +28,7 @@ func (p SystemPrompt) MarshalJSON() ([]byte, error) {
 	if p.Type == "" {
 		return json.Marshal(p.Prompt)
 	}
-	return json.Marshal(systemPromptObject{
-		Type: p.Type, Prompt: p.Prompt, Preset: p.Preset, Append: p.Append,
-		ExcludeDynamicSections: p.ExcludeDynamicSections, Snapshot: p.Snapshot,
-	})
+	return json.Marshal(systemPromptObject(p))
 }
 
 func (p *SystemPrompt) UnmarshalJSON(b []byte) error {
