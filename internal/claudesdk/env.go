@@ -121,7 +121,7 @@ func envNodeOptions(o *Options, e *environ) { e.unset("NODE_OPTIONS") }
 
 func envNoDefaultCurrentDirectoryInExePath(o *Options, e *environ) {
 	if !e.replaced {
-		e.setIfUnset("NoDefaultCurrentDirectoryInExePath", "1")
+		e.set("NoDefaultCurrentDirectoryInExePath", "1")
 	}
 }
 
