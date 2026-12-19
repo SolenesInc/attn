@@ -2,64 +2,94 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-enum:Options.permissionPrompts=*                               planned
-member:Options.allowDangerouslySkipPermissions                 planned
-member:Options.allowedTools                                    planned
-member:Options.askWhenAutoModeCannotCheck                      planned
-member:Options.canUseTool                                      planned
-member:Options.disallowedTools                                 planned
-member:Options.permissionMode                                  planned
-member:Options.permissionPromptToolName                        planned
-member:Options.permissionPrompts                               planned
-member:Options.planModeInstructions                            planned
+enum:Options.permissionPrompts=*                               passthrough     the value goes to argv as given: the sweep's permissionPrompts=-x gives --permission-prompts=-x
+member:Options.allowDangerouslySkipPermissions                 planned         claudesdk.Options.AllowDangerouslySkipPermissions ports it; flips once its scenarios come into force
+member:Options.allowedTools                                    planned         its argv is settings' argvAllowedTools (capture.argv:--allowedTools=)
+member:Options.askWhenAutoModeCannotCheck                      planned         claudesdk.Options.AskWhenAutoModeCannotCheck ports it; flips once its scenarios come into force
+member:Options.canUseTool                                      planned         ported as claudesdk.Options.CanUseTool once spawn's argvPermissionPromptTool writes --permission-prompt-tool=stdio
+member:Options.disallowedTools                                 planned         its argv is spawn's argvDisallowedTools (capture.argv:--disallowedTools=)
+member:Options.permissionMode                                  planned         its argv is spawn's argvPermissionMode (capture.argv:--permission-mode=)
+member:Options.permissionPromptToolName                        planned         its argv is spawn's argvPermissionPromptTool (capture.argv:--permission-prompt-tool=)
+member:Options.permissionPrompts                               planned         claudesdk.Options.PermissionPrompts ports it; flips once its scenarios come into force
+member:Options.planModeInstructions                            planned         claudesdk.Options.PlanModeInstructions ports it; flips once its scenarios come into force
 
 # Query
-member:Query.setPermissionMode                                 planned
+member:Query.setPermissionMode                                 planned         query.Query.SetPermissionMode ports it; flips once its scenarios come into force
 
 # initialize
-member:SDKControlInitializeRequest.askWhenAutoModeCannotCheck  planned
-member:SDKControlInitializeRequest.planModeInstructions        planned
+member:SDKControlInitializeRequest.askWhenAutoModeCannotCheck  ported          claudesdk.initAskWhenAutoModeCannotCheck
+member:SDKControlInitializeRequest.planModeInstructions        ported          claudesdk.initPlanModeInstructions
 
 # control requests
-wire.control_request:can_use_tool                              planned
-wire.control_request:set_permission_mode                       planned
+wire.control_request:can_use_tool                              planned         claudesdk.decodeCanUseTool ports it; flips once its scenarios come into force
+wire.control_request:set_permission_mode                       planned         claudesdk.SetPermissionModeRequest ports it; flips once its scenarios come into force
 
 # stdout kinds
-wire.stdout:system/permission_denied                           planned
+wire.stdout:system/permission_denied                           planned         claudesdk.onSystemPermissionDenied ports it; flips once its scenarios come into force
 
 # messages
-message:SDKPermissionDeniedMessage                             planned
+message:SDKPermissionDeniedMessage                             ported          claudesdk.onSystemPermissionDenied
 
 # captures
-capture.argv:--allow-dangerously-skip-permissions              planned
-capture.argv:--permission-prompts=                             planned
+capture.argv:--allow-dangerously-skip-permissions              planned         claudesdk.argvAllowDangerouslySkipPermissions ports it; flips once its scenarios come into force
+capture.argv:--permission-prompts=                             planned         claudesdk.argvPermissionPrompts ports it; flips once its scenarios come into force
 
 # types
-decl:SDKControlPermissionRequest                               planned
-decl:SDKControlSetPermissionModeRequest                        planned
-enum:PermissionBehavior=*                                      planned
-enum:PermissionDecisionClassification=*                        planned
-enum:PermissionMode=*                                          planned
-enum:PermissionUpdateDestination=*                             planned
-enum:SDKControlPermissionRequest.*                             planned
+decl:SDKControlPermissionRequest                               ported          claudesdk.CanUseToolRequest
+decl:SDKControlSetPermissionModeRequest                        ported          claudesdk.SetPermissionModeRequest
+enum:PermissionBehavior=allow                                  ported          claudesdk.PermissionAllow
+enum:PermissionBehavior=ask                                    ported          claudesdk.PermissionAsk
+enum:PermissionBehavior=deny                                   ported          claudesdk.PermissionDeny
+enum:PermissionDecisionClassification=*                        passthrough     a string the callback's answer carries to the CLI as given
+enum:PermissionMode=acceptEdits                                ported          claudesdk.PermissionModeAcceptEdits
+enum:PermissionMode=auto                                       ported          claudesdk.PermissionModeAuto
+enum:PermissionMode=bypassPermissions                          ported          claudesdk.PermissionModeBypassPermissions
+enum:PermissionMode=default                                    ported          claudesdk.PermissionModeDefault
+enum:PermissionMode=dontAsk                                    ported          claudesdk.PermissionModeDontAsk
+enum:PermissionMode=plan                                       ported          claudesdk.PermissionModePlan
+enum:PermissionUpdateDestination=*                             passthrough     a string carried as given, in suggestions to the callback and in its answer to the CLI
+enum:SDKControlPermissionRequest.*                             passthrough     the CLI's value reaches canUseTool's options as written
 enum:SDKPermissionDenial.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:CanUseTool                                              planned
-export:PermissionBehavior                                      planned
-export:PermissionDecisionClassification                        planned
-export:PermissionMode                                          planned
-export:PermissionResult                                        planned
-export:PermissionRuleValue                                     planned
-export:PermissionUpdate                                        planned
-export:PermissionUpdateDestination                             planned
-export:SDKControlSetPermissionModeResponse                     planned
-export:SDKPermissionDenial                                     planned
-export:SDKPermissionDeniedMessage                              planned
-member:PermissionResult.*                                      planned
-member:PermissionRuleValue.*                                   planned
-member:PermissionUpdate.*                                      planned
-member:SDKControlPermissionRequest.*                           planned
-member:SDKControlSetPermissionModeRequest.*                    planned
-member:SDKControlSetPermissionModeResponse.*                   passthrough     the method hands back the CLI's answer as decoded JSON
+export:CanUseTool                                              ported          claudesdk.CanUseTool
+export:PermissionBehavior                                      ported          claudesdk.PermissionBehavior
+export:PermissionDecisionClassification                        ported          claudesdk.PermissionDecisionClassification
+export:PermissionMode                                          ported          claudesdk.PermissionMode
+export:PermissionResult                                        ported          claudesdk.PermissionResult
+export:PermissionRuleValue                                     ported          claudesdk.PermissionRuleValue
+export:PermissionUpdate                                        ported          claudesdk.PermissionUpdate
+export:PermissionUpdateDestination                             ported          claudesdk.PermissionUpdateDestination
+export:SDKControlSetPermissionModeResponse                     ported          claudesdk.SetPermissionModeResponse
+export:SDKPermissionDenial                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKPermissionDeniedMessage                              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:PermissionResult.behavior                               ported          claudesdk.PermissionResult.Behavior
+member:PermissionResult.decisionClassification                 ported          claudesdk.PermissionResult.DecisionClassification
+member:PermissionResult.interrupt                              ported          claudesdk.PermissionResult.Interrupt
+member:PermissionResult.message                                ported          claudesdk.PermissionResult.Message
+member:PermissionResult.toolUseID                              ported          claudesdk.CanUseToolRequest.Response
+member:PermissionResult.updatedInput                           planned         an allow without updatedInput is not recorded (scenario request R2)
+member:PermissionResult.updatedPermissions                     ported          claudesdk.PermissionResult.UpdatedPermissions
+member:PermissionRuleValue.ruleContent                         ported          claudesdk.PermissionRuleValue.RuleContent
+member:PermissionRuleValue.toolName                            ported          claudesdk.PermissionRuleValue.ToolName
+member:PermissionUpdate.behavior                               ported          claudesdk.PermissionUpdate.Behavior
+member:PermissionUpdate.destination                            ported          claudesdk.PermissionUpdate.Destination
+member:PermissionUpdate.directories                            ported          claudesdk.PermissionUpdate.Directories
+member:PermissionUpdate.mode                                   ported          claudesdk.PermissionUpdate.Mode
+member:PermissionUpdate.rules                                  ported          claudesdk.PermissionUpdate.Rules
+member:PermissionUpdate.type                                   ported          claudesdk.PermissionUpdate.Type
+member:SDKControlPermissionRequest.*                           planned         what canUseTool's options carry for this member is not recorded (scenario request R1)
+member:SDKControlPermissionRequest.blocked_path                ported          claudesdk.ToolPermissionOptions.BlockedPath
+member:SDKControlPermissionRequest.decision_reason             ported          claudesdk.ToolPermissionOptions.DecisionReason
+member:SDKControlPermissionRequest.decision_reason_type        ported          claudesdk.ToolPermissionOptions.DecisionReasonType
+member:SDKControlPermissionRequest.description                 ported          claudesdk.ToolPermissionOptions.Description
+member:SDKControlPermissionRequest.display_name                ported          claudesdk.ToolPermissionOptions.DisplayName
+member:SDKControlPermissionRequest.input                       ported          claudesdk.CanUseToolRequest.ToolInput
+member:SDKControlPermissionRequest.permission_suggestions      ported          claudesdk.ToolPermissionOptions.Suggestions
+member:SDKControlPermissionRequest.subtype                     ported          claudesdk.CanUseToolRequest.Subtype
+member:SDKControlPermissionRequest.tool_name                   ported          claudesdk.CanUseToolRequest.ToolName
+member:SDKControlPermissionRequest.tool_use_id                 ported          claudesdk.ToolPermissionOptions.ToolUseID
+member:SDKControlSetPermissionModeRequest.mode                 ported          claudesdk.SetPermissionModeRequest.Mode
+member:SDKControlSetPermissionModeRequest.subtype              ported          claudesdk.SetPermissionModeRequest.Subtype
+member:SDKControlSetPermissionModeResponse.mode                ported          claudesdk.SetPermissionModeResponse.Mode
 member:SDKPermissionDenial.*                                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKPermissionDeniedMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
