@@ -2,6 +2,7 @@ package sdkparity
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -458,7 +459,7 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		case "emit":
 			s.Emit = p.frame(vat, value, "")
 		case "emit_raw":
-			p.decode(vat, value, &s.EmitRaw)
+			s.EmitRaw = p.rawLine(vat, value)
 		case "ask":
 			s.Ask = p.frame(vat, value, "control_request")
 			asked = true
@@ -493,6 +494,52 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		script.Steps = append(script.Steps, s)
 	}
 	return script
+}
+
+// rawLine reads an emit_raw line: a string, or a list of parts joined into one line, each a string, {"hex": "<bytes>"}
+// for bytes JSON text cannot hold, or {"repeat": "<text>", "times": n} for a line too long to commit.
+func (p *parser) rawLine(at string, raw json.RawMessage) *string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return &text
+	}
+	var parts []json.RawMessage
+	if json.Unmarshal(raw, &parts) != nil {
+		p.fail(at, "emit_raw is a string or a list of parts")
+		return nil
+	}
+	var line strings.Builder
+	for i, part := range parts {
+		pat := fmt.Sprintf("%s[%d]", at, i)
+		if json.Unmarshal(part, &text) == nil {
+			line.WriteString(text)
+			continue
+		}
+		var piece struct {
+			Hex    *string `json:"hex"`
+			Repeat *string `json:"repeat"`
+			Times  int     `json:"times"`
+		}
+		if !p.decode(pat, part, &piece) {
+			return nil
+		}
+		switch {
+		case piece.Hex != nil && piece.Repeat == nil && piece.Times == 0:
+			b, err := hex.DecodeString(*piece.Hex)
+			if err != nil {
+				p.fail(pat+".hex", "%v", err)
+				return nil
+			}
+			line.Write(b)
+		case piece.Repeat != nil && piece.Hex == nil && piece.Times > 0:
+			line.WriteString(strings.Repeat(*piece.Repeat, piece.Times))
+		default:
+			p.fail(pat, "a part is a string, {\"hex\": \"<bytes>\"} or {\"repeat\": \"<text>\", \"times\": <n> above 0}")
+			return nil
+		}
+	}
+	text = line.String()
+	return &text
 }
 
 func (p *parser) frame(at string, raw json.RawMessage, want string) json.RawMessage {

@@ -333,9 +333,11 @@ func handProbes(examples map[string]json.RawMessage) map[string]probeScenario {
 }
 
 // jsonEdgeCases are lines a CLI could write that are not ordinary frames, from text that is not JSON to JSON whose
-// numbers, keys or strings a decoder may read differently. Invalid UTF-8 is missing: a scenario is JSON text, which
-// cannot carry it.
-var jsonEdgeCases = []struct{ name, line string }{
+// numbers, keys, strings, bytes or length a decoder may read differently. Each line is an emit_raw value.
+var jsonEdgeCases = []struct {
+	name string
+	line any
+}{
 	{"not-json", `not json`},
 	{"empty-line", ``},
 	{"blank-line", `   `},
@@ -356,15 +358,24 @@ var jsonEdgeCases = []struct{ name, line string }{
 	{"escaped-unicode", informational(`"\u00e9\u2713\ud83d\ude00"`)},
 	{"raw-unicode", informational(`"é✓😀"`)},
 	{"nul-escape", informational(`"a\u0000b"`)},
+	{"invalid-utf8-byte", []any{informationalHead + `"a`, map[string]string{"hex": "ff"}, `b"}`}},
+	{"truncated-utf8-sequence", []any{informationalHead + `"a`, map[string]string{"hex": "e29c"}, `b"}`}},
+	{"line-over-16-mib", []any{
+		`{"type":"user","parent_tool_use_id":null,"uuid":"00000000-0000-4000-8000-000000000099","session_id":"` + probeSession + `","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_probe","content":"`,
+		map[string]any{"repeat": "x", "times": 16 << 20},
+		`"}]}}`,
+	}},
 }
 
+const informationalHead = `{"type":"system","subtype":"informational","level":"info","uuid":"00000000-0000-4000-8000-000000000099","session_id":"` + probeSession + `","content":`
+
 func informational(content string) string {
-	return `{"type":"system","subtype":"informational","level":"info","uuid":"00000000-0000-4000-8000-000000000099","session_id":"` + probeSession + `","content":` + content + `}`
+	return informationalHead + content + `}`
 }
 
 // jsonProbe writes one line through emit_raw, then a result and an idle, so the recording shows whether the SDK
 // yielded the line, skipped it, or failed on it, and whether the query went on.
-func jsonProbe(line string) probeScenario {
+func jsonProbe(line any) probeScenario {
 	w := &probeWriter{}
 	w.start()
 	w.step("emit_raw", line, "")

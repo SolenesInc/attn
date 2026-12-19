@@ -148,7 +148,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | --- | --- |
 | `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind, or stdin ending first, ends the CLI with exit 1. A kind without a subtype matches every subtype. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
 | `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
-| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does |
+| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does. `emit_raw` also takes a list of parts joined into one line: a string, `{"hex": "<bytes>"}` for bytes JSON text cannot hold, or `{"repeat": "<text>", "times": <n>}` for a line too long to commit |
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
 | `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
 | `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |
@@ -204,7 +204,7 @@ A rule probe is a scenario named `probe-<row>.json` that `go run ./scripts/sdk-p
 | run end | each `wire.stdout` and `capture.stdout` row, and each `enum:SDKSessionStateChangedMessage.state` literal | `frames` | writes `result`, the frame, a permission ask, `idle` and a second ask. Stdin ending before the first answer shows the frame ended the run; before the second, that the run kept its `result`; both answered, that the frame opened a new run |
 | answer | each `wire.control_request` and `capture.control_inbound` row | the family whose classification line holds the row | asks the subtype, asks permission, reads one answer and ends the run; an answer written before stdin ends is recorded, and an ask still open then is silent |
 | by hand | `probe-run-end-without-running`, `probe-run-end-self-started-turn`, `probe-run-end-error-result-exit` | `frames` | writes no `running` before its `result`; under a stream prompt, starts a turn after the run ended; exits after an error `result` with no `idle` |
-| JSON | `probe-json-<case>` | `frames` | writes one line with `emit_raw`: text that is not JSON, JSON that is not an object, or numbers, keys and strings a decoder may read differently |
+| JSON | `probe-json-<case>` | `frames` | writes one line with `emit_raw`: text that is not JSON, JSON that is not an object, numbers, keys and strings a decoder may read differently, invalid UTF-8, or a line over 16 MiB |
 
 Where stdin ends before an answer a probe expects, the scripted CLI exits 1; that exit is the observation. `TestEveryRuleProbeIsGenerated` fails while the committed probes differ from the ones the manifest calls for.
 
