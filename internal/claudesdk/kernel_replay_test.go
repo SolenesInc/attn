@@ -3,6 +3,8 @@ package claudesdk_test
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -13,11 +15,12 @@ import (
 
 // TestInForceScenariosReplayOnTheKernel is the kernel replay tier: the contract core alone, stepped over each
 // recording in force, writes the reference's stdin and yields what the reference yielded. Signals are the driver's
-// timers, not the core's, so both sides leave them out.
+// timers, not the core's, and what a method call returns is the driver's typed method, not the core's, so both sides
+// leave them out.
 func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
-			want := withoutSignals(*e.Recording)
+			want := withoutCallResults(withoutSignals(*e.Recording))
 			sdkparity.Compare(t, want, kernelReplay(t, e.Scenario, want), sdkparity.Replay)
 		})
 	}
@@ -25,6 +28,17 @@ func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 
 func withoutSignals(r sdkparity.Recording) sdkparity.Recording {
 	r.Wire = slices.DeleteFunc(slices.Clone(r.Wire), func(e sdkparity.WireEvent) bool { return e.Dir == sdkparity.DirSignal })
+	return r
+}
+
+func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
+	r.Calls = nil
+	r.Errors = slices.DeleteFunc(slices.Clone(r.Errors), func(line json.RawMessage) bool {
+		var e struct {
+			Source string `json:"source"`
+		}
+		return json.Unmarshal(line, &e) == nil && strings.HasPrefix(e.Source, "call:")
+	})
 	return r
 }
 
@@ -37,6 +51,10 @@ type kernel struct {
 	at      int64
 	got     *sdkparity.Recording
 	seen    map[string]int
+	// recordedIn and writes are the reference's stdin lines and the core's, so the n-th response answers the
+	// request the core wrote n-th, as the player maps it.
+	recordedIn []json.RawMessage
+	writes     []json.RawMessage
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
@@ -63,6 +81,9 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 		for _, ev := range rec.Wire {
 			if ev.Proc == proc {
 				k.pending = append(k.pending, ev)
+				if ev.Dir == sdkparity.DirIn {
+					k.recordedIn = append(k.recordedIn, ev.Line)
+				}
 			}
 		}
 		k.state = claudesdk.Begin(l, claudesdk.Beginning{Seed: uint64(proc), StringPrompt: spec.Prompt == sdkparity.PromptString}, k)
@@ -73,8 +94,16 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			steps = steps[1:]
 		}
 		awaited := map[string]int{}
-		for _, s := range steps {
+		for i, s := range steps {
 			switch {
+			case s.Call != "":
+				ref := s.As
+				if ref == "" {
+					ref = "#" + strconv.Itoa(i)
+				}
+				k.call(s, ref)
+				for s.As == "" && k.seen["call:"+ref] == 0 && k.feed() {
+				}
 			case s.Send != nil:
 				k.step(claudesdk.Send{Message: streamed(*s.Send)})
 			case s.Await != "":
@@ -117,6 +146,19 @@ func streamed(s sdkparity.Send) claudesdk.UserMessage {
 
 func (k *kernel) step(ev claudesdk.Event) { k.state = claudesdk.Step(k.state, ev, k) }
 
+// call starts a Query method on the core; the Resolve that answers ref marks the step's call:<as> event.
+func (k *kernel) call(s sdkparity.StepSpec, ref string) {
+	m, ok := claudesdk.Method(s.Call)
+	if !ok {
+		k.t.Fatalf("the core has no method %s", s.Call)
+	}
+	state, err := claudesdk.CallMethod(k.state, m, ref, s.Args, k)
+	if err != nil {
+		k.t.Fatalf("call %s: %v", s.Call, err)
+	}
+	k.state = state
+}
+
 // feed gives the core the next thing the recorded CLI did, and reports whether there was one.
 func (k *kernel) feed() bool {
 	if len(k.pending) == 0 {
@@ -131,7 +173,7 @@ func (k *kernel) feed() bool {
 		if ev.Unterminated {
 			return true
 		}
-		text := []byte(ev.Line)
+		text := []byte(k.mapped(ev.Line))
 		if ev.Raw != nil {
 			text = []byte(*ev.Raw)
 		}
@@ -154,7 +196,46 @@ func (k *kernel) feed() bool {
 
 func (k *kernel) event(name string) { k.seen[name]++ }
 
+// mapped is a recorded control_response with the request id of the core's line in the place the reference's
+// request had.
+func (k *kernel) mapped(line json.RawMessage) json.RawMessage {
+	var frame map[string]json.RawMessage
+	if json.Unmarshal(line, &frame) != nil || string(frame["type"]) != `"control_response"` {
+		return line
+	}
+	var response map[string]json.RawMessage
+	if json.Unmarshal(frame["response"], &response) != nil {
+		return line
+	}
+	recorded := jsonText(response["request_id"])
+	for i, in := range k.recordedIn {
+		if i >= len(k.writes) || requestIDOf(in) != recorded || recorded == "" {
+			continue
+		}
+		response["request_id"], _ = json.Marshal(requestIDOf(k.writes[i]))
+		frame["response"], _ = json.Marshal(response)
+		out, _ := json.Marshal(frame)
+		return out
+	}
+	return line
+}
+
+func requestIDOf(line json.RawMessage) string {
+	var frame struct {
+		RequestID string `json:"request_id"`
+	}
+	_ = json.Unmarshal(line, &frame)
+	return frame.RequestID
+}
+
+func jsonText(raw json.RawMessage) string {
+	var s string
+	_ = json.Unmarshal(raw, &s)
+	return s
+}
+
 func (k *kernel) Write(w claudesdk.Write) {
+	k.writes = append(k.writes, w.Line)
 	k.got.Wire = append(k.got.Wire, sdkparity.WireEvent{Proc: k.proc, Dir: sdkparity.DirIn, Line: w.Line})
 }
 
@@ -174,7 +255,7 @@ func (k *kernel) Ask(a claudesdk.Ask) {
 }
 
 func (k *kernel) Cancel(claudesdk.Cancel)       {}
-func (k *kernel) Resolve(claudesdk.Resolve)     {}
+func (k *kernel) Resolve(r claudesdk.Resolve)   { k.event("call:" + r.Ref) }
 func (k *kernel) RunOpened(claudesdk.RunOpened) {}
 func (k *kernel) RunEnded(claudesdk.RunEnded)   {}
 
