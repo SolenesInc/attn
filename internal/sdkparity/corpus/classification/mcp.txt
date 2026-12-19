@@ -1,0 +1,121 @@
+# mcp: stdio, HTTP, SSE and in-process servers, mcp_message, the MCP methods, elicitation and request_user_dialog.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+enum:Options.mcpServersDelivery=*                               planned
+member:Options.mcpServers                                       planned
+member:Options.mcpServersDelivery                               planned
+member:Options.onElicitation                                    planned
+member:Options.onUserDialog                                     planned
+member:Options.strictMcpConfig                                  planned
+member:Options.supportedDialogKinds                             planned
+
+# Query
+member:Query.mcpServerStatus                                    planned
+member:Query.readMcpResource                                    planned
+member:Query.reconnectMcpServer                                 planned
+member:Query.setMcpPermissionModeOverride                       planned
+member:Query.setMcpServers                                      planned
+member:Query.toggleMcpServer                                    planned
+
+# initialize
+member:SDKControlInitializeRequest.mcpServers                   planned
+member:SDKControlInitializeRequest.sdkMcpServerConfigs          planned
+member:SDKControlInitializeRequest.sdkMcpServerConfigs.*        planned
+member:SDKControlInitializeRequest.sdkMcpServerManifests        planned
+member:SDKControlInitializeRequest.sdkMcpServerManifests.*      planned
+member:SDKControlInitializeRequest.sdkMcpServerManifestsOrigin  planned
+member:SDKControlInitializeRequest.sdkMcpServers                planned
+member:SDKControlInitializeRequest.supportedDialogKinds         planned
+
+# control requests
+wire.control_request:elicitation                                planned
+wire.control_request:mcp_message                                planned
+wire.control_request:mcp_read_resource                          planned
+wire.control_request:mcp_reconnect                              planned
+wire.control_request:mcp_set_servers                            planned
+wire.control_request:mcp_status                                 planned
+wire.control_request:mcp_toggle                                 planned
+wire.control_request:request_user_dialog                        planned
+
+# stdout kinds
+wire.stdout:system/elicitation_complete                         planned
+
+# messages
+message:SDKElicitationCompleteMessage                           planned
+
+# types
+decl:CreateSdkMcpServerOptions                                  planned
+decl:SDKControlElicitationRequest                               planned
+decl:SDKControlMcpMessageRequest                                planned
+decl:SDKControlMcpReadResourceRequest                           planned
+decl:SDKControlMcpReconnectRequest                              planned
+decl:SDKControlMcpSetServersRequest                             planned
+decl:SDKControlMcpStatusRequest                                 planned
+decl:SDKControlMcpStatusResponse                                planned
+decl:SDKControlMcpToggleRequest                                 planned
+decl:SDKControlRequestUserDialogRequest                         planned
+enum:ConfigScope=*                                              planned
+enum:ElicitationRequest.*                                       passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:McpServerStatus.*                                          passthrough     the method hands back the CLI's answer as decoded JSON
+enum:McpServerToolPolicy.*                                      passthrough     the method hands back the CLI's answer as decoded JSON
+enum:SDKControlElicitationRequest.*                             planned
+export:AnyZodRawShape                                           not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
+export:ConfigScope                                              planned
+export:ElicitationRequest                                       planned
+export:ElicitationResult                                        planned
+export:InferShape                                               not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
+export:McpClaudeAIProxyServerConfig                             planned
+export:McpHttpServerConfig                                      planned
+export:McpSSEServerConfig                                       planned
+export:McpSdkServerConfig                                       planned
+export:McpSdkServerConfigWithInstance                           planned
+export:McpServerConfig                                          planned
+export:McpServerConfigForProcessTransport                       planned
+export:McpServerProvenance                                      planned
+export:McpServerStatus                                          planned
+export:McpServerStatusConfig                                    planned
+export:McpServerToolPolicy                                      planned
+export:McpSetServersResult                                      planned
+export:McpStdioServerConfig                                     planned
+export:OnElicitation                                            planned
+export:OnUserDialog                                             planned
+export:SDKControlMcpReadResourceResponse                        planned
+export:SDKElicitationCompleteMessage                            planned
+export:SDKMcpResourceLink                                       planned
+export:SdkMcpToolDefinition                                     planned
+export:UserDialogRequest                                        planned
+export:UserDialogResult                                         planned
+export:createSdkMcpServer                                       planned
+export:tool                                                     planned
+member:CreateSdkMcpServerOptions.*                              planned
+member:ElicitationRequest.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:McpClaudeAIProxyServerConfig.*                           planned
+member:McpHttpServerConfig.*                                    planned
+member:McpSSEServerConfig.*                                     planned
+member:McpSdkServerConfig.*                                     planned
+member:McpSdkServerConfigWithInstance.*                         planned
+member:McpServerProvenance.*                                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:McpServerStatus.*                                        passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpServerToolPolicy.*                                    passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpSetServersResult.*                                    passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpStdioServerConfig.*                                   planned
+member:SDKControlElicitationRequest.*                           planned
+member:SDKControlMcpMessageRequest.*                            planned
+member:SDKControlMcpReadResourceRequest.*                       planned
+member:SDKControlMcpReadResourceResponse.*                      passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlMcpReconnectRequest.*                          planned
+member:SDKControlMcpSetServersRequest.*                         planned
+member:SDKControlMcpStatusRequest.*                             planned
+member:SDKControlMcpStatusResponse.*                            passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlMcpToggleRequest.*                             planned
+member:SDKControlRequestUserDialogRequest.*                     planned
+member:SDKElicitationCompleteMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKMcpResourceLink.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SdkMcpToolDefinition.*                                   planned
+member:UserDialogRequest.*                                      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:UserDialogResult.*                                       passthrough     the callback's answer goes to the CLI as JSON
+
+# CHANGELOG
+changelog:0.3.353#5                                             not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
+changelog:0.3.353#6                                             not-applicable  a CLI fix behind mcp_set_servers; the request and answer are unchanged

@@ -1,0 +1,114 @@
+# spawn: Options that become argv or env, the argv and env captures, option validation, query() and startup().
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+enum:Options.executable=*                                  planned
+export:Options                                             planned
+member:Options.additionalDirectories                       planned
+member:Options.betas                                       planned
+member:Options.cwd                                         planned
+member:Options.debug                                       planned
+member:Options.debugFile                                   planned
+member:Options.effort                                      planned
+member:Options.env                                         planned
+member:Options.env.*                                       planned
+member:Options.executable                                  planned
+member:Options.executableArgs                              planned
+member:Options.extraArgs                                   planned
+member:Options.fallbackModel                               planned
+member:Options.forwardSubagentText                         planned
+member:Options.includePartialMessages                      planned
+member:Options.maxBudgetUsd                                planned
+member:Options.maxThinkingTokens                           planned
+member:Options.maxTurns                                    planned
+member:Options.model                                       planned
+member:Options.outputFormat                                planned
+member:Options.pathToClaudeCodeExecutable                  planned
+member:Options.projectConfigRoot                           planned
+member:Options.promptSuggestions                           planned
+member:Options.spawnClaudeCodeProcess                      planned
+member:Options.systemPrompt                                planned
+member:Options.systemPrompt.*                              planned
+member:Options.taskBudget                                  planned
+member:Options.taskBudget.*                                planned
+member:Options.thinking                                    planned
+member:Options.toolAliases                                 planned
+member:Options.toolConfig                                  planned
+member:Options.tools                                       planned
+member:Options.tools.*                                     planned
+
+# initialize
+member:SDKControlInitializeRequest.appendSystemPrompt      planned
+member:SDKControlInitializeRequest.excludeDynamicSections  planned
+member:SDKControlInitializeRequest.forwardSubagentText     planned
+member:SDKControlInitializeRequest.jsonSchema              planned
+member:SDKControlInitializeRequest.promptSuggestions       planned
+member:SDKControlInitializeRequest.systemPrompt            planned
+member:SDKControlInitializeRequest.systemPromptSnapshot    planned
+member:SDKControlInitializeRequest.toolAliases             planned
+
+# captures
+capture.argv:--input-format+                               planned
+capture.argv:--output-format+                              planned
+capture.argv:--permission-mode=                            planned
+capture.argv:--permission-prompt-tool=                     planned
+capture.argv:--verbose                                     planned
+capture.env:BUN_ENABLE_CRASH_REPORTING                     planned
+capture.env:CLAUDE_AGENT_SDK_VERSION                       planned
+capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            planned
+capture.env:NoDefaultCurrentDirectoryInExePath             planned
+
+# types
+enum:EffortLevel=*                                         planned
+enum:ThinkingAdaptive.*                                    planned
+enum:ThinkingEnabled.*                                     planned
+enum:ToolConfig.*                                          planned
+export:BUILTIN_TOOL_NAMES                                  planned
+export:BaseOutputFormat                                    planned
+export:ClaimOptions                                        not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+export:EffortLevel                                         planned
+export:JsonSchemaOutputFormat                              planned
+export:LEGACY_TOOL_NAME_ALIASES                            planned
+export:OutputFormat                                        planned
+export:OutputFormatType                                    planned
+export:SYSTEM_PROMPT_DYNAMIC_BOUNDARY                      planned
+export:SdkBeta                                             planned
+export:SpareProcess                                        not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+export:SpawnOptions                                        planned
+export:SpawnedProcess                                      planned
+export:ThinkingAdaptive                                    planned
+export:ThinkingConfig                                      planned
+export:ThinkingDisabled                                    planned
+export:ThinkingEnabled                                     planned
+export:ToolConfig                                          planned
+export:Transport                                           not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
+export:WarmQuery                                           planned
+export:prewarm                                             not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+export:query                                               planned
+export:startup                                             planned
+member:BaseOutputFormat.*                                  planned
+member:ClaimOptions.*                                      not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+member:JsonSchemaOutputFormat.*                            planned
+member:SpareProcess.*                                      not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
+member:SpawnOptions.*                                      planned
+member:SpawnedProcess.*                                    planned
+member:ThinkingAdaptive.*                                  planned
+member:ThinkingDisabled.*                                  planned
+member:ThinkingEnabled.*                                   planned
+member:ToolConfig.*                                        planned
+member:Transport.*                                         not-applicable  the SDK's own transport seam; the port's drivers own theirs (D2)
+member:WarmQuery.*                                         planned
+
+# entry points
+./bridge:*                                                 not-applicable  remote-control worker over SSE, not a local CLI (D6)
+./browser:*                                                not-applicable  query over WebSocket to a remote session, not a local CLI (D6)
+./core:*                                                   not-applicable  the root entry again; its own rows classify each declaration
+./extract:*                                                not-applicable  copies a bundled CLI out of a binary; attn runs the user's CLI (D3)
+entry:.                                                    not-applicable  the root entry; its own rows classify each declaration
+entry:./bridge                                             not-applicable  remote-control worker over SSE, not a local CLI (D6)
+entry:./browser                                            not-applicable  query over WebSocket to a remote session, not a local CLI (D6)
+entry:./core                                               not-applicable  the root entry again; its own rows classify each declaration
+entry:./extract                                            not-applicable  copies a bundled CLI out of a binary; attn runs the user's CLI (D3)
+
+# CHANGELOG
+changelog:0.3.353#4                                        not-applicable  a CLI fix for a whitespace system prompt; the initialize line is unchanged

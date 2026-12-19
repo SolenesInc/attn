@@ -4,10 +4,11 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 
 | Part | Home |
 | --- | --- |
-| Vocabulary, recording format, scrub, normalizer, diff | `internal/sdkparity` |
-| Scenarios, recordings, pin, deviations | `internal/sdkparity/corpus/` |
-| Fetch, tap, orchestrator, record, compare | `scripts/sdk-parity` |
+| Vocabulary, recording format, scrub, normalizer, diff, manifest, classification | `internal/sdkparity` |
+| Scenarios, recordings, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
+| Fetch, tap, orchestrator, record, compare, manifest, status | `scripts/sdk-parity` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
+| Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
 | Fake model and its request recorder | `internal/fakeclaudeapi` |
 
 ## The claim and what it leaves out
@@ -108,17 +109,33 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 
 Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits.
 
-## Classification statuses
+## The manifest
+
+`corpus/manifest.json` lists every row of the pinned SDK's contract, sorted by id: `{id, kind, hash, doc}`. `hash` covers the row's declaration with comments and whitespace removed; `doc` covers its doc comment, so a bump tells a doc-only change, which moves `doc` alone, from a change to the declaration. It holds ids and hashes, never declaration or CHANGELOG text. An id holds no whitespace, so a classification line can name it: `dts.mjs` writes a space or `%` in a name or literal as its URL escape (`enum:ApiKeySource=/login%20managed%20key`). `scripts/sdk-parity manifest` builds it from four sources and none of them is the bundle:
+
+| Source | Rows |
+| --- | --- |
+| `sdk.d.ts`, read by `dts.mjs` with the pinned TypeScript compiler | `export:<name>`, `decl:<name>` for a declaration that is not exported, `member:<Type>.<name>` (a member of an inline type adds its path: `member:Options.systemPrompt.preset`), `enum:<Type or member>=<literal>` for a union of string literals, `message:<Type>` for each `SDKMessage` member, `wire.control_request:<subtype>` for each `SDKControlRequestInner` member, `wire.stdout:<type>[/<subtype>]` for each `StdoutMessage` member |
+| The other type entry points | the same rows prefixed with the entry, as `./bridge:export:<name>` |
+| `package.json` and `manifest.json` | `entry:<export path>`, `meta:claudeCodeVersion`, `meta:sdkCompat.harnessSchema` |
+| The CHANGELOG clone | `changelog:<version>#<n>` for each entry of each release after the one paired with `pin.json` `floor`, up to the SDK built; with no floor, the SDK's own release |
+| The committed recordings | `capture.argv:<flag form>` (`--flag=` for a joined value, `--flag+` for a value in the next argument, `--flag` for a switch), `capture.env:<NAME>` for each key the reference adds, changes or removes, `capture.control_request:<subtype>` and `capture.control_inbound:<subtype>` for subtypes `sdk.d.ts` does not declare, `capture.stdout:<kind>` for kinds it does not declare, `capture.filtered:<kind>` for a kind some CLI wrote and no recording yielded |
+
+A recording exercises the capture rows it shows, the `wire.*` rows of the subtypes and kinds on its pipes, `enum:HookEvent=<event>` for each `hook_callback` and registered hook, and its scenario's `Options` keys and `Query` calls. After `record` adds or changes a recording, rerun `manifest` at the pin: `TestManifestHoldsWhatTheRecordingsExercise` fails while the capture rows differ from what the recordings show or a recording exercises a row the manifest lacks.
+
+## Classification
 
 Every manifest row is classified in `corpus/classification/<family>.txt` as `<row or glob> <status> <Go identifier | reason>`:
 
 | Status | Means |
 | --- | --- |
-| `planned` | the family's port child will port it |
+| `planned [note]` | the family's port child will port it |
 | `ported <identifier>` | the port implements it as the named Go identifier |
 | `passthrough <reason>` | the port carries the value raw |
 | `not-ported <reason>` | a decision not to port it |
 | `not-applicable <reason>` | not part of the CLI contract |
+
+`*` in a glob matches any run of characters. An exact line beats every glob, and a `ported` line is always exact. `TestEveryManifestRowIsClassified` fails when a row id holds whitespace, a row has no line or two (two exact lines, or two globs and no exact line), when a line names a row the manifest lacks or a glob matches none, when a status is unknown, a reason or identifier is missing, or a file is not named for a family. Exact lines name the API surface, so a new `Options` field, `Query` method, control subtype, stdout kind or capture is unclassified until someone decides; globs carry members of types the port passes raw, so a new member of one follows its type.
 
 A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`. Only scenarios in force run against the port.
 
@@ -147,5 +164,7 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity fetch [version]` downloads an SDK release, its platform CLI, the TypeScript compiler in `scripts/sdk-parity/node/typescript.version` and a clone of anthropics/claude-agent-sdk-typescript into `~/.cache/attn-sdk-parity/`. Each tarball must match its npm `dist.integrity`; nothing runs `npm install` or a package script.
 - `go run ./scripts/sdk-parity record [family/name …]` runs the reference ten times on the pinned CLI and writes the recording only when every run matches the first and no run tried to reach a host.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
+- `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
+- `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
 
 Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.

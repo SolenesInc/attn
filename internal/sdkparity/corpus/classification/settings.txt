@@ -1,0 +1,104 @@
+# settings: settings, managedSettings, settingSources, plugins, skills, agents, applyFlagSettings and the reload methods.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+enum:Options.pluginDelivery=*                  planned
+enum:Options.settingsDelivery=*                planned
+member:Options.agent                           planned
+member:Options.agents                          planned
+member:Options.managedSettings                 planned
+member:Options.pluginDelivery                  planned
+member:Options.plugins                         planned
+member:Options.sandbox                         planned
+member:Options.settingSources                  planned
+member:Options.settings                        planned
+member:Options.settingsDelivery                planned
+member:Options.skills                          planned
+
+# Query
+member:Query.applyFlagSettings                 planned
+member:Query.reloadOutputStyles                planned
+member:Query.reloadPlugins                     planned
+member:Query.reloadSkills                      planned
+member:Query.updateSettings                    planned
+
+# initialize
+member:SDKControlInitializeRequest.agents      planned
+member:SDKControlInitializeRequest.plugins     planned
+member:SDKControlInitializeRequest.settings    planned
+member:SDKControlInitializeRequest.skills      planned
+
+# control requests
+wire.control_request:apply_flag_settings       planned
+wire.control_request:reload_output_styles      planned
+wire.control_request:reload_plugins            planned
+wire.control_request:reload_skills             planned
+wire.control_request:update_settings           planned
+
+# stdout kinds
+wire.stdout:system/plugin_install              planned
+
+# messages
+message:SDKPluginInstallMessage                planned
+
+# types
+decl:PublishedSandboxSettingsSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
+decl:SDKControlApplyFlagSettingsRequest        planned
+decl:SDKControlReloadOutputStylesRequest       planned
+decl:SDKControlReloadPluginsRequest            planned
+decl:SDKControlReloadSkillsRequest             planned
+decl:SDKControlUpdateSettingsRequest           planned
+decl:SandboxCredentialsConfigSchema            not-applicable  the zod schema behind SandboxSettings, which travel as JSON
+decl:SandboxFilesystemConfigSchema             not-applicable  the zod schema behind SandboxSettings, which travel as JSON
+decl:SandboxNetworkConfigSchema                not-applicable  the zod schema behind SandboxSettings, which travel as JSON
+enum:AgentDefinition.*                         planned
+enum:PolicySettingsOrigin=*                    not-ported      a settings helper that reruns the CLI's settings merge (D6)
+enum:ResolvedSettingSource=*                   not-ported      a settings helper that reruns the CLI's settings merge (D6)
+enum:SDKControlUpdateSettingsRequest.*         planned
+enum:SDKPluginInstallMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SettingSource=*                           planned
+enum:Settings.*                                passthrough     settings travel as opaque JSON
+export:AgentDefinition                         planned
+export:AgentMcpServerSpec                      planned
+export:DeniedModelsMatch                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:PolicySettingsOrigin                    not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:ProvenanceEntry                         not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:ResolveSettingsOptions                  not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:ResolvedSettingSource                   not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:ResolvedSettings                        not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:SDKControlReloadOutputStylesResponse    planned
+export:SDKControlReloadPluginsResponse         planned
+export:SDKControlReloadSkillsResponse          planned
+export:SDKPluginInstallMessage                 planned
+export:SDKSettingsParseError                   planned
+export:SandboxCredentialsConfig                passthrough     settings travel as opaque JSON
+export:SandboxFilesystemConfig                 passthrough     settings travel as opaque JSON
+export:SandboxIgnoreViolations                 passthrough     settings travel as opaque JSON
+export:SandboxNetworkConfig                    passthrough     settings travel as opaque JSON
+export:SandboxSettings                         passthrough     settings travel as opaque JSON
+export:SdkPluginConfig                         planned
+export:SettingSource                           planned
+export:Settings                                passthrough     settings travel as opaque JSON
+export:filterEscalatingDefaultMode             not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:matchDeniedModels                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
+export:resolveSettings                         not-ported      a settings helper that reruns the CLI's settings merge (D6)
+member:AgentDefinition.*                       planned
+member:DeniedModelsMatch.*                     not-ported      a settings helper that reruns the CLI's settings merge (D6)
+member:ProvenanceEntry.*                       not-ported      a settings helper that reruns the CLI's settings merge (D6)
+member:ResolveSettingsOptions.*                not-ported      a settings helper that reruns the CLI's settings merge (D6)
+member:ResolvedSettings.*                      not-ported      a settings helper that reruns the CLI's settings merge (D6)
+member:SDKControlApplyFlagSettingsRequest.*    planned
+member:SDKControlReloadOutputStylesRequest.*   planned
+member:SDKControlReloadOutputStylesResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlReloadPluginsRequest.*        planned
+member:SDKControlReloadPluginsResponse.*       passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlReloadSkillsRequest.*         planned
+member:SDKControlReloadSkillsResponse.*        passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlUpdateSettingsRequest.*       planned
+member:SDKPluginInstallMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKSettingsParseError.*                 passthrough     the method hands back the CLI's answer as decoded JSON
+member:SdkPluginConfig.*                       planned
+member:Settings.*                              passthrough     settings travel as opaque JSON
+
+# CHANGELOG
+changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)

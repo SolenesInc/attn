@@ -1,0 +1,21 @@
+# interrupt: interrupt in every phase and stopTask.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Query
+member:Query.interrupt                planned
+member:Query.stopTask                 planned
+
+# control requests
+wire.control_request:interrupt        planned
+wire.control_request:stop_task        planned
+
+# types
+decl:SDKControlInterruptRequest       planned
+decl:SDKControlStopTaskRequest        planned
+export:SDKControlInterruptResponse    planned
+member:SDKControlInterruptRequest.*   planned
+member:SDKControlInterruptResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlStopTaskRequest.*    planned
+
+# CHANGELOG
+changelog:0.3.353#10                  not-applicable  a CLI fix to what interrupt stops; the interrupt request is unchanged

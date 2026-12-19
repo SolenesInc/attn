@@ -1,0 +1,50 @@
+# errors: api_retry, rate_limit_event, sign-out, refusal fallback, fallback model, exit codes and stderr.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+member:Options.stderr                         planned
+
+# stdout kinds
+wire.stdout:auth_status                       planned
+wire.stdout:rate_limit_event                  planned
+wire.stdout:system/api_retry                  planned
+wire.stdout:system/model_refusal_fallback     planned
+wire.stdout:system/model_refusal_no_fallback  planned
+wire.stdout:system/session_writes_lost        planned
+
+# messages
+message:SDKAPIRetryMessage                    planned
+message:SDKAuthStatusMessage                  planned
+message:SDKModelRefusalFallbackMessage        planned
+message:SDKModelRefusalNoFallbackMessage      planned
+message:SDKRateLimitEvent                     planned
+message:SDKSessionWritesLostMessage           planned
+
+# types
+enum:SDKAssistantMessageError=*               planned
+enum:SDKModelRefusalFallbackMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKRateLimitInfo.*                       passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKSessionWritesLostMessage.*            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:ORG_POLICY_LIMIT_PREFIXES              planned
+export:SDKAPIRetryMessage                     planned
+export:SDKAssistantMessageError               planned
+export:SDKAuthStatusMessage                   planned
+export:SDKModelRefusalFallbackMessage         planned
+export:SDKModelRefusalNoFallbackMessage       planned
+export:SDKRateLimitEvent                      planned
+export:SDKRateLimitInfo                       planned
+export:SDKSessionWritesLostMessage            planned
+export:USAGE_LIMIT_ERROR_PREFIXES             planned
+export:USAGE_TRANSITION_PREFIXES              planned
+export:USAGE_WARNING_PREFIXES                 planned
+member:SDKAPIRetryMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKAuthStatusMessage.*                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKModelRefusalFallbackMessage.*       passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKModelRefusalNoFallbackMessage.*     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKRateLimitEvent.*                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKRateLimitInfo.*                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKSessionWritesLostMessage.*          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# CHANGELOG
+changelog:0.3.353#11                          not-applicable  a provider-side fix for Bedrock headers; the fake API never sees Bedrock
+changelog:0.3.353#3                           not-applicable  a CLI fix to result text after a fallback model; no new frame or field

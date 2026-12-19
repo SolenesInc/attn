@@ -1,0 +1,33 @@
+# frames: host-only session_state_changed, keep_alive, control frames, run end and the ceiling.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# stdout kinds
+wire.stdout:control_request                    planned
+wire.stdout:control_response                   planned
+wire.stdout:keep_alive                         planned
+wire.stdout:system/session_state_changed       planned
+
+# messages
+message:SDKSessionStateChangedMessage          planned
+
+# captures
+capture.filtered:control_request               planned
+capture.filtered:control_response              planned
+capture.filtered:system/session_state_changed  planned
+
+# types
+decl:ControlErrorResponse                      planned
+decl:ControlResponse                           planned
+decl:SDKControlRequestInner                    not-applicable  a union; each member is classified on its own row
+decl:SDKKeepAliveMessage                       planned
+decl:StdoutMessage                             not-applicable  a union; each member is classified on its own row
+enum:SDKSessionStateChangedMessage.*           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKControlRequest                       planned
+export:SDKControlResponse                      planned
+export:SDKSessionStateChangedMessage           planned
+member:ControlErrorResponse.*                  planned
+member:ControlResponse.*                       planned
+member:SDKControlRequest.*                     planned
+member:SDKControlResponse.*                    planned
+member:SDKKeepAliveMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

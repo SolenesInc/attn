@@ -1,0 +1,127 @@
+# control: the methods that send a control request or read the initialize answer, reinitialize and Query.Settings.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Query
+export:Query                                                      planned
+member:Query.accountInfo                                          planned
+member:Query.initializationResult                                 planned
+member:Query.readFile                                             planned
+member:Query.reinitialize                                         planned
+member:Query.seedReadState                                        planned
+member:Query.setMaxThinkingTokens                                 planned
+member:Query.setModel                                             planned
+member:Query.supportedAgents                                      planned
+member:Query.supportedCommands                                    planned
+member:Query.supportedModels                                      planned
+member:Query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET  planned
+
+# initialize
+decl:SDKControlInitializeRequest                                  planned
+member:SDKControlInitializeRequest.subtype                        planned
+
+# control requests
+wire.control_request:cancel_async_message                         not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:file_suggestions                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:get_binary_version                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:get_hooks_listing                            not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:get_session_cost                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:get_settings                                 planned         attn addition Query.Settings, for model discovery (F18)
+wire.control_request:get_task_output                              not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:get_usage                                    planned
+wire.control_request:initialize                                   planned
+wire.control_request:list_models                                  not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:list_permission_rules                        not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:mcp_call                                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:read_file                                    planned
+wire.control_request:register_repo_root                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:rename_session                               not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:seed_read_state                              planned
+wire.control_request:set_color                                    not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:set_has_subscribers                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
+wire.control_request:set_max_thinking_tokens                      planned
+wire.control_request:set_model                                    planned
+
+# stdout kinds
+wire.stdout:system/commands_changed                               planned
+
+# messages
+message:SDKCommandsChangedMessage                                 planned
+
+# types
+decl:SDKControlCancelAsyncMessageRequest                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlFileSuggestionsRequest                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetBinaryVersionRequest                            not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetHooksListingRequest                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetHooksListingResponse                            not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetSessionCostRequest                              not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetSettingsRequest                                 planned
+decl:SDKControlGetTaskOutputRequest                               not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetTaskOutputResponse                              not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlGetUsageRequest                                    planned
+decl:SDKControlListModelsRequest                                  not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlListPermissionRulesRequest                         not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlMcpCallRequest                                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlReadFileRequest                                    planned
+decl:SDKControlRegisterRepoRootRequest                            not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlRenameSessionRequest                               not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlSeedReadStateRequest                               planned
+decl:SDKControlSetColorRequest                                    not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlSetHasSubscribersRequest                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+decl:SDKControlSetMaxThinkingTokensRequest                        planned
+decl:SDKControlSetModelRequest                                    planned
+enum:AccountInfo.*                                                passthrough     the method hands back the CLI's answer as decoded JSON
+enum:ApiKeySource=*                                               planned
+enum:SDKControlGetUsageResponse.*                                 passthrough     the method hands back the CLI's answer as decoded JSON
+enum:SDKControlReadFileRequest.*                                  planned
+enum:SDKControlRenameSessionRequest.*                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+enum:SDKPermissionRuleEntry.*                                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:AccountInfo                                                planned
+export:AgentInfo                                                  planned
+export:ApiKeySource                                               planned
+export:ModelInfo                                                  planned
+export:SDKCommandsChangedMessage                                  planned
+export:SDKControlGetUsageResponse                                 planned
+export:SDKControlInitializeResponse                               planned
+export:SDKControlListPermissionRulesResponse                      not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:SDKControlPermissionRulesState                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:SDKControlReadFileResponse                                 planned
+export:SDKPermissionRuleDescription                               not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:SDKPermissionRuleEntry                                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:SDKPermissionWorkspaceDirectory                            not-ported      an internal-only control subtype: no public Query method sends it (D6)
+export:SDKUsageReport                                             planned
+export:SlashCommand                                               planned
+member:AccountInfo.*                                              passthrough     the method hands back the CLI's answer as decoded JSON
+member:AgentInfo.*                                                passthrough     the method hands back the CLI's answer as decoded JSON
+member:ModelInfo.*                                                passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKCommandsChangedMessage.*                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKControlCancelAsyncMessageRequest.*                      not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlFileSuggestionsRequest.*                         not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetBinaryVersionRequest.*                        not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetHooksListingRequest.*                         not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetHooksListingResponse.*                        not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetSessionCostRequest.*                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetSettingsRequest.*                             planned
+member:SDKControlGetTaskOutputRequest.*                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetTaskOutputResponse.*                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlGetUsageRequest.*                                planned
+member:SDKControlGetUsageResponse.*                               passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlInitializeResponse.*                             passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlListModelsRequest.*                              not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlListPermissionRulesRequest.*                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlListPermissionRulesResponse.*                    not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlMcpCallRequest.*                                 not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlPermissionRulesState.*                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlReadFileRequest.*                                planned
+member:SDKControlReadFileResponse.*                               passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlRegisterRepoRootRequest.*                        not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlRenameSessionRequest.*                           not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlSeedReadStateRequest.*                           planned
+member:SDKControlSetColorRequest.*                                not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlSetHasSubscribersRequest.*                       not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKControlSetMaxThinkingTokensRequest.*                    planned
+member:SDKControlSetModelRequest.*                                planned
+member:SDKPermissionRuleDescription.*                             not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKPermissionRuleEntry.*                                   not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKPermissionWorkspaceDirectory.*                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
+member:SDKUsageReport.*                                           passthrough     the method hands back the CLI's answer as decoded JSON
+member:SlashCommand.*                                             passthrough     the method hands back the CLI's answer as decoded JSON

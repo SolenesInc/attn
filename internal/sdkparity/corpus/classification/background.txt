@@ -1,0 +1,51 @@
+# background: the task lifecycle frames and backgroundTasks.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+member:Options.agentProgressSummaries                      planned
+member:Options.perTaskStopAffordance                       planned
+
+# Query
+member:Query.backgroundTasks                               planned
+
+# initialize
+member:SDKControlInitializeRequest.agentProgressSummaries  planned
+member:SDKControlInitializeRequest.perTaskStopAffordance   planned
+
+# control requests
+wire.control_request:background_tasks                      planned
+
+# stdout kinds
+wire.stdout:system/background_tasks_changed                planned
+wire.stdout:system/task_notification                       planned
+wire.stdout:system/task_progress                           planned
+wire.stdout:system/task_started                            planned
+wire.stdout:system/task_updated                            planned
+
+# messages
+message:SDKBackgroundTasksChangedMessage                   planned
+message:SDKTaskNotificationMessage                         planned
+message:SDKTaskProgressMessage                             planned
+message:SDKTaskStartedMessage                              planned
+message:SDKTaskUpdatedMessage                              planned
+
+# types
+decl:SDKControlBackgroundTasksRequest                      planned
+enum:SDKTaskNotificationMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKTaskUpdatedMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:BackgroundTaskSummary                               planned
+export:SDKBackgroundTasksChangedMessage                    planned
+export:SDKTaskNotificationMessage                          planned
+export:SDKTaskProgressMessage                              planned
+export:SDKTaskStartedMessage                               planned
+export:SDKTaskUpdatedMessage                               planned
+member:BackgroundTaskSummary.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKBackgroundTasksChangedMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKControlBackgroundTasksRequest.*                  planned
+member:SDKTaskNotificationMessage.*                        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKTaskProgressMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKTaskStartedMessage.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKTaskUpdatedMessage.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# CHANGELOG
+changelog:0.3.353#2                                        not-applicable  a new field in a subagent's tool result, carried raw inside the message

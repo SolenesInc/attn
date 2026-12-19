@@ -1,0 +1,63 @@
+# turns: system/init, assistant, user, result subtypes, stream_event, string and streamed prompts.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+member:Options.verbatimPrompts                          planned
+
+# Query
+member:Query.streamInput                                planned
+
+# stdout kinds
+wire.stdout:assistant                                   planned
+wire.stdout:result/error_during_execution               planned
+wire.stdout:result/error_max_budget_usd                 planned
+wire.stdout:result/error_max_structured_output_retries  planned
+wire.stdout:result/error_max_turns                      planned
+wire.stdout:result/success                              planned
+wire.stdout:stream_event                                planned
+wire.stdout:system/init                                 planned
+wire.stdout:system/local_command_output                 planned
+wire.stdout:user                                        planned
+
+# messages
+message:SDKAssistantMessage                             planned
+message:SDKLocalCommandOutputMessage                    planned
+message:SDKPartialAssistantMessage                      planned
+message:SDKResultMessage                                planned
+message:SDKSystemMessage                                planned
+message:SDKUserMessage                                  planned
+message:SDKUserMessageReplay                            planned
+
+# types
+enum:FastModeDisabledReason=*                           planned
+enum:FastModeState=*                                    planned
+enum:SDKMessageOrigin.*                                 planned
+enum:SDKResultError.*                                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKResultSuccess.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKSystemMessage.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKUserMessage.*                                   planned
+enum:SDKUserMessageReplay.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:TerminalReason=*                                   planned
+export:FastModeDisabledReason                           planned
+export:FastModeState                                    planned
+export:SDKAssistantMessage                              planned
+export:SDKLocalCommandOutputMessage                     planned
+export:SDKMessage                                       not-applicable  a union; each member is classified on its own row
+export:SDKMessageOrigin                                 planned
+export:SDKPartialAssistantMessage                       planned
+export:SDKResultError                                   planned
+export:SDKResultMessage                                 not-applicable  a union; each member is classified on its own row
+export:SDKResultSuccess                                 planned
+export:SDKSystemMessage                                 planned
+export:SDKUserMessage                                   planned
+export:SDKUserMessageReplay                             planned
+export:TerminalReason                                   planned
+member:SDKAssistantMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKLocalCommandOutputMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKMessageOrigin.*                               planned
+member:SDKPartialAssistantMessage.*                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKResultError.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKResultSuccess.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKSystemMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKUserMessage.*                                 planned
+member:SDKUserMessageReplay.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

@@ -1,0 +1,28 @@
+# lifecycle: close, abort, the close order, cancellation, a CLI too old and the pinned pair.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+member:Options.abortController           planned
+
+# Query
+member:Query.close                       planned
+
+# stdout kinds
+wire.stdout:control_cancel_request       planned
+
+# captures
+capture.filtered:control_cancel_request  planned
+
+# types
+decl:SDKControlCancelRequest             planned
+enum:SDKStartupFailureReason=*           planned
+export:AbortError                        planned
+export:SDKStartupFailureReason           planned
+member:SDKControlCancelRequest.*         planned
+
+# package
+meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and claudesdk.Pinned hold it and the bump moves both
+meta:sdkCompat.harnessSchema             not-applicable  no public API reads it; a change is a tripwire to read that release
+
+# CHANGELOG
+changelog:0.3.353#14                     not-applicable  the release names its paired CLI, which pin.json records

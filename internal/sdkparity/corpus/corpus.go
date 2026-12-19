@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-//go:embed pin.json deviations.txt scenarios recordings
+//go:embed pin.json deviations.txt manifest.json classification scenarios recordings
 var FS embed.FS
 
 type Entry struct {
@@ -50,9 +50,39 @@ func RecordingNames() ([]string, error) {
 	return names, err
 }
 
+func Manifest() (sdkparity.Manifest, error) {
+	data, err := FS.ReadFile("manifest.json")
+	if err != nil {
+		return sdkparity.Manifest{}, err
+	}
+	return sdkparity.ReadManifest(data)
+}
+
+func ClassificationFiles() (map[string][]byte, error) {
+	entries, err := fs.ReadDir(FS, "classification")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string][]byte{}
+	for _, e := range entries {
+		family, ok := strings.CutSuffix(e.Name(), ".txt")
+		if !ok {
+			continue
+		}
+		if files[family], err = FS.ReadFile("classification/" + e.Name()); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
 func Load(t testing.TB) []Entry {
 	t.Helper()
 	names, err := ScenarioNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Manifest()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +93,7 @@ func Load(t testing.TB) []Entry {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sc, err := sdkparity.ParseScenario(p, data, sdkparity.Manifest{})
+		sc, err := sdkparity.ParseScenario(p, data, m)
 		if err != nil {
 			t.Fatal(err)
 		}

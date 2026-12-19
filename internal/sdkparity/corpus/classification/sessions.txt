@@ -1,0 +1,83 @@
+# sessions: resume, continue, forkSession, resumeSessionAt, sessionId, persistSession and rewindFiles.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+member:Options.continue                   planned
+member:Options.enableFileCheckpointing    planned
+member:Options.forkSession                planned
+member:Options.loadTimeoutMs              not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:Options.persistSession             planned
+member:Options.resume                     planned
+member:Options.resumeDropsTurn            planned
+member:Options.resumeSessionAt            planned
+member:Options.sessionId                  planned
+member:Options.sessionStore               not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:Options.sessionStoreFlush          not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:Options.title                      planned
+
+# Query
+member:Query.rewindFiles                  planned
+
+# initialize
+member:SDKControlInitializeRequest.title  planned
+
+# control requests
+wire.control_request:rewind_files         planned
+
+# types
+decl:SDKControlRewindFilesRequest         planned
+enum:SessionMessage.*                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+enum:SessionStoreFlush=*                  not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:ForkSessionOptions                 not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:ForkSessionResult                  not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:GetSessionInfoOptions              not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:GetSessionMessagesOptions          not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:GetSubagentMessagesOptions         not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:ImportSessionToStoreOptions        not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:InMemorySessionStore               not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:ListSessionsOptions                not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:ListSubagentsOptions               not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:RewindFilesResult                  planned
+export:SDKSessionInfo                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:SessionKey                         not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:SessionMessage                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:SessionMutationOptions             not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:SessionStore                       not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:SessionStoreEntry                  not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:SessionStoreFlush                  not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:SessionSummaryEntry                not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:archiveSession                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:deleteSession                      not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:foldSessionSummary                 not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:forkSession                        not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:getSessionInfo                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:getSessionMessages                 not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:getSubagentMessages                not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:importSessionToStore               not-ported      the @alpha session store; attn keeps its own chat log (D6)
+export:listSessions                       not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:listSubagents                      not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:renameSession                      not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:tagSession                         not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+export:unarchiveSession                   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:ForkSessionOptions.*               not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:ForkSessionResult.*                not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:GetSessionInfoOptions.*            not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:GetSessionMessagesOptions.*        not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:GetSubagentMessagesOptions.*       not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:ImportSessionToStoreOptions.*      not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:InMemorySessionStore.*             not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:ListSessionsOptions.*              not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:ListSubagentsOptions.*             not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:RewindFilesResult.*                passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlRewindFilesRequest.*     planned
+member:SDKSessionInfo.*                   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:SessionKey.*                       not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:SessionMessage.*                   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:SessionMutationOptions.*           not-ported      a transcript-file helper; attn keeps its own chat log (D6)
+member:SessionStore.*                     not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:SessionStoreEntry.*                not-ported      the @alpha session store; attn keeps its own chat log (D6)
+member:SessionSummaryEntry.*              not-ported      the @alpha session store; attn keeps its own chat log (D6)
+
+# entry points
+./testing:*                               not-ported      a conformance suite for the @alpha session store (D6)
+entry:./testing                           not-ported      a conformance suite for the @alpha session store (D6)

@@ -17,6 +17,10 @@ func TestEveryScenarioIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	m, err := corpus.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(names) == 0 {
 		t.Fatal("the corpus has no scenarios")
 	}
@@ -26,7 +30,7 @@ func TestEveryScenarioIsValid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sdkparity.ParseScenario(path, data, sdkparity.Manifest{}); err != nil {
+		if _, err := sdkparity.ParseScenario(path, data, m); err != nil {
 			t.Error(err)
 		}
 	}
@@ -55,6 +59,63 @@ func TestEveryScenarioHasItsRecording(t *testing.T) {
 		if got := hex.EncodeToString(sum[:]); e.Recording.Meta.ScenarioSHA256 != got || e.Recording.Meta.Scenario != e.Name {
 			t.Errorf("%s changed after it was recorded; run go run ./scripts/sdk-parity record %s", e.Name, e.Name)
 		}
+	}
+}
+
+func TestEveryManifestRowIsClassified(t *testing.T) {
+	m, err := corpus.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := corpus.FS.ReadFile("pin.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct{ SDK string }
+	if err := json.Unmarshal(pin, &p); err != nil {
+		t.Fatal(err)
+	}
+	if m.SDK != p.SDK {
+		t.Fatalf("manifest.json is SDK %s and pin.json names %s; run go run ./scripts/sdk-parity manifest %s", m.SDK, p.SDK, p.SDK)
+	}
+	files, err := corpus.ClassificationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range sdkparity.Classify(m, files).Problems {
+		t.Error(problem)
+	}
+}
+
+func TestManifestHoldsWhatTheRecordingsExercise(t *testing.T) {
+	m, err := corpus.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recordings []sdkparity.Recording
+	for _, e := range corpus.Load(t) {
+		if e.Recording == nil {
+			continue
+		}
+		recordings = append(recordings, *e.Recording)
+		for _, id := range m.Exercised(e.Scenario, *e.Recording) {
+			if !m.Declares(id) {
+				t.Errorf("recordings/%s exercises %s, which manifest.json lacks; run go run ./scripts/sdk-parity manifest %s", e.Name, id, m.SDK)
+			}
+		}
+	}
+	shown := map[string]bool{}
+	for _, row := range m.CaptureRows(recordings) {
+		shown[row.ID] = true
+	}
+	for _, row := range m.Rows {
+		if row.Kind == "capture" && !shown[row.ID] {
+			t.Errorf("manifest.json holds %s and no recording shows it; run go run ./scripts/sdk-parity manifest %s", row.ID, m.SDK)
+		}
+		delete(shown, row.ID)
+	}
+	for id := range shown {
+		t.Errorf("the recordings show %s and manifest.json lacks it; run go run ./scripts/sdk-parity manifest %s", id, m.SDK)
 	}
 }
 

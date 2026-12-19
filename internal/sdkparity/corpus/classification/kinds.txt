@@ -1,0 +1,74 @@
+# kinds: the remaining stdout kinds and the tool schemas inside messages.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# stdout kinds
+wire.stdout:active_goal                      planned
+wire.stdout:conversation_reset               planned
+wire.stdout:prompt_suggestion                planned
+wire.stdout:system/control_request_progress  planned
+wire.stdout:system/files_persisted           planned
+wire.stdout:system/informational             planned
+wire.stdout:system/memory_recall             planned
+wire.stdout:system/mirror_error              planned
+wire.stdout:system/notification              planned
+wire.stdout:system/thinking_tokens           planned
+wire.stdout:system/worker_shutting_down      planned
+wire.stdout:tool_progress                    planned
+wire.stdout:tool_use_summary                 planned
+
+# messages
+message:SDKControlRequestProgressMessage     planned
+message:SDKConversationResetMessage          planned
+message:SDKFilesPersistedEvent               planned
+message:SDKInformationalMessage              planned
+message:SDKMemoryRecallMessage               planned
+message:SDKMirrorErrorMessage                planned
+message:SDKNotificationMessage               planned
+message:SDKPromptSuggestionMessage           planned
+message:SDKThinkingTokensMessage             planned
+message:SDKToolProgressMessage               planned
+message:SDKToolUseSummaryMessage             planned
+message:SDKWorkerShuttingDownMessage         planned
+
+# types
+enum:SDKControlRequestProgressMessage.*      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKConversationResetMessage.*           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKInformationalMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKMemoryRecallMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKNotificationMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKActiveGoalMessage                  planned
+export:SDKControlRequestProgressMessage      planned
+export:SDKConversationResetMessage           planned
+export:SDKFilesPersistedEvent                planned
+export:SDKInformationalMessage               planned
+export:SDKMemoryRecallMessage                planned
+export:SDKMirrorErrorMessage                 planned
+export:SDKNotificationMessage                planned
+export:SDKPromptSuggestionMessage            planned
+export:SDKThinkingTokensMessage              planned
+export:SDKToolProgressMessage                planned
+export:SDKToolUseSummaryMessage              planned
+export:SDKWorkerShuttingDownMessage          planned
+export:SessionCronSummary                    planned
+member:SDKActiveGoalMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKControlRequestProgressMessage.*    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKConversationResetMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKFilesPersistedEvent.*              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKInformationalMessage.*             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKMemoryRecallMessage.*              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKMirrorErrorMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKNotificationMessage.*              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKPromptSuggestionMessage.*          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKThinkingTokensMessage.*            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKToolProgressMessage.*              passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKToolUseSummaryMessage.*            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKWorkerShuttingDownMessage.*        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SessionCronSummary.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# sdk-tools
+./sdk-tools:*                                passthrough     tool inputs and outputs travel inside messages as the CLI wrote them
+entry:./sdk-tools                            passthrough     tool inputs and outputs travel inside messages as the CLI wrote them
+entry:./sdk-tools.js                         passthrough     tool inputs and outputs travel inside messages as the CLI wrote them
+
+# CHANGELOG
+changelog:0.3.353#1                          not-applicable  a new field in a tool result, carried raw inside the message

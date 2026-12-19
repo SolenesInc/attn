@@ -1,0 +1,63 @@
+# permissions: can_use_tool answers, the permission modes, setPermissionMode, allowed and disallowed tools.
+# <row or glob>  <status>  <Go identifier | reason>
+
+# Options
+enum:Options.permissionPrompts=*                               planned
+member:Options.allowDangerouslySkipPermissions                 planned
+member:Options.allowedTools                                    planned
+member:Options.askWhenAutoModeCannotCheck                      planned
+member:Options.canUseTool                                      planned
+member:Options.disallowedTools                                 planned
+member:Options.permissionMode                                  planned
+member:Options.permissionPromptToolName                        planned
+member:Options.permissionPrompts                               planned
+member:Options.planModeInstructions                            planned
+
+# Query
+member:Query.setPermissionMode                                 planned
+
+# initialize
+member:SDKControlInitializeRequest.askWhenAutoModeCannotCheck  planned
+member:SDKControlInitializeRequest.planModeInstructions        planned
+
+# control requests
+wire.control_request:can_use_tool                              planned
+wire.control_request:set_permission_mode                       planned
+
+# stdout kinds
+wire.stdout:system/permission_denied                           planned
+
+# messages
+message:SDKPermissionDeniedMessage                             planned
+
+# types
+decl:SDKControlPermissionRequest                               planned
+decl:SDKControlSetPermissionModeRequest                        planned
+enum:PermissionBehavior=*                                      planned
+enum:PermissionDecisionClassification=*                        planned
+enum:PermissionMode=*                                          planned
+enum:PermissionUpdateDestination=*                             planned
+enum:SDKControlPermissionRequest.*                             planned
+enum:SDKPermissionDenial.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:CanUseTool                                              planned
+export:PermissionBehavior                                      planned
+export:PermissionDecisionClassification                        planned
+export:PermissionMode                                          planned
+export:PermissionResult                                        planned
+export:PermissionRuleValue                                     planned
+export:PermissionUpdate                                        planned
+export:PermissionUpdateDestination                             planned
+export:SDKControlSetPermissionModeResponse                     planned
+export:SDKPermissionDenial                                     planned
+export:SDKPermissionDeniedMessage                              planned
+member:PermissionResult.*                                      planned
+member:PermissionRuleValue.*                                   planned
+member:PermissionUpdate.*                                      planned
+member:SDKControlPermissionRequest.*                           planned
+member:SDKControlSetPermissionModeRequest.*                    planned
+member:SDKControlSetPermissionModeResponse.*                   passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKPermissionDenial.*                                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKPermissionDeniedMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# CHANGELOG
+changelog:0.3.353#13                                           not-applicable  a change to what auto mode tells the model; the pipe is unchanged
