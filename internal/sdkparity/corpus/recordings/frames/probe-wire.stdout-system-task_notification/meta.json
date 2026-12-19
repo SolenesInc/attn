@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-task_notification",
+  "scenario_sha256": "f899c5676c6cd8883a3e2ab55b4a57425a63d60727704949a0a772d42aba3620",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 261,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-tool_use_summary",
+  "scenario_sha256": "8bb1fad5b61eac8b12604a60af3a8808604636991e5e3096136e8fa4bdd16873",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 176,
+  "identical_runs": 10
+}

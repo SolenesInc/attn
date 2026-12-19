@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-auth_status",
+  "scenario_sha256": "a6aa3d7c1ed002345fb98e3e34012aaaacf63189895d710d82bd4f445bce5232",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 160,
+  "identical_runs": 10
+}

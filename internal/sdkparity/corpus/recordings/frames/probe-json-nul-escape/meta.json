@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-json-nul-escape",
+  "scenario_sha256": "d03505ee9e8ede02ef3e9d3e73ed2f817071aa147db4502c2f4dc0d0706abf0f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 230,
+  "identical_runs": 10
+}

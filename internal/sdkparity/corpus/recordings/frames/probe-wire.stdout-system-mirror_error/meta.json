@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-mirror_error",
+  "scenario_sha256": "a5e495c343352826fdad55884cfe10e00e88970c8d6f1c013fd7c1a750e66c8f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 414,
+  "identical_runs": 10
+}

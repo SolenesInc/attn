@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-json-not-json",
+  "scenario_sha256": "b6dbd94373b3e800b8c18a6b464e018bf07ac6b2fccf148eb33b8c8eb184de72",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 215,
+  "identical_runs": 10
+}

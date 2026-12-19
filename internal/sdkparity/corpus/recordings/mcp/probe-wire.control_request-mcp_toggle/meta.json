@@ -1,0 +1,9 @@
+{
+  "scenario": "mcp/probe-wire.control_request-mcp_toggle",
+  "scenario_sha256": "2659a6cb94a03dd8e6f603f9019ff142b91d6ea5ce6abd4dce5706792af6383e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 300,
+  "identical_runs": 10
+}

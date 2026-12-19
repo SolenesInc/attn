@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -122,6 +123,61 @@ func TestManifestHoldsWhatTheRecordingsExercise(t *testing.T) {
 	}
 	for id := range shown {
 		t.Errorf("the recordings show %s and manifest.json lacks it; run go run ./scripts/sdk-parity manifest %s", id, m.SDK)
+	}
+}
+
+// TestEveryRuleProbeIsGenerated ties the probes to the manifest: each stdout kind gets a run-end probe and each
+// control request the CLI may send gets an answer probe, so a row a bump adds fails here until sdk-parity probes
+// writes its probe.
+func TestEveryRuleProbeIsGenerated(t *testing.T) {
+	m, err := corpus.Manifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := corpus.ClassificationFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := sdkparity.ProbeNames(m, sdkparity.Classify(m, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := corpus.ScenarioNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := slices.DeleteFunc(names, func(name string) bool { return !sdkparity.IsProbe(name) })
+	for _, name := range want {
+		if !slices.Contains(have, name) {
+			t.Errorf("the manifest calls for %s; run go run ./scripts/sdk-parity probes", name)
+		}
+	}
+	for _, name := range have {
+		if !slices.Contains(want, name) {
+			t.Errorf("%s is a probe the manifest no longer calls for; run go run ./scripts/sdk-parity probes", name)
+		}
+	}
+
+	bumped := m
+	bumped.Rows = append(slices.Clone(m.Rows),
+		sdkparity.ManifestRow{ID: "wire.stdout:system/new_kind"},
+		sdkparity.ManifestRow{ID: "capture.stdout:new_frame"},
+		sdkparity.ManifestRow{ID: "capture.control_inbound:new_request"},
+	)
+	bumped.Sort()
+	files = maps.Clone(files)
+	files["mcp"] = append(slices.Clone(files["mcp"]), "capture.control_inbound:new_request planned\n"...)
+	after, err := sdkparity.ProbeNames(bumped, sdkparity.Classify(bumped, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"frames/probe-wire.stdout-system-new_kind", "frames/probe-capture.stdout-new_frame", "mcp/probe-capture.control_inbound-new_request"} {
+		if !slices.Contains(after, name) || slices.Contains(want, name) {
+			t.Errorf("a manifest with a new row does not call for the new probe %s", name)
+		}
+	}
+	if len(after) != len(want)+3 {
+		t.Errorf("three new rows call for %d probes instead of %d", len(after), len(want)+3)
 	}
 }
 

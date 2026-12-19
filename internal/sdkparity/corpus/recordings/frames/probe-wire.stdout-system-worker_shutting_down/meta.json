@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-worker_shutting_down",
+  "scenario_sha256": "f76d1c9ad180663f9f4fbd1b2e92e4b96fef11210dd24e12294cd9eff87e4c49",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 215,
+  "identical_runs": 10
+}

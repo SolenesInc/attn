@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-permission_denied",
+  "scenario_sha256": "1c18e7ded8494bd945b3261a35cff57e0d045c04211821edd120e7cc00976ab2",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 451,
+  "identical_runs": 10
+}

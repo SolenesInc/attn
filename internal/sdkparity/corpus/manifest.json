@@ -1440,7 +1440,7 @@
     {"id":"capture.filtered:control_cancel_request","kind":"capture","hash":"1944380524e68077"},
     {"id":"capture.filtered:control_request","kind":"capture","hash":"22438848c678186a"},
     {"id":"capture.filtered:control_response","kind":"capture","hash":"88392aaec3f6ab97"},
-    {"id":"capture.filtered:system/session_state_changed","kind":"capture","hash":"2b34a44b4bd2cbb5"},
+    {"id":"capture.filtered:keep_alive","kind":"capture","hash":"e5d24cd81d46b002"},
     {"id":"capture.stdout:system/model_fallback","kind":"capture","hash":"bc5c46a5fa788541"},
     {"id":"changelog:0.3.353#1","kind":"changelog","hash":"309ce70da10ba134"},
     {"id":"changelog:0.3.353#10","kind":"changelog","hash":"3b1bfdbd6633a86c"},

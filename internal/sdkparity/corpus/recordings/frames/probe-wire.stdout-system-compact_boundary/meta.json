@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-compact_boundary",
+  "scenario_sha256": "2e6aaebf2ac34239ef9d2880370a4a956743ae3223f4478b9d2277dbaa1b7279",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 248,
+  "identical_runs": 10
+}

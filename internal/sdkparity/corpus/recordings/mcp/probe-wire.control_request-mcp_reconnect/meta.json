@@ -1,0 +1,9 @@
+{
+  "scenario": "mcp/probe-wire.control_request-mcp_reconnect",
+  "scenario_sha256": "6e317cb2e3a7da8a08a96c99c0233a273715f0f0dfc9dd093cbc95618120c0a5",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 257,
+  "identical_runs": 10
+}

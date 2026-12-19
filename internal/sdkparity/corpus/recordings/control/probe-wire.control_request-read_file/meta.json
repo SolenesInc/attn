@@ -1,0 +1,9 @@
+{
+  "scenario": "control/probe-wire.control_request-read_file",
+  "scenario_sha256": "318a9688af1846ac5aa59074285f9cce20ab006a8ff786b7d97c6fa0cbdbb00e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 449,
+  "identical_runs": 10
+}

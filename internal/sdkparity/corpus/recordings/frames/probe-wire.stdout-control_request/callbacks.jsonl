@@ -1,0 +1,3 @@
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_probe1","requestId":"scripted-ask-1"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_probe2","requestId":"scripted-ask-2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_probe3","requestId":"scripted-ask-3"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}

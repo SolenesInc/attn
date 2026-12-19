@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-wire.stdout-system-model_refusal_no_fallback",
+  "scenario_sha256": "d71bb390a1dbda0d0081509ccb68abb8043fd14bf83d28198480badb8384846a",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 265,
+  "identical_runs": 10
+}

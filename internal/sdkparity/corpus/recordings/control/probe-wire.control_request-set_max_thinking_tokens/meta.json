@@ -1,0 +1,9 @@
+{
+  "scenario": "control/probe-wire.control_request-set_max_thinking_tokens",
+  "scenario_sha256": "0b9dc1b28f922ddbd2ac39a8adb2d00f29e9df65e37a369ea932a43f1949ad4b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 174,
+  "identical_runs": 10
+}

@@ -1,0 +1,1 @@
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_probe1","requestId":"scripted-ask-2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}

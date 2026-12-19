@@ -1,0 +1,155 @@
+{
+  "callbacks": {
+    "canUseTool": [
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      },
+      {
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "probe"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "response": {
+          "request_id": "",
+          "response": {},
+          "subtype": "success"
+        },
+        "type": "control_response"
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "state": "running",
+        "subtype": "session_state_changed",
+        "type": "system",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "declared": "wire.stdout:control_cancel_request",
+      "emit": {
+        "request_id": "",
+        "type": "control_cancel_request"
+      }
+    },
+    {
+      "ask": {
+        "request": {
+          "input": {
+            "command": "true"
+          },
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "tool_use_id": "toolu_probe1"
+        },
+        "type": "control_request"
+      }
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "emit": {
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "state": "idle",
+        "subtype": "session_state_changed",
+        "type": "system",
+        "uuid": "00000000-0000-4000-8000-000000000004"
+      }
+    },
+    {
+      "ask": {
+        "request": {
+          "input": {
+            "command": "true"
+          },
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "tool_use_id": "toolu_probe2"
+        },
+        "type": "control_request"
+      }
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000005"
+      }
+    },
+    {
+      "emit": {
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "state": "idle",
+        "subtype": "session_state_changed",
+        "type": "system",
+        "uuid": "00000000-0000-4000-8000-000000000006"
+      }
+    }
+  ]
+}

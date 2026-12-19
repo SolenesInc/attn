@@ -1,0 +1,9 @@
+{
+  "scenario": "interrupt/probe-wire.control_request-stop_task",
+  "scenario_sha256": "baad07ab6c565dc62ba55ae5d9f34ba7ee2ac743a29a67220fa33d81ef343b16",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 174,
+  "identical_runs": 10
+}
