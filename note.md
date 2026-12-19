@@ -1,0 +1,1 @@
+Adds the core Rune Shape A1 block editor (`attndoc::editor`) with resizable tables and columns, slash commands, Markdown shortcuts, block handle drag/menu actions, inverse-op OT undo/redo, live WebSocket Block OT sync, and strict per-profile entity chip isolation for `.attndoc` documents.
