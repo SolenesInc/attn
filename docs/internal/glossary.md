@@ -78,6 +78,19 @@ built-in view           a view that ships with attn: attn, Sessions or Pull
 ```
 
 ```text
+attn doc                a structured document (.attndoc) stored as canonical
+│                       JSON for a seed, a note, or a converted file; like a
+│                       block document (such as a Notion page). Distinct from
+│                       a markdown file and from attn's SQLite document store
+└─ block (0..n)         one typed node with a stable id, such as a heading,
+   │                    paragraph, list item, todo, table cell, callout,
+   │                    column, toggle, code block or raw markdown
+   ├─ block (0..n)      a nested child block, such as a list item or table cell
+   └─ run (0..n)        one span of text inside the block, with optional inline
+                        marks such as bold, code, link, seed or doc
+```
+
+```text
 terminal                one PTY process, shown in a terminal tile or where
                         something holds it, such as an ask
 ├─ runs 1 harness or 1 shell
