@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Converting a .md note to .attndoc permanently deletes its comment threads and suggestions",
+  "at": "2026-12-19T05:38:26.397Z",
+  "detail": "Converting a .md note to .attndoc permanently deletes the note's comment threads.\n\nWhere: internal/daemon/attndoc.go:272 -> internal/daemon/livedoc.go:951 (DeleteLiveDoc). The same live-doc row holds pending suggestions and collab state (read in code, not tested).\n\nTrigger: a note with a comment or question thread (the user in the app, or an agent with doc_comment), then \"Convert to attn doc\" or \"Convert in place\". Reproduced by the reviewer: 1 thread before, 0 after convert and convert back; confirmed by a fresh subagent.\n\nFix: carry the threads over to the converted document (block anchored, with the quoted_text fallback) or refuse the conversion while the note has threads or pending suggestions, and say why. Add a regression test: a note with a thread, a pending suggestion; convert; the conversion either preserves both or is refused with the note untouched.",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/attndoc.go",
+    "line": 272
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
