@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: stale not_stamped refusal wording test",
+  "at": "2026-12-19T06:19:05.919Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50451634957",
+  "repairs": "9284568e8"
+}
