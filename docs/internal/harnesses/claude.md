@@ -473,11 +473,11 @@ package's.
 - **Cost:** the `cost` in a `usage_update` is the conversation's cost so far,
   not the turn's, as ACP defines it. It grows across turns and across a resume
   in a new process. In the spike's journals
-  (`internal/harness/internal/acp/testdata`), `claude-a` reported 0.00202 USD after its first turn and 0.00223 after a
-  second turn of 4 output tokens. `claude-resume`, the same conversation
-  resumed in a new process, reported 0.00254 after its one turn `[0.115.1]`.
-  A cancelled turn and work Claude starts by itself also add to it, with no
-  tokens in a prompt answer.
+  (`internal/harness/internal/acp/testdata`), `claude-a` reported 0.00202 USD
+  after its first turn and 0.00223 after a second turn of 4 output tokens.
+  `claude-resume`, the same conversation resumed in a new process, reported
+  0.00254 after its one turn `[0.115.1]`. A cancelled turn and work Claude
+  starts by itself also add to it, with no tokens in a prompt answer.
 - **Tokens and model:** the answer to `session/prompt` carries the turn's
   tokens, with cache writes not split by how long they last. The
   `usage_update` before it names the model in `_meta."_claude/model"`

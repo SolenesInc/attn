@@ -2,10 +2,11 @@
 
 Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
-`internal/harness/internal/{claude,codex,opencode,acp,chatdef,plugin}` (shared
-marks live in `internal/harness/internal/marks`). Code holding a session
-resolves its adapter by harness and kind; sessionless code names the kind or
-walks every adapter.
+`internal/harness/internal/{claude,codex,opencode,chat,acp,chatdef,plugin}`
+(shared marks live in `internal/harness/internal/marks`). Chat harnesses run
+on one chat engine (`chat`), with one mapper per protocol (`acp`) behind
+`chat.Mapper`. Code holding a session resolves its adapter by harness and
+kind; sessionless code names the kind or walks every adapter.
 
 ## Leak policy
 
@@ -46,9 +47,9 @@ Prefer a plugin (`driver.register`; see
 unless the harness must ship built-in. For a built-in harness:
 
 1. Implement the contract under `internal/harness/internal/<name>/` (or, for an
-   ACP chat harness, add its `chatdef.Definition` — including its `Efforts`
-   probe mode — in `internal/harness/internal/chatdef` and let
-   `internal/harness/internal/acp` run it). Read
+   ACP chat harness, add its `chatdef.Definition` with `Protocol` `ACP` —
+   including its `Efforts` probe mode — in `internal/harness/internal/chatdef`
+   and let the chat engine run it through the ACP mapper). Read
    `internal/harness/{harness,chat}.go` for `Harness`, `Adapter`,
    `ChatAdapter`, `Provider`, and `Options` flags (`ModelEfforts`,
    `AutoApproveUnreviewed`, `AutoApprove`).

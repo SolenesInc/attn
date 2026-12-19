@@ -82,14 +82,14 @@ For each lead in generic code, work out what the code does across every harness
 kind: Claude Code, Codex, OpenCode, a chat over ACP, and a terminal plugin.
 Start with the `AdapterFacts` field or optional part that decides which
 harnesses reach the code at all. Then read each adapter's side in
-`internal/harness/internal/` (`claude`, `codex`, `opencode`, `acp`, `plugin`)
-instead of assuming it. For the plugin process itself, read its checkout when
-you have one, and otherwise read the fake harnesses in `internal/fakeagent/`.
-Code whose rule holds for all of them without knowing which harness it has is
-not a leak. Display-only formatting that degrades cleanly for any value shape,
-such as omitting a repeated provider label from the start of an id, is not a
-leak either. Code that is right for some harnesses and wrong for others is a
-finding, even when no test fails today.
+`internal/harness/internal/` (`claude`, `codex`, `opencode`, `chat` with
+`acp`, `plugin`) instead of assuming it. For the plugin process itself, read
+its checkout when you have one, and otherwise read the fake harnesses in
+`internal/fakeagent/`. Code whose rule holds for all of them without knowing
+which harness it has is not a leak. Display-only formatting that degrades
+cleanly for any value shape, such as omitting a repeated provider label from
+the start of an id, is not a leak either. Code that is right for some
+harnesses and wrong for others is a finding, even when no test fails today.
 
 They differ most in how attn learns what they do and how they live across
 machines. Claude Code and Codex report through CLI hooks and a transcript file,
