@@ -239,6 +239,9 @@ func (m Manifest) CaptureRows(recordings []Recording) []ManifestRow {
 
 func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 	rows := m.RowsOf(Observe(r))
+	for _, entry := range sc.Changelog {
+		rows = append(rows, "changelog:"+entry)
+	}
 	for _, q := range sc.Queries {
 		rows = append(rows, "member:Options.pathToClaudeCodeExecutable")
 		var options map[string]json.RawMessage

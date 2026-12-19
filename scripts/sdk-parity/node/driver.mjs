@@ -136,6 +136,10 @@ class Input {
   }
 }
 
+function throwingStream() {
+  return { [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(new Error('the scenario input stream throws')) }) };
+}
+
 function substitute(value, replacements) {
   if (typeof value === 'string' && value.startsWith('$parent:')) return parentVar(value.slice(8));
   if (typeof value === 'string') return value in replacements ? replacements[value] : value;
@@ -164,6 +168,7 @@ function userMessage(send) {
   if (typeof send === 'string') {
     return { type: 'user', message: { role: 'user', content: send }, parent_tool_use_id: null };
   }
+  if ('item' in send) return send.item;
   const { text, content, ...rest } = send;
   return { type: 'user', message: { role: 'user', content: content ?? text }, parent_tool_use_id: null, ...rest };
 }
@@ -300,7 +305,7 @@ function options(spec) {
   if (callbacks.hooks) {
     opts.hooks = Object.fromEntries(Object.entries(callbacks.hooks).map(([event, entries]) => [
       event,
-      entries.map((e) => ({ ...(e.matcher === undefined ? {} : { matcher: e.matcher }), ...(e.timeout === undefined ? {} : { timeout: e.timeout }), hooks: [hook(event, e)] })),
+      entries.map((e) => ({ ...(e.matcher === undefined ? {} : { matcher: e.matcher }), ...(e.timeout === undefined ? {} : { timeout: e.timeout }), ...(e.onFailure === undefined ? {} : { onFailure: e.onFailure }), hooks: [hook(event, e)] })),
     ]));
   }
   if (callbacks.onElicitation) opts.onElicitation = inOrder('onElicitation', callbacks.onElicitation, (request, options) => ({ request, options }));
@@ -393,7 +398,7 @@ async function runQuery(spec, index) {
         await runner.until(runner.nextOf(kind));
       }
     } else if ('call' in step) {
-      const args = substitute(step.args ?? [], { ...replacements(), ...Object.fromEntries(state.tasks.map((id, i) => ['$task:' + i, id])) });
+      const args = substitute(step.args ?? [], { ...replacements(), ...Object.fromEntries(state.tasks.map((id, i) => ['$task:' + i, id])), $throws: throwingStream() });
       const pending = Promise.resolve().then(() => q[step.call](...args)).then(
         (result) => write('calls', { call: step.call, result: result ?? null }),
         (err) => {

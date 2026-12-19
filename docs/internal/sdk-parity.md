@@ -67,7 +67,7 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 | Rule | Channels |
 | --- | --- |
 | UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `agentID`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance; the same value under any other key gets the same ordinal | all |
-| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls |
+| `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls, errors |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
 
@@ -91,6 +91,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | Key | Holds |
 | --- | --- |
 | `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (recorded only at a bump) |
+| `changelog` | the changelog entries the scenario shows, such as `0.3.346#9`; each `changelog:` row counts as exercised |
 | `files` | files written under the run root before the first query; each path starts with `work/` |
 | `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
 | `queries[].entry` | `query` (the default), `startup` or `prewarm`; a prewarm entry claims the spare with the query's prompt |
@@ -101,7 +102,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`, and `$parent:<NAME>` the driver's own variable `NAME`, here and in a `call` step's `args`. `env`, `cwd`, `executable`, `executableArgs` and `spawnClaudeCodeProcess` belong to `spawn` scenarios; the driver sets the executable and the callbacks. An `env` keeps every isolation variable of the base environment (all but `CLAUDE_CODE_ENTRYPOINT` and `USER`) as `$parent:<NAME>`, or the driver stops. `spawnClaudeCodeProcess: true` gives the SDK a hook that records `{command, args, cwd, env keys, signal}` in the callbacks channel and spawns the CLI with them. |
 | `queries[].steps` | the steps below, in order |
 | `callbacks.canUseTool` | `[{tool, answer, wait}]`, each answering one call, first match first |
-| `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
+| `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, onFailure, answer, wait}]}`, each a matcher group answering every call |
 | `callbacks.onElicitation`, `callbacks.onUserDialog` | `[{answer, wait}]`, answering the calls in order |
 | `callbacks.stderr` | `true` sets `Options.stderr`, which records each chunk it gets |
 | `model` | the fake model's rules, below |
@@ -114,8 +115,9 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | Step | Does |
 | --- | --- |
 | `{"send": "text"}` or `{"send": {text or content, priority, uuid, shouldQuery, …}}` | writes a user message to the prompt stream |
+| `{"send": {"item": {…}}}` | yields the item to the prompt stream as it is, whatever its `type` |
 | `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error` or `call:<handle>`; the n-th await of an event waits for its n-th occurrence |
-| `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result. A string `$task:N` in `args` becomes the `task_id` of the N-th `system/task_started` message the query yielded |
+| `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result. A string `$task:N` in `args` becomes the `task_id` of the N-th `system/task_started` message the query yielded, and `$throws` an iterable whose first read throws |
 | `{"resolve": "<label>"}` | releases the oldest callback waiting on the label |
 | `{"release": "<hold>"}` | releases a model hold with `POST /control {"release": "<hold>"}` |
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
@@ -192,7 +194,7 @@ The cases are a baseline with no options, one case per value, then one per pair 
 | The CHANGELOG clone | `changelog:<version>#<n>` for each entry of each release after the one paired with `pin.json` `floor`, up to the SDK built; with no floor, the SDK's own release |
 | The committed recordings | `capture.argv:<flag form>` (`--flag=` for a joined value, `--flag+` for a value in the next argument, `--flag` for a switch), `capture.env:<NAME>` for each key the reference adds, changes or removes, `capture.control_request:<subtype>` and `capture.control_inbound:<subtype>` for subtypes `sdk.d.ts` does not declare, `capture.stdout:<kind>` for kinds it does not declare, `capture.filtered:<kind>` for a kind some CLI wrote and no recording yielded |
 
-A recording exercises the capture rows it shows, the `wire.*` rows of the subtypes and kinds on its pipes, `enum:HookEvent=<event>` for each `hook_callback` and registered hook, and its scenario's `Options` keys and `Query` calls; every recording exercises `pathToClaudeCodeExecutable`, which the driver sets on every query. After `record` adds or changes a recording, rerun `manifest` at the pin: `TestManifestHoldsWhatTheRecordingsExercise` fails while the capture rows differ from what the recordings show or a recording exercises a row the manifest lacks.
+A recording exercises the capture rows it shows, the `wire.*` rows of the subtypes and kinds on its pipes, `enum:HookEvent=<event>` for each `hook_callback` and registered hook, and its scenario's `Options` keys, `Query` calls and `changelog` entries; every recording exercises `pathToClaudeCodeExecutable`, which the driver sets on every query. After `record` adds or changes a recording, rerun `manifest` at the pin: `TestManifestHoldsWhatTheRecordingsExercise` fails while the capture rows differ from what the recordings show or a recording exercises a row the manifest lacks.
 
 ## Classification
 

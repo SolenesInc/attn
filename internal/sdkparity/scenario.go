@@ -58,6 +58,7 @@ var Families = []string{
 type Scenario struct {
 	Name      string
 	Tags      []Tag
+	Changelog []string
 	Files     map[string]string
 	Queries   []QuerySpec
 	Callbacks Callbacks
@@ -171,9 +172,12 @@ type StepSpec struct {
 	End     EndKind
 }
 
+// Send is what a send step writes to the prompt stream: Text or Message builds a user message, and Item is a value the
+// stream yields as it is, whatever its type.
 type Send struct {
 	Text    string
 	Message json.RawMessage
+	Item    json.RawMessage
 }
 
 type Callbacks struct {
@@ -197,10 +201,11 @@ type ToolAnswer struct {
 }
 
 type HookAnswer struct {
-	Matcher string
-	Timeout *int
-	Answer  json.RawMessage
-	Wait    string
+	Matcher   string
+	Timeout   *int
+	OnFailure string
+	Answer    json.RawMessage
+	Wait      string
 }
 
 type ScenarioError struct {
@@ -217,7 +222,7 @@ func (e *ScenarioError) Error() string {
 }
 
 var (
-	sendKeys       = []string{"text", "content", "priority", "uuid", "shouldQuery", "isSynthetic", "client_composed", "origin", "timestamp"}
+	sendKeys       = []string{"text", "content", "item", "priority", "uuid", "shouldQuery", "isSynthetic", "client_composed", "origin", "timestamp"}
 	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "onElicitation", "onUserDialog", "abortController", "stderr"}
 	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs", "spawnClaudeCodeProcess"}
 	messageAwait   = regexp.MustCompile(`^message:[a-z_]+(/[a-z_]+)?$`)
@@ -299,7 +304,7 @@ func (p *parser) scenario(data []byte) Scenario {
 		p.fail("", "%s is not a family; the families are %s", family, strings.Join(Families, ", "))
 	}
 	sc.Name = family + "/" + name
-	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp", "cli", "parentEnv")
+	top := p.object("$", data, "tags", "changelog", "files", "queries", "callbacks", "model", "mcp", "cli", "parentEnv")
 	if top == nil {
 		return sc
 	}
@@ -312,6 +317,13 @@ func (p *parser) scenario(data []byte) Scenario {
 				}
 			}
 			sc.Tags = tags
+		}
+	}
+	if raw, ok := top["changelog"]; ok && p.decode("$.changelog", raw, &sc.Changelog) {
+		for i, entry := range sc.Changelog {
+			if len(p.manifest.Rows) > 0 && !p.manifest.Declares("changelog:"+entry) {
+				p.fail(fmt.Sprintf("$.changelog[%d]", i), "%s is not a changelog entry of SDK %s", entry, p.manifest.SDK)
+			}
 		}
 	}
 	if raw, ok := top["files"]; ok && p.decode("$.files", raw, &sc.Files) {
@@ -639,7 +651,7 @@ func (p *parser) callbacks(raw json.RawMessage) Callbacks {
 			}
 			for i, e := range entries {
 				eat := fmt.Sprintf("%s[%d]", at, i)
-				f := p.object(eat, e, "matcher", "timeout", "answer", "wait")
+				f := p.object(eat, e, "matcher", "timeout", "onFailure", "answer", "wait")
 				var h HookAnswer
 				if m, ok := f["matcher"]; ok {
 					p.decode(eat+".matcher", m, &h.Matcher)
@@ -649,6 +661,9 @@ func (p *parser) callbacks(raw json.RawMessage) Callbacks {
 					if p.decode(eat+".timeout", t, &timeout) {
 						h.Timeout = &timeout
 					}
+				}
+				if o, ok := f["onFailure"]; ok && p.decode(eat+".onFailure", o, &h.OnFailure) && h.OnFailure != "continue" && h.OnFailure != "block" {
+					p.fail(eat+".onFailure", "onFailure is continue or block")
 				}
 				h.Answer, h.Wait = p.answer(eat, f)
 				cb.Hooks[event] = append(cb.Hooks[event], h)
@@ -908,6 +923,12 @@ func (p *parser) send(at string, raw json.RawMessage) *Send {
 		return &Send{Text: text}
 	}
 	f := p.object(at, raw, sendKeys...)
+	if item, ok := f["item"]; ok {
+		if len(f) != 1 {
+			p.fail(at, "an item is sent as it is, with no other key")
+		}
+		return &Send{Item: item}
+	}
 	_, hasText := f["text"]
 	_, hasContent := f["content"]
 	if hasText == hasContent {
