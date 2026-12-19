@@ -1,4 +1,4 @@
-mod anchoring;
+pub(crate) mod anchoring;
 pub(crate) mod anchors;
 pub(crate) mod annotating;
 pub(crate) mod drafts;

@@ -413,6 +413,181 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	return ops, nil
 }
 
+func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
+	type segment struct {
+		rendered string
+		first    int
+		last     int
+	}
+	var segs []segment
+	for i := 0; i < len(doc.Blocks); i++ {
+		startIdx := i
+		var rendered string
+		if doc.Blocks[i].T == BlockTodo {
+			var group []string
+			for i < len(doc.Blocks) && doc.Blocks[i].T == BlockTodo {
+				group = append(group, exportTodo(doc.Blocks[i], 0))
+				i++
+			}
+			i--
+			rendered = strings.Join(group, "\n")
+		} else {
+			rendered = exportBlock(doc.Blocks[i], 0)
+		}
+		if rendered == "" {
+			continue
+		}
+		segs = append(segs, segment{rendered: rendered, first: startIdx, last: i})
+	}
+
+	newText := strings.TrimRight(strings.ReplaceAll(newMarkdown, "\r\n", "\n"), "\n")
+	oldParts := make([]string, len(segs))
+	for i, s := range segs {
+		oldParts[i] = s.rendered
+	}
+	if strings.Join(oldParts, "\n\n") == newText {
+		return nil, nil
+	}
+
+	prefix := 0
+	rem := newText
+	for prefix < len(segs) {
+		r := segs[prefix].rendered
+		if rem == r {
+			rem = ""
+			prefix++
+			break
+		}
+		if strings.HasPrefix(rem, r+"\n\n") {
+			rem = rem[len(r)+2:]
+			prefix++
+			continue
+		}
+		break
+	}
+
+	suffix := len(segs)
+	for suffix > prefix {
+		r := segs[suffix-1].rendered
+		if rem == r {
+			rem = ""
+			suffix--
+			break
+		}
+		if strings.HasSuffix(rem, "\n\n"+r) {
+			rem = rem[:len(rem)-len(r)-2]
+			suffix--
+			continue
+		}
+		break
+	}
+
+	type diffRegion struct {
+		firstBlock int
+		lastBlock  int
+		newMD      string
+	}
+	var regions []diffRegion
+	var splitRegions func(segStart, segEnd int, text string)
+	splitRegions = func(segStart, segEnd int, text string) {
+		if segStart >= segEnd {
+			if strings.TrimSpace(text) != "" {
+				insertAt := len(doc.Blocks)
+				if segStart < len(segs) {
+					insertAt = segs[segStart].first
+				}
+				regions = append(regions, diffRegion{firstBlock: insertAt, lastBlock: insertAt - 1, newMD: text})
+			}
+			return
+		}
+		for i := segStart; i < segEnd; i++ {
+			blk := doc.Blocks[segs[i].first]
+			if !blockContainsRich(blk) || segs[i].rendered == "" {
+				continue
+			}
+			r := segs[i].rendered
+			if strings.Count(text, r) != 1 {
+				continue
+			}
+			pos := strings.Index(text, r)
+			end := pos + len(r)
+			leftOK := pos == 0 || (pos >= 2 && text[pos-2:pos] == "\n\n")
+			rightOK := end == len(text) || (end+2 <= len(text) && text[end:end+2] == "\n\n")
+			if !leftOK || !rightOK {
+				continue
+			}
+			leftText := ""
+			if pos >= 2 {
+				leftText = text[:pos-2]
+			}
+			rightText := ""
+			if end+2 <= len(text) {
+				rightText = text[end+2:]
+			}
+			splitRegions(segStart, i, leftText)
+			splitRegions(i+1, segEnd, rightText)
+			return
+		}
+		regions = append(regions, diffRegion{
+			firstBlock: segs[segStart].first,
+			lastBlock:  segs[segEnd-1].last,
+			newMD:      text,
+		})
+	}
+	splitRegions(prefix, suffix, rem)
+
+	existingIDs := collectBlockIDs(doc.Blocks)
+	var ops []Op
+	for rIdx := len(regions) - 1; rIdx >= 0; rIdx-- {
+		reg := regions[rIdx]
+		var oldSlice []Block
+		if reg.lastBlock >= reg.firstBlock {
+			oldSlice = doc.Blocks[reg.firstBlock : reg.lastBlock+1]
+		}
+		var newBlocks []Block
+		if strings.TrimSpace(reg.newMD) != "" {
+			newBlocks = ImportMarkdown(reg.newMD).Blocks
+		}
+		if !guard.AllowDelete {
+			if richType, dropped := droppedRichType(oldSlice, newBlocks); dropped {
+				return nil, fmt.Errorf("%w: %s", ErrRichBlockDeleteRefused, richType)
+			}
+		}
+		for _, oldBlk := range oldSlice {
+			for id := range collectBlockIDs([]Block{oldBlk}) {
+				delete(existingIDs, id)
+			}
+		}
+		for i := range newBlocks {
+			if i < len(oldSlice) && newBlocks[i].T == oldSlice[i].T {
+				newBlocks[i].ID = oldSlice[i].ID
+				existingIDs[newBlocks[i].ID] = true
+				for k := range newBlocks[i].Kids {
+					ensureFreshBlockIDs(&newBlocks[i].Kids[k], existingIDs, fmt.Sprintf("diff_%d_%d_%d", rIdx, i, k))
+				}
+			} else {
+				ensureFreshBlockIDs(&newBlocks[i], existingIDs, fmt.Sprintf("diff_%d_%d", rIdx, i))
+			}
+		}
+		oldCount := len(oldSlice)
+		common := min(oldCount, len(newBlocks))
+		for i := range common {
+			targetID := oldSlice[i].ID
+			blk := CloneBlock(newBlocks[i])
+			blk.ID = targetID
+			ops = append(ops, Op{Op: OpReplace, BlockID: targetID, Block: &blk})
+		}
+		for i := oldCount - 1; i >= common; i-- {
+			ops = append(ops, Op{Op: OpDelete, BlockID: oldSlice[i].ID})
+		}
+		for i := common; i < len(newBlocks); i++ {
+			blk := CloneBlock(newBlocks[i])
+			ops = append(ops, Op{Op: OpInsert, ParentID: "", Index: reg.firstBlock + i, Block: &blk})
+		}
+	}
+	return ops, nil
+}
+
 func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 	if len(patches) == 0 {
 		return nil, fmt.Errorf("%w: patch requires at least one op", ErrInvalidOp)

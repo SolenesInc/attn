@@ -2,19 +2,66 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
+	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
 )
+
+// Idle window for coalescing inline seed A1 edits into one BodyVersion and BodyEdited entry (s-vyq4pd D3).
+const seedBodyCoalesceIdleWindow = 60 * time.Second
+
+type seedCoalesceWindow struct {
+	version    int
+	lastEditAt time.Time
+}
+
+type seedBodyCoalescer struct {
+	mu      sync.Mutex
+	entries map[string]seedCoalesceWindow
+}
+
+func (c *seedBodyCoalescer) get(seedID string) (seedCoalesceWindow, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		return seedCoalesceWindow{}, false
+	}
+	w, ok := c.entries[seedID]
+	return w, ok
+}
+
+func (c *seedBodyCoalescer) record(seedID string, version int, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]seedCoalesceWindow{}
+	}
+	c.entries[seedID] = seedCoalesceWindow{version: version, lastEditAt: at}
+}
+
+func (c *seedBodyCoalescer) close(seedID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.entries, seedID)
+}
+
+func (d *Daemon) closeSeedBodyCoalesce(seedID string) {
+	d.seedBodyCoalesce.close(seedID)
+}
 
 type seedBodyConflictError string
 
@@ -44,6 +91,30 @@ func seedBodyCommit(schema docstore.CollectionSchema, id, body string, planting 
 	return store.DocumentCommit{Write: write, Fact: documentChangedFact(garden.Namespace, garden.CollectionSeedBodies, id, false)}, nil
 }
 
+func seedBodyCommitDoc(schema docstore.CollectionSchema, id string, doc attndoc.Doc, planting bool) (store.DocumentCommit, garden.SeedBody, error) {
+	encoded, sb, err := garden.EncodeSeedBodyDoc(doc)
+	if err != nil {
+		return store.DocumentCommit{}, garden.SeedBody{}, err
+	}
+	write := store.DocumentWrite{Schema: schema, ID: id, Body: encoded}
+	if planting {
+		absent := docstore.ExpectAbsent
+		write.Expected = &absent
+	}
+	return store.DocumentCommit{Write: write, Fact: documentChangedFact(garden.Namespace, garden.CollectionSeedBodies, id, false)}, sb, nil
+}
+
+func seedBodyCommitCanonical(schema docstore.CollectionSchema, id string, doc attndoc.Doc, canonical []byte) (store.DocumentCommit, garden.SeedBody, error) {
+	encoded, sb, err := garden.EncodeSeedBodyCanonical(doc, canonical)
+	if err != nil {
+		return store.DocumentCommit{}, garden.SeedBody{}, err
+	}
+	return store.DocumentCommit{
+		Write: store.DocumentWrite{Schema: schema, ID: id, Body: encoded},
+		Fact:  documentChangedFact(garden.Namespace, garden.CollectionSeedBodies, id, false),
+	}, sb, nil
+}
+
 func (d *Daemon) adoptInlineSeedBodies() error {
 	if d.store == nil {
 		return nil
@@ -69,17 +140,18 @@ func (d *Daemon) adoptInlineSeedBodies() error {
 }
 
 func (d *Daemon) adoptInlineSeedBody(seedSchema docstore.CollectionSchema, inline store.InlineSeedBody) error {
-	current, err := d.readSeedBody(inline.ID)
+	currentSB, err := d.readSeedBodyDoc(inline.ID)
 	if err != nil {
 		return err
 	}
+	current := currentSB.Body
 	latest, err := d.latestSeedBodyVersion(inline.ID)
 	if err != nil {
 		return err
 	}
 	if inline.Body != current && (current != "" || latest.Version > 0) {
 		_, err := d.commitSeedBodyEdit(&seedEditRequest{
-			SeedID: inline.ID, Body: inline.Body, BaseBodySHA256: garden.BodySHA256(current),
+			SeedID: inline.ID, Body: inline.Body, BaseBodySHA256: currentSB.SHA256(),
 			Note: protocol.Ptr("written by an older attn build, which could not see the previous text; that text stays in the previous body version"),
 		}, who.Attn())
 		return err
@@ -126,6 +198,18 @@ func (d *Daemon) readSeedBody(id string) (string, error) {
 	return garden.DecodeSeedBody(doc.Body)
 }
 
+func (d *Daemon) readSeedBodyDoc(id string) (garden.SeedBody, error) {
+	schema, err := d.seedBodiesCollection()
+	if err != nil {
+		return garden.SeedBody{}, err
+	}
+	doc, found, err := d.store.GetDocument(*schema, id)
+	if err != nil || !found {
+		return garden.SeedBody{}, err
+	}
+	return garden.DecodeSeedBodyDoc(doc.Body)
+}
+
 func (d *Daemon) withSeedBodies(seeds []protocol.Seed) []protocol.Seed {
 	out := slices.Clone(seeds)
 	schema, err := d.seedBodiesCollection()
@@ -147,8 +231,14 @@ func (d *Daemon) withSeedBodies(seeds []protocol.Seed) []protocol.Seed {
 		if !found {
 			continue
 		}
-		if out[i].Body, err = garden.DecodeSeedBody(doc.Body); err != nil {
+		body, rawDoc, err := garden.DecodeSeedBodyRaw(doc.Body)
+		if err != nil {
 			d.logf("garden: seed %s has an unreadable body document: %v", out[i].ID, err)
+			continue
+		}
+		out[i].Body = body
+		if len(rawDoc) > 0 {
+			out[i].BodyDocJson = protocol.Ptr(string(rawDoc))
 		}
 	}
 	return out
@@ -190,12 +280,12 @@ func (d *Daemon) rollbackSeedBody(msg *seedRollbackRequest, by who.Actor) (*prot
 	if latest.Version == 0 {
 		return nil, protocol.Refuse(protocol.RefusalWrongState, "%s has no body edits to roll back", seed.ID)
 	}
-	body, err := d.readSeedBody(seed.ID)
+	currentSB, err := d.readSeedBodyDoc(seed.ID)
 	if err != nil {
 		return nil, err
 	}
 	version := latest.Version - 1
-	if body != latest.Body {
+	if !garden.SameSeedBody(currentSB, latest) {
 		version = latest.Version
 	}
 	if msg.Version != nil {
@@ -218,10 +308,21 @@ func (d *Daemon) rollbackSeedBody(msg *seedRollbackRequest, by who.Actor) (*prot
 		return nil, err
 	}
 	pausepoint.At(pausepoint.SeedRollbackRead)
-	edit, err := d.applySeedBodyEdit(&seedEditRequest{
-		SeedID: seed.ID, Body: target.Body, BaseBodySHA256: garden.BodySHA256(body),
-		SourceSessionID: msg.SourceSessionID, Note: protocol.Ptr(fmt.Sprintf("rollback to v%d", version)),
-	}, by)
+	req := &seedEditRequest{
+		SeedID:          seed.ID,
+		Body:            target.Body,
+		BaseBodySHA256:  currentSB.SHA256(),
+		SourceSessionID: msg.SourceSessionID,
+		Note:            protocol.Ptr(fmt.Sprintf("rollback to v%d", version)),
+	}
+	if len(target.Doc) > 0 && string(target.Doc) != "null" {
+		parsed := attndoc.ParseTolerant(target.Doc)
+		if !parsed.RawFallback {
+			restored := parsed.Doc
+			req.Doc = &restored
+		}
+	}
+	edit, err := d.applySeedBodyEdit(req, by)
 	if err != nil {
 		var conflict seedBodyConflictError
 		if errors.As(err, &conflict) {
@@ -232,15 +333,27 @@ func (d *Daemon) rollbackSeedBody(msg *seedRollbackRequest, by who.Actor) (*prot
 		}
 		return nil, err
 	}
+	preHash := seedBackingHash(currentSB)
+	if req.Doc != nil {
+		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preHash, nil, *req.Doc, livedoc.Author{Kind: livedoc.AuthorUser}, fmt.Sprintf("rollback to v%d", version))
+	} else {
+		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preHash, nil, attndoc.ImportMarkdown(target.Body), livedoc.Author{Kind: livedoc.AuthorUser}, fmt.Sprintf("rollback to v%d", version))
+	}
 	return &protocol.SeedRollbackResult{
 		Seed: edit.Seed, BodyVersion: edit.BodyVersion, PreviousBytes: edit.PreviousBytes,
-		NewBytes: edit.NewBytes, RestoredVersion: version,
+		NewBytes: edit.NewBytes, RestoredVersion: version, Stamp: edit.Stamp,
 	}, nil
 }
 
 func (d *Daemon) applySeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protocol.SeedEditResult, error) {
-	if err := garden.ValidateBodyEdit(msg.Body); err != nil {
-		return nil, err
+	if msg.Doc != nil {
+		if err := garden.ValidateBodyEditDoc(*msg.Doc); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := garden.ValidateBodyEdit(msg.Body); err != nil {
+			return nil, err
+		}
 	}
 	var result *protocol.SeedEditResult
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(_ foregroundCleanupProtection) error {
@@ -270,31 +383,65 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 		if err != nil {
 			return nil, err
 		}
-		current, err := d.readSeedBody(seed.ID)
+		currentSB, err := d.readSeedBodyDoc(seed.ID)
 		if err != nil {
 			return nil, err
 		}
-		if msg.BaseBodySHA256 != garden.BodySHA256(current) {
+		if msg.BaseBodySHA256 != currentSB.SHA256() {
 			return nil, seedBodyConflictError(fmt.Sprintf("%s's body changed before it could be saved", seed.ID))
 		}
+		var (
+			bodyCommit store.DocumentCommit
+			nextBody   string
+			nextDocRaw json.RawMessage
+			nextStamp  string
+		)
+		if msg.Doc != nil {
+			var nextSB garden.SeedBody
+			bodyCommit, nextSB, err = seedBodyCommitDoc(*bodySchema, seed.ID, *msg.Doc, false)
+			if err != nil {
+				return nil, err
+			}
+			nextBody = nextSB.Body
+			nextDocRaw = json.RawMessage(nextSB.DocJSON)
+			nextStamp = nextSB.SHA256()
+		} else {
+			bodyCommit, err = seedBodyCommit(*bodySchema, seed.ID, msg.Body, false)
+			if err != nil {
+				return nil, err
+			}
+			nextBody = msg.Body
+			nextStamp = garden.BodySHA256(msg.Body)
+		}
+
 		latest, err := d.latestSeedBodyVersion(seed.ID)
 		if err != nil {
 			return nil, err
 		}
 		versions := []garden.BodyVersion{}
-		if latest.Version == 0 || (current != "" && latest.Body != current) {
-			latest = garden.BodyVersion{Seed: seed.ID, Version: latest.Version + 1, Body: current}
+		if latest.Version == 0 || ((currentSB.Body != "" || currentSB.HasDoc()) && !garden.SameSeedBody(currentSB, latest)) {
+			latest = garden.BodyVersion{
+				Seed:    seed.ID,
+				Version: latest.Version + 1,
+				Body:    currentSB.Body,
+				Doc:     json.RawMessage(slices.Clone(currentSB.DocJSON)),
+			}
 			versions = append(versions, latest)
 		}
-		version := garden.BodyVersion{Seed: seed.ID, Version: latest.Version + 1, Body: msg.Body}
+		version := garden.BodyVersion{
+			Seed:    seed.ID,
+			Version: latest.Version + 1,
+			Body:    nextBody,
+			Doc:     nextDocRaw,
+		}
 		versions = append(versions, version)
-		previousBytes := len(current)
+		previousBytes := len(currentSB.Body)
 		seedBody, err := seed.Encode()
 		if err != nil {
 			return nil, err
 		}
 		author := protocol.TrimID(protocol.Deref(msg.SourceSessionID))
-		detail := fmt.Sprintf("body v%d: %d → %d bytes", version.Version, previousBytes, len(msg.Body))
+		detail := fmt.Sprintf("body v%d: %d → %d bytes", version.Version, previousBytes, len(nextBody))
 		if text := strings.Join(strings.Fields(protocol.Deref(msg.Note)), " "); text != "" {
 			detail += " — " + text
 		}
@@ -313,10 +460,6 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 		commits := append([]store.DocumentCommit{
 			{Write: store.DocumentWrite{Schema: *seedSchema, ID: seed.ID, Body: seedBody, Expected: &doc.Rev}, Fact: documentChangedFact(garden.Namespace, garden.CollectionSeeds, seed.ID, false)},
 		}, log.commits...)
-		bodyCommit, err := seedBodyCommit(*bodySchema, seed.ID, msg.Body, false)
-		if err != nil {
-			return nil, err
-		}
 		commits = append(commits, bodyCommit)
 		for _, saved := range versions {
 			body, err := saved.Encode()
@@ -336,12 +479,149 @@ func (d *Daemon) commitSeedBodyEdit(msg *seedEditRequest, by who.Actor) (*protoc
 		if err != nil {
 			return nil, err
 		}
+		d.closeSeedBodyCoalesce(seed.ID)
 		d.announceGardenCommit(eventSeqs)
 		doc.Body, doc.Rev, doc.UpdatedAt = seedBody, written[0].Rev, now
 		return &protocol.SeedEditResult{
 			Seed: d.seedWire(seed, doc), BodyVersion: version.Version,
-			PreviousBytes: previousBytes, NewBytes: len(msg.Body),
+			PreviousBytes: previousBytes, NewBytes: len(nextBody),
+			Stamp: protocol.Ptr(nextStamp),
 		}, nil
 	}
 	return nil, seedBodyConflictError(fmt.Sprintf("%s changed during all %d attempts to edit it", msg.SeedID, attempts))
+}
+
+func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nextCanonical []byte, expectedBackingHash string, by who.Actor) error {
+	seedSchema, err := d.seedsCollection()
+	if err != nil {
+		return err
+	}
+	versionSchema, err := d.bodyVersionsCollection()
+	if err != nil {
+		return err
+	}
+	bodySchema, err := d.seedBodiesCollection()
+	if err != nil {
+		return err
+	}
+	bodyCommit, nextSB, err := seedBodyCommitCanonical(*bodySchema, seedID, nextDoc, nextCanonical)
+	if err != nil {
+		return err
+	}
+	if err := garden.ValidateBody(nextSB.Body); err != nil {
+		return err
+	}
+	const attempts = 3
+	for range attempts {
+		seed, doc, err := d.readSeed(seedID)
+		if err != nil {
+			return err
+		}
+		currentSB, err := d.readSeedBodyDoc(seed.ID)
+		if err != nil {
+			return err
+		}
+		if expectedBackingHash != "" && seedBackingHash(currentSB) != expectedBackingHash {
+			return seedBodyConflictError(fmt.Sprintf("%s's body changed before it could be saved", seed.ID))
+		}
+		latest, err := d.latestSeedBodyVersion(seed.ID)
+		if err != nil {
+			return err
+		}
+		now := d.gardenTime()
+
+		win, hasWin := d.seedBodyCoalesce.get(seed.ID)
+		if hasWin && win.version == latest.Version && win.version > 0 && now.Sub(win.lastEditAt) <= seedBodyCoalesceIdleWindow {
+			verID := garden.BodyVersion{Seed: seed.ID, Version: win.version}.ID()
+			verDoc, found, err := d.store.GetDocument(*versionSchema, verID)
+			if err != nil {
+				return err
+			}
+			if found {
+				updatedVer := garden.BodyVersion{
+					Seed:    seed.ID,
+					Version: win.version,
+					Body:    nextSB.Body,
+					Doc:     json.RawMessage(nextSB.DocJSON),
+				}
+				verBytes, err := updatedVer.Encode()
+				if err != nil {
+					return err
+				}
+				commits := []store.DocumentCommit{
+					bodyCommit,
+					{Write: store.DocumentWrite{Schema: *versionSchema, ID: verID, Body: verBytes, Expected: &verDoc.Rev}, Fact: documentChangedFact(garden.Namespace, garden.CollectionBodyVersions, verID, false)},
+				}
+				_, _, err = d.store.CommitDocumentWritesWithEvents(commits, nil, now)
+				if docstore.IsConflict(err) {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				d.seedBodyCoalesce.record(seed.ID, win.version, now)
+				return nil
+			}
+		}
+
+		seedBody, err := seed.Encode()
+		if err != nil {
+			return err
+		}
+		versions := []garden.BodyVersion{}
+		if latest.Version == 0 || ((currentSB.Body != "" || currentSB.HasDoc()) && !garden.SameSeedBody(currentSB, latest)) {
+			latest = garden.BodyVersion{
+				Seed:    seed.ID,
+				Version: latest.Version + 1,
+				Body:    currentSB.Body,
+				Doc:     json.RawMessage(slices.Clone(currentSB.DocJSON)),
+			}
+			versions = append(versions, latest)
+		}
+		version := garden.BodyVersion{
+			Seed:    seed.ID,
+			Version: latest.Version + 1,
+			Body:    nextSB.Body,
+			Doc:     json.RawMessage(nextSB.DocJSON),
+		}
+		versions = append(versions, version)
+		detail := fmt.Sprintf("body v%d: %d → %d bytes — inline edit", version.Version, len(currentSB.Body), len(nextSB.Body))
+		edited, err := seedEvents.Occur(gardenSeedEventModel(), gardenSeedEventVocabulary().BodyEdited, seed.ID, seedEvents.CausePayload{CausedBy: by.String()})
+		if err != nil {
+			return err
+		}
+		log, err := d.seedChangeLog(seedChange{
+			author: by,
+			events: []seedEvent{{occurrence: edited, detail: detail}},
+		})
+		if err != nil {
+			return err
+		}
+		absent := docstore.ExpectAbsent
+		commits := append([]store.DocumentCommit{
+			{Write: store.DocumentWrite{Schema: *seedSchema, ID: seed.ID, Body: seedBody, Expected: &doc.Rev}, Fact: documentChangedFact(garden.Namespace, garden.CollectionSeeds, seed.ID, false)},
+		}, log.commits...)
+		commits = append(commits, bodyCommit)
+		for _, saved := range versions {
+			body, err := saved.Encode()
+			if err != nil {
+				return err
+			}
+			commits = append(commits, store.DocumentCommit{
+				Write: store.DocumentWrite{Schema: *versionSchema, ID: saved.ID(), Body: body, Expected: &absent},
+				Fact:  documentChangedFact(garden.Namespace, garden.CollectionBodyVersions, saved.ID(), false),
+			})
+		}
+		_, eventSeqs, err := d.store.CommitDocumentWritesWithEvents(commits, log.events, now)
+		if docstore.IsConflict(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		d.seedBodyCoalesce.record(seed.ID, version.Version, now)
+		d.announceGardenCommit(eventSeqs)
+		return nil
+	}
+	return seedBodyConflictError(fmt.Sprintf("%s changed during all %d attempts to edit it", seedID, attempts))
 }

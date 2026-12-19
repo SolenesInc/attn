@@ -160,6 +160,7 @@ var CommandRuns = map[string]Locator{
 	"seed wait":               LocatorHome,
 	"seed export":             LocatorHome,
 	"seed edit":               LocatorHome,
+	"seed patch":              LocatorHome,
 	"seed rollback":           LocatorHome,
 	"seed authorization":      LocatorHome,
 	"seed attach":             LocatorHome,

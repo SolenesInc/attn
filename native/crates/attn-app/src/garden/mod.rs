@@ -5,6 +5,7 @@ mod continuation;
 mod files;
 mod handover;
 pub(crate) mod model;
+pub(crate) mod plan_editor;
 mod reading;
 pub(crate) mod search;
 mod sheet;
@@ -348,6 +349,7 @@ pub(crate) struct Garden {
     pub(super) pages: HashMap<PageKey, PageBucket>,
     pub(super) search: SearchState,
     pending_open: Option<String>,
+    pub(super) plan_editors: plan_editor::PlanEditors,
 }
 
 type Followed = (usize, usize);
@@ -466,6 +468,7 @@ pub(crate) fn close(state: &mut State) {
     window.garden.pages.clear();
     window.garden.search = SearchState::default();
     window.close_drawer(Drawer::Garden);
+    plan_editor::detach_key(state, "garden.plan.editor");
 }
 
 pub(super) fn lookup_seed(state: &State, id: &str) -> Option<Arc<Seed>> {
@@ -595,6 +598,15 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     }
     sync_pages(state, tx);
     sync_search(state, tx);
+    plan_editor::follow(state, tx);
+}
+
+pub(crate) fn disconnected(state: &mut State) {
+    plan_editor::disconnected(state);
+}
+
+pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
+    plan_editor::receive(state, reply, tx)
 }
 
 fn mark_in_terminals(state: &mut State) {
@@ -703,6 +715,8 @@ fn read(state: &mut State, id: String, push: Followed, tx: &mut Tx) {
                     state.window.garden.revision += 1;
                     if trail_changed || missed_a_change {
                         follow(state, tx);
+                    } else {
+                        plan_editor::follow(state, tx);
                     }
                     if linked_changed {
                         look_for(state, &id, linked, tx);
@@ -1674,7 +1688,9 @@ pub(crate) fn key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     if ev.key == Key::Escape {
-        return put_away_written(state, tx) || crate::shell::escape_drawers(state, tx);
+        return plan_editor::escape_garden(state, tx)
+            || put_away_written(state, tx)
+            || crate::shell::escape_drawers(state, tx);
     }
     if tx.in_text_field() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;

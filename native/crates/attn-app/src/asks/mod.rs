@@ -1373,6 +1373,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     }
     state.window.asks.focused_on = None;
     panel::follow_drawn(state, tx);
+    crate::garden::follow(state, tx);
     tx.blur();
     crate::picker::refocus_inline(state, tx);
 }

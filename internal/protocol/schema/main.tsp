@@ -2292,6 +2292,7 @@ model DocBlockOpenMessage {
   cmd: "doc_block_open";
   path: string;
   host?: string;
+  seed_id?: string;
   request_id?: string;
 }
 
@@ -8534,6 +8535,8 @@ model Seed {
   "title": string;
   // Markdown. On a crown this is the plan itself.
   "body": string;
+  // Canonical Shape A1 block-tree JSON when stored or lazily decoded for A1 clients.
+  "body_doc_json"?: string;
   // planted | growing | harvested | withered | parked.
   "status": string;
   // The seed's stable name within its plot; derived from the title at planting.
@@ -9248,6 +9251,10 @@ model SeedEditResult {
   "body_version": int32;
   "previous_bytes": int32;
   "new_bytes": int32;
+  "dry_run"?: boolean;
+  "preview"?: string;
+  "stamp"?: string;
+  "ops_applied"?: int32;
 }
 
 model SeedRollbackResult extends SeedEditResult {

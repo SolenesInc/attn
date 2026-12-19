@@ -34,19 +34,34 @@ and use `--note` on the edit to record what changed.
 
 EDITING A BODY
 
-Export the body, edit the file with any tool, then submit it:
+Choose the narrowest edit that fits the change:
+
+1. Replace an exact passage in place (keeps untouched attn doc blocks intact):
+
+    attn seed edit s-7k3f9m --old "old wording" --new "new wording" --note "what changed"
+
+2. Edit block structure or layout by block ID:
+
+    attn seed show s-7k3f9m --blocks
+    attn seed patch s-7k3f9m --ops '[{"op":"move","id":"b_05","parent":"","index":1}]' --note "what changed"
+
+3. Rewrite the whole body via export:
 
     attn seed export s-7k3f9m
     # edit s-7k3f9m.md and keep its first line
     attn seed edit s-7k3f9m -m - --note "what changed" < s-7k3f9m.md
 
-The first line of the file is a stamp that names the seed and its body hash. If
-another edit changed the body, export again and reapply your change. attn
-refuses an empty body. Each edit saves an undoable body version and one log
-entry, and `--note` adds your explanation to that entry.
+The first line of an exported file is a stamp naming the seed and its body hash
+(which you can also pass via `--stamp` on `--old`/`--new` or `seed patch`). If
+another edit changed the body, export again and reapply your change. Pass
+`--dry-run` to preview without saving. attn refuses an empty body and refuses
+deleting rich blocks (tables, columns, callouts, toggles, diagrams, images,
+raw_md) unless you pass `--allow-delete`. Each edit saves an undoable body
+version and one log entry, and `--note` adds your explanation to that entry.
 Read the entries with `attn seed notes s-7k3f9m`. To restore the previous
 version, run `attn seed rollback s-7k3f9m`. To restore a named version, run
-`attn seed rollback s-7k3f9m 2`. Rollback saves a new version too.
+`attn seed rollback s-7k3f9m 2`. Rollback saves a new version too and restores
+the full attn doc layout.
 
 WRITING A PLOT
 

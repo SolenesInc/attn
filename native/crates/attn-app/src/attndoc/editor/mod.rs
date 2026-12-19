@@ -247,6 +247,50 @@ impl AttnDocEditor {
         self.has_chips_cache
     }
 
+    pub(crate) fn visual_key(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.edit_rev.hash(&mut h);
+        self.read_only.hash(&mut h);
+        self.format_bar_visible.hash(&mut h);
+        self.undo.is_empty().hash(&mut h);
+        self.redo.is_empty().hash(&mut h);
+        self.active_block.hash(&mut h);
+        if let Some(id) = self.active_block.as_deref()
+            && let Some(edit) = self.edits.get(id)
+        {
+            edit.anchor.hash(&mut h);
+            edit.focus.hash(&mut h);
+            edit.text.len().hash(&mut h);
+        }
+        self.active_table_cell.hash(&mut h);
+        self.block_menu.hash(&mut h);
+        for id in &self.editing_mermaid {
+            id.hash(&mut h);
+        }
+        if let Some(sm) = &self.slash_menu {
+            sm.block_id.hash(&mut h);
+            sm.query.hash(&mut h);
+            sm.selected.hash(&mut h);
+        }
+        if let Some(td) = &self.table_drag {
+            td.table_id.hash(&mut h);
+            td.col_idx.hash(&mut h);
+            for c in &td.preview_cols {
+                c.id.hash(&mut h);
+                c.w.to_bits().hash(&mut h);
+            }
+        }
+        if let Some(cd) = &self.col_drag {
+            cd.columns_id.hash(&mut h);
+            cd.left_idx.hash(&mut h);
+            for w in &cd.preview_widths {
+                w.to_bits().hash(&mut h);
+            }
+        }
+        h.finish()
+    }
+
     pub(crate) fn follow_doc(&mut self, mut doc: Doc) {
         if doc.v == 0 {
             doc.v = SCHEMA_VERSION;
@@ -256,6 +300,9 @@ impl AttnDocEditor {
         }
         self.doc = doc;
         self.pending_ops.clear();
+        self.undo.clear();
+        self.redo.clear();
+        self.edit_rev += 1;
         self.refresh_caches();
         self.sync_all_edits();
         if let Some(id) = self.active_block.as_deref()
@@ -282,6 +329,7 @@ impl AttnDocEditor {
             entry.redo_ops = ot::transform_ops(&entry.redo_ops, &committed, false);
             entry.coalesce_block = None;
         }
+        self.edit_rev += 1;
         self.refresh_caches();
         self.sync_all_edits();
         Ok(())

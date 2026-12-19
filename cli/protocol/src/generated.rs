@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f025dec6a00f";
+pub const PROTOCOL_VERSION: &str = "ac7e4fe60be6";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7274,6 +7274,8 @@ pub struct DocBlockOpenMessage {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_id: Option<String>,
 }
 
 impl Default for DocBlockOpenMessage {
@@ -7283,6 +7285,7 @@ impl Default for DocBlockOpenMessage {
             host: Default::default(),
             path: Default::default(),
             request_id: Default::default(),
+            seed_id: Default::default(),
         }
     }
 }
@@ -17211,6 +17214,8 @@ pub struct Seed {
     pub bed_id: Option<String>,
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_doc_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Vec<SeedCheck>>,
     pub claimed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -17759,9 +17764,17 @@ pub struct SeedEdge {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedEditResult {
     pub body_version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<bool>,
     pub new_bytes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ops_applied: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
     pub previous_bytes: i64,
     pub seed: Seed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedExportResult {
@@ -18214,6 +18227,8 @@ pub struct SeedPlantResult {
     pub bed_id: Option<String>,
     pub body: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_doc_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Vec<SeedCheck>>,
     pub claimed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18371,10 +18386,18 @@ impl SeedResumeResultMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedRollbackResult {
     pub body_version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<bool>,
     pub new_bytes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ops_applied: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
     pub previous_bytes: i64,
     pub restored_version: i64,
     pub seed: Seed,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SeedRow {

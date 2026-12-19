@@ -1,6 +1,9 @@
 package daemon
 
-import "github.com/victorarias/attn/internal/protocol"
+import (
+	"github.com/victorarias/attn/internal/attndoc"
+	"github.com/victorarias/attn/internal/protocol"
+)
 
 const (
 	cmdSeedPlant    = "seed_plant"
@@ -83,6 +86,7 @@ type seedShowRequest struct {
 type seedEditRequest struct {
 	BaseBodySHA256  string              `json:"base_body_sha256"`
 	Body            string              `json:"body"`
+	Doc             *attndoc.Doc        `json:"-"`
 	Cmd             string              `json:"cmd"`
 	Note            *string             `json:"note,omitempty"`
 	ProfileID       *string             `json:"profile_id,omitempty"`

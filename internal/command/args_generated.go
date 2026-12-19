@@ -104,6 +104,7 @@ const (
 	CodeNothingToChange             = "nothing_to_change"
 	CodeNothingToSet                = "nothing_to_set"
 	CodeNothingToUndo               = "nothing_to_undo"
+	CodeOldAndBody                  = "old_and_body"
 	CodeOtherSeed                   = "other_seed"
 	CodeOtherView                   = "other_view"
 	CodePassageNotFound             = "passage_not_found"
@@ -120,6 +121,7 @@ const (
 	CodeSectionNotFound             = "section_not_found"
 	CodeSessionNotFound             = "session_not_found"
 	CodeSessionOrCrewMemberNotFound = "session_or_crew_member_not_found"
+	CodeSinceAndBlocks              = "since_and_blocks"
 	CodeSinceAndSection             = "since_and_section"
 	CodeStaleExport                 = "stale_export"
 	CodeStaleStamp                  = "stale_stamp"
@@ -282,7 +284,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed unlink":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed ready":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed ls":                 {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"window_without_stale": "Pass {window} together with {stale}, or leave it out.", "plot_and_stale": "Pass {plot} or {stale}, not both.", "waiting_with_scope": "Pass {waiting} alone.", "bed_with_plot": "Pass {bed} or {plot}, not both.", "bad_window": "Say the window as a duration like 72h or a number of days like 14d."}},
-		"seed show":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"since_and_section": "Pass {since} or {section}, not both.", "bad_bookmark": "Pass the bookmark number a read of the seed printed."}},
+		"seed show":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"since_and_section": "Pass {since} or {section}, not both.", "since_and_blocks": "Pass {since} or {blocks}, not both.", "bad_bookmark": "Pass the bookmark number a read of the seed printed."}},
 		"seed notes":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_bookmark": "Pass the bookmark number a read of the seed printed."}},
 		"seed prime":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed guide":              {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -306,7 +308,8 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"seed unwatch":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed wait":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"clear_with_wait": "Pass {clear} alone.", "wake_now_with_wait": "Pass {wake_now} alone.", "in_and_at": "Pass {in} or {at}, not both.", "needs_deadline": "Pass the deadline in {in} or {at}.", "needs_next": "Pass what to do when the wait ends in {next}."}},
 		"seed export":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
-		"seed edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_exported": "Export the seed, edit the file, and pass its whole text as {body}.", "not_stamped": "Pass the exported text whole as {body}, its first stamp line included.", "other_seed": "Export the seed you name in {seed}, reapply your change to that export, and pass it as {body}.", "invalid_body": "Keep text below the stamp line, within the body size limit."}},
+		"seed edit":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_exported": "Pass {old} and {new} for a targeted edit, or export the seed, edit the file, and pass its whole text as {body}.", "old_and_body": "Pass {old} or {body}, not both.", "not_stamped": "Pass the exported text whole as {body}, its first stamp line included.", "other_seed": "Export the seed you name in {seed}, reapply your change to that export, and pass it as {body}.", "invalid_body": "Keep text below the stamp line, within the body size limit.", "passage_not_found": "Read the seed again with {attn seed show} and copy {old} exactly as it holds it.", "passage_not_unique": "Include more surrounding text in {old} so it appears once.", "stale_stamp": "Export the seed with {attn seed export} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep rich blocks intact, or pass {allow_delete} if removing them is intentional."}},
+		"seed patch":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"stale_stamp": "Export the seed with {attn seed export} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep rich blocks intact, or pass {allow_delete} if removing them is intentional.", "invalid_patch": "Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles.", "invalid_body": "Keep nonempty text within the body size limit."}},
 		"seed rollback":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"seed authorization":      {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"empty_words": "Pass the words, or {clear} to remove the authorization.", "words_and_clear": "Pass the words or {clear}, not both."}},
 		"seed attach":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_document": "Name one document with {path}, {notebook} or {url}.", "two_documents": "Name one document per call.", "transfer_with_note": "Leave out {note}; a managed transfer records its own receipt.", "transfer_needs_local_path": "Pass a local {path} without {repo}, or leave out {mode}.", "transfer_needs_mode": "Pass {mode}: move is recommended, copy keeps the source."}},
@@ -1081,6 +1084,7 @@ type SeedShowArgs struct {
 	Seed    string `json:"seed,omitempty"`
 	Since   *int64 `json:"since,omitempty"`
 	Section string `json:"section,omitempty"`
+	Blocks  bool   `json:"blocks,omitempty"`
 }
 
 type SeedNotesArgs struct {
@@ -1235,9 +1239,23 @@ type SeedExportArgs struct {
 }
 
 type SeedEditArgs struct {
-	Seed string `json:"seed,omitempty"`
-	Body string `json:"body,omitempty"`
-	Note string `json:"note,omitempty"`
+	Seed        string  `json:"seed,omitempty"`
+	Body        string  `json:"body,omitempty"`
+	Old         string  `json:"old,omitempty"`
+	New         *string `json:"new,omitempty"`
+	Stamp       string  `json:"stamp,omitempty"`
+	AllowDelete bool    `json:"allow_delete,omitempty"`
+	DryRun      bool    `json:"dry_run,omitempty"`
+	Note        string  `json:"note,omitempty"`
+}
+
+type SeedPatchArgs struct {
+	Seed        string `json:"seed,omitempty"`
+	Ops         string `json:"ops,omitempty"`
+	Stamp       string `json:"stamp,omitempty"`
+	AllowDelete bool   `json:"allow_delete,omitempty"`
+	DryRun      bool   `json:"dry_run,omitempty"`
+	Note        string `json:"note,omitempty"`
 }
 
 type SeedRollbackArgs struct {

@@ -192,6 +192,9 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     if ev.key == Key::Escape && tx.focused().is_none() && crate::desktop::escape(state, tx) {
         return true;
     }
+    if ev.key == Key::Escape && crate::garden::plan_editor::escape_tile(state, tx) {
+        return true;
+    }
     if ev.key == Key::Escape && crate::garden::climb_tile(state, tx) {
         return true;
     }

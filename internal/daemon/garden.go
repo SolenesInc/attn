@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	seedEvents "github.com/victorarias/attn/internal/garden/events"
@@ -1189,6 +1190,19 @@ func (d *Daemon) handleSeedDocumentGet(client *wsClient, msg *protocol.SeedDocum
 		return
 	}
 	wireSeed := d.seedDetailsWire(read, seed, doc)
+	if wireSeed.BodyDocJson != nil {
+		parsed := attndoc.ParseTolerant([]byte(*wireSeed.BodyDocJson))
+		if !parsed.RawFallback {
+			if canonical, mErr := attndoc.MarshalCanonical(parsed.Doc); mErr == nil {
+				wireSeed.BodyDocJson = protocol.Ptr(string(canonical))
+			}
+		}
+	} else if d.on(setting.AttnDocsEnabled) {
+		resolved := attndoc.ImportMarkdown(wireSeed.Body)
+		if canonical, mErr := attndoc.MarshalCanonical(resolved); mErr == nil {
+			wireSeed.BodyDocJson = protocol.Ptr(string(canonical))
+		}
+	}
 	files, err := d.seedFiles(seed.ID)
 	if err != nil {
 		fail(fmt.Errorf("read seed files: %w", err))

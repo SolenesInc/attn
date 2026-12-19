@@ -348,6 +348,13 @@ impl Sheet<'_> {
     }
 
     pub(super) fn plan(&self, here: &Seed) -> Block {
+        let editor_key = super::plan_editor::editor_key(&self.prefix);
+        if super::plan_editor::active_for(self.facts, here)
+            && let Some(surface) = self.garden.plan_editors.get(&editor_key)
+            && surface.seed_id == here.id
+        {
+            return self.a1_plan(here, &editor_key, &surface.editor);
+        }
         if here.body.trim().is_empty() {
             return self.note("body.empty", "No body — the title is the whole seed.");
         }
@@ -448,6 +455,248 @@ impl Sheet<'_> {
             move || plan(read(Some(crate::markdown::Marking::washes(found)))),
         ))
         .wide()
+    }
+
+    fn a1_plan(
+        &self,
+        here: &Seed,
+        editor_key: &str,
+        editor: &crate::attndoc::editor::AttnDocEditor,
+    ) -> Block {
+        let t = *self.t;
+        let view = self.view.clone();
+        let kept = self.readings.kept(&view);
+        let in_card = matches!(self.go, Go::Tile { .. });
+        let width = kept.width.map(|w| w as f32);
+        let padding = if in_card {
+            attn_ui::blocks::document_inside(width.unwrap_or(0.0)).0
+        } else {
+            Default::default()
+        };
+        let profile_id = if here.profile_id.is_empty() {
+            self.facts.profiles.selected.as_str()
+        } else {
+            here.profile_id.as_str()
+        };
+        let chips_key = editor.has_chips().then(|| {
+            (
+                profile_id.to_owned(),
+                Arc::as_ptr(&self.facts.garden) as usize,
+                self.facts.sessions.as_ptr() as usize,
+                self.facts.sessions.len(),
+                self.facts.crew.as_ptr() as usize,
+                self.facts.crew.len(),
+            )
+        });
+        let editor_el = memo(
+            editor_key.to_owned(),
+            (here.id.clone(), editor.visual_key(), chips_key, t),
+            || {
+                let lookup = crate::attndoc::editor::chips::ChipLookup {
+                    profile_id,
+                    seeds: self.facts.garden.of(profile_id),
+                    sessions: &self.facts.sessions,
+                    crew: &self.facts.crew,
+                    notebook_paths: &[],
+                };
+                crate::attndoc::editor::view::view(
+                    editor,
+                    editor_key,
+                    "Plan",
+                    &lookup,
+                    (
+                        super::plan_editor::editor_of,
+                        super::plan_editor::editor_of_mut,
+                    ),
+                    super::plan_editor::edited,
+                    &t,
+                )
+            },
+        );
+        let content = if in_card {
+            crate::markdown::card(padding, editor_el, &t)
+        } else {
+            editor_el
+        };
+        let annotations = match (&self.go, self.drafts) {
+            (Go::Tile { .. }, Some(drafts)) => {
+                Some(self.seed_annotations(here, editor_key, drafts))
+            }
+            _ => None,
+        };
+        let shows = crate::markdown::Shows::Seed(here.id.clone());
+        Block::part(
+            col()
+                .key(self.key("plan"))
+                .role("document")
+                .label("Plan")
+                .w_full()
+                .on_layout_tx({
+                    let (view, shows) = (view.clone(), shows.clone());
+                    move |state: &mut State, [_, _, w, _], tx: &mut Tx| {
+                        state.readings.measured(&view, &shows, w, tx)
+                    }
+                })
+                .child(content)
+                .children(annotations),
+        )
+        .wide()
+    }
+
+    fn seed_annotations(
+        &self,
+        here: &Seed,
+        editor_key: &str,
+        drafts: &crate::markdown::Drafts,
+    ) -> El {
+        let t = self.t;
+        let uri = crate::markdown::drafts::Source::Seed(here.id.clone()).uri();
+        let marks = drafts
+            .get(&uri)
+            .map(|d| d.marks.as_slice())
+            .unwrap_or_default();
+        let mut stack = Stack::tight()
+            .key(format!("{editor_key}.annotations"))
+            .w_full();
+
+        let ek_start = editor_key.to_owned();
+        let annotate_btn: El = Button::new("Annotate")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                super::plan_editor::start_annotate(state, &ek_start, tx)
+            })
+            .build(t)
+            .key(format!("{editor_key}.annotate"))
+            .label("Annotate seed")
+            .into();
+        let mut bar = Inline::tight().w_full().child(annotate_btn);
+        if !marks.is_empty() {
+            bar = bar.child(
+                tag(
+                    format!("{editor_key}.annotations.count"),
+                    format!(
+                        "{} {}",
+                        marks.len(),
+                        if marks.len() == 1 {
+                            "annotation"
+                        } else {
+                            "annotations"
+                        }
+                    ),
+                    Tone::Neutral,
+                    t,
+                )
+                .into(),
+            );
+        }
+        stack = stack.child(bar);
+
+        if let Some(draft) = self.garden.plan_editors.annotating(editor_key) {
+            let ek_edit = editor_key.to_owned();
+            let ek_save = editor_key.to_owned();
+            let ek_cancel = editor_key.to_owned();
+            let ek_key = editor_key.to_owned();
+            let mut card =
+                Card::new(format!("{editor_key}.annotate.composer")).standing(Standing::Resting);
+            if !draft.quote.is_empty() {
+                card = card.push(
+                    words(format!("\"{}\"", draft.quote), Type::Small, t.text_tertiary).wrap(),
+                );
+            }
+            let input = TextArea::new(&draft.text)
+                .key(format!("{editor_key}.annotate.input"))
+                .rows(2)
+                .label("Annotation comment")
+                .placeholder("Add a review note on this seed...")
+                .on_edit(move |state: &mut State| {
+                    super::plan_editor::edit_annotate(state, &ek_edit)
+                })
+                .on_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+                    if ev.key == rune::Key::Escape {
+                        super::plan_editor::cancel_annotate(state, &ek_key, tx);
+                        return true;
+                    }
+                    if ev.key == rune::Key::Enter && (ev.mods.cmd || ev.mods.ctrl) {
+                        super::plan_editor::submit_annotate(state, &ek_key, tx);
+                        return true;
+                    }
+                    false
+                });
+            let save_btn: El = Button::new("Save note")
+                .size(Size::Compact)
+                .look(Look::Primary)
+                .disabled(draft.text.text.trim().is_empty())
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    super::plan_editor::submit_annotate(state, &ek_save, tx)
+                })
+                .build(t)
+                .key(format!("{editor_key}.annotate.save"))
+                .into();
+            let cancel_btn: El = Button::new("Cancel")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    super::plan_editor::cancel_annotate(state, &ek_cancel, tx)
+                })
+                .build(t)
+                .key(format!("{editor_key}.annotate.cancel"))
+                .into();
+            card = card
+                .push(area_box(input, FieldState::Ready, t))
+                .push(Inline::tight().child(save_btn).child(cancel_btn));
+            stack = stack.child(card.build(t));
+        }
+
+        for mark in marks {
+            let mark_id = mark.id.clone();
+            let label = crate::markdown::marks::label_text(mark);
+            let comment = mark
+                .text
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let quote = mark
+                .anchor
+                .as_ref()
+                .map(|a| a.exact.trim())
+                .filter(|s| !s.is_empty());
+            let mut body_stack = Stack::tight().w_full();
+            if let Some(q) = quote {
+                body_stack = body_stack
+                    .child(words(format!("\"{q}\""), Type::Small, t.text_tertiary).wrap());
+            }
+            if let Some(l) = label {
+                body_stack = body_stack.child(words(l, Type::Small, t.text_secondary).wrap());
+            }
+            if let Some(c) = comment {
+                body_stack =
+                    body_stack.child(words(c.to_owned(), Type::Body, t.text_primary).wrap());
+            }
+            let remove_id = mark_id.clone();
+            let remove_btn: El = Button::new("Remove")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    let now = tx.clock();
+                    if state.drafts.remove(&remove_id, now) {
+                        tx.wake_at(now);
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.annotation.{mark_id}.remove"))
+                .label("Remove annotation")
+                .into();
+            let item = row().w_full().child(body_stack.grow(1.0)).child(remove_btn);
+            stack = stack.child(
+                Card::new(format!("{editor_key}.annotation.{mark_id}"))
+                    .standing(Standing::Resting)
+                    .push(item)
+                    .build(t),
+            );
+        }
+
+        stack
     }
 
     pub(super) fn seeds(&self, part: &str, title: &str, rows: Vec<Relation>) -> Option<Block> {

@@ -44,6 +44,7 @@ func (d *Daemon) selectProfile(client *wsClient, profileID string) {
 	client.identityMu.Unlock()
 	d.endCouriersOutside(client, profileID)
 	if left {
+		d.dropBlockDocsOutside(client, profileID)
 		client.arrangementMu.Lock()
 		client.asksView = nil
 		client.arrangementMu.Unlock()

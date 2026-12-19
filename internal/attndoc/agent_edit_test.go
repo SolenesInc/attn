@@ -2,6 +2,9 @@ package attndoc_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/attndoc"
@@ -83,6 +86,135 @@ func TestStrReplaceKeepsMarksOfReplacedText(t *testing.T) {
 			}
 			if string(got) != tc.want+"\n" {
 				t.Fatalf("got:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlanWholeDocDiff(t *testing.T) {
+	fullRaw, err := os.ReadFile(filepath.Join("testdata", "golden", "full.attndoc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseDoc, err := attndoc.ParseStrict(fullRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseExport := attndoc.ExportMarkdown(baseDoc)
+	baseCanonical, err := attndoc.BlockCanonicalValues(baseDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	todoDoc, err := attndoc.ParseStrict([]byte(`{"v":1,"blocks":[
+  {"id":"h1","t":"h1","c":["Tasks"]},
+  {"id":"c1","t":"callout","attrs":{"tone":"info"},"kids":[{"id":"cp","t":"p","c":["Keep callout"]}]},
+  {"id":"t1","t":"todo","attrs":{"checked":false},"c":["First"]},
+  {"id":"t2","t":"todo","attrs":{"checked":true},"c":["Second"]}
+]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	todoExport := attndoc.ExportMarkdown(todoDoc)
+
+	cases := []struct {
+		name            string
+		doc             attndoc.Doc
+		nextMD          string
+		guard           attndoc.Guard
+		wantErr         error
+		wantNoOps       bool
+		wantContains    []string
+		wantPreservedID []string
+	}{
+		{
+			name:      "unchanged export emits no ops",
+			doc:       baseDoc,
+			nextMD:    baseExport,
+			wantNoOps: true,
+		},
+		{
+			name:      "CRLF unchanged export emits no ops",
+			doc:       baseDoc,
+			nextMD:    strings.ReplaceAll(baseExport, "\n", "\r\n"),
+			wantNoOps: true,
+		},
+		{
+			name: "edits both before and after rich blocks exercise anchor splitting and preserve every rich block",
+			doc:  baseDoc,
+			nextMD: strings.Replace(
+				strings.Replace(baseExport, "# Relay reconnect design", "# Relay reconnect v2\n\nAdded intro paragraph.", 1),
+				"## Options",
+				"## Options Revised",
+				1,
+			) + "\nTrailing summary paragraph.\n",
+			wantContains:    []string{"# Relay reconnect v2", "Added intro paragraph.", "## Options Revised", "Trailing summary paragraph."},
+			wantPreservedID: []string{"b_04", "b_05", "b_06", "b_07", "b_08", "b_09"},
+		},
+		{
+			name: "consecutive todos stay grouped after rich callout",
+			doc:  todoDoc,
+			nextMD: strings.Replace(
+				strings.Replace(todoExport, "# Tasks", "# Sprint Tasks", 1),
+				"- [ ] First",
+				"- [x] First updated\n- [ ] Third",
+				1,
+			),
+			wantContains: []string{"# Sprint Tasks", "- [x] First updated", "- [ ] Third", "Keep callout"},
+		},
+		{
+			name:    "deleting rich block refused without AllowDelete",
+			doc:     baseDoc,
+			nextMD:  "# Relay reconnect design\n\nOnly prose remains.\n",
+			wantErr: attndoc.ErrRichBlockDeleteRefused,
+		},
+		{
+			name:         "deleting rich block allowed with AllowDelete",
+			doc:          baseDoc,
+			nextMD:       "# Relay reconnect design\n\nOnly prose remains.\n",
+			guard:        attndoc.Guard{AllowDelete: true},
+			wantContains: []string{"Only prose remains."},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ops, err := attndoc.PlanWholeDocDiff(tc.doc, tc.nextMD, tc.guard)
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("PlanWholeDocDiff err = %v, want %v", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("PlanWholeDocDiff unexpected err: %v", err)
+			}
+			if tc.wantNoOps {
+				if len(ops) != 0 {
+					t.Fatalf("expected 0 ops, got %d: %+v", len(ops), ops)
+				}
+				return
+			}
+			after, _, err := attndoc.ApplyOps(tc.doc, ops)
+			if err != nil {
+				t.Fatalf("ApplyOps failed: %v", err)
+			}
+			exported := attndoc.ExportMarkdown(after)
+			for _, sub := range tc.wantContains {
+				if !strings.Contains(exported, sub) {
+					t.Fatalf("exported markdown missing %q:\n%s", sub, exported)
+				}
+			}
+			if len(tc.wantPreservedID) > 0 {
+				afterCanonical, err := attndoc.BlockCanonicalValues(after)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range tc.wantPreservedID {
+					if afterCanonical[id] != baseCanonical[id] {
+						t.Fatalf("rich block %s changed:\ngot:  %s\nwant: %s", id, afterCanonical[id], baseCanonical[id])
+					}
+				}
 			}
 		})
 	}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/prompts"
@@ -60,6 +60,7 @@ func (d *Daemon) seedCommands() map[string]command.Handler {
 		"seed wait":          command.Typed(d.runSeedWait),
 		"seed export":        command.Typed(d.runSeedExport),
 		"seed edit":          command.Typed(d.runSeedEdit),
+		"seed patch":         command.Typed(d.runSeedPatch),
 		"seed rollback":      command.Typed(d.runSeedRollback),
 		"seed authorization": command.Typed(d.runSeedAuthorization),
 		"seed attach": command.Typed(func(ctx context.Context, c command.Caller, a command.SeedAttachArgs) (any, error) {
@@ -285,6 +286,9 @@ func (d *Daemon) runSeedShow(ctx context.Context, c command.Caller, args command
 	if args.Since != nil && args.Section != "" {
 		return nil, command.Refuse(command.CodeSinceAndSection, "{since} reads log entries and {section} reads the body; pass one")
 	}
+	if args.Since != nil && args.Blocks {
+		return nil, command.Refuse(command.CodeSinceAndBlocks, "{since} reads log entries and {blocks} annotates the body; pass one")
+	}
 	since, err := bookmark(args.Since)
 	if err != nil {
 		return nil, err
@@ -292,6 +296,31 @@ func (d *Daemon) runSeedShow(ctx context.Context, c command.Caller, args command
 	shown, err := d.showFor(ctx, c, args.Seed, since)
 	if err != nil {
 		return nil, err
+	}
+	if args.Blocks {
+		sb, sbErr := d.readSeedBodyDoc(shown.Seed.ID)
+		if sbErr != nil {
+			return nil, gardenFailure("show", sbErr)
+		}
+		doc := sb.ResolveDoc()
+		if args.Section == "" {
+			proj, pErr := attndoc.ProjectMarkdown(doc, attndoc.ProjectOpts{Blocks: true})
+			if pErr != nil {
+				return nil, gardenFailure("show", pErr)
+			}
+			shown.Seed.Body = proj.Markdown
+			d.consumeSeedBell(c.Session, shown.Seed.ID)
+			return shown, nil
+		}
+		proj, pErr := attndoc.ProjectMarkdown(doc, attndoc.ProjectOpts{Blocks: true, Section: args.Section})
+		if pErr == nil {
+			return fmt.Sprintf("%s  %s\n\n%s\n", shown.Seed.ID, shown.Seed.Title, strings.TrimRight(proj.Markdown, "\n")), nil
+		}
+		part, sErr := garden.Section(shown.Seed.Body, args.Section)
+		if sErr != nil {
+			return nil, gardenFailure("show", sErr)
+		}
+		return fmt.Sprintf("%s  %s\n\n%s\n", shown.Seed.ID, shown.Seed.Title, part), nil
 	}
 	if args.Section == "" {
 		d.consumeSeedBell(c.Session, shown.Seed.ID)
@@ -600,22 +629,21 @@ func (d *Daemon) runSeedWait(_ context.Context, c command.Caller, args command.S
 	return command.Then{Result: result, After: func() { d.finishSessionClose(closed.TargetSessionID, closing) }}, nil
 }
 
-func stampBody(id, body string) string {
-	sum := sha256.Sum256([]byte(body))
-	return fmt.Sprintf("<!-- attn-seed %s body-sha256 %s -->\n%s", id, hex.EncodeToString(sum[:]), body)
-}
-
 func (d *Daemon) runSeedExport(ctx context.Context, c command.Caller, args command.SeedExportArgs) (any, error) {
 	shown, err := d.showFor(ctx, c, args.Seed, nil)
 	if err != nil {
 		return nil, err
 	}
-	text := stampBody(shown.Seed.ID, shown.Seed.Body)
+	sb, err := d.readSeedBodyDoc(shown.Seed.ID)
+	if err != nil {
+		return nil, gardenFailure("export", err)
+	}
+	text := sb.Stamp(shown.Seed.ID)
 	return &protocol.SeedExportResult{SeedID: shown.Seed.ID, Bytes: len(text), Text: protocol.Ptr(text)}, nil
 }
 
 func editRecipe(id string) string {
-	return fmt.Sprintf("edit takes an exported file; run {attn seed export %s}, edit it, then {attn seed edit %s -m - < %s.md}", id, id, id)
+	return fmt.Sprintf("pass {old}/{new} for a targeted edit, or export first: {attn seed export %s}, edit it, then {attn seed edit %s -m - < %s.md}", id, id, id)
 }
 
 type stampedBody struct {
@@ -640,7 +668,12 @@ func isBodySHA256(hash string) bool {
 }
 
 func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.SeedEditArgs) (any, error) {
-	if args.Body == "" {
+	hasOld := args.Old != ""
+	hasBody := args.Body != ""
+	if hasOld && hasBody {
+		return nil, command.Refuse(command.CodeOldAndBody, "pass {old}/{new} or {body}, not both")
+	}
+	if !hasOld && !hasBody {
 		return nil, command.Refuse(command.CodeNotExported, "%s", editRecipe(args.Seed))
 	}
 	msg := seedEditRequest{Cmd: cmdSeedEdit, SeedID: args.Seed, Note: protocol.Ptr(args.Note)}
@@ -648,6 +681,62 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 	if err := d.scoped(&msg, msg.Cmd); err != nil {
 		return nil, err
 	}
+	seed, docRow, err := d.readSeed(msg.SeedID)
+	if err != nil {
+		return nil, gardenFailure("edit", err)
+	}
+	currentSB, err := d.readSeedBodyDoc(seed.ID)
+	if err != nil {
+		return nil, gardenFailure("edit", err)
+	}
+	currentStamp := currentSB.SHA256()
+
+	if hasOld {
+		if wantStamp := strings.TrimSpace(args.Stamp); wantStamp != "" && wantStamp != currentStamp {
+			return nil, command.Refuse(command.CodeStaleStamp, "seed %s changed (expected stamp %s, current %s)", seed.ID, wantStamp, currentStamp)
+		}
+		baseDoc := currentSB.ResolveDoc()
+		ops, planErr := attndoc.PlanStrReplace(baseDoc, args.Old, protocol.Deref(args.New), attndoc.Guard{AllowDelete: args.AllowDelete})
+		if planErr != nil {
+			return nil, mapAttnDocCommandError(seed.ID, planErr)
+		}
+		nextDoc, committed, applyErr := attndoc.ApplyOps(baseDoc, ops)
+		if applyErr != nil {
+			return nil, mapAttnDocCommandError(seed.ID, applyErr)
+		}
+		if err := garden.ValidateBodyEditDoc(nextDoc); err != nil {
+			return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
+		}
+		exported := attndoc.ExportMarkdown(nextDoc)
+		if args.DryRun {
+			latest, _ := d.latestSeedBodyVersion(seed.ID)
+			return &protocol.SeedEditResult{
+				Seed:          d.seedWire(seed, docRow),
+				BodyVersion:   latest.Version,
+				PreviousBytes: len(currentSB.Body),
+				NewBytes:      len(exported),
+				DryRun:        protocol.Ptr(true),
+				Preview:       protocol.Ptr(exported),
+				Stamp:         protocol.Ptr(currentStamp),
+				OpsApplied:    protocol.Ptr(len(committed)),
+			}, nil
+		}
+		msg.Body = exported
+		msg.Doc = &nextDoc
+		msg.BaseBodySHA256 = currentStamp
+		result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+		if err != nil {
+			var conflict seedBodyConflictError
+			if errors.As(err, &conflict) {
+				return nil, command.Refuse(command.CodeStaleStamp, "%s", protocol.MentionedText(err))
+			}
+			return nil, gardenFailure("edit", err)
+		}
+		result.OpsApplied = protocol.Ptr(len(committed))
+		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), committed, nextDoc, d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+		return result, nil
+	}
+
 	stamped, ok := parseStampedBody(args.Body)
 	if !ok {
 		return nil, command.Refuse(command.CodeNotStamped, "%s", editRecipe(msg.SeedID))
@@ -658,6 +747,64 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 	if err := garden.ValidateBodyEdit(stamped.body); err != nil {
 		return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
 	}
+	if stamped.bodySHA256 != currentStamp {
+		return nil, gardenFailure("edit", protocol.Refuse(protocol.RefusalConflict, "%s's body changed before it could be saved; run {attn seed export %s} and reapply your change", seed.ID, msg.SeedID))
+	}
+
+	if currentSB.HasDoc() {
+		ops, diffErr := attndoc.PlanWholeDocDiff(*currentSB.Doc, stamped.body, attndoc.Guard{AllowDelete: args.AllowDelete})
+		if diffErr != nil {
+			return nil, mapAttnDocCommandError(seed.ID, diffErr)
+		}
+		nextDoc, committed, applyErr := attndoc.ApplyOps(*currentSB.Doc, ops)
+		if applyErr != nil {
+			return nil, mapAttnDocCommandError(seed.ID, applyErr)
+		}
+		if err := garden.ValidateBodyEditDoc(nextDoc); err != nil {
+			return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
+		}
+		exported := attndoc.ExportMarkdown(nextDoc)
+		if args.DryRun {
+			latest, _ := d.latestSeedBodyVersion(seed.ID)
+			return &protocol.SeedEditResult{
+				Seed:          d.seedWire(seed, docRow),
+				BodyVersion:   latest.Version,
+				PreviousBytes: len(currentSB.Body),
+				NewBytes:      len(exported),
+				DryRun:        protocol.Ptr(true),
+				Preview:       protocol.Ptr(exported),
+				Stamp:         protocol.Ptr(currentStamp),
+				OpsApplied:    protocol.Ptr(len(committed)),
+			}, nil
+		}
+		msg.Body = exported
+		msg.Doc = &nextDoc
+		msg.BaseBodySHA256 = stamped.bodySHA256
+		result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+		if err != nil {
+			var conflict seedBodyConflictError
+			if errors.As(err, &conflict) {
+				err = protocol.Refuse(protocol.RefusalConflict, "%s; run {attn seed export %s} and reapply your change", protocol.MentionedText(err), msg.SeedID)
+			}
+			return nil, gardenFailure("edit", err)
+		}
+		result.OpsApplied = protocol.Ptr(len(committed))
+		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), committed, nextDoc, d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+		return result, nil
+	}
+
+	if args.DryRun {
+		latest, _ := d.latestSeedBodyVersion(seed.ID)
+		return &protocol.SeedEditResult{
+			Seed:          d.seedWire(seed, docRow),
+			BodyVersion:   latest.Version,
+			PreviousBytes: len(currentSB.Body),
+			NewBytes:      len(stamped.body),
+			DryRun:        protocol.Ptr(true),
+			Preview:       protocol.Ptr(stamped.body),
+			Stamp:         protocol.Ptr(currentStamp),
+		}, nil
+	}
 	msg.Body, msg.BaseBodySHA256 = stamped.body, stamped.bodySHA256
 	result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
 	if err != nil {
@@ -667,6 +814,71 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		}
 		return nil, gardenFailure("edit", err)
 	}
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdown(stamped.body), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+	return result, nil
+}
+
+func (d *Daemon) runSeedPatch(_ context.Context, c command.Caller, args command.SeedPatchArgs) (any, error) {
+	patches, err := decodeStrictPatchOps(args.Ops)
+	if err != nil {
+		return nil, err
+	}
+	msg := seedEditRequest{Cmd: cmdSeedEdit, SeedID: args.Seed, Note: protocol.Ptr(args.Note)}
+	msg.SourceSessionID, msg.ProfileID = gardenScope(c)
+	if err := d.scoped(&msg, msg.Cmd); err != nil {
+		return nil, err
+	}
+	seed, docRow, err := d.readSeed(msg.SeedID)
+	if err != nil {
+		return nil, gardenFailure("patch", err)
+	}
+	currentSB, err := d.readSeedBodyDoc(seed.ID)
+	if err != nil {
+		return nil, gardenFailure("patch", err)
+	}
+	currentStamp := currentSB.SHA256()
+	if wantStamp := strings.TrimSpace(args.Stamp); wantStamp != "" && wantStamp != currentStamp {
+		return nil, command.Refuse(command.CodeStaleStamp, "seed %s changed (expected stamp %s, current %s)", seed.ID, wantStamp, currentStamp)
+	}
+	baseDoc := currentSB.ResolveDoc()
+	ops, planErr := attndoc.PlanPatch(baseDoc, patches, attndoc.Guard{AllowDelete: args.AllowDelete})
+	if planErr != nil {
+		return nil, mapAttnDocCommandError(seed.ID, planErr)
+	}
+	nextDoc, committed, applyErr := attndoc.ApplyOps(baseDoc, ops)
+	if applyErr != nil {
+		return nil, mapAttnDocCommandError(seed.ID, applyErr)
+	}
+	if err := garden.ValidateBodyEditDoc(nextDoc); err != nil {
+		return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
+	}
+	exported := attndoc.ExportMarkdown(nextDoc)
+	if args.DryRun {
+		latest, _ := d.latestSeedBodyVersion(seed.ID)
+		return &protocol.SeedEditResult{
+			Seed:          d.seedWire(seed, docRow),
+			BodyVersion:   latest.Version,
+			PreviousBytes: len(currentSB.Body),
+			NewBytes:      len(exported),
+			DryRun:        protocol.Ptr(true),
+			Preview:       protocol.Ptr(exported),
+			Stamp:         protocol.Ptr(currentStamp),
+			OpsApplied:    protocol.Ptr(len(committed)),
+		}, nil
+	}
+	msg.Body = exported
+	msg.Doc = &nextDoc
+	msg.BaseBodySHA256 = currentStamp
+	result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+	if err != nil {
+		var conflict seedBodyConflictError
+		if errors.As(err, &conflict) {
+			return nil, command.Refuse(command.CodeStaleStamp, "%s", protocol.MentionedText(err))
+		}
+		return nil, gardenFailure("patch", err)
+	}
+	result.OpsApplied = protocol.Ptr(len(committed))
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), committed, nextDoc, d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
 	return result, nil
 }
 

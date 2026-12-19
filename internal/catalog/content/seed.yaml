@@ -21,11 +21,11 @@ groups:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     map:
       rows:
-        - {need: "Find work to pick up; read or claim a seed or plan", tools: [seed_ready, seed_show, seed_tend], references: [garden]}
+        - {need: "Find work; read or claim a seed or plan", tools: [seed_ready, seed_show, seed_tend], references: [garden]}
         - {need: "Record progress, report delegated work, prove a check", tools: [seed_note, seed_check_report], references: [delegated-agent]}
         - {need: "Finish, pause, abandon or give back a seed", tools: [seed_harvest, seed_park, seed_wither, seed_replant]}
         - {need: "Track or find work, split a plan", tools: [seed_search, seed_plant, seed_plot, seed_link], references: [garden]}
-        - {need: "Change a seed's body, checks or files", tools: [seed_edit, seed_check_add, seed_attach]}
+        - {need: "Edit seed body, checks or files", tools: [seed_edit, seed_patch, seed_check_add, seed_attach]}
         - {need: "Wait with your session closed until a deadline, child, blocker or mail wakes you", tools: [seed_wait], references: [garden]}
         - {need: "Update a seed's pulse or bed", tools: [seed_pulse, seed_bed_ls, seed_bed_assign]}
       notes: |
@@ -100,8 +100,8 @@ groups:
         commands: [seed wait]
       - title: Bodies and authorization
         text: |
-          To change a body, export it, edit the file, and submit it with `attn seed edit`. EDITING A BODY in `attn seed guide` gives the steps and explains how to roll back an edit.
-        commands: [seed export, seed edit, seed rollback, seed authorization]
+          To change a passage in place, run `attn seed edit <id> --old "<text>" --new "<text>"`. To edit block structure or layout directly, read block IDs with `attn seed show <id> --blocks` and apply operations with `attn seed patch <id> --ops <json>`. For a whole-body rewrite, export the body with `attn seed export <id>`, edit the file while keeping its first stamp line, and submit it with `attn seed edit <id> -m - < <file>`. All three paths preserve untouched rich blocks and refuse deleting them unless you pass `--allow-delete`. EDITING A BODY in `attn seed guide` gives the full steps and explains how to roll back an edit.
+        commands: [seed export, seed edit, seed patch, seed rollback, seed authorization]
       - title: Seed files and linked documents
         text: |
           To bring a local file into durable seed ownership as a seed file, choose Move or Copy explicitly. Prefer Move. Tracked Git files must use Copy. Repository, Notebook and URL documents stay where they live, as linked documents.
@@ -260,15 +260,17 @@ commands:
     doc: |
       Reads one seed, news first: its state, who tends it and a bookmark; the newest entries on its log, and where the freshest handoff is when it is older than those; every edge that touches it, with seeds discovered from it folded to a count and the open ones; the outline of the plot it is part of; a plot's open children as a board, each with what it waits for, its checks and its newest entry, closed children folded into one line; checks, seed files and linked documents; the body last.
 
-      `since` returns only the log entries saved after a bookmark, on this seed and every seed below it, newest first and labeled by seed, then a new bookmark. `section` returns one part of the body: the section under a heading, or every item that starts with an id like D3.
+      `since` returns only the log entries saved after a bookmark, on this seed and every seed below it, newest first and labeled by seed, then a new bookmark. `section` returns one part of the body: the section under a heading, every item that starts with an id like D3, or (with `blocks`) a single block ID. `blocks` annotates the body (or a heading or block-ID `section`) with attn doc block IDs and `<attn-block>` layout tags.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
       - {name: since, type: bookmark, cli: "--since", one_of: part, doc: "only the log entries saved after the bookmark an earlier read printed, on this seed and every seed below it"}
-      - {name: section, type: text, cli: "--section", one_of: part, placeholder: "<heading|id>", doc: "only the body's section under this heading (exact, or its start), or the items that start with this id, like D3"}
+      - {name: section, type: text, cli: "--section", one_of: part, placeholder: "<heading|id>", doc: "only the body's section under this heading (exact, or its start), the items that start with this id like D3, or a block ID with --blocks"}
+      - {name: blocks, type: bool, cli: "--blocks", doc: "annotate the body with attn doc block IDs and layout tags"}
     result: SeedShowResult
     returns: "{seed: {id, title, status, body, checks, …}, notes, relations, board, bookmark}; with section, the part as text"
     errors:
       - {code: since_and_section, usage: true, fix: 'Pass {since} or {section}, not both.'}
+      - {code: since_and_blocks, usage: true, fix: 'Pass {since} or {blocks}, not both.'}
       - {code: bad_bookmark, usage: true, fix: 'Pass the bookmark number a read of the seed printed.'}
     examples:
       - {seed: s-7k3f9m, since: 3618073}
@@ -657,24 +659,59 @@ commands:
     returns: "{text}"
 
   - name: seed edit
-    summary: save an edited body
+    summary: save an edited body or replace an exact passage
     runs: home
     grant: full
     effect: act
     upfront: true
     doc: |
-      Saves an exported body after editing the file with any tool. Keep the first stamp line: it names the body the edit started from. If the body changed since export, export again and reapply. Empty bodies are refused. Each edit saves a numbered version and a log entry; `note` adds what changed to that entry.
+      Replaces one exact passage (`old` and `new`) in the seed body without re-serializing untouched attn doc blocks, or saves a whole exported body (`body`) with its first stamp line. With `old`, verifies `stamp` when passed (obtain a stamp from `seed_export` or a prior `seed_edit` or `seed_patch` receipt); with `body`, verifies the stamp line at the top of `body`. Previews without saving when `dry_run` is set, and refuses silent deletion of rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md) unless `allow_delete` is set. Empty bodies are refused. Each committed edit saves a numbered version and a log entry; `note` adds what changed to that entry.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
-      - {name: body, type: markdown, required: true, cli: "-m", stdin: true, placeholder: "-", doc: "the exported text, edited, with its first stamp line"}
+      - {name: body, type: markdown, cli: "-m", stdin: true, placeholder: "-", doc: "the exported text, edited, with its first stamp line"}
+      - {name: old, type: text, cli: "--old", doc: "exact passage to replace in the seed body"}
+      - {name: new, type: typed_text, cli: "--new", doc: "replacement text for `old`; empty or omitted deletes the passage"}
+      - {name: stamp, type: text, cli: "--stamp", doc: "with `old`, expected body SHA-256 stamp from `seed_export` or a prior edit receipt"}
+      - {name: allow_delete, type: bool, cli: "--allow-delete", doc: "allow deleting rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md)"}
+      - {name: dry_run, type: bool, cli: "--dry-run", doc: "preview the planned edit without saving"}
       - {name: note, type: text, cli: "--note", placeholder: '"<what changed>"', doc: "what changed, saved on the edit entry"}
     result: SeedEditResult
-    receipt: [body_version, previous_bytes, new_bytes, seed.id, seed.step_slug]
+    receipt: [body_version, previous_bytes, new_bytes, seed.id, seed.step_slug, stamp, ops_applied, dry_run]
     errors:
-      - {code: not_exported, usage: true, fix: 'Export the seed, edit the file, and pass its whole text as {body}.'}
+      - {code: not_exported, usage: true, fix: 'Pass {old} and {new} for a targeted edit, or export the seed, edit the file, and pass its whole text as {body}.'}
+      - {code: old_and_body, usage: true, fix: 'Pass {old} or {body}, not both.'}
       - {code: not_stamped, fix: 'Pass the exported text whole as {body}, its first stamp line included.'}
       - {code: other_seed, fix: 'Export the seed you name in {seed}, reapply your change to that export, and pass it as {body}.'}
       - {code: invalid_body, fix: 'Keep text below the stamp line, within the body size limit.'}
+      - {code: passage_not_found, fix: 'Read the seed again with {attn seed show} and copy {old} exactly as it holds it.'}
+      - {code: passage_not_unique, fix: 'Include more surrounding text in {old} so it appears once.'}
+      - {code: stale_stamp, fix: 'Export the seed with {attn seed export} and retry with its latest {stamp}.'}
+      - {code: rich_block_delete_refused, fix: 'Keep rich blocks intact, or pass {allow_delete} if removing them is intentional.'}
+
+  - name: seed patch
+    summary: apply targeted block-ID ops to a seed body
+    runs: home
+    grant: full
+    effect: act
+    upfront: true
+    doc: |
+      Applies a JSON array of targeted block operations directly to a seed's attn doc body, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed (from `seed_export` or a prior edit receipt), and previews without writing when `dry_run` is set.
+    args:
+      - {name: seed, type: seed, required: true, cli: pos}
+      - {name: ops, type: text, required: true, cli: "--ops", doc: "JSON array of patch operations"}
+      - {name: stamp, type: text, cli: "--stamp", doc: "expected body SHA-256 stamp from `seed_export` or a prior edit receipt"}
+      - {name: allow_delete, type: bool, cli: "--allow-delete", doc: "allow deleting rich blocks"}
+      - {name: dry_run, type: bool, cli: "--dry-run", doc: "preview the planned patch without saving"}
+      - {name: note, type: text, cli: "--note", placeholder: '"<what changed>"', doc: "what changed, saved on the edit entry"}
+    result: SeedEditResult
+    receipt: [body_version, previous_bytes, new_bytes, seed.id, seed.step_slug, stamp, ops_applied, dry_run]
+    errors:
+      - {code: stale_stamp, fix: 'Export the seed with {attn seed export} and retry with its latest {stamp}.'}
+      - {code: rich_block_delete_refused, fix: 'Keep rich blocks intact, or pass {allow_delete} if removing them is intentional.'}
+      - {code: invalid_patch, fix: 'Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles.'}
+      - {code: invalid_body, fix: 'Keep nonempty text within the body size limit.'}
+    examples:
+      - {seed: s-7k3f9m, ops: '[{"op":"move","id":"b_05","parent":"","index":1}]'}
 
   - name: seed rollback
     summary: restore an earlier body

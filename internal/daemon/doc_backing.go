@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/fsdoc"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/who"
 )
 
 type docWriteResult struct {
@@ -313,3 +316,87 @@ func (b remoteDocBacking) Move(_ string) docBacking { return b }
 func isTileDocNotFound(message string) bool {
 	return strings.Contains(message, "file not found:") || strings.Contains(message, "no such file or directory")
 }
+
+type seedDocBacking struct {
+	d         *Daemon
+	profileID string
+	seedID    string
+	actor     who.Actor
+}
+
+func (b seedDocBacking) Key() string       { return "attn://seed/" + b.seedID }
+func (b seedDocBacking) Display() string   { return "seed:" + b.seedID }
+func (b seedDocBacking) Host() string      { return "" }
+func (b seedDocBacking) Path() string      { return "seed:" + b.seedID }
+func (b seedDocBacking) LocalRoot() string { return "" }
+func (b seedDocBacking) IsNotebook() bool  { return false }
+
+func seedBackingCanonical(sb garden.SeedBody) ([]byte, error) {
+	if sb.HasDoc() && len(sb.Doc.Blocks) > 0 {
+		return sb.DocJSON, nil
+	}
+	doc := sb.ResolveDoc()
+	if len(doc.Blocks) == 0 {
+		doc.Blocks = []attndoc.Block{{ID: "b_01", T: attndoc.BlockParagraph}}
+	}
+	return attndoc.MarshalCanonical(doc)
+}
+
+func seedBackingHash(sb garden.SeedBody) string {
+	raw, err := seedBackingCanonical(sb)
+	if err != nil {
+		return ""
+	}
+	return notebook.Hash(raw)
+}
+
+func (b seedDocBacking) Read(_ context.Context) (string, bool, error) {
+	seed, _, err := b.d.readSeed(b.seedID)
+	if err != nil {
+		return "", false, nil
+	}
+	if b.profileID != "" && seed.ProfileID != b.profileID {
+		return "", false, nil
+	}
+	sb, err := b.d.readSeedBodyDoc(b.seedID)
+	if err != nil {
+		return "", false, err
+	}
+	raw, err := seedBackingCanonical(sb)
+	if err != nil {
+		return "", false, err
+	}
+	return string(raw), true, nil
+}
+
+func (b seedDocBacking) Write(_ context.Context, text, baseHash string) (docWriteResult, error) {
+	seed, _, err := b.d.readSeed(b.seedID)
+	if err != nil || (b.profileID != "" && seed.ProfileID != b.profileID) {
+		return docWriteResult{}, fmt.Errorf("seed %s not found", b.seedID)
+	}
+	raw := []byte(text)
+	nextDoc, err := attndoc.ParseStrict(raw)
+	if err != nil {
+		return docWriteResult{}, err
+	}
+	actor := b.actor
+	if actor.IsZero() {
+		actor = who.User()
+	}
+	if err := b.d.commitSeedInlineDocEdit(b.seedID, nextDoc, raw, baseHash, actor); err != nil {
+		var conflict seedBodyConflictError
+		if errors.As(err, &conflict) {
+			return docWriteResult{conflict: true}, nil
+		}
+		return docWriteResult{}, err
+	}
+	return docWriteResult{hash: notebook.Hash(raw)}, nil
+}
+
+func (b seedDocBacking) WithWriteLock(fn func() (hash string, wrote bool)) {
+	fn()
+}
+
+func (b seedDocBacking) AfterWrite(_ string, _ docWriteResult) {}
+func (b seedDocBacking) NotifyChanged()                        {}
+func (b seedDocBacking) Move(_ string) docBacking              { return b }

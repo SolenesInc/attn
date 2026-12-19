@@ -20,6 +20,7 @@ import (
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
 )
 
 var errBlockDocConflict = errors.New("document changed on disk; reopen to resync")
@@ -192,9 +193,16 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 }
 
 func (d *Daemon) dropBlockDocClient(client *wsClient) {
+	d.dropBlockDocsOutside(client, "")
+}
+
+func (d *Daemon) dropBlockDocsOutside(client *wsClient, keepProfileID string) {
 	d.blockDocs.mu.Lock()
 	docs := make([]*blockDoc, 0, len(d.blockDocs.byID))
 	for _, bd := range d.blockDocs.byID {
+		if keepProfileID != "" && bd.profileID == keepProfileID {
+			continue
+		}
 		bd.holds++
 		docs = append(docs, bd)
 	}
@@ -202,12 +210,20 @@ func (d *Daemon) dropBlockDocClient(client *wsClient) {
 
 	for _, bd := range docs {
 		bd.mu.Lock()
+		removed := false
 		for cid, c := range bd.members {
 			if c == client {
 				delete(bd.members, cid)
+				removed = true
 			}
 		}
+		empty := removed && len(bd.members) == 0
 		bd.mu.Unlock()
+		if empty {
+			if sb, ok := bd.backing.(seedDocBacking); ok {
+				d.closeSeedBodyCoalesce(sb.seedID)
+			}
+		}
 		d.releaseBlockDoc(bd)
 	}
 }
@@ -215,6 +231,10 @@ func (d *Daemon) dropBlockDocClient(client *wsClient) {
 func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpenMessage) {
 	rawHost := strings.TrimSpace(protocol.Deref(msg.Host))
 	rawPath := strings.TrimSpace(msg.Path)
+	rawSeedID := strings.TrimSpace(protocol.Deref(msg.SeedID))
+	if rawSeedID == "" && strings.HasPrefix(rawPath, "seed:") {
+		rawSeedID = strings.TrimSpace(strings.TrimPrefix(rawPath, "seed:"))
+	}
 	profileID := d.profileForClient(client)
 	trusted := client.isTrustedAppClient()
 	d.life.Go("handleDocBlockOpen", func() {
@@ -226,22 +246,33 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 				Error:     protocol.Ptr(err.Error()),
 			})
 		}
-		if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
-			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-			return
-		}
-		backing, err := d.resolveDocBacking(profileID, rawHost, rawPath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !attndoc.IsAttnDocPath(backing.Path()) {
-			fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
-			return
-		}
-		if !trusted && !backing.IsNotebook() {
-			fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
-			return
+		var backing docBacking
+		if rawSeedID != "" {
+			seed, _, err := d.readSeed(rawSeedID)
+			if err != nil || seed.ProfileID != profileID {
+				fail(fmt.Errorf("seed %s not found", rawSeedID))
+				return
+			}
+			backing = seedDocBacking{d: d, profileID: profileID, seedID: seed.ID, actor: who.User()}
+		} else {
+			if (rawHost != "" || filepath.IsAbs(rawPath)) && !trusted {
+				fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+				return
+			}
+			var err error
+			backing, err = d.resolveDocBacking(profileID, rawHost, rawPath, "")
+			if err != nil {
+				fail(err)
+				return
+			}
+			if !attndoc.IsAttnDocPath(backing.Path()) {
+				fail(fmt.Errorf("%s is not an .attndoc file", backing.Display()))
+				return
+			}
+			if !trusted && !backing.IsNotebook() {
+				fail(errors.New("opening a document outside the Notebook requires the authenticated attn app client"))
+				return
+			}
 		}
 		bd := d.holdBlockDoc(profileID, backing)
 		defer d.releaseBlockDoc(bd)
@@ -293,7 +324,13 @@ func (d *Daemon) handleDocBlockClose(client *wsClient, msg *protocol.DocBlockClo
 	if bd.members[msg.Client] == client {
 		delete(bd.members, msg.Client)
 	}
+	empty := len(bd.members) == 0
 	bd.mu.Unlock()
+	if empty {
+		if sb, ok := bd.backing.(seedDocBacking); ok {
+			d.closeSeedBodyCoalesce(sb.seedID)
+		}
+	}
 }
 
 func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMessage) {
@@ -320,7 +357,7 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 		}
 
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client {
+		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
 			bd.mu.Unlock()
 			refuse(errors.New("this client has not opened the document"))
 			return
@@ -425,7 +462,9 @@ func (d *Daemon) handleDocBlockOp(client *wsClient, msg *protocol.DocBlockOpMess
 		bd.repairedIDs = 0
 		recipients := make(map[string]*wsClient, len(bd.members))
 		for cid, c := range bd.members {
-			recipients[cid] = c
+			if d.profileForClient(c) == bd.profileID {
+				recipients[cid] = c
+			}
 		}
 		bd.mu.Unlock()
 
@@ -470,7 +509,7 @@ func (d *Daemon) handleDocBlockComment(client *wsClient, msg *protocol.DocBlockC
 			kind = livedoc.ThreadKindComment
 		}
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client {
+		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
 			bd.mu.Unlock()
 			fail(errors.New("this client has not opened the document"))
 			return
@@ -529,7 +568,7 @@ func (d *Daemon) handleDocBlockReply(client *wsClient, msg *protocol.DocBlockRep
 			return
 		}
 		bd.mu.Lock()
-		if bd.members[msg.Client] != client {
+		if bd.members[msg.Client] != client || d.profileForClient(client) != bd.profileID {
 			bd.mu.Unlock()
 			fail(errors.New("this client has not opened the document"))
 			return
@@ -968,15 +1007,9 @@ func (d *Daemon) runDocPatch(ctx context.Context, c command.Caller, a command.Do
 	if !attndoc.IsAttnDocPath(backing.Path()) {
 		return nil, command.Usage("doc patch requires an .attndoc file, got %s", backing.Display())
 	}
-	var patches []attndoc.PatchOp
-	opsDecoder := json.NewDecoder(strings.NewReader(a.Ops))
-	opsDecoder.DisallowUnknownFields()
-	err = opsDecoder.Decode(&patches)
-	if err == nil && opsDecoder.More() {
-		err = errors.New("unexpected data after the ops array")
-	}
+	patches, err := decodeStrictPatchOps(a.Ops)
 	if err != nil {
-		return nil, command.Refuse(command.CodeInvalidPatch, "invalid --ops JSON: %v", err)
+		return nil, err
 	}
 	res, err := d.mutateAttnDoc(ctx, profileID, backing, a.Stamp, a.DryRun, d.sessionAuthor(c.Session), "Doc patch", func(doc attndoc.Doc) ([]attndoc.Op, error) {
 		return attndoc.PlanPatch(doc, patches, attndoc.Guard{AllowDelete: a.AllowDelete})
@@ -1023,5 +1056,128 @@ func mapAttnDocCommandError(display string, err error) error {
 		return command.Refuse(command.CodeInvalidPatch, "%v", err)
 	default:
 		return err
+	}
+}
+
+func decodeStrictPatchOps(raw string) ([]attndoc.PatchOp, error) {
+	var patches []attndoc.PatchOp
+	opsDecoder := json.NewDecoder(strings.NewReader(raw))
+	opsDecoder.DisallowUnknownFields()
+	err := opsDecoder.Decode(&patches)
+	if err == nil && opsDecoder.More() {
+		err = errors.New("unexpected data after the ops array")
+	}
+	if err != nil {
+		return nil, command.Refuse(command.CodeInvalidPatch, "invalid --ops JSON: %v", err)
+	}
+	return patches, nil
+}
+
+func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string, ops []attndoc.Op, nextDoc attndoc.Doc, author livedoc.Author, note string) {
+	mapKey := blockDocMapKey(profileID, "attn://seed/"+seedID)
+	d.blockDocs.mu.Lock()
+	bd := d.blockDocs.byKey[mapKey]
+	if bd != nil {
+		bd.holds++
+	}
+	d.blockDocs.mu.Unlock()
+	if bd == nil {
+		return
+	}
+	defer d.releaseBlockDoc(bd)
+
+	raw, err := attndoc.MarshalCanonical(nextDoc)
+	if err != nil {
+		return
+	}
+	newHash := notebook.Hash(raw)
+	nextStamp := attndoc.StampBytes(raw)
+
+	sendResync := func(docID string, recipients map[string]*wsClient) {
+		for cid, c := range recipients {
+			d.sendToClient(c, protocol.DocBlockRefusedMessage{
+				Event:  protocol.EventDocBlockRefused,
+				Doc:    docID,
+				Client: cid,
+				Error:  "resync",
+			})
+		}
+	}
+
+	bd.mu.Lock()
+	if bd.fileHash == newHash {
+		bd.mu.Unlock()
+		return
+	}
+	recipients := make(map[string]*wsClient, len(bd.members))
+	for cid, c := range bd.members {
+		if d.profileForClient(c) == bd.profileID {
+			recipients[cid] = c
+		}
+	}
+	docID := bd.id
+
+	forceResync := len(ops) == 0 || (expectedPreHash != "" && bd.fileHash != expectedPreHash)
+	if forceResync {
+		_ = d.reloadBlockDocLocked(d.life.Context(), bd)
+		bd.rev++
+		sidecarBytes, _ := json.Marshal(bd.sidecar)
+		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+		bd.mu.Unlock()
+		sendResync(docID, recipients)
+		return
+	}
+
+	nextRev := bd.rev + 1
+	opID := "cli-" + uuid.NewString()[:12]
+	opsBytes, _ := json.Marshal(ops)
+	authorBytes, _ := json.Marshal(author)
+	edit := livedoc.Edit{
+		ID:       opID,
+		Author:   author,
+		Activity: note,
+		At:       time.Now().UTC(),
+	}
+	if edit.Activity == "" {
+		edit.Activity = agentEditActivity
+	}
+	updateSidecarForOps(&bd.sidecar, ops, edit)
+	sidecarBytes, _ := json.Marshal(bd.sidecar)
+	if err := d.store.AppendAttnDocSidecarOp(profileID, bd.backing.Key(), store.AttnDocSidecarOp{
+		Rev:      nextRev,
+		OpID:     opID,
+		ClientID: liveDocDaemonClient,
+		Ops:      opsBytes,
+		Author:   authorBytes,
+	}, sidecarBytes); err != nil {
+		_ = d.reloadBlockDocLocked(d.life.Context(), bd)
+		bd.rev++
+		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+		bd.mu.Unlock()
+		sendResync(docID, recipients)
+		return
+	}
+	bd.doc = nextDoc
+	bd.fileHash = newHash
+	bd.rev = nextRev
+	bd.stamp = nextStamp
+	bd.repairedIDs = 0
+	bd.mu.Unlock()
+
+	if len(recipients) > 0 {
+		protoAuthor := protocolLiveDocAuthor(author)
+		for cid, c := range recipients {
+			d.sendToClient(c, protocol.DocBlockOpsMessage{
+				Event:       protocol.EventDocBlockOps,
+				Doc:         docID,
+				Client:      cid,
+				Rev:         nextRev,
+				OpID:        opID,
+				Stamp:       nextStamp,
+				OpsJson:     string(opsBytes),
+				SidecarJson: protocol.Ptr(string(sidecarBytes)),
+				Author:      &protoAuthor,
+			})
+		}
 	}
 }

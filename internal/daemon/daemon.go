@@ -359,8 +359,9 @@ type Daemon struct {
 	gardenSeedEventConsumerErr     error
 	gardenSeedEventConsumerStarted bool
 
-	liveDocs  liveDocs
-	blockDocs blockDocs
+	liveDocs         liveDocs
+	blockDocs        blockDocs
+	seedBodyCoalesce seedBodyCoalescer
 
 	docSubsMu              sync.Mutex
 	docSubs                map[string]*docSubscription

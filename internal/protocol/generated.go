@@ -6364,6 +6364,9 @@ type DocBlockOpenMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SeedID corresponds to the JSON schema field "seed_id".
+	SeedID *string `json:"seed_id,omitempty,omitzero"`
 }
 
 type DocBlockOpsMessage struct {
@@ -14688,6 +14691,9 @@ type Seed struct {
 	// Body corresponds to the JSON schema field "body".
 	Body string `json:"body"`
 
+	// BodyDocJson corresponds to the JSON schema field "body_doc_json".
+	BodyDocJson *string `json:"body_doc_json,omitempty,omitzero"`
+
 	// Checks corresponds to the JSON schema field "checks".
 	Checks []SeedCheck `json:"checks,omitempty,omitzero"`
 
@@ -15333,14 +15339,26 @@ type SeedEditResult struct {
 	// BodyVersion corresponds to the JSON schema field "body_version".
 	BodyVersion int `json:"body_version"`
 
+	// DryRun corresponds to the JSON schema field "dry_run".
+	DryRun *bool `json:"dry_run,omitempty,omitzero"`
+
 	// NewBytes corresponds to the JSON schema field "new_bytes".
 	NewBytes int `json:"new_bytes"`
+
+	// OpsApplied corresponds to the JSON schema field "ops_applied".
+	OpsApplied *int `json:"ops_applied,omitempty,omitzero"`
+
+	// Preview corresponds to the JSON schema field "preview".
+	Preview *string `json:"preview,omitempty,omitzero"`
 
 	// PreviousBytes corresponds to the JSON schema field "previous_bytes".
 	PreviousBytes int `json:"previous_bytes"`
 
 	// Seed corresponds to the JSON schema field "seed".
 	Seed Seed `json:"seed"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp *string `json:"stamp,omitempty,omitzero"`
 }
 
 type SeedExportResult struct {
@@ -15818,6 +15836,9 @@ type SeedPlantResult struct {
 	// Body corresponds to the JSON schema field "body".
 	Body string `json:"body"`
 
+	// BodyDocJson corresponds to the JSON schema field "body_doc_json".
+	BodyDocJson *string `json:"body_doc_json,omitempty,omitzero"`
+
 	// Checks corresponds to the JSON schema field "checks".
 	Checks []SeedCheck `json:"checks,omitempty,omitzero"`
 
@@ -16034,8 +16055,17 @@ type SeedRollbackResult struct {
 	// BodyVersion corresponds to the JSON schema field "body_version".
 	BodyVersion int `json:"body_version"`
 
+	// DryRun corresponds to the JSON schema field "dry_run".
+	DryRun *bool `json:"dry_run,omitempty,omitzero"`
+
 	// NewBytes corresponds to the JSON schema field "new_bytes".
 	NewBytes int `json:"new_bytes"`
+
+	// OpsApplied corresponds to the JSON schema field "ops_applied".
+	OpsApplied *int `json:"ops_applied,omitempty,omitzero"`
+
+	// Preview corresponds to the JSON schema field "preview".
+	Preview *string `json:"preview,omitempty,omitzero"`
 
 	// PreviousBytes corresponds to the JSON schema field "previous_bytes".
 	PreviousBytes int `json:"previous_bytes"`
@@ -16045,6 +16075,9 @@ type SeedRollbackResult struct {
 
 	// Seed corresponds to the JSON schema field "seed".
 	Seed Seed `json:"seed"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp *string `json:"stamp,omitempty,omitzero"`
 }
 
 type SeedRow struct {

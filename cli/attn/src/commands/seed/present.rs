@@ -170,13 +170,7 @@ impl Family for Seed {
                 &command::decode::<SeedWatchResult>(run, &Seed, cmd, &result)?,
                 cmd.name == "unwatch",
             ),
-            "edit" => {
-                let result: SeedEditResult = command::decode(run, &Seed, cmd, &result)?;
-                format!(
-                    "updated {}: body v{}, {} → {} bytes\n",
-                    result.seed.id, result.body_version, result.previous_bytes, result.new_bytes
-                )
-            }
+            "edit" | "patch" => edit_result(&command::decode(run, &Seed, cmd, &result)?),
             "rollback" => {
                 let result: SeedRollbackResult = command::decode(run, &Seed, cmd, &result)?;
                 format!(
@@ -216,6 +210,24 @@ impl Family for Seed {
         };
         print_stdout(&out);
         Ok(())
+    }
+}
+
+fn edit_result(result: &SeedEditResult) -> String {
+    if result.dry_run == Some(true) {
+        format!(
+            "dry-run {}: {} → {} bytes ({} ops)\n{}\n",
+            result.seed.id,
+            result.previous_bytes,
+            result.new_bytes,
+            result.ops_applied.unwrap_or(0),
+            result.preview.as_deref().unwrap_or("")
+        )
+    } else {
+        format!(
+            "updated {}: body v{}, {} → {} bytes\n",
+            result.seed.id, result.body_version, result.previous_bytes, result.new_bytes
+        )
     }
 }
 

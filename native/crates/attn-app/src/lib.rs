@@ -313,6 +313,7 @@ pub fn bind(
             if was && !is {
                 harness::logo::disconnected(state);
                 notebook::disconnected(state);
+                garden::disconnected(state);
                 settings::disconnected(state);
             }
             if machine_lost {
