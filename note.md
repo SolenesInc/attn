@@ -1,0 +1,1 @@
+Fixes red main (CI run 50451634957): the daemon wire test for a seed_edit without its stamp line now expects the current not_stamped recipe, which offers old/new targeted edits since 9284568e8 added them. The product wording was intended, so only the assertion changed; it now also checks that a tool caller gets the `seed_export(...)` call.
