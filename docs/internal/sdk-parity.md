@@ -11,6 +11,8 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
 | Fake model, its script and its request recorder | `internal/fakeclaudeapi` |
 | Fake MCP servers a scenario declares | `internal/fakeagent/mcp.go` |
+| Stand-ins for `claude`: the player and the scripted CLI | `internal/fakeagent/claude_recorded.go`, `claude_scripted.go` |
+| The spec: behaviour statements, each citing a scenario, with their measured windows | `docs/internal/sdk-contract/<family>.md` |
 
 ## The claim and what it leaves out
 
@@ -98,6 +100,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
 | `model` | the fake model's rules, below |
 | `mcp` | `{<name>: {transport, tools, resources}}`: fake MCP servers, `stdio` or `http`, each tool `{name, description, inputSchema, result}` with `result` the `CallToolResult` every call returns, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
+| `cli` | a script the scripted CLI runs in place of `claude`, in every tier; a scenario has a `model` or a `cli`, not both |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
 
@@ -133,6 +136,31 @@ Release a hold only after an `await` on a message the held stream already sent. 
 On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. A 429 carrying the `anthropic-ratelimit-unified-*` headers yields `api_retry` and no `rate_limit_event`. An `Agent` call starts its subagent in the background.
 
 The orchestrator starts a scenario's `http` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. Both serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`.
+
+### CLI scripts
+
+A `cli` script is a list of steps, each with one action. After the last step the scripted CLI reads stdin to its end and exits 0.
+
+| Step | Does |
+| --- | --- |
+| `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind ends the CLI with exit 1. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
+| `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
+| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line that is not one |
+| `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
+| `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
+| `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |
+| `{"stderr": "text"}`, `{"exit": 0}` | writes a line to stderr, or exits with the code |
+
+`TestScriptedFramesHaveARealExample` fails on a frame a script writes whose kind, or one of whose key paths, no recording of the real CLI shows. A frame the real CLI never sent here cites its `sdk.d.ts` declaration row with `"declared": "<row>"` on the same step.
+
+## Stand-ins
+
+Two stand-ins take the place of `claude`, in process for the port's tests (`fakeagent.PlayClaude`, `fakeagent.ScriptClaude`, each a `sdkparity.Starter` started inside a `synctest` bubble) and as the `claude` executable through `fakeagent.Main`, which reads `claude_stream` in `fakeagent.json`:
+
+- The player plays a recording back by the positional rule its doc comment states. In process it lets the bubble settle before each run of output lines, so a caller that wrote a stdin line before reading what the reference read first gets exit 1. It settles by sleeping a nanosecond on the bubble's clock, since Go refuses a second `synctest.Wait` beside the caller's, so each run comes a nanosecond of bubble time late: a caller's `synctest.Wait` returns before the run is written, and the caller sees it once it reads stdout or calls `time.Sleep` past that nanosecond before `synctest.Wait`. It plays a `timing` scenario at the recorded offsets.
+- The scripted CLI runs a scenario's `cli` script.
+
+As executables both write their own process log, as the tap does for the real CLI. A stand-in killed with SIGKILL cannot record its death, so it starts itself again as `claude-exit-observer`, which appends `death` to `wire.jsonl` when the stand-in ends without recording an exit.
 
 ## The manifest
 
@@ -187,10 +215,12 @@ Go-only API the TypeScript SDK does not have:
 Run from the repository root:
 
 - `go run ./scripts/sdk-parity fetch [version]` downloads an SDK release, its platform CLI, the TypeScript compiler in `scripts/sdk-parity/node/typescript.version` and a clone of anthropics/claude-agent-sdk-typescript into `~/.cache/attn-sdk-parity/`. Each tarball must match its npm `dist.integrity`; nothing runs `npm install` or a package script.
-- `go run ./scripts/sdk-parity record [family/name …]` runs the reference ten times on the pinned CLI and writes the recording only when every run matches the first and no run tried to reach a host.
+- `go run ./scripts/sdk-parity record [family/name …]` runs the reference ten times on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and writes the recording only when every run matches the first and no run tried to reach a host. A SIGTERM repeated 0.1 ms later counts once in that match, because the kernel and Go's runtime merge a signal that arrives while the same signal is pending.
+- `go run ./scripts/sdk-parity replay-ts [family/name …]` runs the reference against each committed recording through the player executable and fails when any channel the replay tier compares, or stdout, differs from the recording. The api channel is left out, because the player sends the fake API nothing. A failure means the replay tiers no longer test what the reference does.
+- `go run ./scripts/sdk-parity timings [--runs N] [--env K=V] <family/name | path.json>` runs the reference N times, 20 by default, and prints each lifecycle event's delay after the event before it, run by run, with the window: the spread doubled, from the fastest run minus half the spread to the slowest plus half. `--env` adds a variable to the base environment, which the driver and the CLI both get.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
-Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.
+Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. The node driver exits once the SDK holds no timer and no child, so a close's SIGKILL lands inside the run. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.
