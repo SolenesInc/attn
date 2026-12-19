@@ -147,3 +147,6 @@ changelog:0.3.328#3   not-applicable  a CLI change to managed settings it reads;
 changelog:0.3.328#4   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
 changelog:0.3.328#5   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
 changelog:0.3.328#9   not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
+
+# Recorded scenarios the port does not match yet; the port's fix deletes the line
+scenario:settings/sandbox-merge-drops  planned  s-m6qrzy C-b: the port keeps settings values the sandbox option drops, and writes extraArgs.settings as a second --settings

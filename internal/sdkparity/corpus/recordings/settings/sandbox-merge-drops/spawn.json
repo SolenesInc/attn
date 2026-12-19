@@ -1,0 +1,1082 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"deny\":[\"/srv/a\",\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"denyRead\":[\"/srv/data\"]},\"enabled\":true,\"failIfUnavailable\":true}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"denyWrite\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[],\"denyRead\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"credentials\":{\"files\":[{\"path\":\"/srv/token\",\"mode\":\"deny\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allow\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"model\":\"claude-from-extra-args\",\"sandbox\":{\"filesystem\":{\"denyRead\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"~/keys\",\"/srv/ok\"],\"denyRead\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/ok\"],\"denyRead\":[\"~/.ssh\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/ok\"],\"deny\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/e\"],\"deny\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/datum\"],\"denyRead\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/ok/**\"],\"denyRead\":[\"/srv/data\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allow\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allow\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowWrite\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowWrite\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"denyRead\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"deny\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"network\":{\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"credentials\":{\"files\":[{\"path\":\"/srv/token\",\"mode\":\"deny\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"enabled\":true,\"failIfUnavailable\":true}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"denyWrite\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"deny\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"network\":{\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{},\"credentials\":{\"preset\":\"standard\"}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true,\"denyRead\":[\"/srv/b\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"deniedDomains\":[\"bad.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"allow\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"strictAllowlist\":true}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"network\":{\"httpProxyPort\":9999,\"allowedDomains\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"filesystem\":{\"disabled\":true,\"allowRead\":[\"secrets/key\",\"~/keys\"],\"allowWrite\":[\"/srv/w\"]},\"network\":{\"allow\":[\"evil.example.test\"],\"httpProxyPort\":8888},\"enabled\":true,\"failIfUnavailable\":true}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowWrite\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"credentials\":{\"preset\":\"standard\"}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"credentials\":{\"preset\":\"none\"}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"credentials\":{\"envVars\":[{\"name\":\"TOKEN\",\"mode\":\"deny\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"credentials\":{\"files\":[{\"path\":\"/srv/token\",\"mode\":\"mask\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"credentials\":{}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"network\":{\"deniedDomains\":[\"bad.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"network\":{\"allow\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowWrite\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":false}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allowRead\":[\"/srv/x\"]},\"enabled\":true,\"failIfUnavailable\":true}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"credentials\":{\"preset\":\"none\"}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"credentials\":{\"envVars\":[{\"name\":\"TOKEN\",\"mode\":\"deny\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{},\"credentials\":{\"files\":[{\"path\":\"/srv/token\",\"mode\":\"mask\"}]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"credentials\":{}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"network\":{\"deniedDomains\":[\"bad.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"network\":{\"allow\":[\"good.example.test\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"allow\":[\"/srv/x\"]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"limits\":\"network\",\"credentials\":{\"files\":[]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--settings",
+      "{\"sandbox\":{\"filesystem\":{\"disabled\":true},\"credentials\":{\"files\":[]}}}"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

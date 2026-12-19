@@ -1,0 +1,1499 @@
+{
+  "changelog": [
+    "0.3.345#8",
+    "0.3.346#10"
+  ],
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "deny": [
+                "/srv/a"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "filesystem deny lists"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "enabled": true,
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled dropped by the option filesystem"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "allow": [
+                "evil.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "network allow beside allowedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "httpProxyPort": 8888,
+              "socksProxyPort": 1080,
+              "trustGitOverSsh": [
+                "git.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "proxy ports beside allowedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyWrite": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside denyWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "secrets/key"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "relative allowRead beside denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {}
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "disabled": true
+          },
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/token",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "the option disabled with credentials files"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowWrite": [
+                "/srv/w"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allow": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowWrite beside the option allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        },
+        "extraArgs": {
+          "settings": "{\"model\":\"claude-from-extra-args\"}"
+        }
+      },
+      "steps": [
+        {
+          "send": "extraArgs settings beside sandbox"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "~/keys",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "tilde allowRead beside denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "~/.ssh/config",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "~/.ssh"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "tilde allowRead inside a tilde denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public",
+                "/srv/ok"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead under the option filesystem deny"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data/public"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/data"
+            ],
+            "allowRead": [
+              "/srv/e"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead under deny beside the option allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/data",
+                "/srv/datum"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowRead equal to and beside denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowRead": [
+                "/srv/*/public",
+                "/srv/ok/**",
+                "/srv/data/**"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/data"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "wildcard allowRead beside denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "allowedDomains": [
+                "evil.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allow": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowedDomains beside the option allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "allowedDomains": [
+                "evil.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowedDomains beside the option allowedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "allow": [
+                "evil.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allow": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allow beside the option allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allow": [
+                "/srv/w"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowWrite": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "filesystem allow beside the option allowWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allowWrite": [
+                "/srv/w"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowWrite": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "allowWrite beside the option allowWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyRead": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside deny"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside allowedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/token",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside credentials files"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "enabled": true
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside enabled only"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "denyWrite": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside denyWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "deny": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside deny"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside allowedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "preset": "standard"
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside credentials preset standard"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "disabled": true,
+            "denyRead": [
+              "/srv/b"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option disabled and denyRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "httpProxyPort": 8888,
+              "socksProxyPort": 1080,
+              "trustGitOverSsh": [
+                "git.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "deniedDomains": [
+              "bad.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "proxy ports beside deniedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "httpProxyPort": 8888,
+              "socksProxyPort": 1080,
+              "trustGitOverSsh": [
+                "git.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allow": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "proxy ports beside network allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "httpProxyPort": 8888,
+              "socksProxyPort": 1080,
+              "trustGitOverSsh": [
+                "git.example.test"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "strictAllowlist": true
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "proxy ports beside strictAllowlist"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "network": {
+              "httpProxyPort": 8888,
+              "socksProxyPort": 1080
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allowedDomains": [
+              "good.example.test"
+            ],
+            "httpProxyPort": 9999
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "proxy ports beside the option httpProxyPort"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network",
+            "filesystem": {
+              "disabled": true,
+              "allowRead": [
+                "secrets/key",
+                "~/keys"
+              ],
+              "allowWrite": [
+                "/srv/w"
+              ]
+            },
+            "network": {
+              "allow": [
+                "evil.example.test"
+              ],
+              "httpProxyPort": 8888
+            }
+          }
+        },
+        "sandbox": {
+          "enabled": true
+        }
+      },
+      "steps": [
+        {
+          "send": "everything beside enabled only"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowRead": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowWrite": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option allowWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {}
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option empty filesystem"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "disabled": true
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option disabled"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "preset": "standard"
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option preset standard"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "preset": "none"
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option preset none"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "envVars": [
+              {
+                "name": "TOKEN",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option envVars"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/token",
+                "mode": "mask"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option files mask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {}
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option empty credentials"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "network": {
+            "deniedDomains": [
+              "bad.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option deniedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allow": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option network allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowWrite": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option allowWrite"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allowRead": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {}
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option empty filesystem"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "disabled": false
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option disabled false"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "enabled": true,
+          "filesystem": {
+            "allowRead": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside enabled and the option allowRead"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "preset": "none"
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option preset none"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "envVars": [
+              {
+                "name": "TOKEN",
+                "mode": "deny"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option envVars"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": [
+              {
+                "path": "/srv/token",
+                "mode": "mask"
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option files mask"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {}
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option empty credentials"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "deniedDomains": [
+              "bad.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option deniedDomains"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "network": {
+            "allow": [
+              "good.example.test"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option network allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "allow": [
+                "/srv/w"
+              ]
+            }
+          }
+        },
+        "sandbox": {
+          "filesystem": {
+            "allow": [
+              "/srv/x"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "filesystem allow beside the option allow"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "limits": "network"
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": []
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "limits beside the option empty files"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "sandbox": {
+            "filesystem": {
+              "disabled": true
+            }
+          }
+        },
+        "sandbox": {
+          "credentials": {
+            "files": []
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "disabled beside the option empty files"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    }
+  ]
+}
