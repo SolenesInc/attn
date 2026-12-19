@@ -1,0 +1,3 @@
+Modules get a home, behind the experimental setting `modules_enabled` (off). A module is a folder in a profile, declared by `module.toml`. `attn module apply` checks the manifest, then runs every Luau script once through the new `attn-module-check` (built from attn-tile, shipped beside attnd in the app), keeps a numbered copy of the version, and sends `module_source` to the profile's apps. `undo`, `restore` and `remove` are the ways back. Sessions is the first built-in module: its Luau moved from the timing child into `internal/modules/builtin/sessions`.
+
+A refused apply keeps the running version. A home without the checker refuses every apply with scripts and applies nothing unchecked. The loose Linux release binaries don't carry the checker yet.
