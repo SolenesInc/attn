@@ -1,0 +1,1 @@
+The SDK parity accounts tier now stops a runaway CLI inside a turn (the tap counts each streamed assistant message's tokens against the tripwire) and deletes each run's scratch home, which held the test account's token, when the run ends. permissions/bash-denied now runs `touch marker`, so its recording finally holds the canUseTool call and the scripted deny.
