@@ -3,11 +3,16 @@
 package portdriver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
+	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -17,12 +22,14 @@ import (
 )
 
 // Host is where the port's queries run: the executable they start (the port's default when empty), the environment
-// and cwd the CLI inherits, and Spawn when the CLI runs in process.
+// and cwd the CLI inherits, Spawn when the CLI runs in process, and the fake API whose holds a release step lifts,
+// empty when no model answers the CLI, as under the player.
 type Host struct {
 	Executable string
 	Cwd        string
 	Env        []string
 	Spawn      claudesdk.SpawnClaudeCodeProcess
+	API        string
 }
 
 // Channels is what the driver saw, one JSON value per line of each channel file.
@@ -263,11 +270,13 @@ func (r *run) step(s sdkparity.StepSpec) error {
 		if r.input == nil || r.ended {
 			return errors.New("a send step after the prompt stream ended")
 		}
-		r.input <- inputItem{message: userMessage(*s.Send)}
+		r.input <- inputItem{message: UserMessage(*s.Send)}
 	case s.Await != "":
 		r.await(s.Await)
 	case s.Call != "":
 		return r.call(s)
+	case s.Release != "":
+		return r.d.release(s.Release)
 	case s.Pause:
 		r.mu.Lock()
 		r.paused = true
@@ -326,22 +335,44 @@ func (r *run) finish() {
 	}
 }
 
-// userMessage builds the stream message a send step gives: text as a user message the way the reference's driver
-// builds it, or the message as given.
-func userMessage(s sdkparity.Send) claudesdk.UserMessage {
+// UserMessage builds the stream message a send step gives, as the reference's driver builds it: a user message
+// whose content is the step's text or content, with the step's other keys, such as uuid and priority, beside it.
+func UserMessage(s sdkparity.Send) claudesdk.UserMessage {
+	content, _ := json.Marshal(s.Text)
+	var rest claudesdk.Record[json.RawMessage]
 	if len(s.Message) > 0 {
-		return claudesdk.UserMessage{Raw: s.Message}
+		_ = json.Unmarshal(s.Message, &rest)
+		for _, f := range rest {
+			if f.Key == "text" || f.Key == "content" {
+				content = f.Value
+			}
+		}
+		rest = slices.DeleteFunc(rest, func(f claudesdk.Field[json.RawMessage]) bool { return f.Key == "text" || f.Key == "content" })
 	}
-	type message struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	}
-	line, _ := json.Marshal(struct {
-		Type            string  `json:"type"`
-		Message         message `json:"message"`
-		ParentToolUseID *string `json:"parent_tool_use_id"`
-	}{"user", message{"user", s.Text}, nil})
+	message, _ := json.Marshal(claudesdk.Record[json.RawMessage]{{Key: "role", Value: json.RawMessage(`"user"`)}, {Key: "content", Value: content}})
+	line, _ := json.Marshal(append(claudesdk.Record[json.RawMessage]{
+		{Key: "type", Value: json.RawMessage(`"user"`)},
+		{Key: "message", Value: message},
+		{Key: "parent_tool_use_id", Value: json.RawMessage("null")},
+	}, rest...))
 	return claudesdk.UserMessage{Raw: line}
+}
+
+// release lifts the fake API's hold the scenario names, as the reference's driver does.
+func (d *driver) release(name string) error {
+	if d.host.API == "" {
+		return nil
+	}
+	body, _ := json.Marshal(map[string]string{"release": name})
+	resp, err := http.Post(d.host.API+"/control", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("release %s: %w", name, err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the fake API refused release %s: %s", name, resp.Status)
+	}
+	return nil
 }
 
 // startSource is where the reference reports an error query.Start returns: query() throws only when it refuses its
@@ -363,12 +394,38 @@ func YieldedLine(m claudesdk.Message) json.RawMessage {
 	return line
 }
 
-// asJavaScriptReads is a message as a TypeScript caller holds it: JSON.parse reads each number as a double and keeps
-// the last of duplicate keys. The port's Message.Raw keeps the CLI's bytes.
+// asJavaScriptReads is a message as a TypeScript caller holds it and its driver's JSON writes it: JSON.parse reads
+// each number as a double, a number out of range as Infinity, which JSON writes as null, and -0 as negative zero,
+// which JSON writes as 0, and it keeps the last of duplicate keys. The port's Message.Raw keeps the CLI's bytes.
 func asJavaScriptReads(raw json.RawMessage) any {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return raw
+	}
+	return asJavaScriptValue(v)
+}
+
+func asJavaScriptValue(v any) any {
+	switch v := v.(type) {
+	case json.Number:
+		f, _ := strconv.ParseFloat(v.String(), 64)
+		switch {
+		case math.IsInf(f, 0):
+			return nil
+		case f == 0:
+			return 0.0
+		}
+		return f
+	case map[string]any:
+		for k, x := range v {
+			v[k] = asJavaScriptValue(x)
+		}
+	case []any:
+		for i, x := range v {
+			v[i] = asJavaScriptValue(x)
+		}
 	}
 	return v
 }
