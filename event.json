@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: SDK parity player recorded SIGTERM before stdin_end",
+  "at": "2026-12-19T14:32:58.630Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50492220984",
+  "repairs": "42f715a67"
+}
