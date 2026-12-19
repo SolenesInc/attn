@@ -20,7 +20,11 @@ const usage = `usage: sdk-parity <command>
   fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
   live [--family f] [--cli path] [family/name ...]  run the reference and the Go port on the pinned CLI and compare every live channel; every scenario in force when none is named
   prove [--out dir] [family]               run the port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
+  matrix [--out dir]                       run the nightly matrix: live on the pinned, newest, floor and rotating CLIs, the player fidelity run and the drift report, with no network
+  floor --probe                            probe paired CLIs downward from the pin and write the oldest that passes to pin.json's floor
   port-driver run.json                     drive the Go port through a run as driver.mjs drives the SDK (run by live)
+  matrix-run plan.json                     run the matrix's checks with no network (run by matrix)
+  loopback-only command [args ...]         bring loopback up in the matrix's network namespace and become the command (run by matrix on Linux)
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
 Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.
@@ -64,8 +68,16 @@ func main() {
 		err = liveCommand(os.Args[2:])
 	case "prove":
 		err = proveCommand(os.Args[2:])
+	case "matrix":
+		err = matrixCommand(os.Args[2:])
+	case "floor":
+		err = floorCommand(os.Args[2:])
 	case portDriverCommand:
 		err = portDriver(os.Args[2:])
+	case matrixRunCommand:
+		err = matrixRun(os.Args[2:])
+	case loopbackOnlyCommand:
+		err = loopbackOnly(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return

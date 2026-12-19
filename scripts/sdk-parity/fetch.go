@@ -14,6 +14,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -291,6 +293,61 @@ func packageMeta(name, version string) (packageVersion, error) {
 		return packageVersion{}, fmt.Errorf("npm registry: %s@%s has no tarball with a sha512 integrity", name, version)
 	}
 	return meta, nil
+}
+
+// publishedPairs reads the platform package's published 0.3.N releases, each paired with CLI 2.1.N, ascending,
+// and the one npm's latest tag names.
+func publishedPairs() (numbers []int, latest int, err error) {
+	platform, err := platformPackage()
+	if err != nil {
+		return nil, 0, err
+	}
+	req, err := http.NewRequest(http.MethodGet, registry+strings.Replace(platform, "/", "%2f", 1), nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	req.Header.Set("Accept", "application/vnd.npm.install-v1+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, 0, fmt.Errorf("npm registry: %s: %s", platform, resp.Status)
+	}
+	var doc struct {
+		DistTags map[string]string `json:"dist-tags"`
+		Versions map[string]any    `json:"versions"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		return nil, 0, err
+	}
+	for v := range doc.Versions {
+		if n, ok := pairNumber(v, sdkSeries); ok {
+			numbers = append(numbers, n)
+		}
+	}
+	slices.Sort(numbers)
+	latest, ok := pairNumber(doc.DistTags["latest"], sdkSeries)
+	if !ok {
+		return nil, 0, fmt.Errorf("npm registry: %s's latest tag %q is not a %sN release", platform, doc.DistTags["latest"], sdkSeries)
+	}
+	return numbers, latest, nil
+}
+
+// SDK 0.3.N pins CLI 2.1.N (measured for every release from 0.3.300 to 0.3.353), so a release number names both.
+const (
+	sdkSeries = "0.3."
+	cliSeries = "2.1."
+)
+
+func pairNumber(version, series string) (int, bool) {
+	rest, ok := strings.CutPrefix(version, series)
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	return n, err == nil
 }
 
 func downloadChecked(meta packageVersion, dir string) (string, error) {

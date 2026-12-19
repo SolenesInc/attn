@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,34 +37,43 @@ func replayCommand(args []string) error {
 		}
 	}
 	batch := filepath.Join(runsDir(), "replay-ts-"+time.Now().Format("20060102-150405"))
-	standIns := &standIns{dir: batch}
-	failed := 0
-	for _, name := range names {
-		diffs, err := replayScenario(name, f, versionDir, batch, standIns)
-		switch {
-		case errors.As(err, new(interrupted)):
-			return err
-		case err != nil:
-			fmt.Printf("%s: FAILED: %v\n", name, err)
-			failed++
-		case len(diffs) > 0:
-			for _, d := range diffs {
-				fmt.Printf("%s: %s\n", name, d)
-			}
-			fmt.Printf("%s: the reference against the player differs from the recording on %d channels\n", name, len(diffs))
-			failed++
-		default:
-			fmt.Printf("%s: the reference against the player reproduces the recording on every compared channel\n", name)
-		}
+	failed, err := replayAll(os.Stdout, names, f, versionDir, batch, &standIns{dir: batch})
+	if err != nil {
+		return err
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d of %d recordings were not reproduced", failed, len(names))
 	}
-	fmt.Printf("replay-ts: %d of %d recordings reproduced\n", len(names), len(names))
 	return nil
 }
 
-func replayScenario(name string, f fetched, versionDir, batch string, standIns *standIns) ([]sdkparity.Difference, error) {
+// replayAll replays the reference against each named recording and returns how many it did not reproduce. It stops
+// only when interrupted.
+func replayAll(w io.Writer, names []string, f fetched, versionDir, batch string, standIns *standIns) (int, error) {
+	failed := 0
+	for _, name := range names {
+		diffs, err := replayScenario(w, name, f, versionDir, batch, standIns)
+		switch {
+		case errors.As(err, new(interrupted)):
+			return failed, err
+		case err != nil:
+			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
+			failed++
+		case len(diffs) > 0:
+			for _, d := range diffs {
+				fmt.Fprintf(w, "%s: %s\n", name, d)
+			}
+			fmt.Fprintf(w, "%s: the reference against the player differs from the recording on %d channels\n", name, len(diffs))
+			failed++
+		default:
+			fmt.Fprintf(w, "%s: the reference against the player reproduces the recording on every compared channel\n", name)
+		}
+	}
+	fmt.Fprintf(w, "replay-ts: %d of %d recordings reproduced\n", len(names)-failed, len(names))
+	return failed, nil
+}
+
+func replayScenario(w io.Writer, name string, f fetched, versionDir, batch string, standIns *standIns) ([]sdkparity.Difference, error) {
 	sc, path, err := loadScenario(name)
 	if err != nil {
 		return nil, err
@@ -94,16 +104,16 @@ func replayScenario(name string, f fetched, versionDir, batch string, standIns *
 		said, _ := os.ReadFile(log)
 		for _, line := range strings.Split(string(said), "\n") {
 			if strings.HasPrefix(line, fakeagent.PlayerVoice) {
-				fmt.Printf("%s: the player said: %s\n", name, line)
+				fmt.Fprintf(w, "%s: the player said: %s\n", name, line)
 			}
 		}
 	}
 	got := result.recording
-	w, g := sdkparity.Normalize(want), sdkparity.Normalize(got)
+	wantChannels, gotChannels := sdkparity.Normalize(want), sdkparity.Normalize(got)
 	devs := sdkparity.Deviations()
-	diffs := sdkparity.Diff(sc.Name, w, g, sdkparity.Replay, devs)
+	diffs := sdkparity.Diff(sc.Name, wantChannels, gotChannels, sdkparity.Replay, devs)
 	stdout := func(c sdkparity.Channels) sdkparity.Channels {
 		return sdkparity.Channels{sdkparity.ChannelStdout: c[sdkparity.ChannelStdout]}
 	}
-	return append(diffs, sdkparity.Diff(sc.Name, stdout(w), stdout(g), sdkparity.Live, devs)...), nil
+	return append(diffs, sdkparity.Diff(sc.Name, stdout(wantChannels), stdout(gotChannels), sdkparity.Live, devs)...), nil
 }

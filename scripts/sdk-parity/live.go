@@ -52,18 +52,18 @@ func liveCommand(args []string) error {
 	}
 	failed := 0
 	for _, name := range names {
-		diffs, err := liveScenario(name, f, versionDir, *cliPath, batch, standIns)
+		outcome, err := liveScenario(name, f, versionDir, *cliPath, batch, standIns)
 		switch {
 		case errors.As(err, new(interrupted)):
 			return err
 		case err != nil:
 			fmt.Printf("%s: FAILED: %v\n", name, err)
 			failed++
-		case len(diffs) > 0:
-			for _, d := range diffs {
+		case len(outcome.diffs) > 0:
+			for _, d := range outcome.diffs {
 				fmt.Printf("%s: %s\n", name, d)
 			}
-			fmt.Printf("%s: the port differs from the reference on %d channels\n", name, len(diffs))
+			fmt.Printf("%s: the port differs from the reference on %d channels\n", name, len(outcome.diffs))
 			failed++
 		default:
 			fmt.Printf("%s: the port matches the reference on every live channel (%s)\n", name, cli)
@@ -76,40 +76,58 @@ func liveCommand(args []string) error {
 	return nil
 }
 
-func liveScenario(name string, f fetched, versionDir, cliPath, batch string, standIns *standIns) ([]sdkparity.Difference, error) {
+type liveOutcome struct {
+	reference sdkparity.Recording
+	diffs     []sdkparity.Difference
+}
+
+func liveScenario(name string, f fetched, versionDir, cliPath, batch string, standIns *standIns) (liveOutcome, error) {
+	reference, err := runSide(name, "reference", f, versionDir, cliPath, batch, standIns)
+	if err != nil {
+		return liveOutcome{}, err
+	}
+	port, err := runSide(name, "port", f, versionDir, cliPath, batch, standIns)
+	if err != nil {
+		return liveOutcome{}, err
+	}
+	diffs := sdkparity.Diff(name, sdkparity.Normalize(reference), sdkparity.Normalize(port), sdkparity.Live, sdkparity.Deviations())
+	return liveOutcome{reference: reference, diffs: diffs}, nil
+}
+
+// runSide runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
+// scenario with a cli script, with the reference or, for side "port", the Go port, under batch/<scenario>/<side>.
+func runSide(name, side string, f fetched, versionDir, cliPath, batch string, standIns *standIns) (sdkparity.Recording, error) {
 	sc, path, err := loadScenario(name)
 	if err != nil {
-		return nil, err
+		return sdkparity.Recording{}, err
 	}
 	scripted, err := standIns.scripted(sc)
 	if err != nil {
-		return nil, err
+		return sdkparity.Recording{}, err
 	}
 	tripwire := firstRecordingTripwire
-	dir := filepath.Join(corpusDir(), "recordings", filepath.FromSlash(sc.Name))
-	if prior, err := sdkparity.ReadRecording(os.DirFS(dir), "."); err == nil && prior.Meta.DurationMS > 0 {
+	if prior, err := committedRecording(sc.Name); err == nil && prior.Meta.DurationMS > 0 {
 		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
 	}
-	var sides [2]sdkparity.Recording
-	for i, port := range []bool{false, true} {
-		side := map[bool]string{false: "reference", true: "port"}[port]
-		root := filepath.Join(batch, filepath.FromSlash(sc.Name), side)
-		result, err := runReference(runSpec{
-			scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root,
-			tripwire: tripwire, standIn: scripted, port: port, cli: cliPath,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", side, err)
-		}
-		if len(result.refused) > 0 {
-			return nil, fmt.Errorf("the %s tried to reach %s; see %s", side, strings.Join(result.refused, ", "), filepath.Join(root, "refused-hosts.log"))
-		}
-		if bad := sdkparity.CheckYielded(result.recording); len(bad) > 0 {
-			return nil, fmt.Errorf("the %s yielded what its stdout does not hold: %s", side, bad[0])
-		}
-		sides[i] = result.recording
+	root := filepath.Join(batch, filepath.FromSlash(sc.Name), side)
+	result, err := runReference(runSpec{
+		scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root,
+		tripwire: tripwire, standIn: scripted, port: side == "port", cli: cliPath,
+	})
+	if err != nil {
+		return sdkparity.Recording{}, fmt.Errorf("%s: %w", side, err)
 	}
-	return sdkparity.Diff(sc.Name, sdkparity.Normalize(sides[0]), sdkparity.Normalize(sides[1]), sdkparity.Live, sdkparity.Deviations()), nil
+	if len(result.refused) > 0 {
+		return sdkparity.Recording{}, fmt.Errorf("the %s tried to reach %s; see %s", side, strings.Join(result.refused, ", "), filepath.Join(root, "refused-hosts.log"))
+	}
+	if bad := sdkparity.CheckYielded(result.recording); len(bad) > 0 {
+		return sdkparity.Recording{}, fmt.Errorf("the %s yielded what its stdout does not hold: %s", side, bad[0])
+	}
+	return result.recording, nil
+}
+
+func committedRecording(name string) (sdkparity.Recording, error) {
+	return sdkparity.ReadRecording(os.DirFS(filepath.Join(corpusDir(), "recordings", filepath.FromSlash(name))), ".")
 }
 
 // inForceScenarios names every recorded scenario in force, or a family's.
