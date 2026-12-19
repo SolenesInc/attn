@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestEveryCommandStartsWithoutPayingForInitItNeverUses: package-init allocations 6571 > 4500",
+  "at": "2026-12-19T06:52:55.832Z",
+  "fixesBug": "5f5dd53794065ee9cb2cf28f31bd0b1ceceba210"
+}
