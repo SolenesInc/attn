@@ -41,7 +41,7 @@ The claim does not cover:
 | Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
 | Accounts | the real CLI signed in to a subscription test account | argv, env, stdin, kinds of yielded messages | the weekly bump and on demand (D19) |
 
-`sdkparity.Tier` selects the channels: `Replay`, `ChatReplay` or `Live`.
+`sdkparity.Tier` selects the channels: `Replay`, `ChatReplay`, `Live` or `Accounts`.
 
 ## Channels
 
@@ -276,8 +276,9 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity fixture <family/name> …` records an attn addition's fixture: ten runs of the pinned CLI through the tap, written only when every run matches the first and no run tried to reach a host.
 - `go run ./scripts/sdk-parity sweep` runs the options sweep forward and reversed, and writes `corpus/sweep.jsonl` only when every check passes. Its tripwire is 10 minutes per order.
 - `go run ./scripts/sdk-parity live [--family f] [--cli path] [family/name …]` runs each scenario in force, or those named, with the reference and with the port on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and fails when any live channel differs or either run tried to reach a host. `--cli` runs another claude in place of the pinned one.
+- `go run ./scripts/sdk-parity accounts [--out dir] [family/name …]` runs [the accounts tier](#the-accounts-tier) over every scenario tagged `live`, or those named, and writes `accounts.txt` and each run's recording under `--out`. It needs `ATTN_TEST_ACCOUNTS`.
 - `go run ./scripts/sdk-parity prove [--out dir] [family]` runs the port's and the harness's tests and `live` on the pinned CLI and on the `claude` on `PATH`, prints each family's planned rows, and writes all of it to `prove-<family>.txt` (`prove-all.txt` without a family). It fails when no `claude` is on `PATH`. Named a family, it also lists that family's planned rows and recorded scenarios not in force, and fails while there are any.
-- `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
+- `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live|accounts] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
 - `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for with their recordings, and prints both. Run it after `manifest`, then `record` the probes it names and run `manifest` again.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no fixture and no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording or fixture exercises that the manifest lacks.
@@ -300,6 +301,18 @@ The `SDK parity matrix` job in `.github/workflows/ci.yml` runs `go run ./scripts
 A break is a control request answered with an error either way, a control request neither answered nor cancelled, a result the CLI marks `is_error`, or an entry in `errors.jsonl` (`sdkparity.NewBreaks`). On a CLI newer than the pin the port and the reference can fail alike, so parity cannot see a break there. A break on the floor never fails the job: the floor has risen, and the next bump probes it again with `floor --probe`.
 
 The matrix diagnoses a failure in pairs and never reruns it: for each scenario that fails, it runs the reference once more on the same CLI. Where the port differed, a paired run that reproduces the first reference run puts the difference on the port, and one that differs from it means the CLI orders those frames itself. Where the drift found a break, the paired run says whether the break repeats, and where the player did not reproduce a recording, a paired replay says whether it does the second time. `drift.txt` holds the drift step and every channel difference it found; `matrix.txt` holds the whole run and each step's duration. Both upload as the `sdk-parity-matrix-<attempt>` artifact. A red matrix is a failure on `main` for the `sheriff` skill.
+
+## The accounts tier
+
+`sdk-parity accounts` shows what the fake API cannot: Anthropic's real answers to a CLI signed in to a subscription, the path users run. It runs each scenario tagged `live` once with the reference and once with the port, on the pinned CLI. Every run signs its scratch `HOME` in with `$ATTN_TEST_ACCOUNTS install claude <home>`, the subscription test account (D19), and never with a Console API key or the user's own sign-in. The run's environment is the base one without `ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY` and the proxy variables, so the CLI reaches Anthropic. The pin bump runs it, and you can run it at any time with `ATTN_TEST_ACCOUNTS` set (D19).
+
+The tap in front of each CLI process holds every stdin line after the `initialize` request until the CLI answers `initialize`. It forwards them only when that answer's `account` is exactly `{"tokenSource": "CLAUDE_CODE_OAUTH_TOKEN", "apiProvider": "firstParty"}`, the account the test-account token gives. Otherwise it kills the CLI's process group before any prompt reaches it, and the command stops, since the next run's home would sign in the same way. The tap counts each process's tokens from its last `result`'s `modelUsage`, which adds every turn and model of the process: input, output and cache-write tokens. When a run's processes pass `accountsTokenTripwire` (100,000 tokens per run), the tap kills the CLI and the run fails. Each process's account, tokens and outcome are in `tap/<n>/accounts.json` under its run root.
+
+The tier compares argv, env and stdin exactly, and the yielded messages by kind in each causal thread, since a real model words its replies differently on every run. It leaves `system/thinking_tokens` out, because two reference runs of `turns/web-search` yielded it 2 and 0 times. It has no `api` channel: recording what the CLI sends Anthropic would need a proxy that sees the account's token. Where the port differs, the command runs the reference once more and says whether that paired run reproduces the first. If it does not, the CLI or the model varies there, not the port. The command never reruns the port.
+
+`accounts.txt` prints each run's tokens and the total. The recordings keep every frame, `system/init` included, so each shows the tool list and the model.
+
+Receipt: the first run, SDK 0.3.353 on CLI 2.1.353, ai-sandbox, 2026-12-19, spent 145,242 tokens over 17 runs, at most 18,243 in one run. The per-scenario totals are on seed s-adx3mz.
 
 ## The attn-chat environment and production
 
