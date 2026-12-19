@@ -1,0 +1,198 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
+	"github.com/victorarias/attn/internal/sdkparity"
+)
+
+func TestMain(m *testing.M) {
+	switch filepath.Base(os.Args[0]) {
+	case "claude":
+		os.Exit(tap(os.Args[1:]))
+	case "signed-in-cli":
+		os.Exit(signedInCLI())
+	}
+	os.Exit(m.Run())
+}
+
+func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t *testing.T) {
+	for name, answer := range map[string]string{
+		"the user's own sign-in": `{"subtype":"success","response":{"account":{"email":"someone@example.com","organization":"Someone","subscriptionType":"max","tokenSource":"claude.ai","apiProvider":"firstParty"}}}`,
+		"an API key":             `{"subtype":"success","response":{"account":{"apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
+		"an error answer":        `{"subtype":"error","error":"initialize failed"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cli := startSignedInCLI(t, signedInCLIConfig{Initialize: json.RawMessage(answer)})
+			yielded, err := cli.query(t, "say ok")
+			if err == nil {
+				t.Fatalf("the query ended without an error after yielding %v", yielded)
+			}
+			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize"}) {
+				t.Fatalf("the CLI received %v, want only the initialize request", got)
+			}
+			if accounts := runAccounts(cli.out); len(accounts) != 1 || accounts[0].Refused == "" {
+				t.Fatalf("the tap recorded %+v, want one refused process", accounts)
+			}
+		})
+	}
+}
+
+func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
+	cli := startSignedInCLI(t, signedInCLIConfig{
+		Initialize: json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`),
+		ModelUsage: json.RawMessage(`{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheCreationInputTokens":15512,"cacheReadInputTokens":90000},"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":20,"cacheCreationInputTokens":30}}`),
+		Tripwire:   15000,
+	})
+	_, _ = cli.query(t, "say ok")
+	if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
+		t.Fatalf("the CLI received %v, want the initialize request and the prompt", got)
+	}
+	if accounts := runAccounts(cli.out); len(accounts) != 1 || !accounts[0].Tripped || accounts[0].Tokens != 15578 {
+		t.Fatalf("the tap recorded %+v, want one process past the tripwire at 15578 tokens", accounts)
+	}
+	if exit := cli.exit(t); exit.Signal != "SIGKILL" {
+		t.Fatalf("the CLI ended with %+v, want SIGKILL", exit)
+	}
+}
+
+// signedInCLIConfig is the CLI behind the tap: it answers initialize with Initialize and each prompt with a result
+// carrying ModelUsage, and appends the kind of each stdin line it reads to Received.
+type signedInCLIConfig struct {
+	Initialize json.RawMessage `json:"initialize"`
+	ModelUsage json.RawMessage `json:"modelUsage,omitempty"`
+	Received   string          `json:"received"`
+	Tripwire   int             `json:"-"`
+}
+
+type signedInCLIRun struct {
+	claude string
+	work   string
+	out    string
+	config signedInCLIConfig
+}
+
+func startSignedInCLI(t *testing.T, config signedInCLIConfig) signedInCLIRun {
+	t.Helper()
+	root := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := signedInCLIRun{claude: filepath.Join(root, "bin", "claude"), work: filepath.Join(root, "work"), out: filepath.Join(root, "tap")}
+	config.Received = filepath.Join(root, "received")
+	if config.Tripwire == 0 {
+		config.Tripwire = 1 << 30
+	}
+	run.config = config
+	cli := filepath.Join(root, "cli", "signed-in-cli")
+	for _, dir := range []string{filepath.Dir(run.claude), filepath.Dir(cli), run.work, run.out} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, link := range []string{run.claude, cli} {
+		if err := os.Symlink(self, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeJSON(filepath.Join(filepath.Dir(cli), "signed-in-cli.json"), config); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(filepath.Dir(run.claude), "tap.json"), tapConfig{CLI: cli, Out: run.out, Accounts: &accountsTap{TokenTripwire: config.Tripwire}}); err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func (r signedInCLIRun) query(t *testing.T, prompt string) ([]string, error) {
+	t.Helper()
+	q, err := query.Start(context.Background(), query.Params{
+		Prompt:  query.Text(prompt),
+		Options: claudesdk.Options{PathToClaudeCodeExecutable: claudesdk.Value(r.claude), Cwd: claudesdk.Value(r.work)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var yielded []string
+	for m, err := range q.Messages() {
+		if err != nil {
+			return yielded, err
+		}
+		yielded = append(yielded, sdkparity.FrameKind(m.Raw))
+	}
+	return yielded, nil
+}
+
+func (r signedInCLIRun) received(t *testing.T) []string {
+	t.Helper()
+	lines, err := readLines(r.config.Received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lines
+}
+
+func (r signedInCLIRun) exit(t *testing.T) sdkparity.WireEvent {
+	t.Helper()
+	_, wires, err := sdkparity.ReadProcessLogs(r.out)
+	if err != nil || len(wires) != 1 {
+		t.Fatalf("read the tap's process logs: %d processes, %v", len(wires), err)
+	}
+	for _, e := range wires[0] {
+		if e.Dir == sdkparity.DirExit {
+			return e
+		}
+	}
+	t.Fatal("the tap recorded no exit")
+	return sdkparity.WireEvent{}
+}
+
+func signedInCLI() int {
+	var config signedInCLIConfig
+	if err := readJSON(filepath.Join(filepath.Dir(os.Args[0]), "signed-in-cli.json"), &config); err != nil {
+		return 2
+	}
+	received, err := os.Create(config.Received)
+	if err != nil {
+		return 2
+	}
+	defer received.Close()
+	out := json.NewEncoder(os.Stdout)
+	scanner := bufio.NewScanner(os.Stdin)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		kind := sdkparity.FrameKind(line)
+		if _, err := received.WriteString(kind + "\n"); err != nil {
+			return 2
+		}
+		switch kind {
+		case "control_request/initialize":
+			var request struct {
+				RequestID string `json:"request_id"`
+			}
+			_ = json.Unmarshal(line, &request)
+			var response map[string]any
+			_ = json.Unmarshal(config.Initialize, &response)
+			response["request_id"] = request.RequestID
+			_ = out.Encode(map[string]any{"type": "control_response", "response": response})
+		case "user":
+			_ = out.Encode(map[string]any{
+				"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok",
+				"session_id": "00000000-0000-4000-8000-000000000001", "uuid": "00000000-0000-4000-8000-000000000002",
+				"duration_ms": 1, "duration_api_ms": 1, "total_cost_usd": 0, "stop_reason": "end_turn",
+				"permission_denials": []any{}, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
+				"modelUsage": config.ModelUsage,
+			})
+		}
+	}
+	return 0
+}

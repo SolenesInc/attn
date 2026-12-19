@@ -19,8 +19,9 @@ import (
 )
 
 type tapConfig struct {
-	CLI string `json:"cli"`
-	Out string `json:"out"`
+	CLI      string       `json:"cli"`
+	Out      string       `json:"out"`
+	Accounts *accountsTap `json:"accounts,omitempty"`
 }
 
 func tap(args []string) int {
@@ -94,8 +95,13 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 			_ = cmd.Process.Signal(sig)
 		}
 	}()
+	gate := newAccountGate(config.Accounts, cmd.Process.Pid, log, config.Out)
 	go func() {
-		copyLines(os.Stdin, stdin, recordLine(log, sdkparity.DirIn))
+		if gate == nil {
+			copyLines(os.Stdin, stdin, recordLine(log, sdkparity.DirIn))
+		} else {
+			gate.copyStdin(os.Stdin, stdin, recordLine(log, sdkparity.DirIn))
+		}
 		log.Record(sdkparity.WireEvent{Dir: sdkparity.DirStdinEnd})
 		stdin.Close()
 	}()
@@ -104,7 +110,16 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 		copyLines(stderr, io.MultiWriter(os.Stderr, stderrLog), func(line []byte, _ bool) { log.Record(sdkparity.StderrEvent(line)) })
 		close(stderrDone)
 	}()
-	copyLines(stdout, os.Stdout, recordLine(log, sdkparity.DirOut))
+	recordOut := recordLine(log, sdkparity.DirOut)
+	if gate == nil {
+		copyLines(stdout, os.Stdout, recordOut)
+	} else {
+		copyLines(stdout, os.Stdout, func(line []byte, terminated bool) {
+			recordOut(line, terminated)
+			gate.sawStdout(line)
+		})
+		gate.stdoutEnded()
+	}
 	<-stderrDone
 	err = cmd.Wait()
 	exit := sdkparity.WireEvent{Dir: sdkparity.DirExit}
