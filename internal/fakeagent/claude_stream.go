@@ -500,10 +500,6 @@ func WriteClaudeStream(bin string, s ClaudeStream) error {
 // config names a recording, the scripted CLI when the scenario has a cli script.
 func runClaudeStream(cfg config) int {
 	start := time.Now()
-	if cfg.ClaudeStream == nil {
-		fmt.Fprintln(os.Stderr, "fake claude: started with stream-json input, but fakeagent.json has no claude_stream")
-		return 2
-	}
 	stream := *cfg.ClaudeStream
 	log, err := sdkparity.ClaimProcessLog(stream.Out, start)
 	if err != nil {

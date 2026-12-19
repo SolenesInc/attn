@@ -68,13 +68,13 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 			harness: fakeagent.Claude,
 			model:   "claude-haiku-fake",
 			readOnly: [][]string{
-				{"--disallowedTools", "*"}, {"--permission-mode", "dontAsk"}, {"--setting-sources", ""},
-				{"--strict-mcp-config"}, {"--no-session-persistence"}, {"--disable-slash-commands"},
+				{"--tools="}, {"--permission-mode=dontAsk"}, {"--setting-sources="},
+				{"--strict-mcp-config"}, {"--no-session-persistence"},
 			},
-			forbidden:  []string{"--mcp-config", "--allowedTools", "--bare", "--add-dir"},
+			forbidden:  []string{"--mcp-config", "--allowedTools", "--add-dir"},
 			keptEnv:    []string{"ANTHROPIC_BASE_URL"},
 			droppedEnv: []string{"OPENAI_BASE_URL", "CODEX_CA_CERTIFICATE", "GH_TOKEN", "UNRELATED_SECRET", "ATTN_SESSION_ID", "CODEX_THREAD_ID"},
-			fixedEnv:   []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"},
+			fixedEnv:   []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "CLAUDE_CODE_ENTRYPOINT=attn"},
 			capped: func(task *fakeagent.HeadlessTask) bool {
 				window, _ := envEntry(task.Env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW")
 				return window == "150000"
@@ -96,9 +96,6 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 		},
 	} {
 		t.Run(string(tc.harness), func(t *testing.T) {
-			for _, name := range []string{"ANTHROPIC_API_KEY", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"} {
-				t.Setenv(name, "")
-			}
 			w := newTitlingWorld(t, tc.harness)
 			if !awaitTerminalOffered(w.App(), string(tc.harness)).Options.OneShot {
 				t.Fatalf("the app is told %s cannot run headless tasks, want one_shot true", tc.harness)
@@ -153,18 +150,6 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 	}
 }
 
-func TestClaudeWithAnAPIKeyRunsHeadlessTasksBare(t *testing.T) {
-	w := newTitlingWorld(t, fakeagent.Claude)
-	t.Setenv("ANTHROPIC_API_KEY", "sk-test")
-	task := titleTaskFor(t, w, fakeagent.Claude)
-	if !slices.Contains(task.Argv, "--bare") || slices.Contains(task.Argv, "--setting-sources") {
-		t.Errorf("with an API key claude ran the title task as %q, want --bare instead of filtered settings", task.Argv)
-	}
-	if key, _ := envEntry(task.Env, "ANTHROPIC_API_KEY"); key != "sk-test" {
-		t.Errorf("the bare title task ran without the API key")
-	}
-}
-
 func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
 	t.Run("claude", func(t *testing.T) {
 		w := newTitlingWorld(t, fakeagent.Claude)
@@ -178,17 +163,17 @@ func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
 
 		agent.Reply("Staging is ready. Should I deploy to production too?")
 		verdict := w.HeadlessTask()
-		schema, _ := flagValue(verdict.Argv, "--json-schema")
+		schema, _ := delegateLaunchFlag(verdict.Argv, "--json-schema")
 		var shape struct {
 			Required []string `json:"required"`
 		}
 		if err := json.Unmarshal([]byte(schema), &shape); err != nil || !slices.Contains(shape.Required, "verdict") {
 			t.Errorf("the verdict run's schema %q does not require a verdict (%v)", schema, err)
 		}
-		if tools, ok := flagValue(verdict.Argv, "--allowedTools"); !ok || tools != "" {
-			t.Errorf("the verdict run allowed tools %q (present %t), want none", tools, ok)
+		if tools, ok := delegateLaunchFlag(verdict.Argv, "--tools"); !ok || tools != "" {
+			t.Errorf("the verdict run offered tools %q (present %t), want none", tools, ok)
 		}
-		if turns, _ := flagValue(verdict.Argv, "--max-turns"); turns != "2" || verdict.Model != "judge-haiku" {
+		if turns, _ := delegateLaunchFlag(verdict.Argv, "--max-turns"); turns != "2" || verdict.Model != "judge-haiku" {
 			t.Errorf("the verdict run took %s turns on %q, want 2 on the configured classifier model", turns, verdict.Model)
 		}
 		if !strings.Contains(verdict.Prompt, "Should I deploy to production too?") {

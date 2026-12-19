@@ -1,9 +1,9 @@
 package claude
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/headless"
 	"github.com/victorarias/attn/internal/hooks"
@@ -136,56 +138,116 @@ func buildEnv(req harness.LaunchRequest, tools *harness.AgentTools, mod claudeMo
 	return env
 }
 
-func HeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {
-	return claudeHeadlessArgs(request, instructionsPath)
-}
-
 var claudeNativeDefaultTools = []string{"Read", "Write", "Edit", "Grep", "Glob"}
 
+const claudeHeadlessPermissionMode = "dontAsk"
+
 func (claudeCLI) RunHeadlessTask(ctx context.Context, request headless.TaskRequest) (headless.TaskResult, error) {
-	instructionsPath, removeInstructions, err := headless.WriteSystemPrompt(request)
+	if !headless.Enabled() {
+		return headless.TaskResult{}, headless.Refusal("claude headless task")
+	}
+	options, err := claudeHeadlessOptions(request)
 	if err != nil {
 		return headless.TaskResult{}, err
 	}
-	defer removeInstructions()
-	args := claudeHeadlessArgs(request, instructionsPath)
-
-	result, stdout, err := headless.RunCommand(ctx, request.Executable, args, request.Prompt, request.WorkDir, "claude", claudeHeadlessEnv, request.UserEnv, claudeReportedFailure)
+	var stderr headless.BoundedOutput
+	options.Stderr = func(line string) { _, _ = stderr.Write([]byte(line)) }
+	q, err := query.Start(ctx, query.Params{Prompt: query.Text(request.Prompt), Options: options})
 	if err != nil {
-		if text := parseClaudeFinalText(stdout); text != "" {
-			result.FailureOutput = strings.TrimSpace("result: " + text + "\n" + result.FailureOutput)
-		}
-		return result, err
+		return headless.Failed("", "", stderr.String(), err)
 	}
-	result.Text = parseClaudeFinalText(stdout)
-	meta := parseClaudeResultMeta(stdout)
-	result.StructuredOutput = meta.StructuredOutput
-	result.TotalCostUSD = meta.TotalCostUSD
-	result.NumTurns = meta.NumTurns
-	result.ModelTime = time.Duration(meta.DurationAPIMs) * time.Millisecond
-	result.InputTokens = meta.Usage.allInputTokens()
-	result.OutputTokens = meta.Usage.OutputTokens
-	result.CacheReadTokens, result.CacheWriteTokens = meta.Usage.CacheReadInputTokens, meta.Usage.CacheCreationInputTokens
-	return result, nil
+	var result *claudesdk.Result
+	var runErr error
+	for message, err := range q.Messages() {
+		if err != nil {
+			runErr = err
+			continue
+		}
+		if r, ok := message.Result(); ok {
+			result = &r
+		}
+	}
+	<-q.Done()
+	switch {
+	case runErr != nil:
+	case result == nil:
+		runErr = errors.New("claude ended without a result")
+	case result.IsError:
+		runErr = fmt.Errorf("claude ended the run with %s", result.Subtype)
+	}
+	if runErr != nil {
+		return claudeHeadlessFailure(result, stderr.String(), runErr)
+	}
+	var meta claudeResultMeta
+	_ = json.Unmarshal(result.Raw, &meta)
+	return headless.TaskResult{
+		Text:             strings.TrimSpace(result.Result),
+		StructuredOutput: meta.StructuredOutput,
+		TotalCostUSD:     meta.TotalCostUSD,
+		NumTurns:         meta.NumTurns,
+		ModelTime:        time.Duration(meta.DurationAPIMs) * time.Millisecond,
+		InputTokens:      meta.Usage.allInputTokens(),
+		OutputTokens:     meta.Usage.OutputTokens,
+		CacheReadTokens:  meta.Usage.CacheReadInputTokens,
+		CacheWriteTokens: meta.Usage.CacheCreationInputTokens,
+	}, nil
 }
 
-func claudeReportedFailure(stdout []byte) string {
-	var events []json.RawMessage
-	trimmed := bytes.TrimSpace(stdout)
-	if err := json.Unmarshal(trimmed, &events); err != nil {
-		events = []json.RawMessage{trimmed}
+func claudeHeadlessOptions(request headless.TaskRequest) (claudesdk.Options, error) {
+	options := claudesdk.Options{
+		PathToClaudeCodeExecutable: claudesdk.Value(request.Executable),
+		Env:                        Identity(claudeHeadlessEnv.Environment(request.UserEnv)),
+		SettingSources:             claudesdk.Value([]string{}),
+		StrictMcpConfig:            claudesdk.Value(true),
+		PermissionMode:             claudesdk.Value(claudeHeadlessPermissionMode),
+		PersistSession:             claudesdk.Value(false),
 	}
-	for i := len(events) - 1; i >= 0; i-- {
-		var result struct {
-			Type     string `json:"type"`
-			Result   string `json:"result"`
-			APIError string `json:"api_error"`
-		}
-		if json.Unmarshal(events[i], &result) == nil && result.Type == "result" {
-			return strings.TrimSpace(result.Result + "\n" + result.APIError)
-		}
+	if dir := strings.TrimSpace(request.WorkDir); dir != "" {
+		options.Cwd = claudesdk.Value(dir)
 	}
-	return ""
+	if model := strings.TrimSpace(request.Model); model != "" {
+		options.Model = claudesdk.Value(model)
+	}
+	if effort := strings.TrimSpace(request.ReasoningEffort); effort != "" {
+		options.Effort = claudesdk.Value(effort)
+	}
+	if request.MaxTurns > 0 {
+		options.MaxTurns = claudesdk.Value(float64(request.MaxTurns))
+	}
+	if budget := strings.TrimSpace(request.MaxBudgetUSD); budget != "" {
+		usd, err := strconv.ParseFloat(budget, 64)
+		if err != nil {
+			return claudesdk.Options{}, fmt.Errorf("claude headless task budget %q: %w", budget, err)
+		}
+		options.MaxBudgetUSD = claudesdk.Value(usd)
+	}
+	if len(request.OutputSchema) > 0 {
+		options.OutputFormat = claudesdk.Value(claudesdk.OutputFormat{Type: claudesdk.OutputFormatJSONSchema, Schema: request.OutputSchema})
+	}
+	if system := strings.TrimSpace(request.SystemPrompt); system != "" {
+		options.SystemPrompt = claudesdk.Value(claudesdk.SystemPrompt{Prompt: []string{system}})
+	}
+	switch {
+	case request.DisableTools:
+		options.Tools = claudesdk.Value(claudesdk.ToolNames())
+	case len(request.AllowedTools) > 0:
+		options.AllowedTools = claudesdk.Value(request.AllowedTools)
+	default:
+		options.AllowedTools = claudesdk.Value(claudeNativeDefaultTools)
+	}
+	return options, nil
+}
+
+func claudeHeadlessFailure(result *claudesdk.Result, stderr string, cause error) (headless.TaskResult, error) {
+	if result == nil {
+		return headless.Failed("", "", stderr, cause)
+	}
+	reported := strings.TrimSpace(result.Result + "\n" + strings.Join(result.Errors, "\n"))
+	failed, err := headless.Failed(reported, string(result.Raw), stderr, cause)
+	if text := strings.TrimSpace(result.Result); text != "" {
+		failed.FailureOutput = strings.TrimSpace("result: " + text + "\n" + failed.FailureOutput)
+	}
+	return failed, err
 }
 
 type claudeResultMeta struct {
@@ -207,121 +269,6 @@ func (u claudeUsage) allInputTokens() int {
 	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
 }
 
-func parseClaudeResultMeta(stdout []byte) claudeResultMeta {
-	trimmed := bytes.TrimSpace(stdout)
-	if len(trimmed) == 0 {
-		return claudeResultMeta{}
-	}
-
-	type resultEvent struct {
-		Type string `json:"type"`
-		claudeResultMeta
-	}
-
-	var single resultEvent
-	if err := json.Unmarshal(trimmed, &single); err == nil && single.Type == "result" {
-		return single.claudeResultMeta
-	}
-
-	var events []json.RawMessage
-	if err := json.Unmarshal(trimmed, &events); err == nil {
-		for i := len(events) - 1; i >= 0; i-- {
-			var ev resultEvent
-			if json.Unmarshal(events[i], &ev) != nil {
-				continue
-			}
-			if ev.Type == "result" {
-				return ev.claudeResultMeta
-			}
-		}
-	}
-	return claudeResultMeta{}
-}
-
-func claudeHeadlessArgs(request headless.TaskRequest, instructionsPath string) []string {
-	tools := request.AllowedTools
-	if len(tools) == 0 && !request.DisableTools {
-		tools = claudeNativeDefaultTools
-	}
-	args := []string{"--print"}
-	args = append(args, claudeHeadlessIsolationArgs()...)
-	args = append(args, "--strict-mcp-config")
-	if model := strings.TrimSpace(request.Model); model != "" {
-		args = append(args, "--model", model)
-	}
-	if effort := strings.TrimSpace(request.ReasoningEffort); effort != "" {
-		args = append(args, "--effort", effort)
-	}
-	if request.MaxTurns > 0 {
-		args = append(args, "--max-turns", strconv.Itoa(request.MaxTurns))
-	}
-	if budget := strings.TrimSpace(request.MaxBudgetUSD); budget != "" {
-		args = append(args, "--max-budget-usd", budget)
-	}
-	if len(request.OutputSchema) > 0 {
-		args = append(args, "--json-schema", string(request.OutputSchema))
-	}
-	if instructionsPath != "" {
-		args = append(args, "--system-prompt-file", instructionsPath)
-	}
-	args = append(args,
-		"--no-session-persistence",
-		"--disable-slash-commands",
-		"--no-chrome",
-	)
-	if request.DisableTools && len(request.OutputSchema) == 0 {
-		args = append(args, "--disallowedTools", "*")
-	} else {
-		args = append(args, "--allowedTools", strings.Join(tools, ","))
-	}
-	args = append(args,
-		"--permission-mode", "dontAsk",
-		"--output-format", "json",
-	)
-	return args
-}
-
-func parseClaudeFinalText(stdout []byte) string {
-	trimmed := bytes.TrimSpace(stdout)
-	if len(trimmed) == 0 {
-		return ""
-	}
-
-	var single struct {
-		Type   string          `json:"type"`
-		Result json.RawMessage `json:"result"`
-	}
-	if err := json.Unmarshal(trimmed, &single); err == nil {
-		if text := claudeResultString(single.Result); text != "" {
-			return text
-		}
-	}
-
-	var events []json.RawMessage
-	if err := json.Unmarshal(trimmed, &events); err == nil {
-		for i := len(events) - 1; i >= 0; i-- {
-			var ev struct {
-				Type   string          `json:"type"`
-				Result json.RawMessage `json:"result"`
-			}
-			if json.Unmarshal(events[i], &ev) != nil {
-				continue
-			}
-			if ev.Type == "result" {
-				if text := claudeResultString(ev.Result); text != "" {
-					return text
-				}
-			}
-		}
-		for i := len(events) - 1; i >= 0; i-- {
-			if text := claudeAssistantText(events[i]); text != "" {
-				return text
-			}
-		}
-	}
-	return ""
-}
-
 func claudeResultString(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""
@@ -331,28 +278,6 @@ func claudeResultString(raw json.RawMessage) string {
 		return ""
 	}
 	return strings.TrimSpace(s)
-}
-
-func claudeAssistantText(raw json.RawMessage) string {
-	var ev struct {
-		Type    string `json:"type"`
-		Message struct {
-			Content []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"content"`
-		} `json:"message"`
-	}
-	if json.Unmarshal(raw, &ev) != nil || ev.Type != "assistant" {
-		return ""
-	}
-	var parts []string
-	for _, block := range ev.Message.Content {
-		if block.Type == "text" && strings.TrimSpace(block.Text) != "" {
-			parts = append(parts, block.Text)
-		}
-	}
-	return strings.TrimSpace(strings.Join(parts, ""))
 }
 
 func claudeHeadlessIsolationArgs() []string {

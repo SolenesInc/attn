@@ -100,7 +100,7 @@ func TestActivityUsesTheLightTierWhenModelDiscoveryFails(t *testing.T) {
 	w, app, _, session, agent := watchedActivityWorld(t)
 	t.Setenv("ATTN_CLAUDE_EXECUTABLE", "")
 	executable := filepath.Join(t.TempDir(), "failing-discovery")
-	script := fmt.Sprintf("#!/bin/sh\nfor arg do\nif [ \"$arg\" = --input-format ]; then exit 1; fi\ndone\nexec '%s' \"$@\"\n", filepath.Join(w.Dir, "bin", "claude"))
+	script := fmt.Sprintf("#!/bin/sh\nfor arg do\nif [ \"$arg\" = --permission-mode=dontAsk ]; then exec '%s' \"$@\"; fi\ndone\nexit 1\n", filepath.Join(w.Dir, "bin", "claude"))
 	if err := fakeagent.WriteExecutable(executable, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

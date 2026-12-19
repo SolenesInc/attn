@@ -82,15 +82,19 @@ func RunCommand(
 	var stdout, stderr BoundedOutput
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
-	if err != nil {
-		diagnostics := ClassifyFailure(reportedFailure(stdout.Bytes()) + "\n" + stderr.String())
-		return TaskResult{
-			Diagnostics:   diagnostics,
-			FailureOutput: failureOutput(stdout.String(), stderr.String()),
-		}, stdout.Bytes(), fmt.Errorf("%s: %w", diagnostics, err)
+	if err := cmd.Run(); err != nil {
+		result, err := Failed(reportedFailure(stdout.Bytes()), stdout.String(), stderr.String(), err)
+		return result, stdout.Bytes(), err
 	}
 	return TaskResult{}, stdout.Bytes(), nil
+}
+
+func Failed(reported, stdout, stderr string, cause error) (TaskResult, error) {
+	diagnostics := ClassifyFailure(reported + "\n" + stderr)
+	return TaskResult{
+		Diagnostics:   diagnostics,
+		FailureOutput: failureOutput(stdout, stderr),
+	}, fmt.Errorf("%s: %w", diagnostics, cause)
 }
 
 func failureOutput(stdout, stderr string) string {

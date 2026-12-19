@@ -212,7 +212,7 @@ func TestAModelCallIsRefusedOrEndsAsItsCallerSays(t *testing.T) {
 func TestAColdModelCallTakesMebibyteInstructionsAndInputOutsideItsArguments(t *testing.T) {
 	t.Parallel()
 	s, token := modelCallStack(t)
-	s.Spare()
+	spare := s.Spare()
 	requireStdout(t, s.Attn("settings", "set", "model_calls.agent", "codex"), "codex")
 	system := strings.Repeat("An instruction for the call, past the kernel's argument limit.\n", 1<<20/63+1)[:1<<20]
 	input := strings.Repeat("A line of a long changelog, past the kernel's argument limit.\n", 1<<20/62+1)[:1<<20]
@@ -220,7 +220,7 @@ func TestAColdModelCallTakesMebibyteInstructionsAndInputOutsideItsArguments(t *t
 	for _, harness := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		call := callModel(s, token, map[string]any{"harness": string(harness), "system": system, "input": input})
 		task := s.HeadlessTask()
-		if task.Harness != harness || slices.Contains(task.Argv, "--input-format") {
+		if task.Harness != harness || slices.Equal(task.Argv, spare.Argv) {
 			t.Fatalf("a call naming %s reached %+v, want a cold %s", harness, task.Argv, harness)
 		}
 		if task.Prompt != strings.TrimSpace(system)+"\n\n"+input {

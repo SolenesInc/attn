@@ -2,7 +2,6 @@ package fakeagent
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -49,15 +48,6 @@ type claude struct {
 	background          []map[string]string
 }
 
-var claudePrintFlags = flagSpec{
-	values: map[string]bool{
-		"--model": true, "--effort": true, "--max-turns": true, "--max-budget-usd": true,
-		"--json-schema": true, "--system-prompt-file": true, "--setting-sources": true, "--mcp-config": true,
-		"--tools": true, "--allowedTools": true, "--disallowedTools": true,
-		"--permission-mode": true, "--output-format": true,
-	},
-}
-
 const ClaudeVersion = "2.1.310"
 
 func runClaude(cfg config) int {
@@ -66,7 +56,10 @@ func runClaude(cfg config) int {
 		return 0
 	}
 	if !slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") {
-		return runClaudeStream(cfg)
+		if cfg.ClaudeStream != nil {
+			return runClaudeStream(cfg)
+		}
+		return claudeQuery(cfg)
 	}
 	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") && slices.Contains(os.Args[1:], "--disallowedTools") {
 		return claudeSpare(cfg)
@@ -74,46 +67,7 @@ func runClaude(cfg config) int {
 	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") {
 		return claudeModelDiscovery(cfg)
 	}
-	if slices.Contains(os.Args[1:], "--print") || slices.Contains(os.Args[1:], "-p") {
-		return claudePrint(claudePrintFlags.parse(os.Args[1:])).serve(cfg)
-	}
 	return serve(cfg, claudeComposer, &claude{cfg: cfg})
-}
-
-func claudePrint(args parsedArgs) headlessRun {
-	run := headlessRun{harness: Claude, model: args.value("--model"), effort: args.value("--effort")}
-	system, err := readInstructionsFile(args.value("--system-prompt-file"))
-	if err != nil {
-		run.refusal = "claude --print with an unreadable --system-prompt-file: " + err.Error()
-	}
-	run.prompt = joinSystemPrompt(system, headlessPrompt(args.positionals))
-	if args.has("--mcp-config") {
-		run.refusal = "claude --print with MCP tool servers"
-	}
-	structured := args.has("--json-schema")
-	asJSON := args.value("--output-format") == "json"
-	run.answer = func(text string) error {
-		if !asJSON {
-			_, err := fmt.Println(text)
-			return err
-		}
-		result := claudeResult(false, text)
-		if structured {
-			if !json.Valid([]byte(text)) {
-				return fmt.Errorf("claude --json-schema answer is not JSON: %q", text)
-			}
-			result["structured_output"] = json.RawMessage(text)
-		}
-		return printJSONLines([]any{claudeInit(run.model), result})
-	}
-	run.fail = func(message string) {
-		if !asJSON {
-			fmt.Fprintln(os.Stderr, message)
-			return
-		}
-		_ = printJSONLines([]any{claudeInit(run.model), claudeResult(true, message)})
-	}
-	return run
 }
 
 func claudeInit(model string) map[string]any {
