@@ -1,0 +1,3 @@
+A closed session now owes no turn. Closing a session, whether by `/clear`, `/resume` of another conversation, or a user close, settles the turn it still owed. So resuming or reopening it later opens a fresh turn at the agent's next stop, instead of putting it back in the queue at its pre-close position. This holds on the home and on an outpost, because the outpost settles its copy of the turn when it drops the closed session.
+
+This fixes the rare red `TestOutpostConversationHistorySurvivesConversationMovesWhileDisconnected/resume-closed` (run 50453717582). Victor chose the rule (ask a-49bcpk). As a wanted side effect, a held phone push and the supervisor's pre-close verdict no longer reattach to the resumed session.
