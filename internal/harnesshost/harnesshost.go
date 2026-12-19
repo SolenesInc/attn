@@ -26,7 +26,7 @@ const Flag = "--harness-host"
 
 const (
 	rpcMajor = 1
-	rpcMinor = 0
+	rpcMinor = 1
 
 	// The PTY host's defaultRPCTimeout, spawnReadyTimeout and sharedHostReadyPollInterval.
 	callTimeout       = 5 * time.Second
@@ -325,6 +325,12 @@ func (h *Host) Write(ctx context.Context, agent string, seq int64, line string) 
 
 func (h *Host) Stop(ctx context.Context, agent string) error {
 	return h.call(ctx, "stop", map[string]any{"agent": agent}, nil)
+}
+
+type Finish struct{ Grace, Kill time.Duration }
+
+func (h *Host) Finish(ctx context.Context, agent string, f Finish) error {
+	return h.call(ctx, "finish", map[string]any{"agent": agent, "grace_ms": f.Grace.Milliseconds(), "kill_ms": f.Kill.Milliseconds()}, nil)
 }
 
 func (h *Host) Shutdown(ctx context.Context) error {

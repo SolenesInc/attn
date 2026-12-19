@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/procreap"
@@ -121,6 +122,7 @@ func (h held) awaitGone(t *testing.T) {
 
 type journalLine struct {
 	kind, seq, text string
+	at              int64
 }
 
 func readJournal(t *testing.T, host *harnesshost.Host, agent string) []journalLine {
@@ -132,8 +134,9 @@ func readJournal(t *testing.T, host *harnesshost.Host, agent string) []journalLi
 	var lines []journalLine
 	for _, raw := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
 		kind, rest, _ := strings.Cut(raw, " ")
-		_, rest, _ = strings.Cut(rest, " ")
+		at, rest, _ := strings.Cut(rest, " ")
 		l := journalLine{kind: kind, text: rest}
+		l.at, _ = strconv.ParseInt(at, 10, 64)
 		if kind == ">" {
 			l.seq, l.text, _ = strings.Cut(rest, " ")
 		}
@@ -339,5 +342,61 @@ func TestReapEndsEveryHostAndItsAgents(t *testing.T) {
 	}
 	if _, err := os.Stat(harnesshost.JournalPath(found.AgentDir("busy"))); err != nil {
 		t.Fatalf("the journal a reaped host left: %v", err)
+	}
+}
+
+const stubbornCommand = `trap 'echo term; printf unfinished' TERM
+sh -c 'trap "echo term" TERM; echo $$; while :; do sleep 1 & wait $!; done' >"$1" &
+echo ready
+cat >/dev/null
+echo stdin-end
+while :; do sleep 1 & wait $!; done`
+
+func TestFinishEndsStdinThenTermsThenKillsTheAgentAndOnlyThenItsSession(t *testing.T) {
+	w := newWorld(t)
+	session := w.fifo("session")
+	host := w.start("stubborn", "sh", "-c", stubbornCommand, "stubborn", session)
+	child := openHeld(t, session)
+	awaitJournal(t, host, "stubborn", has("<", "ready"))
+
+	f := harnesshost.Finish{Grace: 300 * time.Millisecond, Kill: 300 * time.Millisecond}
+	asked := time.Now().UnixMilli()
+	if err := host.Finish(context.Background(), "stubborn", f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.Write(context.Background(), "stubborn", 1, "late"); !errors.Is(err, harnesshost.ErrAgentStopping) && !errors.Is(err, harnesshost.ErrAgentNotFound) {
+		t.Fatalf("write after finish: %v, want the agent stopping or gone", err)
+	}
+	lines := awaitJournal(t, host, "stubborn", has("x", ""))
+	heard, err := io.ReadAll(child.rest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 0 {
+		t.Fatalf("the agent's session child heard %q, want no signal before the agent exited", heard)
+	}
+
+	if !has("<", "stdin-end")(lines) {
+		t.Fatal("the agent never saw its stdin end")
+	}
+	var said []string
+	at := map[string]int64{}
+	for _, l := range lines[1:] {
+		if l.text != "stdin-end" {
+			said = append(said, l.kind+" "+l.text)
+			at[l.kind+" "+l.text] = l.at
+		}
+	}
+	if want := []string{"< ready", "< term", "u unfinished", "x 137"}; !slices.Equal(said, want) {
+		t.Fatalf("journal %q, want %q", said, want)
+	}
+	if term := at["< term"] - asked; term < f.Grace.Milliseconds() {
+		t.Fatalf("SIGTERM came %d ms after stdin end, before the %s grace", term, f.Grace)
+	}
+	if kill := at["x 137"] - asked; kill < (f.Grace + f.Kill).Milliseconds() {
+		t.Fatalf("SIGKILL came %d ms after stdin end, before the grace and kill delay (%s)", kill, f.Grace+f.Kill)
+	}
+	if exit, err := harnesshost.ReadExit(host.AgentDir("stubborn")); err != nil || exit.Code != 137 {
+		t.Fatalf("exit file %+v, %v; want code 137 from SIGKILL", exit, err)
 	}
 }

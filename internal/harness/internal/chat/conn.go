@@ -55,10 +55,11 @@ type Activity struct {
 }
 
 type Received struct {
-	End    int64
-	At     int64
-	Line   []byte
-	Exited *Exit
+	End          int64
+	At           int64
+	Line         []byte
+	Unterminated bool
+	Exited       *Exit
 }
 
 type Exit struct {
@@ -252,8 +253,8 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 		switch l.Kind {
 		case JournalToAgent:
 			passed = max(passed, l.Seq)
-		case JournalFromAgent:
-			step.Got = append(step.Got, Received{End: l.End, At: l.At, Line: l.Text})
+		case JournalFromAgent, JournalUnterminated:
+			step.Got = append(step.Got, Received{End: l.End, At: l.At, Line: l.Text, Unterminated: l.Kind == JournalUnterminated})
 		case JournalExited:
 			ended = true
 			read, err := c.read(ctx, head, passed)

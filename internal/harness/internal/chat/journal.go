@@ -13,10 +13,11 @@ import (
 type JournalKind byte
 
 const (
-	JournalStarted   JournalKind = 's'
-	JournalFromAgent JournalKind = '<'
-	JournalToAgent   JournalKind = '>'
-	JournalExited    JournalKind = 'x'
+	JournalStarted      JournalKind = 's'
+	JournalFromAgent    JournalKind = '<'
+	JournalUnterminated JournalKind = 'u'
+	JournalToAgent      JournalKind = '>'
+	JournalExited       JournalKind = 'x'
 )
 
 type JournalLine struct {
@@ -45,7 +46,7 @@ func ParseJournalLine(raw []byte) (JournalLine, error) {
 		return bad()
 	}
 	switch l.Kind {
-	case JournalFromAgent:
+	case JournalFromAgent, JournalUnterminated:
 		l.Text = rest
 	case JournalToAgent:
 		seq, text, ok := field(rest)

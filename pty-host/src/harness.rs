@@ -27,11 +27,14 @@ use crate::protocol::{
 pub const FLAG: &str = "--harness-host";
 
 const RPC_MAJOR: u16 = 1;
-const RPC_MINOR: u16 = 0;
+const RPC_MINOR: u16 = 1;
 
 const ERR_AGENT_NOT_FOUND: &str = "agent_not_found";
 const ERR_AGENT_STOPPING: &str = "agent_stopping";
 const ERR_SHUTTING_DOWN: &str = "shutting_down";
+
+const FROM_AGENT: char = '<';
+const UNTERMINATED: char = 'u';
 
 // What a person reads to see why an agent exited: the last screenful or two of its stderr.
 const STDERR_TAIL_BYTES: usize = 8 * 1024;
@@ -113,6 +116,13 @@ struct WriteParams {
 #[derive(Deserialize)]
 struct AgentParams {
     agent: String,
+}
+
+#[derive(Deserialize)]
+struct FinishParams {
+    agent: String,
+    grace_ms: u64,
+    kill_ms: u64,
 }
 
 pub fn run(cfg: Config) -> Result<(), String> {
@@ -364,23 +374,23 @@ impl Host {
         });
         drain(&mut stderr, &mut buf, |data| tail.push(data));
         if let Some(last) = lines.rest() {
-            self.journal_lines(agent, &[last]);
+            self.journal_lines(agent, UNTERMINATED, &[last]);
         }
-        self.finish(agent, &tail);
+        self.record_exit(agent, &tail);
     }
 
     fn journal_output(&self, agent: &Agent, lines: &mut LineSplitter, data: &[u8]) {
         let complete = lines.push(data);
         if !complete.is_empty() {
-            self.journal_lines(agent, &complete);
+            self.journal_lines(agent, FROM_AGENT, &complete);
         }
     }
 
-    fn journal_lines(&self, agent: &Agent, lines: &[Vec<u8>]) {
+    fn journal_lines(&self, agent: &Agent, kind: char, lines: &[Vec<u8>]) {
         let at = now_ms();
         let mut record = Vec::new();
         for line in lines {
-            record.extend_from_slice(format!("< {at} ").as_bytes());
+            record.extend_from_slice(format!("{kind} {at} ").as_bytes());
             record.extend_from_slice(line);
             record.push(b'\n');
         }
@@ -400,7 +410,7 @@ impl Host {
         self.broadcast(&json!({"type": "evt", "event": "journal", "agent": agent.id}));
     }
 
-    fn finish(&self, agent: &Arc<Agent>, tail: &Tail) {
+    fn record_exit(&self, agent: &Arc<Agent>, tail: &Tail) {
         let status = *lock(&agent.status);
         let (code, signal) = match status {
             Some(status) => match (status.code(), status.signal()) {
@@ -485,6 +495,19 @@ impl Host {
         Ok(json!({"pid": agent.pid}))
     }
 
+    fn finish(&self, params: &FinishParams) -> Result<Value, (&'static str, String)> {
+        let agent = self
+            .agent(&params.agent)
+            .ok_or((ERR_AGENT_NOT_FOUND, format!("no agent {}", params.agent)))?;
+        finish_agent(
+            &agent,
+            Duration::from_millis(params.grace_ms),
+            Duration::from_millis(params.kill_ms),
+        )
+        .map_err(|error| (ERR_IO, error))?;
+        Ok(json!({"pid": agent.pid}))
+    }
+
     fn shutdown(&self) {
         let agents: Vec<Arc<Agent>> = {
             let mut state = lock(&self.state);
@@ -530,21 +553,47 @@ fn stop_agent(agent: &Arc<Agent>) -> Result<(), String> {
         .name(format!("harness-stop-{}", agent.pid))
         .stack_size(64 * 1024)
         .spawn(move || {
-            let ended = lock(&waiting.ended);
-            let (ended, _) = waiting
-                .ended_changed
-                .wait_timeout_while(ended, crate::session::TERMINATE_TIMEOUT, |ended| !*ended)
-                .expect("harness host mutex poisoned");
-            if *ended {
+            if waiting.ends_within(crate::session::TERMINATE_TIMEOUT) {
                 return;
             }
-            drop(ended);
             let mut doomed = process::tree(waiting.pid).unwrap_or_default();
             doomed.extend(lock(&waiting.stopped).iter().copied());
             let _ = process::signal_all(&doomed, libc::SIGKILL);
         })
         .map(|_| ())
         .map_err(|error| format!("start stop timer: {error}"))
+}
+
+fn finish_agent(agent: &Arc<Agent>, grace: Duration, kill: Duration) -> Result<(), String> {
+    agent.stopping.store(true, Ordering::SeqCst);
+    if let Ok(mut input) = agent.input.try_lock() {
+        input.stdin = None;
+    }
+    let closing = Arc::clone(agent);
+    thread::Builder::new()
+        .name(format!("harness-finish-{}", agent.pid))
+        .stack_size(64 * 1024)
+        .spawn(move || {
+            for (wait, signal) in [(grace, libc::SIGTERM), (kill, libc::SIGKILL)] {
+                if closing.ends_within(wait) {
+                    return;
+                }
+                let _ = process::signal_all(&[closing.pid], signal);
+            }
+        })
+        .map(|_| ())
+        .map_err(|error| format!("start finish timer: {error}"))
+}
+
+impl Agent {
+    fn ends_within(&self, wait: Duration) -> bool {
+        let ended = lock(&self.ended);
+        let (ended, _) = self
+            .ended_changed
+            .wait_timeout_while(ended, wait, |ended| !*ended)
+            .expect("harness host mutex poisoned");
+        *ended
+    }
 }
 
 struct Pipes {
@@ -782,6 +831,7 @@ fn serve_connection(host: &Arc<Host>, stream: UnixStream, id: u64) {
             "start" => params(&request).and_then(|params: StartParams| host.start(&params)),
             "write" => params(&request).and_then(|params: WriteParams| host.write(&params)),
             "stop" => params(&request).and_then(|params: AgentParams| host.stop(&params.agent)),
+            "finish" => params(&request).and_then(|params: FinishParams| host.finish(&params)),
             "watch" => {
                 lock(&host.watchers).insert(id, sender.clone());
                 Ok(json!({}))
@@ -849,7 +899,152 @@ fn params<T: DeserializeOwned>(request: &Request) -> Result<T, (&'static str, St
 
 #[cfg(test)]
 mod tests {
-    use super::{LineSplitter, STDERR_TAIL_BYTES, Tail};
+    use std::collections::HashMap;
+    use std::fs;
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixStream;
+    use std::path::Path;
+    use std::sync::atomic::AtomicU64;
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
+    use super::{
+        Config, Host, HostState, LineSplitter, STDERR_TAIL_BYTES, StartParams, Tail, finish_agent,
+        lock, now_ms,
+    };
+    use crate::outbox::outbox;
+
+    const STUBBORN: &str = "trap 'echo term; printf unfinished' TERM
+sh -c 'trap \"echo child-term\" TERM; echo child-ready; while :; do sleep 1 & wait $!; done' &
+echo ready
+cat >/dev/null
+echo stdin-end
+while :; do sleep 1 & wait $!; done";
+
+    struct JournalLine {
+        kind: String,
+        at: u128,
+        text: String,
+    }
+
+    fn read_journal(path: &Path) -> Vec<JournalLine> {
+        fs::read_to_string(path)
+            .expect("read journal")
+            .lines()
+            .map(|line| {
+                let mut fields = line.splitn(3, ' ');
+                let kind = fields.next().unwrap_or_default().to_owned();
+                let at = fields
+                    .next()
+                    .and_then(|at| at.parse().ok())
+                    .unwrap_or_default();
+                let text = fields.next().unwrap_or_default().to_owned();
+                JournalLine { kind, at, text }
+            })
+            .collect()
+    }
+
+    fn await_journal(
+        events: &mut BufReader<UnixStream>,
+        path: &Path,
+        done: impl Fn(&[JournalLine]) -> bool,
+    ) -> Vec<JournalLine> {
+        loop {
+            let lines = read_journal(path);
+            if done(&lines) {
+                return lines;
+            }
+            let mut event = String::new();
+            assert!(
+                events.read_line(&mut event).expect("read host event") > 0,
+                "the host stopped sending events"
+            );
+        }
+    }
+
+    #[test]
+    fn finish_ends_stdin_then_terms_then_kills_and_marks_a_final_line_without_newline() {
+        let root = std::env::temp_dir().join(format!("attn-harness-finish-{}", std::process::id()));
+        let host = Arc::new(Host {
+            cfg: Config {
+                daemon_instance_id: "test".to_owned(),
+                generation: "test".to_owned(),
+                socket_path: String::new(),
+                host_registry_path: String::new(),
+                control_token: String::new(),
+                idle_timeout: Duration::from_secs(3600),
+            },
+            state: Mutex::new(HostState::default()),
+            idle_changed: Condvar::new(),
+            watchers: Mutex::new(HashMap::new()),
+            conn_seq: AtomicU64::new(0),
+        });
+        let (sender, outgoing) = outbox();
+        let (ours, theirs) = UnixStream::pair().expect("event pair");
+        thread::spawn(move || outgoing.write_to(theirs));
+        lock(&host.watchers).insert(1, sender);
+        let mut events = BufReader::new(ours);
+        let dir = root.join("stubborn");
+        host.start(&StartParams {
+            agent: "stubborn".to_owned(),
+            dir: dir.to_string_lossy().into_owned(),
+            argv: vec!["sh".to_owned(), "-c".to_owned(), STUBBORN.to_owned()],
+            env: vec![format!(
+                "PATH={}",
+                std::env::var("PATH").unwrap_or_default()
+            )],
+            cwd: std::env::temp_dir().to_string_lossy().into_owned(),
+        })
+        .expect("start the stand-in");
+        let agent = host.agent("stubborn").expect("the stand-in runs");
+        let journal = dir.join("journal");
+        await_journal(&mut events, &journal, |lines| {
+            ["ready", "child-ready"]
+                .iter()
+                .all(|ready| lines.iter().any(|l| l.text == *ready))
+        });
+
+        let (grace, kill) = (Duration::from_millis(300), Duration::from_millis(300));
+        let asked = now_ms();
+        finish_agent(&agent, grace, kill).expect("finish");
+        let lines = await_journal(&mut events, &journal, |lines| {
+            lines.iter().any(|l| l.kind == "x")
+        });
+        let _ = fs::remove_dir_all(&root);
+
+        assert!(
+            lines.iter().any(|l| l.text == "stdin-end"),
+            "the stand-in never saw its stdin end"
+        );
+        let said: Vec<(&str, &str)> = lines[1..]
+            .iter()
+            .filter(|l| !["child-ready", "stdin-end"].contains(&l.text.as_str()))
+            .map(|l| (l.kind.as_str(), l.text.as_str()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("<", "ready"),
+                ("<", "term"),
+                ("u", "unfinished"),
+                ("x", "137")
+            ]
+        );
+        let at = |text: &str| lines.iter().find(|l| l.text == text).map_or(0, |l| l.at);
+        assert!(
+            at("term") >= asked + grace.as_millis(),
+            "SIGTERM came {} ms after stdin end, before the {} ms grace",
+            at("term") - asked,
+            grace.as_millis()
+        );
+        assert!(
+            at("137") >= asked + (grace + kill).as_millis(),
+            "SIGKILL came {} ms after stdin end, before the grace and the kill delay ({} ms)",
+            at("137") - asked,
+            (grace + kill).as_millis()
+        );
+    }
 
     #[test]
     fn splits_lines_across_reads_and_drops_carriage_returns() {
