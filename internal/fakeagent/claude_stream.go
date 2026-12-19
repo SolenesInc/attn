@@ -125,7 +125,11 @@ func (p *cliProcess) next() (cliEvent, bool) {
 
 // sleepUntil waits until offset milliseconds after the process started, keeping what arrives meanwhile for next.
 func (p *cliProcess) sleepUntil(offset float64) bool {
-	wait := time.Until(p.start.Add(time.Duration(offset * float64(time.Millisecond))))
+	return p.sleep(time.Until(p.start.Add(time.Duration(offset * float64(time.Millisecond)))))
+}
+
+// sleep waits for wait, keeping what arrives meanwhile for next. It returns false once the process is killed.
+func (p *cliProcess) sleep(wait time.Duration) bool {
 	if wait <= 0 {
 		return true
 	}
@@ -154,7 +158,7 @@ func (p *cliProcess) sleepUntil(offset float64) bool {
 // durably blocked, so after sleeping settleStep the player sees every line the caller wrote without waiting on its
 // output. The player cannot call synctest.Wait for this, as Go refuses a second Wait beside the caller's with "wait
 // already in progress". So the player answers settleStep of bubble time late: a caller's synctest.Wait returns while
-// it sleeps, and the caller sees the run once it reads stdout or sleeps past settleStep before waiting.
+// it sleeps, and the caller sees a run's first line once it reads stdout or sleeps past settleStep before waiting.
 const settleStep = time.Nanosecond
 
 // early reports, in process, whether a stdin line or stdin's end is already waiting once everything else in the

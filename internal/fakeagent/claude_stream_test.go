@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -91,37 +90,56 @@ func TestThePlayerStopsAtTheFirstStdinLineOutOfPlace(t *testing.T) {
 	}
 }
 
-// TestThePlayerAnswersANanosecondOfBubbleTimeLater: in process the player writes each run of output lines one
-// nanosecond of bubble time after the stdin line it answers, so a caller's synctest.Wait alone returns before the run,
-// and the run is there once the caller moves the clock past that nanosecond and waits.
-func TestThePlayerAnswersANanosecondOfBubbleTimeLater(t *testing.T) {
+// TestThePlayerAnswersANanosecondOfBubbleTimeLaterThenAtTheRecordedGaps: in process the player writes the first line
+// of each run of output lines one nanosecond of bubble time after the stdin line it answers, so a caller's
+// synctest.Wait alone returns before the run, and each later line of the run at its recorded gap after the one before.
+func TestThePlayerAnswersANanosecondOfBubbleTimeLaterThenAtTheRecordedGaps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := entry(t, "turns/plain-turn")
 		p, err := fakeagent.PlayClaude(e.Scenario, *e.Recording).Start(argv(e.Recording.Spawns[0]), env(e.Recording.Spawns[0], nil), "work")
 		if err != nil {
 			t.Fatal(err)
 		}
-		var lines atomic.Int64
+		arrived := make(chan time.Time)
 		go func() {
 			stdout := bufio.NewReader(p.Stdout())
 			for {
 				if _, err := stdout.ReadBytes('\n'); err != nil {
 					return
 				}
-				lines.Add(1)
+				arrived <- time.Now()
 			}
 		}()
-		for _, in := range e.Recording.Lines(sdkparity.DirIn) {
-			writeLine(t, p, in)
-			synctest.Wait()
+		var wrote, last time.Time
+		var before *sdkparity.WireEvent
+		gaps := 0
+		for _, ev := range e.Recording.Wire {
+			switch ev.Dir {
+			case sdkparity.DirIn:
+				writeLine(t, p, ev.Line)
+				wrote = time.Now()
+				synctest.Wait()
+				select {
+				case <-arrived:
+					t.Fatalf("the caller read a line before the bubble's clock moved past in #%d", ev.Seq)
+				default:
+				}
+				before = nil
+			case sdkparity.DirOut:
+				at := <-arrived
+				want := wrote.Add(time.Nanosecond)
+				if before != nil {
+					want = last.Add(time.Duration((ev.T - before.T) * float64(time.Millisecond)))
+					gaps++
+				}
+				if !at.Equal(want) {
+					t.Errorf("out #%d came %v after the stdin line, want %v", ev.Seq, at.Sub(wrote), want.Sub(wrote))
+				}
+				last, before = at, &ev
+			}
 		}
-		if n := lines.Load(); n != 0 {
-			t.Fatalf("the caller read %d lines before the bubble's clock moved", n)
-		}
-		time.Sleep(time.Nanosecond)
-		synctest.Wait()
-		if n, want := lines.Load(), len(e.Recording.Lines(sdkparity.DirOut)); n != int64(want) {
-			t.Fatalf("a nanosecond after the last stdin line the caller read %d lines, want the %d the reference wrote", n, want)
+		if gaps == 0 {
+			t.Fatal("turns/plain-turn has no run of two output lines")
 		}
 		p.Stdin().Close()
 		if exit := p.Wait(); exit.Code == nil || *exit.Code != 0 {

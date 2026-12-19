@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"syscall"
+	"time"
 
 	"github.com/victorarias/attn/internal/sdkparity"
 )
@@ -12,7 +13,8 @@ import (
 // the recorded stdout lines up to the next recorded stdin line, then reads one stdin line, and stops with exit 1 when
 // that line's kind differs from the recorded one. In process it first lets the caller's synctest bubble settle by
 // sleeping settleStep, so a stdin line already waiting before a run of output lines, written before the caller read
-// what the reference read first, stops it too.
+// what the reference read first, stops it too, and writes each later line of the run at its recorded gap after the line
+// before it, on the bubble's clock, so the caller handles each line as far as the reference had before the next.
 // At a recorded stdin end it waits for stdin to end; at a recorded signal it waits for that signal and then exits or
 // ignores it as the CLI did. A control_response carries the request id the caller used in its matching request. For
 // a timing scenario it writes each line, and exits, at its recorded offset.
@@ -52,9 +54,16 @@ func (pl *player) play() cliEnd {
 			if pl.p.early() {
 				return pl.diverge("a stdin line arrived before out #%d, which the reference read first", e.Seq)
 			}
-			for ; i < len(pl.events) && pl.events[i].Dir == sdkparity.DirOut; i++ {
-				if pl.timed && !pl.p.sleepUntil(pl.events[i].T) {
-					return cliEnd{killed: true}
+			for run := i; i < len(pl.events) && pl.events[i].Dir == sdkparity.DirOut; i++ {
+				switch {
+				case pl.timed:
+					if !pl.p.sleepUntil(pl.events[i].T) {
+						return cliEnd{killed: true}
+					}
+				case pl.p.bubble && i > run:
+					if !pl.p.sleep(gap(pl.events[i-1], pl.events[i])) {
+						return cliEnd{killed: true}
+					}
 				}
 				if err := pl.p.write(pl.mapped(pl.events[i])); err != nil {
 					return cliEnd{code: 1}
@@ -105,6 +114,11 @@ func (pl *player) play() cliEnd {
 		}
 	}
 	return pl.diverge("the recording ends without an exit")
+}
+
+// gap is how long after the line before it the CLI wrote a line.
+func gap(before, line sdkparity.WireEvent) time.Duration {
+	return time.Duration((line.T - before.T) * float64(time.Millisecond))
 }
 
 func (pl *player) read(want sdkparity.WireEvent) (cliEnd, bool) {
