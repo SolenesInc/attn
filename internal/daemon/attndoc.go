@@ -19,6 +19,7 @@ import (
 
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/fsdoc"
+	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -206,57 +207,74 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string,
 		return "", false, fmt.Errorf("target file already exists: %s", targetBacking.Display())
 	}
 
-	d.withOpenLiveDocBacking(src, func(ld *liveDoc) {
-		ld.writeOutNow()
-	})
+	restored := false
+	err := d.replaceLiveDocBacking(src, func(live *livedoc.Document) error {
+		if err := refuseReviewState(src.Display(), live); err != nil {
+			return err
+		}
+		raw, exists, err := src.Read(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return fmt.Errorf("%s not found", src.Display())
+		}
 
-	raw, exists, err := src.Read(ctx)
+		var docJSON []byte
+		docJSON, restored, err = d.exactAttnDoc(profileID, src, raw)
+		if err != nil {
+			return err
+		}
+
+		curSHA := notebook.Hash([]byte(raw))
+		var writeErr error
+		d.mutateRoot(src.root, func() []notebook.SelfWrite {
+			curBytes, err := os.ReadFile(src.abs)
+			if err != nil {
+				writeErr = err
+				return nil
+			}
+			if notebook.Hash(curBytes) != curSHA {
+				writeErr = fmt.Errorf("%s changed concurrently during conversion", src.Display())
+				return nil
+			}
+			newHash, conflict, err := fsStore.Write(targetRel, docJSON, "")
+			if err != nil {
+				writeErr = err
+				return nil
+			}
+			if conflict != nil {
+				writeErr = fmt.Errorf("target file already exists: %s", targetBacking.Display())
+				return nil
+			}
+			if err := os.Remove(src.abs); err != nil && !os.IsNotExist(err) {
+				_ = os.Remove(targetBacking.abs)
+				writeErr = err
+				return nil
+			}
+			return []notebook.SelfWrite{{Rel: targetRel, Hash: newHash}}
+		})
+		return writeErr
+	})
 	if err != nil {
 		return "", false, err
 	}
-	if !exists {
-		return "", false, fmt.Errorf("%s not found", src.Display())
-	}
-	docJSON, restored, err := d.exactAttnDoc(profileID, src, raw)
-	if err != nil {
-		return "", false, err
-	}
 
-	curSHA := notebook.Hash([]byte(raw))
-	var writeErr error
-	d.mutateRoot(src.root, func() []notebook.SelfWrite {
-		curBytes, err := os.ReadFile(src.abs)
-		if err != nil {
-			writeErr = err
-			return nil
-		}
-		if notebook.Hash(curBytes) != curSHA {
-			writeErr = fmt.Errorf("%s changed concurrently during conversion", src.Display())
-			return nil
-		}
-		newHash, conflict, err := fsStore.Write(targetRel, docJSON, "")
-		if err != nil {
-			writeErr = err
-			return nil
-		}
-		if conflict != nil {
-			writeErr = fmt.Errorf("target file already exists: %s", targetBacking.Display())
-			return nil
-		}
-		if err := os.Remove(src.abs); err != nil && !os.IsNotExist(err) {
-			_ = os.Remove(targetBacking.abs)
-			writeErr = err
-			return nil
-		}
-		return []notebook.SelfWrite{{Rel: targetRel, Hash: newHash}}
-	})
-	if writeErr != nil {
-		return "", false, writeErr
-	}
-
-	d.evictLiveDocBacking(src)
 	d.broadcastFsChanged(src.root, originUI, src.rel, targetRel)
 	return targetBacking.Display(), restored, nil
+}
+
+func refuseReviewState(name string, live *livedoc.Document) error {
+	if n := len(live.Threads); n > 0 {
+		return fmt.Errorf("cannot convert %s: it has %d comment thread(s), which an attn doc cannot keep", name, n)
+	}
+	if n := len(live.Suggestions); n > 0 {
+		return fmt.Errorf("cannot convert %s: it has %d pending suggestion(s); accept or dismiss them first", name, n)
+	}
+	if len(live.Tombstones) > 0 {
+		return fmt.Errorf("cannot convert %s: an unreviewed edit removed text from it; keep or revert the edit first", name)
+	}
+	return nil
 }
 
 func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) ([]byte, bool, error) {

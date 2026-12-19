@@ -920,36 +920,54 @@ func (d *Daemon) withOpenLiveDocBacking(backing docBacking, fn func(ld *liveDoc)
 	return loaded
 }
 
-func (d *Daemon) evictLiveDocBacking(backing docBacking) {
-	key := backing.Key()
-	ld, _ := d.acquireLiveDoc(backing, nil, false)
-	if ld != nil {
-		ld.call(func() {
-			ld.stopWriteOut()
-			for clientID, conn := range ld.members {
-				d.sendToClient(conn, protocol.LiveDocRefusedMessage{
-					Event:  protocol.EventLiveDocRefused,
-					Doc:    ld.id,
-					Client: clientID,
-					Error:  "document was converted",
-				})
-			}
-			clear(ld.members)
-			ld.clients = 0
-			ld.fileRev = ld.textRev
-			r := &ld.d.liveDocs
-			r.mu.Lock()
-			if r.byPath[key] == ld {
-				delete(r.byPath, key)
-			}
-			delete(r.byID, ld.id)
-			r.mu.Unlock()
-			ld.ended = true
-		})
-		d.releaseLiveDoc(ld, "")
+func (d *Daemon) replaceLiveDocBacking(backing docBacking, replace func(*livedoc.Document) error) error {
+	ld, _ := d.acquireLiveDoc(backing, nil, true)
+	if ld == nil {
+		return errors.New("the daemon is stopping")
 	}
-	_ = d.store.DeleteLiveDoc(key)
-	d.liveDocs.setCollab(backing, nil)
+	defer d.releaseLiveDoc(ld, "")
+	var err error
+	if !ld.call(func() {
+		if err = ld.loadErr; err != nil {
+			return
+		}
+		ld.writeOutNow()
+		if err = replace(ld.doc); err != nil {
+			return
+		}
+		ld.discard("document was converted")
+	}) {
+		return errors.New("the document closed")
+	}
+	return err
+}
+
+func (ld *liveDoc) discard(reason string) {
+	key := ld.backing.Key()
+	ld.stopWriteOut()
+	for clientID, conn := range ld.members {
+		ld.d.sendToClient(conn, protocol.LiveDocRefusedMessage{
+			Event:  protocol.EventLiveDocRefused,
+			Doc:    ld.id,
+			Client: clientID,
+			Error:  reason,
+		})
+	}
+	r := &ld.d.liveDocs
+	r.mu.Lock()
+	clear(ld.members)
+	ld.clients = 0
+	if r.byPath[key] == ld {
+		delete(r.byPath, key)
+	}
+	delete(r.byID, ld.id)
+	r.mu.Unlock()
+	ld.fileRev = ld.textRev
+	ld.ended = true
+	if err := ld.d.store.DeleteLiveDoc(key); err != nil {
+		ld.d.logf("live document %s: delete its row: %v", key, err)
+	}
+	r.setCollab(ld.backing, nil)
 }
 
 func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireFileSync bool, change func(ld *liveDoc) error) (string, bool, error) {

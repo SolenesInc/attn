@@ -13,6 +13,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/victorarias/attn/internal/attndoc"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -83,6 +84,9 @@ func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 	ad := filepath.Join(root, "notes", "plan.attndoc")
 	fsWriteFile(t, md, []byte(note))
 	open := liveOpen(t, app, "notes/plan.md")
+	open.send("typed", insertAt(len(note), "\nTyped last.\n"))
+	open.confirm("typed")
+	note += "\nTyped last.\n"
 
 	mark := app.EventCount()
 	if res := requestDocConvert(app, "exact-there", "notes/plan.md", "", protocol.DocConvertTargetAttndoc); !res.Success {
@@ -108,6 +112,68 @@ func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 		if _, err := os.Stat(ad); !os.IsNotExist(err) {
 			t.Fatalf("refused convert of %q left an .attndoc: %v", changed, err)
 		}
+	}
+}
+
+func TestAttnDocConvertRefusesANoteHoldingReviewState(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.TrustedApp(), w.Client()
+	repo := t.TempDir()
+	const note = "Keep retry bounded here.\n"
+
+	commented := filepath.Join(repo, "commented.md")
+	fsWriteFile(t, commented, []byte(note))
+	editor := liveOpen(t, app, commented)
+	opened := testworld.Request(app, protocol.DocThreadActMessage{
+		Cmd: protocol.CmdDocThreadAct, Doc: editor.doc, Client: editor.client, Act: "open",
+		Quote: protocol.Ptr("retry bounded"), Start: protocol.Ptr(5), End: protocol.Ptr(18), Text: protocol.Ptr("Cap it?"),
+	}, protocol.EventDocThreadActResult, func(protocol.DocThreadActResultMessage) bool { return true })
+	if !opened.Ok {
+		t.Fatalf("open thread: %s", protocol.Deref(opened.Error))
+	}
+	res := requestDocConvert(app, "commented", commented, "", protocol.DocConvertTargetAttndoc)
+	if res.Success || !strings.Contains(protocol.Deref(res.Error), "comment thread") {
+		t.Fatalf("convert with a thread = %+v, want a refusal", res)
+	}
+	if threads := liveOpen(t, app, commented).confirmed.Threads; len(threads) != 1 {
+		t.Fatalf("threads after the refused convert = %+v", threads)
+	}
+
+	suggested := filepath.Join(repo, "suggested.md")
+	fsWriteFile(t, suggested, []byte(note))
+	writer := protocol.SessionID(w.Spawn(app, fakeagent.Claude, repo))
+	writerRun := w.Launched(string(writer))
+	startDocCollab(t, app, suggested, "", []protocol.SessionID{writer}, "suggest_all")
+	writerRun.Prompted()
+	writerRun.Reply("ready")
+	var edit protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", writer, map[string]any{"path": suggested, "old": "bounded", "new": "capped"}, &edit); err != nil {
+		t.Fatalf("doc edit: %v", err)
+	}
+	res = requestDocConvert(app, "suggested", suggested, "", protocol.DocConvertTargetAttndoc)
+	if res.Success || !strings.Contains(protocol.Deref(res.Error), "pending suggestion") {
+		t.Fatalf("convert with a suggestion = %+v, want a refusal", res)
+	}
+	review := liveOpen(t, app, suggested)
+	app.Send(protocol.LiveDocSuggestionMessage{Cmd: protocol.CmdLiveDocSuggestion, Doc: review.doc, Client: review.client, Suggestion: protocol.Deref(edit.Suggestion), Act: protocol.LiveDocSuggestionActDismiss})
+	review.next()
+
+	startDocCollab(t, app, suggested, "", []protocol.SessionID{writer}, "apply_all")
+	if err := cli.RunCommand("doc edit", writer, map[string]any{"path": suggested, "old": " bounded", "new": ""}, &edit); err != nil {
+		t.Fatalf("doc edit: %v", err)
+	}
+	removal := review.next()
+	for removal.Kind != "splices" {
+		removal = review.next()
+	}
+	res = requestDocConvert(app, "removed", suggested, "", protocol.DocConvertTargetAttndoc)
+	if res.Success || !strings.Contains(protocol.Deref(res.Error), "removed text") {
+		t.Fatalf("convert with an unreviewed removal = %+v, want a refusal", res)
+	}
+	app.Send(protocol.LiveDocReviewMessage{Cmd: protocol.CmdLiveDocReview, Doc: review.doc, Client: review.client, Edits: []string{removal.Edit.ID}})
+	review.next()
+	if res = requestDocConvert(app, "reviewed", suggested, "", protocol.DocConvertTargetAttndoc); !res.Success {
+		t.Fatalf("convert after keeping the edit: %s", protocol.Deref(res.Error))
 	}
 }
 
