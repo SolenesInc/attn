@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "90930c63ec7afa6179eecf2b643a72271bf94385",
+  "head": "df3242f032014fdf6ddc1d7974b97fb45dd22346",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 75.916,
+    "ranOn": "df3242f032014fdf6ddc1d7974b97fb45dd22346"
+  },
+  "noMediaReason": "Go library, corpus data and CLI subcommands for the parity harness; no screen, page or terminal UI changes",
+  "recordings": []
+}
