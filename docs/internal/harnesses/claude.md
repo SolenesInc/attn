@@ -365,7 +365,7 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
   - Compact boundary entries flush to the transcript JSONL only on exit
     (SIGTERM) `[2.1.318]`.
 
-### Model call spare and headless print
+### Model call spare
 
 `[2.1.328–330]`
 
@@ -391,9 +391,6 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
 - **Model list:** the `initialize` answer's `models` give `supportsEffort` and
   `supportedEffortLevels` per model, and no default effort, per model or for
   the list `[2.1.337]`.
-- **Large cold inputs:** `claude --print` reads stdin whole (tested to 1 MiB)
-  and `--system-prompt-file` carries instructions whole (tested to 1 MiB)
-  `[2.1.329–330]`.
 
 ## Chat
 
