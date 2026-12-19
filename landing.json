@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1e1f5d613374085479a7be44d1f63bffb67112e5",
+  "head": "787f65779a94a6d2663c0e7cecbf1c5ec1153925",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 56.072,
+    "ranOn": "787f65779a94a6d2663c0e7cecbf1c5ec1153925"
+  },
+  "noMediaReason": "No visual surface: one-shots and vision-check are headless CLI paths",
+  "recordings": []
+}
