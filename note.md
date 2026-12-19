@@ -1,0 +1,7 @@
+# Slice 2: Block OT, SQLite collab sidecar, and attn doc CLI (`s-x365dk`)
+
+- Cross-language server-ordered Block OT (`internal/attndoc/ops.go`, `native/crates/attn-app/src/attndoc/ot.rs`, `mobile/core/src/attndoc/ot.ts`) with 2D pair transform, UTF-8 byte-offset splices, mark format ops, move cycle & container validation, explicit split/join, and 19 shared golden vectors verified in both TP1 orders plus `rapid` TP1 convergence property tests.
+- Daemon-side SQLite sidecar (`attndoc_sidecars`, `attndoc_sidecar_ops`) keeping attribution, comments, and op history out of `.attndoc` files, with per-document lock serialization, CAS base-hash writes, contiguous history verification, and profile-delete cleanup.
+- Agent-safe `attn doc read`, `attn doc edit`, and `attn doc patch` on `.attndoc` files (plus `--stamp` and `--dry-run` on Collab `.md` files), preserving untouched blocks byte-identically and guarding rich-block deletion behind `--allow-delete`.
+
+Checks verified locally: `./scripts/test-go.sh --packages -race ./internal/attndoc ./internal/catalog`, `./scripts/test-go.sh --packages -race -run 'TestAttnDoc|TestDocCollab' ./internal/daemon`, `./scripts/test-go.sh --packages -race -run 'TestHomeMove|TestSchemaImage' ./internal/store`, `make lint-go`, `make check-migrations`, `make check-schema`, `make check-types`, `make check-native`, `make check-mobile`, `cd cli && cargo test -p attn`.
