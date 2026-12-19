@@ -1,5 +1,7 @@
 package claudesdk
 
+import "encoding/json"
+
 // Options is the SDK's Options type: one field per member of Options in sdk.d.ts, in its order, under its TypeScript
 // name in JSON. A field whose value is code (a callback, an abort controller, a session store, the spawn hook) or
 // the environment, which Prepare takes as K=V pairs, has no JSON form.
@@ -78,4 +80,26 @@ type Options struct {
 	SystemPrompt                    Opt[SystemPrompt]                  `json:"systemPrompt,omitzero"`
 	Title                           Opt[string]                        `json:"title,omitzero"`
 	SpawnClaudeCodeProcess          SpawnClaudeCodeProcess             `json:"-"`
+}
+
+// UnmarshalJSON reads Options as a scenario or a caller writes them in JSON: env is an object of variables, where a
+// null value leaves the variable out.
+func (o *Options) UnmarshalJSON(b []byte) error {
+	type plain Options
+	if err := json.Unmarshal(b, (*plain)(o)); err != nil {
+		return err
+	}
+	var env struct {
+		Env *Record[Null[string]] `json:"env"`
+	}
+	if err := json.Unmarshal(b, &env); err != nil || env.Env == nil {
+		return err
+	}
+	o.Env = []string{}
+	for _, f := range *env.Env {
+		if value, ok := f.Value.Get(); ok {
+			o.Env = append(o.Env, f.Key+"="+value)
+		}
+	}
+	return nil
 }

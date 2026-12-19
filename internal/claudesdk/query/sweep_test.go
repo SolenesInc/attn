@@ -101,6 +101,9 @@ func sweep(t *testing.T, c sweepCase) {
 		raw = bytes.ReplaceAll(raw, []byte(`"$missing"`), missing)
 		spawn = nil
 	}
+	if raw, err = portdriver.ResolveMarkers(raw, host); err != nil {
+		t.Fatal(err)
+	}
 	var o claudesdk.Options
 	if err := json.Unmarshal(raw, &o); err != nil {
 		t.Fatal(err)

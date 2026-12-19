@@ -46,7 +46,11 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 	for proc, spec := range sc.Queries {
 		var o claudesdk.Options
 		if len(spec.Options) > 0 {
-			if err := json.Unmarshal(spec.Options, &o); err != nil {
+			options, err := portdriver.ResolveMarkers(spec.Options, host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(options, &o); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -61,7 +65,7 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 				k.pending = append(k.pending, ev)
 			}
 		}
-		k.state = claudesdk.Begin(l, claudesdk.Beginning{StringPrompt: spec.Prompt == sdkparity.PromptString}, k)
+		k.state = claudesdk.Begin(l, claudesdk.Beginning{Seed: uint64(proc), StringPrompt: spec.Prompt == sdkparity.PromptString}, k)
 		steps := spec.Steps
 		if spec.Prompt == sdkparity.PromptString {
 			k.step(claudesdk.Send{Message: claudesdk.StringPrompt(steps[0].Send.Text)})

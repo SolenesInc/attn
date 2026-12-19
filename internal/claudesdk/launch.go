@@ -55,9 +55,14 @@ type SpawnedProcess interface {
 
 type SpawnClaudeCodeProcess func(SpawnOptions) (SpawnedProcess, error)
 
-// Prepare turns Options into the CLI's command line and environment, or refuses them as the SDK does. hostEnv is
-// the environment the CLI inherits when Options.Env is nil.
-func Prepare(o Options, hostEnv []string) (Launch, error) {
+// Prepare turns Options into the CLI's command line and environment for query(), or refuses them as the SDK does.
+// hostEnv is the environment the CLI inherits when Options.Env is nil.
+func Prepare(o Options, hostEnv []string) (Launch, error) { return prepare(o, hostEnv, false) }
+
+// PrepareStartup is Prepare for startup(), which also asks the CLI for its startup marks.
+func PrepareStartup(o Options, hostEnv []string) (Launch, error) { return prepare(o, hostEnv, true) }
+
+func prepare(o Options, hostEnv []string, startup bool) (Launch, error) {
 	for _, refuse := range refusals {
 		if err := refuse(&o); err != nil {
 			return Launch{}, err
@@ -67,7 +72,7 @@ func Prepare(o Options, hostEnv []string) (Launch, error) {
 	for _, row := range argvTable {
 		args = append(args, row.emit(&o)...)
 	}
-	e := newEnviron(o, hostEnv)
+	e := newEnviron(o, hostEnv, startup)
 	for _, row := range envTable {
 		row.apply(&o, e)
 	}
