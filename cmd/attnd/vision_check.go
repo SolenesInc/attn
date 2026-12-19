@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -15,17 +14,13 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
+	"github.com/victorarias/attn/internal/harness/builtin"
 )
 
 const maxVisionCheckBase64Bytes = 4_500_000
-
-type visionCheckResult struct {
-	Result      string  `json:"result"`
-	Subtype     string  `json:"subtype"`
-	IsError     bool    `json:"is_error"`
-	TotalCostUS float64 `json:"total_cost_usd"`
-	NumTurns    int     `json:"num_turns"`
-}
 
 type visionCheckJSONOutput struct {
 	Answer   string  `json:"answer"`
@@ -50,9 +45,10 @@ func mediaTypeForPath(path string) (string, error) {
 	}
 }
 
-func buildVisionCheckMessage(question, mediaType, base64Data string) (string, error) {
+func buildVisionCheckMessage(question, mediaType, base64Data string) (claudesdk.UserMessage, error) {
 	msg := map[string]interface{}{
-		"type": "user",
+		"type":               "user",
+		"parent_tool_use_id": nil,
 		"message": map[string]interface{}{
 			"role": "user",
 			"content": []map[string]interface{}{
@@ -72,40 +68,43 @@ func buildVisionCheckMessage(question, mediaType, base64Data string) (string, er
 		},
 	}
 	b, err := json.Marshal(msg)
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
+	return claudesdk.UserMessage{Raw: b}, err
 }
 
-func parseVisionCheckResult(stdout string) (*visionCheckResult, error) {
-	reader := bufio.NewReader(strings.NewReader(stdout))
-	var last *visionCheckResult
-	for {
-		line, readErr := reader.ReadString('\n')
-		line = strings.TrimSpace(line)
-		if line != "" {
-			var envelope struct {
-				Type string `json:"type"`
-			}
-			if err := json.Unmarshal([]byte(line), &envelope); err == nil && envelope.Type == "result" {
-				var r visionCheckResult
-				if err := json.Unmarshal([]byte(line), &r); err == nil {
-					last = &r
-				}
-			}
+func askClaudeAboutImage(ctx context.Context, claudeBin, model string, message claudesdk.UserMessage) (*claudesdk.Result, string, error) {
+	var stderr bytes.Buffer
+	prompt := make(chan claudesdk.UserMessage, 1)
+	prompt <- message
+	q, err := query.Start(ctx, query.Params{Prompt: query.Messages(prompt), Options: claudesdk.Options{
+		PathToClaudeCodeExecutable: claudesdk.Value(claudeBin),
+		Env:                        builtin.ClaudeIdentity(os.Environ()),
+		Model:                      claudesdk.Value(model),
+		MaxTurns:                   claudesdk.Value(1.0),
+		StrictMcpConfig:            claudesdk.Value(true),
+		SettingSources:             claudesdk.Value([]string{}),
+		Tools:                      claudesdk.Value(claudesdk.ToolNames()),
+		Stderr:                     func(line string) { stderr.WriteString(line) },
+	}})
+	if err != nil {
+		return nil, "", err
+	}
+	var result *claudesdk.Result
+	var runErr error
+	for m, err := range q.Messages() {
+		if err != nil {
+			runErr = err
+			continue
 		}
-		if readErr != nil {
-			if readErr == io.EOF {
-				break
-			}
-			return nil, readErr
+		if r, ok := m.Result(); ok && result == nil {
+			result = &r
+			close(prompt)
 		}
 	}
-	if last == nil {
-		return nil, fmt.Errorf("no result event found in claude output")
+	if result == nil {
+		close(prompt)
 	}
-	return last, nil
+	<-q.Done()
+	return result, stderr.String(), runErr
 }
 
 func resolveClaudeBinary() (string, error) {
@@ -172,7 +171,7 @@ func runVisionCheck() {
 		exit(1)
 	}
 
-	stdinLine, err := buildVisionCheckMessage(question, mediaType, encoded)
+	message, err := buildVisionCheckMessage(question, mediaType, encoded)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "vision-check: build message: %v\n", err)
 		exit(1)
@@ -187,30 +186,12 @@ func runVisionCheck() {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, claudeBin,
-		"-p",
-		"--input-format", "stream-json",
-		"--output-format", "stream-json",
-		"--verbose",
-		"--model", model,
-		"--max-turns", "1",
-		"--strict-mcp-config",
-		"--setting-sources", "",
-		"--allowedTools", "",
-	)
-	cmd.Stdin = strings.NewReader(stdinLine + "\n")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	runErr := cmd.Run()
-	result, parseErr := parseVisionCheckResult(stdout.String())
-	if parseErr != nil {
-		if runErr != nil {
-			fmt.Fprintf(os.Stderr, "vision-check: claude CLI failed: %v\n%s\n", runErr, stderr.String())
-		} else {
-			fmt.Fprintf(os.Stderr, "vision-check: %v\n%s\n", parseErr, stderr.String())
+	result, stderr, runErr := askClaudeAboutImage(ctx, claudeBin, model, message)
+	if result == nil {
+		if runErr == nil {
+			runErr = errors.New("claude ended without a result")
 		}
+		fmt.Fprintf(os.Stderr, "vision-check: claude CLI failed: %v\n%s\n", runErr, stderr)
 		exit(1)
 	}
 
@@ -223,7 +204,7 @@ func runVisionCheck() {
 		out := visionCheckJSONOutput{
 			Answer:   result.Result,
 			Model:    model,
-			CostUSD:  result.TotalCostUS,
+			CostUSD:  result.TotalCostUSD,
 			NumTurns: result.NumTurns,
 			IsError:  result.IsError,
 		}
@@ -235,6 +216,6 @@ func runVisionCheck() {
 		fmt.Println(string(b))
 	} else {
 		fmt.Println(result.Result)
-		fmt.Fprintf(os.Stderr, "vision-check: model=%s cost_usd=%.4f turns=%d\n", model, result.TotalCostUS, result.NumTurns)
+		fmt.Fprintf(os.Stderr, "vision-check: model=%s cost_usd=%.4f turns=%d\n", model, result.TotalCostUSD, result.NumTurns)
 	}
 }

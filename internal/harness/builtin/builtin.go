@@ -42,3 +42,5 @@ type PluginHarnesses interface {
 func Plugins(host harness.Host, plugins harness.PluginHost) PluginHarnesses {
 	return plugin.New(host, plugins)
 }
+
+func ClaudeIdentity(env []string) []string { return claude.Identity(env) }
