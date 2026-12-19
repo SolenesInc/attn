@@ -1,0 +1,1 @@
+Claude one-shots and `attn vision-check` now pass the SDK's `title` option, so Claude Code no longer asks the model for a session title beside every call: one model request per call instead of two or three, with no extra spend counted against the user's account or `maxBudgetUsd`.

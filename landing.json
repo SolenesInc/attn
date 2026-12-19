@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "b15272c78dae76502a57ddc434eed786300f7f04",
+  "head": "cf018ca49f75aae0379057b3ff2a99e546ddb43f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 54.289,
+    "ranOn": "cf018ca49f75aae0379057b3ff2a99e546ddb43f"
+  },
+  "fixesBugs": [
+    "cffa3eb"
+  ],
+  "noMediaReason": "no visual surface: headless one-shot and vision-check request count",
+  "recordings": []
+}
