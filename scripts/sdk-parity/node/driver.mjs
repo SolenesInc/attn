@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 const run = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const scenario = JSON.parse(readFileSync(run.scenario, 'utf8'));
 const sdk = await import(pathToFileURL(run.sdk).href);
+const zod = Object.values(scenario.mcp ?? {}).some((s) => s.createSdkMcpServer) ? await import(pathToFileURL(join(run.zod, 'v4', 'index.js')).href) : null;
 
 const channels = ['yielded', 'callbacks', 'calls', 'errors'];
 for (const name of channels) writeFileSync(join(run.out, name + '.jsonl'), '');
@@ -257,9 +258,21 @@ function answerMCP(name, spec, msg) {
   }
 }
 
-// sdkServer stands in for createSdkMcpServer, which takes zod schemas only: its instance serves the same answers as
-// the stdio and HTTP fake servers (internal/fakeagent/mcp.go) through the transport the SDK connects it to.
+function createdServer(name, spec) {
+  const kinds = { string: () => zod.z.string(), number: () => zod.z.number(), boolean: () => zod.z.boolean() };
+  const shape = (schema) => Object.fromEntries(Object.entries(schema.properties ?? {}).map(([key, p]) => {
+    const kind = kinds[p.type]();
+    return [key, (schema.required ?? []).includes(key) ? kind : kind.optional()];
+  }));
+  const handler = (t) => async () => {
+    if (t.throw !== undefined) throw new Error(t.throw);
+    return t.result;
+  };
+  return sdk.createSdkMcpServer({ name, tools: spec.tools.map((t) => sdk.tool(t.name, t.description ?? '', shape(t.inputSchema), handler(t))) });
+}
+
 function sdkServer(name, spec) {
+  if (spec.createSdkMcpServer) return createdServer(name, spec);
   const instance = {
     async connect(transport) {
       transport.onmessage = (msg) => {

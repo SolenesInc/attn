@@ -84,7 +84,7 @@ func buildManifest(cache string, f fetched, floor string) (sdkparity.Manifest, e
 }
 
 func declarationRows(cache, sdkDir string) ([]sdkparity.ManifestRow, error) {
-	version, err := typeScriptVersion()
+	typescript, err := toolDir(cache, "typescript")
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func declarationRows(cache, sdkDir string) ([]sdkparity.ManifestRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "dts.mjs"), sdkDir, filepath.Join(cache, "tools", "typescript-"+version))
+	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "dts.mjs"), sdkDir, typescript)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

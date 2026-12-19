@@ -23,6 +23,8 @@ const (
 	changelogRepo = "https://github.com/anthropics/claude-agent-sdk-typescript"
 )
 
+var pinnedTools = []string{"typescript", "zod"}
+
 type packageVersion struct {
 	Name              string            `json:"name"`
 	Version           string            `json:"version"`
@@ -94,7 +96,7 @@ func fetch(sdk string) (fetched, error) {
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return fetched{}, err
 	}
-	if err := fetchTypeScript(cache); err != nil {
+	if err := fetchTools(cache); err != nil {
 		return fetched{}, err
 	}
 	if err := updateChangelog(cache); err != nil {
@@ -188,24 +190,33 @@ func readFetched(dir string) (fetched, error) {
 	return f, json.Unmarshal(data, &f)
 }
 
-func fetchTypeScript(cache string) error {
-	version, err := typeScriptVersion()
+func fetchTools(cache string) error {
+	for _, name := range pinnedTools {
+		if err := fetchTool(cache, name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fetchTool(cache, name string) error {
+	version, err := toolVersion(name)
 	if err != nil {
 		return err
 	}
-	final := filepath.Join(cache, "tools", "typescript-"+version)
+	final := filepath.Join(cache, "tools", name+"-"+version)
 	if _, err := os.Stat(final); err == nil {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(final), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(final), ".fetch-typescript-")
+	tmp, err := os.MkdirTemp(filepath.Dir(final), ".fetch-"+name+"-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	meta, err := packageMeta("typescript", version)
+	meta, err := packageMeta(name, version)
 	if err != nil {
 		return err
 	}
@@ -219,8 +230,16 @@ func fetchTypeScript(cache string) error {
 	return os.Rename(filepath.Join(tmp, "package"), final)
 }
 
-func typeScriptVersion() (string, error) {
-	data, err := os.ReadFile(filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "typescript.version"))
+func toolDir(cache, name string) (string, error) {
+	version, err := toolVersion(name)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(cache, "tools", name+"-"+version), nil
+}
+
+func toolVersion(name string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", name+".version"))
 	if err != nil {
 		return "", err
 	}

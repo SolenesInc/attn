@@ -77,22 +77,25 @@ const (
 	MCPSDK   MCPTransport = "sdk"
 )
 
-// An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>".
+// An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>". An sdk server
+// with CreateSdkMcpServer is the SDK's own, built by createSdkMcpServer and tool() with each tool's inputSchema in zod.
 type MCPServer struct {
-	Transport MCPTransport      `json:"transport"`
-	Headers   map[string]string `json:"headers,omitempty"`
-	Tools     []MCPTool         `json:"tools,omitempty"`
-	Resources []MCPResource     `json:"resources,omitempty"`
+	Transport          MCPTransport      `json:"transport"`
+	CreateSdkMcpServer bool              `json:"createSdkMcpServer,omitempty"`
+	Headers            map[string]string `json:"headers,omitempty"`
+	Tools              []MCPTool         `json:"tools,omitempty"`
+	Resources          []MCPResource     `json:"resources,omitempty"`
 }
 
-// An MCPTool answers every call with Result. With Elicit, a stdio server first sends elicitation/create with those
-// params and waits for the answer; a url-mode elicit it answers with accept is then confirmed by
-// notifications/elicitation/complete.
+// An MCPTool answers every call with Result, or on a createSdkMcpServer server its handler throws an Error with the
+// message Throw. With Elicit, a stdio server first sends elicitation/create with those params and waits for the
+// answer; a url-mode elicit it answers with accept is then confirmed by notifications/elicitation/complete.
 type MCPTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
-	Result      json.RawMessage `json:"result"`
+	Result      json.RawMessage `json:"result,omitempty"`
+	Throw       string          `json:"throw,omitempty"`
 	Elicit      json.RawMessage `json:"elicit,omitempty"`
 }
 
@@ -374,6 +377,35 @@ func (p *parser) scenario(data []byte) Scenario {
 	return sc
 }
 
+func zodShaped(schema json.RawMessage) bool {
+	var object struct {
+		Type       string                     `json:"type"`
+		Properties map[string]json.RawMessage `json:"properties"`
+		Required   []string                   `json:"required"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(schema))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&object) != nil || object.Type != "object" {
+		return false
+	}
+	for _, property := range object.Properties {
+		var p struct {
+			Type string `json:"type"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(property))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&p) != nil || !slices.Contains([]string{"string", "number", "boolean"}, p.Type) {
+			return false
+		}
+	}
+	for _, name := range object.Required {
+		if _, ok := object.Properties[name]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 	p.mcpUsed = map[string]bool{}
 	if raw == nil {
@@ -394,6 +426,9 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 		if s.Transport == MCPSDK && len(s.Resources) > 0 {
 			p.fail(at+".resources", "an sdk server built with createSdkMcpServer offers tools only")
 		}
+		if s.CreateSdkMcpServer && s.Transport != MCPSDK {
+			p.fail(at+".createSdkMcpServer", "only an sdk server is built with createSdkMcpServer")
+		}
 		if len(s.Headers) > 0 && s.Transport != MCPHTTP {
 			p.fail(at+".headers", "only an http server has headers")
 		}
@@ -409,8 +444,15 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 			tools[t.Name] = true
 			if !isJSONObject(t.InputSchema) {
 				p.fail(tat+".inputSchema", "inputSchema is a JSON Schema object")
+			} else if s.CreateSdkMcpServer && !zodShaped(t.InputSchema) {
+				p.fail(tat+".inputSchema", "a createSdkMcpServer tool's inputSchema is {\"type\": \"object\", \"properties\", \"required\"} with each property {\"type\": \"string\"}, number or boolean, the shapes the driver builds in zod")
 			}
-			if !isJSONObject(t.Result) {
+			switch {
+			case t.Throw != "" && !s.CreateSdkMcpServer:
+				p.fail(tat+".throw", "only a createSdkMcpServer tool has a handler that throws")
+			case t.Throw != "" && t.Result != nil:
+				p.fail(tat, "a tool either throws or returns its result")
+			case t.Throw == "" && !isJSONObject(t.Result):
 				p.fail(tat+".result", "result is the CallToolResult the call returns, such as {\"content\": [{\"type\": \"text\", \"text\": \"…\"}]}")
 			}
 			if t.Elicit != nil {

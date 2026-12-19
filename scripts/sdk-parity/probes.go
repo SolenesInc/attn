@@ -112,7 +112,7 @@ func declaredExamples(sdk string) (map[string]json.RawMessage, error) {
 	if _, err := readFetched(filepath.Join(cache, sdk)); err != nil {
 		return nil, fmt.Errorf("SDK %s is not in the cache; run sdk-parity fetch %s: %w", sdk, sdk, err)
 	}
-	version, err := typeScriptVersion()
+	typescript, err := toolDir(cache, "typescript")
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func declaredExamples(sdk string) (map[string]json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "examples.mjs"), filepath.Join(cache, sdk, "sdk"), filepath.Join(cache, "tools", "typescript-"+version))
+	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "examples.mjs"), filepath.Join(cache, sdk, "sdk"), typescript)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

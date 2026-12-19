@@ -264,10 +264,6 @@ type sweepLiteral struct {
 
 // optionsLiterals asks options-literals.mjs for every string literal an Options value can carry and where.
 func optionsLiterals(versionDir string) ([]sweepLiteral, error) {
-	version, err := typeScriptVersion()
-	if err != nil {
-		return nil, err
-	}
 	node, err := nodeBinary()
 	if err != nil {
 		return nil, err
@@ -276,7 +272,11 @@ func optionsLiterals(versionDir string) ([]sweepLiteral, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "options-literals.mjs"), filepath.Join(versionDir, "sdk"), filepath.Join(cache, "tools", "typescript-"+version))
+	typescript, err := toolDir(cache, "typescript")
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(node, filepath.Join(repoRoot(), "scripts", "sdk-parity", "node", "options-literals.mjs"), filepath.Join(versionDir, "sdk"), typescript)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

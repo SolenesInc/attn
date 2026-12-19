@@ -271,6 +271,12 @@ func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 			}
 		}
 	}
+	for _, server := range sc.MCP {
+		if server.CreateSdkMcpServer {
+			rows = append(rows, "export:createSdkMcpServer", "export:tool", "member:CreateSdkMcpServerOptions.name", "member:CreateSdkMcpServerOptions.tools",
+				"member:SdkMcpToolDefinition.name", "member:SdkMcpToolDefinition.description", "member:SdkMcpToolDefinition.inputSchema", "member:SdkMcpToolDefinition.handler")
+		}
+	}
 	if len(sc.Callbacks.CanUseTool) > 0 {
 		rows = append(rows, "member:Options.canUseTool")
 	}

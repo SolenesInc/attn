@@ -61,6 +61,7 @@ type driverRun struct {
 	API        string         `json:"api"`
 	MCPServers map[string]any `json:"mcpServers"`
 	Isolation  []string       `json:"isolation"`
+	Zod        string         `json:"zod"`
 }
 
 func runReference(spec runSpec) (runResult, error) {
@@ -112,9 +113,17 @@ func runReference(spec runSpec) (runResult, error) {
 		return runResult{}, err
 	}
 	defer stopMCP()
+	cache, err := cacheDir()
+	if err != nil {
+		return runResult{}, err
+	}
+	zod, err := toolDir(cache, "zod")
+	if err != nil {
+		return runResult{}, err
+	}
 	run := driverRun{
 		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: claudePath,
-		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers, Isolation: isolationKeys(),
+		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers, Isolation: isolationKeys(), Zod: zod,
 	}
 	runFile := filepath.Join(root, "run.json")
 	if err := writeJSON(runFile, run); err != nil {

@@ -21,6 +21,12 @@ func TestAScenarioDeclaresEachMCPServerItsQueriesUse(t *testing.T) {
 		{`{"mcp": {"notes": {"transport": "sdk", "resources": [{"uri": "fake://a", "name": "a", "text": "a"}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "an sdk server built with createSdkMcpServer offers tools only"},
 		{`{"mcp": {"notes": {"transport": "http", "tools": [{"name": "lookup", "inputSchema": "object", "result": {}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "inputSchema is a JSON Schema object"},
 		{`{"mcp": {"no tes": ` + server + `}, ` + query(`{"mcpServers": {"x": "$mcp:no tes"}}`) + `}`, "a server name is letters"},
+		{`{"mcp": {"notes": {"transport": "sdk", "createSdkMcpServer": true, "tools": [{"name": "lookup", "inputSchema": {"type": "object", "properties": {"word": {"type": "string"}}, "required": ["word"]}, "throw": "no"}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, ""},
+		{`{"mcp": {"notes": {"transport": "stdio", "createSdkMcpServer": true, "tools": [{"name": "lookup", "inputSchema": {"type": "object"}, "result": {}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "only an sdk server is built with createSdkMcpServer"},
+		{`{"mcp": {"notes": {"transport": "sdk", "tools": [{"name": "lookup", "inputSchema": {"type": "object"}, "throw": "no"}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "only a createSdkMcpServer tool has a handler that throws"},
+		{`{"mcp": {"notes": {"transport": "sdk", "createSdkMcpServer": true, "tools": [{"name": "lookup", "inputSchema": {"type": "object"}, "result": {}, "throw": "no"}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "a tool either throws or returns its result"},
+		{`{"mcp": {"notes": {"transport": "sdk", "createSdkMcpServer": true, "tools": [{"name": "lookup", "inputSchema": {"type": "object", "properties": {"words": {"type": "array"}}}, "result": {}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "the shapes the driver builds in zod"},
+		{`{"mcp": {"notes": {"transport": "sdk", "createSdkMcpServer": true, "tools": [{"name": "lookup", "inputSchema": {"type": "object", "required": ["word"]}, "result": {}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "the shapes the driver builds in zod"},
 	}
 	for _, c := range cases {
 		_, err := sdkparity.ParseScenario("scenarios/mcp/case.json", []byte(c.scenario), sdkparity.Manifest{})
