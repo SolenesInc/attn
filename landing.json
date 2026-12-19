@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "bb5df6b7b515022023bcc83abcb94bbe177d7b94",
+  "head": "8fd90723a8b4f260cd22267793b71a3c0691878f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 230.555,
+    "ranOn": "792a2ce0ea81ff825b38c119aa32e19d8012abd2"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval",
+    "owner": "s-e9xw0w"
+  },
+  "noMediaReason": "SDK parity corpus recordings and contract docs; no visible surface",
+  "recordings": []
+}
