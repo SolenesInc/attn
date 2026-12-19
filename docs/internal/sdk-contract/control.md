@@ -4,7 +4,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) answers the control requests a CLI
 
 ## Answers to requests from the CLI
 
-Each answer probe has the scripted CLI send the request, then a `can_use_tool` that the `canUseTool` callback answers, so a request with no answer by the end of the session is silent rather than late.
+Each statement comes from an answer probe ([rule probes](../sdk-parity.md#rule-probes)).
 
 - The SDK answers a control request whose subtype it does not handle from the CLI with `{"type":"control_response","response":{"subtype":"error","request_id":<the request's>,"error":"Unsupported control request subtype: <subtype>","error_code":"unsupported_request"}}`, and goes on answering later requests. Stdin, which carries the answer, compares exactly, so the port writes this text. (probe `control/probe-wire.control_request-initialize`)
 - It answers so for each of these subtypes:

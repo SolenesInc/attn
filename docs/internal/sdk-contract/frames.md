@@ -4,7 +4,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) ends a run and reads the lines a C
 
 ## A run ends at the first idle after a result
 
-Each run-end probe starts a turn with `session_state_changed` `running`, writes a `result` and one more frame, asks permission, writes `session_state_changed` `idle` and asks again. The query has a string prompt and a `canUseTool` callback, so stdin ends where the SDK ends the run.
+The statements come from the run-end probes ([rule probes](../sdk-parity.md#rule-probes)): stdin ends where the SDK ends the run, and a permission ask the SDK answers shows the run still open.
 
 - After a `result`, the run ends at the next `session_state_changed` `idle`: the permission ask after that `idle` gets no answer, and stdin ends. (probe `frames/probe-enum-SDKSessionStateChangedMessage.state-idle`)
 - No frame between that `result` and the `idle` keeps the run open or starts a new one: a frame of every declared stdout kind, a second `result` of each subtype, `running`, `requires_action`, and the frames the SDK consumes (`control_request`, `control_response`, `control_cancel_request`, `keep_alive`). Each time the ask before the `idle` is answered and the ask after it is not. (probes `frames/probe-wire.stdout-*`, `frames/probe-enum-SDKSessionStateChangedMessage.state-running` and `-requires_action`)
@@ -31,7 +31,7 @@ Receipt: `go run ./scripts/sdk-parity timings [--env CLAUDE_CODE_PRINT_BG_WAIT_C
 
 ## Lines that are not ordinary frames
 
-Each JSON probe writes one line with `emit_raw` inside a turn, then a `result` and an `idle`.
+The statements come from the JSON probes ([rule probes](../sdk-parity.md#rule-probes)), which write one line with `emit_raw` inside a turn, then a `result` and an `idle`.
 
 - The SDK skips a line that is not JSON and goes on: text, an empty or blank line, two frames on one line, a frame followed by text. (probes `frames/probe-json-not-json`, `-empty-line`, `-blank-line`, `-two-frames-on-one-line`, `-trailing-text`)
 - A line holding a JSON number, string or `null` ends the query with a `TypeError`, and nothing after it is yielded; the run still ends at the `idle`. (probes `frames/probe-json-number`, `-string`, `-null`)

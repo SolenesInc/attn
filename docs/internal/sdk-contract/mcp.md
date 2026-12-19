@@ -38,7 +38,7 @@ The real CLI sent no `request_user_dialog` in any run here, so both scenarios ru
 
 ## Answers to requests from the CLI
 
-Each answer probe has the scripted CLI send the request, then a `can_use_tool` that the `canUseTool` callback answers, so a request with no answer by the end of the session is silent rather than late.
+Each statement comes from an answer probe ([rule probes](../sdk-parity.md#rule-probes)).
 
 - `mcp_message` naming a server the query was not given: an error answer, `"error":"SDK MCP server not found: <server_name>"`, with no `error_code`. (probe `mcp/probe-wire.control_request-mcp_message`)
 - `elicitation` with no `onElicitation` option: `success` with `{"action":"decline"}`. (probe `mcp/probe-wire.control_request-elicitation`)
