@@ -10,6 +10,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) runs `hooks` callbacks, shows shel
 - A callback that throws makes the SDK write an `error` control response with the thrown message. The CLI writes `system/informational` with `tag` `hook_callback_failed`, and the tool still runs. (`hooks/callback-throws`)
 - A matcher group's `onFailure` goes in `initialize` beside its `hookCallbackIds`. With `onFailure: 'block'` the SDK holds the first user line until the `initialize` answer, where without it the line follows `initialize` at once (`hooks/callback-throws`). When that group's callback throws, the SDK answers `error` as above, and the CLI blocks the tool: an error `tool_result` refused by the hook, `hook_callback_failed`, and a `result` `success` listing the call in `permission_denials`. (`hooks/on-failure-block`)
 - With `onFailure: 'block'`, an `initialize` answer without `hook_on_failure_supported`, or with `hooks_applied: false`, makes the SDK refuse the session. It writes no prompt, ends stdin and sends no signal, and the query fails with an `Error` that has no `errorClass`. The scripted CLI answers. (`hooks/on-failure-block-unsupported`, `hooks/on-failure-block-not-applied`)
+- Under `startup()` the same refusal rejects `startup()` with an `Error` that has no `errorClass`. (`hooks/startup-on-failure-block-unsupported`)
 
 ## Each HookEvent reaches a callback
 

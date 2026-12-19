@@ -150,3 +150,4 @@ changelog:0.3.328#9   not-ported      a fix inside resolveSettings, a settings h
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line
 scenario:settings/sandbox-merge-drops  planned  s-m6qrzy C-b: the port keeps settings values the sandbox option drops, and writes extraArgs.settings as a second --settings
+scenario:settings/startup-settings-unconfirmed  planned  s-m6qrzy C-h: the port's Startup returns a Warm and no error when initialize is refused

@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/startup-on-failure-block-unsupported",
+  "scenario_sha256": "93b6f9ef86baf2a766feedacb963e0b569096ecee0eaa53197eb66e997f7e23e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 218,
+  "identical_runs": 10
+}
