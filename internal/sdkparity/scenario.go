@@ -110,34 +110,6 @@ type HookAnswer struct {
 	Wait    string
 }
 
-type Manifest struct {
-	SDK               string        `json:"sdk"`
-	ClaudeCodeVersion string        `json:"claudeCodeVersion"`
-	Rows              []ManifestRow `json:"rows"`
-}
-
-type ManifestRow struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Hash string `json:"hash"`
-}
-
-func (m Manifest) Declares(id string) bool {
-	i := sort.Search(len(m.Rows), func(i int) bool { return m.Rows[i].ID >= id })
-	return i < len(m.Rows) && m.Rows[i].ID == id
-}
-
-func (m Manifest) members(owner string) []string {
-	var names []string
-	prefix := "member:" + owner + "."
-	for _, row := range m.Rows {
-		if name, ok := strings.CutPrefix(row.ID, prefix); ok {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 type ScenarioError struct {
 	File string
 	Path string
