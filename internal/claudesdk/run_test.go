@@ -14,7 +14,9 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 )
 
-func allowAll(context.Context, json.RawMessage) (json.RawMessage, error) { return nil, nil }
+func allowAll(context.Context, string, json.RawMessage, claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
+	return nil, nil
+}
 
 // runEffects steps the core over each CLI process of a recording, on the recording's clock, with a string prompt's
 // end of input where the SDK takes it, and returns each process's run and stdin-end effects in order.
