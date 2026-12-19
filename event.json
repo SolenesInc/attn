@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Seed editor drops the user's unconfirmed typing on every resync, refusal or reconnect",
+  "at": "2026-12-19T04:33:58.085Z",
+  "detail": "The Seed editor (attn doc block editor mounted in Seed sheets, tiles and the Garden drawer) drops the user's unconfirmed typing on every resync, refusal, revision gap or reconnect, the same defect class as bug eafe551 in the Notebook editor (fixed in 7fe6620ab) but in the new Seed code.\n\nWhere: native/crates/attn-app/src/garden/plan_editor.rs:695 (attach), :773 (follow_doc), :817 (disconnected), :907 and :990 (on_ops gap, on_refused).\n\nTrigger: the user types in a Seed sheet while an agent runs \"attn seed edit -m\", \"attn seed rollback\" or a stale \"attn seed patch\" (the daemon's syncOpenSeedBlockDoc forceResync sends doc_block_refused \"resync\" to every open client, internal/daemon/attndoc_ot.go:1120). attach() does session.take(), dropping in_flight and queued ops; the snapshot handler then follow_doc()s the editor to the server doc, so the text typed in the last round trip silently vanishes. A reconnect (disconnected() sets session=None) does the same. Also pre_attach_ops typed while detached are re-applied to the new snapshot (line 780) with no check that the block text changed, so old offsets can land mid-word, or be dropped if the apply fails.\n\nWho hits it: anyone typing in a Seed sheet while an agent edits or rolls back the same seed (routine in attn), or after any reconnect.\n\nReceipt: a scratch wire test by the reviewer (not committed): type \" Fast.\" in garden.plan.editor block b_02, send the doc_block_op, emit DocBlockRefused{error:\"resync\"}, the daemon re-answers with the original snapshot, and the block text is back to \"Move the cache to Postgres.\" The existing garden test only asserts that doc_block_open is re-sent after a resync.\n\nFix: as 7fe6620ab did for notebook/block_docs.rs: keep the session across attach, keep a mirror of the last confirmed doc, replay the ops the snapshot lacks onto it, skip ops that edit text of a block the snapshot changed (the external version wins), drop a batch refused again right after a replay. Prefer sharing the Notebook code (move the replay into the shared attndoc module) over a second copy. Add wire tests that type, refuse with \"resync\", and assert the text survives and reaches the daemon; offline typing across a reconnect.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-app/src/garden/plan_editor.rs",
+    "line": 695
+  },
+  "culprit": "9284568e851848801c7ec237ea8d5c6b9aa7608e"
+}
