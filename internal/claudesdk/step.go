@@ -484,6 +484,19 @@ var inboundTable = []inboundRow{
 	{"elicitation", "wire.control_request:elicitation", "mcp", decodeElicitation},
 	{"mcp_message", "wire.control_request:mcp_message", "mcp", decodeMcpMessage},
 	{"request_user_dialog", "wire.control_request:request_user_dialog", "mcp", decodeRequestUserDialog},
+	{"cancel_async_message", "wire.control_request:cancel_async_message", "control", decodeInternalOnly},
+	{"file_suggestions", "wire.control_request:file_suggestions", "control", decodeInternalOnly},
+	{"get_binary_version", "wire.control_request:get_binary_version", "control", decodeInternalOnly},
+	{"get_hooks_listing", "wire.control_request:get_hooks_listing", "control", decodeInternalOnly},
+	{"get_session_cost", "wire.control_request:get_session_cost", "control", decodeInternalOnly},
+	{"get_task_output", "wire.control_request:get_task_output", "control", decodeInternalOnly},
+	{"list_models", "wire.control_request:list_models", "control", decodeInternalOnly},
+	{"list_permission_rules", "wire.control_request:list_permission_rules", "control", decodeInternalOnly},
+	{"mcp_call", "wire.control_request:mcp_call", "control", decodeInternalOnly},
+	{"register_repo_root", "wire.control_request:register_repo_root", "control", decodeInternalOnly},
+	{"rename_session", "wire.control_request:rename_session", "control", decodeInternalOnly},
+	{"set_color", "wire.control_request:set_color", "control", decodeInternalOnly},
+	{"set_has_subscribers", "wire.control_request:set_has_subscribers", "control", decodeInternalOnly},
 }
 
 var inboundRequests = indexBy(inboundTable, func(r inboundRow) string { return r.subtype })

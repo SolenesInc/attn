@@ -287,3 +287,6 @@ func callUsageExperimental(s *State, ref string, raw []json.RawMessage, to Effec
 }
 
 func resultUsageExperimental(response json.RawMessage) (json.RawMessage, error) { return response, nil }
+
+// decodeInternalOnly is an internal-only subtype (D6), which the SDK answers with unsupported_request when the CLI sends it.
+func decodeInternalOnly(string, json.RawMessage) (InboundRequest, error) { return nil, ErrNotPorted }
