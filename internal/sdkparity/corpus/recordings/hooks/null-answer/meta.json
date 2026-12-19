@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/null-answer",
+  "scenario_sha256": "c9516104187938abcf781fb554804cc82df7dd9f3b272a7891466b91866c37e2",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 308,
+  "identical_runs": 10
+}

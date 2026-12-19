@@ -33,14 +33,16 @@ Each method sends one control request and returns its response.
 
 - A server's `elicitation/create` reaches the SDK as an `elicitation` control request with `mcp_server_name`, `message`, `mode`, `requested_schema` and `property_order`. The SDK calls `onElicitation` with `{serverName, message, mode, requestedSchema}` and answers with what it returns, such as `{action: "accept", content}` or `{action: "decline"}`. (`mcp/elicitation-accepted`, `mcp/elicitation-declined`)
 - With no `onElicitation`, the SDK answers `{action: "decline"}` itself. (`mcp/elicitation-no-handler`)
+- An `onElicitation` that returns `null` writes no answer: the request stays open while the permission ask after it is answered, through the end of stdin. (`mcp/elicitation-null-answer`)
 - A url-mode request carries `url` and `elicitation_id` instead of a schema. When the server then sends `notifications/elicitation/complete`, the CLI emits `system/elicitation_complete` with `mcp_server_name` and `elicitation_id`. (`mcp/elicitation-url-complete`)
 
 ## User dialogs
 
-The real CLI sent no `request_user_dialog` in any run here, so both scenarios run the scripted CLI and cite the `sdk.d.ts` declaration.
+The real CLI sent no `request_user_dialog` in any run here, so these scenarios run the scripted CLI and cite the `sdk.d.ts` declaration.
 
 - `Options.supportedDialogKinds` goes to the CLI in `initialize`. The SDK calls `onUserDialog` with `{dialogKind, payload}` and the request id, and answers with what it returns. (`mcp/user-dialog-answered`)
 - With no `onUserDialog`, the SDK writes no answer: stdin carries no `control_response` for the request through the turn's `result`, the end of stdin and the CLI's exit. (`mcp/user-dialog-no-handler`)
+- An `onUserDialog` that returns `null` writes no answer either, while the permission ask after it is answered. (`mcp/user-dialog-null-answer`)
 
 ## Answers to requests from the CLI
 

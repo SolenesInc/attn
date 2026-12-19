@@ -261,3 +261,6 @@ changelog:0.3.332#2   not-applicable  its enum:HookEvent row classifies it
 changelog:0.3.330#3   not-applicable  a CLI fix to a hook's environment file; the hook_callback exchange is unchanged
 changelog:0.3.328#8   not-applicable  a CLI change to sandboxing after a hook rewrite; the hook_callback exchange is unchanged
 changelog:0.3.327#2   not-applicable  a TypeScript input check; Go's hook options are slices by type
+
+# Recorded scenarios the port does not match yet; the port's fix deletes the line
+scenario:hooks/null-answer  planned  s-m6qrzy C-c: the port writes nothing for a hook callback that returns null

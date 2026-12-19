@@ -1,0 +1,2 @@
+{"callback":"onUserDialog","input":{"request":{"dialogKind":"refusal_fallback_prompt","payload":{"original_model":"claude-opus-5-5","fallback_model":"claude-opus-5"}},"options":{"requestId":"d1"}},"answer":null}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_ask1","requestId":"a2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}

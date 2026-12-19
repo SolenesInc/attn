@@ -1,0 +1,2 @@
+{"callback":"onElicitation","input":{"request":{"serverName":"forms","message":"Which name should the account use?","mode":"form","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}},"options":{"requestId":"e1"}},"answer":null}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_ask1","requestId":"a2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}
