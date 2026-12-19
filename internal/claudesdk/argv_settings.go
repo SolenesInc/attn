@@ -3,7 +3,6 @@ package claudesdk
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -187,7 +186,9 @@ func (e *SkillNameError) Unwrap() error { return &e.OptionError }
 
 func (e *SkillNameError) Kind() ErrorKind { return ErrorKind{Name: "TelemetrySafeError"} }
 
-var skillNameDelimiters = regexp.MustCompile(`[(),\x00-\x1f\x7f-\x9f\x{feff}]`)
+func isSkillNameDelimiter(r rune) bool {
+	return r == '(' || r == ')' || r == ',' || r <= 0x1f || (r >= 0x7f && r <= 0x9f) || r == 0xfeff
+}
 
 func refuseSkills(o *Options) error {
 	if _, set := o.Skills.Get(); !set {
@@ -213,7 +214,7 @@ func skillNameFault(name string) string {
 		return "is not valid UTF-8"
 	case name != strings.TrimSpace(name):
 		return "starts or ends with whitespace, which the Skill tool trims"
-	case skillNameDelimiters.MatchString(name):
+	case strings.ContainsFunc(name, isSkillNameDelimiter):
 		return "holds a parenthesis, a comma, a control character or a byte-order mark"
 	case name == "*":
 		return "is a wildcard; use 'all' to enable every skill"
