@@ -1,0 +1,57 @@
+{
+  "changelog": [
+    "0.3.349#6"
+  ],
+  "mcp": {
+    "notes": {
+      "transport": "stdio",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "call": "interrupt",
+          "as": "stop"
+        },
+        {
+          "end": "close"
+        },
+        {
+          "await": "call:stop"
+        }
+      ]
+    }
+  ]
+}

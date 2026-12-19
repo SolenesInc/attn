@@ -13,7 +13,8 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) stops a turn with `interrupt()` an
 - The same holds when a `PreToolUse` hook ran before the ask. (`hooks/pre-tool-use-then-interrupt`)
 - During a background subagent, with the subagent's reply and the main thread's next reply both streaming, the CLI kills the subagent's task (`system/task_updated` with `status` `killed`, then `system/task_notification` `stopped`) before it answers, then writes a user message marking the interrupt on the main thread and on the subagent's, and `result` `error_during_execution` with `terminal_reason` `aborted_streaming`. (`interrupt/during-subagent`)
 - After an interrupt that ends a turn, the CLI exits 1 once stdin ends, and the query throws. (`interrupt/during-tool`)
-- Called just before `close()` at session start, `interrupt()` writes nothing to the CLI and rejects with a `query_closed` transport error; the CLI exits 0. (`interrupt/before-close-at-start`)
+- Called just before `close()` at session start, `interrupt()` writes nothing to the CLI and rejects with a `query_closed` transport error; the CLI exits 0. (`interrupt/before-close-at-start`) The same holds with `mcpServers`, with `settingsDelivery: 'initialize'` and with an `onFailure: 'block'` hook (changelog 0.3.349#6): stdin ends before the `initialize` answer with no interrupt written. (`interrupt/before-close-at-start-with-mcp`, `interrupt/before-close-at-start-with-settings-initialize`, `interrupt/before-close-at-start-with-block-hook`)
+- Called at once on a stream prompt with nothing else pending, `interrupt()` is written right behind `initialize`, before its answer. The CLI answers it after the `initialize` answer, and the call resolves `{still_queued: []}`. (`interrupt/before-answer`)
 
 ## stopTask() stops one task
 

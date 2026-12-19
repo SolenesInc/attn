@@ -1,0 +1,33 @@
+{
+  "changelog": [
+    "0.3.349#6"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "interrupt",
+          "as": "stop"
+        },
+        {
+          "end": "close"
+        },
+        {
+          "await": "call:stop"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PreToolUse": [
+        {
+          "matcher": "Bash",
+          "onFailure": "block",
+          "answer": null
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "changelog": [
+    "0.3.349#6"
+  ],
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "settings": {
+          "env": {
+            "SDK_PARITY_SETTING": "on"
+          }
+        },
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "call": "interrupt",
+          "as": "stop"
+        },
+        {
+          "end": "close"
+        },
+        {
+          "await": "call:stop"
+        }
+      ]
+    }
+  ]
+}

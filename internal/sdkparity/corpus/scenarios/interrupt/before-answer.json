@@ -1,0 +1,19 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "interrupt",
+          "as": "stop"
+        },
+        {
+          "await": "call:stop"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}
