@@ -1,0 +1,26 @@
+{
+  "parentEnv": {
+    "CLAUDECODE": "1",
+    "CLAUDE_CODE_ENTRYPOINT": "cli",
+    "CLAUDE_CODE_SESSION_ID": "0b0b0b0b-1111-4222-8333-444444444444",
+    "CLAUDE_CODE_CHILD_SESSION": "1",
+    "CLAUDE_CODE_SESSION_ATTENDED": "1",
+    "CLAUDE_EFFORT": "xhigh",
+    "AI_AGENT": "claude-code",
+    "NODE_OPTIONS": "--no-warnings",
+    "DEBUG": "1",
+    "CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES": "1",
+    "CLAUDE_CODE_QUESTION_PREVIEW_FORMAT": "html",
+    "CLAUDE_CODE_QUESTION_EXTENDED": "1"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say hello"
+        }
+      ]
+    }
+  ]
+}

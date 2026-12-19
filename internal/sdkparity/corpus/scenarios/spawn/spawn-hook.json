@@ -1,0 +1,15 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "spawnClaudeCodeProcess": true
+      },
+      "steps": [
+        {
+          "send": "spawned by the hook"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/plugin-install",
+  "scenario_sha256": "762a00e0dc13a3932839794568b617a1d9293d56f0a090508bf010351329f3fd",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 654,
+  "identical_runs": 10
+}

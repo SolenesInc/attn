@@ -1,0 +1,84 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "first turn",
+            "uuid": "a0000000-0000-4000-8000-00000000000a"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": {
+            "text": "second turn",
+            "uuid": "b0000000-0000-4000-8000-00000000000b"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "resumeSessionAt": "a0000000-0000-4000-8000-00000000000a",
+        "forkSession": true
+      },
+      "steps": [
+        {
+          "send": "fork at the first prompt"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "resumeSessionAt": "b0000000-0000-4000-8000-00000000000b",
+        "forkSession": true
+      },
+      "steps": [
+        {
+          "send": "fork at the second prompt"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "resumeSessionAt": "b0000000-0000-4000-8000-00000000000b",
+        "resumeDropsTurn": "b0000000-0000-4000-8000-00000000000b",
+        "forkSession": true
+      },
+      "steps": [
+        {
+          "send": "fork at the second prompt and drop its turn"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "resumeSessionAt": "a0000000-0000-4000-8000-00000000000a",
+        "resumeDropsTurn": "b0000000-0000-4000-8000-00000000000b",
+        "forkSession": true
+      },
+      "steps": [
+        {
+          "send": "drop a turn the cut does not end"
+        }
+      ]
+    }
+  ]
+}

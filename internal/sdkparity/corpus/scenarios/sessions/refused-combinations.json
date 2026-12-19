@@ -1,0 +1,47 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "a kept session"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "sessionId": "not-a-uuid"
+      },
+      "steps": [
+        {
+          "send": "a session id that is not a uuid"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "continue": true,
+        "resume": "$session:0"
+      },
+      "steps": [
+        {
+          "send": "continue and resume together"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "sessionId": "5e550000-0000-4000-8000-000000000001"
+      },
+      "steps": [
+        {
+          "send": "a session id on a resume without a fork"
+        }
+      ]
+    }
+  ]
+}

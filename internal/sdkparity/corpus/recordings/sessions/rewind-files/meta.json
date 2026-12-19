@@ -1,0 +1,9 @@
+{
+  "scenario": "sessions/rewind-files",
+  "scenario_sha256": "096936f07fa7813bec7511daded18ef2c4581ef25b91b509a3ac1cc23785956e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 717,
+  "identical_runs": 10
+}

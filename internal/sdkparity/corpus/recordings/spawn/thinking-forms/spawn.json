@@ -1,0 +1,110 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--thinking=adaptive",
+      "--thinking-display=summarized",
+      "--effort=medium"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--max-thinking-tokens=2048",
+      "--thinking-display=omitted",
+      "--effort=high"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--thinking=adaptive",
+      "--effort=xhigh"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--thinking=disabled",
+      "--effort=max"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--thinking=disabled"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json",
+      "--thinking=adaptive"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+NoDefaultCurrentDirectoryInExePath=1"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

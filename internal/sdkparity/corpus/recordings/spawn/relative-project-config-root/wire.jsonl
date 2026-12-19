@@ -1,0 +1,3 @@
+{"seq":1,"t":2.159,"dir":"in","line":{"request_id":"8o287nzmtvt","type":"control_request","request":{"subtype":"initialize","systemPrompt":[""]}}}
+{"seq":2,"t":2.512,"dir":"in","line":{"type":"user","session_id":"","message":{"role":"user","content":[{"type":"text","text":"with a relative config root"}]},"parent_tool_use_id":null}}
+{"seq":3,"t":48.086,"dir":"exit","code":1}

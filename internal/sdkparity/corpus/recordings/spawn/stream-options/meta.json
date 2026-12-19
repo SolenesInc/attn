@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/stream-options",
+  "scenario_sha256": "476282853d6336cb55aea40625de77577bb0aa48e351f97b439167437ba30cdc",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 415,
+  "identical_runs": 10
+}

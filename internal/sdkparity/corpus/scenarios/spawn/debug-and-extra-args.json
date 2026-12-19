@@ -1,0 +1,44 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "debugFile": "debug.log",
+        "extraArgs": {
+          "name": "parity-run",
+          "replay-user-messages": null
+        }
+      },
+      "steps": [
+        {
+          "send": "with a debug file and extra flags"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "debug": true
+      },
+      "steps": [
+        {
+          "send": "with debug on"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "executable": "node",
+        "executableArgs": [
+          "--verbose"
+        ]
+      },
+      "steps": [
+        {
+          "send": "with runtime arguments"
+        }
+      ]
+    }
+  ]
+}

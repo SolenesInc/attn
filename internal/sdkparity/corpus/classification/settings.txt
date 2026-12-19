@@ -104,4 +104,11 @@ member:Settings.*                              passthrough     settings travel a
 changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
 
 # captures
+capture.argv:--agent=                          planned
+capture.argv:--allowedTools=                   planned
+capture.argv:--initialize-fields=              planned
+capture.argv:--managed-settings+               planned
+capture.argv:--plugin-dir-no-mcp=              planned
+capture.argv:--plugin-dir=                     planned
 capture.argv:--setting-sources=                planned
+capture.argv:--settings+                       planned

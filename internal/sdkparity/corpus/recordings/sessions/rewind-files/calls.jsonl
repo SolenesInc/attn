@@ -1,0 +1,4 @@
+{"call":"rewindFiles","result":{"canRewind":true,"deletions":1,"filesChanged":["<root>/work/notes.txt"],"insertions":0}}
+{"call":"rewindFiles","result":{"canRewind":true,"skippedLinks":0}}
+{"call":"rewindFiles","threw":true}
+{"call":"rewindFiles","threw":true}

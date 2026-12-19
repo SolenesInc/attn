@@ -1,0 +1,48 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "the original turn"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "forkSession": true
+      },
+      "steps": [
+        {
+          "send": "a forked turn"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "forkSession": true,
+        "sessionId": "f0750000-0000-4000-8000-000000000002"
+      },
+      "steps": [
+        {
+          "send": "a fork with its own id"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0"
+      },
+      "steps": [
+        {
+          "send": "back on the original"
+        }
+      ]
+    }
+  ]
+}

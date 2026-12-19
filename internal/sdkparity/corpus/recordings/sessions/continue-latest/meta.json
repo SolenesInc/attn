@@ -1,0 +1,9 @@
+{
+  "scenario": "sessions/continue-latest",
+  "scenario_sha256": "b16aeae9f345c5b0673da0e2be327e461791480df32e1e12311092107bc7c60b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 618,
+  "identical_runs": 10
+}

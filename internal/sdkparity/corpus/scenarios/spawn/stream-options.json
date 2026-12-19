@@ -1,0 +1,17 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "includePartialMessages": true,
+        "forwardSubagentText": true,
+        "promptSuggestions": true
+      },
+      "steps": [
+        {
+          "send": "stream this reply"
+        }
+      ]
+    }
+  ]
+}

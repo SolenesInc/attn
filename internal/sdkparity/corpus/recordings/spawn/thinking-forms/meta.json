@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/thinking-forms",
+  "scenario_sha256": "4ba6a967df54b0b6c0c97910324e720a63c5fac864f28052114995c6d05ede6c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 2097,
+  "identical_runs": 10
+}

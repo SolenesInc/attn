@@ -1,0 +1,23 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "remember the word heron"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "continue": true
+      },
+      "steps": [
+        {
+          "send": "continue where we were"
+        }
+      ]
+    }
+  ]
+}

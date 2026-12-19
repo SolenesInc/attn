@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-capture.stdout-command_lifecycle",
+  "scenario_sha256": "0b18f6bcfda53a144bbeefcd76b2937eef5d7c1be52082b6417f56f62d7bd8a9",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 158,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/refused-options",
+  "scenario_sha256": "847c960da8d44be5221cd380674c9e3edf8ae6058ed19748a6a76a0a878f598c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 170,
+  "identical_runs": 10
+}

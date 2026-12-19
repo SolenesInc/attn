@@ -1,0 +1,63 @@
+{
+  "files": {
+    "work/.claude/settings.json": "{\"model\":\"claude-project-model\"}\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ],
+        "settings": {
+          "model": "claude-flag-model"
+        },
+        "settingsDelivery": "argv"
+      },
+      "steps": [
+        {
+          "send": "the flag layer wins"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ]
+      },
+      "steps": [
+        {
+          "send": "the project layer"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": []
+      },
+      "steps": [
+        {
+          "send": "no setting sources"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ]
+      },
+      "steps": [
+        {
+          "send": "every setting source"
+        }
+      ]
+    }
+  ]
+}

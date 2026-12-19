@@ -1,0 +1,41 @@
+[
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_CLIENT_APP=attn-parity/0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.3.353",
+      "+CLAUDE_CODE_SDK_READS_SESSION_STATE=1",
+      "+EMPTY_VALUE=",
+      "-PARENT_ONLY",
+      "-USER",
+      "~CLAUDE_CODE_ENTRYPOINT=sdk-ts"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  },
+  {
+    "argv": [
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--input-format",
+      "stream-json"
+    ],
+    "env": [
+      "+BUN_ENABLE_CRASH_REPORTING=0",
+      "+CLAUDE_AGENT_SDK_VERSION=0.0.1-host",
+      "+CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES=1",
+      "+CLAUDE_CODE_QUESTION_PREVIEW_FORMAT=html",
+      "+Claude_Code_Sdk_Reads_Session_State=1",
+      "-PARENT_ONLY",
+      "-USER"
+    ],
+    "cwd": "\u003croot\u003e/work"
+  }
+]

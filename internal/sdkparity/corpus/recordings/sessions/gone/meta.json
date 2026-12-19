@@ -1,0 +1,9 @@
+{
+  "scenario": "sessions/gone",
+  "scenario_sha256": "452e181425cb085d0cfdbf20d12eac21701201e4bd74dd298e824071358818d6",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1384,
+  "identical_runs": 10
+}

@@ -61,3 +61,6 @@ member:SDKResultSuccess.*                               passthrough     decoded 
 member:SDKSystemMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKUserMessage.*                                 planned
 member:SDKUserMessageReplay.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# captures
+capture.stdout:command_lifecycle                        planned

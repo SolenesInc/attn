@@ -1,0 +1,92 @@
+{
+  "files": {
+    "work/plugins/demo/.claude-plugin/plugin.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"description\":\"A demo plugin.\"}\n",
+    "work/plugins/demo/skills/hello/SKILL.md": "---\nname: hello\ndescription: Says hello.\n---\nSay hello.\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ]
+      },
+      "steps": [
+        {
+          "send": "first turn"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "applyFlagSettings",
+          "args": [
+            {
+              "model": "claude-haiku-4-5"
+            }
+          ]
+        },
+        {
+          "call": "reloadSkills"
+        },
+        {
+          "call": "reloadPlugins"
+        },
+        {
+          "call": "reloadPlugins",
+          "args": [
+            {
+              "refuseIfBusy": true,
+              "holdOnCacheImpact": true
+            }
+          ]
+        },
+        {
+          "call": "reloadPlugins",
+          "args": [
+            {
+              "addPlugins": [
+                {
+                  "type": "local",
+                  "path": "plugins/demo"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "call": "reloadOutputStyles"
+        },
+        {
+          "call": "updateSettings",
+          "args": [
+            "localSettings",
+            {
+              "outputStyle": "Explanatory"
+            }
+          ]
+        },
+        {
+          "call": "updateSettings",
+          "args": [
+            "localSettings",
+            {
+              "model": "claude-sonnet-4-5"
+            }
+          ]
+        },
+        {
+          "send": "second turn"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

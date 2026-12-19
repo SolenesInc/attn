@@ -1,0 +1,98 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "model": "claude-sonnet-4-5",
+        "fallbackModel": "claude-sonnet-4-5"
+      },
+      "steps": [
+        {
+          "send": "the fallback is the model"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "pluginDelivery": "stdin"
+      },
+      "steps": [
+        {
+          "send": "an unknown plugin delivery"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingsDelivery": "stdin"
+      },
+      "steps": [
+        {
+          "send": "an unknown settings delivery"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServersDelivery": "stdin"
+      },
+      "steps": [
+        {
+          "send": "an unknown server delivery"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "supportedDialogKinds": [
+          "refusal_fallback_prompt"
+        ]
+      },
+      "steps": [
+        {
+          "send": "dialog kinds without a handler"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": "settings.json",
+        "sandbox": {
+          "enabled": false
+        }
+      },
+      "steps": [
+        {
+          "send": "a settings path with a sandbox"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "permissionPromptToolName": "mcp__notes__ask"
+      },
+      "steps": [
+        {
+          "send": "a prompt tool beside canUseTool"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  }
+}

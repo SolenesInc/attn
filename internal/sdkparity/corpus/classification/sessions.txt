@@ -83,5 +83,12 @@ member:SessionSummaryEntry.*              not-ported      the @alpha session sto
 entry:./testing                           not-ported      a conformance suite for the @alpha session store (D6)
 
 # captures
+capture.argv:--continue                   planned
+capture.argv:--fork-session               planned
 capture.argv:--no-session-persistence     planned
+capture.argv:--resume-drops-turn=         planned
+capture.argv:--resume-session-at=         planned
 capture.argv:--resume=                    planned
+capture.argv:--session-id=                planned
+capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  planned
+capture.stdout:system/session_title_changed  planned

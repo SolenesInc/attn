@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/reload-methods",
+  "scenario_sha256": "3e10a03abd58ed0d298f248e744df50a62fb7d633cb97b95706c8caa00c634ff",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1279,
+  "identical_runs": 10
+}

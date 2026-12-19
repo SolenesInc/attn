@@ -1,0 +1,9 @@
+{
+  "scenario": "settings/plugins-by-argv-and-initialize",
+  "scenario_sha256": "0af809987d5067c14d3dfebe9a73553b44e4fe0cb72c48d2502e40ae1070015b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 862,
+  "identical_runs": 10
+}

@@ -1,0 +1,27 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "title": "Parity session"
+      },
+      "steps": [
+        {
+          "send": "remember the word heron"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "title": "A later title"
+      },
+      "steps": [
+        {
+          "send": "what was the word"
+        }
+      ]
+    }
+  ]
+}

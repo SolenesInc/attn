@@ -1,0 +1,55 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Looks up a note.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "a note"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        },
+        "mcpServersDelivery": "argv"
+      },
+      "steps": [
+        {
+          "send": "servers on the command line"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        },
+        "mcpServersDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "servers in initialize"
+        }
+      ]
+    }
+  ]
+}

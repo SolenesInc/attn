@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/tools-and-output",
+  "scenario_sha256": "6512514d851139f4ae7f31f7f4c40c6efd41ac8bd96fc9019baa732478bf088d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 642,
+  "identical_runs": 10
+}

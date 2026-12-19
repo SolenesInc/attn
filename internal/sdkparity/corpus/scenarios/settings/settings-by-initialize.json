@@ -1,0 +1,61 @@
+{
+  "files": {
+    "work/flag-settings.json": "{\"model\":\"claude-file-model\"}\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "model": "claude-init-model"
+        },
+        "sandbox": {
+          "enabled": false
+        },
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "settings over stdin"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": "{\"model\":\"claude-string-model\"}",
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "a settings string over stdin"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settings": "flag-settings.json",
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "a settings file stays on the command line"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "sandbox": {
+          "enabled": false
+        }
+      },
+      "steps": [
+        {
+          "send": "a sandbox alone"
+        }
+      ]
+    }
+  ]
+}

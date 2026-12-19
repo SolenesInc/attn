@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/debug-and-extra-args",
+  "scenario_sha256": "132d89c26b4e5d1e70fea32c442157a68da4c70e2092cfb79d0d4000fec4c0b8",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 701,
+  "identical_runs": 10
+}

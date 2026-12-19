@@ -1,0 +1,14 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "startupTimeout": 30000,
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "after startup"
+        }
+      ]
+    }
+  ]
+}

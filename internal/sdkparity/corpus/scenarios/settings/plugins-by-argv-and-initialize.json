@@ -1,0 +1,59 @@
+{
+  "files": {
+    "work/plugins/demo/.claude-plugin/plugin.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"description\":\"A demo plugin.\"}\n",
+    "work/plugins/demo/skills/hello/SKILL.md": "---\nname: hello\ndescription: Says hello.\n---\nSay hello.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "plugins": [
+          {
+            "type": "local",
+            "path": "plugins/demo"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "send": "a plugin on the command line"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "plugins": [
+          {
+            "type": "local",
+            "path": "plugins/demo"
+          }
+        ],
+        "pluginDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "a plugin over stdin"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "plugins": [
+          {
+            "type": "local",
+            "path": "plugins/demo",
+            "skipMcpDiscovery": true
+          }
+        ],
+        "pluginDelivery": "argv"
+      },
+      "steps": [
+        {
+          "send": "a plugin without its MCP servers"
+        }
+      ]
+    }
+  ]
+}

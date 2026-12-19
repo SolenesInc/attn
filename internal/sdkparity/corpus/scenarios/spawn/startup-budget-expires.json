@@ -1,0 +1,19 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "startupTimeout": 300,
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "never sent"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    }
+  ]
+}

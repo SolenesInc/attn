@@ -1,0 +1,26 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "sessionId": "5e550000-0000-4000-8000-000000000001"
+      },
+      "steps": [
+        {
+          "send": "a session with a chosen id"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "5e550000-0000-4000-8000-000000000001"
+      },
+      "steps": [
+        {
+          "send": "resume it by that id"
+        }
+      ]
+    }
+  ]
+}

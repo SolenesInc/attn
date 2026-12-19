@@ -1,0 +1,22 @@
+{
+  "files": {
+    "work/project/README.md": "The project the CLI runs in.\n",
+    "work/extra/notes.txt": "An added directory.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "cwd": "project",
+        "additionalDirectories": [
+          "../extra"
+        ]
+      },
+      "steps": [
+        {
+          "send": "where do you run"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "files": {
+    "work/market/.claude-plugin/marketplace.json": "{\"name\":\"local\",\"owner\":{\"name\":\"parity\"},\"plugins\":[{\"name\":\"demo\",\"source\":\"./demo\",\"description\":\"A demo plugin.\"}]}\n",
+    "work/market/demo/.claude-plugin/plugin.json": "{\"name\":\"demo\",\"version\":\"1.0.0\",\"description\":\"A demo plugin.\"}\n",
+    "work/market/demo/skills/hello/SKILL.md": "---\nname: hello\ndescription: Says hello.\n---\nSay hello.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settings": {
+          "env": {
+            "CLAUDE_CODE_SYNC_PLUGIN_INSTALL": "1"
+          },
+          "extraKnownMarketplaces": {
+            "local": {
+              "source": {
+                "source": "directory",
+                "path": "./market"
+              }
+            }
+          },
+          "enabledPlugins": {
+            "demo@local": true
+          }
+        },
+        "settingsDelivery": "initialize"
+      },
+      "steps": [
+        {
+          "send": "with a plugin to install"
+        }
+      ]
+    }
+  ]
+}

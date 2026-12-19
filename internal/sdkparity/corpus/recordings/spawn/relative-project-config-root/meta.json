@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/relative-project-config-root",
+  "scenario_sha256": "91c5e00d9f137fcb222286772d230e6756e87bfd031336c681d43cd9a836367a",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 227,
+  "identical_runs": 10
+}

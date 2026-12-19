@@ -1,0 +1,15 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "projectConfigRoot": "../config-root"
+      },
+      "steps": [
+        {
+          "send": "with a relative config root"
+        }
+      ]
+    }
+  ]
+}

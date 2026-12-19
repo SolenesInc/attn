@@ -1,0 +1,89 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "thinking": {
+          "type": "adaptive",
+          "display": "summarized"
+        },
+        "effort": "medium"
+      },
+      "steps": [
+        {
+          "send": "think adaptively"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "thinking": {
+          "type": "enabled",
+          "budgetTokens": 2048,
+          "display": "omitted"
+        },
+        "effort": "high"
+      },
+      "steps": [
+        {
+          "send": "think with a budget"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "thinking": {
+          "type": "enabled"
+        },
+        "effort": "xhigh"
+      },
+      "steps": [
+        {
+          "send": "think without a budget"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "thinking": {
+          "type": "disabled",
+          "display": "summarized"
+        },
+        "effort": "max"
+      },
+      "steps": [
+        {
+          "send": "do not think"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "maxThinkingTokens": 0
+      },
+      "steps": [
+        {
+          "send": "zero thinking tokens"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "maxThinkingTokens": 1024,
+        "thinking": {
+          "type": "adaptive"
+        }
+      },
+      "steps": [
+        {
+          "send": "thinking wins over the token count"
+        }
+      ]
+    }
+  ]
+}

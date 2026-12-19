@@ -1,0 +1,25 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "model": "claude-sonnet-4-5",
+        "fallbackModel": "claude-haiku-4-5",
+        "effort": "low",
+        "maxTurns": 3,
+        "maxBudgetUsd": 5,
+        "taskBudget": {
+          "total": 20000
+        },
+        "betas": [
+          "context-1m-2025-08-07"
+        ]
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        }
+      ]
+    }
+  ]
+}

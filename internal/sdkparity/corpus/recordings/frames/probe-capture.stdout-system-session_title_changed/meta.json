@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-capture.stdout-system-session_title_changed",
+  "scenario_sha256": "eec67c9b13d0bed9bcb6bfa0de11630ce669d14b00e38099ff2aadae0d52241d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 147,
+  "identical_runs": 10
+}

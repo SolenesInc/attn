@@ -1,0 +1,64 @@
+{
+  "files": {
+    "work/.claude/skills/greet/SKILL.md": "---\nname: greet\ndescription: Greets the user.\n---\nGreet the user.\n",
+    "work/.claude/skills/part/SKILL.md": "---\nname: part\ndescription: Says goodbye.\n---\nSay goodbye.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ],
+        "skills": [
+          "greet"
+        ],
+        "agents": {
+          "reviewer": {
+            "description": "Reviews a change.",
+            "prompt": "You review changes.",
+            "tools": [
+              "Read"
+            ],
+            "model": "claude-haiku-4-5",
+            "memory": "project"
+          }
+        },
+        "agent": "reviewer"
+      },
+      "steps": [
+        {
+          "send": "run as the reviewer"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ],
+        "skills": "all"
+      },
+      "steps": [
+        {
+          "send": "every skill"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "settingSources": [
+          "project"
+        ],
+        "skills": []
+      },
+      "steps": [
+        {
+          "send": "no skills"
+        }
+      ]
+    }
+  ]
+}

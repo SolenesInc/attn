@@ -1,0 +1,42 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "managedSettings": {
+          "permissions": {
+            "deny": [
+              "WebFetch"
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "managed settings on the command line"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "managedSettings": {
+          "permissions": {
+            "deny": [
+              "WebFetch"
+            ]
+          }
+        },
+        "settingsDelivery": "initialize",
+        "settings": {
+          "model": "claude-init-model"
+        }
+      },
+      "steps": [
+        {
+          "send": "managed settings beside settings over stdin"
+        }
+      ]
+    }
+  ]
+}

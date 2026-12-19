@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/startup-budget-expires",
+  "scenario_sha256": "19bd78a973a63c3561272e9ac9a974a3e7c9e949f41343d0153f06246385ad6c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 456,
+  "identical_runs": 10
+}

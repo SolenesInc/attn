@@ -1,0 +1,79 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "systemPrompt": "You answer in one word."
+      },
+      "steps": [
+        {
+          "send": "a string prompt"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "systemPrompt": [
+          "Static block.",
+          "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__",
+          "Dynamic block."
+        ]
+      },
+      "steps": [
+        {
+          "send": "an array prompt"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "systemPrompt": {
+          "type": "custom",
+          "prompt": [
+            "First block.",
+            "Second block."
+          ],
+          "snapshot": true
+        }
+      },
+      "steps": [
+        {
+          "send": "a custom prompt"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "append": "Answer briefly.",
+          "excludeDynamicSections": true
+        }
+      },
+      "steps": [
+        {
+          "send": "the preset with an append"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "systemPrompt": {
+          "type": "preset",
+          "preset": "claude_code",
+          "snapshot": false
+        }
+      },
+      "steps": [
+        {
+          "send": "the preset without a snapshot"
+        }
+      ]
+    }
+  ]
+}

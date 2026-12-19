@@ -1,0 +1,9 @@
+{
+  "scenario": "spawn/env-replaces-parent",
+  "scenario_sha256": "53cd391c9665344c16ec033fc738cbad385a20bc6122733df1802fc2c9438351",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 568,
+  "identical_runs": 10
+}

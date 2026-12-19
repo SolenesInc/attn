@@ -1,0 +1,57 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "a kept session"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:0",
+        "resumeSessionAt": "9a9a9a9a-0000-4000-8000-000000000009"
+      },
+      "steps": [
+        {
+          "send": "resume at a message that does not exist"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "persistSession": false
+      },
+      "steps": [
+        {
+          "send": "a session that is not kept"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "$session:2"
+      },
+      "steps": [
+        {
+          "send": "resume the session that was not kept"
+        }
+      ]
+    },
+    {
+      "prompt": "string",
+      "options": {
+        "resume": "9a9a9a9a-0000-4000-8000-000000000009"
+      },
+      "steps": [
+        {
+          "send": "resume a session that never was"
+        }
+      ]
+    }
+  ]
+}
