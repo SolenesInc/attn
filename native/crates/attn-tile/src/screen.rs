@@ -19,7 +19,7 @@ use crate::kept::{Change, Kept, Path, Touched};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 
 const KEPT: &str = r#"
-local declare, item_of, current, count, len, read, next_item, placed = ...
+local declare, item_of, current, count, len, read, next_item, placed, heading, sections = ...
 local lists = {}
 local List = {}
 List.__index = List
@@ -29,12 +29,15 @@ end
 function List.len(self): number
 	return len(self.id)
 end
+function List.sections(self): { string }
+	return sections(self.id)
+end
 local kept = {}
 function kept.list(path: string, spec)
-	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or type(spec.row) ~= "function" then
-		error("kept.list(path, { order = function(item, read), row = function(item, read, at) })", 2)
+	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or type(spec.row) ~= "function" or (spec.head ~= nil and type(spec.head) ~= "function") then
+		error("kept.list(path, { order = function(item, read), row = function(item, read, at), head = function(section)? })", 2)
 	end
-	local id = declare(path)
+	local id = declare(path, spec.head ~= nil)
 	lists[id] = spec
 	return setmetatable({ id = id }, List)
 end
@@ -52,12 +55,17 @@ local function row()
 	local id, key, at = current()
 	return lists[id].row(item_of(id, key), read, at)
 end
-return table.freeze(kept), place, row
+local function head()
+	local id, section = heading()
+	return lists[id].head(section)
+end
+return table.freeze(kept), place, row, head
 "#;
 
 /// The names of the functions attn calls in a screen's VM, set on the table its script returns.
 pub(crate) const PLACE: &str = "__place";
 pub(crate) const ROW: &str = "__row";
+pub(crate) const HEAD: &str = "__head";
 
 /// What every screen of a window reads: attn's kept data, and the time as RFC 3339 in UTC.
 #[derive(Default)]
@@ -90,6 +98,7 @@ impl Shared {
 
 struct List {
     path: Path,
+    headed: bool,
     ordered: Ordered,
     waiting: BTreeSet<String>,
     rows: Readers,
@@ -103,8 +112,9 @@ struct List {
 }
 
 impl List {
-    fn new(path: Path, kept: &Kept) -> List {
+    fn new(path: Path, headed: bool, kept: &Kept) -> List {
         List {
+            headed,
             waiting: kept.keys(&path).into_iter().collect(),
             ordered: Ordered::new(path.clone()),
             path,
@@ -121,11 +131,11 @@ impl List {
 
     /// The list a new VM declares over the same path as `before`: it starts from the order and the
     /// cursor `before` left, and places every item again with the new VM's functions.
-    fn after(before: List, kept: &Kept) -> List {
+    fn after(before: List, headed: bool, kept: &Kept) -> List {
         List {
             ordered: before.ordered,
             cursor: before.cursor,
-            ..List::new(before.path, kept)
+            ..List::new(before.path, headed, kept)
         }
     }
 
@@ -153,10 +163,46 @@ impl List {
         keys
     }
 
+    /// The rows `ui.list` shows for `keys`: with a head function, each section's head before
+    /// its first item.
+    fn rows(&self, keys: &[String]) -> Rc<[Row]> {
+        if !self.headed {
+            return keys.iter().cloned().map(Row::Item).collect();
+        }
+        let mut rows = Vec::with_capacity(keys.len() + 8);
+        let mut last = None;
+        for key in keys {
+            let section = self.ordered.section(key);
+            if section != last {
+                rows.extend(section.map(|s| Row::Head(s.to_owned())));
+                last = section;
+            }
+            rows.push(Row::Item(key.clone()));
+        }
+        rows.into()
+    }
+
     fn under(&self, key: &str) -> Path {
         let mut path = self.path.clone();
         path.push(key.to_owned());
         path
+    }
+}
+
+const HEAD_ROW: &str = "\u{1}head:";
+
+#[derive(Clone)]
+enum Row {
+    Item(String),
+    Head(String),
+}
+
+impl Row {
+    fn key(&self) -> String {
+        match self {
+            Row::Item(key) => key.clone(),
+            Row::Head(section) => format!("{HEAD_ROW}{section}"),
+        }
     }
 }
 
@@ -177,6 +223,7 @@ pub(crate) struct Screen {
     wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
     building: RefCell<Option<(usize, String, bool)>>,
+    heading: RefCell<Option<(usize, String)>>,
     placing: RefCell<Option<Placing>>,
     script: RefCell<Weak<Script>>,
     revision: Cell<u64>,
@@ -221,6 +268,7 @@ impl Screen {
             wake_at: RefCell::default(),
             read_clock: Cell::new(false),
             building: RefCell::default(),
+            heading: RefCell::default(),
             placing: RefCell::default(),
             script: RefCell::default(),
             revision: Cell::new(0),
@@ -475,6 +523,28 @@ impl Screen {
         el
     }
 
+    /// The head of `section` in list `id`, as the list's head function builds it.
+    pub(crate) fn build_head<S: 'static>(&self, id: usize, section: &str) -> El {
+        let Some(script) = self.script.borrow().upgrade() else {
+            return rune::el();
+        };
+        *self.heading.borrow_mut() = Some((id, section.to_owned()));
+        let dark = self.doors.borrow().dark;
+        let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));
+        *self.heading.borrow_mut() = None;
+        if let Ok(mut doors) = self.doors.try_borrow_mut() {
+            doors.spent_ms += ms;
+        }
+        el
+    }
+
+    /// The sections of list `id` that hold placed items, in the list's order.
+    pub(crate) fn sections_of(&self, id: usize) -> Vec<String> {
+        (self.lists.borrow().get(id))
+            .map(|list| list.ordered.sections().map(str::to_owned).collect())
+            .unwrap_or_default()
+    }
+
     /// The element of `ui.list` over list `id`: a scrolling viewport whose rows layout asks for as
     /// they come into view, each built again only when its item, its reads or its cursor moved,
     /// or, for a row that shows a time relative to now, when the minute did.
@@ -494,17 +564,19 @@ impl Screen {
         else {
             return col().key(key);
         };
-        let moved = {
+        let (moved, rows) = {
+            let lists = self.lists.borrow();
+            let list = &lists[id];
             let mut h = DefaultHasher::new();
-            (self.lists.borrow()[id].moved, sections.as_deref()).hash(&mut h);
-            h.finish()
+            (list.moved, sections.as_deref()).hash(&mut h);
+            (h.finish(), list.rows(&keys))
         };
         let minute = self.shared.now_s() / 60;
-        let row_keys = keys.clone();
-        let rows = keys.clone();
+        let row_keys = rows.clone();
         let screen = self.clone();
         let open_row = open.clone();
         let list_key = key.clone();
+        let head_prefix = format!("{prefix}{list_key}/");
         let build = move |key: &str| {
             let (selected, version) = {
                 let lists = screen.lists.borrow();
@@ -527,15 +599,27 @@ impl Screen {
                 row.key(memo)
             })
         };
+        let screen = self.clone();
+        let head = move |section: &str| {
+            let memo = format!("{head_prefix}{HEAD_ROW}{section}");
+            rune::memo::memo_with_hash(memo.clone(), moved, || {
+                screen.build_head::<S>(id, section).key(memo)
+            })
+        };
+        let count = rows.len();
         let stack = col()
             .key("rows")
             .w_full()
             .growth(GrowthSpec::default())
             .virtual_rows(
-                keys.len(),
+                count,
                 row_height,
-                move |_: &S, i| Cow::Owned(row_keys.get(i).cloned().unwrap_or_default()),
-                move |_: &S, i| rows.get(i).map_or_else(rune::el, |key| build(key)),
+                move |_: &S, i| Cow::Owned(row_keys.get(i).map(Row::key).unwrap_or_default()),
+                move |_: &S, i| match rows.get(i) {
+                    Some(Row::Item(key)) => build(key),
+                    Some(Row::Head(section)) => head(section),
+                    None => rune::el(),
+                },
             )
             .virtual_rows_version(moved);
         let screen = self.clone();
@@ -656,7 +740,7 @@ impl Screen {
         format!("{weekday} {time}")
     }
 
-    fn declare(&self, path: &str) -> usize {
+    fn declare(&self, path: &str, headed: bool) -> usize {
         let path: Path = path.split('.').map(str::to_owned).collect();
         let kept = self.shared.kept.borrow();
         let before = {
@@ -664,8 +748,8 @@ impl Screen {
             (before.iter().position(|list| list.path == path)).map(|at| before.remove(at))
         };
         let list = match before {
-            Some(before) => List::after(before, &kept),
-            None => List::new(path, &kept),
+            Some(before) => List::after(before, headed, &kept),
+            None => List::new(path, headed, &kept),
         };
         let mut lists = self.lists.borrow_mut();
         lists.push(list);
@@ -785,7 +869,9 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
     )?;
     read.set_readonly(true);
     let s = screen.clone();
-    let declare = lua.create_function(move |_, path: String| Ok(s.declare(&path) as i64 + 1))?;
+    let declare = lua.create_function(move |_, (path, headed): (String, bool)| {
+        Ok(s.declare(&path, headed) as i64 + 1)
+    })?;
     let s = screen.clone();
     let item =
         lua.create_function(move |lua, (id, key): (i64, String)| s.item(lua, list_id(id), &key))?;
@@ -819,18 +905,30 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
         s.placed(&position);
         Ok(())
     })?;
-    let (kept, place, row): (Table, mlua::Function, mlua::Function) = lua
-        .load(KEPT)
-        .set_name("=@attn/kept")
-        .call((declare, item, current, count, len, read, next_item, placed))?;
+    let s = screen.clone();
+    let heading = lua.create_function(move |_, ()| {
+        let (id, section) = s
+            .heading
+            .borrow()
+            .clone()
+            .ok_or_else(|| mlua::Error::runtime("no head is being built"))?;
+        Ok((id as i64 + 1, section))
+    })?;
+    let s = screen.clone();
+    let sections = lua.create_function(move |_, id: i64| Ok(s.sections_of(list_id(id))))?;
+    let (kept, place, row, head): (Table, mlua::Function, mlua::Function, mlua::Function) =
+        lua.load(KEPT).set_name("=@attn/kept").call((
+            declare, item, current, count, len, read, next_item, placed, heading, sections,
+        ))?;
     lua.set_named_registry_value(PLACE, place)?;
     lua.set_named_registry_value(ROW, row)?;
+    lua.set_named_registry_value(HEAD, head)?;
     host.register_module("@attn/kept", kept)
 }
 
 /// Sets the functions attn calls on `module`, the table the screen's script returned.
 pub(crate) fn exports(lua: &Lua, module: &Table) -> mlua::Result<()> {
-    for name in [PLACE, ROW] {
+    for name in [PLACE, ROW, HEAD] {
         module.raw_set(name, lua.named_registry_value::<mlua::Function>(name)?)?;
     }
     Ok(())

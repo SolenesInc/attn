@@ -118,7 +118,7 @@ pub struct Ordered {
     order: BTreeSet<(Position, String)>,
     readers: Readers,
     wakes: BTreeMap<String, BTreeSet<String>>,
-    sections: HashMap<String, usize>,
+    sections: BTreeMap<String, usize>,
 }
 
 impl Ordered {
@@ -129,7 +129,7 @@ impl Ordered {
             order: BTreeSet::new(),
             readers: Readers::default(),
             wakes: BTreeMap::new(),
-            sections: HashMap::new(),
+            sections: BTreeMap::new(),
         }
     }
 
@@ -240,6 +240,18 @@ impl Ordered {
 
     pub fn count(&self, section: &str) -> usize {
         self.sections.get(section).copied().unwrap_or(0)
+    }
+
+    /// The sections that hold an item, in the list's order.
+    pub fn sections(&self) -> impl Iterator<Item = &str> {
+        (self.sections.iter())
+            .filter(|(_, n)| **n > 0)
+            .map(|(section, _)| section.as_str())
+    }
+
+    /// The section of `key`'s position, while it has one.
+    pub fn section(&self, key: &str) -> Option<&str> {
+        (self.placed.get(key)).and_then(|placed| section_of(placed.position.as_ref()?))
     }
 }
 
