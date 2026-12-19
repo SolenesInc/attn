@@ -63,7 +63,11 @@ func buildManifest(cache string, f fetched, floor string) (sdkparity.Manifest, e
 		return m, err
 	}
 	m.Rows = append(m.Rows, packaged...)
-	changelog, err := changelogRows(filepath.Join(cache, "changelog", "CHANGELOG.md"), f.SDK, floor)
+	cited, err := citedChangelogRows()
+	if err != nil {
+		return m, err
+	}
+	changelog, err := changelogRows(filepath.Join(cache, "changelog", "CHANGELOG.md"), f.SDK, floor, cited)
 	if err != nil {
 		return m, err
 	}
@@ -144,7 +148,7 @@ func readJSON(path string, into any) error {
 	return nil
 }
 
-func changelogRows(path, sdk, floor string) ([]sdkparity.ManifestRow, error) {
+func changelogRows(path, sdk, floor string, cited map[string]bool) ([]sdkparity.ManifestRow, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -158,10 +162,14 @@ func changelogRows(path, sdk, floor string) ([]sdkparity.ManifestRow, error) {
 	release, entry := "", []string(nil)
 	n := 0
 	flush := func() {
-		if len(entry) > 0 && inWindow(release) {
-			n++
+		if len(entry) == 0 {
+			return
+		}
+		n++
+		id := fmt.Sprintf("changelog:%s#%d", release, n)
+		if inWindow(release) || cited[id] {
 			rows = append(rows, sdkparity.ManifestRow{
-				ID: fmt.Sprintf("changelog:%s#%d", release, n), Kind: "changelog",
+				ID: id, Kind: "changelog",
 				Hash: sdkparity.RowHash(strings.Join(strings.Fields(strings.Join(entry, " ")), " ")),
 			})
 		}
@@ -191,6 +199,29 @@ func changelogRows(path, sdk, floor string) ([]sdkparity.ManifestRow, error) {
 		return nil, fmt.Errorf("%s has no entries for %s; run sdk-parity fetch to update the clone", path, sdk)
 	}
 	return rows, nil
+}
+
+func citedChangelogRows() (map[string]bool, error) {
+	names, err := allScenarios()
+	if err != nil {
+		return nil, err
+	}
+	cited := map[string]bool{}
+	for _, name := range names {
+		path := filepath.Join(corpusDir(), "scenarios", filepath.FromSlash(name)+".json")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		sc, err := sdkparity.ParseScenario(path, data, sdkparity.Manifest{})
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range sc.Changelog {
+			cited["changelog:"+entry] = true
+		}
+	}
+	return cited, nil
 }
 
 func changelogWindow(sdk, floor string) (func(string) bool, error) {
