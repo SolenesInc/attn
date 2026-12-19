@@ -21,6 +21,8 @@ Each method sends one control request and returns its response.
 - `toggleMcpServer(server, enabled)` sends `mcp_toggle` and returns nothing; a disabled server shows `status: "disabled"` with no tools. (`mcp/server-methods`)
 - `reconnectMcpServer(server)` sends `mcp_reconnect` and returns nothing. (`mcp/server-methods`)
 - `setMcpServers(servers)` sends `mcp_set_servers` with the full set and returns `{added, removed, errors}`. (`mcp/server-methods`)
+- The SDK sends a server whose `type` is `""` or `null` as given, though changelog 0.3.352#10 says it refuses one. The CLI answers `success` with the server's name in `errors` and nothing added or removed, and the call resolves with that. (`mcp/set-servers-empty-type`)
+- An `sdk` server goes to `setMcpServers` as `{type: "sdk", name}` only. The CLI replaces the set: the earlier in-process server is in `removed` and the new one in `added`. The CLI then reaches the new one through `mcp_message` requests (`initialize`, `notifications/initialized`, `tools/list`) that the SDK answers from the instance, and `mcpServerStatus()` lists only the new one. (`mcp/set-servers-in-process`)
 - `setMcpPermissionModeOverride(server, mode)` sends `set_mcp_permission_mode_override` with `serverName` and `mode`, a mode or `null`, and returns `{}`. (`mcp/server-methods`)
 
 ## Elicitation

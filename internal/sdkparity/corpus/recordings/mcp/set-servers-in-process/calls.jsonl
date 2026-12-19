@@ -1,0 +1,3 @@
+{"call":"mcpServerStatus","result":[]}
+{"call":"setMcpServers","result":{"added":["fresh"],"removed":["old"],"errors":{}}}
+{"call":"mcpServerStatus","result":[{"name":"fresh","status":"connected","serverInfo":{"name":"fresh","version":"0.0.0"},"transport":"sdk","scope":"dynamic","source":"sdk","tools":[{"name":"search","annotations":{}}]}]}

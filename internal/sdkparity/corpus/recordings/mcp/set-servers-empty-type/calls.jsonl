@@ -1,0 +1,2 @@
+{"call":"setMcpServers","result":{"added":[],"removed":[],"errors":{"blank":"Unsupported \"type\". Use \"stdio\", \"http\", \"sse\" or \"sdk\""}}}
+{"call":"setMcpServers","result":{"added":[],"removed":[],"errors":{"none":"Unsupported \"type\". Use \"stdio\", \"http\", \"sse\" or \"sdk\""}}}
