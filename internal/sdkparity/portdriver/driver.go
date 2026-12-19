@@ -234,6 +234,7 @@ func (d *driver) query(spec sdkparity.QuerySpec) error {
 type inputItem struct {
 	message claudesdk.UserMessage
 	throw   bool
+	sent    chan struct{}
 }
 
 // run is one query and the reader of its messages.
@@ -272,7 +273,9 @@ func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
 			yield(claudesdk.UserMessage{}, errors.New("the prompt stream threw"))
 			return
 		}
-		if !yield(item.message, nil) {
+		more := yield(item.message, nil)
+		close(item.sent)
+		if !more {
 			return
 		}
 	}
@@ -475,7 +478,9 @@ func (r *run) step(s sdkparity.StepSpec) error {
 		if r.input == nil || r.ended {
 			return errors.New("a send step after the prompt stream ended")
 		}
-		r.input <- inputItem{message: UserMessage(*s.Send)}
+		sent := make(chan struct{})
+		r.input <- inputItem{message: UserMessage(*s.Send), sent: sent}
+		<-sent
 	case s.Await != "":
 		r.await(s.Await)
 	case s.Call != "":
