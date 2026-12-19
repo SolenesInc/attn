@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -29,10 +30,11 @@ func TestThePlayerReplaysEveryRecordingInProcess(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				want := *e.Recording
 				cli := fakeagent.PlayClaude(e.Scenario, want)
+				parent := parentOf(want)
 				for proc := range want.Spawns {
-					driveAsRecorded(t, cli, want, proc)
+					driveAsRecorded(t, cli, want, proc, parent)
 				}
-				got := cli.Recording(nil)
+				got := cli.Recording(parent)
 				w, g := sdkparity.Normalize(want), sdkparity.Normalize(got)
 				diffs := sdkparity.Diff(e.Name, w, g, sdkparity.ChatReplay, nil)
 				stdout := func(c sdkparity.Channels) sdkparity.Channels {
@@ -73,7 +75,7 @@ func TestThePlayerStopsAtTheFirstStdinLineOutOfPlace(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				e := entry(t, c.recording)
-				p, err := fakeagent.PlayClaude(e.Scenario, *e.Recording).Start(argv(e.Recording.Spawns[0]), env(e.Recording.Spawns[0]), "work")
+				p, err := fakeagent.PlayClaude(e.Scenario, *e.Recording).Start(argv(e.Recording.Spawns[0]), env(e.Recording.Spawns[0], nil), "work")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -95,7 +97,7 @@ func TestThePlayerStopsAtTheFirstStdinLineOutOfPlace(t *testing.T) {
 func TestThePlayerAnswersANanosecondOfBubbleTimeLater(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := entry(t, "turns/plain-turn")
-		p, err := fakeagent.PlayClaude(e.Scenario, *e.Recording).Start(argv(e.Recording.Spawns[0]), env(e.Recording.Spawns[0]), "work")
+		p, err := fakeagent.PlayClaude(e.Scenario, *e.Recording).Start(argv(e.Recording.Spawns[0]), env(e.Recording.Spawns[0], nil), "work")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,9 +175,9 @@ func TestTheScriptedCLIRecordsAStubbornClose(t *testing.T) {
 	})
 }
 
-func driveAsRecorded(t *testing.T, cli *fakeagent.ClaudeCLI, rec sdkparity.Recording, proc int) {
+func driveAsRecorded(t *testing.T, cli *fakeagent.ClaudeCLI, rec sdkparity.Recording, proc int, parent []string) {
 	t.Helper()
-	p, err := cli.Start(argv(rec.Spawns[proc]), env(rec.Spawns[proc]), rec.Spawns[proc].Cwd)
+	p, err := cli.Start(argv(rec.Spawns[proc]), env(rec.Spawns[proc], parent), rec.Spawns[proc].Cwd)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,11 +226,35 @@ func argv(s sdkparity.Spawn) []string {
 	return append([]string{"claude"}, s.Argv...)
 }
 
-func env(s sdkparity.Spawn) []string {
+func parentOf(rec sdkparity.Recording) []string {
+	var parent []string
+	for _, s := range rec.Spawns {
+		for _, e := range s.Env {
+			if e[0] == '+' {
+				continue
+			}
+			key, _, _ := strings.Cut(e[1:], "=")
+			if !slices.Contains(parent, key+"=parent-value") {
+				parent = append(parent, key+"=parent-value")
+			}
+		}
+	}
+	return parent
+}
+
+func env(s sdkparity.Spawn, parent []string) []string {
 	var vars []string
+	touched := map[string]bool{}
 	for _, e := range s.Env {
-		if v, ok := strings.CutPrefix(e, "+"); ok {
-			vars = append(vars, v)
+		key, _, _ := strings.Cut(e[1:], "=")
+		touched[key] = true
+		if e[0] != '-' {
+			vars = append(vars, e[1:])
+		}
+	}
+	for _, kv := range parent {
+		if key, _, _ := strings.Cut(kv, "="); !touched[key] {
+			vars = append(vars, kv)
 		}
 	}
 	return vars
