@@ -72,7 +72,7 @@ load_recipe() {
     attn-app)
       workspace=native binary=attn-app profile=debug
       cargo_args=(-p attn-app)
-      roots=(native cli/protocol internal/modules/builtin
+      roots=(native cli/protocol internal/modules/builtin internal/chromium/engine.lock
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
       ;;
     attn-module-check)
