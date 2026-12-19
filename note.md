@@ -1,0 +1,1 @@
+Notebook edits to a .attndoc now keep reaching the daemon after the app restarts: op ids carry the daemon-assigned client id instead of a per-launch counter, and a reply for the op in flight always acks it, so a repeated or stale reply can no longer stall the queue.
