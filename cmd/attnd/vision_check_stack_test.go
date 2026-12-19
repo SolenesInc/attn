@@ -116,6 +116,17 @@ func TestVisionCheckAnswersAsTheHeadlessRecordingShows(t *testing.T) {
 	if !slices.Contains(spawns[0].Env, "CLAUDE_CODE_ENTRYPOINT=attn") {
 		t.Errorf("claude started without naming attn as its entrypoint")
 	}
+	initialize := slices.IndexFunc(wires[0], func(e sdkparity.WireEvent) bool {
+		return e.Dir == sdkparity.DirIn && sdkparity.FrameKind(e.Line) == "control_request/initialize"
+	})
+	var sent struct {
+		Request struct {
+			Title string `json:"title"`
+		} `json:"request"`
+	}
+	if initialize < 0 || json.Unmarshal(wires[0][initialize].Line, &sent) != nil || sent.Request.Title == "" {
+		t.Errorf("vision-check gave claude no session title, so it asks the model for one beside the question (TestVisionCheckOnRealClaudeAsksTheModelOnce)")
+	}
 	result := slices.IndexFunc(wires[0], func(e sdkparity.WireEvent) bool {
 		var frame struct {
 			Type string `json:"type"`

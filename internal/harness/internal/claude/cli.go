@@ -142,6 +142,8 @@ var claudeNativeDefaultTools = []string{"Read", "Write", "Edit", "Grep", "Glob"}
 
 const claudeHeadlessPermissionMode = "dontAsk"
 
+const claudeOneShotTitle = "attn one-shot"
+
 func (claudeCLI) RunHeadlessTask(ctx context.Context, request headless.TaskRequest) (headless.TaskResult, error) {
 	if !headless.Enabled() {
 		return headless.TaskResult{}, headless.Refusal("claude headless task")
@@ -201,6 +203,7 @@ func claudeHeadlessOptions(request headless.TaskRequest) (claudesdk.Options, err
 		StrictMcpConfig:            claudesdk.Value(true),
 		PermissionMode:             claudesdk.Value(claudeHeadlessPermissionMode),
 		PersistSession:             claudesdk.Value(false),
+		Title:                      claudesdk.Value(claudeOneShotTitle),
 	}
 	if dir := strings.TrimSpace(request.WorkDir); dir != "" {
 		options.Cwd = claudesdk.Value(dir)

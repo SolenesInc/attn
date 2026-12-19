@@ -1,6 +1,8 @@
 # Headless
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) runs the queries attn makes without a chat: model discovery, the one-shots, the vision check and the warm spare. Each statement cites the scenario that shows it. These runs keep the parity base environment; production's spare sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` too.
+How the SDK at the pin (0.3.353, CLI 2.1.353) runs the queries attn makes without a chat: model discovery, the one-shots, the vision check and the warm spare. Each statement cites the scenario or test that shows it. These runs keep the parity base environment; production's spare sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` too.
+
+Without that variable, as one-shots and the vision check run, a query with no `title` sends the model a second request that asks for a session title and carries the prompt, and a third when the reply is not a title. `title` skips it, so both pass one and ask the model once. (`TestARealClaudeOneShotAsksTheModelOnce`, `TestVisionCheckOnRealClaudeAsksTheModelOnce`, built with `-tags realclaude`, on CLI 2.1.353; in the land gate, `TestOneShotsAnswerAsTheHeadlessRecordingsShow` and `TestVisionCheckAnswersAsTheHeadlessRecordingShows` check the initialize request carries a `title`)
 
 ## Discovery
 

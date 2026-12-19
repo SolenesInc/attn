@@ -184,6 +184,28 @@ func (m *Model) LastRequestAt() time.Time {
 	return m.requestTimes[len(m.requestTimes)-1]
 }
 
+// MessageRequests counts the requests to /v1/messages the model has read. Read it after Close, which waits for the
+// requests still being answered.
+func (m *Model) MessageRequests() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.requestTimes)
+}
+
+// RefusingProxyEnv starts a proxy that refuses every request, and returns the variables that send a CLI's traffic
+// through it, apart from its traffic to a fake API on this host.
+func RefusingProxyEnv(t testing.TB) []string {
+	t.Helper()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "egress refused", http.StatusForbidden)
+	}))
+	t.Cleanup(proxy.Close)
+	return []string{
+		"HTTPS_PROXY=" + proxy.URL, "HTTP_PROXY=" + proxy.URL, "https_proxy=" + proxy.URL, "http_proxy=" + proxy.URL,
+		"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost",
+	}
+}
+
 func (m *Model) CompactCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()

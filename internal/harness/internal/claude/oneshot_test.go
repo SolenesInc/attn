@@ -57,6 +57,9 @@ func TestOneShotsAnswerAsTheHeadlessRecordingsShow(t *testing.T) {
 					t.Errorf("claude started without %s", pair)
 				}
 			}
+			if title := initializeTitle(t, tap); title == "" {
+				t.Errorf("claude was given no session title, so it asks the model for one beside the one-shot")
+			}
 		})
 	}
 }
@@ -161,6 +164,28 @@ func onlySpawn(t *testing.T, tap string) sdkparity.ProcessSpawn {
 		t.Fatalf("claude started %d times (%v), want once", len(spawns), err)
 	}
 	return spawns[0]
+}
+
+// initializeTitle is the session title in the initialize request the one claude process logged to tap read. Without
+// one, Claude Code 2.1.353 asks the model for a title beside the query (TestARealClaudeOneShotAsksTheModelOnce).
+func initializeTitle(t *testing.T, tap string) string {
+	t.Helper()
+	_, wires, err := sdkparity.ReadProcessLogs(tap)
+	if err != nil || len(wires) != 1 {
+		t.Fatalf("claude logged %d wires (%v), want one", len(wires), err)
+	}
+	for _, e := range wires[0] {
+		var frame struct {
+			Request struct {
+				Title string `json:"title"`
+			} `json:"request"`
+		}
+		if e.Dir == sdkparity.DirIn && sdkparity.FrameKind(e.Line) == "control_request/initialize" && json.Unmarshal(e.Line, &frame) == nil {
+			return frame.Request.Title
+		}
+	}
+	t.Fatal("claude read no initialize request")
+	return ""
 }
 
 func sameJSON(a, b json.RawMessage) bool {

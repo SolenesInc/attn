@@ -22,6 +22,8 @@ import (
 
 const maxVisionCheckBase64Bytes = 4_500_000
 
+const visionCheckTitle = "attn vision-check"
+
 type visionCheckJSONOutput struct {
 	Answer   string  `json:"answer"`
 	Model    string  `json:"model"`
@@ -83,6 +85,7 @@ func askClaudeAboutImage(ctx context.Context, claudeBin, model string, message c
 		StrictMcpConfig:            claudesdk.Value(true),
 		SettingSources:             claudesdk.Value([]string{}),
 		Tools:                      claudesdk.Value(claudesdk.ToolNames()),
+		Title:                      claudesdk.Value(visionCheckTitle),
 		Stderr:                     func(line string) { stderr.WriteString(line) },
 	}})
 	if err != nil {
