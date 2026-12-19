@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore, writeDaemonSettings } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { currentHarnessInstance, instanceCliEnv } from './harnessInstance.mjs';
-import { appCliInTree, createWindowDriver } from './platform.mjs';
+import { appCliInTree, appPlatform, createWindowDriver } from './platform.mjs';
 import { createScenarioRunner } from './scenarioRunner.mjs';
 import { UiAutomationClient } from './uiAutomationClient.mjs';
 
@@ -37,6 +37,9 @@ const pages = {
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
 };
 const framed = (port) => `<title>framed</title><a id="blank" href="/other" target="_blank">Other</a><button id="press-link" onclick="document.querySelector('iframe').contentWindow.postMessage('link', '*')">Press the frame for its link</button><button id="press-window" onclick="document.querySelector('iframe').contentWindow.postMessage('window', '*')">Press the frame for a window</button><iframe sandbox="allow-scripts allow-popups" src="http://localhost:${port}/popup-frame"></iframe><script>addEventListener("message", (event) => document.body.insertAdjacentHTML("beforeend", "<p id=" + event.data + ">" + event.data + "</p>"))</script>`;
+const KEPT_TAKES_KEYS = 'const done = arguments[arguments.length - 1]; const ready = () => document.hasFocus() && document.activeElement?.id === "kept"; if (ready()) return done(true); addEventListener("focus", function check() { if (ready()) { removeEventListener("focus", check, true); done(true); } }, true)';
+const TYPING_STATE = 'const kept = document.querySelector("#kept"); return { hasFocus: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, kept: kept?.value ?? null, heading: document.querySelector("h1")?.textContent ?? null, visibility: document.visibilityState }';
+const PASTEBOARD_BEFORE_TYPING = 'pasteboard-before-typing';
 const requested = [];
 const server = http.createServer((request, response) => {
   requested.push(request.url);
@@ -277,6 +280,16 @@ try {
       await waitFor('#kept');
       await browser('command', 'execute_script', '--params', JSON.stringify({ script: 'document.querySelector("h1").textContent = "closing"; setTimeout(() => window.close()); return 1', args: [] }));
       await waitText('Other heading');
+      const read = (what) => what().catch((error) => ({ error: String(error?.stderr || error?.message || error) }));
+      runner.registerFailureEvidence('reopened_page_typing', async () => runner.writeJson('reopened-page-typing.json', {
+        page: await read(() => browser('command', 'execute_script', '--params', JSON.stringify({ script: TYPING_STATE, args: [] }))),
+        window: await read(() => driver.state('window')),
+        frontmost: await read(() => driver.frontmostBundleId()),
+        pasteboard: appPlatform.readClipboard(),
+        screenshot: await read(() => driver.screenshot(path.join(runner.runDir, 'reopened-page-typing.png'))),
+      }));
+      await browser('command', 'execute_async_script', '--params', JSON.stringify({ script: KEPT_TAKES_KEYS, args: [], timeout: 5_000 }));
+      appPlatform.writeClipboard(PASTEBOARD_BEFORE_TYPING);
       await driver.window.runInputDriver(['text', '--text', 'kept']);
       await waitText('Typed kept');
     });

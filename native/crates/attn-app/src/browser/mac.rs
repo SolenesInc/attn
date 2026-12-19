@@ -357,6 +357,7 @@ impl WebKitHost {
                 page: dialogs.ivars().clone(),
                 tab,
                 commenting: Cell::new(false),
+                committing: RefCell::new(None),
             },
             none,
             config,
@@ -771,42 +772,44 @@ impl BrowserHost for WebKitHost {
                 Err("browser webview is not mounted".into()),
             );
         };
-        let web: Retained<WKWebView> = Retained::into_super(web);
-        let Control {
-            request_id: id,
-            action,
-            params,
-        } = request;
         let world = self.world.clone();
-        match action.as_str() {
-            "screenshot" => snapshot(&web, None, id),
-            "element_screenshot" => {
-                let target = web.clone();
-                run_page_action(
-                    &web,
-                    &world,
-                    "get_element_screenshot_rect",
-                    &params,
-                    move |rect| {
-                        let rect = rect.and_then(|raw| {
-                            serde_json::from_str::<Value>(&raw).map_err(|why| {
-                                format!("decode element screenshot rectangle: {why}")
-                            })
-                        });
-                        match rect {
-                            Ok(rect) => snapshot(&target, Some(rect), id),
-                            Err(why) => reply(id, Err(why)),
-                        }
-                    },
-                );
-            }
-            "print_page" => print_page(&web, &params, id),
-            "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
-            | "delete_all_cookies" => cookies(&web, &action, &params, id),
-            _ => run_page_action(&web, &world, &action, &params, move |result| {
-                reply(id, result)
-            }),
+        web.act_once_committed(move |web| act(web, &world, request));
+    }
+}
+
+fn act(web: &WKWebView, world: &WKContentWorld, request: Control) {
+    let Control {
+        request_id: id,
+        action,
+        params,
+    } = request;
+    match action.as_str() {
+        "screenshot" => snapshot(web, None, id),
+        "element_screenshot" => {
+            let target = web.retain();
+            run_page_action(
+                web,
+                world,
+                "get_element_screenshot_rect",
+                &params,
+                move |rect| {
+                    let rect = rect.and_then(|raw| {
+                        serde_json::from_str::<Value>(&raw)
+                            .map_err(|why| format!("decode element screenshot rectangle: {why}"))
+                    });
+                    match rect {
+                        Ok(rect) => snapshot(&target, Some(rect), id),
+                        Err(why) => reply(id, Err(why)),
+                    }
+                },
+            );
         }
+        "print_page" => print_page(web, &params, id),
+        "get_all_cookies" | "get_cookie" | "add_cookie" | "delete_cookie"
+        | "delete_all_cookies" => cookies(web, &action, &params, id),
+        _ => run_page_action(web, world, &action, &params, move |result| {
+            reply(id, result)
+        }),
     }
 }
 
@@ -1316,11 +1319,18 @@ impl PageClip {
     }
 }
 
-#[derive(Clone)]
+type HeldVerb = Box<dyn FnOnce(&WKWebView)>;
+
+struct Committing {
+    navigation: Option<Retained<WKNavigation>>,
+    held: Vec<HeldVerb>,
+}
+
 struct PageTab {
     page: PageId,
     tab: u64,
     commenting: Cell<bool>,
+    committing: RefCell<Option<Committing>>,
 }
 
 define_class!(
@@ -1411,6 +1421,14 @@ define_class!(
 );
 
 impl PageView {
+    fn act_once_committed(&self, verb: impl FnOnce(&WKWebView) + 'static) {
+        if let Some(committing) = self.ivars().committing.borrow_mut().as_mut() {
+            committing.held.push(Box::new(verb));
+            return;
+        }
+        verb(self);
+    }
+
     fn holds_first_responder(&self) -> bool {
         let Some(responder) = self.window().and_then(|window| window.firstResponder()) else {
             return false;
@@ -1716,6 +1734,24 @@ define_class!(
             decision.call((policy,));
         }
 
+        #[unsafe(method(webView:didStartProvisionalNavigation:))]
+        fn webView_didStartProvisionalNavigation(
+            &self,
+            webview: &WKWebView,
+            navigation: Option<&WKNavigation>,
+        ) {
+            started_committing(webview, navigation);
+        }
+
+        #[unsafe(method(webView:didCommitNavigation:))]
+        fn webView_didCommitNavigation(
+            &self,
+            webview: &WKWebView,
+            navigation: Option<&WKNavigation>,
+        ) {
+            stopped_committing(webview, navigation);
+        }
+
         #[unsafe(method(webView:didFinishNavigation:))]
         fn webView_didFinishNavigation(
             &self,
@@ -1729,10 +1765,11 @@ define_class!(
         fn webView_didFailProvisionalNavigation_withError(
             &self,
             webview: &WKWebView,
-            _navigation: Option<&WKNavigation>,
+            navigation: Option<&WKNavigation>,
             _error: &NSError,
         ) {
             webview.setAlphaValue(1.0);
+            stopped_committing(webview, navigation);
         }
 
         #[unsafe(method(webView:didFailNavigation:withError:))]
@@ -1748,6 +1785,9 @@ define_class!(
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn webViewWebContentProcessDidTerminate(&self, webview: &WKWebView) {
             webview.setAlphaValue(1.0);
+            if let Some(view) = webview.downcast_ref::<PageView>() {
+                act_on_held(view);
+            }
         }
     }
 );
@@ -1794,6 +1834,37 @@ fn pressed_elsewhere(page: &PageId, action: &WKNavigationAction) -> Option<Heard
         },
         _ => Heard::OpenExternal { url },
     })
+}
+
+fn started_committing(web: &WKWebView, navigation: Option<&WKNavigation>) {
+    let Some(view) = web.downcast_ref::<PageView>() else {
+        return;
+    };
+    let mut committing = view.ivars().committing.borrow_mut();
+    let held = committing.take().map(|c| c.held).unwrap_or_default();
+    *committing = Some(Committing {
+        navigation: navigation.map(Message::retain),
+        held,
+    });
+}
+
+fn stopped_committing(web: &WKWebView, navigation: Option<&WKNavigation>) {
+    let Some(view) = web.downcast_ref::<PageView>() else {
+        return;
+    };
+    let this_one = view.ivars().committing.borrow().as_ref().is_some_and(|c| {
+        c.navigation.as_deref().map(std::ptr::from_ref) == navigation.map(std::ptr::from_ref)
+    });
+    if this_one {
+        act_on_held(view);
+    }
+}
+
+fn act_on_held(view: &PageView) {
+    let held = view.ivars().committing.take().map(|c| c.held);
+    for verb in held.into_iter().flatten() {
+        verb(view);
+    }
 }
 
 fn tab_id_of(web: &WKWebView) -> u64 {

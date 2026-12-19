@@ -816,6 +816,51 @@ fn wait_for_asks_the_page_until_its_element_is_ready_or_its_time_runs_out() {
 }
 
 #[test]
+fn a_wait_answers_at_its_own_time_when_the_page_never_answers_a_probe_and_ignores_the_late_answer()
+{
+    let (mut world, engine) = start(START);
+
+    ask(
+        &mut world,
+        "wait-lost",
+        "wait_for",
+        json!({"using": "text", "value": "Other heading", "timeout": 300, "state": "visible"}),
+    );
+    let probe = engine.controls().pop().expect("the page is asked at once");
+    world.advance(Duration::from_millis(299));
+    assert_eq!(result(&world, "wait-lost"), None);
+    world.advance(Duration::from_millis(1));
+    assert_eq!(
+        result(&world, "wait-lost"),
+        Some(failed(
+            "wait-lost",
+            "wait_for timed out waiting for visible (timeoutMs=300, hostTimeoutMs=300)"
+        ))
+    );
+    assert_eq!(
+        engine.controls().len(),
+        1,
+        "no probe follows the unanswered one"
+    );
+
+    page_says(
+        &mut world,
+        Heard::Answered {
+            request_id: probe.request_id,
+            result: Ok(r#"{"ready":true,"value":true}"#.into()),
+        },
+    );
+    let answers = world
+        .daemon
+        .sent_of("browser_control_result")
+        .into_iter()
+        .filter(|r| r["request_id"] == "wait-lost")
+        .count();
+    assert_eq!(answers, 1, "the daemon hears one answer for the wait");
+    rest(&mut world);
+}
+
+#[test]
 fn a_dialog_the_page_opens_during_an_agents_action_is_the_agents_to_read_type_into_and_close() {
     let (mut world, engine) = start(START);
     let closed: Rc<RefCell<Vec<Option<String>>>> = Rc::default();

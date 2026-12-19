@@ -156,6 +156,20 @@ struct Wait {
     host_ms: f64,
 }
 
+impl Wait {
+    fn asks_once(&self) -> bool {
+        self.host_ms == 0.0
+    }
+
+    fn probe_outlived_its_time(&self, now: f64) -> bool {
+        self.next.is_none() && !self.asks_once() && now >= self.until
+    }
+
+    fn next_look(&self, now: f64) -> f64 {
+        (now + WAIT_PROBE_SECS).min(self.until)
+    }
+}
+
 impl Browsers {
     pub(crate) fn address(&self, page: &TileKey) -> Option<&TextEdit> {
         self.addresses.get(page)
@@ -1438,17 +1452,19 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
                 .and_then(Value::as_f64)
                 .unwrap_or(WAIT_DEFAULT_MS);
             let host_ms = asked_ms.clamp(0.0, WAIT_LONGEST_MS);
-            state.browser.waits.insert(
-                id.clone(),
-                Wait {
-                    page,
-                    params,
-                    until: tx.clock() + host_ms / 1000.0,
-                    next: None,
-                    asked_ms,
-                    host_ms,
-                },
-            );
+            let now = tx.clock();
+            let wait = Wait {
+                page,
+                params,
+                until: now + host_ms / 1000.0,
+                next: None,
+                asked_ms,
+                host_ms,
+            };
+            if !wait.asks_once() {
+                tx.wake_at(wait.next_look(now));
+            }
+            state.browser.waits.insert(id.clone(), wait);
             probe(state, &id);
         }
         action => {
@@ -1569,21 +1585,23 @@ pub fn tab_url(reported: Option<&str>, requested: &str) -> String {
 
 fn probe_waits(state: &mut State, tx: &mut Tx) -> bool {
     let now = tx.clock();
-    let due: Vec<String> = state
-        .browser
-        .waits
-        .iter()
-        .filter_map(|(id, wait)| {
-            let next = wait.next?;
-            if now < next {
-                tx.wake_at(next);
-                return None;
-            }
-            Some(id.clone())
-        })
-        .collect();
+    let mut due = Vec::new();
+    let mut overdue = Vec::new();
+    for (id, wait) in &state.browser.waits {
+        match wait.next {
+            Some(next) if now < next => tx.wake_at(next),
+            Some(_) => due.push(id.clone()),
+            None if wait.probe_outlived_its_time(now) => overdue.push(id.clone()),
+            None if !wait.asks_once() => tx.wake_at(wait.next_look(now)),
+            None => {}
+        }
+    }
     for id in due {
         probe(state, &id);
+    }
+    for id in overdue {
+        host::settle(&id);
+        time_out(state, id);
     }
     false
 }
@@ -1630,36 +1648,36 @@ fn answered(state: &mut State, request_id: String, result: Result<String, String
         .expect("a probed wait");
     match ready {
         Ok(None) if now < wait.until => {
-            let next = (now + WAIT_PROBE_SECS).min(wait.until);
+            let next = wait.next_look(now);
             wait.next = Some(next);
             tx.wake_at(next);
         }
-        Ok(None) => {
-            let wait = state
-                .browser
-                .waits
-                .remove(&request_id)
-                .expect("a probed wait");
-            let state_name = wait
-                .params
-                .get("state")
-                .and_then(Value::as_str)
-                .unwrap_or("attached")
-                .to_owned();
-            answer(
-                state,
-                request_id,
-                Err(format!(
-                    "wait_for timed out waiting for {state_name} (timeoutMs={}, hostTimeoutMs={})",
-                    wait.asked_ms, wait.host_ms
-                )),
-            );
-        }
+        Ok(None) => time_out(state, request_id),
         done => {
             state.browser.waits.remove(&request_id);
             answer(state, request_id, done.map(Option::unwrap_or_default));
         }
     }
+}
+
+fn time_out(state: &mut State, request_id: String) {
+    let Some(wait) = state.browser.waits.remove(&request_id) else {
+        return;
+    };
+    let state_name = wait
+        .params
+        .get("state")
+        .and_then(Value::as_str)
+        .unwrap_or("attached")
+        .to_owned();
+    answer(
+        state,
+        request_id,
+        Err(format!(
+            "wait_for timed out waiting for {state_name} (timeoutMs={}, hostTimeoutMs={})",
+            wait.asked_ms, wait.host_ms
+        )),
+    );
 }
 
 fn alerted(state: &mut State, page: &PageId, tab: u64) {
