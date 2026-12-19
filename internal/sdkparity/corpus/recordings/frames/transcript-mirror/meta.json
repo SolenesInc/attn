@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/transcript-mirror",
+  "scenario_sha256": "0375d4b3b93fd00ddc7e39e8ebebd32e50adb6ea1a854c49223d315c3154b2cb",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 208,
+  "identical_runs": 10
+}

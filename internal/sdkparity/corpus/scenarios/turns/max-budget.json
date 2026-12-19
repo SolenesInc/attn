@@ -1,0 +1,28 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "maxBudgetUsd": 0.000001
+      },
+      "steps": [
+        {
+          "send": "say the scripted line"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the scripted line"
+      },
+      "reply": {
+        "text": "Here is the scripted line."
+      }
+    }
+  ]
+}

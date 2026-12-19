@@ -1,0 +1,41 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "streamInput",
+          "args": [
+            [
+              {
+                "type": "user",
+                "message": {
+                  "role": "user",
+                  "content": "say the first line"
+                },
+                "parent_tool_use_id": null,
+                "uuid": "00000000-0000-4000-8000-000000000001"
+              }
+            ]
+          ]
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the first line"
+      },
+      "reply": {
+        "text": "First line."
+      }
+    }
+  ]
+}

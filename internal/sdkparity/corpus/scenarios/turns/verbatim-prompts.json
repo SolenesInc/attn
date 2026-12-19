@@ -1,0 +1,34 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "verbatimPrompts": true
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "say the scripted line",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the scripted line"
+      },
+      "reply": {
+        "text": "Here is the scripted line."
+      }
+    }
+  ]
+}

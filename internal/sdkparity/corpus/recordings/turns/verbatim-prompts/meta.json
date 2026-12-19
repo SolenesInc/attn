@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/verbatim-prompts",
+  "scenario_sha256": "d5725a02b787f25a05e48cc30dc49924b6fe0cfea566fa0872a128a0483cac02",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 501,
+  "identical_runs": 10
+}

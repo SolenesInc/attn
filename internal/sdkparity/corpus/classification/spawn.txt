@@ -55,6 +55,7 @@ capture.argv:--debug                                       planned
 capture.argv:--debug-file=                                 planned
 capture.argv:--disallowedTools=                            planned
 capture.argv:--effort=                                     planned
+capture.argv:--include-hook-events                         planned
 capture.argv:--include-partial-messages                    planned
 capture.argv:--input-format+                               planned
 capture.argv:--json-schema=                                planned

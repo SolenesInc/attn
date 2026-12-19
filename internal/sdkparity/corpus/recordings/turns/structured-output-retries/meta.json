@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/structured-output-retries",
+  "scenario_sha256": "3a86f993a51098c37fed681a75c4342754a76d1dbf401f3dc43b41563b9ed79b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 515,
+  "identical_runs": 10
+}

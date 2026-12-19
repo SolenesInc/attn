@@ -1,0 +1,21 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "/goal the totals are checked",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

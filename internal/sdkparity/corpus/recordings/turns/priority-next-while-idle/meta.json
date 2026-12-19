@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/priority-next-while-idle",
+  "scenario_sha256": "1def79b3db6607b9be1a40f48394e05d18c23e7938698fbcf0b7671732f762f2",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 683,
+  "identical_runs": 10
+}

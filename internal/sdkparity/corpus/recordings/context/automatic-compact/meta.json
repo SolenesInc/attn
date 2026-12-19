@@ -1,0 +1,9 @@
+{
+  "scenario": "context/automatic-compact",
+  "scenario_sha256": "700098505de33104774df5bd953e50a66b747e3e280749458b1a137a5bcf4ba4",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 389,
+  "identical_runs": 10
+}

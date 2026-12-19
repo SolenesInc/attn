@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/pause-under-startup",
+  "scenario_sha256": "04d482016cdb9d20e899889864dd01c960926e8571a48fa1283f7b5893f54837",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 4062,
+  "identical_runs": 10
+}

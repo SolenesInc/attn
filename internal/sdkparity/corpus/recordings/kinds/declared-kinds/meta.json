@@ -1,0 +1,9 @@
+{
+  "scenario": "kinds/declared-kinds",
+  "scenario_sha256": "d60574234d9ab2af4a05e5037fb1068fd049518f768db9175c8be5644650c527",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 231,
+  "identical_runs": 10
+}

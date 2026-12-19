@@ -1,0 +1,58 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "say the first line",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "send": {
+            "text": "say the second line",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "priority": "later"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the first line"
+      },
+      "reply": {
+        "text": "First line."
+      }
+    },
+    {
+      "when": {
+        "prompt": "say the second line"
+      },
+      "reply": {
+        "text": "Second line."
+      }
+    }
+  ]
+}

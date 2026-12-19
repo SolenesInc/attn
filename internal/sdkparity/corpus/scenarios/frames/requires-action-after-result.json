@@ -1,0 +1,96 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "start the background helper",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "resolve": "ask"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "wait": "ask",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "start the background helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Background helper",
+              "prompt": "helper task for the scripted subagent",
+              "subagent_type": "general-purpose",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "helper task for the scripted subagent"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch helper-marker",
+              "description": "Touch the helper marker"
+            }
+          }
+        ],
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "Async agent launched"
+      },
+      "reply": {
+        "text": "The helper started."
+      }
+    }
+  ]
+}

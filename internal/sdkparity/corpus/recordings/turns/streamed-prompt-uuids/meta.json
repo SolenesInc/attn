@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/streamed-prompt-uuids",
+  "scenario_sha256": "d02725efcadc5c3e2dc970945c03fd98f6f8cfd7fb4a3a12c4d59e609307e313",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 484,
+  "identical_runs": 10
+}

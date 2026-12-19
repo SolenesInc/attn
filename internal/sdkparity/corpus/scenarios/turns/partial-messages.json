@@ -1,0 +1,28 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "stream the scripted line"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "stream the scripted line"
+      },
+      "reply": {
+        "text": "Here is the streamed line."
+      }
+    }
+  ]
+}

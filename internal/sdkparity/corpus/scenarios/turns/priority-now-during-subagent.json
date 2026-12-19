@@ -1,0 +1,77 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "start the background helper",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": {
+            "text": "say the second line",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "priority": "now"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "end": "input"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "start the background helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Background helper",
+              "prompt": "helper task for the scripted subagent",
+              "subagent_type": "general-purpose",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "helper task for the scripted subagent"
+      },
+      "reply": {
+        "text": "Helper done.",
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "say the second line"
+      },
+      "reply": {
+        "text": "Second line."
+      }
+    }
+  ]
+}

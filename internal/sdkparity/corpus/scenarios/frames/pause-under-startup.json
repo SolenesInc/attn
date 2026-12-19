@@ -1,0 +1,90 @@
+{
+  "files": {
+    "work/progress.sh": "echo step one\nsleep 1.5\necho step two\nsleep 1\necho step three\nsleep 1\n"
+  },
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "stream",
+      "options": {
+        "includeHookEvents": true,
+        "permissionMode": "default",
+        "settings": {
+          "hooks": {
+            "PreToolUse": [
+              {
+                "matcher": "Bash",
+                "hooks": [
+                  {
+                    "type": "command",
+                    "command": "sh progress.sh"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "touch the tool marker",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "pause": true
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "resume": true
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "touch the tool marker"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch marker",
+              "description": "Touch the marker file"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Bash completed with no output"
+      },
+      "reply": {
+        "text": "The marker exists."
+      }
+    }
+  ]
+}

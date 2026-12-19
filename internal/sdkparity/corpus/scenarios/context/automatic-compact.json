@@ -1,0 +1,49 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "fill the context",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": {
+            "text": "say the second line",
+            "uuid": "00000000-0000-4000-8000-000000000002"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "fill the context"
+      },
+      "reply": {
+        "text": "The context is nearly full.",
+        "context_tokens": 980000
+      }
+    },
+    {
+      "when": {
+        "prompt": "say the second line"
+      },
+      "reply": {
+        "text": "Second line."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/partial-messages",
+  "scenario_sha256": "0a27e9d229ccb7b6887af45b3c8f821bff92a33c5e959ecbb0b74128cca4f6db",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 504,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "kinds/clear-conversation",
+  "scenario_sha256": "74897bda1056a7bd673a690a0218bb22944edfbf486368f49840e29c57c0a73c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 364,
+  "identical_runs": 10
+}

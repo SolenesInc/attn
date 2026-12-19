@@ -1,0 +1,26 @@
+{
+  "queries": [
+    {
+      "entry": "startup",
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say the scripted line"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the scripted line"
+      },
+      "reply": {
+        "text": "Here is the scripted line."
+      }
+    }
+  ]
+}

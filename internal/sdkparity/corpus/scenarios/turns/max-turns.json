@@ -1,0 +1,38 @@
+{
+  "files": {
+    "work/README.md": "A file the Read tool reads.\n"
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "maxTurns": 1
+      },
+      "steps": [
+        {
+          "send": "read the readme twice"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "read the readme twice"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "README.md"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

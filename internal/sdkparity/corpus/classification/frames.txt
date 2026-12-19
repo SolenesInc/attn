@@ -14,6 +14,8 @@ message:SDKSessionStateChangedMessage          planned
 capture.filtered:control_request               planned
 capture.filtered:control_response              planned
 capture.filtered:keep_alive                    planned
+capture.filtered:transcript_mirror             planned
+capture.stdout:transcript_mirror               planned
 
 # types
 decl:ControlErrorResponse                      planned

@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/startup-string-prompt",
+  "scenario_sha256": "a362dc625d99fd9b7c8cd3f8ed682567426b12bb7d08f3dd10e3bf9bf4050609",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 576,
+  "identical_runs": 10
+}

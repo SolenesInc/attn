@@ -1,0 +1,84 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "touch the tool marker",
+            "uuid": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "send": {
+            "text": "say the second line",
+            "uuid": "00000000-0000-4000-8000-000000000002",
+            "priority": "next"
+          }
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "await": "message:command_lifecycle"
+        },
+        {
+          "resolve": "ask"
+        },
+        {
+          "end": "input"
+        },
+        {
+          "await": "end"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "wait": "ask",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "touch the tool marker"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch tool-marker",
+              "description": "Touch the marker file"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "say the second line"
+      },
+      "reply": {
+        "text": "Second line."
+      }
+    }
+  ]
+}

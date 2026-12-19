@@ -1,0 +1,9 @@
+{
+  "scenario": "turns/priority-now-during-tool",
+  "scenario_sha256": "bcae61e04b244f8e0fc52df6af3a881f22a00ccc03673064269349190b4a84c6",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 525,
+  "identical_runs": 10
+}

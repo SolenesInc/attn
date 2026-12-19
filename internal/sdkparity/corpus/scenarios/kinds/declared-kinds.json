@@ -1,0 +1,220 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "sdk_host_only": true,
+        "uuid": "00000000-0000-4000-8000-000000000201",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      }
+    },
+    {
+      "emit": {
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "text": "Noted.",
+              "type": "text"
+            }
+          ],
+          "id": "msg_scripted",
+          "model": "claude-opus-5-5",
+          "role": "assistant",
+          "stop_reason": null,
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "input_tokens": 1,
+            "output_tokens": 1
+          }
+        },
+        "parent_tool_use_id": null,
+        "session_id": "00000000-0000-4000-8000-000000000101",
+        "uuid": "00000000-0000-4000-8000-000000000202"
+      }
+    },
+    {
+      "emit": {
+        "type": "active_goal",
+        "value": {
+          "condition": "the totals are checked",
+          "iterations": 1,
+          "set_at": 1797652121541,
+          "tokens_at_start": 1200,
+          "last_reason": "the totals are not checked yet"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000203",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:active_goal"
+    },
+    {
+      "emit": {
+        "type": "tool_progress",
+        "tool_use_id": "toolu_scripted",
+        "tool_name": "Bash",
+        "parent_tool_use_id": null,
+        "elapsed_time_seconds": 1,
+        "uuid": "00000000-0000-4000-8000-000000000204",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:tool_progress"
+    },
+    {
+      "emit": {
+        "type": "tool_use_summary",
+        "summary": "Touched the marker file.",
+        "preceding_tool_use_ids": [
+          "toolu_scripted"
+        ],
+        "uuid": "00000000-0000-4000-8000-000000000205",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:tool_use_summary"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "files_persisted",
+        "files": [
+          {
+            "filename": "notes.txt",
+            "file_id": "file_scripted"
+          }
+        ],
+        "failed": [],
+        "processed_at": "2026-12-19T00:00:00.000Z",
+        "uuid": "00000000-0000-4000-8000-000000000206",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:system/files_persisted"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "memory_recall",
+        "mode": "select",
+        "memories": [
+          {
+            "path": "/memory/notes.md",
+            "scope": "personal"
+          }
+        ],
+        "uuid": "00000000-0000-4000-8000-000000000207",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:system/memory_recall"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "mirror_error",
+        "error": "append timed out",
+        "key": {
+          "projectKey": "scripted-project",
+          "sessionId": "00000000-0000-4000-8000-000000000101"
+        },
+        "uuid": "00000000-0000-4000-8000-000000000208",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:system/mirror_error"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "worker_shutting_down",
+        "reason": "host_exit",
+        "uuid": "00000000-0000-4000-8000-000000000209",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:system/worker_shutting_down"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "control_request_progress",
+        "request_id": "scripted-side-question",
+        "status": "started",
+        "uuid": "00000000-0000-4000-8000-000000000210",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:system/control_request_progress"
+    },
+    {
+      "emit": {
+        "type": "prompt_suggestion",
+        "suggestion": "Check the totals.",
+        "uuid": "00000000-0000-4000-8000-000000000211",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      },
+      "declared": "wire.stdout:prompt_suggestion"
+    },
+    {
+      "emit": {
+        "type": "result",
+        "subtype": "success",
+        "is_error": false,
+        "num_turns": 1,
+        "result": "Noted.",
+        "stop_reason": "end_turn",
+        "terminal_reason": "completed",
+        "duration_ms": 1,
+        "duration_api_ms": 1,
+        "total_cost_usd": 0,
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "modelUsage": {},
+        "permission_denials": [],
+        "session_id": "00000000-0000-4000-8000-000000000101",
+        "uuid": "00000000-0000-4000-8000-000000000212"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "idle",
+        "sdk_host_only": true,
+        "uuid": "00000000-0000-4000-8000-000000000213",
+        "session_id": "00000000-0000-4000-8000-000000000101"
+      }
+    }
+  ]
+}

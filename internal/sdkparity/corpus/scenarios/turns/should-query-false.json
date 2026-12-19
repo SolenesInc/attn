@@ -1,0 +1,41 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": {
+            "text": "remember the code word",
+            "uuid": "00000000-0000-4000-8000-000000000001",
+            "shouldQuery": false
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": {
+            "text": "say the code word",
+            "uuid": "00000000-0000-4000-8000-000000000002"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say the code word"
+      },
+      "reply": {
+        "text": "The code word."
+      }
+    }
+  ]
+}
