@@ -125,3 +125,21 @@ member:UserDialogResult.*                                       passthrough     
 # CHANGELOG
 changelog:0.3.353#5                                             not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
 changelog:0.3.353#6                                             not-applicable  a CLI fix behind mcp_set_servers; the request and answer are unchanged
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.352#10  planned         refusing a server with an empty type; which side refuses is unrecorded, so a scenario decides
+changelog:0.3.349#1   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
+changelog:0.3.349#2   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
+changelog:0.3.349#7   not-applicable  a CLI fix to the read_mcp_resource answer, carried raw
+changelog:0.3.346#6   not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
+changelog:0.3.340#5   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
+changelog:0.3.340#6   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
+changelog:0.3.340#7   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
+changelog:0.3.334#8   planned         a request id an in-process server reuses while a tool call is open
+changelog:0.3.333#1   not-applicable  the default at the pin, which member:Options.mcpServersDelivery classifies; it sets the floor at 2.1.326
+changelog:0.3.330#6   planned         in-process server ids across a reconnect; which side changed is unrecorded, so a scenario decides
+changelog:0.3.329#4   not-applicable  memory inside the TypeScript process; no channel shows it
+changelog:0.3.327#5   planned         in-process server results across a reconnect; which side changed is unrecorded, so a scenario decides
+changelog:0.3.327#6   planned         the CLI in the window sends string ids to in-process servers; the bridge answers either
+changelog:0.3.327#7   not-applicable  a CLI change inside its MCP client; nothing on the pipe changes
+changelog:0.3.327#8   planned         in-process servers in an agent's mcpServers are dropped with a warning

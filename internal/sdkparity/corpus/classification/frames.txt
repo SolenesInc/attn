@@ -31,3 +31,6 @@ member:SDKControlRequest.*                     planned
 member:SDKControlResponse.*                    planned
 member:SDKKeepAliveMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.339#3  not-applicable  a CLI fix for apps inside a Desktop Code session, which the fake runs never start

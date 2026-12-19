@@ -112,3 +112,26 @@ capture.argv:--plugin-dir-no-mcp=              planned
 capture.argv:--plugin-dir=                     planned
 capture.argv:--setting-sources=                planned
 capture.argv:--settings+                       planned
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.352#3   not-applicable  a provider-side change for Google Cloud; the fake API never sees it
+changelog:0.3.349#12  not-applicable  a CLI change to messages from other sessions; argv and env are unchanged
+changelog:0.3.347#5   not-applicable  a CLI fix to plugin loading; argv and initialize are unchanged
+changelog:0.3.346#1   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.346#10  planned         how the sandbox option merges into settings
+changelog:0.3.345#1   planned         settingsDelivery 'initialize' needs CLI 2.1.327, one above the floor; refused like unconfirmed mcpServers
+changelog:0.3.345#4   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.345#8   planned         how the sandbox option merges into settings
+changelog:0.3.345#9   not-applicable  a deprecation notice; the default at the pin is still argv
+changelog:0.3.341#1   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.341#4   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
+changelog:0.3.340#1   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.330#4   not-applicable  a provider-side change for Google Cloud; the fake API never sees it
+changelog:0.3.330#7   planned         a settings string that does not parse fails the query
+changelog:0.3.329#2   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.329#6   not-applicable  a CLI fix behind reload_plugins; the request and answer keep their shape
+changelog:0.3.328#1   not-applicable  a Settings type change; its own member rows classify it
+changelog:0.3.328#3   not-applicable  a CLI change to managed settings it reads; managedSettings is sent unchanged
+changelog:0.3.328#4   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
+changelog:0.3.328#5   not-applicable  a CLI fix to agent loading; the agents option is sent unchanged
+changelog:0.3.328#9   not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)

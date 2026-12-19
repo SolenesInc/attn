@@ -64,3 +64,19 @@ member:SDKUserMessageReplay.*                           passthrough     decoded 
 
 # captures
 capture.stdout:command_lifecycle                        planned
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.352#4   not-applicable  a CLI fix to the result frame's text, carried raw
+changelog:0.3.352#6   not-applicable  a CLI fix to what the model is sent; the user line is unchanged
+changelog:0.3.352#11  not-applicable  a change to a CLI slash command's prompt; the pipe is unchanged
+changelog:0.3.349#5   not-applicable  a CLI fix to a skill's result text; no new frame or field
+changelog:0.3.348#3   not-applicable  a CLI fix to stream_event order; the port yields stdout in order
+changelog:0.3.347#15  not-applicable  a new field in result, carried raw
+changelog:0.3.347#16  not-applicable  a change to a CLI slash command's output; the pipe is unchanged
+changelog:0.3.346#5   not-applicable  a CLI fix to a skill's result text; no new frame or field
+changelog:0.3.346#9   planned         a control message in a prompt stream ends the query with a TypeError
+changelog:0.3.345#10  planned         assistant and compact_boundary lines in a prompt stream draw a warning
+changelog:0.3.341#6   not-applicable  a CLI change to the init frame, carried raw
+changelog:0.3.339#2   not-applicable  a CLI change; the assistant frame is carried raw
+changelog:0.3.337#4   not-applicable  a CLI fix to replayed user lines; the port yields stdout as it comes
+changelog:0.3.329#5   not-applicable  memory inside the TypeScript process; no channel shows it

@@ -53,3 +53,12 @@ member:SDKSessionWritesLostMessage.*          passthrough     decoded raw: Messa
 # CHANGELOG
 changelog:0.3.353#11                          not-applicable  a provider-side fix for Bedrock headers; the fake API never sees Bedrock
 changelog:0.3.353#3                           not-applicable  a CLI fix to result text after a fallback model; no new frame or field
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.348#2  not-applicable  a new field in api_retry, carried raw
+changelog:0.3.348#4  not-applicable  a provider-side fix for Bedrock; the fake API never sees Bedrock
+changelog:0.3.347#7  not-applicable  a CLI change to error text; the error kind is unchanged
+changelog:0.3.341#3  not-applicable  a new stderr line; stderr reaches the caller as it comes
+changelog:0.3.337#7  not-applicable  a CLI change to when result is an error; errors/unauthorized-401 shows the throw on one
+changelog:0.3.336#3  not-applicable  error text, which is attn's own (error-text)
+changelog:0.3.329#9  not-applicable  a CLI change to a macOS Keychain error; the fake runs sign in with an API key

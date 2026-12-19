@@ -125,3 +125,13 @@ member:SDKPermissionRuleEntry.*                                   not-ported    
 member:SDKPermissionWorkspaceDirectory.*                          not-ported      an internal-only control subtype: no public Query method sends it (D6)
 member:SDKUsageReport.*                                           passthrough     the method hands back the CLI's answer as decoded JSON
 member:SlashCommand.*                                             passthrough     the method hands back the CLI's answer as decoded JSON
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.352#12  not-applicable  a CLI change to a value in the account info, carried raw
+changelog:0.3.347#8   not-applicable  a CLI fix behind set_model; the request is unchanged
+changelog:0.3.347#10  not-applicable  a CLI change to the commands it lists, carried raw
+changelog:0.3.346#11  not-applicable  a CLI change to the order of the commands it lists, carried raw
+changelog:0.3.345#5   not-applicable  a CLI fix behind set_model; the request is unchanged
+changelog:0.3.335#2   not-applicable  a new field in the get_usage answer, carried raw
+changelog:0.3.334#10  not-applicable  a CLI change to the commands it lists, carried raw
+changelog:0.3.330#5   not-applicable  a CLI fix to a field of the initialize answer, carried raw

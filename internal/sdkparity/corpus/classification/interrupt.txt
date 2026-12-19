@@ -19,3 +19,8 @@ member:SDKControlStopTaskRequest.*    planned
 
 # CHANGELOG
 changelog:0.3.353#10                  not-applicable  a CLI fix to what interrupt stops; the interrupt request is unchanged
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.349#6  planned         an interrupt held until the initialize answer, then sent before close
+changelog:0.3.330#2  not-applicable  a CLI fix behind stop_task; the request is unchanged
+changelog:0.3.328#6  not-applicable  a CLI fix to what the model is told after an interrupt; the request is unchanged

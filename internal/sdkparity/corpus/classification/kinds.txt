@@ -75,3 +75,20 @@ changelog:0.3.353#1                          not-applicable  a new field in a to
 
 # captures
 capture.stdout:system/ui_invalidate          planned
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.349#15  not-applicable  a CLI change to how often prompt suggestions come; the frame keeps its shape
+changelog:0.3.347#18  not-applicable  tool types in sdk-tools.d.ts; tool inputs and results are carried raw
+changelog:0.3.346#2   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.346#3   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.341#2   not-applicable  a new message the CLI writes, carried raw
+changelog:0.3.339#4   not-applicable  tool types in sdk-tools.d.ts; tool inputs and results are carried raw
+changelog:0.3.335#3   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.335#4   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.334#3   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.333#2   not-applicable  a new field in tool_progress, carried raw
+changelog:0.3.333#3   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.332#1   not-applicable  a new field in tool results, carried raw
+changelog:0.3.331#4   not-applicable  a change inside a tool result, carried raw inside the message
+changelog:0.3.330#1   not-applicable  a new message the CLI writes, carried raw
+changelog:0.3.329#1   not-applicable  a new message the CLI writes, carried raw

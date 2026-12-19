@@ -1,6 +1,6 @@
 # Lifecycle
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI process, and how it reads the CLI's stdout. Each statement cites the scenario that shows it, or the probe on seed s-wsxfg8. Every `lifecycle` scenario except `close-mid-turn` and `return-mid-turn` runs the scripted CLI. A `timing` scenario's lifecycle times compare within the window below: the spread of 20 reference runs, doubled, from the fastest run minus half the spread to the slowest plus half.
+How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI process, and how it reads the CLI's stdout. Each statement cites the scenario that shows it. Every `lifecycle` scenario except `close-mid-turn` and `return-mid-turn` runs the scripted CLI. A `timing` scenario's lifecycle times compare within the window below: the spread of every reference run measured, doubled, from the fastest run minus half the spread to the slowest plus half. The runs come in batches taken at different hours and host loads, because a batch of 20 taken at another hour can land outside the first batch's window: `close-at-start`'s SIGTERM once came 41 ms past it.
 
 ## Close, abort and return end stdin, then signal after a grace
 
@@ -14,26 +14,26 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI pro
 - `close()` while a `canUseTool` callback is still running aborts the callback's signal, and the answer the callback returns afterwards is never written. The real CLI finishes its turn after stdin ends and exits 0. Nothing it writes after stdin ends is yielded. (`lifecycle/close-mid-turn`)
 - Breaking out of the loop right after a callback answers still writes that answer before stdin ends. The real CLI finishes its turn and exits 0, and nothing it writes after stdin ends is yielded. (`lifecycle/return-mid-turn`)
 
-| Delay | Scenario | 20 runs | Spread | Window |
-| --- | --- | --- | --- | --- |
-| stdin end to SIGTERM | `lifecycle/close-stubborn-cli` | 2,001.3 to 2,013.4 ms | 12.2 ms | 1,995.2 to 2,019.5 ms |
-| SIGTERM to death | `lifecycle/close-stubborn-cli` | 4,999.9 to 5,011.7 ms | 11.8 ms | 4,994.0 to 5,017.7 ms |
-| stdin end to SIGTERM | `lifecycle/close-cli-dies-on-sigterm` | 2,001.1 to 2,002.4 ms | 1.3 ms | 2,000.4 to 2,003.1 ms |
-| SIGTERM to exit | `lifecycle/close-cli-dies-on-sigterm` | 0.06 to 0.12 ms | 0.06 ms | 0.03 to 0.14 ms |
-| stdin end to the first SIGTERM | `lifecycle/abort-stubborn-cli` | 2,000.8 to 2,002.2 ms | 1.4 ms | 2,000.1 to 2,002.9 ms |
-| the first SIGTERM to death | `lifecycle/abort-stubborn-cli` | 5,001.1 to 5,006.6 ms | 5.5 ms | 4,998.3 to 5,009.3 ms |
-| stdin end to SIGTERM | `lifecycle/return-stubborn-cli` | 2,001.1 to 2,016.3 ms | 15.1 ms | 1,993.6 to 2,023.8 ms |
-| SIGTERM to death | `lifecycle/return-stubborn-cli` | 5,001.2 to 5,018.1 ms | 17.0 ms | 4,992.7 to 5,026.6 ms |
-| `initialize` to stdin end | `lifecycle/close-at-start` | 0.7 to 10.3 ms | 9.6 ms | -4.1 to 15.1 ms |
-| stdin end to SIGTERM | `lifecycle/close-at-start` | 1,994.8 to 2,008.5 ms | 13.6 ms | 1,988.0 to 2,015.3 ms |
-| SIGTERM to death | `lifecycle/close-at-start` | 5,001.5 to 5,013.2 ms | 11.7 ms | 4,995.7 to 5,019.0 ms |
-| `initialize` to stdin end | `lifecycle/abort-at-start` | 0.2 to 8.9 ms | 8.7 ms | -4.1 to 13.3 ms |
-| stdin end to the first SIGTERM | `lifecycle/abort-at-start` | 1,995.7 to 2,007.3 ms | 11.6 ms | 1,989.9 to 2,013.1 ms |
-| the first SIGTERM to death | `lifecycle/abort-at-start` | 5,004.0 to 5,014.2 ms | 10.2 ms | 4,998.9 to 5,019.3 ms |
-| `initialize` to stdin end | `lifecycle/initialize-never-answers-startup` | 1,002.0 to 1,004.4 ms | 2.4 ms | 1,000.8 to 1,005.6 ms |
-| stdin end to exit | `lifecycle/initialize-never-answers-startup` | 0.07 to 0.13 ms | 0.07 ms | 0.03 to 0.17 ms |
+| Delay | Scenario | Runs | Measured | Spread | Window |
+| --- | --- | --- | --- | --- | --- |
+| stdin end to SIGTERM | `lifecycle/close-stubborn-cli` | 60 in 3 batches | 2,001.3 to 2,013.4 ms | 12.2 ms | 1,995.2 to 2,019.5 ms |
+| SIGTERM to death | `lifecycle/close-stubborn-cli` | 60 in 3 batches | 4,999.9 to 5,032.6 ms | 32.7 ms | 4,983.6 to 5,049.0 ms |
+| stdin end to SIGTERM | `lifecycle/close-cli-dies-on-sigterm` | 80 in 4 batches | 2,001.1 to 2,020.0 ms | 18.9 ms | 1,991.6 to 2,029.4 ms |
+| SIGTERM to exit | `lifecycle/close-cli-dies-on-sigterm` | 80 in 4 batches | 0.05 to 2.63 ms | 2.58 ms | -1.23 to 3.92 ms |
+| stdin end to the first SIGTERM | `lifecycle/abort-stubborn-cli` | 60 in 3 batches | 2,000.8 to 2,010.5 ms | 9.76 ms | 1,995.9 to 2,015.4 ms |
+| the first SIGTERM to death | `lifecycle/abort-stubborn-cli` | 60 in 3 batches | 5,001.1 to 5,031.8 ms | 30.7 ms | 4,985.7 to 5,047.1 ms |
+| stdin end to SIGTERM | `lifecycle/return-stubborn-cli` | 60 in 3 batches | 2,001.1 to 2,021.0 ms | 19.9 ms | 1,991.2 to 2,031.0 ms |
+| SIGTERM to death | `lifecycle/return-stubborn-cli` | 60 in 3 batches | 5,001.2 to 5,029.2 ms | 28.0 ms | 4,987.2 to 5,043.2 ms |
+| `initialize` to stdin end | `lifecycle/close-at-start` | 80 in 4 batches | 0.19 to 10.3 ms | 10.1 ms | -4.87 to 15.4 ms |
+| stdin end to SIGTERM | `lifecycle/close-at-start` | 80 in 4 batches | 1,994.8 to 2,056.7 ms | 61.9 ms | 1,963.9 to 2,087.7 ms |
+| SIGTERM to death | `lifecycle/close-at-start` | 80 in 4 batches | 5,001.5 to 5,036.9 ms | 35.4 ms | 4,983.8 to 5,054.6 ms |
+| `initialize` to stdin end | `lifecycle/abort-at-start` | 80 in 4 batches | 0.21 to 8.91 ms | 8.70 ms | -4.14 to 13.3 ms |
+| stdin end to the first SIGTERM | `lifecycle/abort-at-start` | 80 in 4 batches | 1,995.3 to 2,011.8 ms | 16.5 ms | 1,987.1 to 2,020.1 ms |
+| the first SIGTERM to death | `lifecycle/abort-at-start` | 80 in 4 batches | 5,004.0 to 5,043.0 ms | 39.0 ms | 4,984.5 to 5,062.5 ms |
+| `initialize` to stdin end | `lifecycle/initialize-never-answers-startup` | 80 in 4 batches | 995.2 to 1,009.6 ms | 14.4 ms | 988.0 to 1,016.8 ms |
+| stdin end to exit | `lifecycle/initialize-never-answers-startup` | 80 in 4 batches | 0.06 to 0.33 ms | 0.27 ms | -0.07 to 0.46 ms |
 
-Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbox (Linux), 2026-12-19. The `close-stubborn-cli` and `abort-stubborn-cli` samples are on seed s-7amjzt; the others are on seed s-wsxfg8.
+Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbox (Linux, 22 cores), 2026-12-19, batches of 20 taken from 02:02 to 05:03 at load averages between 6 and 26: each scenario alone, all seven in parallel twice, and four of them one after another. The first `close-stubborn-cli` and `abort-stubborn-cli` batches are on seed s-7amjzt; the others are on seed s-wsxfg8.
 
 ## Start fails on an exit, a timeout or a refusal
 
@@ -42,8 +42,9 @@ Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbo
 - `startup()` with `initializeTimeoutMs: 1000` and no answer rejects with `errorClass` `initialize_timeout`, `startupHooksOpen` 0 and `startupMark` `none`, ends stdin about 1,000 ms after `initialize`, and writes no prompt. (`lifecycle/initialize-never-answers-startup`)
 - `query()` has no `initialize` timeout. It writes the prompt and yields the CLI's messages while `initialize` is unanswered. `initializationResult()` stays pending until `close()`, then rejects with `transportError` `query_closed`. (`lifecycle/initialize-never-answers-query`)
 - With `mcpServers` sent in `initialize` (the default delivery), the SDK writes no prompt until the answer arrives. An answer without `mcp_servers_applied: true` makes the SDK refuse the session: the query fails with a `TelemetrySafeError` and no prompt is written. (`lifecycle/mcp-servers-unconfirmed`)
-- The refusal ends stdin and sends SIGTERM with no 2,000 ms grace. In 30 runs against a CLI that ignores both, SIGTERM came 0.06 to 1.4 ms after stdin end (once 0.17 ms before it), usually twice and once only once, and the CLI died 5,003 to 5,012 ms after the last SIGTERM. The order varies, so the recording uses a CLI that exits on its own. (probe `lifecycle/mcp-refusal-stubborn-cli`, which is `lifecycle/mcp-servers-unconfirmed` with that CLI)
-- The SDK never compares `claude_code_version`, so it has no minimum CLI version. It accepts `0.0.1`, and the MCP refusal follows `mcp_servers_applied` alone: `0.0.1` with the field is accepted, `2.1.353` without it is refused. (`lifecycle/claude-code-version-unchecked`, `lifecycle/mcp-servers-confirmed-any-version`, `lifecycle/mcp-servers-unconfirmed`)
+- The SDK never compares `claude_code_version`, so a version alone never makes it refuse a CLI. It accepts `0.0.1`, and the MCP refusal follows `mcp_servers_applied` alone: `0.0.1` with the field is accepted, `2.1.353` without it is refused. (`lifecycle/claude-code-version-unchecked`, `lifecycle/mcp-servers-confirmed-any-version`, `lifecycle/mcp-servers-unconfirmed`)
+
+Receipt for `pin.json` `floor` 2.1.326, the lowest CLI the reference SDK runs with: SDK 0.3.353 against real CLIs 2.1.N, fake API behind them and egress refused, 2026-12-19. CLI 2.1.326 runs every corpus scenario that uses the real CLI with the errors its recording holds. CLI 2.1.325 sends no `mcp_servers_applied`, so the SDK refuses it in `mcp/stdio-tool-and-resource` and `mcp/http-tool-and-resource` with a `TelemetrySafeError`. Without `mcpServers` the SDK runs `turns/plain-turn` on CLI 2.1.250. The probe and its table are on seed s-wsxfg8.
 
 ## Stdout is read line by line as JSON.parse reads it
 

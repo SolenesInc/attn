@@ -61,3 +61,22 @@ member:SDKPermissionDeniedMessage.*                            passthrough     d
 
 # CHANGELOG
 changelog:0.3.353#13                                           not-applicable  a change to what auto mode tells the model; the pipe is unchanged
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.349#8   not-applicable  a CLI change to when it asks; can_use_tool keeps its shape
+changelog:0.3.349#16  not-applicable  a CLI change to what the model is told; the pipe is unchanged
+changelog:0.3.348#5   not-applicable  a change to what auto mode checks; the pipe is unchanged
+changelog:0.3.348#6   not-applicable  a CLI change to what the model is told; the pipe is unchanged
+changelog:0.3.347#9   not-applicable  a change to what auto mode reads; the pipe is unchanged
+changelog:0.3.347#11  not-applicable  a CLI change to which calls reach can_use_tool; the request keeps its shape
+changelog:0.3.347#17  not-applicable  a doc change; the option's own rows classify it
+changelog:0.3.345#7   not-applicable  a CLI change to tool scheduling; can_use_tool keeps its shape
+changelog:0.3.340#4   not-applicable  a CLI change to which calls reach can_use_tool; the request keeps its shape
+changelog:0.3.339#1   not-applicable  member:Options.askWhenAutoModeCannotCheck classifies the option
+changelog:0.3.337#3   not-applicable  a new field in result's permission_denials, carried raw
+changelog:0.3.337#6   not-applicable  a change to what auto mode reads; the user line is the caller's
+changelog:0.3.336#1   not-applicable  enum:PermissionDecisionClassification=* classifies its values
+changelog:0.3.333#6   not-applicable  a CLI change to what it reports after a permission answer, carried raw
+changelog:0.3.332#3   not-applicable  a change to what auto mode reads; the user line is the caller's
+changelog:0.3.332#4   not-applicable  member:Query.setPermissionMode classifies its result
+changelog:0.3.327#4   not-applicable  a CLI fix to background agents waiting on can_use_tool; the request keeps its shape

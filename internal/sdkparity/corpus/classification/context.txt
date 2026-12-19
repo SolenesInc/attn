@@ -40,3 +40,7 @@ member:SDKContextUsageCategory.*            passthrough     the method hands bac
 member:SDKControlGetContextUsageRequest.*   planned
 member:SDKControlGetContextUsageResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
 member:SDKStatusMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+
+# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+changelog:0.3.352#2  not-applicable  a new field in the context usage answer, carried raw
+changelog:0.3.334#9  not-applicable  a CLI change to when it compacts; compact_boundary keeps its shape
