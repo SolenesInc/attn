@@ -1,6 +1,6 @@
 # Background tasks
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) reports subagents and background commands. Each statement cites the scenario that shows it.
+How the SDK at the pin (0.3.353, CLI 2.1.353) reports subagents and background commands. Each statement cites the scenario or probe that shows it.
 
 ## The task lifecycle
 
@@ -25,3 +25,9 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) reports subagents and background c
 
 - `backgroundTasks(toolUseId)` for a tool use that is not running returns `false`. (`background/move-to-background`)
 - `backgroundTasks()` returns `true` whatever it moved. Before any `task_started` it moves nothing. A foreground command's `task_started` arrives once it has run for a while; a `backgroundTasks()` after it moves the command: `background_tasks_changed`, `task_updated` with `patch: {is_backgrounded: true}`, the call's response, then the tool's result. The command's later end sends `task_updated`, `task_notification` and a new turn. (`background/move-to-background`)
+
+## Answers to requests from the CLI
+
+Each answer probe has the scripted CLI send the request, then a `can_use_tool` that the `canUseTool` callback answers, so a request with no answer by the end of the session is silent rather than late.
+
+- `background_tasks`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `background/probe-wire.control_request-background_tasks`)

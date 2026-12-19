@@ -1,6 +1,6 @@
 # MCP
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) gives the CLI MCP servers and carries what they ask for. Each statement cites the scenario that shows it.
+How the SDK at the pin (0.3.353, CLI 2.1.353) gives the CLI MCP servers and carries what they ask for. Each statement cites the scenario or probe that shows it.
 
 ## Servers reach the CLI in `initialize`
 
@@ -35,3 +35,16 @@ The real CLI sent no `request_user_dialog` in any run here, so both scenarios ru
 
 - `Options.supportedDialogKinds` goes to the CLI in `initialize`. The SDK calls `onUserDialog` with `{dialogKind, payload}` and the request id, and answers with what it returns. (`mcp/user-dialog-answered`)
 - With no `onUserDialog`, the SDK writes no answer: stdin carries no `control_response` for the request through the turn's `result`, the end of stdin and the CLI's exit. (`mcp/user-dialog-no-handler`)
+
+## Answers to requests from the CLI
+
+Each answer probe has the scripted CLI send the request, then a `can_use_tool` that the `canUseTool` callback answers, so a request with no answer by the end of the session is silent rather than late.
+
+- `mcp_message` naming a server the query was not given: an error answer, `"error":"SDK MCP server not found: <server_name>"`, with no `error_code`. (probe `mcp/probe-wire.control_request-mcp_message`)
+- `elicitation` with no `onElicitation` option: `success` with `{"action":"decline"}`. (probe `mcp/probe-wire.control_request-elicitation`)
+- `request_user_dialog` with no `onUserDialog` option: no answer through the end of the session, while the permission ask after it is answered. (probe `mcp/probe-wire.control_request-request_user_dialog`)
+- `mcp_read_resource`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `mcp/probe-wire.control_request-mcp_read_resource`)
+- `mcp_reconnect`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `mcp/probe-wire.control_request-mcp_reconnect`)
+- `mcp_set_servers`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `mcp/probe-wire.control_request-mcp_set_servers`)
+- `mcp_status`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `mcp/probe-wire.control_request-mcp_status`)
+- `mcp_toggle`: the unsupported-request error ([control](control.md#answers-to-requests-from-the-cli)). (probe `mcp/probe-wire.control_request-mcp_toggle`)
