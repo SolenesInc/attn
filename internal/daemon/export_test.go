@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostbuild"
@@ -29,6 +31,16 @@ import (
 type WireDaemon struct {
 	d       *Daemon
 	stopped chan error
+}
+
+func AgentAttributionSpans(ops []attndoc.Op) [][2]int {
+	var sidecar blockSidecarState
+	updateSidecarForOps(&sidecar, ops, livedoc.Edit{ID: "e1", Author: livedoc.Author{Kind: livedoc.AuthorAgent}})
+	spans := make([][2]int, len(sidecar.Spans))
+	for i, s := range sidecar.Spans {
+		spans[i] = [2]int{s.Start, s.End}
+	}
+	return spans
 }
 
 func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }

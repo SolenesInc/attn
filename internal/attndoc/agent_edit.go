@@ -263,13 +263,7 @@ func PlanStrReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
 		if !guard.AllowDelete && IsRichBlock(m.blk.T) && newStr == "" && m.idx == 0 && len(oldStr) == len(RunsPlainText(m.blk.C)) {
 			return nil, fmt.Errorf("%w: block %s (%s)", ErrRichBlockDeleteRefused, m.blk.ID, m.blk.T)
 		}
-		return []Op{{
-			Op:      OpSplice,
-			BlockID: m.blk.ID,
-			At:      m.idx,
-			Del:     len(oldStr),
-			Ins:     newStr,
-		}}, nil
+		return spliceKeepingReplacedMarks(m.blk.ID, m.idx, len(oldStr), newStr), nil
 	}
 
 	if len(mdMatches) == 1 && !strings.Contains(newStr, "\n\n") {
@@ -296,6 +290,16 @@ func PlanStrReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
 	}
 
 	return planTopLevelSpanReplace(doc, oldStr, newStr, guard)
+}
+
+func spliceKeepingReplacedMarks(blockID string, at, del int, ins string) []Op {
+	if ins == "" {
+		return []Op{{Op: OpSplice, BlockID: blockID, At: at, Del: del}}
+	}
+	return []Op{
+		{Op: OpSplice, BlockID: blockID, At: at + del, Ins: ins},
+		{Op: OpSplice, BlockID: blockID, At: at, Del: del},
+	}
 }
 
 func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op, error) {
@@ -370,12 +374,8 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	newBlocks := imported.Blocks
 
 	if !guard.AllowDelete {
-		beforeRich := countRichBlocks(doc.Blocks[firstBlock : lastBlock+1])
-		afterRich := countRichBlocks(newBlocks)
-		for richType, wantCount := range beforeRich {
-			if afterRich[richType] < wantCount {
-				return nil, fmt.Errorf("%w: %s", ErrRichBlockDeleteRefused, richType)
-			}
+		if richType, dropped := droppedRichType(doc.Blocks[firstBlock:lastBlock+1], newBlocks); dropped {
+			return nil, fmt.Errorf("%w: %s", ErrRichBlockDeleteRefused, richType)
 		}
 	}
 
@@ -443,7 +443,7 @@ func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 				repl = imported.Blocks[0]
 				repl.ID = p.ID
 			}
-			if !guard.AllowDelete && blockContainsRich(*existing) && !blockContainsRich(repl) {
+			if _, dropped := droppedRichType([]Block{*existing}, []Block{repl}); dropped && !guard.AllowDelete {
 				return nil, fmt.Errorf("%w: block %s (%s)", ErrRichBlockDeleteRefused, existing.ID, existing.T)
 			}
 			for id := range collectBlockIDs([]Block{*existing}) {
@@ -739,6 +739,17 @@ func blockContainsRich(blk Block) bool {
 		}
 	}
 	return false
+}
+
+func droppedRichType(before, after []Block) (string, bool) {
+	beforeRich := countRichBlocks(before)
+	afterRich := countRichBlocks(after)
+	for _, richType := range slices.Sorted(maps.Keys(beforeRich)) {
+		if afterRich[richType] < beforeRich[richType] {
+			return richType, true
+		}
+	}
+	return "", false
 }
 
 func countRichBlocks(blocks []Block) map[string]int {

@@ -575,6 +575,16 @@ func writeBlockDocToBacking(ctx context.Context, backing docBacking, raw []byte,
 	return writeRes.hash, nil
 }
 
+func offsetThroughSplice(pos int, op attndoc.Op) int {
+	if op.Del > 0 && pos > op.At {
+		pos = max(op.At, pos-op.Del)
+	}
+	if op.Ins != "" && op.At < pos {
+		pos += len(op.Ins)
+	}
+	return pos
+}
+
 func updateSidecarForOps(sidecar *blockSidecarState, ops []attndoc.Op, edit livedoc.Edit) {
 	if edit.Author.Kind != livedoc.AuthorUser && edit.ID != "" {
 		if sidecar.Edits == nil {
@@ -585,6 +595,12 @@ func updateSidecarForOps(sidecar *blockSidecarState, ops []attndoc.Op, edit live
 	for _, op := range ops {
 		switch op.Op {
 		case attndoc.OpSplice:
+			for i := range sidecar.Spans {
+				s := &sidecar.Spans[i]
+				if s.BlockID == op.BlockID {
+					s.Start, s.End = offsetThroughSplice(s.Start, op), offsetThroughSplice(s.End, op)
+				}
+			}
 			if edit.Author.Kind != livedoc.AuthorUser && edit.ID != "" && op.Ins != "" {
 				sidecar.Spans = append(sidecar.Spans, blockAttributionSpan{
 					BlockID: op.BlockID,
