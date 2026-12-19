@@ -245,14 +245,7 @@ func (k *sourceKeeper) lineAfter(end int) string {
 
 func importMarkdown(md string, keepSource bool) Doc {
 	fm, body, hasFM := splitLeadingFrontmatter(md)
-	sum := sha256.Sum256([]byte(body))
-	src := []byte(body)
-	root := gfmParser().Parse(text.NewReader(src))
-	imp := &mdImporter{src: src, seedHash: hex.EncodeToString(sum[:8])}
-	if keepSource {
-		imp.keeper = &sourceKeeper{src: src}
-	}
-	doc := Doc{V: SchemaVersion, Blocks: imp.convertChildren(root, "")}
+	doc := Doc{V: SchemaVersion, Blocks: importBlocks(body, keepSource)}
 	if hasFM {
 		doc.Extra = map[string]json.RawMessage{extraFrontmatter: mustRawJSON(fm)}
 	}
@@ -265,6 +258,17 @@ func importMarkdown(md string, keepSource bool) Doc {
 		}
 	}
 	return doc
+}
+
+func importBlocks(md string, keepSource bool) []Block {
+	sum := sha256.Sum256([]byte(md))
+	src := []byte(md)
+	root := gfmParser().Parse(text.NewReader(src))
+	imp := &mdImporter{src: src, seedHash: hex.EncodeToString(sum[:8])}
+	if keepSource {
+		imp.keeper = &sourceKeeper{src: src}
+	}
+	return imp.convertChildren(root, "")
 }
 
 func exportsBackToTheSameBlocks(doc Doc) bool {

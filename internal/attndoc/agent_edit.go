@@ -353,8 +353,7 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	localEnd := mEnd - sliceStart
 	sliceMD := full[sliceStart:sliceEnd]
 	replacedMD := sliceMD[:localStart] + newStr + sliceMD[localEnd:]
-	imported := ImportMarkdown(replacedMD)
-	newBlocks := imported.Blocks
+	newBlocks := importBlocks(replacedMD, false)
 
 	if !guard.AllowDelete {
 		if richType, dropped := droppedRichType(doc.Blocks[firstBlock:lastBlock+1], newBlocks); dropped {
@@ -396,6 +395,21 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	return ops, nil
 }
 
+func bodyOfWholeDocText(text, frontmatter, oldBody string) (string, error) {
+	lead, rest, ok := splitLeadingFrontmatter(text)
+	if frontmatter == "" || !ok {
+		return text, nil
+	}
+	lead = strings.TrimSpace(lead)
+	if lead == strings.TrimSpace(strings.ReplaceAll(frontmatter, "\r\n", "\n")) {
+		return rest, nil
+	}
+	if strings.HasPrefix(oldBody, lead) {
+		return text, nil
+	}
+	return "", fmt.Errorf("%w: the --- section at the top differs from the document's front matter, which this edit cannot change; send the front matter as exported", ErrInvalidOp)
+}
+
 func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 	segs := exportSegments(doc.Blocks)
 
@@ -404,7 +418,12 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 	for i, s := range segs {
 		oldParts[i] = s.text
 	}
-	if strings.Join(oldParts, "\n\n") == newText {
+	oldBody := strings.Join(oldParts, "\n\n")
+	newText, err := bodyOfWholeDocText(newText, frontmatterOf(doc), oldBody)
+	if err != nil {
+		return nil, err
+	}
+	if oldBody == newText {
 		return nil, nil
 	}
 
@@ -505,7 +524,7 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 		}
 		var newBlocks []Block
 		if strings.TrimSpace(reg.newMD) != "" {
-			newBlocks = ImportMarkdown(reg.newMD).Blocks
+			newBlocks = importBlocks(reg.newMD, false)
 		}
 		if !guard.AllowDelete {
 			if richType, dropped := droppedRichType(oldSlice, newBlocks); dropped {
@@ -570,11 +589,11 @@ func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 				repl = CloneBlock(*p.Block)
 				repl.ID = p.ID
 			} else {
-				imported := ImportMarkdown(p.Markdown)
-				if len(imported.Blocks) != 1 {
-					return nil, fmt.Errorf("%w: patch[%d] replace markdown must produce 1 block, got %d", ErrInvalidOp, i, len(imported.Blocks))
+				imported := importBlocks(p.Markdown, false)
+				if len(imported) != 1 {
+					return nil, fmt.Errorf("%w: patch[%d] replace markdown must produce 1 block, got %d", ErrInvalidOp, i, len(imported))
 				}
-				repl = imported.Blocks[0]
+				repl = imported[0]
 				repl.ID = p.ID
 			}
 			if _, dropped := droppedRichType([]Block{*existing}, []Block{repl}); dropped && !guard.AllowDelete {
@@ -610,7 +629,7 @@ func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 			if p.Block != nil {
 				toInsert = []Block{CloneBlock(*p.Block)}
 			} else if p.Markdown != "" {
-				toInsert = ImportMarkdown(p.Markdown).Blocks
+				toInsert = importBlocks(p.Markdown, false)
 			}
 			if len(toInsert) == 0 {
 				return nil, fmt.Errorf("%w: patch[%d] %s requires block or markdown", ErrInvalidOp, i, p.Op)

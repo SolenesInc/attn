@@ -492,6 +492,89 @@ func TestAttnDocCLIReadEditPatchPreservesBlocksAndGuardsDeletes(t *testing.T) {
 	}
 }
 
+func TestAttnDocAgentEditsKeepContentBetweenDividers(t *testing.T) {
+	w := newWorld(t)
+	cli := w.Client()
+
+	docPath := filepath.Join(fsNotebookRoot(t, w), "knowledge", "status.attndoc")
+	raw, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown("Intro\n\n---\n\nStatus: open\n\n---\n\nOutro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsWriteFile(t, docPath, raw)
+	if err := cli.RunCommand("doc edit", "", map[string]any{
+		"path": docPath,
+		"old":  "---\n\nStatus: open\n\n---",
+		"new":  "---\n\nStatus: done\n\n---",
+	}, &protocol.DocEditResult{}); err != nil {
+		t.Fatalf("doc edit: %v", err)
+	}
+	var read protocol.DocReadResult
+	if err := cli.RunCommand("doc read", "", map[string]any{"path": docPath}, &read); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Intro\n\n---\n\nStatus: done\n\n---\n\nOutro"; strings.TrimSpace(read.Content) != want {
+		t.Fatalf("doc edit of a passage between dividers = %q, want %q", read.Content, want)
+	}
+
+	planted, err := cli.SeedPlant("", "Status", "---\ntitle: x\n---\n\nIntro\n\nOutro\n", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cli.RunCommand("seed patch", "", map[string]any{
+		"seed": planted.ID,
+		"ops":  `[{"op":"insert","index":0,"markdown":"---\n\nStatus: open\n\n---"}]`,
+	}, &protocol.SeedEditResult{}); err != nil {
+		t.Fatalf("seed patch: %v", err)
+	}
+	want := "---\ntitle: x\n---\n\n---\n\nStatus: open\n\n---\n\nIntro\n\nOutro"
+	if got := lifeShow(t, cli, planted.ID).Seed.Body; strings.TrimSpace(got) != want {
+		t.Fatalf("seed patch inserting a delimited section = %q, want %q", got, want)
+	}
+
+	var exported protocol.SeedExportResult
+	if err := cli.RunCommand("seed export", "", map[string]any{"seed": planted.ID}, &exported); err != nil {
+		t.Fatal(err)
+	}
+	body := strings.Replace(protocol.Deref(exported.Text), "Outro", "---\n\nOwner: me\n\n---\n\nOutro", 1)
+	if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "body": body}, &protocol.SeedEditResult{}); err != nil {
+		t.Fatalf("whole-body seed edit: %v", err)
+	}
+	want = strings.Replace(want, "Outro", "---\n\nOwner: me\n\n---\n\nOutro", 1)
+	if got := lifeShow(t, cli, planted.ID).Seed.Body; strings.TrimSpace(got) != want {
+		t.Fatalf("whole-body edit adding a delimited section = %q, want %q", got, want)
+	}
+
+	shown := lifeShow(t, cli, planted.ID)
+	doc, err := attndoc.ParseStrict([]byte(protocol.Deref(shown.Seed.BodyDocJson)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ops := fmt.Sprintf(`[{"op":"replace","id":%q,"markdown":"---\n\nStatus: done\n\n---\n\nX"}]`, doc.Blocks[len(doc.Blocks)-1].ID)
+	assertRefusalCode(t, cli.RunCommand("seed patch", "", map[string]any{"seed": planted.ID, "ops": ops}, &protocol.SeedEditResult{}), command.CodeInvalidPatch)
+
+	exportBody := func() string {
+		var res protocol.SeedExportResult
+		if err := cli.RunCommand("seed export", "", map[string]any{"seed": planted.ID}, &res); err != nil {
+			t.Fatal(err)
+		}
+		return protocol.Deref(res.Text)
+	}
+	retitled := strings.Replace(exportBody(), "title: x", "title: y", 1)
+	assertRefusalCode(t, cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "body": retitled}, &protocol.SeedEditResult{}), command.CodeInvalidPatch)
+	if got := lifeShow(t, cli, planted.ID).Seed.Body; strings.TrimSpace(got) != want {
+		t.Fatalf("refused edits changed the body to %q", got)
+	}
+
+	without := strings.Replace(exportBody(), "---\ntitle: x\n---\n\n", "", 1) + "\n\nAdded"
+	if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "body": without}, &protocol.SeedEditResult{}); err != nil {
+		t.Fatalf("whole-body edit without front matter: %v", err)
+	}
+	if got := lifeShow(t, cli, planted.ID).Seed.Body; strings.TrimSpace(got) != want+"\n\nAdded" {
+		t.Fatalf("whole-body edit without front matter = %q, want %q", got, want+"\n\nAdded")
+	}
+}
+
 func TestAttnDocCLIPatchRefusesUnknownKeysAndHonorsInsertAfterAndFormatMode(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.TrustedApp(), w.Client()
