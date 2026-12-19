@@ -1,0 +1,206 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/victorarias/attn/internal/sdkparity"
+)
+
+const (
+	recordRuns = 10
+	// The longest timer the corpus exercises is the 600,000 ms run-end ceiling (reader-messages F4).
+	firstRecordingTripwire = 15 * time.Minute
+	tripwireFactor         = 10
+)
+
+func recordCommand(args []string) error {
+	flags := flag.NewFlagSet("record", flag.ContinueOnError)
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	p, err := readPin()
+	if err != nil {
+		return err
+	}
+	f, versionDir, err := requireFetched(p)
+	if err != nil {
+		return err
+	}
+	names := flags.Args()
+	if len(names) == 0 {
+		if names, err = allScenarios(); err != nil {
+			return err
+		}
+	}
+	batch := filepath.Join(runsDir(), time.Now().Format("20060102-150405"))
+	failed := 0
+	for _, name := range names {
+		if err := recordScenario(name, f, versionDir, batch); err != nil {
+			if errors.As(err, new(interrupted)) {
+				return err
+			}
+			fmt.Printf("%s: FAILED: %v\n", name, err)
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d scenarios were not recorded", failed, len(names))
+	}
+	return nil
+}
+
+func requireFetched(p pin) (fetched, string, error) {
+	dir, err := versionDir(p.SDK)
+	if err != nil {
+		return fetched{}, "", err
+	}
+	f, err := readFetched(dir)
+	if err != nil {
+		return fetched{}, "", fmt.Errorf("SDK %s is not in the cache; run sdk-parity fetch %s: %w", p.SDK, p.SDK, err)
+	}
+	if f.CLI != p.CLI {
+		return fetched{}, "", fmt.Errorf("the cached SDK %s carries CLI %s; pin.json names %s", p.SDK, f.CLI, p.CLI)
+	}
+	return f, dir, nil
+}
+
+func allScenarios() ([]string, error) {
+	root := filepath.Join(corpusDir(), "scenarios")
+	var names []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		names = append(names, strings.TrimSuffix(filepath.ToSlash(rel), ".json"))
+		return nil
+	})
+	return names, err
+}
+
+func loadManifest() (sdkparity.Manifest, error) {
+	var m sdkparity.Manifest
+	data, err := os.ReadFile(filepath.Join(corpusDir(), "manifest.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return m, nil
+	}
+	if err != nil {
+		return m, err
+	}
+	return m, json.Unmarshal(data, &m)
+}
+
+func loadScenario(name string) (sdkparity.Scenario, string, error) {
+	path := filepath.Join(corpusDir(), "scenarios", filepath.FromSlash(name)+".json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return sdkparity.Scenario{}, "", err
+	}
+	m, err := loadManifest()
+	if err != nil {
+		return sdkparity.Scenario{}, "", err
+	}
+	sc, err := sdkparity.ParseScenario(path, data, m)
+	if err != nil {
+		return sdkparity.Scenario{}, "", err
+	}
+	if len(sc.Model) > 0 {
+		return sdkparity.Scenario{}, "", fmt.Errorf("%s: model scripts arrive with the scripted model (s-shj808); until then the fake API answers as it does today", name)
+	}
+	return sc, path, nil
+}
+
+func recordScenario(name string, f fetched, versionDir, batch string) error {
+	sc, path, err := loadScenario(name)
+	if err != nil {
+		return err
+	}
+	out := filepath.Join(corpusDir(), "recordings", filepath.FromSlash(sc.Name))
+	tripwire := firstRecordingTripwire
+	if prior, err := sdkparity.ReadRecording(os.DirFS(out), "."); err == nil && prior.Meta.DurationMS > 0 {
+		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
+	}
+	var first runResult
+	var longest time.Duration
+	for i := range recordRuns {
+		root := filepath.Join(batch, filepath.FromSlash(sc.Name), fmt.Sprintf("reference-%d", i))
+		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire})
+		if err != nil {
+			return fmt.Errorf("run %d: %w", i, err)
+		}
+		if len(result.refused) > 0 {
+			return fmt.Errorf("run %d tried to reach %s; see %s", i, strings.Join(result.refused, ", "), filepath.Join(root, "refused-hosts.log"))
+		}
+		fmt.Printf("%s: run %d: %d ms, %d stdin lines, %d stdout lines, %d yielded, %d api requests, refused hosts: none (%s)\n",
+			sc.Name, i, result.duration.Milliseconds(), len(result.recording.Lines(sdkparity.DirIn)), len(result.recording.Lines(sdkparity.DirOut)),
+			len(result.recording.Yielded), len(result.recording.API), root)
+		if diffs := sdkparity.CheckYielded(result.recording); len(diffs) > 0 {
+			return fmt.Errorf("run %d yielded what its stdout does not hold: %s", i, diffs[0])
+		}
+		longest = max(longest, result.duration)
+		if i == 0 {
+			first = result
+			continue
+		}
+		diffs := sdkparity.Diff(sc.Name, sdkparity.Normalize(first.recording), sdkparity.Normalize(result.recording), sdkparity.Live, nil)
+		if len(diffs) > 0 {
+			var text []string
+			for _, d := range diffs {
+				text = append(text, d.String())
+			}
+			return fmt.Errorf("run %d differs from run 0 after normalization:\n%s", i, strings.Join(text, "\n"))
+		}
+	}
+	rec := first.recording
+	rec.Meta.DurationMS = float64(longest.Milliseconds())
+	rec.Meta.IdenticalRuns = recordRuns
+	if err := os.RemoveAll(out); err != nil {
+		return err
+	}
+	if err := rec.Write(out); err != nil {
+		return err
+	}
+	fmt.Printf("%s: %d identical runs; recorded to %s\n", sc.Name, recordRuns, out)
+	return nil
+}
+
+func compareCommand(args []string) error {
+	flags := flag.NewFlagSet("compare", flag.ContinueOnError)
+	tierName := flags.String("tier", "live", "replay, chat-replay or live: which channels to compare")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 2 {
+		return errors.New("usage: sdk-parity compare [--tier replay|chat-replay|live] <want-recording> <got-recording>")
+	}
+	tier, ok := map[string]sdkparity.Tier{"replay": sdkparity.Replay, "chat-replay": sdkparity.ChatReplay, "live": sdkparity.Live}[*tierName]
+	if !ok {
+		return fmt.Errorf("unknown tier %q", *tierName)
+	}
+	want, err := sdkparity.ReadRecording(os.DirFS(flags.Arg(0)), ".")
+	if err != nil {
+		return err
+	}
+	got, err := sdkparity.ReadRecording(os.DirFS(flags.Arg(1)), ".")
+	if err != nil {
+		return err
+	}
+	diffs := sdkparity.Diff(want.Meta.Scenario, sdkparity.Normalize(want), sdkparity.Normalize(got), tier, sdkparity.Deviations())
+	for _, d := range diffs {
+		fmt.Println(d)
+	}
+	if len(diffs) > 0 {
+		fmt.Printf("%s: %d channel differences (%s tier)\n", want.Meta.Scenario, len(diffs), tier)
+		os.Exit(1)
+	}
+	fmt.Printf("%s: identical on every %s channel\n", want.Meta.Scenario, tier)
+	return nil
+}

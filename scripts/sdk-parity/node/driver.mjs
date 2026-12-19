@@ -1,0 +1,333 @@
+// The reference driver: runs one scenario through the genuine TS Agent SDK and
+// writes the raw driver channels. It never normalizes; internal/sdkparity does.
+// Usage: node driver.mjs <run.json>
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const run = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const scenario = JSON.parse(readFileSync(run.scenario, 'utf8'));
+const sdk = await import(pathToFileURL(run.sdk).href);
+
+const channels = ['yielded', 'callbacks', 'calls', 'errors'];
+for (const name of channels) writeFileSync(join(run.out, name + '.jsonl'), '');
+const write = (name, value) => appendFileSync(join(run.out, name + '.jsonl'), JSON.stringify(value) + '\n');
+
+const errorText = ['message', 'telemetryMessage', 'stack'];
+
+function errorData(source, err) {
+  const data = { source, name: err?.name ?? typeof err };
+  if (err && typeof err === 'object') {
+    for (const [key, value] of Object.entries(err)) {
+      if (!errorText.includes(key)) data[key] = value;
+    }
+  }
+  return data;
+}
+
+function fatal(message) {
+  process.stderr.write('sdk-parity driver: ' + message + '\n');
+  process.exit(3);
+}
+
+class Runner {
+  counts = new Map();
+  awaited = new Map();
+  parked = false;
+  wake = null;
+  quiet = [];
+
+  emit(key) {
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    if (this.wake && this.wake.ready()) {
+      const wake = this.wake;
+      this.wake = null;
+      this.parked = false;
+      wake.resolve();
+    }
+  }
+
+  nextOf(key) {
+    const need = (this.awaited.get(key) ?? 0) + 1;
+    this.awaited.set(key, need);
+    return () => (this.counts.get(key) ?? 0) >= need;
+  }
+
+  async until(ready) {
+    if (ready()) return;
+    await new Promise((resolve) => {
+      this.wake = { ready, resolve };
+      this.park();
+    });
+  }
+
+  async settle(promise) {
+    let done = false;
+    const settled = promise.finally(() => {
+      done = true;
+      this.emit('settled');
+    });
+    await this.until(() => done);
+    return settled;
+  }
+
+  startQuery() {
+    this.counts.clear();
+    this.awaited.clear();
+  }
+
+  park() {
+    this.parked = true;
+    for (const resolve of this.quiet.splice(0)) resolve();
+  }
+
+  quiescent() {
+    if (this.parked) return Promise.resolve();
+    return new Promise((resolve) => this.quiet.push(resolve));
+  }
+}
+
+class Input {
+  queue = [];
+  pending = null;
+  ended = false;
+  failure = null;
+
+  push(message) {
+    this.queue.push(message);
+    this.flush();
+  }
+
+  end() {
+    this.ended = true;
+    this.flush();
+  }
+
+  fail(err) {
+    this.failure = err;
+    this.flush();
+  }
+
+  flush() {
+    if (!this.pending) return;
+    const { resolve, reject } = this.pending;
+    if (this.queue.length > 0) {
+      this.pending = null;
+      resolve({ value: this.queue.shift(), done: false });
+    } else if (this.failure) {
+      this.pending = null;
+      reject(this.failure);
+    } else if (this.ended) {
+      this.pending = null;
+      resolve({ value: undefined, done: true });
+    }
+  }
+
+  [Symbol.asyncIterator]() {
+    return {
+      next: () => new Promise((resolve, reject) => {
+        this.pending = { resolve, reject };
+        this.flush();
+      }),
+      return: async () => ({ value: undefined, done: true }),
+    };
+  }
+}
+
+function substitute(value, replacements) {
+  if (typeof value === 'string') return value in replacements ? replacements[value] : value;
+  if (Array.isArray(value)) return value.map((v) => substitute(v, replacements));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, replacements)]));
+  }
+  return value;
+}
+
+function userMessage(send) {
+  if (typeof send === 'string') {
+    return { type: 'user', message: { role: 'user', content: send }, parent_tool_use_id: null };
+  }
+  const { text, content, ...rest } = send;
+  return { type: 'user', message: { role: 'user', content: content ?? text }, parent_tool_use_id: null, ...rest };
+}
+
+const runner = new Runner();
+const resolvers = new Map();
+const sessions = [];
+
+function waitFor(label) {
+  if (!label) return Promise.resolve();
+  return new Promise((resolve) => {
+    const queue = resolvers.get(label) ?? [];
+    queue.push(resolve);
+    resolvers.set(label, queue);
+    runner.emit('wait:' + label);
+  });
+}
+
+function canUseTool(entries) {
+  const used = new Set();
+  return async (toolName, input, options) => {
+    const { signal, ...rest } = options;
+    const recorded = { toolName, input, options: rest };
+    const index = entries.findIndex((e, i) => !used.has(i) && (e.tool === undefined || e.tool === toolName));
+    if (index < 0) fatal('canUseTool for ' + toolName + ' has no scripted answer left');
+    used.add(index);
+    const entry = entries[index];
+    signal.addEventListener('abort', () => {
+      write('callbacks', { callback: 'canUseTool', event: 'abort', input: recorded });
+      runner.emit('abort:canUseTool');
+    });
+    runner.emit('callback:canUseTool');
+    await waitFor(entry.wait);
+    return answer('canUseTool', recorded, entry, { $input: input });
+  };
+}
+
+function hook(event, entry) {
+  return async (input, toolUseID, { signal }) => {
+    const recorded = { input, toolUseID: toolUseID ?? null };
+    signal.addEventListener('abort', () => {
+      write('callbacks', { callback: event, event: 'abort', input: recorded });
+      runner.emit('abort:' + event);
+    });
+    runner.emit('callback:' + event);
+    await waitFor(entry.wait);
+    return answer(event, recorded, entry, {});
+  };
+}
+
+function answer(callback, input, entry, replacements) {
+  if (entry.answer && typeof entry.answer === 'object' && 'throw' in entry.answer) {
+    write('callbacks', { callback, input, answer: entry.answer });
+    throw new Error(entry.answer.throw);
+  }
+  const value = substitute(entry.answer ?? null, replacements);
+  write('callbacks', { callback, input, answer: value });
+  return value;
+}
+
+function options(spec, index) {
+  const replacements = Object.fromEntries(sessions.map((id, i) => ['$session:' + i, id]));
+  const opts = substitute(spec.options ?? {}, replacements);
+  opts.pathToClaudeCodeExecutable = run.executable;
+  if (opts.cwd === undefined) opts.cwd = run.cwd;
+  const callbacks = scenario.callbacks ?? {};
+  if (callbacks.canUseTool) opts.canUseTool = canUseTool(callbacks.canUseTool);
+  if (callbacks.hooks) {
+    opts.hooks = Object.fromEntries(Object.entries(callbacks.hooks).map(([event, entries]) => [
+      event,
+      entries.map((e) => ({ ...(e.matcher === undefined ? {} : { matcher: e.matcher }), ...(e.timeout === undefined ? {} : { timeout: e.timeout }), hooks: [hook(event, e)] })),
+    ]));
+  }
+  if ((spec.steps ?? []).some((s) => s.end === 'abort')) opts.abortController = new AbortController();
+  return opts;
+}
+
+async function readMessages(q, state) {
+  try {
+    for (;;) {
+      await runner.quiescent();
+      while (state.paused) {
+        await new Promise((resolve) => (state.resume = resolve));
+        await runner.quiescent();
+      }
+      if (state.returning) {
+        await q.return();
+        break;
+      }
+      const { value, done } = await q.next();
+      if (done) break;
+      write('yielded', value);
+      if (state.session === undefined && typeof value?.session_id === 'string') state.session = value.session_id;
+      runner.emit('message:' + value.type);
+      if (value.subtype !== undefined) runner.emit('message:' + value.type + '/' + value.subtype);
+      if (value.type === 'result') runner.emit('result');
+    }
+    runner.emit('end');
+  } catch (err) {
+    write('errors', errorData('query', err));
+    runner.emit('error');
+  }
+}
+
+async function runQuery(spec, index) {
+  runner.startQuery();
+  const steps = spec.steps ?? [];
+  const opts = options(spec, index);
+  const input = new Input();
+  let q;
+  let rest = steps;
+  const prompt = spec.prompt === 'string' ? steps[0].send : input;
+  if (spec.prompt === 'string') rest = steps.slice(1);
+  if (spec.entry === 'startup') {
+    const params = { options: opts };
+    if (spec.startupTimeout !== undefined) params.initializeTimeoutMs = spec.startupTimeout;
+    let warm;
+    try {
+      warm = await runner.settle(sdk.startup(params));
+    } catch (err) {
+      write('errors', errorData('startup', err));
+      return;
+    }
+    q = warm.query(prompt);
+  } else {
+    q = sdk.query({ prompt, options: opts });
+  }
+  const state = { paused: false, returning: false, resume: null, session: undefined };
+  const reading = readMessages(q, state);
+  const calls = new Map();
+  for (const step of rest) {
+    if ('send' in step) {
+      input.push(userMessage(step.send));
+    } else if ('await' in step) {
+      const kind = step.await;
+      if (kind.startsWith('call:')) {
+        await runner.settle(calls.get(kind.slice(5))).catch(() => {});
+      } else {
+        await runner.until(runner.nextOf(kind));
+      }
+    } else if ('call' in step) {
+      const pending = Promise.resolve().then(() => q[step.call](...(step.args ?? []))).then(
+        (result) => write('calls', { call: step.call, result: result ?? null }),
+        (err) => {
+          write('calls', { call: step.call, threw: true });
+          write('errors', errorData('call:' + step.call, err));
+        },
+      );
+      if (step.as) calls.set(step.as, pending);
+      else await runner.settle(pending);
+    } else if ('resolve' in step) {
+      await runner.until(runner.nextOf('wait:' + step.resolve));
+      resolvers.get(step.resolve).shift()();
+    } else if ('release' in step) {
+      const released = await runner.settle(fetch(run.api + '/control', { method: 'POST', body: JSON.stringify({ release: step.release }) }));
+      if (!released.ok) fatal('the fake API refused release ' + step.release + ': ' + released.status);
+    } else if ('pause' in step) {
+      state.paused = true;
+    } else if ('resume' in step) {
+      state.paused = false;
+      state.resume?.();
+    } else if ('end' in step) {
+      switch (step.end) {
+        case 'input': input.end(); break;
+        case 'throw': input.fail(new Error('the scenario input stream throws')); break;
+        case 'close': q.close(); break;
+        case 'abort': opts.abortController.abort(); break;
+        case 'return': state.returning = true; break;
+        default: fatal('unknown end ' + step.end);
+      }
+    } else {
+      fatal('unknown step ' + JSON.stringify(step));
+    }
+  }
+  runner.park();
+  await reading;
+  await Promise.allSettled(calls.values());
+  sessions[index] = state.session;
+}
+
+for (const [index, spec] of (scenario.queries ?? []).entries()) {
+  await runQuery(spec, index);
+}
+process.exit(0);

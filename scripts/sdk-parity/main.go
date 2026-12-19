@@ -1,0 +1,49 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const usage = `usage: sdk-parity <command>
+
+  fetch [sdk-version]                      download an SDK release, its CLI, the pinned TypeScript compiler and the changelog clone into the cache
+  record [family/name ...]                 record scenarios with the reference on the pinned CLI; every scenario when none is named
+  compare [--tier replay|live] want got    compare two recordings and print each difference
+  observe <wire.jsonl> <start-unix-micro>  append a death event to wire.jsonl when stdin closes
+
+Linked as "claude", the binary is the tap: it reads tap.json beside the link.`
+
+func main() {
+	if filepath.Base(os.Args[0]) == "claude" {
+		os.Exit(tap(os.Args[1:]))
+	}
+	if len(os.Args) < 2 {
+		fail(usage)
+	}
+	var err error
+	switch os.Args[1] {
+	case "fetch":
+		err = fetchCommand(os.Args[2:])
+	case "record":
+		err = recordCommand(os.Args[2:])
+	case "compare":
+		err = compareCommand(os.Args[2:])
+	case "observe":
+		err = observeCommand(os.Args[2:])
+	case "help", "-h", "--help":
+		fmt.Println(usage)
+		return
+	default:
+		fail("unknown command " + os.Args[1] + "\n" + usage)
+	}
+	if err != nil {
+		fail(err.Error())
+	}
+}
+
+func fail(message string) {
+	fmt.Fprintln(os.Stderr, message)
+	os.Exit(2)
+}
