@@ -195,8 +195,17 @@ func (p *cliProcess) write(e sdkparity.WireEvent) error {
 	return err
 }
 
+func (p *cliProcess) writeStderr(text string) error {
+	p.record(sdkparity.StderrEvent([]byte(text)))
+	_, err := io.WriteString(p.stderr, text+"\n")
+	return err
+}
+
+// PlayerVoice starts each line a stand-in writes to stderr about itself, apart from the CLI's stderr it plays.
+const PlayerVoice = "fake claude: "
+
 func (p *cliProcess) say(format string, args ...any) {
-	fmt.Fprintf(p.stderr, "fake claude: "+format+"\n", args...)
+	fmt.Fprintf(p.stderr, PlayerVoice+format+"\n", args...)
 }
 
 func readStdin(stdin io.Reader, record func(sdkparity.WireEvent), lines chan<- cliEvent, done <-chan struct{}) {

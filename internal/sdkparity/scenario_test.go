@@ -16,7 +16,9 @@ func TestAScenarioDeclaresEachMCPServerItsQueriesUse(t *testing.T) {
 		{`{"mcp": {"notes": ` + server + `}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, ""},
 		{`{` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, `$mcp:notes names no server in $.mcp`},
 		{`{"mcp": {"notes": ` + server + `}, ` + query(`{}`) + `}`, `$.mcp.notes: no query uses this server`},
-		{`{"mcp": {"notes": {"transport": "sse", "tools": []}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "$.mcp.notes.transport: transport is stdio or http"},
+		{`{"mcp": {"notes": {"transport": "websocket", "tools": []}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "$.mcp.notes.transport: transport is stdio, http, sse or sdk"},
+		{`{"mcp": {"notes": {"transport": "http", "tools": [{"name": "ask", "inputSchema": {"type": "object"}, "result": {}, "elicit": {"message": "?"}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "only a stdio server asks the client for input"},
+		{`{"mcp": {"notes": {"transport": "sdk", "resources": [{"uri": "fake://a", "name": "a", "text": "a"}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "an sdk server built with createSdkMcpServer offers tools only"},
 		{`{"mcp": {"notes": {"transport": "http", "tools": [{"name": "lookup", "inputSchema": "object", "result": {}}]}}, ` + query(`{"mcpServers": {"notes": "$mcp:notes"}}`) + `}`, "inputSchema is a JSON Schema object"},
 		{`{"mcp": {"no tes": ` + server + `}, ` + query(`{"mcpServers": {"x": "$mcp:no tes"}}`) + `}`, "a server name is letters"},
 	}

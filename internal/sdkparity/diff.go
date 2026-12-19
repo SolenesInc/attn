@@ -31,7 +31,7 @@ func (t Tier) Channels() []Channel {
 	case ChatReplay:
 		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle}
 	}
-	return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}
+	return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle, ChannelStderr, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}
 }
 
 type Deviation struct {

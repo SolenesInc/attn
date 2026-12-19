@@ -197,6 +197,12 @@ func LineEvent(dir string, text []byte) WireEvent {
 	return e
 }
 
+// StderrEvent is a line the CLI wrote to stderr, kept as raw text.
+func StderrEvent(text []byte) WireEvent {
+	raw := string(text)
+	return WireEvent{Dir: DirStderr, Raw: &raw}
+}
+
 // MergeWire orders every process's events by when they happened, keeping each process's own order.
 func MergeWire(spawns []ProcessSpawn, wires [][]WireEvent) []WireEvent {
 	type timed struct {

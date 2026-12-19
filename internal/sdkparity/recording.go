@@ -57,6 +57,7 @@ const (
 	DirSignal   = "signal"
 	DirDeath    = "death"
 	DirExit     = "exit"
+	DirStderr   = "stderr"
 )
 
 var channelFiles = []struct {

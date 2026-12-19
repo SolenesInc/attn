@@ -32,7 +32,7 @@ The claim does not cover:
 
 | Tier | The CLI side | Channels compared | Runs |
 | --- | --- | --- | --- |
-| Kernel replay | the contract core stepped over a recording | argv, env, stdin, lifecycle, yielded, callbacks, calls, errors | CI, `land` |
+| Kernel replay | the contract core stepped over a recording | argv, env, stdin, lifecycle, stderr, yielded, callbacks, calls, errors | CI, `land` |
 | Process replay | the player or the scripted CLI, in process | as kernel replay | CI, `land` |
 | Chat replay | the player, behind attn's chat mapper | argv, env, stdin, lifecycle | CI, `land` |
 | Live | the real CLI through the tap, the fake API behind it | every channel | each family flip, each bump |
@@ -49,7 +49,7 @@ A recording is a folder `corpus/recordings/<family>/<name>/`, one file per chann
 | --- | --- | --- | --- |
 | `meta.json` | — | SDK and CLI versions, platform, the scenario's SHA-256, the longest run's duration, the count of identical runs | never |
 | `spawn.json` | `argv`, `env` | one entry per CLI process: argv after the executable, the env as `+K=V`, `~K=V` and `-K` against the base environment, the cwd | exact |
-| `wire.jsonl` | `stdin`, `stdout`, `lifecycle` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death` or `exit`; `t` in milliseconds since the process started | stdin and lifecycle in order; stdout in order within each causal thread |
+| `wire.jsonl` | `stdin`, `stdout`, `lifecycle`, `stderr` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death`, `exit` or `stderr` (a stderr line as `raw` text); `t` in milliseconds since the process started | stdin, lifecycle and stderr in order; stdout in order within each causal thread |
 | `yielded.jsonl` | `yielded` | each message the caller received | in order; per causal thread in the live tier |
 | `callbacks.jsonl` | `callbacks` | each callback's input beside the answer the driver gave, and each `abort` | in order |
 | `calls.jsonl` | `calls` | each `Query` method's result, or `threw` | in order |
@@ -64,7 +64,7 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 
 | Rule | Channels |
 | --- | --- |
-| UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `backgroundTaskId`, `agent_id`, `agentId`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance | all |
+| UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance | all |
 | `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, calls |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
@@ -75,10 +75,10 @@ Stdin, argv, env and the `initialize` request stay exact. When a recording is wr
 
 No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
 
-- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, and each `text` block of a user message longer than `ScrubThreshold`, which only the CLI writes.
+- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes, and any `content` or `result` string longer than `ScrubThreshold`, such as a refusal's explanation.
 - In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
 
-Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests and the number in a `<…_ms>` tag, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
+Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
 
 `TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. Fix it by adding the key to the scrub list. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
 
@@ -94,12 +94,14 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `queries[].entry` | `query` (the default) or `startup` |
 | `queries[].startupTimeout` | milliseconds, given to `startup()` as `initializeTimeoutMs` |
 | `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
-| `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, and `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
+| `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, and `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`, here and in a `call` step's `args`. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
 | `queries[].steps` | the steps below, in order |
 | `callbacks.canUseTool` | `[{tool, answer, wait}]`, each answering one call, first match first |
 | `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
+| `callbacks.onElicitation`, `callbacks.onUserDialog` | `[{answer, wait}]`, answering the calls in order |
+| `callbacks.stderr` | `true` sets `Options.stderr`, which records each chunk it gets |
 | `model` | the fake model's rules, below |
-| `mcp` | `{<name>: {transport, tools, resources}}`: fake MCP servers, `stdio` or `http`, each tool `{name, description, inputSchema, result}` with `result` the `CallToolResult` every call returns, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
+| `mcp` | `{<name>: {transport, tools, resources}}`: fake MCP servers, `stdio`, `http`, `sse` or `sdk`, each tool `{name, description, inputSchema, result, elicit}` with `result` the `CallToolResult` every call returns and `elicit` the `elicitation/create` params a `stdio` tool sends before it answers, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
 | `cli` | a script the scripted CLI runs in place of `claude`, in every tier; a scenario has a `model` or a `cli`, not both |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
@@ -133,9 +135,9 @@ Every reply gets a fresh message id and fresh `tool_use` ids. `fakeclaudeapi.Sce
 
 Release a hold only after an `await` on a message the held stream already sent. A hold is not neutral: the CLI can resend a request it waited on, so only the ten identical runs prove a held scenario stable. A hold also orders a background task against the main thread. For example, `background/bash-in-background` holds the main thread's reply until the step that awaits `task_notification`.
 
-On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. A 429 carrying the `anthropic-ratelimit-unified-*` headers yields `api_retry` and no `rate_limit_event`. An `Agent` call starts its subagent in the background.
+On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. An `Agent` call starts its subagent in the background.
 
-The orchestrator starts a scenario's `http` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. Both serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`.
+The orchestrator starts a scenario's `http` and `sse` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. All three serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`. After an accepted url-mode elicitation, the `stdio` server sends `notifications/elicitation/complete`. The driver builds an `sdk` server itself, as an object with `connect(transport)` that answers the same methods, because `createSdkMcpServer` takes a tool schema only as zod, which the pin's downloads (D18) do not include.
 
 ### CLI scripts
 
@@ -149,7 +151,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
 | `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
 | `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |
-| `{"stderr": "text"}`, `{"exit": 0}` | writes a line to stderr, or exits with the code |
+| `{"stderr": "text"}`, `{"exit": 0}` | writes a line to stderr, recorded as a `stderr` event, or exits with the code |
 
 `TestScriptedFramesHaveARealExample` fails on a frame a script writes whose kind, or one of whose key paths, no recording of the real CLI shows. A frame the real CLI never sent here cites its `sdk.d.ts` declaration row with `"declared": "<row>"` on the same step.
 
@@ -157,7 +159,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 
 Two stand-ins take the place of `claude`, in process for the port's tests (`fakeagent.PlayClaude`, `fakeagent.ScriptClaude`, each a `sdkparity.Starter` started inside a `synctest` bubble) and as the `claude` executable through `fakeagent.Main`, which reads `claude_stream` in `fakeagent.json`:
 
-- The player plays a recording back by the positional rule its doc comment states. In process it lets the bubble settle before each run of output lines, so a caller that wrote a stdin line before reading what the reference read first gets exit 1. It settles by sleeping a nanosecond on the bubble's clock, since Go refuses a second `synctest.Wait` beside the caller's, so each run comes a nanosecond of bubble time late: a caller's `synctest.Wait` returns before the run is written, and the caller sees it once it reads stdout or calls `time.Sleep` past that nanosecond before `synctest.Wait`. It plays a `timing` scenario at the recorded offsets.
+- The player plays a recording back by the positional rule its doc comment states. In process it lets the bubble settle before each run of output lines, so a caller that wrote a stdin line before reading what the reference read first gets exit 1. It settles by sleeping a nanosecond on the bubble's clock, since Go refuses a second `synctest.Wait` beside the caller's, so each run comes a nanosecond of bubble time late: a caller's `synctest.Wait` returns before the run is written, and the caller sees it once it reads stdout or calls `time.Sleep` past that nanosecond before `synctest.Wait`. It plays a `timing` scenario at the recorded offsets, and writes each recorded stderr line in its place. Each line a stand-in writes about itself starts `fake claude: `; `replay-ts` prints those.
 - The scripted CLI runs a scenario's `cli` script.
 
 As executables both write their own process log, as the tap does for the real CLI. A stand-in killed with SIGKILL cannot record its death, so it starts itself again as `claude-exit-observer`, which appends `death` to `wire.jsonl` when the stand-in ends without recording an exit.

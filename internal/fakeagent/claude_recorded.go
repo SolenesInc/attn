@@ -80,6 +80,10 @@ func (pl *player) play() cliEnd {
 			if i+1 < len(pl.events) && pl.events[i+1].Dir == sdkparity.DirExit && pl.events[i+1].Signal == e.Signal {
 				return cliEnd{signal: sig}
 			}
+		case sdkparity.DirStderr:
+			if err := pl.p.writeStderr(*e.Raw); err != nil {
+				return cliEnd{code: 1}
+			}
 		case sdkparity.DirExit:
 			if pl.timed && !pl.p.sleepUntil(e.T) {
 				return cliEnd{killed: true}

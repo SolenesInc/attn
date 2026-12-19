@@ -63,7 +63,10 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 	cmd := exec.Command(config.CLI, args...)
 	cmd.Env = os.Environ()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stderr = io.MultiWriter(os.Stderr, stderrLog)
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return 0, err
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return 0, err
@@ -95,7 +98,13 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 		log.Record(sdkparity.WireEvent{Dir: sdkparity.DirStdinEnd})
 		stdin.Close()
 	}()
+	stderrDone := make(chan struct{})
+	go func() {
+		copyLines(stderr, io.MultiWriter(os.Stderr, stderrLog), func(line []byte) { log.Record(sdkparity.StderrEvent(line)) })
+		close(stderrDone)
+	}()
 	copyLines(stdout, os.Stdout, func(line []byte) { log.Record(sdkparity.LineEvent(sdkparity.DirOut, line)) })
+	<-stderrDone
 	err = cmd.Wait()
 	exit := sdkparity.WireEvent{Dir: sdkparity.DirExit}
 	var status syscall.WaitStatus

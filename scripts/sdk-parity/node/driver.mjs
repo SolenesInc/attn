@@ -197,6 +197,60 @@ function hook(event, entry) {
   };
 }
 
+function inOrder(callback, entries, record) {
+  let next = 0;
+  return async (request, options) => {
+    const { signal, ...rest } = options;
+    const recorded = record(request, rest);
+    if (next >= entries.length) fatal(callback + ' has no scripted answer left');
+    const entry = entries[next++];
+    signal.addEventListener('abort', () => {
+      write('callbacks', { callback, event: 'abort', input: recorded });
+      runner.emit('abort:' + callback);
+    });
+    runner.emit('callback:' + callback);
+    await waitFor(entry.wait);
+    return answer(callback, recorded, entry, {});
+  };
+}
+
+function answerMCP(name, spec, msg) {
+  if (msg.id === undefined || msg.method === undefined) return null;
+  const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
+  const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
+  const params = msg.params ?? {};
+  switch (msg.method) {
+    case 'initialize':
+      return reply({ protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name, version: '0.0.0' } });
+    case 'ping':
+      return reply({});
+    case 'tools/list':
+      return reply({ tools: spec.tools.map((t) => ({ name: t.name, ...(t.description ? { description: t.description } : {}), inputSchema: t.inputSchema })) });
+    case 'tools/call': {
+      const tool = spec.tools.find((t) => t.name === params.name);
+      return tool ? reply(tool.result) : fail(-32602, 'the fake MCP server ' + name + ' has no tool ' + JSON.stringify(params.name));
+    }
+    default:
+      return fail(-32601, 'the fake MCP server ' + name + ' does not serve ' + msg.method);
+  }
+}
+
+// sdkServer stands in for createSdkMcpServer, which takes zod schemas only: its instance serves the same answers as
+// the stdio and HTTP fake servers (internal/fakeagent/mcp.go) through the transport the SDK connects it to.
+function sdkServer(name, spec) {
+  const instance = {
+    async connect(transport) {
+      transport.onmessage = (msg) => {
+        const reply = answerMCP(name, spec, msg);
+        if (reply) transport.send(reply);
+      };
+      await transport.start?.();
+    },
+    async close() {},
+  };
+  return { type: 'sdk', name, instance };
+}
+
 function answer(callback, input, entry, replacements) {
   if (entry.answer && typeof entry.answer === 'object' && 'throw' in entry.answer) {
     write('callbacks', { callback, input, answer: entry.answer });
@@ -207,12 +261,16 @@ function answer(callback, input, entry, replacements) {
   return value;
 }
 
-function options(spec, index) {
-  const replacements = Object.fromEntries([
+function replacements() {
+  return Object.fromEntries([
     ...sessions.map((id, i) => ['$session:' + i, id]),
     ...Object.entries(run.mcpServers ?? {}).map(([name, config]) => ['$mcp:' + name, config]),
+    ...Object.entries(scenario.mcp ?? {}).filter(([, s]) => s.transport === 'sdk').map(([name, s]) => ['$mcp:' + name, sdkServer(name, s)]),
   ]);
-  const opts = substitute(spec.options ?? {}, replacements);
+}
+
+function options(spec) {
+  const opts = substitute(spec.options ?? {}, replacements());
   opts.pathToClaudeCodeExecutable = run.executable;
   if (opts.cwd === undefined) opts.cwd = run.cwd;
   const callbacks = scenario.callbacks ?? {};
@@ -223,6 +281,9 @@ function options(spec, index) {
       entries.map((e) => ({ ...(e.matcher === undefined ? {} : { matcher: e.matcher }), ...(e.timeout === undefined ? {} : { timeout: e.timeout }), hooks: [hook(event, e)] })),
     ]));
   }
+  if (callbacks.onElicitation) opts.onElicitation = inOrder('onElicitation', callbacks.onElicitation, (request, options) => ({ request, options }));
+  if (callbacks.onUserDialog) opts.onUserDialog = inOrder('onUserDialog', callbacks.onUserDialog, (request, options) => ({ request, options }));
+  if (callbacks.stderr) opts.stderr = (data) => write('callbacks', { callback: 'stderr', input: data });
   if ((spec.steps ?? []).some((s) => s.end === 'abort')) opts.abortController = new AbortController();
   return opts;
 }
@@ -257,7 +318,7 @@ async function readMessages(q, state) {
 async function runQuery(spec, index) {
   runner.startQuery();
   const steps = spec.steps ?? [];
-  const opts = options(spec, index);
+  const opts = options(spec);
   const input = new Input();
   let q;
   let rest = steps;
@@ -291,7 +352,8 @@ async function runQuery(spec, index) {
         await runner.until(runner.nextOf(kind));
       }
     } else if ('call' in step) {
-      const pending = Promise.resolve().then(() => q[step.call](...(step.args ?? []))).then(
+      const args = substitute(step.args ?? [], replacements());
+      const pending = Promise.resolve().then(() => q[step.call](...args)).then(
         (result) => write('calls', { call: step.call, result: result ?? null }),
         (err) => {
           write('calls', { call: step.call, threw: true });

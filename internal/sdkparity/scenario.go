@@ -69,6 +69,8 @@ type MCPTransport string
 const (
 	MCPStdio MCPTransport = "stdio"
 	MCPHTTP  MCPTransport = "http"
+	MCPSSE   MCPTransport = "sse"
+	MCPSDK   MCPTransport = "sdk"
 )
 
 // An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>".
@@ -78,11 +80,15 @@ type MCPServer struct {
 	Resources []MCPResource `json:"resources,omitempty"`
 }
 
+// An MCPTool answers every call with Result. With Elicit, a stdio server first sends elicitation/create with those
+// params and waits for the answer; a url-mode elicit it answers with accept is then confirmed by
+// notifications/elicitation/complete.
 type MCPTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"inputSchema"`
 	Result      json.RawMessage `json:"result"`
+	Elicit      json.RawMessage `json:"elicit,omitempty"`
 }
 
 type MCPResource struct {
@@ -163,8 +169,17 @@ type Send struct {
 }
 
 type Callbacks struct {
-	CanUseTool []ToolAnswer
-	Hooks      map[string][]HookAnswer
+	CanUseTool    []ToolAnswer
+	Hooks         map[string][]HookAnswer
+	OnElicitation []CallAnswer
+	OnUserDialog  []CallAnswer
+	Stderr        bool
+}
+
+// CallAnswer answers one call of a callback, in order.
+type CallAnswer struct {
+	Answer json.RawMessage
+	Wait   string
 }
 
 type ToolAnswer struct {
@@ -195,7 +210,7 @@ func (e *ScenarioError) Error() string {
 
 var (
 	sendKeys       = []string{"text", "content", "priority", "uuid", "shouldQuery", "isSynthetic", "client_composed", "origin", "timestamp"}
-	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "abortController", "spawnClaudeCodeProcess", "stderr"}
+	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "onElicitation", "onUserDialog", "abortController", "spawnClaudeCodeProcess", "stderr"}
 	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs"}
 	messageAwait   = regexp.MustCompile(`^message:[a-z_]+(/[a-z_]+)?$`)
 	sessionRef     = regexp.MustCompile(`^\$session:(\d+)$`)
@@ -347,8 +362,11 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 		if !mcpName.MatchString(name) {
 			p.fail(at, "a server name is letters, digits, '_' or '-', as it becomes part of each tool's name")
 		}
-		if s.Transport != MCPStdio && s.Transport != MCPHTTP {
-			p.fail(at+".transport", "transport is stdio or http")
+		if !slices.Contains([]MCPTransport{MCPStdio, MCPHTTP, MCPSSE, MCPSDK}, s.Transport) {
+			p.fail(at+".transport", "transport is stdio, http, sse or sdk")
+		}
+		if s.Transport == MCPSDK && len(s.Resources) > 0 {
+			p.fail(at+".resources", "an sdk server built with createSdkMcpServer offers tools only")
 		}
 		if len(s.Tools) == 0 && len(s.Resources) == 0 {
 			p.fail(at, "a server offers at least one tool or resource")
@@ -365,6 +383,14 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 			}
 			if !isJSONObject(t.Result) {
 				p.fail(tat+".result", "result is the CallToolResult the call returns, such as {\"content\": [{\"type\": \"text\", \"text\": \"…\"}]}")
+			}
+			if t.Elicit != nil {
+				if s.Transport != MCPStdio {
+					p.fail(tat+".elicit", "only a stdio server asks the client for input in the middle of a call")
+				}
+				if !isJSONObject(t.Elicit) {
+					p.fail(tat+".elicit", "elicit is the params of elicitation/create, such as {\"message\": \"…\", \"requestedSchema\": {…}}")
+				}
 			}
 		}
 		uris := map[string]bool{}
@@ -508,7 +534,12 @@ func (p *parser) callbacks(raw json.RawMessage) Callbacks {
 	if raw == nil {
 		return cb
 	}
-	fields := p.object("$.callbacks", raw, "canUseTool", "hooks")
+	fields := p.object("$.callbacks", raw, "canUseTool", "hooks", "onElicitation", "onUserDialog", "stderr")
+	cb.OnElicitation = p.callAnswers("$.callbacks.onElicitation", fields["onElicitation"])
+	cb.OnUserDialog = p.callAnswers("$.callbacks.onUserDialog", fields["onUserDialog"])
+	if s, ok := fields["stderr"]; ok {
+		cb.Stderr = p.flag("$.callbacks.stderr", s)
+	}
 	if tools, ok := fields["canUseTool"]; ok {
 		var entries []json.RawMessage
 		p.decode("$.callbacks.canUseTool", tools, &entries)
@@ -554,6 +585,22 @@ func (p *parser) callbacks(raw json.RawMessage) Callbacks {
 	return cb
 }
 
+func (p *parser) callAnswers(at string, raw json.RawMessage) []CallAnswer {
+	if raw == nil {
+		return nil
+	}
+	var entries []json.RawMessage
+	p.decode(at, raw, &entries)
+	answers := make([]CallAnswer, 0, len(entries))
+	for i, e := range entries {
+		eat := fmt.Sprintf("%s[%d]", at, i)
+		var a CallAnswer
+		a.Answer, a.Wait = p.answer(eat, p.object(eat, e, "answer", "wait"))
+		answers = append(answers, a)
+	}
+	return answers
+}
+
 func (p *parser) answer(at string, f map[string]json.RawMessage) (json.RawMessage, string) {
 	answer, ok := f["answer"]
 	if !ok {
@@ -580,6 +627,11 @@ func (cb Callbacks) waits() map[string]bool {
 			}
 		}
 	}
+	for _, a := range slices.Concat(cb.OnElicitation, cb.OnUserDialog) {
+		if a.Wait != "" {
+			waits[a.Wait] = true
+		}
+	}
 	return waits
 }
 
@@ -590,6 +642,12 @@ func (cb Callbacks) names() []string {
 	}
 	for event := range cb.Hooks {
 		names = append(names, event)
+	}
+	if len(cb.OnElicitation) > 0 {
+		names = append(names, "onElicitation")
+	}
+	if len(cb.OnUserDialog) > 0 {
+		names = append(names, "onUserDialog")
 	}
 	sort.Strings(names)
 	return names
@@ -627,7 +685,7 @@ func (p *parser) query(at string, raw json.RawMessage, index int, cb Callbacks, 
 		p.decode(at+".steps", s, &steps)
 	}
 	for i, s := range steps {
-		q.Steps = append(q.Steps, p.step(fmt.Sprintf("%s.steps[%d]", at, i), s))
+		q.Steps = append(q.Steps, p.step(fmt.Sprintf("%s.steps[%d]", at, i), s, index))
 	}
 	p.checkSteps(at, q, cb, waits, resolved)
 	return q
@@ -687,7 +745,7 @@ func walkStrings(v any, visit func(string)) {
 	}
 }
 
-func (p *parser) step(at string, raw json.RawMessage) StepSpec {
+func (p *parser) step(at string, raw json.RawMessage, index int) StepSpec {
 	var s StepSpec
 	f := p.object(at, raw, append(slices.Clone(stepActionKeys), "args", "as")...)
 	if f == nil {
@@ -717,8 +775,10 @@ func (p *parser) step(at string, raw json.RawMessage) StepSpec {
 		p.decode(at+".await", value, &s.Await)
 	case "call":
 		p.decode(at+".call", value, &s.Call)
-		if a, ok := f["args"]; ok {
-			p.decode(at+".args", a, &s.Args)
+		if a, ok := f["args"]; ok && p.decode(at+".args", a, &s.Args) {
+			for i, arg := range s.Args {
+				p.sessionRefs(fmt.Sprintf("%s.args[%d]", at, i), arg, index)
+			}
 		}
 		if a, ok := f["as"]; ok && p.decode(at+".as", a, &s.As) && !labelPattern.MatchString(s.As) {
 			p.fail(at+".as", "a call handle is letters, digits, '.', '_' or '-'")

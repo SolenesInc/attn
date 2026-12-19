@@ -257,6 +257,15 @@ func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 	if len(sc.Callbacks.Hooks) > 0 {
 		rows = append(rows, "member:Options.hooks")
 	}
+	if len(sc.Callbacks.OnElicitation) > 0 {
+		rows = append(rows, "member:Options.onElicitation")
+	}
+	if len(sc.Callbacks.OnUserDialog) > 0 {
+		rows = append(rows, "member:Options.onUserDialog")
+	}
+	if sc.Callbacks.Stderr {
+		rows = append(rows, "member:Options.stderr")
+	}
 	for event := range sc.Callbacks.Hooks {
 		rows = append(rows, "enum:HookEvent="+event)
 	}

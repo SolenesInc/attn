@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
@@ -90,8 +91,11 @@ func replayScenario(name string, f fetched, versionDir, batch string, standIns *
 	}
 	logs, _ := filepath.Glob(filepath.Join(root, "tap", "*", "stderr.log"))
 	for _, log := range logs {
-		if said, _ := os.ReadFile(log); len(strings.TrimSpace(string(said))) > 0 {
-			fmt.Printf("%s: the player said: %s", name, said)
+		said, _ := os.ReadFile(log)
+		for _, line := range strings.Split(string(said), "\n") {
+			if strings.HasPrefix(line, fakeagent.PlayerVoice) {
+				fmt.Printf("%s: the player said: %s\n", name, line)
+			}
 		}
 	}
 	got := result.recording

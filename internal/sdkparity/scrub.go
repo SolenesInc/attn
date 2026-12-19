@@ -19,6 +19,7 @@ const ScrubThreshold = 120
 var (
 	scrubbedToken = regexp.MustCompile(`^<scrubbed sha256:[0-9a-f]{12} len:\d+>$`)
 	proseKeys     = []string{"description", "menuDescription", "argumentHint", "whenToUse", "prompt", "instructions"}
+	longProseKeys = []string{"content", "result"}
 	bodyProseKeys = map[string][]string{
 		"tools":    {"description"},
 		"system":   {"text"},
@@ -91,7 +92,7 @@ func scrubListed(v any, inList bool, changed *bool) any {
 		out := make(map[string]any, len(v))
 		toolResult := v["type"] == "tool_result"
 		for k, e := range v {
-			if s, ok := e.(string); ok && inList && (slices.Contains(proseKeys, k) || toolResult && k == "content") {
+			if s, ok := e.(string); ok && (inList && (slices.Contains(proseKeys, k) || toolResult && k == "content") || slices.Contains(longProseKeys, k) && len(s) > ScrubThreshold) {
 				out[k] = scrubbed(s)
 				*changed = *changed || out[k] != s
 				continue
@@ -101,7 +102,7 @@ func scrubListed(v any, inList bool, changed *bool) any {
 				*changed = true
 				continue
 			}
-			if blocks, ok := e.([]any); ok && v["role"] == "user" && k == "content" {
+			if blocks, ok := e.([]any); ok && (v["role"] == "user" || v["role"] == "assistant") && k == "content" {
 				out[k] = scrubLongText(blocks, changed)
 				continue
 			}
@@ -135,6 +136,7 @@ func scrubLongText(blocks []any, changed *bool) []any {
 var (
 	maskedHex      = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
 	maskedDuration = regexp.MustCompile(`(<\w+_ms>)\d+(</\w+_ms>)`)
+	maskedLineMS   = regexp.MustCompile(`(\b\w+_ms: )\d+`)
 )
 
 func scrubbedText(s string) string {
@@ -142,6 +144,7 @@ func scrubbedText(s string) string {
 		return s
 	}
 	s = maskedDuration.ReplaceAllString(s, "${1}<volatile>${2}")
+	s = maskedLineMS.ReplaceAllString(s, "${1}<volatile>")
 	masked := s
 	for _, p := range idPatterns {
 		masked = p.pattern.ReplaceAllString(masked, "<"+p.kind+">")

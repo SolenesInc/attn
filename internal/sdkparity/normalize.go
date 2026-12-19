@@ -17,6 +17,7 @@ const (
 	ChannelStdin     Channel = "stdin"
 	ChannelStdout    Channel = "stdout"
 	ChannelLifecycle Channel = "lifecycle"
+	ChannelStderr    Channel = "stderr"
 	ChannelYielded   Channel = "yielded"
 	ChannelCallbacks Channel = "callbacks"
 	ChannelCalls     Channel = "calls"
@@ -24,7 +25,7 @@ const (
 	ChannelAPI       Channel = "api"
 )
 
-var AllChannels = []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelStdout, ChannelLifecycle, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors, ChannelAPI}
+var AllChannels = []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelStdout, ChannelLifecycle, ChannelStderr, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors, ChannelAPI}
 
 type Item struct {
 	Thread string
@@ -43,7 +44,7 @@ var idPatterns = []struct {
 }
 
 var idKeys = map[string]string{
-	"request_id": "req", "requestId": "req", "task_id": "task", "backgroundTaskId": "task", "agent_id": "agent", "agentId": "agent", "x-claude-code-agent-id": "agent", "run_id": "run", "runId": "run",
+	"request_id": "req", "requestId": "req", "task_id": "task", "parent_task_id": "task", "waiting_task_ids": "task", "backgroundTaskId": "task", "agent_id": "agent", "agentId": "agent", "x-claude-code-agent-id": "agent", "run_id": "run", "runId": "run",
 }
 
 var (
@@ -75,6 +76,8 @@ func Normalize(r Recording) Channels {
 			ch[ChannelStdin] = append(ch[ChannelStdin], Item{Value: wireValue(e)})
 		case DirOut:
 			ch[ChannelStdout] = append(ch[ChannelStdout], Item{Thread: threadOf(e.Line), Value: wireValue(e)})
+		case DirStderr:
+			ch[ChannelStderr] = append(ch[ChannelStderr], Item{Value: wireValue(e)})
 		default:
 			ch[ChannelLifecycle] = append(ch[ChannelLifecycle], Item{Value: mustJSON(lifecycleText(e))})
 		}

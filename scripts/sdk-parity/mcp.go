@@ -32,6 +32,12 @@ func startMCPServers(sc sdkparity.Scenario, root, self string) (map[string]any, 
 			}
 			mux.Handle("/mcp/"+name, fakeagent.MCPHandler(name, spec))
 			configs[name] = map[string]any{"type": "http", "url": server.URL + "/mcp/" + name}
+		case sdkparity.MCPSSE:
+			if server == nil {
+				server = httptest.NewServer(mux)
+			}
+			mux.Handle("/mcp/"+name, fakeagent.MCPSSEHandler(name, spec))
+			configs[name] = map[string]any{"type": "sse", "url": server.URL + "/mcp/" + name}
 		case sdkparity.MCPStdio:
 			command := filepath.Join(root, "bin", fakeMCPName)
 			if _, err := os.Lstat(command); err != nil {

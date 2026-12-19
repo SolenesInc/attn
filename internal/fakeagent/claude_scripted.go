@@ -88,7 +88,7 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 		case step.IgnoreSigterm:
 			s.ignoreSigterm = true
 		case step.Stderr != nil:
-			fmt.Fprintln(s.p.stderr, *step.Stderr)
+			err = s.p.writeStderr(*step.Stderr)
 		case step.Exit != nil:
 			return cliEnd{code: *step.Exit}
 		}
