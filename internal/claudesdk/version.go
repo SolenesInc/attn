@@ -4,7 +4,7 @@ package claudesdk
 // equal internal/sdkparity/corpus/pin.json, and only the bump writes them.
 var (
 	Pinned = Pin{SDK: "0.3.353", CLI: "2.1.353"}
-	Floor  = "2.1.326"
+	Floor  = "2.1.349"
 )
 
 // StateSchema numbers the meaning of an encoded State. It changes only when a field changes meaning, never at a pin

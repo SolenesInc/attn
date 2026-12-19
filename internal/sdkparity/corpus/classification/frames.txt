@@ -43,8 +43,7 @@ member:SDKControlResponse.type                 ported          claudesdk.Control
 member:SDKKeepAliveMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
-# CHANGELOG from the floor (CLI 2.1.326) up to the pin
-changelog:0.3.339#3  not-applicable  a CLI fix for apps inside a Desktop Code session, which the fake runs never start
+# CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line
 scenario:frames/run-end-waits-with-hooks  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result

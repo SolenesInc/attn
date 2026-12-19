@@ -51,17 +51,6 @@ member:SDKTaskUpdatedMessage.*                             passthrough     decod
 # CHANGELOG
 changelog:0.3.353#2                                        not-applicable  a new field in a subagent's tool result, carried raw inside the message
 
-# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+# CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#7   not-applicable  a CLI fix to background scheduling; the task frames keep their shape
 changelog:0.3.352#8   not-applicable  a CLI fix to what a stopped subagent is told; the pipe is unchanged
-changelog:0.3.349#14  not-applicable  a CLI change to the Bash tool; the pipe is unchanged
-changelog:0.3.347#2   not-applicable  a new field in the get_task_output answer, carried raw
-changelog:0.3.347#3   not-applicable  a CLI change to when tasks run; the task frames keep their shape
-changelog:0.3.346#4   not-applicable  a CLI fix to the Bash tool; the pipe is unchanged
-changelog:0.3.340#2   not-applicable  a CLI variable the caller sets through env, which the port passes on
-changelog:0.3.337#1   not-applicable  a new field in task_notification, carried raw
-changelog:0.3.334#1   not-applicable  a new field in task_notification, carried raw
-changelog:0.3.334#4   not-applicable  a new field in a subagent's tool result, carried raw
-changelog:0.3.331#7   not-applicable  a new field in task_notification, carried raw
-changelog:0.3.328#7   not-applicable  a CLI change to subagent waiting; the pipe is unchanged
-changelog:0.3.327#3   not-applicable  a CLI fix to task_started, carried raw

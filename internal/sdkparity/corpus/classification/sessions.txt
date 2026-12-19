@@ -95,24 +95,6 @@ capture.argv:--session-id=                ported          claudesdk.argvSessionI
 capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  ported          claudesdk.envClaudeCodeEnableSdkFileCheckpointing
 capture.stdout:system/session_title_changed  ported          claudesdk.onSystemSessionTitleChanged
 
-# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+# CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#1   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 changelog:0.3.352#5   not-applicable  a CLI fix to resume; argv and the pipe are unchanged
-changelog:0.3.349#3   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.349#4   not-applicable  a CLI fix to a forked resume; argv is unchanged
-changelog:0.3.347#1   not-applicable  a new field in the rewind_files answer, carried raw
-changelog:0.3.347#4   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.347#6   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.347#12  not-applicable  a CLI change behind rewind_files; the request and answer keep their shape
-changelog:0.3.346#7   not-ported      the @alpha session store; attn keeps its own chat log (D6)
-changelog:0.3.345#2   not-ported      a conformance suite for the @alpha session store (D6)
-changelog:0.3.341#5   not-applicable  a CLI fix to a forked resume; argv is unchanged
-changelog:0.3.340#3   not-applicable  a CLI fix to a forked session; argv is unchanged
-changelog:0.3.337#2   not-applicable  a CLI change to transcript files, which the port never reads
-changelog:0.3.337#5   not-applicable  error text, which is attn's own (error-text)
-changelog:0.3.333#4   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.333#5   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.331#5   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-changelog:0.3.331#6   not-applicable  a CLI change behind rewind_files; the request and answer keep their shape
-changelog:0.3.329#7   not-applicable  a CLI change behind rewind_conversation; the answer is carried raw
-changelog:0.3.328#2   not-applicable  a CLI variable the caller sets through env, which the port passes on

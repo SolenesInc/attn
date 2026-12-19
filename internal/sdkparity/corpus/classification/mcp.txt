@@ -165,20 +165,5 @@ member:UserDialogResult.*                                                  passt
 changelog:0.3.353#5                                             not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
 changelog:0.3.353#6                                             not-applicable  a CLI fix behind mcp_set_servers; the request and answer are unchanged
 
-# CHANGELOG from the floor (CLI 2.1.326) up to the pin
+# CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 changelog:0.3.352#10  ported          claudesdk.callSetMcpServers
-changelog:0.3.349#1   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
-changelog:0.3.349#2   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
-changelog:0.3.349#7   not-applicable  a CLI fix to the read_mcp_resource answer, carried raw
-changelog:0.3.346#6   not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
-changelog:0.3.340#5   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
-changelog:0.3.340#6   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
-changelog:0.3.340#7   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
-changelog:0.3.334#8   not-ported      a Go in-process server answers each message and sends no request of its own (McpServerInstance)
-changelog:0.3.333#1   not-applicable  the default at the pin, which member:Options.mcpServersDelivery classifies; it sets the floor at 2.1.326
-changelog:0.3.330#6   ported          claudesdk.McpMessageRequest
-changelog:0.3.329#4   not-applicable  memory inside the TypeScript process; no channel shows it
-changelog:0.3.327#5   ported          claudesdk.McpMessageRequest
-changelog:0.3.327#6   ported          claudesdk.McpMessageRequest.Message
-changelog:0.3.327#7   not-applicable  a CLI change inside its MCP client; nothing on the pipe changes
-changelog:0.3.327#8   not-applicable  the CLI ignores them; the SDK sends an agent's entry as written (sweep agents#4)
