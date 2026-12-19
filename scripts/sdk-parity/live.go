@@ -94,6 +94,10 @@ func liveScenario(name string, f fetched, versionDir, cliPath, batch string, sta
 	return liveOutcome{reference: reference, diffs: diffs}, nil
 }
 
+// equalLengthDirs names the reference's and the port's run folders with one length, since the run root's path reaches
+// the model's token counts (diag-live-root-length: "reference" against "port" moved post_tokens by 2 to 5).
+var equalLengthDirs = map[string]string{"reference": "ref", "port": "prt"}
+
 // runSide runs one scenario once on the CLI at cliPath (the pinned one when empty), or on the scripted CLI for a
 // scenario with a cli script, with the reference or, for side "port", the Go port, under batch/<scenario>/<side>.
 func runSide(name, side string, f fetched, versionDir, cliPath, batch string, standIns *standIns) (sdkparity.Recording, error) {
@@ -109,7 +113,11 @@ func runSide(name, side string, f fetched, versionDir, cliPath, batch string, st
 	if prior, err := committedRecording(sc.Name); err == nil && prior.Meta.DurationMS > 0 {
 		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
 	}
-	root := filepath.Join(batch, filepath.FromSlash(sc.Name), side)
+	dir, ok := equalLengthDirs[side]
+	if !ok {
+		dir = side
+	}
+	root := filepath.Join(batch, filepath.FromSlash(sc.Name), dir)
 	result, err := runReference(runSpec{
 		scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root,
 		tripwire: tripwire, standIn: scripted, port: side == "port", cli: cliPath,
