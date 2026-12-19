@@ -9,6 +9,7 @@ use rune::Tx;
 use super::model::{Draft, Home, Surface, SurfaceId};
 use crate::State;
 use crate::attndoc::ot::{self, BlockOp};
+use crate::attndoc::{Block, Doc};
 
 #[derive(Default)]
 pub(crate) struct BlockDocs {
@@ -22,13 +23,15 @@ pub(crate) struct BlockDocs {
 struct Session {
     doc_id: String,
     client_id: String,
+    attached: bool,
     rev: i64,
+    confirmed: Doc,
     in_flight: Option<(String, Vec<BlockOp>)>,
     queued: Vec<BlockOp>,
+    replayed: bool,
 }
 
 pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
-    detach(state, id);
     let Some((load, path, host)) = state.notebook.surface(id).and_then(|s| {
         let open = s.open()?;
         if !matches!(open.draft, Draft::AttnDoc(_)) {
@@ -41,8 +44,25 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         };
         Some((s.load, path, host))
     }) else {
+        detach(state, id);
         return;
     };
+
+    state.notebook.block_docs.reconnect_wanted.remove(id);
+    let stale = state
+        .notebook
+        .block_docs
+        .sessions
+        .get_mut(id)
+        .filter(|sess| sess.attached)
+        .map(|sess| {
+            sess.attached = false;
+            (sess.doc_id.clone(), sess.client_id.clone())
+        });
+    if let Some((doc_id, client_id)) = stale {
+        close_remote(state, doc_id, client_id);
+    }
+    set_block_ot(state, id, false);
 
     state.notebook.block_docs.attach_gen += 1;
     let attach_gen = state.notebook.block_docs.attach_gen;
@@ -60,80 +80,152 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             request_id: Some(request_id),
             ..DocBlockOpenMessage::new()
         },
-        move |state, answer, _| {
-            let Ok(reply) = answer.outcome() else {
-                clear_attaching_if(state, &sid, attach_gen);
-                return;
-            };
-            let Some(snap) = reply.parse::<DocBlockSnapshotMessage>() else {
-                clear_attaching_if(state, &sid, attach_gen);
-                return;
-            };
-            if !snap.success {
-                clear_attaching_if(state, &sid, attach_gen);
-                return;
-            }
-            let (Some(doc_id), Some(client_id)) = (snap.doc, snap.client) else {
-                clear_attaching_if(state, &sid, attach_gen);
-                return;
-            };
-            if snap.raw_fallback == Some(true)
-                || state.notebook.block_docs.attaching.get(&sid) != Some(&attach_gen)
-            {
-                clear_attaching_if(state, &sid, attach_gen);
-                close_remote(state, doc_id, client_id);
+        move |state, answer, tx| {
+            let snap = answer
+                .outcome()
+                .ok()
+                .and_then(|reply| reply.parse::<DocBlockSnapshotMessage>());
+            let opened = snap
+                .as_ref()
+                .filter(|s| s.success)
+                .and_then(|s| Some((s.doc.clone()?, s.client.clone()?)));
+            let superseded = state.notebook.block_docs.attaching.get(&sid) != Some(&attach_gen);
+            if superseded {
+                if let Some((doc_id, client_id)) = opened {
+                    close_remote(state, doc_id, client_id);
+                }
                 return;
             }
             state.notebook.block_docs.attaching.remove(&sid);
-            let parsed_doc = match snap.doc_json.as_deref() {
-                Some(raw) => match crate::attndoc::parse_tolerant(raw) {
+            let surface_is_current = state.notebook.surface(&sid).is_some_and(|s| s.load == load);
+            let (Some(snap), Some((doc_id, client_id)), true) = (snap, opened, surface_is_current)
+            else {
+                if state.facts.connection == attn_client::Connection::Connected {
+                    fall_back_to_file(state, &sid, tx);
+                }
+                return;
+            };
+            let parsed = (snap.raw_fallback != Some(true))
+                .then_some(snap.doc_json.as_deref())
+                .flatten()
+                .and_then(|raw| match crate::attndoc::parse_tolerant(raw) {
                     crate::attndoc::ParseOutcome::Parsed { doc, .. } => Some(doc),
-                    crate::attndoc::ParseOutcome::RawFallback { .. } => {
-                        close_remote(state, doc_id, client_id);
-                        return;
-                    }
-                },
-                None => None,
-            };
-            let Some(surface) = state.notebook.surface_mut(&sid).filter(|s| s.load == load) else {
+                    crate::attndoc::ParseOutcome::RawFallback { .. } => None,
+                });
+            let Some(parsed) = parsed else {
                 close_remote(state, doc_id, client_id);
+                fall_back_to_file(state, &sid, tx);
                 return;
             };
-            let Some(open) = surface.open_mut() else {
-                close_remote(state, doc_id, client_id);
-                return;
-            };
-            let Draft::AttnDoc(ed) = &mut open.draft else {
-                close_remote(state, doc_id, client_id);
-                return;
-            };
-            if let Some(doc) = parsed_doc {
-                ed.follow_doc(doc);
-            }
-            open.disk = ed.to_canonical_json();
-            open.clean_rev = ed.edit_rev;
-            open.block_ot = true;
-            open.edited_at = None;
-            if let Some(prev) = state.notebook.block_docs.sessions.insert(
-                sid,
-                Session {
-                    doc_id,
-                    client_id,
-                    rev: snap.rev.unwrap_or(0),
-                    in_flight: None,
-                    queued: Vec::new(),
-                },
-            ) {
-                close_remote(state, prev.doc_id, prev.client_id);
-            }
+            adopt_snapshot(
+                state,
+                &sid,
+                doc_id,
+                client_id,
+                snap.rev.unwrap_or(0),
+                parsed,
+            );
         },
         tx,
     );
 }
 
-fn clear_attaching_if(state: &mut State, sid: &SurfaceId, expected: u64) {
-    if state.notebook.block_docs.attaching.get(sid) == Some(&expected) {
-        state.notebook.block_docs.attaching.remove(sid);
+fn adopt_snapshot(
+    state: &mut State,
+    id: &SurfaceId,
+    doc_id: String,
+    client_id: String,
+    rev: i64,
+    snapshot: Doc,
+) {
+    let sess = state
+        .notebook
+        .block_docs
+        .sessions
+        .entry(id.clone())
+        .or_insert_with(|| Session {
+            doc_id: String::new(),
+            client_id: String::new(),
+            attached: false,
+            rev: 0,
+            confirmed: snapshot.clone(),
+            in_flight: None,
+            queued: Vec::new(),
+            replayed: false,
+        });
+    let in_flight = sess.in_flight.take().map(|(_, ops)| ops);
+    let queued = std::mem::take(&mut sess.queued);
+    let (doc, kept) = replay_unconfirmed(&sess.confirmed, &snapshot, in_flight, queued);
+    sess.confirmed = snapshot;
+    sess.doc_id = doc_id;
+    sess.client_id = client_id;
+    sess.rev = rev;
+    sess.attached = true;
+    sess.replayed = !kept.is_empty();
+    sess.queued = kept;
+
+    if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut)
+        && let Draft::AttnDoc(ed) = &mut open.draft
+    {
+        if ed.doc != doc {
+            ed.follow_doc(doc);
+        }
+        open.disk = ed.to_canonical_json();
+        open.clean_rev = ed.edit_rev;
+        open.block_ot = true;
+        open.edited_at = None;
+    }
+    flush_session(state, id);
+}
+
+fn replay_unconfirmed(
+    confirmed: &Doc,
+    snapshot: &Doc,
+    in_flight: Option<Vec<BlockOp>>,
+    queued: Vec<BlockOp>,
+) -> (Doc, Vec<BlockOp>) {
+    let landed = in_flight
+        .as_deref()
+        .and_then(|ops| ot::apply_ops(confirmed, ops).ok())
+        .map(|(landed, _)| landed)
+        .filter(|landed| landed == snapshot);
+    let base = landed.as_ref().unwrap_or(confirmed);
+    let pending = in_flight
+        .filter(|_| landed.is_none())
+        .into_iter()
+        .flatten()
+        .chain(queued);
+    let text_of = |doc: &Doc, id: &str| doc.block(id).map(Block::plain_text);
+    let mut doc = snapshot.clone();
+    let mut kept = Vec::new();
+    for op in pending {
+        let edited_text_block = match &op {
+            BlockOp::Splice { block_id, .. }
+            | BlockOp::Format { block_id, .. }
+            | BlockOp::Split { block_id, .. } => Some(block_id.as_str()),
+            BlockOp::Join { target_id, .. } => Some(target_id.as_str()),
+            _ => None,
+        };
+        if edited_text_block.is_some_and(|b| text_of(base, b) != text_of(snapshot, b)) {
+            continue;
+        }
+        if let Ok((next, committed)) = ot::apply_ops(&doc, std::slice::from_ref(&op)) {
+            doc = next;
+            kept.extend(committed);
+        }
+    }
+    (doc, kept)
+}
+
+fn fall_back_to_file(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
+    detach(state, id);
+    let dirty = state
+        .notebook
+        .surface(id)
+        .and_then(Surface::open)
+        .is_some_and(super::model::Open::dirty);
+    if dirty {
+        super::edited(state, id, tx);
     }
 }
 
@@ -148,39 +240,35 @@ fn close_remote(state: &mut State, doc_id: String, client_id: String) {
 pub(crate) fn detach(state: &mut State, id: &SurfaceId) {
     state.notebook.block_docs.attaching.remove(id);
     state.notebook.block_docs.reconnect_wanted.remove(id);
-    if let Some(sess) = state.notebook.block_docs.sessions.remove(id) {
+    if let Some(sess) = state.notebook.block_docs.sessions.remove(id)
+        && sess.attached
+    {
         close_remote(state, sess.doc_id, sess.client_id);
     }
-    if state
-        .notebook
-        .surface(id)
-        .and_then(Surface::open)
-        .is_some_and(|o| o.block_ot)
-        && let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut)
-    {
-        open.block_ot = false;
-    }
+    set_block_ot(state, id, false);
 }
 
 pub(crate) fn disconnected(state: &mut State) {
     let bd = &mut state.notebook.block_docs;
-    for id in bd.sessions.keys().chain(bd.attaching.keys()) {
-        bd.reconnect_wanted.insert(id.clone());
+    let away: Vec<SurfaceId> = bd
+        .sessions
+        .keys()
+        .chain(bd.attaching.keys())
+        .cloned()
+        .collect();
+    bd.reconnect_wanted.extend(away.iter().cloned());
+    for sess in bd.sessions.values_mut() {
+        sess.attached = false;
     }
-    bd.sessions.clear();
     bd.attaching.clear();
-    if let Some(open) = state
-        .notebook
-        .fullscreen
-        .as_mut()
-        .and_then(Surface::open_mut)
-    {
-        open.block_ot = false;
+    for id in &away {
+        set_block_ot(state, id, false);
     }
-    for surface in state.notebook.tiles.values_mut() {
-        if let Some(open) = surface.open_mut() {
-            open.block_ot = false;
-        }
+}
+
+fn set_block_ot(state: &mut State, id: &SurfaceId, on: bool) {
+    if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut) {
+        open.block_ot = on;
     }
 }
 
@@ -227,7 +315,7 @@ fn flush_session(state: &mut State, id: &SurfaceId) {
         let Some(sess) = bd.sessions.get_mut(id) else {
             return;
         };
-        if sess.in_flight.is_some() || sess.queued.is_empty() {
+        if !sess.attached || sess.in_flight.is_some() || sess.queued.is_empty() {
             return;
         }
         bd.next_op += 1;
@@ -269,15 +357,18 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
     }
 }
 
-fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
-    let sid = state
+fn attached_session(state: &State, doc: &str, client: &str) -> Option<SurfaceId> {
+    state
         .notebook
         .block_docs
         .sessions
         .iter()
-        .find(|(_, s)| s.doc_id == msg.doc && s.client_id == msg.client)
-        .map(|(id, _)| id.clone());
-    let Some(sid) = sid else {
+        .find(|(_, s)| s.attached && s.doc_id == doc && s.client_id == client)
+        .map(|(id, _)| id.clone())
+}
+
+fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
+    let Some(sid) = attached_session(state, &msg.doc, &msg.client) else {
         return false;
     };
 
@@ -302,7 +393,8 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         return true;
     }
 
-    let server_ops = if acks_in_flight {
+    let stale_ack = acks_in_flight && msg.rev <= current_rev;
+    let server_ops = if stale_ack {
         Vec::new()
     } else {
         let Ok(ops) = ot::decode_ops_json(&msg.ops_json) else {
@@ -312,17 +404,23 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         ops
     };
 
+    let mut mirror_failed = false;
     let (is_ack, apply_to_view) = {
         let Some(sess) = state.notebook.block_docs.sessions.get_mut(&sid) else {
             return true;
         };
         sess.rev = sess.rev.max(msg.rev);
+        match ot::apply_ops(&sess.confirmed, &server_ops) {
+            Ok((confirmed, _)) => sess.confirmed = confirmed,
+            Err(_) => mirror_failed = true,
+        }
         if sess
             .in_flight
             .as_ref()
             .is_some_and(|(id, _)| *id == msg.op_id)
         {
             sess.in_flight = None;
+            sess.replayed = false;
             (true, Vec::new())
         } else {
             let mut to_apply = server_ops;
@@ -347,7 +445,7 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         .get(&sid)
         .is_some_and(|s| s.in_flight.is_some() || !s.queued.is_empty());
 
-    let mut needs_reattach = false;
+    let mut needs_reattach = mirror_failed;
     if let Some(open) = state.notebook.surface_mut(&sid).and_then(Surface::open_mut)
         && let Draft::AttnDoc(ed) = &mut open.draft
     {
@@ -372,16 +470,14 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
 }
 
 fn on_refused(state: &mut State, msg: DocBlockRefusedMessage, tx: &mut Tx) -> bool {
-    let sid = state
-        .notebook
-        .block_docs
-        .sessions
-        .iter()
-        .find(|(_, s)| s.doc_id == msg.doc && s.client_id == msg.client)
-        .map(|(id, _)| id.clone());
-    let Some(sid) = sid else {
+    let Some(sid) = attached_session(state, &msg.doc, &msg.client) else {
         return false;
     };
+    if let Some(sess) = state.notebook.block_docs.sessions.get_mut(&sid)
+        && std::mem::take(&mut sess.replayed)
+    {
+        sess.in_flight = None;
+    }
     attach(state, &sid, tx);
     true
 }
