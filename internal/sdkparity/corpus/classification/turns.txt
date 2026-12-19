@@ -3,64 +3,86 @@
 
 # Options
 member:Options.verbatimPrompts                          planned         Begin does not copy the option into the turns state yet; the port sets client_composed in claudesdk.State.send
+
 # Query
 member:Query.streamInput                                planned         kernel replay has no call step yet; the port is query.Query.StreamInput
+
 # stdout kinds
 wire.stdout:assistant                                   ported          claudesdk.onAssistant
-wire.stdout:result/error_during_execution               planned
-wire.stdout:result/error_max_budget_usd                 planned
-wire.stdout:result/error_max_structured_output_retries  planned
-wire.stdout:result/error_max_turns                      planned
+wire.stdout:result/error_during_execution               planned         every scenario that shows it waits on rows of other families; the port is claudesdk.onResultErrorDuringExecution
+wire.stdout:result/error_max_budget_usd                 planned         turns/max-budget waits on spawn porting maxBudgetUsd; the port is claudesdk.onResultErrorMaxBudgetUsd
+wire.stdout:result/error_max_structured_output_retries  planned         turns/structured-output-retries waits on spawn porting outputFormat; the port is claudesdk.onResultErrorMaxStructuredOutputRetries
+wire.stdout:result/error_max_turns                      planned         turns/max-turns waits on spawn porting maxTurns; the port is claudesdk.onResultErrorMaxTurns
 wire.stdout:result/success                              ported          claudesdk.onResultSuccess
-wire.stdout:stream_event                                planned
+wire.stdout:stream_event                                planned         every scenario that shows it waits on rows of other families; the port is claudesdk.onStreamEvent
 wire.stdout:system/init                                 ported          claudesdk.onSystemInit
-wire.stdout:system/local_command_output                 planned
-wire.stdout:user                                        planned
+wire.stdout:system/local_command_output                 ported          claudesdk.onSystemLocalCommandOutput
+wire.stdout:user                                        ported          claudesdk.onUser
 
 # messages
-message:SDKAssistantMessage                             planned
-message:SDKLocalCommandOutputMessage                    planned
-message:SDKPartialAssistantMessage                      planned
-message:SDKResultMessage                                planned
-message:SDKSystemMessage                                planned
-message:SDKUserMessage                                  planned
-message:SDKUserMessageReplay                            planned
+message:SDKAssistantMessage                             ported          claudesdk.Message.Assistant
+message:SDKLocalCommandOutputMessage                    ported          claudesdk.Message.LocalCommandOutput
+message:SDKPartialAssistantMessage                      ported          claudesdk.Message.PartialAssistant
+message:SDKResultMessage                                ported          claudesdk.Message.Result
+message:SDKSystemMessage                                ported          claudesdk.Message.SystemInit
+message:SDKUserMessage                                  ported          claudesdk.Message.User
+message:SDKUserMessageReplay                            ported          claudesdk.Message.User
 
 # captures
-capture.stdout:command_lifecycle                        planned
+capture.stdout:command_lifecycle                        planned         its scenarios send objects, which the port driver and kernel replay do not build as driver.mjs does yet; the port is claudesdk.onCommandLifecycle
 
 # types
-enum:FastModeDisabledReason=*                           planned
-enum:FastModeState=*                                    planned
-enum:SDKMessageOrigin.*                                 planned
+enum:FastModeDisabledReason=*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:FastModeState=*                                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:SDKMessageOrigin.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKResultError.*                                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKResultSuccess.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKSystemMessage.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:SDKUserMessage.*                                   planned
+enum:SDKUserMessage.*                                   passthrough     a caller's message goes to the CLI as given: UserMessage.Raw keeps it
 enum:SDKUserMessageReplay.*                             passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:TerminalReason=*                                   planned
-export:FastModeDisabledReason                           planned
-export:FastModeState                                    planned
-export:SDKAssistantMessage                              planned
-export:SDKLocalCommandOutputMessage                     planned
+enum:TerminalReason=aborted_streaming                   ported          claudesdk.TerminalAbortedStreaming
+enum:TerminalReason=aborted_tools                       ported          claudesdk.TerminalAbortedTools
+enum:TerminalReason=api_error                           ported          claudesdk.TerminalAPIError
+enum:TerminalReason=background_requested                ported          claudesdk.TerminalBackgroundRequested
+enum:TerminalReason=blocking_limit                      ported          claudesdk.TerminalBlockingLimit
+enum:TerminalReason=budget_exhausted                    ported          claudesdk.TerminalBudgetExhausted
+enum:TerminalReason=completed                           ported          claudesdk.TerminalCompleted
+enum:TerminalReason=conversation_ended                  ported          claudesdk.TerminalConversationEnded
+enum:TerminalReason=five_hour_line_reached              ported          claudesdk.TerminalFiveHourLineReached
+enum:TerminalReason=hook_stopped                        ported          claudesdk.TerminalHookStopped
+enum:TerminalReason=image_error                         ported          claudesdk.TerminalImageError
+enum:TerminalReason=malformed_tool_use_exhausted        ported          claudesdk.TerminalMalformedToolUseExhausted
+enum:TerminalReason=max_turns                           ported          claudesdk.TerminalMaxTurns
+enum:TerminalReason=model_error                         ported          claudesdk.TerminalModelError
+enum:TerminalReason=prompt_too_long                     ported          claudesdk.TerminalPromptTooLong
+enum:TerminalReason=rapid_refill_breaker                ported          claudesdk.TerminalRapidRefillBreaker
+enum:TerminalReason=stop_hook_prevented                 ported          claudesdk.TerminalStopHookPrevented
+enum:TerminalReason=structured_output_retry_exhausted   ported          claudesdk.TerminalStructuredOutputRetryExhausted
+enum:TerminalReason=tool_deferred                       ported          claudesdk.TerminalToolDeferred
+enum:TerminalReason=tool_deferred_unavailable           ported          claudesdk.TerminalToolDeferredUnavailable
+enum:TerminalReason=turn_setup_failed                   ported          claudesdk.TerminalTurnSetupFailed
+export:FastModeDisabledReason                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:FastModeState                                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKAssistantMessage                              ported          claudesdk.Assistant
+export:SDKLocalCommandOutputMessage                     ported          claudesdk.LocalCommandOutput
 export:SDKMessage                                       not-applicable  a union; each member is classified on its own row
-export:SDKMessageOrigin                                 planned
-export:SDKPartialAssistantMessage                       planned
-export:SDKResultError                                   planned
+export:SDKMessageOrigin                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKPartialAssistantMessage                       ported          claudesdk.PartialAssistant
+export:SDKResultError                                   ported          claudesdk.Result
 export:SDKResultMessage                                 not-applicable  a union; each member is classified on its own row
-export:SDKResultSuccess                                 planned
-export:SDKSystemMessage                                 planned
-export:SDKUserMessage                                   planned
-export:SDKUserMessageReplay                             planned
-export:TerminalReason                                   planned
+export:SDKResultSuccess                                 ported          claudesdk.Result
+export:SDKSystemMessage                                 ported          claudesdk.SystemInit
+export:SDKUserMessage                                   ported          claudesdk.UserMessage
+export:SDKUserMessageReplay                             ported          claudesdk.User
+export:TerminalReason                                   ported          claudesdk.TerminalReason
 member:SDKAssistantMessage.*                            passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKLocalCommandOutputMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKMessageOrigin.*                               planned
+member:SDKMessageOrigin.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKPartialAssistantMessage.*                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKResultError.*                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKResultSuccess.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKSystemMessage.*                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKUserMessage.*                                 planned
+member:SDKUserMessage.*                                 passthrough     a caller's message goes to the CLI as given: UserMessage.Raw keeps it
 member:SDKUserMessageReplay.*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
@@ -72,8 +94,8 @@ changelog:0.3.348#3   not-applicable  a CLI fix to stream_event order; the port 
 changelog:0.3.347#15  not-applicable  a new field in result, carried raw
 changelog:0.3.347#16  not-applicable  a change to a CLI slash command's output; the pipe is unchanged
 changelog:0.3.346#5   not-applicable  a CLI fix to a skill's result text; no new frame or field
-changelog:0.3.346#9   planned         a control message in a prompt stream ends the query with a TypeError
-changelog:0.3.345#10  planned         assistant and compact_boundary lines in a prompt stream draw a warning
+changelog:0.3.346#9   planned         a control message in a prompt stream ends the query with a TypeError; needs a scenario
+changelog:0.3.345#10  not-applicable  a Node process warning no channel shows; the message still goes to the CLI as given
 changelog:0.3.341#6   not-applicable  a CLI change to the init frame, carried raw
 changelog:0.3.339#2   not-applicable  a CLI change; the assistant frame is carried raw
 changelog:0.3.337#4   not-applicable  a CLI fix to replayed user lines; the port yields stdout as it comes
