@@ -2,125 +2,154 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-enum:Options.mcpServersDelivery=*                               planned
-member:Options.mcpServers                                       planned
-member:Options.mcpServersDelivery                               planned
-member:Options.onElicitation                                    planned
-member:Options.onUserDialog                                     planned
-member:Options.strictMcpConfig                                  planned
-member:Options.supportedDialogKinds                             planned
+enum:Options.mcpServersDelivery=argv                                       ported          claudesdk.Options.McpServersDelivery
+enum:Options.mcpServersDelivery=initialize                                 ported          claudesdk.Options.McpServersDelivery
+member:Options.mcpServers                                                  planned         built in claudesdk.Options.McpServers; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Options.mcpServersDelivery                                          planned         built in claudesdk.Options.McpServersDelivery; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
+member:Options.onElicitation                                               planned         built in claudesdk.Options.OnElicitation; in force with mcp/elicitation-accepted once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Options.onUserDialog                                                planned         built in claudesdk.Options.OnUserDialog; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
+member:Options.strictMcpConfig                                             planned         built in claudesdk.argvStrictMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
+member:Options.supportedDialogKinds                                        planned         built in claudesdk.initSupportedDialogKinds; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
 
 # Query
-member:Query.mcpServerStatus                                    planned
-member:Query.readMcpResource                                    planned
-member:Query.reconnectMcpServer                                 planned
-member:Query.setMcpPermissionModeOverride                       planned
-member:Query.setMcpServers                                      planned
-member:Query.toggleMcpServer                                    planned
+member:Query.mcpServerStatus                                               planned         built in query.Query.McpServerStatus; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.readMcpResource                                               planned         built in query.Query.ReadMcpResource; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.reconnectMcpServer                                            planned         built in query.Query.ReconnectMcpServer; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.setMcpPermissionModeOverride                                  planned         built in query.Query.SetMcpPermissionModeOverride; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.setMcpServers                                                 planned         built in query.Query.SetMcpServers; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.toggleMcpServer                                               planned         built in query.Query.ToggleMcpServer; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
 
 # initialize
-member:SDKControlInitializeRequest.mcpServers                   planned
-member:SDKControlInitializeRequest.sdkMcpServerConfigs          planned
-member:SDKControlInitializeRequest.sdkMcpServerConfigs.*        planned
-member:SDKControlInitializeRequest.sdkMcpServerManifests        planned
-member:SDKControlInitializeRequest.sdkMcpServerManifests.*      planned
-member:SDKControlInitializeRequest.sdkMcpServerManifestsOrigin  planned
-member:SDKControlInitializeRequest.sdkMcpServers                planned
-member:SDKControlInitializeRequest.supportedDialogKinds         planned
+member:SDKControlInitializeRequest.mcpServers                              ported          claudesdk.initMcpServers
+member:SDKControlInitializeRequest.sdkMcpServerConfigs                     ported          claudesdk.initSdkMcpServerConfigs
+member:SDKControlInitializeRequest.sdkMcpServerConfigs.timeout             ported          claudesdk.initSdkMcpServerConfigs
+member:SDKControlInitializeRequest.sdkMcpServerConfigs.tools               ported          claudesdk.initSdkMcpServerConfigs
+member:SDKControlInitializeRequest.sdkMcpServerManifests                   ported          claudesdk.initSdkMcpServerManifests
+member:SDKControlInitializeRequest.sdkMcpServerManifests.initializeResult  ported          claudesdk.McpServerManifest.InitializeResult
+member:SDKControlInitializeRequest.sdkMcpServerManifests.toolsListResult   ported          claudesdk.McpServerManifest.ToolsListResult
+member:SDKControlInitializeRequest.sdkMcpServerManifestsOrigin             not-applicable  the CLI reads it only over a remote session transport; the port speaks stdio, which needs no marker (sdk.d.ts)
+member:SDKControlInitializeRequest.sdkMcpServers                           ported          claudesdk.initSdkMcpServers
+member:SDKControlInitializeRequest.supportedDialogKinds                    ported          claudesdk.initSupportedDialogKinds
 
 # control requests
-wire.control_request:elicitation                                planned
-wire.control_request:mcp_message                                planned
-wire.control_request:mcp_read_resource                          planned
-wire.control_request:mcp_reconnect                              planned
-wire.control_request:mcp_set_servers                            planned
-wire.control_request:mcp_status                                 planned
-wire.control_request:mcp_toggle                                 planned
-wire.control_request:request_user_dialog                        planned
+wire.control_request:elicitation                                           planned         built in claudesdk.ElicitationControlRequest; in force with mcp/elicitation-accepted once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:mcp_message                                           planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server; in force with mcp/sdk-tool then
+wire.control_request:mcp_read_resource                                     planned         built in claudesdk.McpReadResourceRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:mcp_reconnect                                         planned         built in claudesdk.McpReconnectRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:mcp_set_servers                                       planned         built in claudesdk.McpSetServersRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:mcp_status                                            planned         built in claudesdk.McpStatusRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:mcp_toggle                                            planned         built in claudesdk.McpToggleRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.control_request:request_user_dialog                                   planned         built in claudesdk.UserDialogControlRequest; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
 
 # stdout kinds
-wire.stdout:system/elicitation_complete                         planned
+wire.stdout:system/elicitation_complete                                    planned         built in claudesdk.onSystemElicitationComplete; in force with mcp/elicitation-url-complete once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
 
 # messages
-message:SDKElicitationCompleteMessage                           planned
+message:SDKElicitationCompleteMessage                                      ported          claudesdk.Message.ElicitationComplete
 
 # captures
-capture.argv:--await-initialize                                 planned
-capture.argv:--mcp-config+                                      planned
-capture.argv:--strict-mcp-config                                planned
-capture.control_request:set_mcp_permission_mode_override        planned
+capture.argv:--await-initialize                                            planned         built in claudesdk.argvAwaitInitialize; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+capture.argv:--mcp-config+                                                 planned         built in claudesdk.argvMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
+capture.argv:--strict-mcp-config                                           planned         built in claudesdk.argvStrictMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
+capture.control_request:set_mcp_permission_mode_override                   planned         built in claudesdk.SetMcpPermissionModeOverrideRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
 
 # types
-decl:CreateSdkMcpServerOptions                                  planned
-decl:SDKControlElicitationRequest                               planned
-decl:SDKControlMcpMessageRequest                                planned
-decl:SDKControlMcpReadResourceRequest                           planned
-decl:SDKControlMcpReconnectRequest                              planned
-decl:SDKControlMcpSetServersRequest                             planned
-decl:SDKControlMcpStatusRequest                                 planned
-decl:SDKControlMcpStatusResponse                                planned
-decl:SDKControlMcpToggleRequest                                 planned
-decl:SDKControlRequestUserDialogRequest                         planned
-enum:ConfigScope=*                                              planned
-enum:ElicitationRequest.*                                       passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-enum:McpServerStatus.*                                          passthrough     the method hands back the CLI's answer as decoded JSON
-enum:McpServerToolPolicy.*                                      passthrough     the method hands back the CLI's answer as decoded JSON
-enum:SDKControlElicitationRequest.*                             planned
-export:AnyZodRawShape                                           not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
-export:ConfigScope                                              planned
-export:ElicitationRequest                                       planned
-export:ElicitationResult                                        planned
-export:InferShape                                               not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
-export:McpClaudeAIProxyServerConfig                             planned
-export:McpHttpServerConfig                                      planned
-export:McpSSEServerConfig                                       planned
-export:McpSdkServerConfig                                       planned
-export:McpSdkServerConfigWithInstance                           planned
-export:McpServerConfig                                          planned
-export:McpServerConfigForProcessTransport                       planned
-export:McpServerProvenance                                      planned
-export:McpServerStatus                                          planned
-export:McpServerStatusConfig                                    planned
-export:McpServerToolPolicy                                      planned
-export:McpSetServersResult                                      planned
-export:McpStdioServerConfig                                     planned
-export:OnElicitation                                            planned
-export:OnUserDialog                                             planned
-export:SDKControlMcpReadResourceResponse                        planned
-export:SDKElicitationCompleteMessage                            planned
-export:SDKMcpResourceLink                                       planned
-export:SdkMcpToolDefinition                                     planned
-export:UserDialogRequest                                        planned
-export:UserDialogResult                                         planned
-export:createSdkMcpServer                                       planned
-export:tool                                                     planned
-member:CreateSdkMcpServerOptions.*                              planned
-member:ElicitationRequest.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:McpClaudeAIProxyServerConfig.*                           planned
-member:McpHttpServerConfig.*                                    planned
-member:McpSSEServerConfig.*                                     planned
-member:McpSdkServerConfig.*                                     planned
-member:McpSdkServerConfigWithInstance.*                         planned
-member:McpServerProvenance.*                                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:McpServerStatus.*                                        passthrough     the method hands back the CLI's answer as decoded JSON
-member:McpServerToolPolicy.*                                    passthrough     the method hands back the CLI's answer as decoded JSON
-member:McpSetServersResult.*                                    passthrough     the method hands back the CLI's answer as decoded JSON
-member:McpStdioServerConfig.*                                   planned
-member:SDKControlElicitationRequest.*                           planned
-member:SDKControlMcpMessageRequest.*                            planned
-member:SDKControlMcpReadResourceRequest.*                       planned
-member:SDKControlMcpReadResourceResponse.*                      passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlMcpReconnectRequest.*                          planned
-member:SDKControlMcpSetServersRequest.*                         planned
-member:SDKControlMcpStatusRequest.*                             planned
-member:SDKControlMcpStatusResponse.*                            passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlMcpToggleRequest.*                             planned
-member:SDKControlRequestUserDialogRequest.*                     planned
-member:SDKElicitationCompleteMessage.*                          passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKMcpResourceLink.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SdkMcpToolDefinition.*                                   planned
-member:UserDialogRequest.*                                      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:UserDialogResult.*                                       passthrough     the callback's answer goes to the CLI as JSON
+decl:CreateSdkMcpServerOptions                                             planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+decl:SDKControlElicitationRequest                                          ported          claudesdk.ElicitationControlRequest
+decl:SDKControlMcpMessageRequest                                           planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+decl:SDKControlMcpReadResourceRequest                                      ported          claudesdk.McpReadResourceRequest
+decl:SDKControlMcpReconnectRequest                                         ported          claudesdk.McpReconnectRequest
+decl:SDKControlMcpSetServersRequest                                        ported          claudesdk.McpSetServersRequest
+decl:SDKControlMcpStatusRequest                                            ported          claudesdk.McpStatusRequest
+decl:SDKControlMcpStatusResponse                                           ported          claudesdk.resultMcpServerStatus
+decl:SDKControlMcpToggleRequest                                            ported          claudesdk.McpToggleRequest
+decl:SDKControlRequestUserDialogRequest                                    ported          claudesdk.UserDialogControlRequest
+enum:ConfigScope=*                                                         passthrough     the method hands back the CLI's answer as decoded JSON
+enum:ElicitationRequest.*                                                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+enum:McpServerStatus.*                                                     passthrough     the method hands back the CLI's answer as decoded JSON
+enum:McpServerToolPolicy.*                                                 passthrough     the method hands back the CLI's answer as decoded JSON
+enum:SDKControlElicitationRequest.mode=form                                ported          claudesdk.ElicitationControlRequest.Mode
+enum:SDKControlElicitationRequest.mode=url                                 ported          claudesdk.ElicitationControlRequest.Mode
+export:AnyZodRawShape                                                      not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
+export:ConfigScope                                                         passthrough     the method hands back the CLI's answer as decoded JSON
+export:ElicitationRequest                                                  ported          claudesdk.ElicitationRequest
+export:ElicitationResult                                                   passthrough     the callback's answer goes to the CLI as JSON
+export:InferShape                                                          not-applicable  TypeScript typing over zod; Go tool definitions carry JSON Schema
+export:McpClaudeAIProxyServerConfig                                        passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:McpHttpServerConfig                                                 passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:McpSSEServerConfig                                                  passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:McpSdkServerConfig                                                  ported          claudesdk.McpServerConfig.InProcess
+export:McpSdkServerConfigWithInstance                                      ported          claudesdk.McpServerConfig.Instance
+export:McpServerConfig                                                     ported          claudesdk.McpServerConfig
+export:McpServerConfigForProcessTransport                                  passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:McpServerProvenance                                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:McpServerStatus                                                     passthrough     the method hands back the CLI's answer as decoded JSON
+export:McpServerStatusConfig                                               passthrough     the method hands back the CLI's answer as decoded JSON
+export:McpServerToolPolicy                                                 passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:McpSetServersResult                                                 passthrough     the method hands back the CLI's answer as decoded JSON
+export:McpStdioServerConfig                                                passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+export:OnElicitation                                                       ported          claudesdk.OnElicitation
+export:OnUserDialog                                                        ported          claudesdk.OnUserDialog
+export:SDKControlMcpReadResourceResponse                                   passthrough     the method hands back the CLI's answer as decoded JSON
+export:SDKElicitationCompleteMessage                                       ported          claudesdk.ElicitationCompleteMessage
+export:SDKMcpResourceLink                                                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SdkMcpToolDefinition                                                planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+export:UserDialogRequest                                                   ported          claudesdk.UserDialogRequest
+export:UserDialogResult                                                    passthrough     the callback's answer goes to the CLI as JSON
+export:createSdkMcpServer                                                  planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+export:tool                                                                planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+member:CreateSdkMcpServerOptions.*                                         planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+member:ElicitationRequest.*                                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:McpClaudeAIProxyServerConfig.*                                      passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+member:McpHttpServerConfig.*                                               passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+member:McpSSEServerConfig.*                                                passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+member:McpSdkServerConfig.name                                             passthrough     sdkMcpServers names an in-process server by its mcpServers key (mcp/sdk-tool); the entry goes nowhere else
+member:McpSdkServerConfig.timeout                                          ported          claudesdk.initSdkMcpServerConfigs
+member:McpSdkServerConfig.tools                                            ported          claudesdk.initSdkMcpServerConfigs
+member:McpSdkServerConfig.type                                             ported          claudesdk.McpServerConfig.InProcess
+member:McpSdkServerConfigWithInstance.instance                             ported          claudesdk.McpServerConfig.Instance
+member:McpServerProvenance.*                                               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:McpServerStatus.*                                                   passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpServerToolPolicy.*                                               passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpSetServersResult.*                                               passthrough     the method hands back the CLI's answer as decoded JSON
+member:McpStdioServerConfig.*                                              passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
+member:SDKControlElicitationRequest.description                            ported          claudesdk.ElicitationControlRequest.Description
+member:SDKControlElicitationRequest.display_name                           ported          claudesdk.ElicitationControlRequest.DisplayName
+member:SDKControlElicitationRequest.elicitation_id                         ported          claudesdk.ElicitationControlRequest.ElicitationID
+member:SDKControlElicitationRequest.mcp_server_name                        ported          claudesdk.ElicitationControlRequest.McpServerName
+member:SDKControlElicitationRequest.message                                ported          claudesdk.ElicitationControlRequest.Message
+member:SDKControlElicitationRequest.mode                                   ported          claudesdk.ElicitationControlRequest.Mode
+member:SDKControlElicitationRequest.property_order                         ported          claudesdk.ElicitationControlRequest.PropertyOrder
+member:SDKControlElicitationRequest.requested_schema                       ported          claudesdk.ElicitationControlRequest.RequestedSchema
+member:SDKControlElicitationRequest.subtype                                ported          claudesdk.ElicitationControlRequest.Subtype
+member:SDKControlElicitationRequest.title                                  ported          claudesdk.ElicitationControlRequest.Title
+member:SDKControlElicitationRequest.url                                    ported          claudesdk.ElicitationControlRequest.URL
+member:SDKControlMcpMessageRequest.message                                 planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+member:SDKControlMcpMessageRequest.server_name                             planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+member:SDKControlMcpMessageRequest.subtype                                 planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+member:SDKControlMcpReadResourceRequest.serverName                         ported          claudesdk.McpReadResourceRequest.ServerName
+member:SDKControlMcpReadResourceRequest.subtype                            ported          claudesdk.McpReadResourceRequest.Subtype
+member:SDKControlMcpReadResourceRequest.uri                                ported          claudesdk.McpReadResourceRequest.URI
+member:SDKControlMcpReadResourceResponse.*                                 passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlMcpReconnectRequest.serverName                            ported          claudesdk.McpReconnectRequest.ServerName
+member:SDKControlMcpReconnectRequest.subtype                               ported          claudesdk.McpReconnectRequest.Subtype
+member:SDKControlMcpSetServersRequest.servers                              ported          claudesdk.McpSetServersRequest.Servers
+member:SDKControlMcpSetServersRequest.subtype                              ported          claudesdk.McpSetServersRequest.Subtype
+member:SDKControlMcpStatusRequest.liveReply                                not-ported      mcpServerStatus() never sets it (mcp/server-methods); no public method sends it (D6)
+member:SDKControlMcpStatusRequest.subtype                                  ported          claudesdk.McpStatusRequest.Subtype
+member:SDKControlMcpStatusResponse.*                                       passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlMcpToggleRequest.enabled                                  ported          claudesdk.McpToggleRequest.Enabled
+member:SDKControlMcpToggleRequest.serverName                               ported          claudesdk.McpToggleRequest.ServerName
+member:SDKControlMcpToggleRequest.subtype                                  ported          claudesdk.McpToggleRequest.Subtype
+member:SDKControlRequestUserDialogRequest.dialog_kind                      ported          claudesdk.UserDialogControlRequest.DialogKind
+member:SDKControlRequestUserDialogRequest.payload                          ported          claudesdk.UserDialogControlRequest.Payload
+member:SDKControlRequestUserDialogRequest.subtype                          ported          claudesdk.UserDialogControlRequest.Subtype
+member:SDKControlRequestUserDialogRequest.tool_use_id                      ported          claudesdk.UserDialogControlRequest.ToolUseID
+member:SDKElicitationCompleteMessage.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SDKMcpResourceLink.*                                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:SdkMcpToolDefinition.*                                              planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+member:UserDialogRequest.*                                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+member:UserDialogResult.*                                                  passthrough     the callback's answer goes to the CLI as JSON
 
 # CHANGELOG
 changelog:0.3.353#5                                             not-applicable  a CLI fix inside its MCP client; nothing on the pipe changes
@@ -135,11 +164,11 @@ changelog:0.3.346#6   not-applicable  a CLI fix inside its MCP client; nothing o
 changelog:0.3.340#5   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
 changelog:0.3.340#6   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
 changelog:0.3.340#7   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
-changelog:0.3.334#8   planned         a request id an in-process server reuses while a tool call is open
+changelog:0.3.334#8   not-ported      a Go in-process server answers each message and sends no request of its own (McpServerInstance)
 changelog:0.3.333#1   not-applicable  the default at the pin, which member:Options.mcpServersDelivery classifies; it sets the floor at 2.1.326
-changelog:0.3.330#6   planned         in-process server ids across a reconnect; which side changed is unrecorded, so a scenario decides
+changelog:0.3.330#6   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
 changelog:0.3.329#4   not-applicable  memory inside the TypeScript process; no channel shows it
-changelog:0.3.327#5   planned         in-process server results across a reconnect; which side changed is unrecorded, so a scenario decides
-changelog:0.3.327#6   planned         the CLI in the window sends string ids to in-process servers; the bridge answers either
+changelog:0.3.327#5   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+changelog:0.3.327#6   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
 changelog:0.3.327#7   not-applicable  a CLI change inside its MCP client; nothing on the pipe changes
-changelog:0.3.327#8   planned         in-process servers in an agent's mcpServers are dropped with a warning
+changelog:0.3.327#8   not-applicable  the CLI ignores them; the SDK sends an agent's entry as written (sweep agents#4)

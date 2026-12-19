@@ -3,28 +3,29 @@ package query
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
 // McpServerStatus is mcpServerStatus(): each MCP server's status, as the CLI reports it.
-func (q *Query) McpServerStatus() (json.RawMessage, error) { return q.Call("mcpServerStatus") }
+func (q *Query) McpServerStatus() (json.RawMessage, error) { return q.mcpCall("mcpServerStatus") }
 
 // ReadMcpResource is readMcpResource(): one ui:// resource of a server the CLI dialed.
 func (q *Query) ReadMcpResource(serverName, uri string) (json.RawMessage, error) {
-	return q.Call("readMcpResource", serverName, uri)
+	return q.mcpCall("readMcpResource", serverName, uri)
 }
 
 // ToggleMcpServer is toggleMcpServer(): it enables or disables a server.
 func (q *Query) ToggleMcpServer(serverName string, enabled bool) error {
-	_, err := q.Call("toggleMcpServer", serverName, enabled)
+	_, err := q.mcpCall("toggleMcpServer", serverName, enabled)
 	return err
 }
 
 // ReconnectMcpServer is reconnectMcpServer().
 func (q *Query) ReconnectMcpServer(serverName string) error {
-	_, err := q.Call("reconnectMcpServer", serverName)
+	_, err := q.mcpCall("reconnectMcpServer", serverName)
 	return err
 }
 
@@ -36,13 +37,32 @@ func (q *Query) SetMcpServers(servers claudesdk.Record[claudesdk.McpServerConfig
 			return nil, fmt.Errorf("claudesdk: setMcpServers: the in-process server %s is not ported", f.Key)
 		}
 	}
-	return q.Call("setMcpServers", servers)
+	return q.mcpCall("setMcpServers", servers)
 }
 
 // SetMcpPermissionModeOverride is setMcpPermissionModeOverride(): mode "default" or "auto" pins a server's
 // permission mode, null clears it.
 func (q *Query) SetMcpPermissionModeOverride(serverName string, mode claudesdk.Null[string]) (json.RawMessage, error) {
-	return q.Call("setMcpPermissionModeOverride", serverName, mode)
+	return q.mcpCall("setMcpPermissionModeOverride", serverName, mode)
+}
+
+func (q *Query) mcpCall(method string, args ...any) (json.RawMessage, error) {
+	answer, err := q.Call(method, args...)
+	var refused *claudesdk.ControlError
+	if errors.As(err, &refused) {
+		return nil, &mcpRefusal{refused}
+	}
+	return answer, err
+}
+
+// mcpRefusal is the CLI's refusal of an MCP method's request, as the SDK throws it (mcp/server-methods, the
+// readMcpResource of a fake:// resource).
+type mcpRefusal struct{ *claudesdk.ControlError }
+
+func (e *mcpRefusal) Unwrap() error { return e.ControlError }
+
+func (e *mcpRefusal) Kind() claudesdk.ErrorKind {
+	return claudesdk.ErrorKind{Name: "Error", Fields: claudesdk.Record[any]{{Key: "errorClass", Value: "control_request_failed"}}}
 }
 
 // onElicitation answers with the caller's onElicitation, or declines as the SDK does without one.
