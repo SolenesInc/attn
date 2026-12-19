@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Lossless front matter left two legacy-seed wire tests expecting the old blank line after ---",
+  "at": "2026-12-19T06:20:22.077Z",
+  "fixesBug": "1e250c8cb2d55460d35072ada46f4426c3ff8d5e"
+}
