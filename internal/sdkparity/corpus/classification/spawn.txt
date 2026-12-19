@@ -23,7 +23,7 @@ member:Options.maxThinkingTokens                           planned
 member:Options.maxTurns                                    planned
 member:Options.model                                       planned
 member:Options.outputFormat                                planned
-member:Options.pathToClaudeCodeExecutable                  planned
+member:Options.pathToClaudeCodeExecutable                  ported          claudesdk.Options.PathToClaudeCodeExecutable
 member:Options.projectConfigRoot                           planned
 member:Options.promptSuggestions                           planned
 member:Options.spawnClaudeCodeProcess                      planned
@@ -57,14 +57,14 @@ capture.argv:--disallowedTools=                            planned
 capture.argv:--effort=                                     planned
 capture.argv:--include-hook-events                         planned
 capture.argv:--include-partial-messages                    planned
-capture.argv:--input-format+                               planned
+capture.argv:--input-format+                               ported          claudesdk.argvInputFormat
 capture.argv:--json-schema=                                planned
 capture.argv:--max-budget-usd=                             planned
 capture.argv:--max-thinking-tokens=                        planned
 capture.argv:--max-turns=                                  planned
 capture.argv:--model=                                      planned
 capture.argv:--name+                                       planned
-capture.argv:--output-format+                              planned
+capture.argv:--output-format+                              ported          claudesdk.argvOutputFormat
 capture.argv:--permission-mode=                            planned
 capture.argv:--permission-prompt-tool=                     planned
 capture.argv:--project-config-root=                        planned
@@ -73,22 +73,22 @@ capture.argv:--task-budget=                                planned
 capture.argv:--thinking-display=                           planned
 capture.argv:--thinking=                                   planned
 capture.argv:--tools=                                      planned
-capture.argv:--verbose                                     planned
+capture.argv:--verbose                                     ported          claudesdk.argvVerbose
 capture.control_request:claim_session                      not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
-capture.env:BUN_ENABLE_CRASH_REPORTING                     planned
+capture.env:BUN_ENABLE_CRASH_REPORTING                     ported          claudesdk.envBunEnableCrashReporting
 capture.env:CLAUDE_AGENT_SDK_CLIENT_APP                    planned
-capture.env:CLAUDE_AGENT_SDK_VERSION                       planned
+capture.env:CLAUDE_AGENT_SDK_VERSION                       ported          claudesdk.envClaudeAgentSdkVersion
 capture.env:CLAUDE_CODE_AGENT_PROGRESS_SUMMARIES           planned
 capture.env:CLAUDE_CODE_ENTRYPOINT                         planned
 capture.env:CLAUDE_CODE_QUESTION_EXTENDED                  planned
 capture.env:CLAUDE_CODE_QUESTION_PREVIEW_FORMAT            planned
-capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            planned
+capture.env:CLAUDE_CODE_SDK_READS_SESSION_STATE            ported          claudesdk.envClaudeCodeSdkReadsSessionState
 capture.env:CLAUDE_CODE_SDK_READS_STARTUP_MARKS            planned
 capture.env:Claude_Code_Sdk_Reads_Session_State            planned
 capture.env:DEBUG                                          planned
 capture.env:EMPTY_VALUE                                    planned
 capture.env:NODE_OPTIONS                                   planned
-capture.env:NoDefaultCurrentDirectoryInExePath             planned
+capture.env:NoDefaultCurrentDirectoryInExePath             ported          claudesdk.envNoDefaultCurrentDirectoryInExePath
 capture.env:PARENT_ONLY                                    planned
 capture.env:USER                                           planned
 

@@ -8,14 +8,14 @@ member:Options.verbatimPrompts                          planned
 member:Query.streamInput                                planned
 
 # stdout kinds
-wire.stdout:assistant                                   planned
+wire.stdout:assistant                                   ported          claudesdk.onAssistant
 wire.stdout:result/error_during_execution               planned
 wire.stdout:result/error_max_budget_usd                 planned
 wire.stdout:result/error_max_structured_output_retries  planned
 wire.stdout:result/error_max_turns                      planned
-wire.stdout:result/success                              planned
+wire.stdout:result/success                              ported          claudesdk.onResultSuccess
 wire.stdout:stream_event                                planned
-wire.stdout:system/init                                 planned
+wire.stdout:system/init                                 ported          claudesdk.onSystemInit
 wire.stdout:system/local_command_output                 planned
 wire.stdout:user                                        planned
 

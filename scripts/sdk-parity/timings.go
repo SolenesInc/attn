@@ -66,7 +66,7 @@ func timingsCommand(args []string) error {
 		if err != nil {
 			return fmt.Errorf("run %d: %w", i, err)
 		}
-		names, delays, repeats := lifecycleDelays(result.recording.Wire)
+		names, delays, repeats := sdkparity.LifecycleDelays(result.recording.Wire)
 		if i == 0 {
 			steps = names
 			samples = make([][]float64, len(names))
@@ -80,7 +80,7 @@ func timingsCommand(args []string) error {
 			parts = append(parts, fmt.Sprintf("%s %.3f ms", names[k], d))
 		}
 		for _, r := range repeats {
-			parts = append(parts, fmt.Sprintf("repeated %s %.3f ms later", r.name, r.gap))
+			parts = append(parts, fmt.Sprintf("repeated %s %.3f ms later", r.Name, r.Gap))
 		}
 		fmt.Printf("run %2d: %s (%s)\n", i, strings.Join(parts, ", "), root)
 	}
@@ -91,47 +91,4 @@ func timingsCommand(args []string) error {
 		fmt.Printf("%s: min %.3f ms, max %.3f ms, spread %.3f ms, window %.3f to %.3f ms\n", name, lo, hi, spread, lo-spread/2, hi+spread/2)
 	}
 	return nil
-}
-
-type repeat struct {
-	name string
-	gap  float64
-}
-
-// lifecycleDelays names each lifecycle event by what comes before it and gives its delay after that event. A signal
-// right after the same signal is a repeat, not a step.
-func lifecycleDelays(wire []sdkparity.WireEvent) ([]string, []float64, []repeat) {
-	var names []string
-	var delays []float64
-	var repeats []repeat
-	last := map[int]sdkparity.WireEvent{}
-	for _, e := range wire {
-		prev, seen := last[e.Proc]
-		if seen && e.Dir == sdkparity.DirSignal && prev.Dir == sdkparity.DirSignal && prev.Signal == e.Signal {
-			repeats = append(repeats, repeat{name: fmt.Sprintf("proc %d: %s", e.Proc, eventName(e)), gap: e.T - prev.T})
-			continue
-		}
-		last[e.Proc] = e
-		if !seen || e.Dir == sdkparity.DirIn || e.Dir == sdkparity.DirOut {
-			continue
-		}
-		names = append(names, fmt.Sprintf("proc %d: %s after %s", e.Proc, eventName(e), eventName(prev)))
-		delays = append(delays, e.T-prev.T)
-	}
-	return names, delays, repeats
-}
-
-func eventName(e sdkparity.WireEvent) string {
-	switch {
-	case e.Dir == sdkparity.DirIn || e.Dir == sdkparity.DirOut:
-		if e.Line == nil {
-			return e.Dir + " raw line"
-		}
-		return e.Dir + " " + sdkparity.FrameKind(e.Line)
-	case e.Signal != "":
-		return e.Dir + " " + e.Signal
-	case e.Code != nil:
-		return fmt.Sprintf("%s %d", e.Dir, *e.Code)
-	}
-	return e.Dir
 }

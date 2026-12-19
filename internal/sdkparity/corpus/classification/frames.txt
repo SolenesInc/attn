@@ -3,16 +3,16 @@
 
 # stdout kinds
 wire.stdout:control_request                    planned
-wire.stdout:control_response                   planned
+wire.stdout:control_response                   ported          claudesdk.onControlResponse
 wire.stdout:keep_alive                         planned
-wire.stdout:system/session_state_changed       planned
+wire.stdout:system/session_state_changed       ported          claudesdk.onSystemSessionStateChanged
 
 # messages
 message:SDKSessionStateChangedMessage          planned
 
 # captures
 capture.filtered:control_request               planned
-capture.filtered:control_response              planned
+capture.filtered:control_response              ported          claudesdk.onControlResponse
 capture.filtered:keep_alive                    planned
 capture.filtered:transcript_mirror             planned
 capture.stdout:transcript_mirror               planned

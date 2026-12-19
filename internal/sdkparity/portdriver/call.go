@@ -1,0 +1,83 @@
+package portdriver
+
+import (
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"unicode"
+
+	"github.com/victorarias/attn/internal/sdkparity"
+)
+
+type callLine struct {
+	Call   string          `json:"call"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Threw  bool            `json:"threw,omitempty"`
+}
+
+// call runs a call step: the *query.Query method named as the TypeScript method, with each JSON argument decoded
+// into its parameter. A method whose last result is an error threw when that error is not nil.
+func (r *run) call(s sdkparity.StepSpec) error {
+	if r.q == nil {
+		return fmt.Errorf("call %s before the query started", s.Call)
+	}
+	method := reflect.ValueOf(r.q).MethodByName(goName(s.Call))
+	if !method.IsValid() {
+		return fmt.Errorf("the port's Query has no method for %s", s.Call)
+	}
+	t := method.Type()
+	args := []reflect.Value{reflect.ValueOf(r.ctx)}
+	if t.NumIn() == 0 || t.In(0) != args[0].Type() {
+		args = nil
+	}
+	for i, raw := range s.Args {
+		at := len(args)
+		if at >= t.NumIn() {
+			return fmt.Errorf("%s takes %d arguments, the step gives %d", s.Call, t.NumIn(), len(s.Args))
+		}
+		v := reflect.New(t.In(at))
+		if err := json.Unmarshal(raw, v.Interface()); err != nil {
+			return fmt.Errorf("argument %d of %s: %w", i, s.Call, err)
+		}
+		args = append(args, v.Elem())
+	}
+	for len(args) < t.NumIn() {
+		args = append(args, reflect.Zero(t.In(len(args))))
+	}
+	invoke := func() {
+		results := method.Call(args)
+		line := callLine{Call: s.Call}
+		if n := len(results); n > 0 && t.Out(n-1) == reflect.TypeFor[error]() {
+			if err, _ := results[n-1].Interface().(error); err != nil {
+				r.d.record(&r.d.out.Calls, callLine{Call: s.Call, Threw: true})
+				r.d.record(&r.d.out.Errors, ErrorLine("call:"+s.Call, err))
+				r.event("call:" + s.As)
+				return
+			}
+			results = results[:n-1]
+		}
+		if len(results) > 0 {
+			line.Result, _ = json.Marshal(results[0].Interface())
+		} else {
+			line.Result = json.RawMessage("null")
+		}
+		r.d.record(&r.d.out.Calls, line)
+		r.event("call:" + s.As)
+	}
+	if s.As == "" {
+		invoke()
+		return nil
+	}
+	go invoke()
+	return nil
+}
+
+func goName(method string) string {
+	if rest, ok := strings.CutPrefix(method, "usage_EXPERIMENTAL"); ok {
+		return "UsageExperimental" + rest
+	}
+	runes := []rune(method)
+	runes[0] = unicode.ToUpper(runes[0])
+	return string(runes)
+}

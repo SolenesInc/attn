@@ -28,7 +28,7 @@ wire.control_request:get_session_cost                             not-ported    
 wire.control_request:get_settings                                 planned         attn addition Query.Settings, for model discovery (F18)
 wire.control_request:get_task_output                              not-ported      an internal-only control subtype: no public Query method sends it (D6)
 wire.control_request:get_usage                                    planned
-wire.control_request:initialize                                   planned
+wire.control_request:initialize                                   ported          claudesdk.Begin
 wire.control_request:list_models                                  not-ported      an internal-only control subtype: no public Query method sends it (D6)
 wire.control_request:list_permission_rules                        not-ported      an internal-only control subtype: no public Query method sends it (D6)
 wire.control_request:mcp_call                                     not-ported      an internal-only control subtype: no public Query method sends it (D6)
