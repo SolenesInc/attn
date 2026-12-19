@@ -1,0 +1,1818 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
+use std::collections::{BTreeMap, HashSet};
+
+use serde_json::{Value, json};
+
+use super::{Block, Doc, Mark, Run, SCHEMA_VERSION, decode_block, decode_mark};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum BlockOp {
+    Insert {
+        parent_id: String,
+        index: usize,
+        block: Block,
+    },
+    Delete {
+        block_id: String,
+        parent_id: String,
+        index: usize,
+        deleted_ids: Vec<String>,
+    },
+    Move {
+        block_id: String,
+        parent_id: String,
+        index: usize,
+    },
+    SetAttr {
+        block_id: String,
+        key: String,
+        value: Option<Value>,
+    },
+    Replace {
+        block_id: String,
+        block: Block,
+        deleted_ids: Vec<String>,
+    },
+    Splice {
+        block_id: String,
+        at: usize,
+        del: usize,
+        ins: String,
+    },
+    Format {
+        block_id: String,
+        start: usize,
+        end: usize,
+        mark: Mark,
+        add: bool,
+    },
+    Split {
+        block_id: String,
+        at: usize,
+        new_id: String,
+        new_type: String,
+        parent_id: String,
+        index: usize,
+    },
+    Join {
+        target_id: String,
+        source_id: String,
+        target_len: usize,
+    },
+}
+
+pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
+    let obj = val
+        .as_object()
+        .ok_or_else(|| "op must be a JSON object".to_owned())?;
+    let kind = obj
+        .get("op")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "op requires \"op\" string".to_owned())?;
+    let str_field = |k: &str| {
+        obj.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let usize_field = |k: &str| obj.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
+    let str_vec = |k: &str| {
+        obj.get(k)
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+
+    match kind {
+        "insert" => {
+            let block = obj
+                .get("block")
+                .ok_or_else(|| "insert requires block".to_owned())
+                .and_then(decode_block)?;
+            Ok(BlockOp::Insert {
+                parent_id: str_field("parent_id"),
+                index: usize_field("index"),
+                block,
+            })
+        }
+        "delete" => Ok(BlockOp::Delete {
+            block_id: str_field("block_id"),
+            parent_id: str_field("parent_id"),
+            index: usize_field("index"),
+            deleted_ids: str_vec("deleted_ids"),
+        }),
+        "move" => Ok(BlockOp::Move {
+            block_id: str_field("block_id"),
+            parent_id: str_field("parent_id"),
+            index: usize_field("index"),
+        }),
+        "set_attr" => {
+            let value = obj.get("value").filter(|v| !v.is_null()).cloned();
+            Ok(BlockOp::SetAttr {
+                block_id: str_field("block_id"),
+                key: str_field("key"),
+                value,
+            })
+        }
+        "replace" => {
+            let block = obj
+                .get("block")
+                .ok_or_else(|| "replace requires block".to_owned())
+                .and_then(decode_block)?;
+            let block_id = match obj.get("block_id").and_then(Value::as_str) {
+                Some(id) if !id.is_empty() => id.to_owned(),
+                _ => block.id.clone(),
+            };
+            Ok(BlockOp::Replace {
+                block_id,
+                block,
+                deleted_ids: str_vec("deleted_ids"),
+            })
+        }
+        "splice" => Ok(BlockOp::Splice {
+            block_id: str_field("block_id"),
+            at: usize_field("at"),
+            del: usize_field("del"),
+            ins: str_field("ins"),
+        }),
+        "format" => {
+            let mark = obj
+                .get("mark")
+                .ok_or_else(|| "format requires mark".to_owned())
+                .and_then(decode_mark)?;
+            let add = match obj.get("mode").and_then(Value::as_str).unwrap_or("add") {
+                "add" => true,
+                "remove" => false,
+                other => return Err(format!("format mode must be add or remove, got {other}")),
+            };
+            Ok(BlockOp::Format {
+                block_id: str_field("block_id"),
+                start: usize_field("start"),
+                end: usize_field("end"),
+                mark,
+                add,
+            })
+        }
+        "split" => Ok(BlockOp::Split {
+            block_id: str_field("block_id"),
+            at: usize_field("at"),
+            new_id: str_field("new_id"),
+            new_type: str_field("new_type"),
+            parent_id: str_field("parent_id"),
+            index: usize_field("index"),
+        }),
+        "join" => Ok(BlockOp::Join {
+            target_id: str_field("target_id"),
+            source_id: str_field("source_id"),
+            target_len: usize_field("target_len"),
+        }),
+        other => Err(format!("unknown op {other}")),
+    }
+}
+
+pub(crate) fn apply_ops(doc: &Doc, ops: &[BlockOp]) -> Result<(Doc, Vec<BlockOp>), String> {
+    let mut cur = doc.clone();
+    if cur.v == 0 {
+        cur.v = SCHEMA_VERSION;
+    }
+    let mut committed = Vec::with_capacity(ops.len());
+    for op in ops {
+        let rec = apply_op(&mut cur, op.clone())?;
+        committed.push(rec);
+    }
+    Ok((cur, committed))
+}
+
+fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
+    match op {
+        BlockOp::Insert {
+            parent_id,
+            index,
+            block,
+        } => {
+            if block.id.is_empty() || block.t.is_empty() {
+                return Err("insert requires block with id and type".to_owned());
+            }
+            let existing = collect_ids(&doc.blocks);
+            for id in collect_ids(std::slice::from_ref(&block)) {
+                if existing.contains(&id) {
+                    return Err(format!("duplicate block id {id}"));
+                }
+            }
+            validate_subtree(&block)?;
+            let parent_type = parent_type_of(&doc.blocks, &parent_id)?;
+            validate_child_placement(&parent_type, &block.t)?;
+            let list = target_children_mut(doc, &parent_id)?;
+            let idx = index.min(list.len());
+            list.insert(idx, block.clone());
+            Ok(BlockOp::Insert {
+                parent_id,
+                index: idx,
+                block,
+            })
+        }
+        BlockOp::Delete { block_id, .. } => {
+            if block_id.is_empty() {
+                return Err("delete requires block_id".to_owned());
+            }
+            let (parent_id, index) = find_slot(&doc.blocks, "", &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            let removed = remove_block(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            let deleted_ids = collect_ordered_ids(std::slice::from_ref(&removed));
+            Ok(BlockOp::Delete {
+                block_id,
+                parent_id,
+                index,
+                deleted_ids,
+            })
+        }
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            index,
+        } => {
+            if block_id.is_empty() {
+                return Err("move requires block_id".to_owned());
+            }
+            let blk = find_block(&doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            if !parent_id.is_empty()
+                && (parent_id == block_id || find_block(&blk.kids, &parent_id).is_some())
+            {
+                return Err(format!(
+                    "move would create a cycle: {block_id} into {parent_id}"
+                ));
+            }
+            let blk_t = blk.t.clone();
+            let parent_type = parent_type_of(&doc.blocks, &parent_id)?;
+            validate_child_placement(&parent_type, &blk_t)?;
+            let moved = remove_block(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            let list = target_children_mut(doc, &parent_id)?;
+            let idx = index.min(list.len());
+            list.insert(idx, moved);
+            Ok(BlockOp::Move {
+                block_id,
+                parent_id,
+                index: idx,
+            })
+        }
+        BlockOp::SetAttr {
+            block_id,
+            key,
+            value,
+        } => {
+            if block_id.is_empty() || key.is_empty() {
+                return Err("set_attr requires block_id and key".to_owned());
+            }
+            let blk = find_block_mut(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            match value {
+                Some(ref v) => {
+                    blk.attrs.insert(key.clone(), v.clone());
+                }
+                None => {
+                    blk.attrs.remove(&key);
+                }
+            }
+            Ok(BlockOp::SetAttr {
+                block_id,
+                key,
+                value,
+            })
+        }
+        BlockOp::Replace {
+            block_id,
+            mut block,
+            ..
+        } => {
+            if block_id.is_empty() || block.t.is_empty() {
+                return Err("replace requires block_id and type".to_owned());
+            }
+            block.id = block_id.clone();
+            validate_subtree(&block)?;
+            let parent_type = find_parent_type(&doc.blocks, "", &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            validate_child_placement(&parent_type, &block.t)?;
+            let new_ids = collect_ids(std::slice::from_ref(&block));
+            let blk = find_block_mut(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            let old_ids = collect_ordered_ids(std::slice::from_ref(blk));
+            let deleted_ids: Vec<String> = old_ids
+                .into_iter()
+                .filter(|id| id != &block_id && !new_ids.contains(id))
+                .collect();
+            *blk = block.clone();
+            Ok(BlockOp::Replace {
+                block_id,
+                block,
+                deleted_ids,
+            })
+        }
+        BlockOp::Splice {
+            block_id,
+            at,
+            del,
+            ins,
+        } => {
+            let blk = find_block_mut(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            blk.c = apply_splice_to_runs(&blk.c, at, del, &ins)?;
+            Ok(BlockOp::Splice {
+                block_id,
+                at,
+                del,
+                ins,
+            })
+        }
+        BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        } => {
+            let blk = find_block_mut(&mut doc.blocks, &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            blk.c = apply_format_to_runs(&blk.c, start, end, &mark, add)?;
+            Ok(BlockOp::Format {
+                block_id,
+                start,
+                end,
+                mark,
+                add,
+            })
+        }
+        BlockOp::Split {
+            block_id,
+            at,
+            new_id,
+            new_type,
+            ..
+        } => {
+            if block_id.is_empty() || new_id.is_empty() {
+                return Err("split requires block_id and new_id".to_owned());
+            }
+            if find_block(&doc.blocks, &new_id).is_some() {
+                return Err(format!("duplicate block id {new_id}"));
+            }
+            let (parent_id, idx) = find_slot(&doc.blocks, "", &block_id)
+                .ok_or_else(|| format!("block {block_id} not found"))?;
+            let parent_type = parent_type_of(&doc.blocks, &parent_id)?;
+            let list = target_children_mut(doc, &parent_id)?;
+            let (left, right) = split_runs_at(&list[idx].c, at)?;
+            let resolved_type = if !new_type.is_empty() {
+                new_type
+            } else if list[idx].t == "li" || list[idx].t == "todo" {
+                list[idx].t.clone()
+            } else {
+                "p".to_owned()
+            };
+            validate_child_placement(&parent_type, &resolved_type)?;
+            list[idx].c = left;
+            let mut attrs = BTreeMap::new();
+            if resolved_type == "todo" {
+                attrs.insert("checked".to_owned(), json!(false));
+            }
+            let sibling = Block {
+                id: new_id.clone(),
+                t: resolved_type.clone(),
+                attrs,
+                c: right,
+                kids: Vec::new(),
+                extra: BTreeMap::new(),
+            };
+            list.insert(idx + 1, sibling);
+            Ok(BlockOp::Split {
+                block_id,
+                at,
+                new_id,
+                new_type: resolved_type,
+                parent_id,
+                index: idx + 1,
+            })
+        }
+        BlockOp::Join {
+            target_id,
+            source_id,
+            ..
+        } => {
+            if target_id.is_empty() || source_id.is_empty() || target_id == source_id {
+                return Err("join requires distinct target_id and source_id".to_owned());
+            }
+            let target = find_block(&doc.blocks, &target_id)
+                .ok_or_else(|| format!("block {target_id} not found"))?;
+            let source = find_block(&doc.blocks, &source_id)
+                .ok_or_else(|| format!("block {source_id} not found"))?;
+            if find_block(&target.kids, &source_id).is_some()
+                || find_block(&source.kids, &target_id).is_some()
+            {
+                return Err("cannot join ancestor and descendant".to_owned());
+            }
+            for kid in &source.kids {
+                validate_child_placement(&target.t, &kid.t)?;
+            }
+            let target_len = runs_plain_text(&target.c).len();
+            let removed = remove_block(&mut doc.blocks, &source_id)
+                .ok_or_else(|| format!("block {source_id} not found"))?;
+            let target_mut = find_block_mut(&mut doc.blocks, &target_id)
+                .ok_or_else(|| format!("block {target_id} not found"))?;
+            let mut combined = std::mem::take(&mut target_mut.c);
+            combined.extend(removed.c);
+            target_mut.c = coalesce_runs(combined);
+            target_mut.kids.extend(removed.kids);
+            Ok(BlockOp::Join {
+                target_id,
+                source_id,
+                target_len,
+            })
+        }
+    }
+}
+
+pub(crate) fn transform_ops(
+    client_ops: &[BlockOp],
+    server_ops: &[BlockOp],
+    client_first: bool,
+) -> Vec<BlockOp> {
+    let a = expand_atomic_ops(client_ops);
+    let b = expand_atomic_ops(server_ops);
+    let (a_after, _) = transform_op_seq(a, b, client_first);
+    a_after
+}
+
+fn expand_atomic_ops(ops: &[BlockOp]) -> Vec<BlockOp> {
+    let mut out = Vec::with_capacity(ops.len());
+    for op in ops {
+        if let BlockOp::Splice {
+            block_id,
+            at,
+            del,
+            ins,
+        } = op
+            && *del > 0
+            && !ins.is_empty()
+        {
+            out.push(BlockOp::Splice {
+                block_id: block_id.clone(),
+                at: *at,
+                del: *del,
+                ins: String::new(),
+            });
+            out.push(BlockOp::Splice {
+                block_id: block_id.clone(),
+                at: *at,
+                del: 0,
+                ins: ins.clone(),
+            });
+            continue;
+        }
+        out.push(op.clone());
+    }
+    out
+}
+
+fn transform_op_seq(
+    mut a: Vec<BlockOp>,
+    b: Vec<BlockOp>,
+    a_first: bool,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let mut b_out = Vec::with_capacity(b.len());
+    for bs in b {
+        let mut pieces = vec![bs];
+        let mut next_a = Vec::with_capacity(a.len());
+        for as_item in a {
+            let (after_a, rem) = transform_op_over_pieces(as_item, pieces, a_first);
+            next_a.extend(after_a);
+            pieces = rem;
+        }
+        a = next_a;
+        b_out.extend(pieces);
+    }
+    (a, b_out)
+}
+
+fn transform_op_over_pieces(
+    c: BlockOp,
+    pieces: Vec<BlockOp>,
+    a_first: bool,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let mut c_after = vec![c];
+    let mut pieces_after = Vec::new();
+    for p in pieces {
+        let mut ps = vec![p];
+        let mut next_c = Vec::with_capacity(c_after.len());
+        for x in c_after {
+            let (after_x, next_ps) = if ps.len() == 1 {
+                transform_op_pair(x, ps.remove(0), a_first)
+            } else {
+                transform_op_seq(vec![x], ps, a_first)
+            };
+            next_c.extend(after_x);
+            ps = next_ps;
+        }
+        c_after = next_c;
+        pieces_after.extend(ps);
+    }
+    (c_after, pieces_after)
+}
+
+fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    if let (
+        BlockOp::Delete {
+            block_id: a_id,
+            deleted_ids: a_del,
+            ..
+        },
+        BlockOp::Delete {
+            block_id: b_id,
+            deleted_ids: b_del,
+            ..
+        },
+    ) = (&a, &b)
+        && (a_id == b_id || b_del.iter().any(|id| id == a_id) || a_del.iter().any(|id| id == b_id))
+    {
+        return (Vec::new(), Vec::new());
+    }
+    if let BlockOp::Delete {
+        block_id,
+        deleted_ids,
+        ..
+    } = &b
+        && op_targets_any(&a, block_id, deleted_ids)
+    {
+        return (Vec::new(), vec![b]);
+    }
+    if let BlockOp::Delete {
+        block_id,
+        deleted_ids,
+        ..
+    } = &a
+        && op_targets_any(&b, block_id, deleted_ids)
+    {
+        return (vec![a], Vec::new());
+    }
+
+    if let BlockOp::Replace {
+        block_id: b_id,
+        deleted_ids: b_del,
+        ..
+    } = &b
+        && (op_targets_list(&a, b_del) || (is_inline_op_on(&a, b_id)))
+    {
+        return (Vec::new(), vec![b]);
+    }
+    if let BlockOp::Replace {
+        block_id: a_id,
+        deleted_ids: a_del,
+        ..
+    } = &a
+        && (op_targets_list(&b, a_del) || (is_inline_op_on(&b, a_id)))
+    {
+        return (vec![a], Vec::new());
+    }
+
+    match (a, b) {
+        (
+            BlockOp::Splice {
+                block_id: a_bid,
+                at: a_at,
+                del: a_del,
+                ins: a_ins,
+            },
+            BlockOp::Splice {
+                block_id: b_bid,
+                at: b_at,
+                del: b_del,
+                ins: b_ins,
+            },
+        ) => {
+            if a_bid != b_bid {
+                return (
+                    vec![BlockOp::Splice {
+                        block_id: a_bid,
+                        at: a_at,
+                        del: a_del,
+                        ins: a_ins,
+                    }],
+                    vec![BlockOp::Splice {
+                        block_id: b_bid,
+                        at: b_at,
+                        del: b_del,
+                        ins: b_ins,
+                    }],
+                );
+            }
+            let (a_parts, b_parts) = transform_splice_pair(
+                TextSplice {
+                    at: a_at,
+                    del: a_del,
+                    ins: a_ins,
+                },
+                TextSplice {
+                    at: b_at,
+                    del: b_del,
+                    ins: b_ins,
+                },
+                a_first,
+            );
+            (
+                splices_to_ops(&a_bid, a_parts),
+                splices_to_ops(&b_bid, b_parts),
+            )
+        }
+        (a @ BlockOp::Splice { .. }, b @ BlockOp::Split { .. }) => {
+            transform_splice_vs_split(a, b, a_first)
+        }
+        (a @ BlockOp::Split { .. }, b @ BlockOp::Splice { .. }) => {
+            let (b_after, a_after) = transform_splice_vs_split(b, a, !a_first);
+            (a_after, b_after)
+        }
+        (a @ BlockOp::Format { .. }, b @ BlockOp::Splice { .. }) => {
+            let a_after = transform_format_vs_splice(a, &b);
+            (a_after, vec![b])
+        }
+        (a @ BlockOp::Splice { .. }, b @ BlockOp::Format { .. }) => {
+            let b_after = transform_format_vs_splice(b, &a);
+            (vec![a], b_after)
+        }
+        (a @ BlockOp::Format { .. }, b @ BlockOp::Split { .. }) => {
+            let a_after = transform_format_vs_split(a, &b);
+            (a_after, vec![b])
+        }
+        (a @ BlockOp::Split { .. }, b @ BlockOp::Format { .. }) => {
+            let b_after = transform_format_vs_split(b, &a);
+            (vec![a], b_after)
+        }
+        (
+            BlockOp::Split {
+                block_id: mut a_bid,
+                at: mut a_at,
+                new_id: a_new,
+                new_type: a_nt,
+                parent_id: a_p,
+                index: a_idx,
+            },
+            BlockOp::Split {
+                block_id: mut b_bid,
+                at: mut b_at,
+                new_id: b_new,
+                new_type: b_nt,
+                parent_id: b_p,
+                index: b_idx,
+            },
+        ) => {
+            if a_bid == b_bid {
+                if a_at == b_at {
+                    return (Vec::new(), Vec::new());
+                }
+                if a_at < b_at {
+                    b_bid = a_new.clone();
+                    b_at -= a_at;
+                } else {
+                    a_bid = b_new.clone();
+                    a_at -= b_at;
+                }
+            }
+            (
+                vec![BlockOp::Split {
+                    block_id: a_bid,
+                    at: a_at,
+                    new_id: a_new,
+                    new_type: a_nt,
+                    parent_id: a_p,
+                    index: a_idx,
+                }],
+                vec![BlockOp::Split {
+                    block_id: b_bid,
+                    at: b_at,
+                    new_id: b_new,
+                    new_type: b_nt,
+                    parent_id: b_p,
+                    index: b_idx,
+                }],
+            )
+        }
+        (
+            a,
+            BlockOp::Join {
+                target_id,
+                source_id,
+                mut target_len,
+            },
+        ) => {
+            let join_ref = BlockOp::Join {
+                target_id: target_id.clone(),
+                source_id: source_id.clone(),
+                target_len,
+            };
+            if let BlockOp::Splice {
+                ref block_id,
+                del,
+                ref ins,
+                ..
+            } = a
+                && block_id == &target_id
+            {
+                target_len = target_len.saturating_sub(del) + ins.len();
+            }
+            let a_after = transform_op_against_join(a, &join_ref);
+            (
+                a_after,
+                vec![BlockOp::Join {
+                    target_id,
+                    source_id,
+                    target_len,
+                }],
+            )
+        }
+        (
+            BlockOp::Join {
+                target_id,
+                source_id,
+                mut target_len,
+            },
+            b,
+        ) => {
+            let join_ref = BlockOp::Join {
+                target_id: target_id.clone(),
+                source_id: source_id.clone(),
+                target_len,
+            };
+            if let BlockOp::Splice {
+                ref block_id,
+                del,
+                ref ins,
+                ..
+            } = b
+                && block_id == &target_id
+            {
+                target_len = target_len.saturating_sub(del) + ins.len();
+            }
+            let b_after = transform_op_against_join(b, &join_ref);
+            (
+                vec![BlockOp::Join {
+                    target_id,
+                    source_id,
+                    target_len,
+                }],
+                b_after,
+            )
+        }
+        (
+            BlockOp::Insert {
+                parent_id: a_p,
+                index: mut a_idx,
+                block: a_blk,
+            },
+            BlockOp::Insert {
+                parent_id: b_p,
+                index: mut b_idx,
+                block: b_blk,
+            },
+        ) => {
+            if a_p == b_p {
+                if a_idx < b_idx || (a_idx == b_idx && a_first) {
+                    b_idx += 1;
+                } else {
+                    a_idx += 1;
+                }
+            }
+            (
+                vec![BlockOp::Insert {
+                    parent_id: a_p,
+                    index: a_idx,
+                    block: a_blk,
+                }],
+                vec![BlockOp::Insert {
+                    parent_id: b_p,
+                    index: b_idx,
+                    block: b_blk,
+                }],
+            )
+        }
+        (a, b) => {
+            let a_after = adjust_sibling_index(a.clone(), &b, a_first);
+            let b_after = adjust_sibling_index(b, &a, !a_first);
+            (vec![a_after], vec![b_after])
+        }
+    }
+}
+
+fn is_inline_op_on(op: &BlockOp, target_id: &str) -> bool {
+    match op {
+        BlockOp::Splice { block_id, .. }
+        | BlockOp::Format { block_id, .. }
+        | BlockOp::Split { block_id, .. } => block_id == target_id,
+        _ => false,
+    }
+}
+
+fn op_targets_any(op: &BlockOp, root_id: &str, deleted: &[String]) -> bool {
+    op_targets_block(op, root_id) || op_targets_list(op, deleted)
+}
+
+fn op_targets_list(op: &BlockOp, ids: &[String]) -> bool {
+    ids.iter().any(|id| op_targets_block(op, id))
+}
+
+fn op_targets_block(op: &BlockOp, block_id: &str) -> bool {
+    if block_id.is_empty() {
+        return false;
+    }
+    match op {
+        BlockOp::Insert { parent_id, .. } => parent_id == block_id,
+        BlockOp::Delete { block_id: b, .. }
+        | BlockOp::SetAttr { block_id: b, .. }
+        | BlockOp::Replace { block_id: b, .. }
+        | BlockOp::Splice { block_id: b, .. }
+        | BlockOp::Format { block_id: b, .. }
+        | BlockOp::Split { block_id: b, .. } => b == block_id,
+        BlockOp::Move {
+            block_id: b,
+            parent_id: p,
+            ..
+        } => b == block_id || p == block_id,
+        BlockOp::Join {
+            target_id,
+            source_id,
+            ..
+        } => target_id == block_id || source_id == block_id,
+    }
+}
+
+fn splices_to_ops(block_id: &str, parts: Vec<TextSplice>) -> Vec<BlockOp> {
+    parts
+        .into_iter()
+        .filter(|p| p.del > 0 || !p.ins.is_empty())
+        .map(|p| BlockOp::Splice {
+            block_id: block_id.to_owned(),
+            at: p.at,
+            del: p.del,
+            ins: p.ins,
+        })
+        .collect()
+}
+
+fn transform_splice_vs_split(
+    sp: BlockOp,
+    split: BlockOp,
+    splice_first: bool,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let (
+        BlockOp::Splice {
+            block_id: sp_bid,
+            at: sp_at,
+            del: sp_del,
+            ins: sp_ins,
+        },
+        BlockOp::Split {
+            block_id: s_bid,
+            at: mut s_at,
+            new_id: s_new,
+            new_type: s_nt,
+            parent_id: s_p,
+            index: s_idx,
+        },
+    ) = (sp, split)
+    else {
+        unreachable!()
+    };
+
+    if sp_bid != s_bid {
+        return (
+            vec![BlockOp::Splice {
+                block_id: sp_bid,
+                at: sp_at,
+                del: sp_del,
+                ins: sp_ins,
+            }],
+            vec![BlockOp::Split {
+                block_id: s_bid,
+                at: s_at,
+                new_id: s_new,
+                new_type: s_nt,
+                parent_id: s_p,
+                index: s_idx,
+            }],
+        );
+    }
+
+    if sp_del == 0 {
+        if sp_at < s_at || (sp_at == s_at && splice_first) {
+            s_at += sp_ins.len();
+            return (
+                vec![BlockOp::Splice {
+                    block_id: sp_bid,
+                    at: sp_at,
+                    del: 0,
+                    ins: sp_ins,
+                }],
+                vec![BlockOp::Split {
+                    block_id: s_bid,
+                    at: s_at,
+                    new_id: s_new,
+                    new_type: s_nt,
+                    parent_id: s_p,
+                    index: s_idx,
+                }],
+            );
+        }
+        return (
+            vec![BlockOp::Splice {
+                block_id: s_new.clone(),
+                at: sp_at - s_at,
+                del: 0,
+                ins: sp_ins,
+            }],
+            vec![BlockOp::Split {
+                block_id: s_bid,
+                at: s_at,
+                new_id: s_new,
+                new_type: s_nt,
+                parent_id: s_p,
+                index: s_idx,
+            }],
+        );
+    }
+
+    if sp_at + sp_del <= s_at {
+        s_at -= sp_del;
+        return (
+            vec![BlockOp::Splice {
+                block_id: sp_bid,
+                at: sp_at,
+                del: sp_del,
+                ins: sp_ins,
+            }],
+            vec![BlockOp::Split {
+                block_id: s_bid,
+                at: s_at,
+                new_id: s_new,
+                new_type: s_nt,
+                parent_id: s_p,
+                index: s_idx,
+            }],
+        );
+    }
+
+    if sp_at >= s_at {
+        return (
+            vec![BlockOp::Splice {
+                block_id: s_new.clone(),
+                at: sp_at - s_at,
+                del: sp_del,
+                ins: sp_ins,
+            }],
+            vec![BlockOp::Split {
+                block_id: s_bid,
+                at: s_at,
+                new_id: s_new,
+                new_type: s_nt,
+                parent_id: s_p,
+                index: s_idx,
+            }],
+        );
+    }
+
+    let left_del = s_at - sp_at;
+    let right_del = sp_at + sp_del - s_at;
+    let mut sp_after = Vec::new();
+    if left_del > 0 {
+        sp_after.push(BlockOp::Splice {
+            block_id: sp_bid,
+            at: sp_at,
+            del: left_del,
+            ins: String::new(),
+        });
+    }
+    if right_del > 0 {
+        sp_after.push(BlockOp::Splice {
+            block_id: s_new.clone(),
+            at: 0,
+            del: right_del,
+            ins: String::new(),
+        });
+    }
+    (
+        sp_after,
+        vec![BlockOp::Split {
+            block_id: s_bid,
+            at: sp_at,
+            new_id: s_new,
+            new_type: s_nt,
+            parent_id: s_p,
+            index: s_idx,
+        }],
+    )
+}
+
+fn transform_format_vs_splice(f: BlockOp, s: &BlockOp) -> Vec<BlockOp> {
+    let (
+        BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        },
+        BlockOp::Splice {
+            block_id: s_bid,
+            at: s_at,
+            del: s_del,
+            ins: s_ins,
+        },
+    ) = (f, s)
+    else {
+        unreachable!()
+    };
+    if block_id != *s_bid {
+        return vec![BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        }];
+    }
+    let next_start = transform_offset_through_splice(start, *s_at, *s_del, s_ins, false);
+    let next_end = transform_offset_through_splice(end, *s_at, *s_del, s_ins, false);
+    if next_end <= next_start {
+        return Vec::new();
+    }
+    vec![BlockOp::Format {
+        block_id,
+        start: next_start,
+        end: next_end,
+        mark,
+        add,
+    }]
+}
+
+fn transform_format_vs_split(f: BlockOp, split: &BlockOp) -> Vec<BlockOp> {
+    let (
+        BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        },
+        BlockOp::Split {
+            block_id: s_bid,
+            at: s_at,
+            new_id: s_new,
+            ..
+        },
+    ) = (f, split)
+    else {
+        unreachable!()
+    };
+    if block_id != *s_bid || end <= *s_at {
+        return vec![BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        }];
+    }
+    if start >= *s_at {
+        return vec![BlockOp::Format {
+            block_id: s_new.clone(),
+            start: start - *s_at,
+            end: end - *s_at,
+            mark,
+            add,
+        }];
+    }
+    vec![
+        BlockOp::Format {
+            block_id,
+            start,
+            end: *s_at,
+            mark: mark.clone(),
+            add,
+        },
+        BlockOp::Format {
+            block_id: s_new.clone(),
+            start: 0,
+            end: end - *s_at,
+            mark,
+            add,
+        },
+    ]
+}
+
+fn transform_op_against_join(c: BlockOp, s: &BlockOp) -> Vec<BlockOp> {
+    let BlockOp::Join {
+        target_id: s_target,
+        source_id: s_source,
+        target_len,
+    } = s
+    else {
+        unreachable!()
+    };
+    match c {
+        BlockOp::Splice {
+            mut block_id,
+            mut at,
+            del,
+            ins,
+        } => {
+            if block_id == *s_source {
+                block_id = s_target.clone();
+                at += *target_len;
+            }
+            vec![BlockOp::Splice {
+                block_id,
+                at,
+                del,
+                ins,
+            }]
+        }
+        BlockOp::Format {
+            mut block_id,
+            mut start,
+            mut end,
+            mark,
+            add,
+        } => {
+            if block_id == *s_source {
+                block_id = s_target.clone();
+                start += *target_len;
+                end += *target_len;
+            }
+            vec![BlockOp::Format {
+                block_id,
+                start,
+                end,
+                mark,
+                add,
+            }]
+        }
+        BlockOp::Split {
+            mut block_id,
+            mut at,
+            new_id,
+            new_type,
+            parent_id,
+            index,
+        } => {
+            if block_id == *s_source {
+                block_id = s_target.clone();
+                at += *target_len;
+            }
+            vec![BlockOp::Split {
+                block_id,
+                at,
+                new_id,
+                new_type,
+                parent_id,
+                index,
+            }]
+        }
+        BlockOp::Delete { ref block_id, .. } if block_id == s_source => Vec::new(),
+        BlockOp::Join {
+            mut target_id,
+            source_id,
+            target_len: tl,
+        } => {
+            if source_id == *s_source {
+                return Vec::new();
+            }
+            if target_id == *s_source {
+                target_id = s_target.clone();
+            }
+            vec![BlockOp::Join {
+                target_id,
+                source_id,
+                target_len: tl,
+            }]
+        }
+        other => vec![other],
+    }
+}
+
+fn adjust_sibling_index(c: BlockOp, s: &BlockOp, c_first: bool) -> BlockOp {
+    match c {
+        BlockOp::Insert {
+            parent_id,
+            mut index,
+            block,
+        } => {
+            index = shifted_index(&parent_id, index, s, c_first);
+            BlockOp::Insert {
+                parent_id,
+                index,
+                block,
+            }
+        }
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            mut index,
+        } => {
+            index = shifted_index(&parent_id, index, s, c_first);
+            BlockOp::Move {
+                block_id,
+                parent_id,
+                index,
+            }
+        }
+        other => other,
+    }
+}
+
+fn shifted_index(parent_id: &str, index: usize, s: &BlockOp, c_first: bool) -> usize {
+    match s {
+        BlockOp::Insert {
+            parent_id: s_p,
+            index: s_idx,
+            ..
+        } if s_p == parent_id && (*s_idx < index || (*s_idx == index && !c_first)) => index + 1,
+        BlockOp::Split {
+            parent_id: s_p,
+            index: s_idx,
+            ..
+        } if s_p == parent_id && *s_idx <= index => index + 1,
+        BlockOp::Delete {
+            parent_id: s_p,
+            index: s_idx,
+            ..
+        } if s_p == parent_id && *s_idx < index => index - 1,
+        _ => index,
+    }
+}
+
+#[derive(Clone, Debug)]
+struct TextSplice {
+    at: usize,
+    del: usize,
+    ins: String,
+}
+
+fn transform_splice_pair(
+    a: TextSplice,
+    b: TextSplice,
+    a_first: bool,
+) -> (Vec<TextSplice>, Vec<TextSplice>) {
+    if a.del > 0 && b.del > 0 {
+        (after_delete(&a, &b), after_delete(&b, &a))
+    } else if a.del > 0 {
+        (
+            around_insert(&a, &b),
+            vec![TextSplice {
+                at: through_delete(b.at, &a),
+                del: 0,
+                ins: b.ins,
+            }],
+        )
+    } else if b.del > 0 {
+        let b_after = around_insert(&b, &a);
+        (
+            vec![TextSplice {
+                at: through_delete(a.at, &b),
+                del: 0,
+                ins: a.ins,
+            }],
+            b_after,
+        )
+    } else if a.at < b.at || (a.at == b.at && a_first) {
+        let b_next = TextSplice {
+            at: b.at + a.ins.len(),
+            del: 0,
+            ins: b.ins,
+        };
+        (vec![a], vec![b_next])
+    } else {
+        let a_next = TextSplice {
+            at: a.at + b.ins.len(),
+            del: 0,
+            ins: a.ins,
+        };
+        (vec![a_next], vec![b])
+    }
+}
+
+fn through_delete(at: usize, d: &TextSplice) -> usize {
+    if at <= d.at {
+        at
+    } else if at < d.at + d.del {
+        d.at
+    } else {
+        at - d.del
+    }
+}
+
+fn after_delete(a: &TextSplice, d: &TextSplice) -> Vec<TextSplice> {
+    let start = through_delete(a.at, d);
+    let end = through_delete(a.at + a.del, d);
+    if end == start {
+        Vec::new()
+    } else {
+        vec![TextSplice {
+            at: start,
+            del: end - start,
+            ins: String::new(),
+        }]
+    }
+}
+
+fn around_insert(d: &TextSplice, ins: &TextSplice) -> Vec<TextSplice> {
+    let n = ins.ins.len();
+    if ins.at <= d.at {
+        vec![TextSplice {
+            at: d.at + n,
+            del: d.del,
+            ins: String::new(),
+        }]
+    } else if ins.at >= d.at + d.del {
+        vec![d.clone()]
+    } else {
+        vec![
+            TextSplice {
+                at: d.at,
+                del: ins.at - d.at,
+                ins: String::new(),
+            },
+            TextSplice {
+                at: d.at + n,
+                del: d.at + d.del - ins.at,
+                ins: String::new(),
+            },
+        ]
+    }
+}
+
+fn transform_offset_through_splice(
+    mut pos: usize,
+    at: usize,
+    del: usize,
+    ins: &str,
+    stick_right: bool,
+) -> usize {
+    if del > 0 {
+        pos = through_delete(
+            pos,
+            &TextSplice {
+                at,
+                del,
+                ins: String::new(),
+            },
+        );
+    }
+    if !ins.is_empty() && (at < pos || (at == pos && !stick_right)) {
+        pos += ins.len();
+    }
+    pos
+}
+
+fn runs_plain_text(runs: &[Run]) -> String {
+    let mut out = String::new();
+    for r in runs {
+        out.push_str(&r.text);
+    }
+    out
+}
+
+fn apply_splice_to_runs(
+    runs: &[Run],
+    at: usize,
+    del: usize,
+    ins: &str,
+) -> Result<Vec<Run>, String> {
+    let plain = runs_plain_text(runs);
+    if at + del > plain.len() || !plain.is_char_boundary(at) || !plain.is_char_boundary(at + del) {
+        return Err(format!("splice [{at}, {}) out of bounds", at + del));
+    }
+    if del == 0 && ins.is_empty() {
+        return Ok(runs.to_vec());
+    }
+    let inherit = if !ins.is_empty() && at > 0 {
+        marks_at_byte(runs, at - 1)
+    } else {
+        Vec::new()
+    };
+
+    let mut out = Vec::new();
+    let mut offset = 0;
+    let mut inserted = false;
+    for r in runs {
+        let r_start = offset;
+        let r_end = offset + r.text.len();
+        offset = r_end;
+
+        if r_end <= at {
+            out.push(r.clone());
+            continue;
+        }
+        if r_start >= at + del {
+            if !inserted && !ins.is_empty() {
+                out.push(Run {
+                    text: ins.to_owned(),
+                    marks: inherit.clone(),
+                });
+                inserted = true;
+            }
+            out.push(r.clone());
+            continue;
+        }
+        if r_start < at {
+            out.push(Run {
+                text: r.text[..at - r_start].to_owned(),
+                marks: r.marks.clone(),
+            });
+        }
+        if !inserted && !ins.is_empty() {
+            out.push(Run {
+                text: ins.to_owned(),
+                marks: inherit.clone(),
+            });
+            inserted = true;
+        }
+        if r_end > at + del {
+            out.push(Run {
+                text: r.text[at + del - r_start..].to_owned(),
+                marks: r.marks.clone(),
+            });
+        }
+    }
+    if !inserted && !ins.is_empty() {
+        out.push(Run {
+            text: ins.to_owned(),
+            marks: inherit,
+        });
+    }
+    Ok(coalesce_runs(out))
+}
+
+fn marks_at_byte(runs: &[Run], pos: usize) -> Vec<Mark> {
+    let mut offset = 0;
+    for r in runs {
+        if pos >= offset && pos < offset + r.text.len() {
+            return r.marks.clone();
+        }
+        offset += r.text.len();
+    }
+    Vec::new()
+}
+
+fn apply_format_to_runs(
+    runs: &[Run],
+    start: usize,
+    end: usize,
+    mark: &Mark,
+    add: bool,
+) -> Result<Vec<Run>, String> {
+    let plain = runs_plain_text(runs);
+    if start > end
+        || end > plain.len()
+        || !plain.is_char_boundary(start)
+        || !plain.is_char_boundary(end)
+    {
+        return Err(format!("format [{start}, {end}) out of bounds"));
+    }
+    if start == end {
+        return Ok(runs.to_vec());
+    }
+    let mut out = Vec::new();
+    let mut offset = 0;
+    for r in runs {
+        let r_start = offset;
+        let r_end = offset + r.text.len();
+        offset = r_end;
+
+        if r_end <= start || r_start >= end {
+            out.push(r.clone());
+            continue;
+        }
+        if r_start < start {
+            out.push(Run {
+                text: r.text[..start - r_start].to_owned(),
+                marks: r.marks.clone(),
+            });
+        }
+        let mid_start = r_start.max(start);
+        let mid_end = r_end.min(end);
+        out.push(Run {
+            text: r.text[mid_start - r_start..mid_end - r_start].to_owned(),
+            marks: mutate_marks(&r.marks, mark, add),
+        });
+        if r_end > end {
+            out.push(Run {
+                text: r.text[end - r_start..].to_owned(),
+                marks: r.marks.clone(),
+            });
+        }
+    }
+    Ok(coalesce_runs(out))
+}
+
+fn mutate_marks(existing: &[Mark], mark: &Mark, add: bool) -> Vec<Mark> {
+    let mut out = Vec::with_capacity(existing.len() + 1);
+    let mut replaced = false;
+    for m in existing {
+        if m.tag == mark.tag {
+            if add {
+                out.push(mark.clone());
+                replaced = true;
+            }
+            continue;
+        }
+        out.push(m.clone());
+    }
+    if add && !replaced {
+        out.push(mark.clone());
+    }
+    out
+}
+
+fn split_runs_at(runs: &[Run], at: usize) -> Result<(Vec<Run>, Vec<Run>), String> {
+    let plain = runs_plain_text(runs);
+    if at > plain.len() || !plain.is_char_boundary(at) {
+        return Err(format!("split offset {at} out of bounds"));
+    }
+    let mut left = Vec::new();
+    let mut right = Vec::new();
+    let mut offset = 0;
+    for r in runs {
+        let r_start = offset;
+        let r_end = offset + r.text.len();
+        offset = r_end;
+        if r_end <= at {
+            left.push(r.clone());
+        } else if r_start >= at {
+            right.push(r.clone());
+        } else {
+            left.push(Run {
+                text: r.text[..at - r_start].to_owned(),
+                marks: r.marks.clone(),
+            });
+            right.push(Run {
+                text: r.text[at - r_start..].to_owned(),
+                marks: r.marks.clone(),
+            });
+        }
+    }
+    Ok((coalesce_runs(left), coalesce_runs(right)))
+}
+
+fn coalesce_runs(runs: Vec<Run>) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len());
+    for r in runs {
+        if r.text.is_empty() {
+            continue;
+        }
+        if let Some(last) = out.last_mut()
+            && last.marks == r.marks
+        {
+            last.text.push_str(&r.text);
+            continue;
+        }
+        out.push(r);
+    }
+    out
+}
+
+fn validate_child_placement(parent_type: &str, child_type: &str) -> Result<(), String> {
+    match parent_type {
+        "" => {
+            if matches!(child_type, "tr" | "td" | "col") {
+                return Err(format!("{child_type} cannot be placed at document root"));
+            }
+        }
+        "table" => {
+            if child_type != "tr" {
+                return Err(format!(
+                    "table can only contain tr children, got {child_type}"
+                ));
+            }
+        }
+        "tr" => {
+            if child_type != "td" {
+                return Err(format!("tr can only contain td children, got {child_type}"));
+            }
+        }
+        "columns" => {
+            if child_type != "col" {
+                return Err(format!(
+                    "columns can only contain col children, got {child_type}"
+                ));
+            }
+        }
+        "td" | "divider" | "code" | "mermaid" | "image" | "raw_md" => {
+            return Err(format!("{parent_type} cannot contain child blocks"));
+        }
+        _ => {
+            if matches!(child_type, "tr" | "td" | "col") {
+                return Err(format!(
+                    "{child_type} cannot be placed inside {parent_type}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_subtree(blk: &Block) -> Result<(), String> {
+    for kid in &blk.kids {
+        validate_child_placement(&blk.t, &kid.t)?;
+        validate_subtree(kid)?;
+    }
+    Ok(())
+}
+
+fn collect_ids(blocks: &[Block]) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    fn walk(list: &[Block], out: &mut HashSet<String>) {
+        for b in list {
+            if !b.id.is_empty() {
+                out.insert(b.id.clone());
+            }
+            walk(&b.kids, out);
+        }
+    }
+    walk(blocks, &mut ids);
+    ids
+}
+
+fn collect_ordered_ids(blocks: &[Block]) -> Vec<String> {
+    let mut ids = Vec::new();
+    fn walk(list: &[Block], out: &mut Vec<String>) {
+        for b in list {
+            if !b.id.is_empty() {
+                out.push(b.id.clone());
+            }
+            walk(&b.kids, out);
+        }
+    }
+    walk(blocks, &mut ids);
+    ids
+}
+
+fn find_block<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
+    for b in blocks {
+        if b.id == id {
+            return Some(b);
+        }
+        if let Some(found) = find_block(&b.kids, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_block_mut<'a>(blocks: &'a mut [Block], id: &str) -> Option<&'a mut Block> {
+    for b in blocks {
+        if b.id == id {
+            return Some(b);
+        }
+        if let Some(found) = find_block_mut(&mut b.kids, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_slot(blocks: &[Block], parent_id: &str, id: &str) -> Option<(String, usize)> {
+    for (idx, b) in blocks.iter().enumerate() {
+        if b.id == id {
+            return Some((parent_id.to_owned(), idx));
+        }
+        if let Some(found) = find_slot(&b.kids, &b.id, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_parent_type(blocks: &[Block], parent_type: &str, id: &str) -> Option<String> {
+    for b in blocks {
+        if b.id == id {
+            return Some(parent_type.to_owned());
+        }
+        if let Some(found) = find_parent_type(&b.kids, &b.t, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn parent_type_of(blocks: &[Block], parent_id: &str) -> Result<String, String> {
+    if parent_id.is_empty() {
+        return Ok(String::new());
+    }
+    find_block(blocks, parent_id)
+        .map(|b| b.t.clone())
+        .ok_or_else(|| format!("parent block {parent_id} not found"))
+}
+
+fn target_children_mut<'a>(
+    doc: &'a mut Doc,
+    parent_id: &str,
+) -> Result<&'a mut Vec<Block>, String> {
+    if parent_id.is_empty() {
+        return Ok(&mut doc.blocks);
+    }
+    find_block_mut(&mut doc.blocks, parent_id)
+        .map(|b| &mut b.kids)
+        .ok_or_else(|| format!("parent block {parent_id} not found"))
+}
+
+fn remove_block(blocks: &mut Vec<Block>, id: &str) -> Option<Block> {
+    if let Some(idx) = blocks.iter().position(|b| b.id == id) {
+        return Some(blocks.remove(idx));
+    }
+    for b in blocks {
+        if let Some(removed) = remove_block(&mut b.kids, id) {
+            return Some(removed);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::attndoc::{marshal_canonical, parse_strict};
+
+    fn read_golden(name: &str) -> String {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../internal/attndoc/testdata/golden")
+            .join(name);
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+    }
+
+    #[test]
+    fn shared_golden_block_ot_vectors() {
+        let raw: Value =
+            serde_json::from_str(&read_golden("block_ot_vectors.json")).expect("parse vectors");
+        for tc in raw["converge"].as_array().expect("converge array") {
+            let name = tc["name"].as_str().unwrap();
+            let base = parse_strict(tc["initial"].as_str().unwrap())
+                .unwrap_or_else(|e| panic!("{name}: initial: {e}"));
+            let client_ops: Vec<BlockOp> = tc["client_ops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| decode_op(v).unwrap())
+                .collect();
+            let server_ops: Vec<BlockOp> = tc["server_ops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| decode_op(v).unwrap())
+                .collect();
+            let client_first = tc["client_first"].as_bool().unwrap();
+            let want = tc["want"].as_str().unwrap();
+
+            let (after_server, committed_server) =
+                apply_ops(&base, &server_ops).unwrap_or_else(|e| panic!("{name}: server: {e}"));
+            let transformed_client = transform_ops(&client_ops, &committed_server, client_first);
+            let (server_first_doc, _) = apply_ops(&after_server, &transformed_client)
+                .unwrap_or_else(|e| panic!("{name}: client: {e}"));
+            assert_eq!(
+                marshal_canonical(&server_first_doc),
+                want,
+                "{name} (server-first)"
+            );
+
+            let (after_client, committed_client) =
+                apply_ops(&base, &client_ops).unwrap_or_else(|e| panic!("{name}: client_arm: {e}"));
+            let transformed_server = transform_ops(&server_ops, &committed_client, !client_first);
+            let (client_first_doc, _) = apply_ops(&after_client, &transformed_server)
+                .unwrap_or_else(|e| panic!("{name}: server_arm: {e}"));
+            assert_eq!(
+                marshal_canonical(&client_first_doc),
+                want,
+                "{name} (client-first TP1)"
+            );
+        }
+
+        for tc in raw["rejected"].as_array().expect("rejected array") {
+            let name = tc["name"].as_str().unwrap();
+            let base = parse_strict(tc["initial"].as_str().unwrap()).unwrap();
+            let ops: Vec<BlockOp> = tc["ops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| decode_op(v).unwrap())
+                .collect();
+            let err = apply_ops(&base, &ops).expect_err(name);
+            let want = tc["error_contains"].as_str().unwrap().to_lowercase();
+            assert!(
+                err.to_lowercase().contains(&want),
+                "{name}: got {err:?}, want {want:?}"
+            );
+        }
+    }
+}

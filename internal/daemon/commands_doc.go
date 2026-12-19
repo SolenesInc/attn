@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/protocol"
@@ -61,7 +62,9 @@ func (p agentEditPolicy) holds(doc *livedoc.Document, start, end int) bool {
 
 func (d *Daemon) docCommands() map[string]command.Handler {
 	return map[string]command.Handler{
+		"doc read":    command.Typed(d.runDocRead),
 		"doc edit":    command.Typed(d.runDocEdit),
+		"doc patch":   command.Typed(d.runDocPatch),
 		"doc comment": command.Typed(d.runDocComment),
 		"doc reply":   command.Typed(d.runDocReply),
 		"doc threads": command.Typed(d.runDocThreads),
@@ -179,12 +182,15 @@ func (d *Daemon) resolveCallerCollabDoc(c command.Caller, rawPath string) (docBa
 	return nil, "", notCollaboratorRefusal(rawPath)
 }
 
-func (d *Daemon) runDocEdit(_ context.Context, c command.Caller, a command.DocEditArgs) (any, error) {
+func (d *Daemon) runDocEdit(ctx context.Context, c command.Caller, a command.DocEditArgs) (any, error) {
 	if a.Old == "" {
 		return nil, command.Usage("{old} is required")
 	}
 	if a.New == nil {
 		return nil, command.Usage("{new} is required")
+	}
+	if attndoc.IsAttnDocPath(a.Path) {
+		return d.runAttnDocEdit(ctx, c, a)
 	}
 	mode := strings.ToLower(strings.TrimSpace(a.Mode))
 	if mode != "" && mode != "policy" && mode != "suggest" {
@@ -196,9 +202,29 @@ func (d *Daemon) runDocEdit(_ context.Context, c command.Caller, a command.DocEd
 	}
 	author := d.sessionAuthor(c.Session)
 	result := protocol.DocEditResult{Path: backing.Display(), Outcome: "applied"}
-	hash, _, err := d.changeLiveDocBackingForAgent(backing, true, true, func(ld *liveDoc) error {
+	expectedStamp := strings.TrimSpace(a.Stamp)
+	hash, _, err := d.changeLiveDocBackingForAgent(backing, true, !a.DryRun, func(ld *liveDoc) error {
 		if !collabIncludes(ld.doc.Collab, profileID, c.Session) {
 			return notCollaboratorRefusal(a.Path)
+		}
+		if expectedStamp != "" {
+			currentStamp := attndoc.StampBytes([]byte(ld.doc.Text))
+			if currentStamp != expectedStamp {
+				return command.Refuse(command.CodeStaleStamp, "%s changed (stamp %s, expected %s)", backing.Display(), currentStamp, expectedStamp)
+			}
+		}
+		if a.DryRun {
+			start, findErr := uniquePassage(ld.doc.Text, a.Old, ld.backing.Display())
+			if findErr != nil {
+				return findErr
+			}
+			end := start + len(a.Old)
+			nextText := ld.doc.Text[:start] + protocol.Deref(a.New) + ld.doc.Text[end:]
+			result.Outcome = "dry_run"
+			result.DryRun = protocol.Ptr(true)
+			result.Stamp = protocol.Ptr(attndoc.StampBytes([]byte(nextText)))
+			result.Preview = protocol.Ptr(nextText)
+			return nil
 		}
 		policy, parseErr := parseAgentEditPolicy(ld.doc.Collab.Policy)
 		if parseErr != nil {
@@ -210,11 +236,16 @@ func (d *Daemon) runDocEdit(_ context.Context, c command.Caller, a command.DocEd
 		suggestion, editErr := ld.agentEdit(a.Old, protocol.Deref(a.New), strings.TrimSpace(a.Note), author, policy)
 		if suggestion != "" {
 			result.Outcome, result.Suggestion = "suggested", protocol.Ptr(suggestion)
+		} else if editErr == nil {
+			result.Stamp = protocol.Ptr(attndoc.StampBytes([]byte(ld.doc.Text)))
 		}
 		return editErr
 	})
 	if err := wrapDocCommandError("doc edit", err); err != nil {
 		return nil, err
+	}
+	if a.DryRun {
+		return result, nil
 	}
 	if result.Outcome == "applied" {
 		result.Hash = protocol.Ptr(hash)

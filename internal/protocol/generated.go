@@ -6289,6 +6289,216 @@ type DirectoryEntry struct {
 	Path string `json:"path"`
 }
 
+type DocBlockCloseMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+}
+
+type DocBlockCommentMessage struct {
+	// BlockID corresponds to the JSON schema field "block_id".
+	BlockID *string `json:"block_id,omitempty,omitzero"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// End corresponds to the JSON schema field "end".
+	End *int `json:"end,omitempty,omitzero"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind *string `json:"kind,omitempty,omitzero"`
+
+	// Quote corresponds to the JSON schema field "quote".
+	Quote *string `json:"quote,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Start corresponds to the JSON schema field "start".
+	Start *int `json:"start,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type DocBlockOpMessage struct {
+	// BaseRev corresponds to the JSON schema field "base_rev".
+	BaseRev int `json:"base_rev"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// OpID corresponds to the JSON schema field "op_id".
+	OpID string `json:"op_id"`
+
+	// OpsJson corresponds to the JSON schema field "ops_json".
+	OpsJson string `json:"ops_json"`
+}
+
+type DocBlockOpenMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Host corresponds to the JSON schema field "host".
+	Host *string `json:"host,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type DocBlockOpsMessage struct {
+	// Author corresponds to the JSON schema field "author".
+	Author *LiveDocAuthor `json:"author,omitempty,omitzero"`
+
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// OpID corresponds to the JSON schema field "op_id".
+	OpID string `json:"op_id"`
+
+	// OpsJson corresponds to the JSON schema field "ops_json".
+	OpsJson string `json:"ops_json"`
+
+	// Rev corresponds to the JSON schema field "rev".
+	Rev int `json:"rev"`
+
+	// SidecarJson corresponds to the JSON schema field "sidecar_json".
+	SidecarJson *string `json:"sidecar_json,omitempty,omitzero"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp string `json:"stamp"`
+}
+
+type DocBlockRefusedMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error string `json:"error"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// OpID corresponds to the JSON schema field "op_id".
+	OpID *string `json:"op_id,omitempty,omitzero"`
+}
+
+type DocBlockReplyMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client string `json:"client"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc string `json:"doc"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Resolve corresponds to the JSON schema field "resolve".
+	Resolve *bool `json:"resolve,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID string `json:"thread_id"`
+}
+
+type DocBlockSnapshotMessage struct {
+	// Client corresponds to the JSON schema field "client".
+	Client *string `json:"client,omitempty,omitzero"`
+
+	// Doc corresponds to the JSON schema field "doc".
+	Doc *string `json:"doc,omitempty,omitzero"`
+
+	// DocJson corresponds to the JSON schema field "doc_json".
+	DocJson *string `json:"doc_json,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// FallbackReason corresponds to the JSON schema field "fallback_reason".
+	FallbackReason *string `json:"fallback_reason,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path *string `json:"path,omitempty,omitzero"`
+
+	// RawFallback corresponds to the JSON schema field "raw_fallback".
+	RawFallback *bool `json:"raw_fallback,omitempty,omitzero"`
+
+	// RepairedIds corresponds to the JSON schema field "repaired_ids".
+	RepairedIds *int `json:"repaired_ids,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Rev corresponds to the JSON schema field "rev".
+	Rev *int `json:"rev,omitempty,omitzero"`
+
+	// SidecarJson corresponds to the JSON schema field "sidecar_json".
+	SidecarJson *string `json:"sidecar_json,omitempty,omitzero"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp *string `json:"stamp,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type DocBlockThreadResultMessage struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Ok corresponds to the JSON schema field "ok".
+	Ok bool `json:"ok"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SidecarJson corresponds to the JSON schema field "sidecar_json".
+	SidecarJson *string `json:"sidecar_json,omitempty,omitzero"`
+
+	// ThreadID corresponds to the JSON schema field "thread_id".
+	ThreadID *string `json:"thread_id,omitempty,omitzero"`
+}
+
 type DocCollabChangedMessage struct {
 	// Collab corresponds to the JSON schema field "collab".
 	Collab LiveDocCollab `json:"collab"`
@@ -6457,6 +6667,12 @@ type DocDeleteResult struct {
 }
 
 type DocEditResult struct {
+	// AffectedBlocks corresponds to the JSON schema field "affected_blocks".
+	AffectedBlocks []string `json:"affected_blocks,omitempty,omitzero"`
+
+	// DryRun corresponds to the JSON schema field "dry_run".
+	DryRun *bool `json:"dry_run,omitempty,omitzero"`
+
 	// Hash corresponds to the JSON schema field "hash".
 	Hash *string `json:"hash,omitempty,omitzero"`
 
@@ -6465,6 +6681,12 @@ type DocEditResult struct {
 
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
+
+	// Preview corresponds to the JSON schema field "preview".
+	Preview *string `json:"preview,omitempty,omitzero"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp *string `json:"stamp,omitempty,omitzero"`
 
 	// Suggestion corresponds to the JSON schema field "suggestion".
 	Suggestion *string `json:"suggestion,omitempty,omitzero"`
@@ -6493,6 +6715,29 @@ type DocGetResult struct {
 
 	// Found corresponds to the JSON schema field "found".
 	Found bool `json:"found"`
+}
+
+type DocPatchResult struct {
+	// AffectedBlocks corresponds to the JSON schema field "affected_blocks".
+	AffectedBlocks []string `json:"affected_blocks,omitempty,omitzero"`
+
+	// AppliedOps corresponds to the JSON schema field "applied_ops".
+	AppliedOps int `json:"applied_ops"`
+
+	// DryRun corresponds to the JSON schema field "dry_run".
+	DryRun *bool `json:"dry_run,omitempty,omitzero"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Preview corresponds to the JSON schema field "preview".
+	Preview *string `json:"preview,omitempty,omitzero"`
+
+	// Rev corresponds to the JSON schema field "rev".
+	Rev *int `json:"rev,omitempty,omitzero"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp string `json:"stamp"`
 }
 
 type DocPutMessage struct {
@@ -6546,6 +6791,26 @@ type DocQueryResult struct {
 
 	// Documents corresponds to the JSON schema field "documents".
 	Documents []StoredDocument `json:"documents"`
+}
+
+type DocReadResult struct {
+	// BlockIds corresponds to the JSON schema field "block_ids".
+	BlockIds []string `json:"block_ids,omitempty,omitzero"`
+
+	// Content corresponds to the JSON schema field "content".
+	Content string `json:"content"`
+
+	// Format corresponds to the JSON schema field "format".
+	Format string `json:"format"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// Rev corresponds to the JSON schema field "rev".
+	Rev *int `json:"rev,omitempty,omitzero"`
+
+	// Stamp corresponds to the JSON schema field "stamp".
+	Stamp string `json:"stamp"`
 }
 
 type DocReplyResult struct {

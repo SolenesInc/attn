@@ -1,43 +1,89 @@
-# The doc family: collaborative editing and two-way anchored comment threads on any markdown
-# document (Notebook, local repository, or outpost) when the calling session is invited to Collab.
+# The doc family: reading, editing, and patching attn docs (.attndoc) plus collaborative
+# editing and two-way anchored comment threads on invited Collab markdown documents.
 groups:
   - name: doc
     usage: "<command>"
-    summary: "collaborate on a markdown document or query the JSON document store"
+    summary: "read, edit, patch or collaborate on a document, or query the JSON document store"
     map:
       rows:
-        - {need: "Invited doc collab", tools: [doc_edit, doc_comment, doc_reply, doc_threads], references: [notebook]}
+        - {need: "Read or edit docs", tools: [doc_read, doc_edit, doc_patch, doc_comment, doc_reply, doc_threads], references: [notebook]}
     doc: |
-      Collaborative edits and anchored two-way discussion threads on any markdown file — Notebook, local repository, or outpost — during an active Collab session. These collaborative verbs require the user to have invited your session via Collab on that document; outside Collab, use your normal file tools. The CLI group also serves the JSON document store subcommands (`define`, `put`, `get`, `query`, `count`, `watch`).
+      Read, edit, patch, and discuss markdown or `.attndoc` documents — Notebook, local repository, or outpost. `read` works on both `.md` and `.attndoc` files; on `.attndoc`, `edit` and `patch` preserve untouched blocks and layout safely without hand-editing JSON. On `.md` files, `edit`, `comment`, `reply`, and `threads` require an active Collab invitation. The CLI group also serves the JSON document store subcommands (`define`, `put`, `get`, `query`, `count`, `watch`).
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
       - title: Commands
-        commands: [doc edit, doc comment, doc reply, doc threads]
+        commands: [doc read, doc edit, doc patch, doc comment, doc reply, doc threads]
 
 commands:
+  - name: doc read
+    summary: read a markdown or attn doc as clean Markdown or block-annotated view
+    runs: home
+    grant: full
+    effect: read
+    upfront: true
+    doc: |
+      Reads an `.attndoc` or `.md` file and returns clean GitHub Flavored Markdown by default along with its canonical `stamp` for safe concurrent edits. Pass `blocks` to include block IDs and `<attn-block>` layout tags, or `section` to slice an `.attndoc` to a single heading section or block ID.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the document path"}
+      - {name: blocks, type: bool, required: false, cli: "--blocks", doc: "annotate .attndoc output with block IDs and layout tags"}
+      - {name: section, type: text, required: false, cli: "--section", doc: "slice an .attndoc to one heading title or block ID"}
+    result: DocReadResult
+    errors:
+      - {code: section_not_found, fix: 'Read the document with {attn doc read} and pass an existing heading title or block ID.'}
+    examples:
+      - {path: /repo/plan.attndoc, blocks: true}
+
   - name: doc edit
-    summary: replace or suggest a change to a passage in a collab document
+    summary: replace or suggest a change to a passage in a document
     runs: home
     grant: full
     effect: act
     upfront: true
     doc: |
-      Replaces the one place `old` appears in a markdown document during an active Collab session you were invited to. The session's policy (`suggest_on_yours`, `suggest_all`, or `apply_all`) decides whether the change applies live with attribution or waits as a suggestion card in the margin rail; set `mode` to `suggest` to always hold it as a suggestion. Include `note` to explain why right on the suggestion card.
+      Replaces the one place `old` appears in an `.attndoc` file or an invited Collab `.md` file. Verifies `stamp` when passed and previews without writing when `dry_run` is set. On `.attndoc`, the daemon maps the span to the minimal affected block(s), leaves untouched blocks byte-identical, and refuses silent deletion of rich blocks unless `allow_delete` is set. On invited Collab `.md`, `mode` and `note` control suggestion review cards under the Collab edit policy.
     args:
-      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the markdown document path"}
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the document path"}
       - {name: old, type: text, required: true, cli: "--old", doc: "the passage to replace, exactly as the document holds it"}
       - {name: new, type: typed_text, required: true, cli: "--new", doc: "the replacement text; empty deletes the passage"}
-      - {name: note, type: text, required: false, cli: "--note", doc: "short explanation of why, shown on the margin suggestion card"}
-      - {name: mode, type: text, required: false, cli: "--mode", doc: "policy (default) or suggest to force a review card even under apply_all"}
+      - {name: note, type: text, required: false, cli: "--note", doc: "short explanation of why (shown on Collab .md suggestion cards and .attndoc attribution)"}
+      - {name: mode, type: text, required: false, cli: "--mode", doc: "Collab .md only: policy (default) or suggest to force a review card even under apply_all"}
+      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected canonical document stamp from `doc_read`"}
+      - {name: allow_delete, type: bool, required: false, cli: "--allow-delete", doc: ".attndoc only: allow deleting rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md)"}
+      - {name: dry_run, type: bool, required: false, cli: "--dry-run", doc: "preview the planned edit without modifying the file"}
     result: DocEditResult
-    receipt: [path, outcome, suggestion]
+    receipt: [path, outcome, stamp, suggestion]
     errors:
       - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.'}
       - {code: passage_not_found, fix: 'Read the document again and copy {old} exactly as it holds it.'}
       - {code: passage_not_unique, fix: 'Include more of the surrounding text in {old}, so it appears once.'}
+      - {code: stale_stamp, fix: 'Re-read the document with {attn doc read} and retry with its latest {stamp}.'}
+      - {code: rich_block_delete_refused, fix: 'Keep the rich block intact, or pass {allow_delete} if removing it is intentional.'}
     examples:
       - {path: /repo/plan.md, old: "The daemon writes the file.", new: "The daemon writes the file after each change.", note: "Clarify flush timing."}
+
+  - name: doc patch
+    summary: apply targeted block-ID ops to an attn doc
+    runs: home
+    grant: full
+    effect: act
+    upfront: true
+    doc: |
+      Applies a JSON array of targeted block operations directly to an `.attndoc` file, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after_id` or `id`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `on`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed, and previews without writing when `dry_run` is set.
+    args:
+      - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the .attndoc path"}
+      - {name: ops, type: text, required: true, cli: "--ops", doc: "JSON array of patch operations"}
+      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected canonical document stamp from `doc_read`"}
+      - {name: allow_delete, type: bool, required: false, cli: "--allow-delete", doc: "allow deleting rich blocks"}
+      - {name: dry_run, type: bool, required: false, cli: "--dry-run", doc: "preview the planned patch without modifying the file"}
+    result: DocPatchResult
+    receipt: [path, stamp, applied_ops, dry_run]
+    errors:
+      - {code: stale_stamp, fix: 'Re-read the document with {attn doc read} and retry with its latest {stamp}.'}
+      - {code: rich_block_delete_refused, fix: 'Keep the rich block intact, or pass {allow_delete} if removing it is intentional.'}
+      - {code: invalid_patch, fix: 'Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles.'}
+    examples:
+      - {path: /repo/plan.attndoc, ops: '[{"op":"move","id":"b_05","parent":"","index":1}]'}
 
   - name: doc comment
     summary: open an anchored comment or question thread on a collab document
@@ -78,7 +124,7 @@ commands:
     receipt: [path, thread_id, resolved]
     errors:
       - {code: not_collaborator, fix: 'Ask the user to invite this session via Collab on the document.'}
-      - {code: thread_not_found, fix: 'List open threads with `doc_threads` and pass an existing {thread_id}.'}
+      - {code: thread_not_found, fix: 'List open threads with {attn doc threads} and pass an existing {thread_id}.'}
     examples:
       - {path: /repo/plan.md, thread_id: "t-1", text: "Capped at 30s in the paragraph above.", resolve: true}
 

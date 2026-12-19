@@ -1894,11 +1894,34 @@ model ArtifactCommentResultMessage {
   error?: string;
 }
 
+model DocReadResult {
+  path: string;
+  format: string; // "attndoc" | "markdown"
+  content: string;
+  stamp: string;
+  rev?: int32;
+  block_ids?: string[];
+}
+
 model DocEditResult {
   path: string;
-  outcome: string; // "applied" | "suggested"
+  outcome: string; // "applied" | "suggested" | "dry_run"
   hash?: string;
+  stamp?: string;
   suggestion?: string;
+  dry_run?: boolean;
+  affected_blocks?: string[];
+  preview?: string;
+}
+
+model DocPatchResult {
+  path: string;
+  stamp: string;
+  rev?: int32;
+  dry_run?: boolean;
+  applied_ops: int32;
+  affected_blocks?: string[];
+  preview?: string;
 }
 
 model DocCommentResult {
@@ -2263,6 +2286,51 @@ model LiveDocRevertMessage {
   doc: string;
   client: string;
   edit: string;
+}
+
+model DocBlockOpenMessage {
+  cmd: "doc_block_open";
+  path: string;
+  host?: string;
+  request_id?: string;
+}
+
+model DocBlockCloseMessage {
+  cmd: "doc_block_close";
+  doc: string;
+  client: string;
+}
+
+model DocBlockOpMessage {
+  cmd: "doc_block_op";
+  doc: string;
+  client: string;
+  op_id: string;
+  base_rev: int32;
+  ops_json: string;
+}
+
+model DocBlockCommentMessage {
+  cmd: "doc_block_comment";
+  request_id: string;
+  doc: string;
+  client: string;
+  block_id?: string;
+  start?: int32;
+  end?: int32;
+  quote?: string;
+  kind?: string;
+  text: string;
+}
+
+model DocBlockReplyMessage {
+  cmd: "doc_block_reply";
+  request_id: string;
+  doc: string;
+  client: string;
+  thread_id: string;
+  text: string;
+  resolve?: boolean;
 }
 
 model DocumentRefineMessage {
@@ -11455,6 +11523,52 @@ model LiveDocRefusedMessage {
   error: string;
 }
 
+model DocBlockSnapshotMessage {
+  event: "doc_block_snapshot";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  doc?: string;
+  path?: string;
+  client?: string;
+  rev?: int32;
+  stamp?: string;
+  doc_json?: string;
+  sidecar_json?: string;
+  raw_fallback?: boolean;
+  fallback_reason?: string;
+  repaired_ids?: int32;
+}
+
+model DocBlockOpsMessage {
+  event: "doc_block_ops";
+  doc: string;
+  client: string;
+  rev: int32;
+  op_id: string;
+  stamp: string;
+  ops_json: string;
+  sidecar_json?: string;
+  author?: LiveDocAuthor;
+}
+
+model DocBlockRefusedMessage {
+  event: "doc_block_refused";
+  doc: string;
+  client: string;
+  op_id?: string;
+  error: string;
+}
+
+model DocBlockThreadResultMessage {
+  event: "doc_block_thread_result";
+  request_id: string;
+  ok: boolean;
+  thread_id?: string;
+  sidecar_json?: string;
+  error?: string;
+}
+
 // Warning for non-critical issues (e.g., gh version too old)
 model DaemonWarning {
   code: string;    // e.g., "gh_version_too_old"
@@ -12134,6 +12248,10 @@ alias DaemonEvent =
   | LiveDocSnapshotMessage
   | LiveDocOpsMessage
   | LiveDocRefusedMessage
+  | DocBlockSnapshotMessage
+  | DocBlockOpsMessage
+  | DocBlockRefusedMessage
+  | DocBlockThreadResultMessage
   | DocumentRefineResultMessage
   | DocCollabResultMessage
   | DocCollabChangedMessage

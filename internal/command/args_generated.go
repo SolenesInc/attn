@@ -55,6 +55,7 @@ const (
 	CodeInvalidConfig               = "invalid_config"
 	CodeInvalidCursor               = "invalid_cursor"
 	CodeInvalidEvidence             = "invalid_evidence"
+	CodeInvalidPatch                = "invalid_patch"
 	CodeInvalidResponse             = "invalid_response"
 	CodeLetterAndRetry              = "letter_and_retry"
 	CodeListAndReference            = "list_and_reference"
@@ -108,10 +109,13 @@ const (
 	CodeReposAndClear               = "repos_and_clear"
 	CodeReviewerWithoutFormalReview = "reviewer_without_formal_review"
 	CodeRevisionConflict            = "revision_conflict"
+	CodeRichBlockDeleteRefused      = "rich_block_delete_refused"
+	CodeSectionNotFound             = "section_not_found"
 	CodeSessionNotFound             = "session_not_found"
 	CodeSessionOrCrewMemberNotFound = "session_or_crew_member_not_found"
 	CodeSinceAndSection             = "since_and_section"
 	CodeStaleExport                 = "stale_export"
+	CodeStaleStamp                  = "stale_stamp"
 	CodeSteerAndInterrupt           = "steer_and_interrupt"
 	CodeStepNeedsText               = "step_needs_text"
 	CodeStepTooLong                 = "step_too_long"
@@ -215,9 +219,11 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"delegate roles disable":  {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_role": "Use a role id that delegate_roles_show lists.", "conflict": "The table changed while the command ran; run it again."}},
 		"delegate roles apply":    {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_a_table": "Pass the table delegate_roles_show returns, with only its fields.", "conflict": "Export the table again with delegate_roles_show, change it, and apply that."}},
 		"delegate roles rollback": {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
-		"doc edit":                {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.", "passage_not_found": "Read the document again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once."}},
+		"doc read":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"section_not_found": "Read the document with {attn doc read} and pass an existing heading title or block ID."}},
+		"doc edit":                {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document, or use your normal file tools outside Collab.", "passage_not_found": "Read the document again and copy {old} exactly as it holds it.", "passage_not_unique": "Include more of the surrounding text in {old}, so it appears once.", "stale_stamp": "Re-read the document with {attn doc read} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep the rich block intact, or pass {allow_delete} if removing it is intentional."}},
+		"doc patch":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"stale_stamp": "Re-read the document with {attn doc read} and retry with its latest {stamp}.", "rich_block_delete_refused": "Keep the rich block intact, or pass {allow_delete} if removing it is intentional.", "invalid_patch": "Pass a valid JSON array of block patch ops in {ops} targeting existing block IDs without move cycles."}},
 		"doc comment":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document.", "passage_not_found": "Read the document again and copy {quote} exactly as it holds it, or omit {quote} for an overall note.", "passage_not_unique": "Include more surrounding text in {quote} so it matches one passage."}},
-		"doc reply":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document.", "thread_not_found": "List open threads with `doc_threads` and pass an existing {thread_id}."}},
+		"doc reply":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document.", "thread_not_found": "List open threads with {attn doc threads} and pass an existing {thread_id}."}},
 		"doc threads":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_collaborator": "Ask the user to invite this session via Collab on the document."}},
 		"guide":                   {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: true, fixes: map[string]string{"no_such_topic": "Use one of the topics `guide` without `topic` lists."}},
 		"handoff":                 {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"letter_and_retry": "Pass {letter} or {retry}, not both."}},
@@ -771,12 +777,29 @@ type DelegateRolesRollbackArgs struct {
 	Message  string `json:"message,omitempty"`
 }
 
+type DocReadArgs struct {
+	Path    string `json:"path,omitempty"`
+	Blocks  bool   `json:"blocks,omitempty"`
+	Section string `json:"section,omitempty"`
+}
+
 type DocEditArgs struct {
-	Path string  `json:"path,omitempty"`
-	Old  string  `json:"old,omitempty"`
-	New  *string `json:"new,omitempty"`
-	Note string  `json:"note,omitempty"`
-	Mode string  `json:"mode,omitempty"`
+	Path        string  `json:"path,omitempty"`
+	Old         string  `json:"old,omitempty"`
+	New         *string `json:"new,omitempty"`
+	Note        string  `json:"note,omitempty"`
+	Mode        string  `json:"mode,omitempty"`
+	Stamp       string  `json:"stamp,omitempty"`
+	AllowDelete bool    `json:"allow_delete,omitempty"`
+	DryRun      bool    `json:"dry_run,omitempty"`
+}
+
+type DocPatchArgs struct {
+	Path        string `json:"path,omitempty"`
+	Ops         string `json:"ops,omitempty"`
+	Stamp       string `json:"stamp,omitempty"`
+	AllowDelete bool   `json:"allow_delete,omitempty"`
+	DryRun      bool   `json:"dry_run,omitempty"`
 }
 
 type DocCommentArgs struct {

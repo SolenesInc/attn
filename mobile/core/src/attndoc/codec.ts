@@ -61,13 +61,21 @@ const hasConflictMarkers = (raw: string): boolean => {
   return hasOpen && (hasSep || hasClose)
 }
 
+export const decodeMark = (item: unknown): Mark => {
+  if (!Array.isArray(item) || item.length === 0 || typeof item[0] !== 'string' || item[0] === '') {
+    throw new Error('mark must be [non-empty tag, ...args]')
+  }
+  return { tag: item[0], args: item.slice(1) as ReadonlyArray<JsonValue> }
+}
+
 const decodeMarks = (raw: unknown): ReadonlyArray<Mark> => {
   if (!Array.isArray(raw)) throw new Error('marks must be an array')
   return raw.map((item, i) => {
-    if (!Array.isArray(item) || item.length === 0 || typeof item[0] !== 'string' || item[0] === '') {
+    try {
+      return decodeMark(item)
+    } catch {
       throw new Error(`mark ${i} must be [non-empty tag, ...args]`)
     }
-    return { tag: item[0], args: item.slice(1) as ReadonlyArray<JsonValue> }
   })
 }
 
@@ -82,7 +90,7 @@ const decodeRuns = (raw: unknown): ReadonlyArray<Run> => {
   })
 }
 
-const decodeBlock = (raw: unknown): Block => {
+export const decodeBlock = (raw: unknown): Block => {
   if (!isRecord(raw)) throw new Error('block must be an object')
   const idRaw = raw['id']
   const id = idRaw === undefined || idRaw === null ? '' : idRaw

@@ -9,6 +9,17 @@ pub const FLAGS: &[&str] = &["session"];
 #[rustfmt::skip]
 pub const COMMANDS: &[Command] = &[
     Command {
+        name: "read",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "blocks", cli: Cli::Flag("blocks"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "section", cli: Cli::Flag("section"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
         name: "edit",
         result: true,
         runs_without_daemon: false,
@@ -19,6 +30,22 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "new", cli: Cli::Flag("new"), value: Value::Text, source: Source::Given, required: true, list: false },
             Arg { name: "note", cli: Cli::Flag("note"), value: Value::Text, source: Source::Given, required: false, list: false },
             Arg { name: "mode", cli: Cli::Flag("mode"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "stamp", cli: Cli::Flag("stamp"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "allow_delete", cli: Cli::Flag("allow-delete"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "dry_run", cli: Cli::Flag("dry-run"), value: Value::Bool, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "patch",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "path", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "ops", cli: Cli::Flag("ops"), value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "stamp", cli: Cli::Flag("stamp"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "allow_delete", cli: Cli::Flag("allow-delete"), value: Value::Bool, source: Source::Given, required: false, list: false },
+            Arg { name: "dry_run", cli: Cli::Flag("dry-run"), value: Value::Bool, source: Source::Given, required: false, list: false },
         ],
     },
     Command {

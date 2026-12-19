@@ -818,6 +818,7 @@ func (d *Daemon) wsReadPump(client *wsClient) {
 		d.dropPendingInitialState(client)
 		d.dropFsWatchClient(client)
 		d.dropLiveDocClient(client)
+		d.dropBlockDocClient(client)
 		d.detachAllSessions(client)
 		d.leaveCouriers(client)
 		d.forgetScriptReports(client)
@@ -1172,6 +1173,16 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleDocCollabSet(client, msg.(*protocol.DocCollabSetMessage))
 	case protocol.CmdDocThreadAct:
 		d.handleDocThreadAct(client, msg.(*protocol.DocThreadActMessage))
+	case protocol.CmdDocBlockOpen:
+		d.handleDocBlockOpen(client, msg.(*protocol.DocBlockOpenMessage))
+	case protocol.CmdDocBlockClose:
+		d.handleDocBlockClose(client, msg.(*protocol.DocBlockCloseMessage))
+	case protocol.CmdDocBlockOp:
+		d.handleDocBlockOp(client, msg.(*protocol.DocBlockOpMessage))
+	case protocol.CmdDocBlockComment:
+		d.handleDocBlockComment(client, msg.(*protocol.DocBlockCommentMessage))
+	case protocol.CmdDocBlockReply:
+		d.handleDocBlockReply(client, msg.(*protocol.DocBlockReplyMessage))
 	case protocol.CmdApprovePR:
 		d.handleApprovePRWS(client, msg.(*protocol.ApprovePRMessage))
 	case protocol.CmdMergePR:

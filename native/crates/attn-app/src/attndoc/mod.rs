@@ -1,3 +1,5 @@
+pub(crate) mod ot;
+
 use std::collections::{BTreeMap, HashSet};
 #[cfg(test)]
 use std::fmt::Write as _;
@@ -264,7 +266,7 @@ fn decode_page(val: &Value) -> Result<Page, String> {
     Ok(page)
 }
 
-fn decode_block(val: &Value) -> Result<Block, String> {
+pub(super) fn decode_block(val: &Value) -> Result<Block, String> {
     let obj = val
         .as_object()
         .ok_or_else(|| "block must be a JSON object".to_owned())?;
@@ -353,25 +355,30 @@ fn decode_runs(val: &Value) -> Result<Vec<Run>, String> {
     Ok(runs)
 }
 
+pub(super) fn decode_mark(val: &Value) -> Result<Mark, String> {
+    let elems = val
+        .as_array()
+        .filter(|a| !a.is_empty())
+        .ok_or_else(|| "mark must be a non-empty array".to_owned())?;
+    let tag = elems[0]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "mark tag must be a non-empty string".to_owned())?
+        .to_owned();
+    Ok(Mark {
+        tag,
+        args: elems[1..].to_vec(),
+    })
+}
+
 fn decode_marks(val: &Value) -> Result<Vec<Mark>, String> {
     let arr = val
         .as_array()
         .ok_or_else(|| "marks must be an array".to_owned())?;
     let mut marks = Vec::with_capacity(arr.len());
     for (i, item) in arr.iter().enumerate() {
-        let elems = item
-            .as_array()
-            .filter(|a| !a.is_empty())
-            .ok_or_else(|| format!("mark {i} must be a non-empty array"))?;
-        let tag = elems[0]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| format!("mark {i} tag must be a non-empty string"))?
-            .to_owned();
-        marks.push(Mark {
-            tag,
-            args: elems[1..].to_vec(),
-        });
+        let mark = decode_mark(item).map_err(|e| format!("mark {i}: {e}"))?;
+        marks.push(mark);
     }
     Ok(marks)
 }

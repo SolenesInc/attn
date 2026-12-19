@@ -6,7 +6,10 @@ use super::{Run, Stop, USAGE_UNKNOWN_COMMAND, print_stdout};
 use crate::client::Reply;
 use crate::command::{self, Command, Family, Parsed};
 use attn::go::quote::quote;
-use attn_protocol::{DocCommentResult, DocEditResult, DocReplyResult, DocThreadsResult};
+use attn_protocol::{
+    DocCommentResult, DocEditResult, DocPatchResult, DocReadResult, DocReplyResult,
+    DocThreadsResult,
+};
 
 struct Doc;
 
@@ -23,7 +26,7 @@ pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
         return Ok(());
     };
     match verb.as_str() {
-        "edit" | "comment" | "reply" | "threads" => {
+        "read" | "edit" | "patch" | "comment" | "reply" | "threads" => {
             super::warn_if_stale(run.paths);
             command::run_group(run, &Doc, args)
         }
@@ -76,15 +79,44 @@ impl Family for Doc {
     ) -> Result<(), Stop> {
         let result = command::result(reply);
         match cmd.name {
+            "read" => {
+                let read: DocReadResult = command::decode(run, self, cmd, &result)?;
+                print_stdout(&read.content);
+                if !read.content.ends_with('\n') && !read.content.is_empty() {
+                    print_stdout("\n");
+                }
+            }
             "edit" => {
                 let edited: DocEditResult = command::decode(run, self, cmd, &result)?;
-                if edited.outcome == "suggested" {
+                if edited.dry_run.unwrap_or(false) || edited.outcome == "dry_run" {
+                    print_stdout(&format!("dry-run ok for {}\n", edited.path));
+                    if let Some(preview) = edited.preview.as_deref() {
+                        print_stdout(preview);
+                    }
+                } else if edited.outcome == "suggested" {
                     print_stdout(&format!(
                         "suggested in {}; the user accepts or dismisses it in the document\n",
                         edited.path
                     ));
                 } else {
                     print_stdout(&format!("applied to {}\n", edited.path));
+                }
+            }
+            "patch" => {
+                let patched: DocPatchResult = command::decode(run, self, cmd, &result)?;
+                if patched.dry_run.unwrap_or(false) {
+                    print_stdout(&format!(
+                        "dry-run ok for {} ({} ops)\n",
+                        patched.path, patched.applied_ops
+                    ));
+                    if let Some(preview) = patched.preview.as_deref() {
+                        print_stdout(preview);
+                    }
+                } else {
+                    print_stdout(&format!(
+                        "patched {} ({} ops)\n",
+                        patched.path, patched.applied_ops
+                    ));
                 }
             }
             "comment" => {

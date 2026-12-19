@@ -1,0 +1,492 @@
+package daemon_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/attndoc"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func TestAttnDocBlockOTSidecarAndConcurrentCells(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app1 := w.App()
+	app2 := w.App()
+
+	fullRaw, err := os.ReadFile(filepath.Join("..", "attndoc", "testdata", "golden", "full.attndoc"))
+	if err != nil {
+		t.Fatalf("read full.attndoc: %v", err)
+	}
+	root := fsNotebookRoot(t, w)
+	docPath := filepath.Join(root, "knowledge", "collab.attndoc")
+	fsWriteFile(t, docPath, fullRaw)
+
+	snap1 := testworld.Request(app1, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-1"),
+		Path:      "knowledge/collab.attndoc",
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-1"
+	})
+	if !snap1.Success || protocol.Deref(snap1.DocJson) != string(fullRaw) {
+		t.Fatalf("snap1 = %+v", snap1)
+	}
+	snap2 := testworld.Request(app2, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-2"),
+		Path:      "knowledge/collab.attndoc",
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-2"
+	})
+	if !snap2.Success || protocol.Deref(snap2.Doc) != protocol.Deref(snap1.Doc) {
+		t.Fatalf("snap2 = %+v", snap2)
+	}
+
+	docID := protocol.Deref(snap1.Doc)
+	c1 := protocol.Deref(snap1.Client)
+	c2 := protocol.Deref(snap2.Client)
+	baseRev := protocol.Deref(snap1.Rev)
+
+	op1 := `[{"op":"splice","block_id":"c_04","at":9,"ins":" v2"}]`
+	op2 := `[{"op":"splice","block_id":"c_06","at":16,"ins":" now"}]`
+	app1.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     docID,
+		Client:  c1,
+		OpID:    "op-cell-1",
+		BaseRev: baseRev,
+		OpsJson: op1,
+	})
+	ev1 := testworld.Await(app1, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == c1 && m.OpID == "op-cell-1"
+	})
+	if ev1.Rev != baseRev+1 {
+		t.Fatalf("ev1 rev = %d, want %d", ev1.Rev, baseRev+1)
+	}
+	ev1OnApp2 := testworld.Await(app2, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == c2 && m.OpID == "op-cell-1"
+	})
+	if ev1OnApp2.Rev != ev1.Rev || ev1OnApp2.Stamp != ev1.Stamp {
+		t.Fatalf("broadcast op-cell-1 to app2 = %+v, want rev=%d stamp=%s", ev1OnApp2, ev1.Rev, ev1.Stamp)
+	}
+
+	app2.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     docID,
+		Client:  c2,
+		OpID:    "op-cell-2",
+		BaseRev: baseRev,
+		OpsJson: op2,
+	})
+	ev2 := testworld.Await(app2, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == c2 && m.OpID == "op-cell-2"
+	})
+	if ev2.Rev != baseRev+2 {
+		t.Fatalf("ev2 rev = %d, want %d", ev2.Rev, baseRev+2)
+	}
+	ev2OnApp1 := testworld.Await(app1, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == c1 && m.OpID == "op-cell-2"
+	})
+	if ev2OnApp1.Rev != ev2.Rev || ev2OnApp1.Stamp != ev2.Stamp {
+		t.Fatalf("broadcast op-cell-2 to app1 = %+v, want rev=%d stamp=%s", ev2OnApp1, ev2.Rev, ev2.Stamp)
+	}
+
+	app2.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     docID,
+		Client:  c2,
+		OpID:    "op-cell-2",
+		BaseRev: baseRev,
+		OpsJson: op2,
+	})
+	dedup := testworld.Await(app2, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == c2 && m.OpID == "op-cell-2"
+	})
+	if dedup.Rev != ev2.Rev {
+		t.Fatalf("duplicate op_id rev = %d, want %d", dedup.Rev, ev2.Rev)
+	}
+
+	app1.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     docID,
+		Client:  c1,
+		OpID:    "op-cycle",
+		BaseRev: ev2.Rev,
+		OpsJson: `[{"op":"move","block_id":"b_05","parent_id":"b_06","index":0}]`,
+	})
+	refused := testworld.Await(app1, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
+		return m.Doc == docID && protocol.Deref(m.OpID) == "op-cycle"
+	})
+	if !strings.Contains(strings.ToLower(refused.Error), "cycle") {
+		t.Fatalf("cycle refusal = %q, want substring cycle", refused.Error)
+	}
+
+	diskBeforeComment, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(diskBeforeComment), "Keepalive v2") || !strings.Contains(string(diskBeforeComment), "Pings every 20 s now") {
+		t.Fatalf("concurrent td cell edits did not both persist:\n%s", diskBeforeComment)
+	}
+
+	commentRes := testworld.Request(app1, protocol.DocBlockCommentMessage{
+		Cmd:       protocol.CmdDocBlockComment,
+		RequestID: "cmt-1",
+		Doc:       docID,
+		Client:    c1,
+		BlockID:   protocol.Ptr("c_06"),
+		Start:     protocol.Ptr(0),
+		End:       protocol.Ptr(16),
+		Quote:     protocol.Ptr("Pings every 20 s"),
+		Kind:      protocol.Ptr("question"),
+		Text:      "Should this be 15 s?",
+	}, protocol.EventDocBlockThreadResult, func(m protocol.DocBlockThreadResultMessage) bool {
+		return m.RequestID == "cmt-1"
+	})
+	if !commentRes.Ok || protocol.Deref(commentRes.ThreadID) == "" {
+		t.Fatalf("doc_block_comment = %+v", commentRes)
+	}
+
+	replyRes := testworld.Request(app1, protocol.DocBlockReplyMessage{
+		Cmd:       protocol.CmdDocBlockReply,
+		RequestID: "rep-1",
+		Doc:       docID,
+		Client:    c1,
+		ThreadID:  protocol.Deref(commentRes.ThreadID),
+		Text:      "Yes, 15 s works.",
+		Resolve:   protocol.Ptr(true),
+	}, protocol.EventDocBlockThreadResult, func(m protocol.DocBlockThreadResultMessage) bool {
+		return m.RequestID == "rep-1"
+	})
+	if !replyRes.Ok {
+		t.Fatalf("doc_block_reply = %+v", replyRes)
+	}
+
+	diskAfterComment, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(diskBeforeComment, diskAfterComment) {
+		t.Fatalf("sidecar comment mutated .attndoc file on disk")
+	}
+	if strings.Contains(string(diskAfterComment), "Should this be 15 s?") {
+		t.Fatalf("sidecar thread text leaked into .attndoc file")
+	}
+
+	w.restart()
+
+	app3 := w.App()
+	reopened := testworld.Request(app3, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-3"),
+		Path:      "knowledge/collab.attndoc",
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-3"
+	})
+	if !reopened.Success || protocol.Deref(reopened.Rev) != ev2.Rev || !strings.Contains(protocol.Deref(reopened.SidecarJson), "Should this be 15 s?") || !strings.Contains(protocol.Deref(reopened.SidecarJson), "Yes, 15 s works.") {
+		t.Fatalf("reopened sidecar after restart did not persist rev/threads in SQLite: %+v", reopened)
+	}
+
+	externalDoc, err := attndoc.ParseStrict(diskAfterComment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	externalDoc.Blocks[0].C = []attndoc.Run{{Text: "External edit title"}}
+	externalRaw, err := attndoc.MarshalCanonical(externalDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsWriteFile(t, docPath, externalRaw)
+
+	app3.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     protocol.Deref(reopened.Doc),
+		Client:  protocol.Deref(reopened.Client),
+		OpID:    "op-after-external-write",
+		BaseRev: protocol.Deref(reopened.Rev),
+		OpsJson: `[{"op":"splice","block_id":"c_04","at":0,"ins":"!"}]`,
+	})
+	conflictRefused := testworld.Await(app3, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
+		return m.Doc == protocol.Deref(reopened.Doc) && protocol.Deref(m.OpID) == "op-after-external-write"
+	})
+	if !strings.Contains(strings.ToLower(conflictRefused.Error), "disk") {
+		t.Fatalf("external disk conflict refusal = %q, want mention of disk change", conflictRefused.Error)
+	}
+	stillExternal, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(stillExternal, externalRaw) {
+		t.Fatalf("stale doc_block_op clobbered external disk edit")
+	}
+}
+
+func TestAttnDocCLIReadEditPatchPreservesBlocksAndGuardsDeletes(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.TrustedApp(), w.Client()
+	writer := protocol.SessionID(w.Spawn(app, fakeagent.Claude, w.Path("shop")))
+
+	fullRaw, err := os.ReadFile(filepath.Join("..", "attndoc", "testdata", "golden", "full.attndoc"))
+	if err != nil {
+		t.Fatalf("read full.attndoc: %v", err)
+	}
+	root := fsNotebookRoot(t, w)
+	docPath := filepath.Join(root, "knowledge", "spec.attndoc")
+	fsWriteFile(t, docPath, fullRaw)
+
+	initialDoc, err := attndoc.ParseStrict(fullRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeValues, err := attndoc.BlockCanonicalValues(initialDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var readPlain protocol.DocReadResult
+	if err := cli.RunCommand("doc read", writer, map[string]any{"path": docPath}, &readPlain); err != nil {
+		t.Fatalf("doc read: %v", err)
+	}
+	if readPlain.Format != "attndoc" || strings.Contains(readPlain.Content, "<!--") || !strings.Contains(readPlain.Content, "# Relay reconnect design") {
+		t.Fatalf("doc read = %+v", readPlain)
+	}
+
+	var readBlocks protocol.DocReadResult
+	if err := cli.RunCommand("doc read", writer, map[string]any{"path": docPath, "blocks": true}, &readBlocks); err != nil {
+		t.Fatalf("doc read --blocks: %v", err)
+	}
+	if !strings.Contains(readBlocks.Content, `[b_01] # Relay reconnect design`) || !strings.Contains(readBlocks.Content, `<attn-block id="b_04" type="table"`) {
+		t.Fatalf("doc read --blocks = %s", readBlocks.Content)
+	}
+
+	var readSection protocol.DocReadResult
+	if err := cli.RunCommand("doc read", writer, map[string]any{"path": docPath, "section": "Options"}, &readSection); err != nil {
+		t.Fatalf("doc read --section: %v", err)
+	}
+	if !strings.Contains(readSection.Content, "## Options") || strings.Contains(readSection.Content, "# Relay reconnect design") {
+		t.Fatalf("doc read --section = %s", readSection.Content)
+	}
+
+	var dryEdit protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", writer, map[string]any{
+		"path":    docPath,
+		"old":     "Pings every 20 s",
+		"new":     "Pings every 10 s",
+		"stamp":   readPlain.Stamp,
+		"dry_run": true,
+	}, &dryEdit); err != nil {
+		t.Fatalf("doc edit --dry-run: %v", err)
+	}
+	if !protocol.Deref(dryEdit.DryRun) || !strings.Contains(protocol.Deref(dryEdit.Preview), "Pings every 10 s") {
+		t.Fatalf("doc edit --dry-run = %+v", dryEdit)
+	}
+	diskAfterDry, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(diskAfterDry, fullRaw) {
+		t.Fatalf("doc edit --dry-run modified file on disk")
+	}
+
+	var dummy protocol.DocEditResult
+	assertRefusalCode(t, cli.RunCommand("doc edit", writer, map[string]any{
+		"path":  docPath,
+		"old":   "Pings every 20 s",
+		"new":   "Pings every 10 s",
+		"stamp": "stale-stamp-value",
+	}, &dummy), command.CodeStaleStamp)
+
+	var appliedEdit protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", writer, map[string]any{
+		"path":  docPath,
+		"old":   "Pings every 20 s",
+		"new":   "Pings every 10 s",
+		"stamp": readPlain.Stamp,
+	}, &appliedEdit); err != nil {
+		t.Fatalf("doc edit: %v", err)
+	}
+	if appliedEdit.Outcome != "applied" || !slices.Contains(appliedEdit.AffectedBlocks, "c_06") {
+		t.Fatalf("doc edit = %+v", appliedEdit)
+	}
+
+	editedBytes, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editedDoc, err := attndoc.ParseStrict(editedBytes)
+	if err != nil {
+		t.Fatalf("ParseStrict(after doc edit): %v", err)
+	}
+	afterValues, err := attndoc.BlockCanonicalValues(editedDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, wantRaw := range beforeValues {
+		if id == "b_04" || id == "r_02" || id == "c_06" {
+			continue
+		}
+		if gotRaw := afterValues[id]; gotRaw != wantRaw {
+			t.Fatalf("doc edit mutated untouched block %s:\ngot:  %s\nwant: %s", id, gotRaw, wantRaw)
+		}
+	}
+
+	var markEdit protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", writer, map[string]any{
+		"path":  docPath,
+		"old":   "**two** fixes",
+		"new":   "**three** fixes",
+		"stamp": protocol.Deref(appliedEdit.Stamp),
+	}, &markEdit); err != nil {
+		t.Fatalf("doc edit(mark-preserving): %v", err)
+	}
+	markEditedBytes, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(markEditedBytes), `["seed","s-7k3f9m"]`) || !strings.Contains(string(markEditedBytes), `["doc","knowledge/relay.attndoc"]`) {
+		t.Fatalf("doc edit dropped seed/doc chip marks in b_02:\n%s", markEditedBytes)
+	}
+
+	var dummyPatch protocol.DocPatchResult
+	assertRefusalCode(t, cli.RunCommand("doc patch", writer, map[string]any{
+		"path":  docPath,
+		"ops":   `[{"op":"delete","id":"b_04"}]`,
+		"stamp": protocol.Deref(markEdit.Stamp),
+	}, &dummyPatch), command.CodeRichBlockDeleteRefused)
+
+	assertRefusalCode(t, cli.RunCommand("doc patch", writer, map[string]any{
+		"path":  docPath,
+		"ops":   `[{"op":"move","id":"b_05","parent":"b_06","index":0}]`,
+		"stamp": protocol.Deref(markEdit.Stamp),
+	}, &dummyPatch), command.CodeInvalidPatch)
+
+	assertRefusalCode(t, cli.RunCommand("doc patch", writer, map[string]any{
+		"path":  docPath,
+		"ops":   `[{"op":"move","id":"b_18","parent":"","index":1}]`,
+		"stamp": readPlain.Stamp,
+	}, &dummyPatch), command.CodeStaleStamp)
+
+	var dryPatch protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path":    docPath,
+		"ops":     `[{"op":"move","id":"b_18","parent":"","index":1},{"op":"set_attr","id":"b_07","key":"tone","value":"caution"}]`,
+		"stamp":   protocol.Deref(markEdit.Stamp),
+		"dry_run": true,
+	}, &dryPatch); err != nil {
+		t.Fatalf("doc patch --dry-run: %v", err)
+	}
+	if !protocol.Deref(dryPatch.DryRun) || dryPatch.AppliedOps != 2 {
+		t.Fatalf("doc patch --dry-run = %+v", dryPatch)
+	}
+
+	var appliedPatch protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path":  docPath,
+		"ops":   `[{"op":"move","id":"b_18","parent":"","index":1},{"op":"set_attr","id":"b_07","key":"tone","value":"caution"}]`,
+		"stamp": protocol.Deref(markEdit.Stamp),
+	}, &appliedPatch); err != nil {
+		t.Fatalf("doc patch(move+set_attr): %v", err)
+	}
+	if appliedPatch.AppliedOps != 2 {
+		t.Fatalf("doc patch = %+v", appliedPatch)
+	}
+
+	patchedBytes, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patchedDoc, err := attndoc.ParseStrict(patchedBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if patchedDoc.Blocks[1].ID != "b_18" {
+		t.Fatalf("move did not place b_18 at index 1: got %s", patchedDoc.Blocks[1].ID)
+	}
+	patchedValues, err := attndoc.BlockCanonicalValues(patchedDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(patchedValues["b_07"], `"tone":"caution"`) {
+		t.Fatalf("set_attr did not persist tone=caution on b_07: %s", patchedValues["b_07"])
+	}
+	var rawCheck map[string]any
+	if err := json.Unmarshal(patchedBytes, &rawCheck); err != nil {
+		t.Fatal(err)
+	}
+	if _, leaked := rawCheck["edits"]; leaked {
+		t.Fatalf("attribution metadata leaked into .attndoc file")
+	}
+
+	var deletedPatch protocol.DocPatchResult
+	if err := cli.RunCommand("doc patch", writer, map[string]any{
+		"path":         docPath,
+		"ops":          `[{"op":"delete","id":"b_04"}]`,
+		"stamp":        appliedPatch.Stamp,
+		"allow_delete": true,
+	}, &deletedPatch); err != nil {
+		t.Fatalf("doc patch(delete with allow_delete): %v", err)
+	}
+	if deletedPatch.AppliedOps != 1 {
+		t.Fatalf("deletedPatch = %+v", deletedPatch)
+	}
+	afterDeleteBytes, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDeleteDoc, err := attndoc.ParseStrict(afterDeleteBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDeleteValues, err := attndoc.BlockCanonicalValues(afterDeleteDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := afterDeleteValues["b_04"]; exists {
+		t.Fatalf("deleted block b_04 still present after allow_delete patch")
+	}
+
+	mdPath := filepath.Join(root, "knowledge", "collab-dry.md")
+	mdInitial := "# Notes\n\nOriginal markdown line.\n"
+	fsWriteFile(t, mdPath, []byte(mdInitial))
+	startDocCollab(t, app, "knowledge/collab-dry.md", "", []protocol.SessionID{writer}, "apply_all")
+
+	var mdRead protocol.DocReadResult
+	if err := cli.RunCommand("doc read", writer, map[string]any{"path": mdPath}, &mdRead); err != nil {
+		t.Fatalf("doc read (.md): %v", err)
+	}
+	assertRefusalCode(t, cli.RunCommand("doc edit", writer, map[string]any{
+		"path":  mdPath,
+		"old":   "Original markdown line.",
+		"new":   "Updated markdown line.",
+		"stamp": "wrong-md-stamp",
+	}, &dummy), command.CodeStaleStamp)
+
+	var mdDry protocol.DocEditResult
+	if err := cli.RunCommand("doc edit", writer, map[string]any{
+		"path":    mdPath,
+		"old":     "Original markdown line.",
+		"new":     "Updated markdown line.",
+		"stamp":   mdRead.Stamp,
+		"dry_run": true,
+	}, &mdDry); err != nil {
+		t.Fatalf("doc edit --dry-run (.md): %v", err)
+	}
+	if !protocol.Deref(mdDry.DryRun) || !strings.Contains(protocol.Deref(mdDry.Preview), "Updated markdown line.") {
+		t.Fatalf("md dry_run = %+v", mdDry)
+	}
+	mdAfterDry, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(mdAfterDry) != mdInitial {
+		t.Fatalf("doc edit --dry-run mutated .md file on disk:\ngot:  %q\nwant: %q", string(mdAfterDry), mdInitial)
+	}
+}

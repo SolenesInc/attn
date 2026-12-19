@@ -93,6 +93,107 @@ func IsAttnDocPath(p string) bool {
 	return strings.EqualFold(filepath.Ext(strings.TrimSpace(p)), FileExt)
 }
 
+func IsRichBlock(blockType string) bool {
+	switch blockType {
+	case BlockParagraph, BlockHeading1, BlockHeading2, BlockHeading3,
+		BlockBullet, BlockOrdered, BlockListItem, BlockTodo,
+		BlockQuote, BlockCode, BlockDivider:
+		return false
+	default:
+		return true
+	}
+}
+
+func StampBytes(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func Stamp(doc Doc) (string, error) {
+	raw, err := MarshalCanonical(doc)
+	if err != nil {
+		return "", err
+	}
+	return StampBytes(raw), nil
+}
+
+func CloneDoc(doc Doc) Doc {
+	cp := Doc{
+		V:      doc.V,
+		Blocks: make([]Block, len(doc.Blocks)),
+	}
+	if doc.Page != nil {
+		p := &Page{Width: doc.Page.Width}
+		if len(doc.Page.Extra) > 0 {
+			p.Extra = make(map[string]json.RawMessage, len(doc.Page.Extra))
+			for k, v := range doc.Page.Extra {
+				p.Extra[k] = cloneRaw(v)
+			}
+		}
+		cp.Page = p
+	}
+	if len(doc.Extra) > 0 {
+		cp.Extra = make(map[string]json.RawMessage, len(doc.Extra))
+		for k, v := range doc.Extra {
+			cp.Extra[k] = cloneRaw(v)
+		}
+	}
+	for i := range doc.Blocks {
+		cp.Blocks[i] = CloneBlock(doc.Blocks[i])
+	}
+	return cp
+}
+
+func CloneBlock(b Block) Block {
+	cp := Block{
+		ID: b.ID,
+		T:  b.T,
+	}
+	if len(b.Attrs) > 0 {
+		cp.Attrs = make(map[string]json.RawMessage, len(b.Attrs))
+		for k, v := range b.Attrs {
+			cp.Attrs[k] = cloneRaw(v)
+		}
+	}
+	if len(b.C) > 0 {
+		cp.C = make([]Run, len(b.C))
+		for i, r := range b.C {
+			cp.C[i] = Run{Text: r.Text, Marks: cloneMarksDeep(r.Marks)}
+		}
+	}
+	if len(b.Kids) > 0 {
+		cp.Kids = make([]Block, len(b.Kids))
+		for i := range b.Kids {
+			cp.Kids[i] = CloneBlock(b.Kids[i])
+		}
+	}
+	if len(b.Extra) > 0 {
+		cp.Extra = make(map[string]json.RawMessage, len(b.Extra))
+		for k, v := range b.Extra {
+			cp.Extra[k] = cloneRaw(v)
+		}
+	}
+	return cp
+}
+
+func cloneMarksDeep(marks []Mark) []Mark {
+	if len(marks) == 0 {
+		return nil
+	}
+	cp := make([]Mark, len(marks))
+	for i, m := range marks {
+		var args []json.RawMessage
+		if len(m.Args) > 0 {
+			args = make([]json.RawMessage, len(m.Args))
+			for j, a := range m.Args {
+				args[j] = cloneRaw(a)
+			}
+		}
+		cp[i] = Mark{Tag: m.Tag, Args: args}
+	}
+	return cp
+}
+
 func DeterministicBlockID(seedHash, structuralPath string) string {
 	sum := sha256.Sum256([]byte(seedHash + ":" + structuralPath))
 	return "b_" + hex.EncodeToString(sum[:4])

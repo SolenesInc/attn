@@ -579,17 +579,24 @@ func writeCanonicalRun(buf *bytes.Buffer, r Run) error {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		buf.WriteByte('[')
-		writeJSONString(buf, m.Tag)
-		for _, arg := range m.Args {
-			buf.WriteByte(',')
-			if err := writeCanonicalRaw(buf, arg); err != nil {
-				return err
-			}
+		if err := writeCanonicalMark(buf, m); err != nil {
+			return err
 		}
-		buf.WriteByte(']')
 	}
 	buf.WriteString("]]")
+	return nil
+}
+
+func writeCanonicalMark(buf *bytes.Buffer, m Mark) error {
+	buf.WriteByte('[')
+	writeJSONString(buf, m.Tag)
+	for _, arg := range m.Args {
+		buf.WriteByte(',')
+		if err := writeCanonicalRaw(buf, arg); err != nil {
+			return err
+		}
+	}
+	buf.WriteByte(']')
 	return nil
 }
 
@@ -692,4 +699,58 @@ func writeIndent(buf *bytes.Buffer, depth int) {
 	for range depth {
 		buf.WriteString("  ")
 	}
+}
+
+func (d Doc) MarshalJSON() ([]byte, error) {
+	raw, err := MarshalCanonical(d)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(raw, []byte{'\n'}), nil
+}
+
+func (d *Doc) UnmarshalJSON(raw []byte) error {
+	parsed, err := ParseStrict(raw)
+	if err != nil {
+		return err
+	}
+	*d = parsed
+	return nil
+}
+
+func (b Block) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	if err := writeCanonicalBlock(&buf, b, 0); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (b *Block) UnmarshalJSON(raw []byte) error {
+	decoded, err := decodeBlock(raw)
+	if err != nil {
+		return err
+	}
+	*b = decoded
+	return nil
+}
+
+func (m Mark) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	if err := writeCanonicalMark(&buf, m); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (m *Mark) UnmarshalJSON(raw []byte) error {
+	marks, err := decodeMarks(json.RawMessage("[" + string(raw) + "]"))
+	if err != nil || len(marks) != 1 {
+		if err != nil {
+			return err
+		}
+		return errors.New("invalid mark")
+	}
+	*m = marks[0]
+	return nil
 }

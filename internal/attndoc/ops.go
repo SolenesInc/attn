@@ -1,0 +1,1040 @@
+package attndoc
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"unicode/utf8"
+)
+
+type OpKind string
+
+const (
+	OpInsert  OpKind = "insert"
+	OpDelete  OpKind = "delete"
+	OpMove    OpKind = "move"
+	OpSetAttr OpKind = "set_attr"
+	OpReplace OpKind = "replace"
+	OpSplice  OpKind = "splice"
+	OpFormat  OpKind = "format"
+	OpSplit   OpKind = "split"
+	OpJoin    OpKind = "join"
+)
+
+const (
+	FormatAdd    = "add"
+	FormatRemove = "remove"
+)
+
+var (
+	ErrInvalidOp = errors.New("attndoc: invalid op")
+	ErrMoveCycle = errors.New("attndoc: move would create a cycle")
+)
+
+type Op struct {
+	Op         OpKind          `json:"op"`
+	BlockID    string          `json:"block_id,omitempty"`
+	ParentID   string          `json:"parent_id,omitempty"`
+	Index      int             `json:"index,omitempty"`
+	Block      *Block          `json:"block,omitempty"`
+	Key        string          `json:"key,omitempty"`
+	Value      json.RawMessage `json:"value,omitempty"`
+	At         int             `json:"at,omitempty"`
+	Del        int             `json:"del,omitempty"`
+	Ins        string          `json:"ins,omitempty"`
+	Start      int             `json:"start,omitempty"`
+	End        int             `json:"end,omitempty"`
+	Mark       *Mark           `json:"mark,omitempty"`
+	Mode       string          `json:"mode,omitempty"`
+	NewID      string          `json:"new_id,omitempty"`
+	NewType    string          `json:"new_type,omitempty"`
+	TargetID   string          `json:"target_id,omitempty"`
+	SourceID   string          `json:"source_id,omitempty"`
+	TargetLen  int             `json:"target_len,omitempty"`
+	DeletedIDs []string        `json:"deleted_ids,omitempty"`
+}
+
+func ApplyOps(doc Doc, ops []Op) (Doc, []Op, error) {
+	cur := CloneDoc(doc)
+	if cur.V == 0 {
+		cur.V = SchemaVersion
+	}
+	committed := make([]Op, 0, len(ops))
+	for i, op := range ops {
+		next, rec, err := applyOpInPlace(&cur, op)
+		if err != nil {
+			return Doc{}, nil, fmt.Errorf("op %d (%s): %w", i, op.Op, err)
+		}
+		cur = next
+		committed = append(committed, rec)
+	}
+	return cur, committed, nil
+}
+
+func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
+	switch op.Op {
+	case OpInsert:
+		if op.Block == nil || op.Block.ID == "" || op.Block.T == "" {
+			return *doc, op, fmt.Errorf("%w: insert requires block with id and type", ErrInvalidOp)
+		}
+		existing := collectBlockIDs(doc.Blocks)
+		inserted := collectBlockIDs([]Block{*op.Block})
+		for id := range inserted {
+			if existing[id] {
+				return *doc, op, fmt.Errorf("%w: duplicate block id %q", ErrInvalidOp, id)
+			}
+		}
+		if err := validateBlockSubtree(*op.Block); err != nil {
+			return *doc, op, err
+		}
+		parentType, listPtr, err := targetChildrenPtr(doc, op.ParentID)
+		if err != nil {
+			return *doc, op, err
+		}
+		if err := validateChildPlacement(parentType, op.Block.T); err != nil {
+			return *doc, op, err
+		}
+		idx := clampIndex(op.Index, len(*listPtr))
+		cp := CloneBlock(*op.Block)
+		*listPtr = slices.Insert(*listPtr, idx, cp)
+		rec := op
+		rec.Index = idx
+		rec.Block = &cp
+		return *doc, rec, nil
+
+	case OpDelete:
+		if op.BlockID == "" {
+			return *doc, op, fmt.Errorf("%w: delete requires block_id", ErrInvalidOp)
+		}
+		parentID, _, _, idx, found := findBlockSlot(&doc.Blocks, "", "", op.BlockID)
+		if !found {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		removed, _, ok := removeBlock(&doc.Blocks, "", op.BlockID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		rec := op
+		rec.ParentID = parentID
+		rec.Index = idx
+		rec.DeletedIDs = collectOrderedBlockIDs([]Block{removed})
+		return *doc, rec, nil
+
+	case OpMove:
+		if op.BlockID == "" {
+			return *doc, op, fmt.Errorf("%w: move requires block_id", ErrInvalidOp)
+		}
+		blkPtr := findBlockPtr(doc.Blocks, op.BlockID)
+		if blkPtr == nil {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		if op.ParentID != "" && (op.ParentID == op.BlockID || findBlockPtr(blkPtr.Kids, op.ParentID) != nil) {
+			return *doc, op, fmt.Errorf("%w: cannot move %q into %q", ErrMoveCycle, op.BlockID, op.ParentID)
+		}
+		parentType, _, err := targetChildrenPtr(doc, op.ParentID)
+		if err != nil {
+			return *doc, op, err
+		}
+		if err := validateChildPlacement(parentType, blkPtr.T); err != nil {
+			return *doc, op, err
+		}
+		moved, _, ok := removeBlock(&doc.Blocks, "", op.BlockID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		_, listPtr, err := targetChildrenPtr(doc, op.ParentID)
+		if err != nil {
+			return *doc, op, err
+		}
+		idx := clampIndex(op.Index, len(*listPtr))
+		*listPtr = slices.Insert(*listPtr, idx, moved)
+		rec := op
+		rec.Index = idx
+		return *doc, rec, nil
+
+	case OpSetAttr:
+		if op.BlockID == "" || op.Key == "" {
+			return *doc, op, fmt.Errorf("%w: set_attr requires block_id and key", ErrInvalidOp)
+		}
+		blkPtr := findBlockPtr(doc.Blocks, op.BlockID)
+		if blkPtr == nil {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		if len(bytes.TrimSpace(op.Value)) == 0 || isJSONNull(op.Value) {
+			delete(blkPtr.Attrs, op.Key)
+			if len(blkPtr.Attrs) == 0 {
+				blkPtr.Attrs = nil
+			}
+			rec := op
+			rec.Value = nil
+			return *doc, rec, nil
+		}
+		if !json.Valid(op.Value) {
+			return *doc, op, fmt.Errorf("%w: set_attr value is not valid JSON", ErrInvalidOp)
+		}
+		if blkPtr.Attrs == nil {
+			blkPtr.Attrs = map[string]json.RawMessage{}
+		}
+		blkPtr.Attrs[op.Key] = cloneRaw(op.Value)
+		return *doc, op, nil
+
+	case OpReplace:
+		if op.Block == nil || op.Block.T == "" {
+			return *doc, op, fmt.Errorf("%w: replace requires block with type", ErrInvalidOp)
+		}
+		targetID := op.BlockID
+		if targetID == "" {
+			targetID = op.Block.ID
+		}
+		if targetID == "" {
+			return *doc, op, fmt.Errorf("%w: replace requires block_id", ErrInvalidOp)
+		}
+		parentType, blkPtr, ok := findBlockWithParentType(doc.Blocks, "", targetID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, targetID)
+		}
+		if err := validateChildPlacement(parentType, op.Block.T); err != nil {
+			return *doc, op, err
+		}
+		cp := CloneBlock(*op.Block)
+		cp.ID = targetID
+		if err := validateBlockSubtree(cp); err != nil {
+			return *doc, op, err
+		}
+		oldSubtreeIDs := collectOrderedBlockIDs([]Block{*blkPtr})
+		newIDs := collectBlockIDs([]Block{cp})
+		otherIDs := collectBlockIDs(doc.Blocks)
+		for _, id := range oldSubtreeIDs {
+			delete(otherIDs, id)
+		}
+		for id := range newIDs {
+			if otherIDs[id] {
+				return *doc, op, fmt.Errorf("%w: duplicate block id %q", ErrInvalidOp, id)
+			}
+		}
+		var removedDescendants []string
+		for _, id := range oldSubtreeIDs {
+			if id != targetID && !newIDs[id] {
+				removedDescendants = append(removedDescendants, id)
+			}
+		}
+		*blkPtr = cp
+		rec := op
+		rec.BlockID = targetID
+		rec.Block = &cp
+		rec.DeletedIDs = removedDescendants
+		return *doc, rec, nil
+
+	case OpSplice:
+		if op.BlockID == "" {
+			return *doc, op, fmt.Errorf("%w: splice requires block_id", ErrInvalidOp)
+		}
+		blkPtr := findBlockPtr(doc.Blocks, op.BlockID)
+		if blkPtr == nil {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		nextRuns, err := applySpliceToRuns(blkPtr.C, op.At, op.Del, op.Ins)
+		if err != nil {
+			return *doc, op, err
+		}
+		blkPtr.C = nextRuns
+		return *doc, op, nil
+
+	case OpFormat:
+		if op.BlockID == "" || op.Mark == nil || op.Mark.Tag == "" {
+			return *doc, op, fmt.Errorf("%w: format requires block_id and mark", ErrInvalidOp)
+		}
+		if op.Mode != FormatAdd && op.Mode != FormatRemove {
+			return *doc, op, fmt.Errorf("%w: format mode must be add or remove", ErrInvalidOp)
+		}
+		blkPtr := findBlockPtr(doc.Blocks, op.BlockID)
+		if blkPtr == nil {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		nextRuns, err := applyFormatToRuns(blkPtr.C, op.Start, op.End, *op.Mark, op.Mode)
+		if err != nil {
+			return *doc, op, err
+		}
+		blkPtr.C = nextRuns
+		return *doc, op, nil
+
+	case OpSplit:
+		if op.BlockID == "" || op.NewID == "" {
+			return *doc, op, fmt.Errorf("%w: split requires block_id and new_id", ErrInvalidOp)
+		}
+		if findBlockPtr(doc.Blocks, op.NewID) != nil {
+			return *doc, op, fmt.Errorf("%w: duplicate block id %q", ErrInvalidOp, op.NewID)
+		}
+		parentID, parentType, listPtr, idx, ok := findBlockSlot(&doc.Blocks, "", "", op.BlockID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: block %q not found", ErrInvalidOp, op.BlockID)
+		}
+		blk := &(*listPtr)[idx]
+		left, right, err := splitRunsAt(blk.C, op.At)
+		if err != nil {
+			return *doc, op, err
+		}
+		newType := op.NewType
+		if newType == "" {
+			switch blk.T {
+			case BlockListItem, BlockTodo:
+				newType = blk.T
+			default:
+				newType = BlockParagraph
+			}
+		}
+		if err := validateChildPlacement(parentType, newType); err != nil {
+			return *doc, op, err
+		}
+		blk.C = left
+		next := Block{ID: op.NewID, T: newType, C: right}
+		if newType == BlockTodo {
+			next.Attrs = map[string]json.RawMessage{"checked": mustRawJSON(false)}
+		}
+		*listPtr = slices.Insert(*listPtr, idx+1, next)
+		rec := op
+		rec.ParentID = parentID
+		rec.Index = idx + 1
+		rec.NewType = newType
+		return *doc, rec, nil
+
+	case OpJoin:
+		if op.TargetID == "" || op.SourceID == "" || op.TargetID == op.SourceID {
+			return *doc, op, fmt.Errorf("%w: join requires distinct target_id and source_id", ErrInvalidOp)
+		}
+		targetPtr := findBlockPtr(doc.Blocks, op.TargetID)
+		sourcePtr := findBlockPtr(doc.Blocks, op.SourceID)
+		if targetPtr == nil || sourcePtr == nil {
+			return *doc, op, fmt.Errorf("%w: join block not found", ErrInvalidOp)
+		}
+		if findBlockPtr(targetPtr.Kids, op.SourceID) != nil || findBlockPtr(sourcePtr.Kids, op.TargetID) != nil {
+			return *doc, op, fmt.Errorf("%w: cannot join ancestor and descendant", ErrInvalidOp)
+		}
+		for _, kid := range sourcePtr.Kids {
+			if err := validateChildPlacement(targetPtr.T, kid.T); err != nil {
+				return *doc, op, err
+			}
+		}
+		targetLen := len(RunsPlainText(targetPtr.C))
+		removed, _, ok := removeBlock(&doc.Blocks, "", op.SourceID)
+		if !ok {
+			return *doc, op, fmt.Errorf("%w: source block %q not found", ErrInvalidOp, op.SourceID)
+		}
+		targetPtr = findBlockPtr(doc.Blocks, op.TargetID)
+		combined := make([]Run, 0, len(targetPtr.C)+len(removed.C))
+		combined = append(combined, targetPtr.C...)
+		combined = append(combined, removed.C...)
+		targetPtr.C = coalesceRuns(combined)
+		if len(removed.Kids) > 0 {
+			targetPtr.Kids = append(targetPtr.Kids, removed.Kids...)
+		}
+		rec := op
+		rec.TargetLen = targetLen
+		return *doc, rec, nil
+
+	default:
+		return *doc, op, fmt.Errorf("%w: unknown op %q", ErrInvalidOp, op.Op)
+	}
+}
+
+func TransformOps(clientOps, serverOps []Op, clientFirst bool) []Op {
+	a := expandAtomicOps(clientOps)
+	b := expandAtomicOps(serverOps)
+	aAfter, _ := transformOpSeq(a, b, clientFirst)
+	return aAfter
+}
+
+func expandAtomicOps(ops []Op) []Op {
+	out := make([]Op, 0, len(ops))
+	for _, op := range ops {
+		if op.Op == OpSplice && op.Del > 0 && op.Ins != "" {
+			out = append(out,
+				Op{Op: OpSplice, BlockID: op.BlockID, At: op.At, Del: op.Del},
+				Op{Op: OpSplice, BlockID: op.BlockID, At: op.At, Ins: op.Ins},
+			)
+			continue
+		}
+		out = append(out, op)
+	}
+	return out
+}
+
+func transformOpSeq(a, b []Op, aFirst bool) ([]Op, []Op) {
+	bOut := make([]Op, 0, len(b))
+	for _, bs := range b {
+		pieces := []Op{bs}
+		nextA := make([]Op, 0, len(a))
+		for _, as := range a {
+			var afterA []Op
+			afterA, pieces = transformOpOverPieces(as, pieces, aFirst)
+			nextA = append(nextA, afterA...)
+		}
+		a = nextA
+		bOut = append(bOut, pieces...)
+	}
+	return a, bOut
+}
+
+func transformOpOverPieces(c Op, pieces []Op, aFirst bool) ([]Op, []Op) {
+	cAfter := []Op{c}
+	var piecesAfter []Op
+	for _, p := range pieces {
+		ps := []Op{p}
+		nextC := make([]Op, 0, len(cAfter))
+		for _, x := range cAfter {
+			var afterX []Op
+			if len(ps) == 1 {
+				afterX, ps = transformOpPair(x, ps[0], aFirst)
+			} else {
+				afterX, ps = transformOpSeq([]Op{x}, ps, aFirst)
+			}
+			nextC = append(nextC, afterX...)
+		}
+		cAfter = nextC
+		piecesAfter = append(piecesAfter, ps...)
+	}
+	return cAfter, piecesAfter
+}
+
+func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
+	if a.Op == OpDelete && b.Op == OpDelete {
+		if a.BlockID == b.BlockID || slices.Contains(b.DeletedIDs, a.BlockID) {
+			return nil, nil
+		}
+		if slices.Contains(a.DeletedIDs, b.BlockID) {
+			return nil, nil
+		}
+	}
+	if b.Op == OpDelete && opTargetsAnyBlock(a, b.BlockID, b.DeletedIDs) {
+		return nil, []Op{b}
+	}
+	if a.Op == OpDelete && opTargetsAnyBlock(b, a.BlockID, a.DeletedIDs) {
+		return []Op{a}, nil
+	}
+
+	if b.Op == OpReplace && (opTargetsRemovedByReplace(a, b) || (a.BlockID == b.BlockID && isInlineBlockOp(a.Op))) {
+		return nil, []Op{b}
+	}
+	if a.Op == OpReplace && (opTargetsRemovedByReplace(b, a) || (b.BlockID == a.BlockID && isInlineBlockOp(b.Op))) {
+		return []Op{a}, nil
+	}
+
+	if a.Op == OpSplice && b.Op == OpSplice {
+		if a.BlockID != b.BlockID {
+			return []Op{a}, []Op{b}
+		}
+		aParts, bParts := transformSplicePair(
+			textSplice{At: a.At, Del: a.Del, Ins: a.Ins},
+			textSplice{At: b.At, Del: b.Del, Ins: b.Ins},
+			aFirst,
+		)
+		return splicesToOps(a.BlockID, aParts), splicesToOps(b.BlockID, bParts)
+	}
+
+	if a.Op == OpSplice && b.Op == OpSplit {
+		return transformSpliceVsSplit(a, b, aFirst)
+	}
+	if a.Op == OpSplit && b.Op == OpSplice {
+		bAfter, aAfter := transformSpliceVsSplit(b, a, !aFirst)
+		return aAfter, bAfter
+	}
+
+	if a.Op == OpFormat && b.Op == OpSplice {
+		return transformFormatVsSplice(a, b), []Op{b}
+	}
+	if a.Op == OpSplice && b.Op == OpFormat {
+		return []Op{a}, transformFormatVsSplice(b, a)
+	}
+
+	if a.Op == OpFormat && b.Op == OpSplit {
+		return transformFormatVsSplit(a, b), []Op{b}
+	}
+	if a.Op == OpSplit && b.Op == OpFormat {
+		return []Op{a}, transformFormatVsSplit(b, a)
+	}
+
+	if a.Op == OpSplit && b.Op == OpSplit {
+		if a.BlockID == b.BlockID {
+			if a.At == b.At {
+				return nil, nil
+			}
+			if a.At < b.At {
+				b.BlockID = a.NewID
+				b.At -= a.At
+				return []Op{a}, []Op{b}
+			}
+			a.BlockID = b.NewID
+			a.At -= b.At
+			return []Op{a}, []Op{b}
+		}
+		return []Op{a}, []Op{b}
+	}
+
+	if b.Op == OpJoin {
+		aAfter := transformOpAgainstJoin(a, b)
+		if a.Op == OpSplice && a.BlockID == b.TargetID {
+			b.TargetLen = max(0, b.TargetLen-a.Del+len(a.Ins))
+		}
+		return aAfter, []Op{b}
+	}
+	if a.Op == OpJoin {
+		bAfter := transformOpAgainstJoin(b, a)
+		if b.Op == OpSplice && b.BlockID == a.TargetID {
+			a.TargetLen = max(0, a.TargetLen-b.Del+len(b.Ins))
+		}
+		return []Op{a}, bAfter
+	}
+
+	if a.Op == OpInsert && b.Op == OpInsert {
+		if a.ParentID == b.ParentID {
+			if a.Index < b.Index || (a.Index == b.Index && aFirst) {
+				b.Index++
+			} else {
+				a.Index++
+			}
+		}
+		return []Op{a}, []Op{b}
+	}
+
+	origA := a
+	a = adjustSiblingIndex(origA, b, aFirst)
+	b = adjustSiblingIndex(b, origA, !aFirst)
+	return []Op{a}, []Op{b}
+}
+
+func isInlineBlockOp(k OpKind) bool {
+	return k == OpSplice || k == OpFormat || k == OpSplit
+}
+
+func opTargetsAnyBlock(op Op, rootID string, deleted []string) bool {
+	if opTargetsBlock(op, rootID) {
+		return true
+	}
+	for _, id := range deleted {
+		if opTargetsBlock(op, id) {
+			return true
+		}
+	}
+	return false
+}
+
+func opTargetsRemovedByReplace(op, repl Op) bool {
+	for _, id := range repl.DeletedIDs {
+		if opTargetsBlock(op, id) {
+			return true
+		}
+	}
+	return false
+}
+
+func opTargetsBlock(op Op, blockID string) bool {
+	if blockID == "" {
+		return false
+	}
+	return op.BlockID == blockID || op.ParentID == blockID || op.TargetID == blockID || op.SourceID == blockID
+}
+
+func splicesToOps(blockID string, parts []textSplice) []Op {
+	out := make([]Op, 0, len(parts))
+	for _, p := range parts {
+		if p.Del == 0 && p.Ins == "" {
+			continue
+		}
+		out = append(out, Op{Op: OpSplice, BlockID: blockID, At: p.At, Del: p.Del, Ins: p.Ins})
+	}
+	return out
+}
+
+func transformSpliceVsSplit(sp, split Op, spliceFirst bool) ([]Op, []Op) {
+	if sp.BlockID != split.BlockID {
+		return []Op{sp}, []Op{split}
+	}
+	if sp.Del == 0 {
+		if sp.At < split.At || (sp.At == split.At && spliceFirst) {
+			split.At += len(sp.Ins)
+			return []Op{sp}, []Op{split}
+		}
+		sp.BlockID = split.NewID
+		sp.At -= split.At
+		return []Op{sp}, []Op{split}
+	}
+	if sp.At+sp.Del <= split.At {
+		split.At -= sp.Del
+		return []Op{sp}, []Op{split}
+	}
+	if sp.At >= split.At {
+		sp.BlockID = split.NewID
+		sp.At -= split.At
+		return []Op{sp}, []Op{split}
+	}
+	leftDel := split.At - sp.At
+	rightDel := sp.At + sp.Del - split.At
+	split.At = sp.At
+	var spAfter []Op
+	if leftDel > 0 {
+		spAfter = append(spAfter, Op{Op: OpSplice, BlockID: sp.BlockID, At: sp.At, Del: leftDel})
+	}
+	if rightDel > 0 {
+		spAfter = append(spAfter, Op{Op: OpSplice, BlockID: split.NewID, At: 0, Del: rightDel})
+	}
+	return spAfter, []Op{split}
+}
+
+func transformFormatVsSplice(f, s Op) []Op {
+	if f.BlockID != s.BlockID {
+		return []Op{f}
+	}
+	start := transformOffsetThroughSplice(f.Start, s.At, s.Del, s.Ins, false)
+	end := transformOffsetThroughSplice(f.End, s.At, s.Del, s.Ins, false)
+	if end <= start {
+		return nil
+	}
+	f.Start, f.End = start, end
+	return []Op{f}
+}
+
+func transformFormatVsSplit(f, split Op) []Op {
+	if f.BlockID != split.BlockID || f.End <= split.At {
+		return []Op{f}
+	}
+	if f.Start >= split.At {
+		f.BlockID = split.NewID
+		f.Start -= split.At
+		f.End -= split.At
+		return []Op{f}
+	}
+	left := f
+	left.End = split.At
+	right := f
+	right.BlockID = split.NewID
+	right.Start = 0
+	right.End = f.End - split.At
+	return []Op{left, right}
+}
+
+func transformOpAgainstJoin(c, s Op) []Op {
+	switch c.Op {
+	case OpSplice:
+		if c.BlockID == s.SourceID {
+			c.BlockID = s.TargetID
+			c.At += s.TargetLen
+		}
+		return []Op{c}
+	case OpFormat:
+		if c.BlockID == s.SourceID {
+			c.BlockID = s.TargetID
+			c.Start += s.TargetLen
+			c.End += s.TargetLen
+		}
+		return []Op{c}
+	case OpSplit:
+		if c.BlockID == s.SourceID {
+			c.BlockID = s.TargetID
+			c.At += s.TargetLen
+		}
+		return []Op{c}
+	case OpDelete:
+		if c.BlockID == s.SourceID {
+			return nil
+		}
+		return []Op{c}
+	case OpJoin:
+		if c.SourceID == s.SourceID {
+			return nil
+		}
+		if c.TargetID == s.SourceID {
+			c.TargetID = s.TargetID
+		}
+		return []Op{c}
+	default:
+		return []Op{c}
+	}
+}
+
+func adjustSiblingIndex(c, s Op, cFirst bool) Op {
+	if c.Op != OpInsert && c.Op != OpMove {
+		return c
+	}
+	switch s.Op {
+	case OpInsert:
+		if c.ParentID == s.ParentID && (s.Index < c.Index || (s.Index == c.Index && !cFirst)) {
+			c.Index++
+		}
+	case OpSplit:
+		if c.ParentID == s.ParentID && s.Index <= c.Index {
+			c.Index++
+		}
+	case OpDelete:
+		if c.ParentID == s.ParentID && s.Index < c.Index {
+			c.Index--
+		}
+	}
+	return c
+}
+
+type textSplice struct {
+	At  int
+	Del int
+	Ins string
+}
+
+func transformSplicePair(a, b textSplice, aFirst bool) ([]textSplice, []textSplice) {
+	switch {
+	case a.Del > 0 && b.Del > 0:
+		return afterSpliceDelete(a, b), afterSpliceDelete(b, a)
+	case a.Del > 0:
+		return aroundSpliceInsert(a, b), []textSplice{{At: throughSpliceDelete(b.At, a), Ins: b.Ins}}
+	case b.Del > 0:
+		return []textSplice{{At: throughSpliceDelete(a.At, b), Ins: a.Ins}}, aroundSpliceInsert(b, a)
+	case a.At < b.At || (a.At == b.At && aFirst):
+		return []textSplice{a}, []textSplice{{At: b.At + len(a.Ins), Ins: b.Ins}}
+	default:
+		return []textSplice{{At: a.At + len(b.Ins), Ins: a.Ins}}, []textSplice{b}
+	}
+}
+
+func throughSpliceDelete(at int, d textSplice) int {
+	if at <= d.At {
+		return at
+	}
+	if at < d.At+d.Del {
+		return d.At
+	}
+	return at - d.Del
+}
+
+func afterSpliceDelete(a, d textSplice) []textSplice {
+	start, end := throughSpliceDelete(a.At, d), throughSpliceDelete(a.At+a.Del, d)
+	if end == start {
+		return nil
+	}
+	return []textSplice{{At: start, Del: end - start}}
+}
+
+func aroundSpliceInsert(d, ins textSplice) []textSplice {
+	n := len(ins.Ins)
+	if ins.At <= d.At {
+		return []textSplice{{At: d.At + n, Del: d.Del}}
+	}
+	if ins.At >= d.At+d.Del {
+		return []textSplice{d}
+	}
+	return []textSplice{
+		{At: d.At, Del: ins.At - d.At},
+		{At: d.At + n, Del: d.At + d.Del - ins.At},
+	}
+}
+
+func transformOffsetThroughSplice(pos, at, del int, ins string, stickRight bool) int {
+	if del > 0 {
+		pos = throughSpliceDelete(pos, textSplice{At: at, Del: del})
+	}
+	if ins != "" {
+		if at < pos || (at == pos && !stickRight) {
+			pos += len(ins)
+		}
+	}
+	return pos
+}
+
+func applySpliceToRuns(runs []Run, at, del int, ins string) ([]Run, error) {
+	plain := RunsPlainText(runs)
+	if at < 0 || del < 0 || at+del > len(plain) {
+		return nil, fmt.Errorf("%w: splice [%d,%d) out of range for len %d", ErrInvalidOp, at, at+del, len(plain))
+	}
+	if !isUTF8Boundary(plain, at) || !isUTF8Boundary(plain, at+del) {
+		return nil, fmt.Errorf("%w: splice [%d,%d) splits UTF-8 rune", ErrInvalidOp, at, at+del)
+	}
+	if del == 0 && ins == "" {
+		return runs, nil
+	}
+	var inheritMarks []Mark
+	if ins != "" && at > 0 {
+		inheritMarks = marksAtByte(runs, at-1)
+	}
+
+	var out []Run
+	offset := 0
+	inserted := false
+	for _, r := range runs {
+		rStart := offset
+		rEnd := offset + len(r.Text)
+		offset = rEnd
+
+		if rEnd <= at {
+			out = append(out, r)
+			continue
+		}
+		if rStart >= at+del {
+			if !inserted && ins != "" {
+				out = append(out, Run{Text: ins, Marks: cloneMarksDeep(inheritMarks)})
+				inserted = true
+			}
+			out = append(out, r)
+			continue
+		}
+		if rStart < at {
+			out = append(out, Run{Text: r.Text[:at-rStart], Marks: cloneMarksDeep(r.Marks)})
+		}
+		if !inserted && ins != "" {
+			out = append(out, Run{Text: ins, Marks: cloneMarksDeep(inheritMarks)})
+			inserted = true
+		}
+		if rEnd > at+del {
+			out = append(out, Run{Text: r.Text[at+del-rStart:], Marks: cloneMarksDeep(r.Marks)})
+		}
+	}
+	if !inserted && ins != "" {
+		out = append(out, Run{Text: ins, Marks: cloneMarksDeep(inheritMarks)})
+	}
+	return coalesceRuns(out), nil
+}
+
+func marksAtByte(runs []Run, bytePos int) []Mark {
+	offset := 0
+	for _, r := range runs {
+		if bytePos >= offset && bytePos < offset+len(r.Text) {
+			return r.Marks
+		}
+		offset += len(r.Text)
+	}
+	return nil
+}
+
+func applyFormatToRuns(runs []Run, start, end int, mark Mark, mode string) ([]Run, error) {
+	plain := RunsPlainText(runs)
+	if start < 0 || end < start || end > len(plain) {
+		return nil, fmt.Errorf("%w: format [%d,%d) out of range for len %d", ErrInvalidOp, start, end, len(plain))
+	}
+	if !isUTF8Boundary(plain, start) || !isUTF8Boundary(plain, end) {
+		return nil, fmt.Errorf("%w: format [%d,%d) splits UTF-8 rune", ErrInvalidOp, start, end)
+	}
+	if start == end {
+		return runs, nil
+	}
+
+	var out []Run
+	offset := 0
+	for _, r := range runs {
+		rStart := offset
+		rEnd := offset + len(r.Text)
+		offset = rEnd
+
+		if rEnd <= start || rStart >= end {
+			out = append(out, r)
+			continue
+		}
+		if rStart < start {
+			out = append(out, Run{Text: r.Text[:start-rStart], Marks: cloneMarksDeep(r.Marks)})
+		}
+		midStart := max(rStart, start)
+		midEnd := min(rEnd, end)
+		midMarks := mutateMarks(r.Marks, mark, mode)
+		out = append(out, Run{Text: r.Text[midStart-rStart : midEnd-rStart], Marks: midMarks})
+		if rEnd > end {
+			out = append(out, Run{Text: r.Text[end-rStart:], Marks: cloneMarksDeep(r.Marks)})
+		}
+	}
+	return coalesceRuns(out), nil
+}
+
+func mutateMarks(existing []Mark, mark Mark, mode string) []Mark {
+	out := make([]Mark, 0, len(existing)+1)
+	replaced := false
+	for _, m := range existing {
+		if m.Tag == mark.Tag {
+			if mode == FormatAdd {
+				out = append(out, Mark{Tag: mark.Tag, Args: cloneRawSlice(mark.Args)})
+				replaced = true
+			}
+			continue
+		}
+		out = append(out, Mark{Tag: m.Tag, Args: cloneRawSlice(m.Args)})
+	}
+	if mode == FormatAdd && !replaced {
+		out = append(out, Mark{Tag: mark.Tag, Args: cloneRawSlice(mark.Args)})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func cloneRawSlice(in []json.RawMessage) []json.RawMessage {
+	if len(in) == 0 {
+		return nil
+	}
+	cp := make([]json.RawMessage, len(in))
+	for i, r := range in {
+		cp[i] = cloneRaw(r)
+	}
+	return cp
+}
+
+func splitRunsAt(runs []Run, at int) ([]Run, []Run, error) {
+	plain := RunsPlainText(runs)
+	if at < 0 || at > len(plain) {
+		return nil, nil, fmt.Errorf("%w: split offset %d out of range for len %d", ErrInvalidOp, at, len(plain))
+	}
+	if !isUTF8Boundary(plain, at) {
+		return nil, nil, fmt.Errorf("%w: split offset %d splits UTF-8 rune", ErrInvalidOp, at)
+	}
+	var left, right []Run
+	offset := 0
+	for _, r := range runs {
+		rStart := offset
+		rEnd := offset + len(r.Text)
+		offset = rEnd
+		if rEnd <= at {
+			left = append(left, r)
+		} else if rStart >= at {
+			right = append(right, r)
+		} else {
+			left = append(left, Run{Text: r.Text[:at-rStart], Marks: cloneMarksDeep(r.Marks)})
+			right = append(right, Run{Text: r.Text[at-rStart:], Marks: cloneMarksDeep(r.Marks)})
+		}
+	}
+	return coalesceRuns(left), coalesceRuns(right), nil
+}
+
+func isUTF8Boundary(s string, pos int) bool {
+	return pos == 0 || pos == len(s) || utf8.RuneStart(s[pos])
+}
+
+func validateChildPlacement(parentType, childType string) error {
+	switch parentType {
+	case "":
+		if childType == BlockTableRow || childType == BlockTableCell || childType == BlockColumn {
+			return fmt.Errorf("%w: %q cannot be placed at document root", ErrInvalidOp, childType)
+		}
+	case BlockTable:
+		if childType != BlockTableRow {
+			return fmt.Errorf("%w: table can only contain tr children, got %q", ErrInvalidOp, childType)
+		}
+	case BlockTableRow:
+		if childType != BlockTableCell {
+			return fmt.Errorf("%w: tr can only contain td children, got %q", ErrInvalidOp, childType)
+		}
+	case BlockColumns:
+		if childType != BlockColumn {
+			return fmt.Errorf("%w: columns can only contain col children, got %q", ErrInvalidOp, childType)
+		}
+	case BlockTableCell, BlockDivider, BlockCode, BlockMermaid, BlockImage, BlockRawMD:
+		return fmt.Errorf("%w: %q cannot contain child blocks", ErrInvalidOp, parentType)
+	default:
+		if childType == BlockTableRow || childType == BlockTableCell || childType == BlockColumn {
+			return fmt.Errorf("%w: %q cannot be placed inside %q", ErrInvalidOp, childType, parentType)
+		}
+	}
+	return nil
+}
+
+func validateBlockSubtree(blk Block) error {
+	for _, kid := range blk.Kids {
+		if err := validateChildPlacement(blk.T, kid.T); err != nil {
+			return err
+		}
+		if err := validateBlockSubtree(kid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func collectBlockIDs(blocks []Block) map[string]bool {
+	ids := map[string]bool{}
+	var walk func([]Block)
+	walk = func(list []Block) {
+		for _, b := range list {
+			if b.ID != "" {
+				ids[b.ID] = true
+			}
+			if len(b.Kids) > 0 {
+				walk(b.Kids)
+			}
+		}
+	}
+	walk(blocks)
+	return ids
+}
+
+func findBlockPtr(blocks []Block, id string) *Block {
+	for i := range blocks {
+		if blocks[i].ID == id {
+			return &blocks[i]
+		}
+		if len(blocks[i].Kids) > 0 {
+			if found := findBlockPtr(blocks[i].Kids, id); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+func findBlockWithParentType(blocks []Block, parentType, id string) (string, *Block, bool) {
+	for i := range blocks {
+		if blocks[i].ID == id {
+			return parentType, &blocks[i], true
+		}
+		if len(blocks[i].Kids) > 0 {
+			if pt, found, ok := findBlockWithParentType(blocks[i].Kids, blocks[i].T, id); ok {
+				return pt, found, true
+			}
+		}
+	}
+	return "", nil, false
+}
+
+func findBlockSlot(list *[]Block, parentID, parentType, id string) (string, string, *[]Block, int, bool) {
+	for i := range *list {
+		if (*list)[i].ID == id {
+			return parentID, parentType, list, i, true
+		}
+		if len((*list)[i].Kids) > 0 {
+			if pid, pt, slot, idx, ok := findBlockSlot(&(*list)[i].Kids, (*list)[i].ID, (*list)[i].T, id); ok {
+				return pid, pt, slot, idx, true
+			}
+		}
+	}
+	return "", "", nil, -1, false
+}
+
+func targetChildrenPtr(doc *Doc, parentID string) (string, *[]Block, error) {
+	if parentID == "" {
+		return "", &doc.Blocks, nil
+	}
+	parent := findBlockPtr(doc.Blocks, parentID)
+	if parent == nil {
+		return "", nil, fmt.Errorf("%w: parent block %q not found", ErrInvalidOp, parentID)
+	}
+	return parent.T, &parent.Kids, nil
+}
+
+func removeBlock(list *[]Block, parentID, id string) (Block, string, bool) {
+	for i := range *list {
+		if (*list)[i].ID == id {
+			blk := (*list)[i]
+			*list = slices.Delete(*list, i, i+1)
+			return blk, parentID, true
+		}
+		if len((*list)[i].Kids) > 0 {
+			if blk, pid, ok := removeBlock(&(*list)[i].Kids, (*list)[i].ID, id); ok {
+				return blk, pid, true
+			}
+		}
+	}
+	return Block{}, "", false
+}
+
+func clampIndex(idx, length int) int {
+	if idx < 0 {
+		return 0
+	}
+	if idx > length {
+		return length
+	}
+	return idx
+}

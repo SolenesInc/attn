@@ -1,0 +1,223 @@
+{
+  "converge": [
+    {
+      "name": "concurrent edits across sibling td cells in one row",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"t1\",\"t\":\"table\",\"attrs\":{\"col_order\":[\"c1\",\"c2\"]},\"kids\":[\n    {\"id\":\"r1\",\"t\":\"tr\",\"kids\":[\n      {\"id\":\"c_a\",\"t\":\"td\",\"attrs\":{\"col\":\"c1\"},\"c\":[\"Alpha\"]},\n      {\"id\":\"c_b\",\"t\":\"td\",\"attrs\":{\"col\":\"c2\"},\"c\":[\"Beta\"]}\n    ]}\n  ]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "c_a", "at": 5, "ins": " one"}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "c_b", "at": 4, "ins": " two"}
+      ],
+      "client_first": true,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"t1\",\"t\":\"table\",\"attrs\":{\"col_order\":[\"c1\",\"c2\"]},\"kids\":[\n    {\"id\":\"r1\",\"t\":\"tr\",\"kids\":[\n      {\"id\":\"c_a\",\"t\":\"td\",\"attrs\":{\"col\":\"c1\"},\"c\":[\"Alpha one\"]},\n      {\"id\":\"c_b\",\"t\":\"td\",\"attrs\":{\"col\":\"c2\"},\"c\":[\"Beta two\"]}\n    ]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "concurrent format and splice on same block shifts format range cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "format", "block_id": "b1", "start": 6, "end": 11, "mark": ["b"], "mode": "add"}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "b1", "at": 0, "ins": "Say: "}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Say: Hello \",[\"world\",[[\"b\"]]]]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice after split point retargets into new sibling block without text loss",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 11, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "split", "block_id": "b1", "at": 6, "new_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello \"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"world!\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice at exact split boundary with client_first false lands on right block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 6, "ins": "X"}
+      ],
+      "server_ops": [
+        {"op": "split", "block_id": "b1", "at": 6, "new_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello \"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Xworld\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice at exact split boundary with client_first true lands on left block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 6, "ins": "X"}
+      ],
+      "server_ops": [
+        {"op": "split", "block_id": "b1", "at": 6, "new_id": "b2"}
+      ],
+      "client_first": true,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello X\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"world\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace spanning split boundary with client_first false puts insert on right",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"abcdef\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 2, "del": 3, "ins": "X"}
+      ],
+      "server_ops": [
+        {"op": "split", "block_id": "b1", "at": 3, "new_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"ab\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Xf\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace spanning split boundary with client_first true puts insert on left",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"abcdef\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 2, "del": 3, "ins": "X"}
+      ],
+      "server_ops": [
+        {"op": "split", "block_id": "b1", "at": 3, "new_id": "b2"}
+      ],
+      "client_first": true,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"abX\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"f\"]}\n]}\n"
+    },
+    {
+      "name": "multi-op server inserts against full-block delete evolve 2D pair transform cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"abcdef\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 0, "del": 6, "ins": ""}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "b1", "at": 3, "ins": "X"},
+        {"op": "splice", "block_id": "b1", "at": 4, "ins": "🚀"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"X🚀\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice on source block of join retargets into target block without text loss",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello \"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b2", "at": 5, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world!\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent format on source block of join retargets into target block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello \"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "format", "block_id": "b2", "start": 0, "end": 5, "mark": ["i"], "mode": "add"}
+      ],
+      "server_ops": [
+        {"op": "join", "target_id": "b1", "source_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello \",[\"world\",[[\"i\"]]]]}\n]}\n"
+    },
+    {
+      "name": "concurrent sibling inserts at same index resolve deterministically",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Base\"]}\n]}\n",
+      "client_ops": [
+        {"op": "insert", "parent_id": "", "index": 1, "block": {"id": "bc", "t": "p", "c": ["Client"]}}
+      ],
+      "server_ops": [
+        {"op": "insert", "parent_id": "", "index": 1, "block": {"id": "bs", "t": "p", "c": ["Server"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Base\"]},\n  {\"id\":\"bs\",\"t\":\"p\",\"c\":[\"Server\"]},\n  {\"id\":\"bc\",\"t\":\"p\",\"c\":[\"Client\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice on block deleted by server becomes a no-op",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Keep\"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[\"Drop\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b2", "at": 4, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "delete", "block_id": "b2"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Keep\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent splice on child of deleted container becomes a no-op",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"q1\",\"t\":\"quote\",\"kids\":[\n    {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Inside\"]}\n  ]},\n  {\"id\":\"p2\",\"t\":\"p\",\"c\":[\"Keep\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "p1", "at": 6, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "delete", "block_id": "q1"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"p2\",\"t\":\"p\",\"c\":[\"Keep\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace supersedes pre-replace splice on same block cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Old text\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 8, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["🚀"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"🚀\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent set_attr on distinct keys preserves both",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"c1\",\"t\":\"callout\",\"attrs\":{\"tone\":\"info\"},\"kids\":[\n    {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Note\"]}\n  ]}\n]}\n",
+      "client_ops": [
+        {"op": "set_attr", "block_id": "c1", "key": "icon", "value": "bolt"}
+      ],
+      "server_ops": [
+        {"op": "set_attr", "block_id": "c1", "key": "tone", "value": "warning"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"c1\",\"t\":\"callout\",\"attrs\":{\"icon\":\"bolt\",\"tone\":\"warning\"},\"kids\":[\n    {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Note\"]}\n  ]}\n]}\n"
+    },
+    {
+      "name": "concurrent utf-8 multi-byte splice on same block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"日本語🚀\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 9, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "splice", "block_id": "b1", "at": 0, "ins": "A"}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"A日本語!🚀\"]}\n]}\n"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "move block into itself is rejected",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"q1\",\"t\":\"quote\",\"kids\":[\n    {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Nested\"]}\n  ]}\n]}\n",
+      "ops": [
+        {"op": "move", "block_id": "q1", "parent_id": "q1", "index": 0}
+      ],
+      "error_contains": "cycle"
+    },
+    {
+      "name": "move ancestor into descendant is rejected",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"q1\",\"t\":\"quote\",\"kids\":[\n    {\"id\":\"q2\",\"t\":\"quote\",\"kids\":[\n      {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Deep\"]}\n    ]}\n  ]}\n]}\n",
+      "ops": [
+        {"op": "move", "block_id": "q1", "parent_id": "q2", "index": 0}
+      ],
+      "error_contains": "cycle"
+    },
+    {
+      "name": "invalid container placement td at root is rejected",
+      "initial": "{\"v\":1,\"blocks\":[]}\n",
+      "ops": [
+        {"op": "insert", "parent_id": "", "index": 0, "block": {"id": "c1", "t": "td", "c": ["Bad"]}}
+      ],
+      "error_contains": "root"
+    }
+  ]
+}

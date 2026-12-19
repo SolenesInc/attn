@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "0353239293a9";
+pub const PROTOCOL_VERSION: &str = "7dc6a95aa130";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7173,6 +7173,313 @@ pub struct DirectoryEntry {
     pub path: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockCloseMessage {
+    pub client: String,
+    pub cmd: String,
+    pub doc: String,
+}
+
+impl Default for DocBlockCloseMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            cmd: "doc_block_close".to_string(),
+            doc: Default::default(),
+        }
+    }
+}
+
+impl DocBlockCloseMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockCommentMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_id: Option<String>,
+    pub client: String,
+    pub cmd: String,
+    pub doc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<String>,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<i64>,
+    pub text: String,
+}
+
+impl Default for DocBlockCommentMessage {
+    fn default() -> Self {
+        Self {
+            block_id: Default::default(),
+            client: Default::default(),
+            cmd: "doc_block_comment".to_string(),
+            doc: Default::default(),
+            end: Default::default(),
+            kind: Default::default(),
+            quote: Default::default(),
+            request_id: Default::default(),
+            start: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
+impl DocBlockCommentMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockOpMessage {
+    pub base_rev: i64,
+    pub client: String,
+    pub cmd: String,
+    pub doc: String,
+    pub op_id: String,
+    pub ops_json: String,
+}
+
+impl Default for DocBlockOpMessage {
+    fn default() -> Self {
+        Self {
+            base_rev: Default::default(),
+            client: Default::default(),
+            cmd: "doc_block_op".to_string(),
+            doc: Default::default(),
+            op_id: Default::default(),
+            ops_json: Default::default(),
+        }
+    }
+}
+
+impl DocBlockOpMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockOpenMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl Default for DocBlockOpenMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "doc_block_open".to_string(),
+            host: Default::default(),
+            path: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl DocBlockOpenMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockOpsMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<LiveDocAuthor>,
+    pub client: String,
+    pub doc: String,
+    pub event: String,
+    pub op_id: String,
+    pub ops_json: String,
+    pub rev: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecar_json: Option<String>,
+    pub stamp: String,
+}
+
+impl Default for DocBlockOpsMessage {
+    fn default() -> Self {
+        Self {
+            author: Default::default(),
+            client: Default::default(),
+            doc: Default::default(),
+            event: "doc_block_ops".to_string(),
+            op_id: Default::default(),
+            ops_json: Default::default(),
+            rev: Default::default(),
+            sidecar_json: Default::default(),
+            stamp: Default::default(),
+        }
+    }
+}
+
+impl DocBlockOpsMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockRefusedMessage {
+    pub client: String,
+    pub doc: String,
+    pub error: String,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op_id: Option<String>,
+}
+
+impl Default for DocBlockRefusedMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            doc: Default::default(),
+            error: Default::default(),
+            event: "doc_block_refused".to_string(),
+            op_id: Default::default(),
+        }
+    }
+}
+
+impl DocBlockRefusedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockReplyMessage {
+    pub client: String,
+    pub cmd: String,
+    pub doc: String,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolve: Option<bool>,
+    pub text: String,
+    pub thread_id: String,
+}
+
+impl Default for DocBlockReplyMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            cmd: "doc_block_reply".to_string(),
+            doc: Default::default(),
+            request_id: Default::default(),
+            resolve: Default::default(),
+            text: Default::default(),
+            thread_id: Default::default(),
+        }
+    }
+}
+
+impl DocBlockReplyMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockSnapshotMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_fallback: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repaired_ids: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecar_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<String>,
+    pub success: bool,
+}
+
+impl Default for DocBlockSnapshotMessage {
+    fn default() -> Self {
+        Self {
+            client: Default::default(),
+            doc: Default::default(),
+            doc_json: Default::default(),
+            error: Default::default(),
+            event: "doc_block_snapshot".to_string(),
+            fallback_reason: Default::default(),
+            path: Default::default(),
+            raw_fallback: Default::default(),
+            repaired_ids: Default::default(),
+            request_id: Default::default(),
+            rev: Default::default(),
+            sidecar_json: Default::default(),
+            stamp: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl DocBlockSnapshotMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocBlockThreadResultMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub ok: bool,
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecar_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
+}
+
+impl Default for DocBlockThreadResultMessage {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "doc_block_thread_result".to_string(),
+            ok: Default::default(),
+            request_id: Default::default(),
+            sidecar_json: Default::default(),
+            thread_id: Default::default(),
+        }
+    }
+}
+
+impl DocBlockThreadResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCollabChangedMessage {
     pub collab: LiveDocCollab,
     pub event: String,
@@ -7419,9 +7726,17 @@ pub struct DocDeleteResult {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocEditResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub affected_blocks: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
     pub outcome: String,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
 }
@@ -7456,6 +7771,20 @@ pub struct DocGetResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<StoredDocument>,
     pub found: bool,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocPatchResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub affected_blocks: Option<Vec<String>>,
+    pub applied_ops: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<bool>,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<i64>,
+    pub stamp: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocPutMessage {
@@ -7521,6 +7850,17 @@ pub struct DocQueryResult {
     pub as_of_seq: i64,
     #[serde(deserialize_with = "null_as_default")]
     pub documents: Vec<StoredDocument>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block_ids: Option<Vec<String>>,
+    pub content: String,
+    pub format: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rev: Option<i64>,
+    pub stamp: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DocReplyResult {
