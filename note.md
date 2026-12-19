@@ -1,0 +1,1 @@
+Two legacy-seed edit tests on main expected the old front matter mangling (a blank line added after the opening `---`). Since f8a36dd9d made front matter lossless, they now expect the planted body back byte for byte with only the edit applied. Fixes main's red Daemon (3)/(4) jobs from run 50451634957.
