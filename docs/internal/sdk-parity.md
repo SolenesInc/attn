@@ -1,0 +1,151 @@
+# SDK parity
+
+attn drives Claude Code through a Go port of the contract the TypeScript Agent SDK keeps with the CLI. Parity tests measure that port against the genuine SDK: a scenario says what a caller does, the reference (the SDK at the pin, run by `scripts/sdk-parity/node/driver.mjs`) records what happened on every channel, and `internal/sdkparity` compares another run with that recording.
+
+| Part | Home |
+| --- | --- |
+| Vocabulary, recording format, scrub, normalizer, diff | `internal/sdkparity` |
+| Scenarios, recordings, pin, deviations | `internal/sdkparity/corpus/` |
+| Fetch, tap, orchestrator, record, compare | `scripts/sdk-parity` |
+| Reference driver | `scripts/sdk-parity/node/driver.mjs` |
+| Fake model and its request recorder | `internal/fakeclaudeapi` |
+
+## The claim and what it leaves out
+
+For every scenario in force, on every CLI a tier runs, the port puts the same argv, environment and stdin lines in front of the CLI as the SDK at the pin, and gives its caller the same yielded messages, callbacks, method results and error kinds. The CLI then reacts the same way on stdout and in the requests it sends the model.
+
+The claim does not cover:
+
+- Order between causal threads. The CLI's own concurrency orders a subagent's frames against the main thread's, control requests against messages, and side requests against the main conversation, so the live tier compares each thread in order and the threads' interleaving not at all.
+- Error message text. attn writes its own; only error kinds and their data are compared.
+- Timing, except in scenarios tagged `timing`, within a measured window.
+- What Anthropic's servers do. Every run except the accounts tier talks to attn's fake API with an API key, so subscription-only CLI behaviour (such as the 1-hour cache TTL) shows only in the accounts tier.
+- CLI behaviour that remote feature flags turn on. Every run except the accounts tier sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1`, which turn the flags off.
+- SDK behaviour that `sdk.d.ts` does not declare and no scenario reaches yet.
+- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` session store, prewarm and claim, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
+
+## Tiers
+
+| Tier | The CLI side | Channels compared | Runs |
+| --- | --- | --- | --- |
+| Kernel replay | the contract core stepped over a recording | argv, env, stdin, lifecycle, yielded, callbacks, calls, errors | CI, `land` |
+| Process replay | the player or the scripted CLI, in process | as kernel replay | CI, `land` |
+| Chat replay | the player, behind attn's chat mapper | argv, env, stdin, lifecycle | CI, `land` |
+| Live | the real CLI through the tap, the fake API behind it | every channel | each family flip, each bump |
+| Nightly matrix | as live, on the pinned, newest, floor and one rotating CLI | every channel | GitHub, nightly |
+| Accounts | the real CLI signed in to a subscription test account | argv, env, stdin, kinds of yielded messages | the weekly bump and on demand (D19) |
+
+`sdkparity.Tier` selects the channels: `Replay`, `ChatReplay` or `Live`.
+
+## Channels
+
+A recording is a folder `corpus/recordings/<family>/<name>/`, one file per channel.
+
+| File | Channel | Holds | Compared |
+| --- | --- | --- | --- |
+| `meta.json` | — | SDK and CLI versions, platform, the scenario's SHA-256, the longest run's duration, the count of identical runs | never |
+| `spawn.json` | `argv`, `env` | one entry per CLI process: argv after the executable, the env as `+K=V`, `~K=V` and `-K` against the base environment, the cwd | exact |
+| `wire.jsonl` | `stdin`, `stdout`, `lifecycle` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death` or `exit`; `t` in milliseconds since the process started | stdin and lifecycle in order; stdout in order within each causal thread |
+| `yielded.jsonl` | `yielded` | each message the caller received | in order; per causal thread in the live tier |
+| `callbacks.jsonl` | `callbacks` | each callback's input beside the answer the driver gave, and each `abort` | in order |
+| `calls.jsonl` | `calls` | each `Query` method's result, or `threw` | in order |
+| `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source`, `name` and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
+| `api.jsonl` | `api` | one summary per request the CLI sent the fake API, with its lane (`answered_by`) | per lane, as a sorted list |
+
+JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout minus `control_*`, `keep_alive` and `sdk_host_only` frames, in order, process after process. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
+
+## Normalization
+
+`sdkparity.Normalize` applies one fixed list. A rule exists only for noise two reference runs of one scenario showed, and it applies only to the channels where they showed it.
+
+| Rule | Channels |
+| --- | --- |
+| UUIDs, `msg_` and `toolu_` ids, `request_id` and `task_id` values become ordinals per kind, by first appearance | all |
+| `written_at`, `timestamp`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, calls |
+| `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
+| `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
+
+Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, loopback ports with `<port>`, and the fake API key with `<secret>`.
+
+## The scrub
+
+No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
+
+- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, and the `content` of a `tool_result` block.
+- In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
+
+`TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. Fix it by adding the key to the scrub list. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
+
+## Scenario vocabulary
+
+A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family. Names of options, methods, hook events and messages are the TypeScript SDK's. `sdkparity.ParseScenario` rejects unknown keys and impossible steps and names the JSON path.
+
+| Key | Holds |
+| --- | --- |
+| `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (recorded only at a bump) |
+| `files` | files written under the run root before the first query; each path starts with `work/` |
+| `queries` | one entry per `query()` or `startup()`, run in order |
+| `queries[].entry` | `query` (the default) or `startup` |
+| `queries[].startupTimeout` | milliseconds, given to `startup()` as `initializeTimeoutMs` |
+| `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
+| `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
+| `queries[].steps` | the steps below, in order |
+| `callbacks.canUseTool` | `[{tool, answer, wait}]`, each answering one call, first match first |
+| `callbacks.hooks` | `{<HookEvent>: [{matcher, timeout, answer, wait}]}`, each a matcher group answering every call |
+| `model` | the fake model's script, read once the scripted model lands |
+
+An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
+
+| Step | Does |
+| --- | --- |
+| `{"send": "text"}` or `{"send": {text or content, priority, uuid, shouldQuery, …}}` | writes a user message to the prompt stream |
+| `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error` or `call:<handle>`; the n-th await of an event waits for its n-th occurrence |
+| `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result |
+| `{"resolve": "<label>"}` | releases the oldest callback waiting on the label |
+| `{"release": "<hold>"}` | releases a fake model hold |
+| `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
+| `{"end": "input" \| "throw" \| "close" \| "abort" \| "return"}` | ends the input stream, makes it throw, calls `close()`, aborts the controller, or breaks the message loop |
+
+Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits.
+
+## Classification statuses
+
+Every manifest row is classified in `corpus/classification/<family>.txt` as `<row or glob> <status> <Go identifier | reason>`:
+
+| Status | Means |
+| --- | --- |
+| `planned` | the family's port child will port it |
+| `ported <identifier>` | the port implements it as the named Go identifier |
+| `passthrough <reason>` | the port carries the value raw |
+| `not-ported <reason>` | a decision not to port it |
+| `not-applicable <reason>` | not part of the CLI contract |
+
+A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`. Only scenarios in force run against the port.
+
+## Deviations
+
+A deviation is a place where the port differs from the reference on purpose. `corpus/deviations.txt` holds one per line: `<name> <scenario glob> <channel> <what differs> <recording | -> <reason>`. The glob is a `path.Match` pattern over the scenario's `<family>/<name>`, so `*` stops at `/` and `*/*` names every scenario. `what differs` names one of the mechanisms in `sdkparity`, and `Diff` applies it only to the scenarios the glob matches, on that channel, to each CLI process on its own.
+
+| Name | Channel | What differs |
+| --- | --- | --- |
+| `double-sigterm` | lifecycle | the reference's abort sends SIGTERM twice, an artifact of Node's spawn `signal`; the port sends it once |
+| `error-text` | errors | error message text is attn's own: the reference records no `message`, `telemetryMessage` or `stack`, and `Diff` drops the port's `message` |
+| `group-kill` | lifecycle | attn kills the CLI's process group after the CLI exits (D13) |
+
+## attn additions
+
+Go-only API the TypeScript SDK does not have:
+
+| Addition | Why |
+| --- | --- |
+| `Settings` on the port's `Query` | sends `get_settings`, which `sdk.d.ts` declares but no public method sends, for model discovery (F18) |
+
+## Commands
+
+Run from the repository root:
+
+- `go run ./scripts/sdk-parity fetch [version]` downloads an SDK release, its platform CLI, the TypeScript compiler in `scripts/sdk-parity/node/typescript.version` and a clone of anthropics/claude-agent-sdk-typescript into `~/.cache/attn-sdk-parity/`. Each tarball must match its npm `dist.integrity`; nothing runs `npm install` or a package script.
+- `go run ./scripts/sdk-parity record [family/name …]` runs the reference ten times on the pinned CLI and writes the recording only when every run matches the first and no run tried to reach a host.
+- `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
+
+Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.

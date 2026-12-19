@@ -54,6 +54,12 @@ Packaged-app scenarios live in `app/scripts/real-app-harness/` (see
 Xvfb in CI. Verdicts come from the screen, the protocol, or the CLI, never from
 the daemon's database.
 
+### SDK parity
+
+The Go port of the Claude Agent SDK is tested against recordings of the
+genuine SDK; see [SDK parity](sdk-parity.md) for its tiers, channels and
+scenario vocabulary.
+
 ## Time
 
 No test sleeps or polls (`make lint-go`, `native/clippy.toml`, and `make lint-js`
