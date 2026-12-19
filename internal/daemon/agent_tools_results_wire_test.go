@@ -84,6 +84,7 @@ func TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints(t *testing.T) {
 		_ = json.Unmarshal(data, &exported)
 	}
 	call("seed_edit", map[string]any{"seed": x, "body": exported.Text + "\nAlso retry refunds.\n"})
+	call("seed_patch", map[string]any{"seed": x, "ops": `[{"op":"insert","parent":"","index":0,"markdown":"Also retry refunds."}]`, "dry_run": true})
 	call("seed_rollback", map[string]any{"seed": x})
 
 	if err := os.WriteFile(filepath.Join(w.Path("shop"), "retry.log"), []byte("3 passes\n"), 0o644); err != nil {
