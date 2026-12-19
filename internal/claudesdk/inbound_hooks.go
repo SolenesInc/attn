@@ -3,9 +3,13 @@ package claudesdk
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
-type hooksState struct{}
+// hooksState holds the ids the initialize request announced, so a hook_callback for any other id is refused at once.
+type hooksState struct {
+	CallbackIDs []string `json:"callback_ids,omitzero"`
+}
 
 // HookCallbackRequest is the CLI's hook_callback request: run the callback the initialize request announced as
 // CallbackID with the hook's input.
@@ -39,7 +43,15 @@ func (HookCallbackRequest) Response(answer json.RawMessage) (json.RawMessage, er
 	return answer, nil
 }
 
-func decodeHookCallback(request json.RawMessage) (InboundRequest, error) {
+// answerAlone refuses a callback id the initialize request did not announce, as the SDK does before any callback runs.
+func (r HookCallbackRequest) answerAlone(s *State) (Answer, bool) {
+	if slices.Contains(s.d.Hooks.CallbackIDs, r.CallbackID) {
+		return Answer{}, false
+	}
+	return Answer{Err: (&UnknownHookCallbackError{CallbackID: r.CallbackID}).Error()}, true
+}
+
+func decodeHookCallback(_ string, request json.RawMessage) (InboundRequest, error) {
 	var r struct {
 		CallbackID string      `json:"callback_id"`
 		Input      HookInput   `json:"input"`

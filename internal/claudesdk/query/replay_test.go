@@ -17,8 +17,8 @@ func TestInForceScenariosReplayInProcess(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				got := portdriver.Run(t, e.Scenario, standIn(e))
-				sdkparity.Compare(t, *e.Recording, got, sdkparity.Replay)
+				got := portdriver.WithoutSpawnHook(portdriver.Run(t, e.Scenario, standIn(e)))
+				sdkparity.Compare(t, portdriver.WithoutSpawnHook(*e.Recording), got, sdkparity.Replay)
 				if e.Scenario.Has(sdkparity.TagTiming) {
 					sdkparity.CompareTiming(t, *e.Recording, got)
 				}

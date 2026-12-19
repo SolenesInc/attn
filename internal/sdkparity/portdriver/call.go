@@ -31,10 +31,15 @@ func (r *run) call(s sdkparity.StepSpec) error {
 	if t.NumIn() == 0 || t.In(0) != args[0].Type() {
 		args = nil
 	}
+	markers := r.markers()
 	for i, raw := range s.Args {
 		at := len(args)
 		if at >= t.NumIn() {
 			return fmt.Errorf("%s takes %d arguments, the step gives %d", s.Call, t.NumIn(), len(s.Args))
+		}
+		raw, err := markers.Resolve(raw)
+		if err != nil {
+			return fmt.Errorf("argument %d of %s: %w", i, s.Call, err)
 		}
 		v := reflect.New(t.In(at))
 		if err := json.Unmarshal(raw, v.Interface()); err != nil {
@@ -45,8 +50,7 @@ func (r *run) call(s sdkparity.StepSpec) error {
 	for len(args) < t.NumIn() {
 		args = append(args, reflect.Zero(t.In(len(args))))
 	}
-	invoke := func() {
-		results := method.Call(args)
+	record := func(results []reflect.Value) {
 		line := callLine{Call: s.Call}
 		if n := len(results); n > 0 && t.Out(n-1) == reflect.TypeFor[error]() {
 			if err, _ := results[n-1].Interface().(error); err != nil {
@@ -66,10 +70,42 @@ func (r *run) call(s sdkparity.StepSpec) error {
 		r.event("call:" + s.As)
 	}
 	if s.As == "" {
-		invoke()
+		issued, returned := r.q.NextCall(), make(chan struct{})
+		var results []reflect.Value
+		settled := false
+		go func() {
+			defer close(returned)
+			results = method.Call(args)
+			r.mu.Lock()
+			settled = true
+			r.mu.Unlock()
+			r.event("settled")
+		}()
+		select {
+		case <-issued:
+		case <-returned:
+		}
+		r.park(func() bool { return settled })
+		<-returned
+		r.unpark()
+		record(results)
 		return nil
 	}
-	go invoke()
+	issued, returned := r.q.NextCall(), make(chan struct{})
+	before := r.lastAs
+	r.lastAs = returned
+	go func() {
+		defer close(returned)
+		results := method.Call(args)
+		if before != nil {
+			<-before
+		}
+		record(results)
+	}()
+	select {
+	case <-issued:
+	case <-returned:
+	}
 	return nil
 }
 

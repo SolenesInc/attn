@@ -39,7 +39,8 @@ func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(context.Context, json.RawMessage) (json.RawMessage, error) {
 	var mu sync.Mutex
 	next := 0
-	return func(_ context.Context, input json.RawMessage) (json.RawMessage, error) {
+	return func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+		release := d.enter(ctx)
 		mu.Lock()
 		n := next
 		next++
@@ -47,6 +48,12 @@ func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(conte
 		if n >= len(answers) {
 			return nil, fmt.Errorf("the scenario answers %s %d times, not %d", name, len(answers), n+1)
 		}
+		aborted := d.watchAbort(ctx, name, input)
+		defer aborted.stop()
+		if err := d.Callback(ctx, name, answers[n].Wait, release); err != nil {
+			return nil, err
+		}
+		aborted.settle(ctx)
 		answer := answers[n].Answer
 		d.record(&d.out.Callbacks, struct {
 			Callback string          `json:"callback"`

@@ -173,13 +173,10 @@ func callReadFile(s *State, ref string, raw []json.RawMessage, to Effects) error
 func resultReadFile(response json.RawMessage) (json.RawMessage, error) { return response, nil }
 
 // callReinitialize sends the initialize request again as Begin wrote it; the CLI's answer leaves the first one, which
-// initializationResult reads, in place. It is ErrNotPorted while Begin keeps no request.
+// initializationResult reads, in place.
 func callReinitialize(s *State, ref string, raw []json.RawMessage, to Effects) error {
 	if err := args("reinitialize", raw); err != nil {
 		return err
-	}
-	if s.d.Control.Request == nil {
-		return ErrNotPorted
 	}
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: ref})

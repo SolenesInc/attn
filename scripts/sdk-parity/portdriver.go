@@ -39,7 +39,13 @@ func portDriver(args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := portdriver.Drive(sc, portdriver.Host{Executable: run.Executable, Cwd: run.Cwd, Env: os.Environ()})
+	mcp := map[string]json.RawMessage{}
+	for name, entry := range run.MCPServers {
+		if mcp[name], err = json.Marshal(entry); err != nil {
+			return err
+		}
+	}
+	out, err := portdriver.Drive(sc, portdriver.Host{Executable: run.Executable, Cwd: run.Cwd, Env: os.Environ(), API: run.API, MCPServers: mcp})
 	if werr := portdriver.WriteChannels(run.Out, out); werr != nil {
 		return werr
 	}

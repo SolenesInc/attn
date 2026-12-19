@@ -99,10 +99,12 @@ func (s *State) runOpened(byRunning bool, to Effects) {
 func (s *State) resulted(m Message, to Effects) {
 	s.yield(m, to)
 	var result struct {
-		IsError bool `json:"is_error"`
+		IsError              bool   `json:"is_error"`
+		StartupFailureReason string `json:"startup_failure_reason"`
 	}
 	_ = json.Unmarshal(m.Raw, &result)
 	s.d.Errors.ResultError = result.IsError
+	s.d.Errors.StartupFailureReason = result.StartupFailureReason
 	if !s.d.Frames.Open {
 		s.runOpened(false, to)
 	}
@@ -159,7 +161,7 @@ func (s *State) runEnded(by RunEnd, result *Message, to Effects) {
 // prompt stream at once, and with a canUseTool callback only once a run ended and no other is open. An ask the CLI
 // sent is answered first, and a CLI that exited gets nothing.
 func (s *State) mayCloseInput(to Effects) {
-	if !s.d.InputEnded || s.d.InputClosed || s.d.Ended || len(s.d.Asks) > 0 {
+	if !s.d.InputEnded || s.d.InputClosed || s.d.Ended || len(s.d.Asks) > 0 || s.waitsForInitialize() {
 		return
 	}
 	switch {

@@ -102,7 +102,7 @@ func (s State) Ready() bool { return s.d.Control.Answered }
 func (s State) RunOpen() bool { return s.d.Frames.Open }
 
 // Due is the time of the next deadline, zero when there is none; the driver steps a Tick at or after it.
-func (s State) Due() int64 { return 0 }
+func (s State) Due() int64 { return s.d.Frames.Due }
 
 func (s State) Tasks() []Task { return nil }
 

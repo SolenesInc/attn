@@ -90,8 +90,20 @@ func sweep(t *testing.T, c sweepCase) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	work := filepath.Join(t.TempDir(), "work")
+	for _, dir := range []string{"sub", "-dash"} {
+		if err := os.MkdirAll(filepath.Join(work, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var started *sweepProcess
 	spawn := func(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
+		if o.Cwd != "" && !filepath.IsAbs(o.Cwd) {
+			o.Cwd = filepath.Join(work, o.Cwd)
+		}
+		if _, err := os.Stat(o.Cwd); o.Cwd != "" && err != nil {
+			return query.Exec(o)
+		}
 		started = newSweepProcess(o)
 		return started, nil
 	}
@@ -108,21 +120,27 @@ func sweep(t *testing.T, c sweepCase) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		t.Fatal(err)
 	}
+	ctx := sweepFunctions(t, raw, &o, spawn)
 	if o.PathToClaudeCodeExecutable.IsZero() {
 		o.PathToClaudeCodeExecutable = claudesdk.Value("claude")
 	}
-	q, err := query.Start(context.Background(), query.Params{Prompt: query.Text("sweep"), Options: o, HostEnv: host, Spawn: spawn})
+	q, err := query.Start(ctx, query.Params{Prompt: query.Text("sweep"), Options: o, HostEnv: host, Spawn: spawn})
+	if err == nil && len(c.Error) > 0 && string(c.Error) != "null" {
+		for range q.Messages() {
+		}
+		err = q.Err()
+	}
 	if len(c.Error) > 0 && string(c.Error) != "null" {
 		if err == nil {
 			t.Fatalf("the port started a CLI; the reference failed with %s", c.Error)
 		}
 		source := "query"
 		var refused *claudesdk.OptionError
-		if errors.As(err, &refused) {
+		var aborted *claudesdk.AbortError
+		if errors.As(err, &refused) || errors.As(err, &aborted) {
 			source = "options"
 		}
-		got, _ := json.Marshal(portdriver.ErrorLine(source, err))
-		sameJSON(t, "error", c.Error, got)
+		sameJSON(t, "error", c.Error, sweepErrorLine(source, err))
 		return
 	}
 	if err != nil {
@@ -133,25 +151,113 @@ func sweep(t *testing.T, c sweepCase) {
 	if started == nil {
 		t.Fatal("the port started no CLI")
 	}
-	if !slices.Equal(started.args, c.Spawns[0].Argv) {
-		t.Errorf("argv %q, the reference %q", started.args, c.Spawns[0].Argv)
+	root := t.TempDir()
+	rec := sdkparity.Recording{Spawns: []sdkparity.Spawn{{Argv: started.args, Env: sdkparity.EnvDelta(host, started.env)}}}
+	for _, line := range started.stdin {
+		rec.Wire = append(rec.Wire, sdkparity.LineEvent(sdkparity.DirIn, line))
 	}
-	env := sdkparity.EnvDelta(host, started.env)
-	want := slices.Clone(c.Spawns[0].Env)
-	slices.Sort(env)
-	slices.Sort(want)
-	if !slices.Equal(env, want) {
-		t.Errorf("env %q, the reference %q", env, want)
-	}
-	if len(started.stdin) != len(c.Stdin) {
+	ch := sdkparity.Normalize(sdkparity.Scrub(sdkparity.Portable(rec, root)))
+	wantArgv, _ := json.Marshal(c.Spawns[0].Argv)
+	sameJSON(t, "argv", wantArgv, ch[sdkparity.ChannelArgv][0].Value)
+	wantEnv := slices.Clone(c.Spawns[0].Env)
+	slices.Sort(wantEnv)
+	wantEnvJSON, _ := json.Marshal(wantEnv)
+	sameJSON(t, "env", wantEnvJSON, ch[sdkparity.ChannelEnv][0].Value)
+	stdin := ch[sdkparity.ChannelStdin]
+	if len(stdin) != len(c.Stdin) {
 		t.Fatalf("stdin %q, the reference wrote %d lines", started.stdin, len(c.Stdin))
 	}
-	for i, line := range started.stdin {
-		sameJSON(t, "stdin", c.Stdin[i].Line, withRequestOrdinals(line))
+	for i, item := range stdin {
+		want, _ := json.Marshal(map[string]json.RawMessage{"line": c.Stdin[i].Line})
+		sameJSON(t, "stdin", want, item.Value)
 	}
 }
 
-// sweepProcess is the sweep's claude: it keeps argv, env and stdin up to the first user line, then exits 0.
+// sweepFunctions gives o what each $fn: marker of the case's options stands for in sweep.mjs, and returns the context
+// the query runs under: already cancelled for an aborted controller.
+func sweepFunctions(t *testing.T, raw json.RawMessage, o *claudesdk.Options, spawn claudesdk.SpawnClaudeCodeProcess) context.Context {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for field, v := range fields {
+		var marker string
+		_ = json.Unmarshal(v, &marker)
+		switch {
+		case field == "hooks":
+			o.Hooks = claudesdk.Value(sweepHooks(t, v))
+		case marker == "$fn:canUseTool":
+			o.CanUseTool = func(context.Context, string, json.RawMessage, claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
+				return nil, errors.New("the sweep answers no permission prompt")
+			}
+		case marker == "$fn:onElicitation":
+			o.OnElicitation = func(context.Context, json.RawMessage) (json.RawMessage, error) {
+				return claudesdk.ElicitationDecline, nil
+			}
+		case marker == "$fn:onUserDialog":
+			o.OnUserDialog = func(context.Context, json.RawMessage) (json.RawMessage, error) {
+				return json.RawMessage(`{"behavior":"cancelled"}`), nil
+			}
+		case marker == "$fn:stderr":
+			o.Stderr = func(string) {}
+		case marker == "$fn:abortController":
+			o.AbortController = claudesdk.Value(claudesdk.AbortController{})
+		case marker == "$fn:abortedController":
+			o.AbortController = claudesdk.Value(claudesdk.AbortController{})
+			aborted, cancel := context.WithCancel(ctx)
+			cancel()
+			ctx = aborted
+		case marker == "$fn:spawn":
+			o.SpawnClaudeCodeProcess = spawn
+		case strings.HasPrefix(marker, "$fn:"):
+			t.Fatalf("the sweep test gives no value for %s", marker)
+		}
+	}
+	return ctx
+}
+
+// sweepHooks is a hooks option whose callbacks are $fn:hook markers, each a callback the sweep never calls.
+func sweepHooks(t *testing.T, raw json.RawMessage) claudesdk.Record[[]claudesdk.HookCallbackMatcher] {
+	var events claudesdk.Record[[]struct {
+		Matcher   claudesdk.Opt[string]  `json:"matcher"`
+		Hooks     []string               `json:"hooks"`
+		Timeout   claudesdk.Opt[float64] `json:"timeout"`
+		OnFailure claudesdk.Opt[string]  `json:"onFailure"`
+	}]
+	if err := json.Unmarshal(raw, &events); err != nil {
+		t.Fatal(err)
+	}
+	hooks := claudesdk.Record[[]claudesdk.HookCallbackMatcher]{}
+	for _, e := range events {
+		groups := []claudesdk.HookCallbackMatcher{}
+		for _, g := range e.Value {
+			m := claudesdk.HookCallbackMatcher{Matcher: g.Matcher, Timeout: g.Timeout, OnFailure: g.OnFailure, Hooks: []claudesdk.HookCallback{}}
+			for range g.Hooks {
+				m.Hooks = append(m.Hooks, func(context.Context, claudesdk.HookInput, claudesdk.Opt[string]) (claudesdk.HookJSONOutput, error) {
+					return nil, errors.New("the sweep runs no hook")
+				})
+			}
+			groups = append(groups, m)
+		}
+		hooks = append(hooks, claudesdk.Field[[]claudesdk.HookCallbackMatcher]{Key: e.Key, Value: groups})
+	}
+	return hooks
+}
+
+// sweepCLIVersion is the pinned CLI's version, which the sweep's claude answers initialize with.
+var sweepCLIVersion = func() string {
+	var pin struct {
+		CLI string `json:"cli"`
+	}
+	data, _ := os.ReadFile("../../sdkparity/corpus/pin.json")
+	_ = json.Unmarshal(data, &pin)
+	return pin.CLI
+}()
+
+// sweepProcess is the sweep's claude, as scripts/sdk-parity's sweep CLI: it keeps argv, env and stdin up to the first
+// user line, answers initialize with the pinned CLI's version, capability fields and the confirmations of what the
+// request carried, and every other control request with success, then exits 0.
 type sweepProcess struct {
 	args, env []string
 	stdin     [][]byte
@@ -178,9 +284,40 @@ func newSweepProcess(o claudesdk.SpawnOptions) *sweepProcess {
 				go io.Copy(io.Discard, inR)
 				return
 			}
+			if reply := sweepAnswer(line); reply != nil {
+				if _, err := outW.Write(append(reply, '\n')); err != nil {
+					return
+				}
+			}
 		}
 	}()
 	return p
+}
+
+func sweepAnswer(line []byte) []byte {
+	var msg struct {
+		Type      string                     `json:"type"`
+		RequestID string                     `json:"request_id"`
+		Request   map[string]json.RawMessage `json:"request"`
+	}
+	if json.Unmarshal(line, &msg) != nil || msg.Type != "control_request" {
+		return nil
+	}
+	response := map[string]any{}
+	if string(msg.Request["subtype"]) == `"initialize"` {
+		response["claude_code_version"] = sweepCLIVersion
+		response["capabilities"] = []any{}
+		response["hook_on_failure_supported"] = true
+		response["hooks_when_unanswered_kept"] = 0
+		response["other_hook_ask_outranks_host"] = true
+		for field, flag := range map[string]string{"mcpServers": "mcp_servers_applied", "settings": "settings_applied", "plugins": "plugins_applied"} {
+			if _, ok := msg.Request[field]; ok {
+				response[flag] = true
+			}
+		}
+	}
+	reply, _ := json.Marshal(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": msg.RequestID, "response": response}})
+	return reply
 }
 
 func (p *sweepProcess) Stdin() io.WriteCloser           { return p.in }
@@ -192,16 +329,15 @@ func (p *sweepProcess) Wait() (claudesdk.Opt[int], string) {
 	return claudesdk.Value(0), ""
 }
 
-func withRequestOrdinals(line []byte) []byte {
-	var frame map[string]any
-	if json.Unmarshal(line, &frame) != nil {
-		return line
-	}
-	if _, ok := frame["request_id"]; ok {
-		frame["request_id"] = "<req:1>"
-	}
-	out, _ := json.Marshal(frame)
-	return out
+// sweepErrorLine is the port's error as sweep.mjs records one: the driver's error line without instanceOf, which
+// sweep.mjs does not record.
+func sweepErrorLine(source string, err error) []byte {
+	var line map[string]any
+	b, _ := json.Marshal(portdriver.ErrorLine(source, err))
+	_ = json.Unmarshal(b, &line)
+	delete(line, "instanceOf")
+	b, _ = json.Marshal(line)
+	return b
 }
 
 func sameJSON(t *testing.T, what string, want, got []byte) {

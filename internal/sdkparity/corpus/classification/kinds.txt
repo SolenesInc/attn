@@ -3,15 +3,15 @@
 
 # stdout kinds
 wire.stdout:active_goal                      ported          claudesdk.onActiveGoal
-wire.stdout:conversation_reset               planned         in force with kinds/clear-conversation once turns ports capture.stdout:command_lifecycle and background ports wire.stdout:system/background_tasks_changed
+wire.stdout:conversation_reset               ported          claudesdk.onConversationReset
 wire.stdout:prompt_suggestion                ported          claudesdk.onPromptSuggestion
 wire.stdout:system/control_request_progress  ported          claudesdk.onSystemControlRequestProgress
 wire.stdout:system/files_persisted           ported          claudesdk.onSystemFilesPersisted
-wire.stdout:system/informational             planned         in force with kinds/goal-not-met and errors/refusal-stop once turns ports wire.stdout:user and capture.stdout:command_lifecycle
+wire.stdout:system/informational             ported          claudesdk.onSystemInformational
 wire.stdout:system/memory_recall             ported          claudesdk.onSystemMemoryRecall
 wire.stdout:system/mirror_error              ported          claudesdk.onSystemMirrorError
-wire.stdout:system/notification              planned         in force with kinds/goal-not-met once turns ports wire.stdout:user and capture.stdout:command_lifecycle
-wire.stdout:system/thinking_tokens           planned         in force with turns/thinking-reply once the replay tiers run turns/hold-and-release, which comes into force with it, and its release step
+wire.stdout:system/notification              ported          claudesdk.onSystemNotification
+wire.stdout:system/thinking_tokens           ported          claudesdk.onSystemThinkingTokens
 wire.stdout:system/worker_shutting_down      ported          claudesdk.onSystemWorkerShuttingDown
 wire.stdout:tool_progress                    ported          claudesdk.onToolProgress
 wire.stdout:tool_use_summary                 ported          claudesdk.onToolUseSummary

@@ -117,10 +117,10 @@ func HookCallbacks(o Options) map[string]HookCallback {
 
 // registerHooks numbers the callbacks hook_0, hook_1, … in the order Options.Hooks lists its events, their matcher
 // groups and their callbacks, and gives the initialize request's hooks field. An event with no matcher group is left
-// out, and so is the field when no event is left.
+// out.
 func registerHooks(o Options) (Record[[]sdkHookCallbackMatcher], map[string]HookCallback) {
 	hooks, _ := o.Hooks.Get()
-	var request Record[[]sdkHookCallbackMatcher]
+	request := Record[[]sdkHookCallbackMatcher]{}
 	byID := map[string]HookCallback{}
 	for _, event := range hooks {
 		if len(event.Value) == 0 {
@@ -142,5 +142,5 @@ func registerHooks(o Options) (Record[[]sdkHookCallbackMatcher], map[string]Hook
 
 func initHooks(o *Options) (any, bool) {
 	request, _ := registerHooks(*o)
-	return request, len(request) > 0
+	return request, !o.Hooks.IsZero()
 }

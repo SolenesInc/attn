@@ -2,16 +2,16 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.abortController           planned
+member:Options.abortController           ported          claudesdk.Options.AbortController
 
 # Query
 member:Query.close                       ported          query.Query.Close
 
 # stdout kinds
-wire.stdout:control_cancel_request       planned
+wire.stdout:control_cancel_request       ported          claudesdk.onControlCancelRequest
 
 # captures
-capture.filtered:control_cancel_request  planned
+capture.filtered:control_cancel_request  ported          claudesdk.onControlCancelRequest
 
 # types
 decl:SDKControlCancelRequest             ported          claudesdk.onControlCancelRequest
@@ -33,7 +33,7 @@ changelog:0.3.352#9   not-applicable  a CLI fix to its token refresh when a host
 changelog:0.3.352#13  not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.351#1   not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.350#1   not-applicable  the release names its paired CLI, which pin.json records
-changelog:0.3.349#10  planned         lifecycle/abort-before-query and abort-before-stream-query show it
+changelog:0.3.349#10  ported          query.Start
 changelog:0.3.349#11  planned         lifecycle/mcp-servers-unconfirmed-stubborn-cli shows it
 changelog:0.3.349#17  not-applicable  the release names its paired CLI, which pin.json records
 changelog:0.3.348#7   not-applicable  the release names its paired CLI, which pin.json records

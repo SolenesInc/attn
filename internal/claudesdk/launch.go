@@ -1,6 +1,7 @@
 package claudesdk
 
 import (
+	"context"
 	"io"
 	"syscall"
 )
@@ -30,17 +31,33 @@ func (e *ExecutableNotFoundError) Kind() ErrorKind {
 	}}
 }
 
+// LaunchFailedError ends a query whose cwd does not exist, before any process starts (sweep cwd#2).
+type LaunchFailedError struct{ Cwd string }
+
+func (e *LaunchFailedError) Error() string {
+	return "claudesdk: cannot start Claude Code in " + e.Cwd + ", which does not exist"
+}
+
+func (e *LaunchFailedError) Kind() ErrorKind {
+	return ErrorKind{Name: "ReferenceError", Fields: Record[any]{
+		{Key: "errorClass", Value: "executable_launch_failed"}, {Key: "code", Value: "ENOENT"},
+	}}
+}
+
 // OptionError refuses Options before any CLI starts, where the SDK refuses them.
 type OptionError struct{ Option, Reason string }
 
 func (e *OptionError) Error() string { return "claudesdk: " + e.Option + ": " + e.Reason }
 
-// SpawnOptions is what the spawn hook receives: the command line and environment the SDK would start.
+// SpawnOptions is what the spawn hook receives: the command line and environment the SDK would start, and Signal,
+// which ends once the SDK's graceful close after an abort has run: stdin ended and CloseGrace passed. A close without
+// an abort never ends it, as sdk.d.ts says of SpawnOptions.signal.
 type SpawnOptions struct {
 	Command string
 	Args    []string
 	Cwd     string
 	Env     []string
+	Signal  context.Context
 }
 
 // SpawnedProcess is a CLI the spawn hook started.
@@ -143,8 +160,8 @@ var argvTable = []argvRow{
 	{[]string{"capture.argv:--no-session-persistence"}, "sessions", argvNoSessionPersistence},
 	{[]string{"capture.argv:--session-id="}, "sessions", argvSessionId},
 	{[]string{"capture.argv:--managed-settings+"}, "settings", argvManagedSettings},
-	{[]string{"capture.argv:--settings+"}, "settings", argvSettings},
 	{[]string{"member:Options.extraArgs", "capture.argv:--name+", "capture.argv:--replay-user-messages"}, "spawn", argvExtraArgs},
+	{[]string{"capture.argv:--settings+"}, "settings", argvSettings},
 }
 
 // envRow is one of the SDK's rules for the CLI's environment, named by the capture row that shows it.

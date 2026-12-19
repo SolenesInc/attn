@@ -40,11 +40,17 @@ func (s *State) send(ev Send, to Effects) {
 	if s.d.Turns.Verbatim {
 		line = clientComposed(line)
 	}
-	if s.d.Startup && !s.d.Control.Answered {
+	if s.waitsForInitialize() {
 		s.d.Held = append(s.d.Held, line)
 		return
 	}
 	s.write(to, line)
+}
+
+// waitsForInitialize says a line goes out only once the CLI answers initialize: under startup(), and when the
+// initialize request holds what follows.
+func (s *State) waitsForInitialize() bool {
+	return (s.d.Startup || s.d.Control.Holds) && !s.d.Control.Answered
 }
 
 // oneLine is a message as the SDK writes it, as JSON.stringify does: compact, on one line. A message that is not

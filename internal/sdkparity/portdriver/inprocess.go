@@ -1,6 +1,7 @@
 package portdriver
 
 import (
+	"encoding/json"
 	"io"
 	"slices"
 	"syscall"
@@ -17,7 +18,8 @@ func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparit
 	t.Helper()
 	env := HostEnv(sc)
 	out, err := Drive(sc, Host{
-		Env: env,
+		Env:        env,
+		MCPServers: ReplayMCPServers(sc),
 		Spawn: func(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
 			p, err := cli.Start(append([]string{o.Command}, o.Args...), o.Env, o.Cwd)
 			if err != nil {
@@ -31,8 +33,24 @@ func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparit
 	}
 	rec := cli.Recording(env)
 	rec.Yielded, rec.Callbacks, rec.Calls, rec.Errors = out.Yielded, out.Callbacks, out.Calls, out.Errors
-	return sdkparity.Scrub(rec)
+	return sdkparity.Scrub(sdkparity.Portable(rec, InProcessRoot))
 }
+
+// WithoutSpawnHook is r without the spawn hook's calls, whose input is the host's command line and environment,
+// which only a live run shares with the reference.
+func WithoutSpawnHook(r sdkparity.Recording) sdkparity.Recording {
+	r.Callbacks = slices.DeleteFunc(slices.Clone(r.Callbacks), func(line json.RawMessage) bool {
+		var c struct {
+			Callback string `json:"callback"`
+		}
+		return json.Unmarshal(line, &c) == nil && c.Callback == "spawnClaudeCodeProcess"
+	})
+	return r
+}
+
+// InProcessRoot stands for the run root in a run with no folder of its own, as HostEnv's HOME sits under it, so a
+// recording's placeholders, such as a loopback port, compare.
+const InProcessRoot = "/sdk-parity"
 
 // HostEnv is the environment an in-process run gives the port: a fixed stand-in for the base environment with the
 // scenario's parent variables on top.

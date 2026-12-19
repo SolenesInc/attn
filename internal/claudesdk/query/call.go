@@ -40,12 +40,25 @@ func (q *Query) Call(method string, args ...any) (json.RawMessage, error) {
 		return nil, err
 	}
 	q.state = state
+	q.issuedCall()
 	q.mu.Unlock()
 	r := <-answer
 	if r.Err != nil {
 		return nil, r.Err
 	}
 	return m.Result(r.Value)
+}
+
+func (q *Query) issuedCall() {
+	close(q.issued)
+	q.issued = make(chan struct{})
+}
+
+// NextCall is closed once the next method call has reached the core, which has written its request by then.
+func (q *Query) NextCall() <-chan struct{} {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.issued
 }
 
 // resolve hands the core's answer to the Call waiting on its Ref; the initialize answer has no Call waiting.

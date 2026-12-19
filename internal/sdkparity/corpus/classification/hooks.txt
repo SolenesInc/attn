@@ -2,19 +2,19 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.hooks                             planned         claudesdk.Options.Hooks: its code is in place; it flips once a hooks scenario comes into force
-member:Options.includeHookEvents                 planned         claudesdk.Options.IncludeHookEvents: its code is in place; it flips once a hooks scenario comes into force
+member:Options.hooks                             ported          claudesdk.Options.Hooks
+member:Options.includeHookEvents                 ported          claudesdk.Options.IncludeHookEvents
 
 # initialize
 member:SDKControlInitializeRequest.hooks         ported          claudesdk.initHooks
 
 # control requests
-wire.control_request:hook_callback               planned         claudesdk.decodeHookCallback: its code is in place; it flips once a hooks scenario comes into force
+wire.control_request:hook_callback               ported          claudesdk.decodeHookCallback
 
 # stdout kinds
-wire.stdout:system/hook_progress                 planned         claudesdk.onSystemHookProgress: its code is in place; it flips once a hooks scenario comes into force
-wire.stdout:system/hook_response                 planned         claudesdk.onSystemHookResponse: its code is in place; it flips once a hooks scenario comes into force
-wire.stdout:system/hook_started                  planned         claudesdk.onSystemHookStarted: its code is in place; it flips once a hooks scenario comes into force
+wire.stdout:system/hook_progress                 ported          claudesdk.onSystemHookProgress
+wire.stdout:system/hook_response                 ported          claudesdk.onSystemHookResponse
+wire.stdout:system/hook_started                  ported          claudesdk.onSystemHookStarted
 
 # messages
 message:SDKHookProgressMessage                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
@@ -38,7 +38,41 @@ enum:ExitReason=resume                           ported          claudesdk.ExitR
 enum:FileChangedHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:HookCallbackMatcher.onFailure=block         planned         the startup check and the held first prompt wait on a scenario
 enum:HookCallbackMatcher.onFailure=continue      ported          claudesdk.HookCallbackMatcher.OnFailure
-enum:HookEvent=*                                 planned         claudesdk.HookEvents: its code is in place; it flips once a hooks scenario comes into force
+enum:HookEvent=ConfigChange                      ported          claudesdk.HookConfigChange
+enum:HookEvent=CwdChanged                        ported          claudesdk.HookCwdChanged
+enum:HookEvent=DirectoryAdded                    ported          claudesdk.HookDirectoryAdded
+enum:HookEvent=Elicitation                       ported          claudesdk.HookElicitation
+enum:HookEvent=ElicitationResult                 ported          claudesdk.HookElicitationResult
+enum:HookEvent=FileChanged                       ported          claudesdk.HookFileChanged
+enum:HookEvent=InstructionsLoaded                ported          claudesdk.HookInstructionsLoaded
+enum:HookEvent=Interrupt                         ported          claudesdk.HookInterrupt
+enum:HookEvent=MessageDisplay                    ported          claudesdk.HookMessageDisplay
+enum:HookEvent=Notification                      ported          claudesdk.HookNotification
+enum:HookEvent=PermissionDenied                  ported          claudesdk.HookPermissionDenied
+enum:HookEvent=PermissionRequest                 ported          claudesdk.HookPermissionRequest
+enum:HookEvent=PostCompact                       ported          claudesdk.HookPostCompact
+enum:HookEvent=PostModelSwitch                   ported          claudesdk.HookPostModelSwitch
+enum:HookEvent=PostToolBatch                     ported          claudesdk.HookPostToolBatch
+enum:HookEvent=PostToolUse                       ported          claudesdk.HookPostToolUse
+enum:HookEvent=PostToolUseFailure                ported          claudesdk.HookPostToolUseFailure
+enum:HookEvent=PreCompact                        ported          claudesdk.HookPreCompact
+enum:HookEvent=PreModelSwitch                    ported          claudesdk.HookPreModelSwitch
+enum:HookEvent=PreSkillShellCommand              ported          claudesdk.HookPreSkillShellCommand
+enum:HookEvent=PreToolUse                        ported          claudesdk.HookPreToolUse
+enum:HookEvent=SessionEnd                        ported          claudesdk.HookSessionEnd
+enum:HookEvent=SessionStart                      ported          claudesdk.HookSessionStart
+enum:HookEvent=Setup                             ported          claudesdk.HookSetup
+enum:HookEvent=Stop                              ported          claudesdk.HookStop
+enum:HookEvent=StopFailure                       ported          claudesdk.HookStopFailure
+enum:HookEvent=SubagentStart                     ported          claudesdk.HookSubagentStart
+enum:HookEvent=SubagentStop                      ported          claudesdk.HookSubagentStop
+enum:HookEvent=TaskCompleted                     ported          claudesdk.HookTaskCompleted
+enum:HookEvent=TaskCreated                       ported          claudesdk.HookTaskCreated
+enum:HookEvent=TeammateIdle                      ported          claudesdk.HookTeammateIdle
+enum:HookEvent=UserPromptExpansion               ported          claudesdk.HookUserPromptExpansion
+enum:HookEvent=UserPromptSubmit                  ported          claudesdk.HookUserPromptSubmit
+enum:HookEvent=WorktreeCreate                    ported          claudesdk.HookWorktreeCreate
+enum:HookEvent=WorktreeRemove                    ported          claudesdk.HookWorktreeRemove
 enum:HookPermissionDecision=allow                ported          claudesdk.HookAllow
 enum:HookPermissionDecision=ask                  ported          claudesdk.HookAsk
 enum:HookPermissionDecision=defer                ported          claudesdk.HookDefer

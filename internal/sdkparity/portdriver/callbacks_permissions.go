@@ -20,17 +20,17 @@ func permissionsCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *drive
 	entries := &toolAnswers{entries: cb.CanUseTool, used: make([]bool, len(cb.CanUseTool))}
 	o.CanUseTool = func(ctx context.Context, toolName string, input json.RawMessage, options claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
 		args := claudesdk.CanUseToolArgs{ToolName: toolName, Input: input, Options: options}
+		release := d.enter(ctx)
 		entry, ok := entries.take(toolName)
 		if !ok {
 			return nil, fmt.Errorf("the scenario has no canUseTool answer left for %s", toolName)
 		}
-		if entry.Wait != "" {
-			return nil, fmt.Errorf("canUseTool waits on %q, which the port's driver cannot resolve yet", entry.Wait)
+		aborted := d.watchAbort(ctx, "canUseTool", args)
+		defer aborted.stop()
+		if err := d.Callback(ctx, "canUseTool", entry.Wait, release); err != nil {
+			return nil, err
 		}
-		aborted := context.AfterFunc(ctx, func() {
-			d.record(&d.out.Callbacks, callbackAbort{Callback: "canUseTool", Event: "abort", Input: args})
-		})
-		defer aborted()
+		aborted.settle(ctx)
 		answer := withInput(entry.Answer, input)
 		d.record(&d.out.Callbacks, callbackAnswer{Callback: "canUseTool", Input: args, Answer: answer})
 		return permissionResult(answer)
@@ -59,12 +59,6 @@ type callbackAnswer struct {
 	Callback string          `json:"callback"`
 	Input    any             `json:"input"`
 	Answer   json.RawMessage `json:"answer"`
-}
-
-type callbackAbort struct {
-	Callback string `json:"callback"`
-	Event    string `json:"event"`
-	Input    any    `json:"input"`
 }
 
 // withInput is a scenario's answer with each "$input" string replaced by the tool's input.

@@ -62,7 +62,7 @@ func (q *Query) feed(p Prompt) {
 		}
 		q.step(claudesdk.Send{At: now(), Message: m})
 	}
-	q.step(claudesdk.EndInput{At: now()})
+	q.step(claudesdk.EndInput{At: now(), StringPrompt: p.text != nil})
 }
 
 // StreamInput writes each message of p to the CLI as it comes, then ends the CLI's input, as streamInput does once

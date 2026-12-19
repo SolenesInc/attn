@@ -2,18 +2,18 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Query
-member:Query.getContextUsage                     planned         ported in code; in force once turns writes the streamed user line these scenarios send
+member:Query.getContextUsage                     ported          query.Query.GetContextUsage
 
 # control requests
-wire.control_request:get_context_usage           planned         ported in code; in force once turns writes the streamed user line these scenarios send
+wire.control_request:get_context_usage           ported          claudesdk.GetContextUsageRequest
 
 # stdout kinds
-wire.stdout:system/compact_boundary              planned         ported in code; in force once turns writes the streamed user line these scenarios send
-wire.stdout:system/status                        planned         ported in code; in force once turns writes the streamed user line these scenarios send
+wire.stdout:system/compact_boundary              ported          claudesdk.onSystemCompactBoundary
+wire.stdout:system/status                        ported          claudesdk.onSystemStatus
 
 # messages
-message:SDKCompactBoundaryMessage                planned         ported in code; in force once turns writes the streamed user line these scenarios send
-message:SDKStatusMessage                         planned         ported in code; in force once turns writes the streamed user line these scenarios send
+message:SDKCompactBoundaryMessage                ported          claudesdk.onSystemCompactBoundary
+message:SDKStatusMessage                         ported          claudesdk.onSystemStatus
 
 # types
 decl:SDKControlGetContextUsageRequest            ported          claudesdk.GetContextUsageRequest

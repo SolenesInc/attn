@@ -2,25 +2,25 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.agentProgressSummaries                      planned
-member:Options.perTaskStopAffordance                       planned
+member:Options.agentProgressSummaries                      ported          claudesdk.Options.AgentProgressSummaries
+member:Options.perTaskStopAffordance                       ported          claudesdk.Options.PerTaskStopAffordance
 
 # Query
-member:Query.backgroundTasks                               planned
+member:Query.backgroundTasks                               ported          query.Query.BackgroundTasks
 
 # initialize
 member:SDKControlInitializeRequest.agentProgressSummaries  ported          claudesdk.initAgentProgressSummaries
 member:SDKControlInitializeRequest.perTaskStopAffordance   ported          claudesdk.initPerTaskStopAffordance
 
 # control requests
-wire.control_request:background_tasks                      planned
+wire.control_request:background_tasks                      ported          claudesdk.BackgroundTasksRequest
 
 # stdout kinds
-wire.stdout:system/background_tasks_changed                planned
-wire.stdout:system/task_notification                       planned
-wire.stdout:system/task_progress                           planned
-wire.stdout:system/task_started                            planned
-wire.stdout:system/task_updated                            planned
+wire.stdout:system/background_tasks_changed                ported          claudesdk.onSystemBackgroundTasksChanged
+wire.stdout:system/task_notification                       ported          claudesdk.onSystemTaskNotification
+wire.stdout:system/task_progress                           ported          claudesdk.onSystemTaskProgress
+wire.stdout:system/task_started                            ported          claudesdk.onSystemTaskStarted
+wire.stdout:system/task_updated                            ported          claudesdk.onSystemTaskUpdated
 
 # messages
 message:SDKBackgroundTasksChangedMessage                   ported          claudesdk.onSystemBackgroundTasksChanged

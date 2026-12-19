@@ -42,6 +42,15 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			for name, content := range e.Scenario.Files {
+				path := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			claude := filepath.Join(bin, "claude")
 			if err := os.Symlink(self, claude); err != nil {
 				t.Fatal(err)
@@ -54,7 +63,7 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 				t.Fatal(err)
 			}
 			env := portdriver.HostEnv(e.Scenario)
-			out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: claude, Cwd: work, Env: env})
+			out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: claude, Cwd: work, Env: env, MCPServers: portdriver.ReplayMCPServers(e.Scenario)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -67,7 +76,8 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 				got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(env, s.Env), Cwd: s.Cwd})
 			}
 			got.Yielded, got.Callbacks, got.Calls, got.Errors = out.Yielded, out.Callbacks, out.Calls, out.Errors
-			sdkparity.Compare(t, *e.Recording, sdkparity.Scrub(got), sdkparity.Replay)
+			got = portdriver.WithoutSpawnHook(sdkparity.Scrub(sdkparity.Portable(got, root)))
+			sdkparity.Compare(t, portdriver.WithoutSpawnHook(*e.Recording), got, sdkparity.Replay)
 		})
 	}
 }

@@ -123,6 +123,7 @@ func (q *Query) settle(issue func(ref string) error) claudesdk.Resolve {
 		q.mu.Unlock()
 		return claudesdk.Resolve{Ref: ref, Err: err}
 	}
+	q.issuedCall()
 	q.mu.Unlock()
 	return <-answer
 }

@@ -2,19 +2,19 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.verbatimPrompts                          planned         Begin does not copy the option into the turns state yet; the port sets client_composed in claudesdk.State.send
+member:Options.verbatimPrompts                          ported          claudesdk.State.send
 
 # Query
-member:Query.streamInput                                planned         kernel replay has no call step yet; the port is query.Query.StreamInput
+member:Query.streamInput                                ported          query.Query.StreamInput
 
 # stdout kinds
 wire.stdout:assistant                                   ported          claudesdk.onAssistant
-wire.stdout:result/error_during_execution               planned         every scenario that shows it waits on rows of other families; the port is claudesdk.onResultErrorDuringExecution
-wire.stdout:result/error_max_budget_usd                 planned         turns/max-budget waits on spawn porting maxBudgetUsd; the port is claudesdk.onResultErrorMaxBudgetUsd
-wire.stdout:result/error_max_structured_output_retries  planned         turns/structured-output-retries waits on spawn porting outputFormat; the port is claudesdk.onResultErrorMaxStructuredOutputRetries
-wire.stdout:result/error_max_turns                      planned         turns/max-turns waits on spawn porting maxTurns; the port is claudesdk.onResultErrorMaxTurns
+wire.stdout:result/error_during_execution               ported          claudesdk.onResultErrorDuringExecution
+wire.stdout:result/error_max_budget_usd                 ported          claudesdk.onResultErrorMaxBudgetUsd
+wire.stdout:result/error_max_structured_output_retries  ported          claudesdk.onResultErrorMaxStructuredOutputRetries
+wire.stdout:result/error_max_turns                      ported          claudesdk.onResultErrorMaxTurns
 wire.stdout:result/success                              ported          claudesdk.onResultSuccess
-wire.stdout:stream_event                                planned         every scenario that shows it waits on rows of other families; the port is claudesdk.onStreamEvent
+wire.stdout:stream_event                                ported          claudesdk.onStreamEvent
 wire.stdout:system/init                                 ported          claudesdk.onSystemInit
 wire.stdout:system/local_command_output                 ported          claudesdk.onSystemLocalCommandOutput
 wire.stdout:user                                        ported          claudesdk.onUser
@@ -29,7 +29,7 @@ message:SDKUserMessage                                  ported          claudesd
 message:SDKUserMessageReplay                            ported          claudesdk.Message.User
 
 # captures
-capture.stdout:command_lifecycle                        planned         its scenarios send objects, which the port driver and kernel replay do not build as driver.mjs does yet; the port is claudesdk.onCommandLifecycle
+capture.stdout:command_lifecycle                        ported          claudesdk.onCommandLifecycle
 
 # types
 enum:FastModeDisabledReason=*                           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it

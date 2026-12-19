@@ -2,6 +2,7 @@ package claudesdk_test
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,10 +17,16 @@ import (
 // TestInForceScenariosReplayOnTheKernel is the kernel replay tier: the contract core alone, stepped over each
 // recording in force, writes the reference's stdin and yields what the reference yielded. Signals are the driver's
 // timers and the stderr callback is the driver's read of stderr, not the core's, and what a method call returns is the
-// driver's typed method, not the core's, so both sides leave them out.
+// driver's typed method, not the core's, so both sides leave them out, as they leave out the spawn hook's call. A callback answers where the recording's stdin
+// shows the reference wrote its answer, with the answer the recording's callbacks channel gives it.
 func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
+			for _, q := range e.Scenario.Queries {
+				if q.Aborted {
+					t.Skip("a query aborted before it starts spawns no CLI for the core to step; the process replay runs it")
+				}
+			}
 			want := withoutCallResults(withoutDriverEvents(*e.Recording))
 			sdkparity.Compare(t, want, kernelReplay(t, e.Scenario, want), sdkparity.Replay)
 		})
@@ -28,7 +35,7 @@ func TestInForceScenariosReplayOnTheKernel(t *testing.T) {
 
 func withoutDriverEvents(r sdkparity.Recording) sdkparity.Recording {
 	r.Wire = slices.DeleteFunc(slices.Clone(r.Wire), func(e sdkparity.WireEvent) bool { return e.Dir == sdkparity.DirSignal })
-	r.Callbacks = slices.DeleteFunc(slices.Clone(r.Callbacks), isStderrCallback)
+	r.Callbacks = slices.DeleteFunc(slices.Clone(r.Callbacks), isDriverCallback)
 	return r
 }
 
@@ -43,11 +50,12 @@ func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 	return r
 }
 
-func isStderrCallback(line json.RawMessage) bool {
+// isDriverCallback is a callback the driver's I/O runs, not the core: the stderr reader and the spawn hook.
+func isDriverCallback(line json.RawMessage) bool {
 	var c struct {
 		Callback string `json:"callback"`
 	}
-	return json.Unmarshal(line, &c) == nil && c.Callback == "stderr"
+	return json.Unmarshal(line, &c) == nil && (c.Callback == "stderr" || c.Callback == "spawnClaudeCodeProcess")
 }
 
 // kernel steps one query's core over the recorded CLI and records what the core did as a recording.
@@ -63,29 +71,54 @@ type kernel struct {
 	// request the core wrote n-th, as the player maps it.
 	recordedIn []json.RawMessage
 	writes     []json.RawMessage
+	// callbacks are the recording's callbacks lines, used marks the ones an answer took, and asks the open asks.
+	callbacks []json.RawMessage
+	used      []bool
+	asks      map[string]claudesdk.Ask
+	askOrder  map[string]int
+	later     []claudesdk.Event
+	session   string
+	tasks     []string
+	// source is where an error that ends the query goes: startup() until the CLI answers initialize, then the query.
+	// While holding, yields wait in held until startup() returns its query.
+	source    string
+	holding   bool
+	held      []claudesdk.Yield
+	returning bool
+	// reading says the reference's reader is inside the iterator's next(), and yieldedNow that the last thing fed made
+	// the core yield.
+	reading    bool
+	yieldedNow bool
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
 	t.Helper()
 	got := sdkparity.Recording{Meta: rec.Meta}
-	host := portdriver.HostEnv(sc)
-	for proc, spec := range sc.Queries {
-		var o claudesdk.Options
-		if len(spec.Options) > 0 {
-			options, err := portdriver.ResolveMarkers(spec.Options, host)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := json.Unmarshal(options, &o); err != nil {
-				t.Fatal(err)
-			}
-		}
-		l, err := claudesdk.Prepare(o, host)
+	host := portdriver.Host{Env: portdriver.HostEnv(sc), MCPServers: portdriver.ReplayMCPServers(sc)}
+	used := make([]bool, len(rec.Callbacks))
+	var sessions []string
+	proc := 0
+	for _, spec := range sc.Queries {
+		o, err := portdriver.QueryOptions(sc, spec, host, sessions)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: l.Args, Env: sdkparity.EnvDelta(host, l.Env), Cwd: rec.Spawns[proc].Cwd})
-		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}}
+		prepare := claudesdk.Prepare
+		if spec.Entry == sdkparity.EntryStartup {
+			prepare = claudesdk.PrepareStartup
+		}
+		l, err := prepare(o, host.Env)
+		if err != nil {
+			line, _ := json.Marshal(portdriver.ErrorLine("options", err))
+			got.Errors = append(got.Errors, line)
+			sessions = append(sessions, "")
+			continue
+		}
+		if proc >= len(rec.Spawns) {
+			t.Fatalf("the core starts CLI process %d for query %d, the reference started %d", proc+1, len(sessions), len(rec.Spawns))
+		}
+		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: l.Args, Env: sdkparity.EnvDelta(host.Env, l.Env), Cwd: rec.Spawns[proc].Cwd})
+		k := &kernel{t: t, proc: proc, got: &got, seen: map[string]int{}, callbacks: rec.Callbacks, used: used, asks: map[string]claudesdk.Ask{}, askOrder: map[string]int{}, source: "query"}
 		for _, ev := range rec.Wire {
 			if ev.Proc == proc {
 				k.pending = append(k.pending, ev)
@@ -94,7 +127,16 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 				}
 			}
 		}
-		k.state = claudesdk.Begin(l, claudesdk.Beginning{Seed: uint64(proc), StringPrompt: spec.Prompt == sdkparity.PromptString}, k)
+		proc++
+		startup := spec.Entry == sdkparity.EntryStartup
+		begin := claudesdk.Beginning{Seed: uint64(k.proc), StringPrompt: spec.Prompt == sdkparity.PromptString, Startup: startup}
+		k.state = claudesdk.Begin(l, begin, k)
+		k.drain()
+		if startup && !k.started(spec) {
+			k.answerTheRest()
+			sessions = append(sessions, k.session)
+			continue
+		}
 		steps := spec.Steps
 		if spec.Prompt == sdkparity.PromptString {
 			k.step(claudesdk.Send{Message: claudesdk.StringPrompt(steps[0].Send.Text)})
@@ -109,65 +151,166 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 				if ref == "" {
 					ref = "#" + strconv.Itoa(i)
 				}
-				k.call(s, ref)
-				for s.As == "" && k.seen["call:"+ref] == 0 && k.feed() {
+				k.call(s, ref, portdriver.QueryMarkers(sc, host, sessions))
+				if s.As == "" {
+					k.until("call:"+ref, 1)
 				}
 			case s.Send != nil:
-				k.step(claudesdk.Send{Message: streamed(*s.Send)})
+				k.step(claudesdk.Send{Message: portdriver.UserMessage(*s.Send)})
 			case s.Await != "":
 				awaited[s.Await]++
-				for k.seen[s.Await] < awaited[s.Await] && k.feed() {
-				}
+				k.until(s.Await, awaited[s.Await])
+			case s.Resolve != "", s.Release != "", s.Pause, s.Resume:
 			case s.End == sdkparity.EndInput:
 				k.step(claudesdk.EndInput{})
 			case s.End == sdkparity.EndThrow || s.End == sdkparity.EndAbort:
 				k.step(claudesdk.Abort{})
-			case s.End == sdkparity.EndClose || s.End == sdkparity.EndReturn:
+			case s.End == sdkparity.EndClose:
 				k.step(claudesdk.Close{})
+			case s.End == sdkparity.EndReturn:
+				if k.reading {
+					k.returning = true
+				} else {
+					k.step(claudesdk.Close{})
+				}
 			default:
 				t.Fatalf("kernel replay has no step %+v", s)
 			}
 		}
+		k.reading = true
 		for k.feed() {
 		}
+		k.answerTheRest()
+		sessions = append(sessions, k.session)
 	}
-	return got
+	return sdkparity.Portable(got, portdriver.InProcessRoot)
 }
 
-func streamed(s sdkparity.Send) claudesdk.UserMessage {
-	if len(s.Message) > 0 {
-		return claudesdk.UserMessage{Raw: s.Message}
+// until waits for the n-th event of that name, feeding the core what the recorded CLI did meanwhile. As the
+// reference's driver, the reader asks for the next message only while the steps wait, so a message that ends the wait
+// leaves the reader idle until the steps wait again.
+func (k *kernel) until(name string, n int) {
+	for k.seen[name] < n {
+		k.reading = true
+		k.yieldedNow = false
+		if !k.feed() {
+			return
+		}
+		if k.seen[name] >= n && k.yieldedNow {
+			k.reading = false
+		}
 	}
-	line, _ := json.Marshal(struct {
-		Type    string `json:"type"`
-		Message struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		} `json:"message"`
-		ParentToolUseID *string `json:"parent_tool_use_id"`
-	}{Type: "user", Message: struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	}{"user", s.Text}})
-	return claudesdk.UserMessage{Raw: line}
 }
 
-func (k *kernel) step(ev claudesdk.Event) { k.state = claudesdk.Step(k.state, ev, k) }
+// startupBudget is query.Startup's own timer, the driver's as signals are: the budget the scenario gives, or the
+// port's default.
+func startupBudget(spec sdkparity.QuerySpec) int64 {
+	if spec.StartupTimeout != nil {
+		return int64(*spec.StartupTimeout)
+	}
+	return int64(claudesdk.InitializeBudget)
+}
+
+// started runs startup() until the CLI answers initialize, as query.Startup does: when the CLI ends first, or its
+// budget passes and the driver closes it, the error is startup()'s and the caller never gets a query, so what the core
+// yielded meanwhile reaches no one.
+func (k *kernel) started(spec sdkparity.QuerySpec) bool {
+	k.source = "startup"
+	k.holding = true
+	defer func() { k.source, k.holding = "query", false }()
+	budget := k.at + startupBudget(spec)
+	for !k.state.Ready() && k.seen["end"] == 0 && len(k.pending) > 0 {
+		if int64(k.pending[0].T*1e6) >= budget {
+			line, _ := json.Marshal(portdriver.ErrorLine("startup", &claudesdk.InitializeTimeoutError{}))
+			k.got.Errors = append(k.got.Errors, line)
+			k.step(claudesdk.Close{At: budget})
+			k.held = nil
+			for k.feed() {
+			}
+			return false
+		}
+		k.feed()
+	}
+	if !k.state.Ready() {
+		k.held = nil
+		return false
+	}
+	for _, y := range k.held {
+		k.Yield(y)
+	}
+	k.held = nil
+	return true
+}
+
+// step applies ev, then each answer the effects of a step decided on, in order. A close or an abort stops every
+// callback still answering, as the driver's does.
+func (k *kernel) step(ev claudesdk.Event) {
+	k.state = claudesdk.Step(k.state, ev, k)
+	k.drain()
+	switch ev.(type) {
+	case claudesdk.Close, claudesdk.Abort:
+		k.stopCallbacks()
+	}
+}
+
+// stopCallbacks takes the abort the recording's callbacks channel holds for each ask still open, in the order they
+// came.
+func (k *kernel) stopCallbacks() {
+	open := slices.SortedFunc(maps.Values(k.asks), func(a, b claudesdk.Ask) int { return k.askOrder[a.ID] - k.askOrder[b.ID] })
+	for _, a := range open {
+		k.takeAbort(callbackName(a))
+	}
+}
+
+func (k *kernel) takeAbort(name string) bool {
+	for i, raw := range k.callbacks {
+		var line callbackLine
+		if !k.used[i] && json.Unmarshal(raw, &line) == nil && line.Callback == name && line.Event == "abort" {
+			k.used[i] = true
+			k.got.Callbacks = append(k.got.Callbacks, raw)
+			k.event("abort:" + name)
+			return true
+		}
+	}
+	return false
+}
+
+func (k *kernel) drain() {
+	for len(k.later) > 0 {
+		ev := k.later[0]
+		k.later = k.later[1:]
+		k.state = claudesdk.Step(k.state, ev, k)
+		if _, closed := ev.(claudesdk.Close); closed {
+			k.stopCallbacks()
+		}
+	}
+}
 
 // call starts a Query method on the core; the Resolve that answers ref marks the step's call:<as> event.
-func (k *kernel) call(s sdkparity.StepSpec, ref string) {
+func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Markers) {
 	m, ok := claudesdk.Method(s.Call)
 	if !ok {
 		k.t.Fatalf("the core has no method %s", s.Call)
 	}
-	state, err := claudesdk.CallMethod(k.state, m, ref, s.Args, k)
+	markers.Tasks = k.tasks
+	args := make([]json.RawMessage, len(s.Args))
+	for i, raw := range s.Args {
+		resolved, err := markers.Resolve(raw)
+		if err != nil {
+			k.t.Fatalf("call %s: %v", s.Call, err)
+		}
+		args[i] = resolved
+	}
+	state, err := claudesdk.CallMethod(k.state, m, ref, args, k)
 	if err != nil {
 		k.t.Fatalf("call %s: %v", s.Call, err)
 	}
 	k.state = state
+	k.drain()
 }
 
-// feed gives the core the next thing the recorded CLI did, and reports whether there was one.
+// feed gives the core the next thing the recorded CLI did, or the answer the reference wrote, and reports whether
+// there was one.
 func (k *kernel) feed() bool {
 	if len(k.pending) == 0 {
 		return false
@@ -175,6 +318,9 @@ func (k *kernel) feed() bool {
 	ev := k.pending[0]
 	k.pending = k.pending[1:]
 	k.at = int64(ev.T * 1e6)
+	if due := k.state.Due(); due != 0 && due <= k.at {
+		k.step(claudesdk.Tick{At: due})
+	}
 	switch ev.Dir {
 	case sdkparity.DirOut:
 		k.got.Wire = append(k.got.Wire, ev)
@@ -186,6 +332,8 @@ func (k *kernel) feed() bool {
 			text = []byte(*ev.Raw)
 		}
 		k.step(claudesdk.Line{At: k.at, Text: text})
+	case sdkparity.DirIn:
+		k.answerAsRecorded(ev.Line)
 	case sdkparity.DirStderr:
 		k.got.Wire = append(k.got.Wire, ev)
 	case sdkparity.DirExit:
@@ -242,13 +390,142 @@ func jsonText(raw json.RawMessage) string {
 	return s
 }
 
+// recordedResponse is a recorded stdin line read as a control_response: the request it answers and, for a refusal,
+// its error.
+type recordedResponse struct {
+	Type     string `json:"type"`
+	Response struct {
+		Subtype   string `json:"subtype"`
+		RequestID string `json:"request_id"`
+		Error     string `json:"error"`
+	} `json:"response"`
+}
+
+// answerAsRecorded steps the answer to an open ask where the recording's stdin shows the reference wrote it.
+func (k *kernel) answerAsRecorded(line json.RawMessage) {
+	var r recordedResponse
+	if json.Unmarshal(line, &r) != nil || r.Type != "control_response" {
+		return
+	}
+	a, ok := k.asks[r.Response.RequestID]
+	if !ok {
+		return
+	}
+	delete(k.asks, a.ID)
+	if a.Request.Callback() == "mcpMessage" {
+		k.step(claudesdk.Answer{At: k.at, ID: a.ID, Result: mcpResponse(line)})
+		return
+	}
+	if ev, ok := k.recordedAnswer(a); ok {
+		k.step(ev)
+		return
+	}
+	if r.Response.Subtype == "error" {
+		k.step(claudesdk.Answer{At: k.at, ID: a.ID, Err: r.Response.Error})
+		return
+	}
+	k.t.Fatalf("the recording's callbacks hold no %s answer for %s", callbackName(a), a.Request.Input())
+}
+
+// answerTheRest answers each ask still open once the recorded CLI is done, in the order they came: the reference's
+// callback answered, but its answer reached no stdin.
+func (k *kernel) answerTheRest() {
+	open := slices.SortedFunc(maps.Values(k.asks), func(a, b claudesdk.Ask) int { return k.askOrder[a.ID] - k.askOrder[b.ID] })
+	for _, a := range open {
+		delete(k.asks, a.ID)
+		if ev, ok := k.recordedAnswer(a); ok {
+			k.step(ev)
+		}
+	}
+}
+
+// mcpResponse is the in-process server's answer in a recorded mcp_message response; the server is the scenario's
+// fake, the driver's as a callback is.
+func mcpResponse(line json.RawMessage) json.RawMessage {
+	var r struct {
+		Response struct {
+			Response struct {
+				McpResponse json.RawMessage `json:"mcp_response"`
+			} `json:"response"`
+		} `json:"response"`
+	}
+	_ = json.Unmarshal(line, &r)
+	return r.Response.Response.McpResponse
+}
+
+// recordedAnswer takes the first callbacks line not yet taken that answers a's callback.
+func (k *kernel) recordedAnswer(a claudesdk.Ask) (claudesdk.Answer, bool) {
+	i, line := k.nextCallback(callbackName(a))
+	if i < 0 {
+		return claudesdk.Answer{}, false
+	}
+	k.used[i] = true
+	k.got.Callbacks = append(k.got.Callbacks, k.callbacks[i])
+	ev := claudesdk.Answer{At: k.at, ID: a.ID, Result: line.Answer}
+	var thrown struct {
+		Throw *string `json:"throw"`
+	}
+	switch {
+	case json.Unmarshal(line.Answer, &thrown) == nil && thrown.Throw != nil:
+		ev = claudesdk.Answer{At: k.at, ID: a.ID, Err: *thrown.Throw}
+	case isNull(line.Answer):
+		ev = claudesdk.Answer{At: k.at, ID: a.ID, Silent: true}
+	}
+	return ev, true
+}
+
+type callbackLine struct {
+	Callback string          `json:"callback"`
+	Event    string          `json:"event"`
+	Answer   json.RawMessage `json:"answer"`
+}
+
+func (k *kernel) nextCallback(name string) (int, callbackLine) {
+	for i, raw := range k.callbacks {
+		var c callbackLine
+		if k.used[i] || json.Unmarshal(raw, &c) != nil || c.Callback != name || c.Event != "" {
+			continue
+		}
+		return i, c
+	}
+	return -1, callbackLine{}
+}
+
+func isNull(raw json.RawMessage) bool { return len(raw) == 0 || string(raw) == "null" }
+
+// callbackName is the name the callbacks channel and a callback:<name> await give an ask: the hook event for a hook
+// callback, the Options callback for any other.
+func callbackName(a claudesdk.Ask) string {
+	if a.Request.Callback() != "hooks" {
+		return a.Request.Callback()
+	}
+	var call struct {
+		Input struct {
+			HookEventName string `json:"hook_event_name"`
+		} `json:"input"`
+	}
+	_ = json.Unmarshal(a.Request.Input(), &call)
+	return call.Input.HookEventName
+}
+
 func (k *kernel) Write(w claudesdk.Write) {
 	k.writes = append(k.writes, w.Line)
 	k.got.Wire = append(k.got.Wire, sdkparity.WireEvent{Proc: k.proc, Dir: sdkparity.DirIn, Line: w.Line})
 }
 
 func (k *kernel) Yield(y claudesdk.Yield) {
+	if k.holding {
+		k.held = append(k.held, y)
+		return
+	}
+	k.yieldedNow = true
 	k.got.Yielded = append(k.got.Yielded, portdriver.YieldedLine(y.Message))
+	if k.session == "" {
+		k.session = portdriver.SessionID(y.Message.Raw)
+	}
+	if id := portdriver.TaskStarted(y.Message); id != "" {
+		k.tasks = append(k.tasks, id)
+	}
 	k.event("message:" + y.Message.Type)
 	if y.Message.Subtype != "" {
 		k.event("message:" + y.Message.Type + "/" + y.Message.Subtype)
@@ -256,13 +533,35 @@ func (k *kernel) Yield(y claudesdk.Yield) {
 	if y.Message.Type == "result" {
 		k.event("result")
 	}
+	if k.returning {
+		k.returning = false
+		k.later = append(k.later, claudesdk.Close{At: k.at})
+	}
 }
 
+// Ask opens an ask; a callback whose next recorded answer is null answers nothing at once, as it returns.
 func (k *kernel) Ask(a claudesdk.Ask) {
-	k.t.Fatalf("kernel replay has no answer for %s", a.Request.Subtype())
+	name := callbackName(a)
+	k.event("callback:" + name)
+	if i, line := k.nextCallback(name); i >= 0 && isNull(line.Answer) {
+		k.used[i] = true
+		k.got.Callbacks = append(k.got.Callbacks, k.callbacks[i])
+		k.later = append(k.later, claudesdk.Answer{At: k.at, ID: a.ID, Silent: true})
+		return
+	}
+	k.asks[a.ID] = a
+	k.askOrder[a.ID] = len(k.askOrder)
 }
 
-func (k *kernel) Cancel(claudesdk.Cancel)       {}
+// Cancel aborts the ask's callback, which the callbacks channel records as the reference's driver does.
+func (k *kernel) Cancel(c claudesdk.Cancel) {
+	a, ok := k.asks[c.ID]
+	if !ok {
+		return
+	}
+	k.takeAbort(callbackName(a))
+}
+
 func (k *kernel) Resolve(r claudesdk.Resolve)   { k.event("call:" + r.Ref) }
 func (k *kernel) RunOpened(claudesdk.RunOpened) {}
 func (k *kernel) RunEnded(claudesdk.RunEnded)   {}
@@ -275,7 +574,7 @@ func (k *kernel) Refused(r claudesdk.Refused) { k.t.Fatalf("the core refused a s
 
 func (k *kernel) Ended(e claudesdk.Ended) {
 	if e.Err != nil {
-		line, _ := json.Marshal(portdriver.ErrorLine("query", e.Err))
+		line, _ := json.Marshal(portdriver.ErrorLine(k.source, e.Err))
 		k.got.Errors = append(k.got.Errors, line)
 		k.event("error")
 	}

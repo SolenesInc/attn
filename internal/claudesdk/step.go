@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 )
 
@@ -45,8 +47,12 @@ type Answer struct {
 	Silent bool
 }
 
-// EndInput says the caller's prompt stream ended.
-type EndInput struct{ At int64 }
+// EndInput says the caller's prompt ended; StringPrompt says it was a string, which a query started by startup()
+// learns only here.
+type EndInput struct {
+	At           int64
+	StringPrompt bool
+}
 
 type Tick struct{ At int64 }
 
@@ -92,9 +98,15 @@ var ErrNotPorted = errors.New("claudesdk: not ported yet")
 func Begin(l Launch, b Beginning, to Effects) State {
 	s := State{d: stateData{Schema: StateSchema, Begun: true, Seed: b.Seed, Startup: b.Startup, StringPrompt: b.StringPrompt}}
 	s.d.WaitsForIdle = l.options.CanUseTool != nil
+	s.d.Turns.Verbatim = l.options.VerbatimPrompts.Or(false)
+	s.d.Hooks.CallbackIDs = slices.Sorted(maps.Keys(HookCallbacks(l.options)))
+	s.d.Mcp = newMcpState(&l.options)
 	s.d.Frames.Ceiling = runCeiling(l.Env)
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: InitializeRef})
+	s.d.Control.Request = l.initialize
+	_, settings := initSettings(&l.options)
+	s.d.Control.Holds = s.d.Mcp.SentServers || settings
 	s.write(to, controlRequest(id, l.initialize))
 	s.touch()
 	return s
@@ -133,6 +145,7 @@ func Step(s State, ev Event, to Effects) State {
 		s.answer(ev, to)
 		s.mayCloseInput(to)
 	case EndInput:
+		s.d.StringPrompt = s.d.StringPrompt || ev.StringPrompt
 		s.endInput(to)
 	case Tick:
 	case Close:
@@ -163,7 +176,11 @@ func (s *State) line(ev Line, to Effects) {
 	s.armCeiling(ev.At)
 }
 
+// yield gives the caller m, unless the caller closed the query, after which the SDK's iterator is done.
 func (s *State) yield(m Message, to Effects) {
+	if s.d.Lifecycle.Closing {
+		return
+	}
 	to.Yield(Yield{Message: m})
 }
 
@@ -215,6 +232,10 @@ func (s *State) call(ev Call, to Effects) {
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: ev.Ref})
 	s.touch()
+	if s.d.Control.Holds && !s.d.Control.Answered {
+		s.d.Held = append(s.d.Held, controlRequest(id, body))
+		return
+	}
 	s.write(to, controlRequest(id, body))
 }
 
@@ -236,6 +257,11 @@ func requestBody(r Request) (json.RawMessage, error) {
 type ControlError struct{ Message, Code string }
 
 func (e *ControlError) Error() string { return "claudesdk: the CLI refused the request: " + e.Message }
+
+// Kind is how the SDK throws a refused request: an Error of class control_request_failed (sessions/rewind-files).
+func (e *ControlError) Kind() ErrorKind {
+	return ErrorKind{Name: "Error", Fields: Record[any]{{Key: "errorClass", Value: "control_request_failed"}}}
+}
 
 // matchResponse resolves the outbound request a control_response answers; a response to no pending request is
 // dropped.
@@ -267,7 +293,7 @@ func (s *State) matchResponse(m Message, to Effects) {
 
 func (s *State) inbound(m Message, to Effects) {
 	var frame ControlRequestFrame
-	if json.Unmarshal(m.Raw, &frame) != nil {
+	if json.Unmarshal(m.Raw, &frame) != nil || s.asking(frame.RequestID) {
 		return
 	}
 	subtype := jsonString(subtypeOf(frame.Request))
@@ -276,7 +302,7 @@ func (s *State) inbound(m Message, to Effects) {
 		s.write(to, controlError(frame.RequestID, "Unsupported control request subtype: "+subtype, "unsupported_request"))
 		return
 	}
-	req, err := row.decode(frame.Request)
+	req, err := row.decode(frame.RequestID, frame.Request)
 	switch {
 	case errors.Is(err, ErrNotPorted):
 		s.unsupported(frame.RequestID, frame.Request, to)
@@ -285,6 +311,13 @@ func (s *State) inbound(m Message, to Effects) {
 	default:
 		s.ask(frame.RequestID, frame.Request, req, to)
 	}
+}
+
+// answeredAlone is an inbound request the SDK answers itself, without running caller code, when the caller gave
+// nothing to answer it, such as an elicitation without onElicitation. Its answer goes out before the CLI's next line
+// is read.
+type answeredAlone interface {
+	answerAlone(s *State) (Answer, bool)
 }
 
 func subtypeOf(request json.RawMessage) json.RawMessage {
@@ -318,6 +351,13 @@ func controlResponse(body any) []byte {
 func (s *State) ask(id string, raw json.RawMessage, req InboundRequest, to Effects) {
 	s.d.Asks = append(s.d.Asks, pendingAsk{ID: id, Request: raw})
 	s.touch()
+	if alone, ok := req.(answeredAlone); ok {
+		if a, ok := alone.answerAlone(s); ok {
+			a.ID = id
+			s.answer(a, to)
+			return
+		}
+	}
 	to.Ask(Ask{ID: id, Request: req})
 }
 
@@ -336,7 +376,7 @@ func (s *State) answer(ev Answer, to Effects) {
 			return
 		}
 		row := inboundRequests[jsonString(subtypeOf(a.Request))]
-		req, err := row.decode(a.Request)
+		req, err := row.decode(a.ID, a.Request)
 		if err != nil {
 			s.write(to, controlError(a.ID, err.Error(), ""))
 			return
@@ -424,7 +464,7 @@ type inboundRow struct {
 	subtype string
 	row     string
 	family  string
-	decode  func(request json.RawMessage) (InboundRequest, error)
+	decode  func(id string, request json.RawMessage) (InboundRequest, error)
 }
 
 var inboundTable = []inboundRow{

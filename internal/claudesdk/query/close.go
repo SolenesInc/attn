@@ -15,7 +15,12 @@ func (q *Query) Close() error {
 	return nil
 }
 
-func (q *Query) abort() { q.shutdown(claudesdk.Abort{At: now()}) }
+func (q *Query) abort() {
+	q.mu.Lock()
+	q.aborted = true
+	q.mu.Unlock()
+	q.shutdown(claudesdk.Abort{At: now()})
+}
 
 // shutdown steps a close or an abort and starts the signal timers from it, whether stdin is still open, already
 // ended, or blocked on a CLI that stopped reading.
@@ -38,6 +43,16 @@ func (q *Query) stopCallbacks() {
 	}
 }
 
+// endSignalAfterAbort ends the spawn hook's signal once an abort's graceful close has run.
+func (q *Query) endSignalAfterAbort() {
+	q.mu.Lock()
+	aborted := q.aborted
+	q.mu.Unlock()
+	if aborted && q.endSignal != nil {
+		q.endSignal()
+	}
+}
+
 func (q *Query) finish() {
 	for _, step := range []struct {
 		wait time.Duration
@@ -49,6 +64,9 @@ func (q *Query) finish() {
 			timer.Stop()
 			return
 		case <-timer.C:
+			if step.sig == syscall.SIGTERM {
+				q.endSignalAfterAbort()
+			}
 			_ = q.proc.Signal(step.sig)
 		}
 	}

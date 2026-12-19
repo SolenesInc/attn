@@ -2,27 +2,27 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.continue                   planned         claudesdk.argvContinue; waits for the replay harness fixes on s-4wgq8w
-member:Options.enableFileCheckpointing    planned         claudesdk.envClaudeCodeEnableSdkFileCheckpointing; sessions/rewind-files waits for spawn, permissions and turns
-member:Options.forkSession                planned         claudesdk.argvForkSession; waits for the replay harness fixes on s-4wgq8w
+member:Options.continue                   ported          claudesdk.argvContinue
+member:Options.enableFileCheckpointing    ported          claudesdk.envClaudeCodeEnableSdkFileCheckpointing
+member:Options.forkSession                ported          claudesdk.argvForkSession
 member:Options.loadTimeoutMs              not-ported      the @alpha session store; attn keeps its own chat log (D6)
-member:Options.persistSession             planned         claudesdk.argvNoSessionPersistence; sessions/gone waits for turns and lifecycle
-member:Options.resume                     planned         claudesdk.argvResume; waits for the replay harness fixes on s-4wgq8w
-member:Options.resumeDropsTurn            planned         claudesdk.argvResumeDropsTurn; sessions/resume-at-message waits for turns
-member:Options.resumeSessionAt            planned         claudesdk.argvResumeSessionAt; sessions/gone and resume-at-message wait for turns
-member:Options.sessionId                  planned         claudesdk.argvSessionId; waits for the replay harness fixes on s-4wgq8w
+member:Options.persistSession             ported          claudesdk.argvNoSessionPersistence
+member:Options.resume                     ported          claudesdk.argvResume
+member:Options.resumeDropsTurn            ported          claudesdk.argvResumeDropsTurn
+member:Options.resumeSessionAt            ported          claudesdk.argvResumeSessionAt
+member:Options.sessionId                  ported          claudesdk.argvSessionId
 member:Options.sessionStore               not-ported      the @alpha session store; attn keeps its own chat log (D6)
 member:Options.sessionStoreFlush          not-ported      the @alpha session store; attn keeps its own chat log (D6)
-member:Options.title                      planned         claudesdk.initTitle; waits for the replay harness fixes on s-4wgq8w
+member:Options.title                      ported          claudesdk.initTitle
 
 # Query
-member:Query.rewindFiles                  planned         query.Query.RewindFiles; sessions/rewind-files waits for spawn, permissions and turns
+member:Query.rewindFiles                  ported          query.Query.RewindFiles
 
 # initialize
 member:SDKControlInitializeRequest.title  ported          claudesdk.initTitle
 
 # control requests
-wire.control_request:rewind_files         planned         claudesdk.RewindFilesRequest; sessions/rewind-files and its probe wait for spawn, permissions, turns and frames
+wire.control_request:rewind_files         ported          claudesdk.RewindFilesRequest
 
 # types
 decl:SDKControlRewindFilesRequest         ported          claudesdk.RewindFilesRequest
@@ -85,15 +85,15 @@ member:SessionSummaryEntry.*              not-ported      the @alpha session sto
 entry:./testing                           not-ported      a conformance suite for the @alpha session store (D6)
 
 # captures
-capture.argv:--continue                   planned         claudesdk.argvContinue; waits for the replay harness fixes on s-4wgq8w
-capture.argv:--fork-session               planned         claudesdk.argvForkSession; waits for the replay harness fixes on s-4wgq8w
-capture.argv:--no-session-persistence     planned         claudesdk.argvNoSessionPersistence; sessions/gone waits for turns and lifecycle
-capture.argv:--resume-drops-turn=         planned         claudesdk.argvResumeDropsTurn; sessions/resume-at-message waits for turns
-capture.argv:--resume-session-at=         planned         claudesdk.argvResumeSessionAt; sessions/gone and resume-at-message wait for turns
-capture.argv:--resume=                    planned         claudesdk.argvResume; waits for the replay harness fixes on s-4wgq8w
-capture.argv:--session-id=                planned         claudesdk.argvSessionId; waits for the replay harness fixes on s-4wgq8w
-capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  planned         claudesdk.envClaudeCodeEnableSdkFileCheckpointing; sessions/rewind-files waits for spawn, permissions and turns
-capture.stdout:system/session_title_changed  planned         claudesdk.onSystemSessionTitleChanged; waits for the replay harness fixes on s-4wgq8w
+capture.argv:--continue                   ported          claudesdk.argvContinue
+capture.argv:--fork-session               ported          claudesdk.argvForkSession
+capture.argv:--no-session-persistence     ported          claudesdk.argvNoSessionPersistence
+capture.argv:--resume-drops-turn=         ported          claudesdk.argvResumeDropsTurn
+capture.argv:--resume-session-at=         ported          claudesdk.argvResumeSessionAt
+capture.argv:--resume=                    ported          claudesdk.argvResume
+capture.argv:--session-id=                ported          claudesdk.argvSessionId
+capture.env:CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING  ported          claudesdk.envClaudeCodeEnableSdkFileCheckpointing
+capture.stdout:system/session_title_changed  ported          claudesdk.onSystemSessionTitleChanged
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.352#1   not-ported      a transcript-file helper; attn keeps its own chat log (D6)

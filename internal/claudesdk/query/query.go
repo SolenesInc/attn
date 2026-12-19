@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -48,9 +49,25 @@ type Query struct {
 	refs    uint64
 	waiting map[string]chan<- claudesdk.Resolve
 	asks    map[string]context.CancelFunc
-	ended   bool
-	err     error
-	done    chan struct{}
+	issued  chan struct{}
+	asked   int
+	// yielded and taken count the messages the core yielded and the caller took; reading says the caller waits in
+	// Messages for the next.
+	yielded int
+	taken   int
+	reading bool
+	// endSignal ends the spawn hook's SpawnOptions.Signal; aborted says the query is shutting down for an abort.
+	endSignal context.CancelFunc
+	aborted   bool
+	exited    bool
+	due       int64
+	tick      *time.Timer
+	// callbacks counts the caller's callbacks still running; settled closes once the query ended and they returned.
+	callbacks sync.WaitGroup
+	settled   chan struct{}
+	ended     bool
+	err       error
+	done      chan struct{}
 }
 
 // Start starts the CLI and sends it the prompt. Cancelling ctx aborts the query, as the SDK's abortController does.
@@ -126,15 +143,22 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 	if host == nil {
 		host = os.Environ()
 	}
-	l, err := claudesdk.Prepare(o, host)
+	prepare := claudesdk.Prepare
+	if b.Startup {
+		prepare = claudesdk.PrepareStartup
+	}
+	l, err := prepare(o, host)
 	if err != nil {
 		return nil, err
 	}
-	proc, err := spawn(l, o, start)
+	signal, endSignal := context.WithCancel(context.Background())
+	proc, err := spawn(l, o, start, signal)
 	if err != nil {
+		endSignal()
 		return nil, err
 	}
 	q := newQuery(ctx, o)
+	q.endSignal = endSignal
 	q.proc, q.stdin = proc, newLineWriter(proc.Stdin())
 	if initialized != nil {
 		q.waiting[claudesdk.InitializeRef] = initialized
@@ -155,8 +179,8 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 
 func newQuery(ctx context.Context, o claudesdk.Options) *Query {
 	return &Query{
-		ctx: ctx, options: o, changed: make(chan struct{}), done: make(chan struct{}),
-		waiting: map[string]chan<- claudesdk.Resolve{}, asks: map[string]context.CancelFunc{},
+		ctx: ctx, options: o, changed: make(chan struct{}), done: make(chan struct{}), settled: make(chan struct{}),
+		waiting: map[string]chan<- claudesdk.Resolve{}, issued: make(chan struct{}), asks: map[string]context.CancelFunc{},
 	}
 }
 
@@ -181,6 +205,8 @@ func (q *Query) Messages() iter.Seq2[claudesdk.Message, error] {
 			if len(q.out) > 0 {
 				m := q.out[0]
 				q.out = q.out[1:]
+				q.taken++
+				q.broadcast()
 				q.mu.Unlock()
 				if !yield(m, nil) {
 					q.Close()
@@ -197,14 +223,18 @@ func (q *Query) Messages() iter.Seq2[claudesdk.Message, error] {
 				return
 			}
 			changed := q.changed
+			q.reading = true
 			q.mu.Unlock()
 			<-changed
+			q.mu.Lock()
+			q.reading = false
+			q.mu.Unlock()
 		}
 	}
 }
 
-// Done is closed once the CLI exited and the query ended.
-func (q *Query) Done() <-chan struct{} { return q.done }
+// Done is closed once the query ended and every callback it ran returned.
+func (q *Query) Done() <-chan struct{} { return q.settled }
 
 // Err is the error that ended the query, nil before it ended and after a clean end.
 func (q *Query) Err() error {
@@ -217,6 +247,22 @@ func (q *Query) step(ev claudesdk.Event) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.state = claudesdk.Step(q.state, ev, effects{q})
+	q.tickAt(q.state.Due())
+}
+
+// tickAt steps a Tick when the core's next deadline comes, such as the run ceiling, and only once for each deadline.
+func (q *Query) tickAt(due int64) {
+	if due == q.due || q.ended {
+		return
+	}
+	q.due = due
+	if q.tick != nil {
+		q.tick.Stop()
+	}
+	if due == 0 {
+		return
+	}
+	q.tick = time.AfterFunc(time.Duration(due-now()), func() { q.step(claudesdk.Tick{At: now()}) })
 }
 
 func (q *Query) broadcast() {
@@ -235,6 +281,7 @@ func (fx effects) Write(w claudesdk.Write) { fx.q.stdin.write(w.Line) }
 
 func (fx effects) Yield(y claudesdk.Yield) {
 	fx.q.out = append(fx.q.out, y.Message)
+	fx.q.yielded++
 	fx.q.broadcast()
 }
 
@@ -244,16 +291,46 @@ func (fx effects) Ask(a claudesdk.Ask) {
 		go fx.q.step(claudesdk.Answer{At: now(), ID: a.ID, Silent: true})
 		return
 	}
-	ctx, cancel := context.WithCancel(fx.q.ctx)
+	ctx := fx.q.ctx
+	if a.Request.Callback() != "mcpMessage" {
+		fx.q.asked++
+		ctx = context.WithValue(ctx, askOrderKey{}, fx.q.asked)
+	}
+	ctx, cancel := context.WithCancel(ctx)
 	fx.q.asks[a.ID] = cancel
-	go func() {
+	before := fx.q.yielded
+	fx.q.callbacks.Go(func() {
+		fx.q.handedOver(before)
 		result, err := answer(ctx, a.Request.Input())
-		ev := claudesdk.Answer{At: now(), ID: a.ID, Result: result}
+		ev := claudesdk.Answer{At: now(), ID: a.ID, Result: result, Silent: err == nil && (result == nil || string(result) == "null")}
 		if err != nil {
 			ev.Err = err.Error()
 		}
 		fx.q.answered(ev)
-	}()
+	})
+}
+
+// handedOver waits until a caller waiting in Messages took the first n messages, so the messages the CLI wrote
+// before an ask reach a waiting loop before the ask's callback runs, as they reach the SDK's waiting iterator. A caller
+// that is not waiting holds nothing up.
+func (q *Query) handedOver(n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for q.reading && q.taken < n {
+		changed := q.changed
+		q.mu.Unlock()
+		<-changed
+		q.mu.Lock()
+	}
+}
+
+type askOrderKey struct{}
+
+// AskOrder is where the ask a callback answers comes among the query's asks that reached one of the caller's
+// callbacks, from 1, in the order the CLI sent them. Callbacks run concurrently, so one that must act in the CLI's order reads it.
+func AskOrder(ctx context.Context) (int, bool) {
+	n, ok := ctx.Value(askOrderKey{}).(int)
+	return n, ok
 }
 
 // answered steps a callback's answer and releases the context its callback ran with.
@@ -265,6 +342,7 @@ func (q *Query) answered(ev claudesdk.Answer) {
 		delete(q.asks, ev.ID)
 	}
 	q.state = claudesdk.Step(q.state, ev, effects{q})
+	q.tickAt(q.state.Due())
 }
 
 func (q *Query) callback(name string) callback {
@@ -277,6 +355,8 @@ func (q *Query) callback(name string) callback {
 		return q.onElicitation()
 	case "onUserDialog":
 		return q.onUserDialog()
+	case "mcpMessage":
+		return q.mcpMessage()
 	}
 	return nil
 }
@@ -298,13 +378,31 @@ func (fx effects) CloseInput() { fx.q.stdin.close() }
 
 func (fx effects) Refused(r claudesdk.Refused) { fx.q.end(r.Err) }
 
-func (fx effects) Ended(e claudesdk.Ended) { fx.q.end(e.Err) }
+// Ended ends the query; a CLI still running then is one the core refused at its first initialize, which the SDK
+// aborts at once, without the grace a close gives.
+func (fx effects) Ended(e claudesdk.Ended) {
+	if !fx.q.exited {
+		fx.q.stdin.close()
+		if fx.q.endSignal != nil {
+			fx.q.endSignal()
+		}
+		_ = fx.q.proc.Signal(syscall.SIGTERM)
+	}
+	fx.q.end(e.Err)
+}
 
 func (q *Query) end(err error) {
 	if q.ended {
 		return
 	}
 	q.ended, q.err = true, err
+	if q.tick != nil {
+		q.tick.Stop()
+	}
 	q.broadcast()
 	close(q.done)
+	go func() {
+		q.callbacks.Wait()
+		close(q.settled)
+	}()
 }

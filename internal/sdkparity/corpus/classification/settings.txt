@@ -2,39 +2,39 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.agent                           planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-member:Options.agents                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-member:Options.managedSettings                 planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
-member:Options.pluginDelivery                  planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
-member:Options.plugins                         planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
-member:Options.sandbox                         planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
-member:Options.settingSources                  planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-member:Options.settings                        planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-member:Options.settingsDelivery                planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-member:Options.skills                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+member:Options.agent                           ported          claudesdk.Options.Agent
+member:Options.agents                          ported          claudesdk.Options.Agents
+member:Options.managedSettings                 ported          claudesdk.Options.ManagedSettings
+member:Options.pluginDelivery                  ported          claudesdk.Options.PluginDelivery
+member:Options.plugins                         ported          claudesdk.Options.Plugins
+member:Options.sandbox                         ported          claudesdk.Options.Sandbox
+member:Options.settingSources                  ported          claudesdk.Options.SettingSources
+member:Options.settings                        ported          claudesdk.Options.Settings
+member:Options.settingsDelivery                ported          claudesdk.Options.SettingsDelivery
+member:Options.skills                          ported          claudesdk.Options.Skills
 
 # Query
-member:Query.applyFlagSettings                 planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
-member:Query.reloadOutputStyles                planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
-member:Query.reloadPlugins                     planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
-member:Query.reloadSkills                      planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
-member:Query.updateSettings                    planned         implemented; waits on turns and control flipping user and commands_changed, and kernel replay call steps (s-mr4aet)
+member:Query.applyFlagSettings                 ported          query.Query.ApplyFlagSettings
+member:Query.reloadOutputStyles                ported          query.Query.ReloadOutputStyles
+member:Query.reloadPlugins                     ported          query.Query.ReloadPlugins
+member:Query.reloadSkills                      ported          query.Query.ReloadSkills
+member:Query.updateSettings                    ported          query.Query.UpdateSettings
 
 # initialize
 member:SDKControlInitializeRequest.agents      ported          claudesdk.initAgents
 member:SDKControlInitializeRequest.plugins     ported          claudesdk.initPlugins
-member:SDKControlInitializeRequest.settings    planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+member:SDKControlInitializeRequest.settings    ported          claudesdk.initSettings
 member:SDKControlInitializeRequest.skills      ported          claudesdk.initSkills
 
 # control requests
-wire.control_request:apply_flag_settings       planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
-wire.control_request:reload_output_styles      planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
-wire.control_request:reload_plugins            planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
-wire.control_request:reload_skills             planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
-wire.control_request:update_settings           planned         implemented; waits on reload-methods or its probe coming into force (s-mr4aet)
+wire.control_request:apply_flag_settings       ported          claudesdk.ApplyFlagSettingsRequest
+wire.control_request:reload_output_styles      ported          claudesdk.ReloadOutputStylesRequest
+wire.control_request:reload_plugins            ported          claudesdk.ReloadPluginsRequest
+wire.control_request:reload_skills             ported          claudesdk.ReloadSkillsRequest
+wire.control_request:update_settings           ported          claudesdk.UpdateSettingsRequest
 
 # stdout kinds
-wire.stdout:system/plugin_install              planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+wire.stdout:system/plugin_install              ported          claudesdk.onSystemPluginInstall
 
 # messages
 message:SDKPluginInstallMessage                ported          claudesdk.onSystemPluginInstall
@@ -43,7 +43,7 @@ message:SDKPluginInstallMessage                ported          claudesdk.onSyste
 enum:Options.pluginDelivery=argv              ported          claudesdk.DeliveryArgv
 enum:Options.pluginDelivery=initialize        ported          claudesdk.DeliveryInitialize
 enum:Options.settingsDelivery=argv            ported          claudesdk.DeliveryArgv
-enum:Options.settingsDelivery=initialize       planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
+enum:Options.settingsDelivery=initialize       ported          claudesdk.DeliveryInitialize
 enum:SettingSource=local                      ported          claudesdk.SettingSourceLocal
 enum:SettingSource=project                    ported          claudesdk.SettingSourceProject
 enum:SettingSource=user                       ported          claudesdk.SettingSourceUser
@@ -116,14 +116,14 @@ member:Settings.*                              passthrough     settings travel a
 changelog:0.3.353#12                           not-ported      a fix inside resolveSettings, a settings helper the port leaves out (D6)
 
 # captures
-capture.argv:--agent=                          planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-capture.argv:--allowedTools=                   planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-capture.argv:--initialize-fields=              planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
-capture.argv:--managed-settings+               planned         implemented; waits on the prompt held until settings_applied (s-mr4aet)
-capture.argv:--plugin-dir-no-mcp=              planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
-capture.argv:--plugin-dir=                     planned         implemented; waits on mcp porting --await-initialize and the kernel replay fix (s-mr4aet)
-capture.argv:--setting-sources=                planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
-capture.argv:--settings+                       planned         implemented; waits on the kernel replay and sweep harness fixes (s-mr4aet)
+capture.argv:--agent=                          ported          claudesdk.argvAgent
+capture.argv:--allowedTools=                   ported          claudesdk.argvAllowedTools
+capture.argv:--initialize-fields=              ported          claudesdk.argvInitializeFields
+capture.argv:--managed-settings+               ported          claudesdk.argvManagedSettings
+capture.argv:--plugin-dir-no-mcp=              ported          claudesdk.argvPluginDirNoMcp
+capture.argv:--plugin-dir=                     ported          claudesdk.argvPluginDir
+capture.argv:--setting-sources=                ported          claudesdk.argvSettingSources
+capture.argv:--settings+                       ported          claudesdk.argvSettings
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.352#3   not-applicable  a provider-side change for Google Cloud; the fake API never sees it

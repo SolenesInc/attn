@@ -5,16 +5,16 @@
 member:Options.stderr                         ported          claudesdk.Options.Stderr
 
 # captures
-capture.argv:--fallback-model=                planned         claudesdk.argvFallbackModel; in force once spawn ports member:Options.fallbackModel
+capture.argv:--fallback-model=                ported          claudesdk.argvFallbackModel
 capture.argv:--no-such-flag                   not-applicable  an unknown flag errors/unknown-flag-exit passes through extraArgs to make the CLI fail
 
 # stdout kinds
-capture.stdout:system/model_fallback          planned         claudesdk.onSystemModelFallback; in force once spawn ports member:Options.fallbackModel
+capture.stdout:system/model_fallback          ported          claudesdk.onSystemModelFallback
 wire.stdout:auth_status                       ported          claudesdk.onAuthStatus
 wire.stdout:rate_limit_event                  ported          claudesdk.onRateLimitEvent
 wire.stdout:system/api_retry                  ported          claudesdk.onSystemApiRetry
-wire.stdout:system/model_refusal_fallback     planned         claudesdk.onSystemModelRefusalFallback; in force once kinds ports system/informational and turns ports user
-wire.stdout:system/model_refusal_no_fallback  planned         claudesdk.onSystemModelRefusalNoFallback; in force once kinds ports system/informational and turns ports user
+wire.stdout:system/model_refusal_fallback     ported          claudesdk.onSystemModelRefusalFallback
+wire.stdout:system/model_refusal_no_fallback  ported          claudesdk.onSystemModelRefusalNoFallback
 wire.stdout:system/session_writes_lost        ported          claudesdk.onSystemSessionWritesLost
 
 # messages

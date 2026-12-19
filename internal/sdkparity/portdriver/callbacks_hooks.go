@@ -21,7 +21,7 @@ func hooksCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 	for _, event := range slices.Sorted(maps.Keys(cb.Hooks)) {
 		var groups []claudesdk.HookCallbackMatcher
 		for _, h := range cb.Hooks[event] {
-			g := claudesdk.HookCallbackMatcher{Hooks: []claudesdk.HookCallback{d.hookAnswer(event, h.Answer)}}
+			g := claudesdk.HookCallbackMatcher{Hooks: []claudesdk.HookCallback{d.hookAnswer(event, h)}}
 			if h.Matcher != "" {
 				g.Matcher = claudesdk.Value(h.Matcher)
 			}
@@ -46,9 +46,18 @@ type hookArguments struct {
 	ToolUseID claudesdk.Opt[string] `json:"toolUseID,omitzero"`
 }
 
-// hookAnswer is a callback that records each call and returns the scenario's answer, or throws its {"throw": …}.
-func (d *driver) hookAnswer(event string, answer json.RawMessage) claudesdk.HookCallback {
-	return func(_ context.Context, input claudesdk.HookInput, toolUseID claudesdk.Opt[string]) (claudesdk.HookJSONOutput, error) {
+// hookAnswer is a callback that records each call and returns the scenario's answer, or throws its {"throw": …},
+// once a resolve step releases its wait label.
+func (d *driver) hookAnswer(event string, h sdkparity.HookAnswer) claudesdk.HookCallback {
+	answer := h.Answer
+	return func(ctx context.Context, input claudesdk.HookInput, toolUseID claudesdk.Opt[string]) (claudesdk.HookJSONOutput, error) {
+		release := d.enter(ctx)
+		aborted := d.watchAbort(ctx, event, hookArguments{input, toolUseID})
+		defer aborted.stop()
+		if err := d.Callback(ctx, event, h.Wait, release); err != nil {
+			return nil, err
+		}
+		aborted.settle(ctx)
 		d.record(&d.out.Callbacks, hookCallLine{Callback: event, Input: hookArguments{input, toolUseID}, Answer: answer})
 		var thrown struct {
 			Throw *string `json:"throw"`

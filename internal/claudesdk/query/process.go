@@ -2,9 +2,11 @@ package query
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -12,16 +14,26 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
-func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClaudeCodeProcess) (claudesdk.SpawnedProcess, error) {
+func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClaudeCodeProcess, signal context.Context) (claudesdk.SpawnedProcess, error) {
 	start := o.SpawnClaudeCodeProcess
 	if start == nil {
 		start = fallback
 	}
-	if start != nil {
-		return start(claudesdk.SpawnOptions{Command: l.Command, Args: l.Args, Cwd: l.Dir, Env: l.Env})
+	if start == nil {
+		start = Exec
 	}
-	cmd := exec.Command(l.Command, l.Args...)
-	cmd.Env, cmd.Dir = l.Env, l.Dir
+	return start(claudesdk.SpawnOptions{Command: l.Command, Args: l.Args, Cwd: l.Dir, Env: l.Env, Signal: signal})
+}
+
+// Exec starts the CLI with os/exec in its own process group, as the SDK starts it without a spawn hook.
+func Exec(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, error) {
+	if o.Cwd != "" {
+		if _, err := os.Stat(o.Cwd); errors.Is(err, fs.ErrNotExist) {
+			return nil, &claudesdk.LaunchFailedError{Cwd: o.Cwd}
+		}
+	}
+	cmd := exec.Command(o.Command, o.Args...)
+	cmd.Env, cmd.Dir = o.Env, o.Cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	p := &execProcess{cmd: cmd}
 	var err error
@@ -36,7 +48,7 @@ func spawn(l claudesdk.Launch, o claudesdk.Options, fallback claudesdk.SpawnClau
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound) {
-			return nil, &claudesdk.ExecutableNotFoundError{Path: l.Command}
+			return nil, &claudesdk.ExecutableNotFoundError{Path: o.Command}
 		}
 		return nil, err
 	}
@@ -117,6 +129,9 @@ func (q *Query) read() {
 	stderr.Wait()
 	code, signal := q.proc.Wait()
 	q.stdin.abandon()
+	q.mu.Lock()
+	q.exited = true
+	q.mu.Unlock()
 	q.step(claudesdk.Exited{At: now(), Code: code, Signal: signal})
 }
 

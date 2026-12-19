@@ -26,6 +26,7 @@ type ToolPermissionOptions struct {
 	DefaultToNo             Opt[bool]               `json:"defaultToNo,omitzero"`
 	AutoModeUnchecked       Opt[bool]               `json:"autoModeUnchecked,omitzero"`
 	SuppressAlwaysAllowRule Opt[bool]               `json:"suppressAlwaysAllowRule,omitzero"`
+	ServerPolicyAskOnly     Opt[bool]               `json:"serverPolicyAskOnly,omitzero"`
 	ToolUseID               string                  `json:"toolUseID"`
 	AgentID                 Opt[string]             `json:"agentID,omitzero"`
 	RequestID               string                  `json:"requestId"`
@@ -55,6 +56,7 @@ type canUseToolWire struct {
 	DecisionReason          Opt[string]             `json:"decision_reason"`
 	DecisionReasonType      Opt[string]             `json:"decision_reason_type"`
 	SuppressAlwaysAllowRule Opt[bool]               `json:"suppress_always_allow_rule"`
+	ServerPolicyAskOnly     Opt[bool]               `json:"server_policy_ask_only"`
 	DefaultToNo             Opt[bool]               `json:"default_to_no"`
 	AutoModeUnchecked       Opt[bool]               `json:"auto_mode_unchecked"`
 	MatchedAskRule          Opt[struct {
@@ -69,7 +71,7 @@ type canUseToolWire struct {
 	Description Opt[string] `json:"description"`
 }
 
-func decodeCanUseTool(request json.RawMessage) (InboundRequest, error) {
+func decodeCanUseTool(id string, request json.RawMessage) (InboundRequest, error) {
 	var w canUseToolWire
 	if err := json.Unmarshal(request, &w); err != nil {
 		return nil, fmt.Errorf("claudesdk: a can_use_tool request: %w", err)
@@ -86,8 +88,10 @@ func decodeCanUseTool(request json.RawMessage) (InboundRequest, error) {
 		DefaultToNo:             w.DefaultToNo,
 		AutoModeUnchecked:       w.AutoModeUnchecked,
 		SuppressAlwaysAllowRule: w.SuppressAlwaysAllowRule,
+		ServerPolicyAskOnly:     w.ServerPolicyAskOnly,
 		ToolUseID:               w.ToolUseID,
 		AgentID:                 w.AgentID,
+		RequestID:               id,
 	}
 	if rule, ok := w.MatchedAskRule.Get(); ok {
 		o.MatchedAskRule = Value(MatchedAskRule{Source: rule.Source, ToolName: rule.ToolName, RuleContent: rule.RuleContent})

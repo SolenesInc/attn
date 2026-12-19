@@ -4,20 +4,20 @@
 # Options
 enum:Options.mcpServersDelivery=argv                                       ported          claudesdk.Options.McpServersDelivery
 enum:Options.mcpServersDelivery=initialize                                 ported          claudesdk.Options.McpServersDelivery
-member:Options.mcpServers                                                  planned         built in claudesdk.Options.McpServers; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Options.mcpServersDelivery                                          planned         built in claudesdk.Options.McpServersDelivery; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
-member:Options.onElicitation                                               planned         built in claudesdk.Options.OnElicitation; in force with mcp/elicitation-accepted once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Options.onUserDialog                                                planned         built in claudesdk.Options.OnUserDialog; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
-member:Options.strictMcpConfig                                             planned         built in claudesdk.argvStrictMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
-member:Options.supportedDialogKinds                                        planned         built in claudesdk.initSupportedDialogKinds; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
+member:Options.mcpServers                                                  ported          claudesdk.Options.McpServers
+member:Options.mcpServersDelivery                                          ported          claudesdk.Options.McpServersDelivery
+member:Options.onElicitation                                               ported          claudesdk.Options.OnElicitation
+member:Options.onUserDialog                                                ported          claudesdk.Options.OnUserDialog
+member:Options.strictMcpConfig                                             ported          claudesdk.argvStrictMcpConfig
+member:Options.supportedDialogKinds                                        ported          claudesdk.initSupportedDialogKinds
 
 # Query
-member:Query.mcpServerStatus                                               planned         built in query.Query.McpServerStatus; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Query.readMcpResource                                               planned         built in query.Query.ReadMcpResource; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Query.reconnectMcpServer                                            planned         built in query.Query.ReconnectMcpServer; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Query.setMcpPermissionModeOverride                                  planned         built in query.Query.SetMcpPermissionModeOverride; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Query.setMcpServers                                                 planned         built in query.Query.SetMcpServers; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-member:Query.toggleMcpServer                                               planned         built in query.Query.ToggleMcpServer; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+member:Query.mcpServerStatus                                               ported          query.Query.McpServerStatus
+member:Query.readMcpResource                                               ported          query.Query.ReadMcpResource
+member:Query.reconnectMcpServer                                            ported          query.Query.ReconnectMcpServer
+member:Query.setMcpPermissionModeOverride                                  ported          query.Query.SetMcpPermissionModeOverride
+member:Query.setMcpServers                                                 ported          query.Query.SetMcpServers
+member:Query.toggleMcpServer                                               ported          query.Query.ToggleMcpServer
 
 # initialize
 member:SDKControlInitializeRequest.mcpServers                              ported          claudesdk.initMcpServers
@@ -32,31 +32,31 @@ member:SDKControlInitializeRequest.sdkMcpServers                           porte
 member:SDKControlInitializeRequest.supportedDialogKinds                    ported          claudesdk.initSupportedDialogKinds
 
 # control requests
-wire.control_request:elicitation                                           planned         built in claudesdk.ElicitationControlRequest; in force with mcp/elicitation-accepted once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:mcp_message                                           planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server; in force with mcp/sdk-tool then
-wire.control_request:mcp_read_resource                                     planned         built in claudesdk.McpReadResourceRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:mcp_reconnect                                         planned         built in claudesdk.McpReconnectRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:mcp_set_servers                                       planned         built in claudesdk.McpSetServersRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:mcp_status                                            planned         built in claudesdk.McpStatusRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:mcp_toggle                                            planned         built in claudesdk.McpToggleRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-wire.control_request:request_user_dialog                                   planned         built in claudesdk.UserDialogControlRequest; in force with mcp/user-dialog-answered once frames ports control_request and the query driver gives callbacks their request id
+wire.control_request:elicitation                                           ported          claudesdk.ElicitationControlRequest
+wire.control_request:mcp_message                                           ported          claudesdk.McpMessageRequest
+wire.control_request:mcp_read_resource                                     ported          claudesdk.McpReadResourceRequest
+wire.control_request:mcp_reconnect                                         ported          claudesdk.McpReconnectRequest
+wire.control_request:mcp_set_servers                                       ported          claudesdk.McpSetServersRequest
+wire.control_request:mcp_status                                            ported          claudesdk.McpStatusRequest
+wire.control_request:mcp_toggle                                            ported          claudesdk.McpToggleRequest
+wire.control_request:request_user_dialog                                   ported          claudesdk.UserDialogControlRequest
 
 # stdout kinds
-wire.stdout:system/elicitation_complete                                    planned         built in claudesdk.onSystemElicitationComplete; in force with mcp/elicitation-url-complete once frames, permissions and spawn port can_use_tool, the port driver resolves $mcp markers and the core holds lines until the initialize answer
+wire.stdout:system/elicitation_complete                                    ported          claudesdk.onSystemElicitationComplete
 
 # messages
 message:SDKElicitationCompleteMessage                                      ported          claudesdk.Message.ElicitationComplete
 
 # captures
-capture.argv:--await-initialize                                            planned         built in claudesdk.argvAwaitInitialize; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
-capture.argv:--mcp-config+                                                 planned         built in claudesdk.argvMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
-capture.argv:--strict-mcp-config                                           planned         built in claudesdk.argvStrictMcpConfig; in force with mcp/argv-delivery-strict once frames, permissions and spawn port can_use_tool and the port driver resolves $mcp markers
-capture.control_request:set_mcp_permission_mode_override                   planned         built in claudesdk.SetMcpPermissionModeOverrideRequest; in force with mcp/server-methods once the port driver resolves $mcp markers and the core holds lines until the initialize answer
+capture.argv:--await-initialize                                            ported          claudesdk.argvAwaitInitialize
+capture.argv:--mcp-config+                                                 ported          claudesdk.argvMcpConfig
+capture.argv:--strict-mcp-config                                           ported          claudesdk.argvStrictMcpConfig
+capture.control_request:set_mcp_permission_mode_override                   ported          claudesdk.SetMcpPermissionModeOverrideRequest
 
 # types
 decl:CreateSdkMcpServerOptions                                             planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
 decl:SDKControlElicitationRequest                                          ported          claudesdk.ElicitationControlRequest
-decl:SDKControlMcpMessageRequest                                           planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+decl:SDKControlMcpMessageRequest                                           ported          claudesdk.McpMessageRequest
 decl:SDKControlMcpReadResourceRequest                                      ported          claudesdk.McpReadResourceRequest
 decl:SDKControlMcpReconnectRequest                                         ported          claudesdk.McpReconnectRequest
 decl:SDKControlMcpSetServersRequest                                        ported          claudesdk.McpSetServersRequest
@@ -124,9 +124,9 @@ member:SDKControlElicitationRequest.requested_schema                       porte
 member:SDKControlElicitationRequest.subtype                                ported          claudesdk.ElicitationControlRequest.Subtype
 member:SDKControlElicitationRequest.title                                  ported          claudesdk.ElicitationControlRequest.Title
 member:SDKControlElicitationRequest.url                                    ported          claudesdk.ElicitationControlRequest.URL
-member:SDKControlMcpMessageRequest.message                                 planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
-member:SDKControlMcpMessageRequest.server_name                             planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
-member:SDKControlMcpMessageRequest.subtype                                 planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+member:SDKControlMcpMessageRequest.message                                 ported          claudesdk.McpMessageRequest.Message
+member:SDKControlMcpMessageRequest.server_name                             ported          claudesdk.McpMessageRequest.ServerName
+member:SDKControlMcpMessageRequest.subtype                                 ported          claudesdk.McpMessageRequest.Subtype
 member:SDKControlMcpReadResourceRequest.serverName                         ported          claudesdk.McpReadResourceRequest.ServerName
 member:SDKControlMcpReadResourceRequest.subtype                            ported          claudesdk.McpReadResourceRequest.Subtype
 member:SDKControlMcpReadResourceRequest.uri                                ported          claudesdk.McpReadResourceRequest.URI
@@ -166,9 +166,9 @@ changelog:0.3.340#6   not-applicable  a TypeScript peer dependency; Go in-proces
 changelog:0.3.340#7   not-applicable  a TypeScript peer dependency; Go in-process servers have their own types
 changelog:0.3.334#8   not-ported      a Go in-process server answers each message and sends no request of its own (McpServerInstance)
 changelog:0.3.333#1   not-applicable  the default at the pin, which member:Options.mcpServersDelivery classifies; it sets the floor at 2.1.326
-changelog:0.3.330#6   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+changelog:0.3.330#6   ported          claudesdk.McpMessageRequest
 changelog:0.3.329#4   not-applicable  memory inside the TypeScript process; no channel shows it
-changelog:0.3.327#5   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
-changelog:0.3.327#6   planned         claudesdk.McpMessageRequest waits on the query driver routing mcpMessage to the in-process server
+changelog:0.3.327#5   ported          claudesdk.McpMessageRequest
+changelog:0.3.327#6   ported          claudesdk.McpMessageRequest.Message
 changelog:0.3.327#7   not-applicable  a CLI change inside its MCP client; nothing on the pipe changes
 changelog:0.3.327#8   not-applicable  the CLI ignores them; the SDK sends an agent's entry as written (sweep agents#4)

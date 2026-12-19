@@ -65,16 +65,42 @@ func (e *mcpRefusal) Kind() claudesdk.ErrorKind {
 	return claudesdk.ErrorKind{Name: "Error", Fields: claudesdk.Record[any]{{Key: "errorClass", Value: "control_request_failed"}}}
 }
 
-// onElicitation answers with the caller's onElicitation, or declines as the SDK does without one.
+// onElicitation answers with the caller's onElicitation; without one the core declines.
 func (q *Query) onElicitation() callback {
 	if q.options.OnElicitation == nil {
-		return declineElicitation
+		return nil
 	}
 	return callback(q.options.OnElicitation)
 }
 
-func declineElicitation(context.Context, json.RawMessage) (json.RawMessage, error) {
-	return claudesdk.ElicitationDecline, nil
+// mcpAck is what the SDK answers a message its in-process server answers with nothing, a notification or a
+// response: an empty JSON-RPC result, as the MIT Python SDK answers (_internal/query.py).
+var mcpAck = json.RawMessage(`{"jsonrpc":"2.0","result":{}}`)
+
+// mcpMessage hands a message from the CLI to the in-process server it names, and answers with the server's reply.
+// The core refuses a message for a server the query has no instance of.
+func (q *Query) mcpMessage() callback {
+	return func(ctx context.Context, input json.RawMessage) (json.RawMessage, error) {
+		var in struct {
+			ServerName string          `json:"serverName"`
+			Message    json.RawMessage `json:"message"`
+		}
+		if err := json.Unmarshal(input, &in); err != nil {
+			return nil, err
+		}
+		servers, _ := q.options.McpServers.Get()
+		for _, f := range servers {
+			if f.Key != in.ServerName || !f.Value.InProcess() {
+				continue
+			}
+			reply, err := f.Value.Instance.Answer(ctx, in.Message)
+			if err != nil || reply != nil {
+				return reply, err
+			}
+			return mcpAck, nil
+		}
+		return nil, fmt.Errorf("SDK MCP server not found: %s", in.ServerName)
+	}
 }
 
 // onUserDialog answers with the caller's onUserDialog; without one the dialog gets no answer, as the SDK leaves it
