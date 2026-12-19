@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/victorarias/attn/internal/harness/builtinfacts"
@@ -35,9 +36,9 @@ var builtinHarnessIDs = func() []string {
 	return out
 }()
 
-const adapterPackages = "/internal/harness/internal/"
+var adapterRoots = []string{"internal/harness/internal/", "internal/claudesdk/"}
 
-var adapterImporters = []string{"/internal/harness/builtin", "/internal/harness/builtinfacts", "/internal/harness/conformance"}
+var adapterImporters = []string{"internal/harness/builtin/", "internal/harness/builtinfacts/", "internal/harness/conformance/", "internal/sdkparity/", "cmd/attnd/vision_check.go"}
 
 var leakOneParts = []string{"Keeper", "SpareStarter", "ScreenReader", "Renamer", "Runs", "Channel"}
 
@@ -149,7 +150,7 @@ func run(appsOnly, list, update bool) error {
 		}
 		problems = append(problems, "generic code names a built-in harness or reaches an adapter's code:\n"+strings.Join(lines, "\n")+
 			"\nAsk the harness instead: its facts through d.harness(id), a session's conversation through d.conversation(session). "+
-			"Adapter code lives under internal/harness/internal/. "+
+			"Adapter code lives under "+strings.Join(adapterRoots, " and ")+". "+
 			"If this code was already listed and was only moved or renamed, rename its line in "+listFile+" in the same landing, so the count stays the same. "+
 			"A string that only looks like a harness id goes in "+allowFile+" with its reason; ask your reviewer before adding one.")
 	}
@@ -253,7 +254,13 @@ func isAppPath(path string) bool {
 }
 
 func isAdapterFile(path string) bool {
-	return strings.HasPrefix(path, "internal/harness/internal/")
+	return slices.ContainsFunc(adapterRoots, func(root string) bool { return strings.HasPrefix(path, root) })
+}
+
+func isAdapterImporter(path string) bool {
+	return slices.ContainsFunc(adapterImporters, func(importer string) bool {
+		return path == importer || strings.HasSuffix(importer, "/") && strings.HasPrefix(path, importer)
+	})
 }
 
 func appFindings() ([]finding, error) {
@@ -316,7 +323,7 @@ func goFindings() ([]finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedImports |
+	cfg := &packages.Config{Mode: packages.NeedName | packages.NeedModule | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedImports |
 		packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo}
 	pkgs, err := packages.Load(cfg, "./...")
 	if err != nil {
@@ -340,14 +347,16 @@ func goFindings() ([]finding, error) {
 	}
 	var found []finding
 	for _, pkg := range pkgs {
-		found = append(found, importFindings(pkg)...)
 		found = append(found, hostFindings(pkg, rel)...)
-		importer := isAdapterImporter(pkg.PkgPath)
 		for _, file := range pkg.Syntax {
 			path := rel(pkg.Fset.Position(file.Pos()))
 			acpShared := strings.HasPrefix(path, "internal/harness/internal/acp/")
 			if path == "" || strings.HasSuffix(path, "_test.go") || (isAdapterFile(path) && !acpShared) || strings.HasPrefix(path, selfDir+"/") {
 				continue
+			}
+			importer := isAdapterImporter(path)
+			if !importer && !acpShared {
+				found = append(found, importFindings(pkg, file, path)...)
 			}
 			c := checker{info: pkg.TypesInfo, fset: pkg.Fset, rel: rel, path: path, importer: importer || acpShared, seen: map[string]bool{}}
 			for _, decl := range file.Decls {
@@ -368,21 +377,19 @@ func goFindings() ([]finding, error) {
 	return found, nil
 }
 
-func importFindings(pkg *packages.Package) []finding {
-	if strings.Contains(pkg.PkgPath+"/", adapterPackages) || isAdapterImporter(pkg.PkgPath) {
-		return nil
-	}
+func importFindings(pkg *packages.Package, file *ast.File, path string) []finding {
 	var found []finding
-	for path := range pkg.Imports {
-		if strings.Contains(path+"/", adapterPackages) {
-			found = append(found, finding{path: pkg.PkgPath, what: "imports the adapter package " + path + "; only internal/harness/builtin, internal/harness/builtinfacts and internal/harness/conformance may"})
+	for _, spec := range file.Imports {
+		imported, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		inModule, ok := strings.CutPrefix(imported, pkg.Module.Path+"/")
+		if ok && isAdapterFile(inModule+"/") {
+			found = append(found, finding{path: path, what: "imports the adapter package " + imported + "; only adapter code and " + strings.Join(adapterImporters, ", ") + " may"})
 		}
 	}
 	return found
-}
-
-func isAdapterImporter(pkgPath string) bool {
-	return slices.ContainsFunc(adapterImporters, func(s string) bool { return strings.HasSuffix(pkgPath, s) })
 }
 
 func hostFindings(pkg *packages.Package, rel func(token.Position) string) []finding {
@@ -536,10 +543,7 @@ func (c *checker) declaredInAdapter(pos token.Pos) bool {
 		return false
 	}
 	path := c.rel(c.fset.Position(pos))
-	if c.importer && strings.HasPrefix(path, "internal/harness/internal/") {
-		return false
-	}
-	return path != "" && isAdapterFile(path)
+	return path != "" && !c.importer && isAdapterFile(path)
 }
 
 func namedType(t types.Type) *types.Named {

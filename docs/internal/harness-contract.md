@@ -11,7 +11,11 @@ walks every adapter.
 
 Generic daemon, session monitor, PTY, CLI, and app code must not branch on a
 harness id or assume single-harness behavior (`make lint-harness`,
-`make lint-harness-apps`).
+`make lint-harness-apps`). Nor may it import or reach into adapter code:
+`make lint-harness` treats `internal/harness/internal/` and
+`internal/claudesdk/` (the Claude Agent SDK port) as adapter roots, which only
+the importers `adapterImporters` names in `scripts/harnesslint/main.go` may
+use.
 
 - **Approved leaks:**
   - **Leak 1:** single-implementer optional Go interfaces asserted via
