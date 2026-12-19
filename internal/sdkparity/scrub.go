@@ -196,6 +196,16 @@ func SummarizeRequest(body []byte, header http.Header) json.RawMessage {
 			continue
 		}
 		var kept []any
+		if lower == "anthropic-beta" {
+			betas := []any{}
+			for _, v := range values {
+				for _, beta := range strings.Split(v, ",") {
+					betas = append(betas, structural(strings.TrimSpace(beta)))
+				}
+			}
+			headers[lower] = betas
+			continue
+		}
 		for _, v := range values {
 			kept = append(kept, structural(v))
 		}
