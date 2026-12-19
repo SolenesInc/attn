@@ -776,3 +776,47 @@ func TestSeedBlockOTCrossProfileRefusalAndProfileSwitchDrop(t *testing.T) {
 		t.Fatalf("expected refusal after switching profile, got %+v", refused)
 	}
 }
+
+func TestOldNewEditOfALegacySeedChangesOnlyThePassage(t *testing.T) {
+	w := newWorld(t)
+	cli := w.Client()
+
+	const legacy = "Intro line EDITME here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n- one\n- two\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
+	planted, err := cli.SeedPlant("", "Legacy", legacy, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(legacy, "EDITME", "EDITED", 1)
+
+	var preview protocol.SeedEditResult
+	if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": "EDITME", "new": "EDITED", "dry_run": true}, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if protocol.Deref(preview.Preview) != want {
+		t.Fatalf("dry-run preview changed untouched text:\ngot  %q\nwant %q", protocol.Deref(preview.Preview), want)
+	}
+
+	var edited protocol.SeedEditResult
+	if err := cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": "EDITME", "new": "EDITED"}, &edited); err != nil {
+		t.Fatal(err)
+	}
+	shown, err := cli.SeedShow("", planted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown.Seed.Body != want {
+		t.Fatalf("--old/--new rewrote untouched text:\ngot  %q\nwant %q", shown.Seed.Body, want)
+	}
+	if shown.Seed.BodyDocJson != nil {
+		t.Fatalf("--old/--new converted a markdown-only seed to a doc: %s", protocol.Deref(shown.Seed.BodyDocJson))
+	}
+
+	err = cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": "quoted", "new": "x"}, &edited)
+	if err == nil || !strings.Contains(err.Error(), "appears more than once") {
+		t.Fatalf("a passage that appears twice was not refused as passage_not_unique: %v", err)
+	}
+	err = cli.RunCommand("seed edit", "", map[string]any{"seed": planted.ID, "old": "absent text", "new": "x"}, &edited)
+	if err == nil || !strings.Contains(err.Error(), "passage not found") {
+		t.Fatalf("a missing passage was not refused as passage_not_found: %v", err)
+	}
+}

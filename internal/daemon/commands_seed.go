@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/docstore"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -667,6 +668,31 @@ func isBodySHA256(hash string) bool {
 	return len(hash) == sha256.Size*2 && strings.Trim(hash, "0123456789abcdef") == ""
 }
 
+func replaceUniquePassage(body, old, replacement string) (string, error) {
+	switch strings.Count(body, old) {
+	case 0:
+		return "", attndoc.ErrPassageNotFound
+	case 1:
+		return strings.Replace(body, old, replacement, 1), nil
+	default:
+		return "", attndoc.ErrPassageNotUnique
+	}
+}
+
+func (d *Daemon) seedEditPreview(seed garden.Seed, docRow docstore.Document, current garden.SeedBody, currentStamp, preview string, opsApplied *int) *protocol.SeedEditResult {
+	latest, _ := d.latestSeedBodyVersion(seed.ID)
+	return &protocol.SeedEditResult{
+		Seed:          d.seedWire(seed, docRow),
+		BodyVersion:   latest.Version,
+		PreviousBytes: len(current.Body),
+		NewBytes:      len(preview),
+		DryRun:        protocol.Ptr(true),
+		Preview:       protocol.Ptr(preview),
+		Stamp:         protocol.Ptr(currentStamp),
+		OpsApplied:    opsApplied,
+	}
+}
+
 func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.SeedEditArgs) (any, error) {
 	hasOld := args.Old != ""
 	hasBody := args.Body != ""
@@ -695,6 +721,29 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		if wantStamp := strings.TrimSpace(args.Stamp); wantStamp != "" && wantStamp != currentStamp {
 			return nil, command.Refuse(command.CodeStaleStamp, "seed %s changed (expected stamp %s, current %s)", seed.ID, wantStamp, currentStamp)
 		}
+		if !currentSB.HasDoc() {
+			next, replaceErr := replaceUniquePassage(currentSB.Body, args.Old, protocol.Deref(args.New))
+			if replaceErr != nil {
+				return nil, mapAttnDocCommandError(seed.ID, replaceErr)
+			}
+			if err := garden.ValidateBodyEdit(next); err != nil {
+				return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
+			}
+			if args.DryRun {
+				return d.seedEditPreview(seed, docRow, currentSB, currentStamp, next, nil), nil
+			}
+			msg.Body, msg.BaseBodySHA256 = next, currentStamp
+			result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
+			if err != nil {
+				var conflict seedBodyConflictError
+				if errors.As(err, &conflict) {
+					return nil, command.Refuse(command.CodeStaleStamp, "%s", protocol.MentionedText(err))
+				}
+				return nil, gardenFailure("edit", err)
+			}
+			d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdown(next), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+			return result, nil
+		}
 		baseDoc := currentSB.ResolveDoc()
 		ops, planErr := attndoc.PlanStrReplace(baseDoc, args.Old, protocol.Deref(args.New), attndoc.Guard{AllowDelete: args.AllowDelete})
 		if planErr != nil {
@@ -709,17 +758,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		}
 		exported := attndoc.ExportMarkdown(nextDoc)
 		if args.DryRun {
-			latest, _ := d.latestSeedBodyVersion(seed.ID)
-			return &protocol.SeedEditResult{
-				Seed:          d.seedWire(seed, docRow),
-				BodyVersion:   latest.Version,
-				PreviousBytes: len(currentSB.Body),
-				NewBytes:      len(exported),
-				DryRun:        protocol.Ptr(true),
-				Preview:       protocol.Ptr(exported),
-				Stamp:         protocol.Ptr(currentStamp),
-				OpsApplied:    protocol.Ptr(len(committed)),
-			}, nil
+			return d.seedEditPreview(seed, docRow, currentSB, currentStamp, exported, protocol.Ptr(len(committed))), nil
 		}
 		msg.Body = exported
 		msg.Doc = &nextDoc
@@ -765,17 +804,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		}
 		exported := attndoc.ExportMarkdown(nextDoc)
 		if args.DryRun {
-			latest, _ := d.latestSeedBodyVersion(seed.ID)
-			return &protocol.SeedEditResult{
-				Seed:          d.seedWire(seed, docRow),
-				BodyVersion:   latest.Version,
-				PreviousBytes: len(currentSB.Body),
-				NewBytes:      len(exported),
-				DryRun:        protocol.Ptr(true),
-				Preview:       protocol.Ptr(exported),
-				Stamp:         protocol.Ptr(currentStamp),
-				OpsApplied:    protocol.Ptr(len(committed)),
-			}, nil
+			return d.seedEditPreview(seed, docRow, currentSB, currentStamp, exported, protocol.Ptr(len(committed))), nil
 		}
 		msg.Body = exported
 		msg.Doc = &nextDoc
@@ -794,16 +823,7 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 	}
 
 	if args.DryRun {
-		latest, _ := d.latestSeedBodyVersion(seed.ID)
-		return &protocol.SeedEditResult{
-			Seed:          d.seedWire(seed, docRow),
-			BodyVersion:   latest.Version,
-			PreviousBytes: len(currentSB.Body),
-			NewBytes:      len(stamped.body),
-			DryRun:        protocol.Ptr(true),
-			Preview:       protocol.Ptr(stamped.body),
-			Stamp:         protocol.Ptr(currentStamp),
-		}, nil
+		return d.seedEditPreview(seed, docRow, currentSB, currentStamp, stamped.body, nil), nil
 	}
 	msg.Body, msg.BaseBodySHA256 = stamped.body, stamped.bodySHA256
 	result, err := d.applySeedBodyEdit(&msg, d.sessionOrOwner(c.Session))
@@ -854,17 +874,7 @@ func (d *Daemon) runSeedPatch(_ context.Context, c command.Caller, args command.
 	}
 	exported := attndoc.ExportMarkdown(nextDoc)
 	if args.DryRun {
-		latest, _ := d.latestSeedBodyVersion(seed.ID)
-		return &protocol.SeedEditResult{
-			Seed:          d.seedWire(seed, docRow),
-			BodyVersion:   latest.Version,
-			PreviousBytes: len(currentSB.Body),
-			NewBytes:      len(exported),
-			DryRun:        protocol.Ptr(true),
-			Preview:       protocol.Ptr(exported),
-			Stamp:         protocol.Ptr(currentStamp),
-			OpsApplied:    protocol.Ptr(len(committed)),
-		}, nil
+		return d.seedEditPreview(seed, docRow, currentSB, currentStamp, exported, protocol.Ptr(len(committed))), nil
 	}
 	msg.Body = exported
 	msg.Doc = &nextDoc
