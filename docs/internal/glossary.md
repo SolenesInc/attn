@@ -78,6 +78,33 @@ built-in view           a view that ships with attn: attn, Sessions or Pull
 ```
 
 ```text
+module                  a folder in one profile that adds module screens,
+│                       module data, module commands and module programs to
+│                       attn; like a plugin. Its module.toml declares it
+├─ module version (0..n)  one applied state of the folder; like a release.
+│                       Undo runs the version before it
+├─ module screen (0..n) a Luau script that draws
+│  └─ screen place (1)  where attn shows the module screen: a tile, the
+│                       sidebar or the title bar; like a mount point
+├─ module data (0..n)   values of any shape that attn keeps for the module;
+│  │                    like a document
+│  └─ keyed list (0..n) a list in module data where each item has a key;
+│     │                 attn sends, sorts and redraws one item at a time
+│     └─ order function (0..1)  module code that gives an item its
+│                       position, or nil to hide it; like a sort key
+├─ module command (0..n)  a named action that a caller asks the module to do
+│  └─ command outcome (1 for each run)  how a run ended: ok, refused or
+│                       unknown, with a reason
+└─ module program (0..n)  a process the module declares; attn starts,
+                        restarts and stops it; like a service
+built-in module         a module that ships inside attn, such as Sessions; a
+                        profile's edited copy replaces it, and restore deletes
+                        the copy
+app                     a module screen whose screen place is a tile, opened
+                        from Home or the palette
+```
+
+```text
 attn doc                a structured document (.attndoc) stored as canonical
 │                       JSON for a seed, a note, or a converted file; like a
 │                       block document (such as a Notion page). Distinct from
@@ -496,7 +523,8 @@ window (1..n)           one macOS app window
 ├─ overview (0..1)      a desktop's row drawn small over the tiles, to find a
 │  │                    tile; like macOS Mission Control
 │  └─ miniature (0..n)  one tile drawn small; like a thumbnail
-├─ popover (0..1)       a floating panel anchored to a button: notifications
+├─ popover (0..1)       a floating panel anchored to a part of the window,
+│                       such as a button: notifications
 ├─ menu (0..1)          a short list of choices: snooze options
 ├─ palette (0..1)       search and run commands, agents and tiles; like the
 │                       VS Code command palette (⌘K, ⌘P)
