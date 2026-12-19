@@ -130,6 +130,16 @@ impl List {
         }
     }
 
+    /// The list a new VM declares over the same path as `before`: it starts from the order and the
+    /// cursor `before` left, and places every item again with the new VM's functions.
+    fn after(before: List, kept: &Kept) -> List {
+        List {
+            ordered: before.ordered,
+            cursor: before.cursor,
+            ..List::new(before.path, kept)
+        }
+    }
+
     fn redraw(&mut self, key: &str) {
         *self.versions.entry(key.to_owned()).or_default() += 1;
     }
@@ -173,6 +183,7 @@ pub(crate) struct Screen {
     shared: Rc<Shared>,
     doors: SharedDoors,
     lists: RefCell<Vec<List>>,
+    before: RefCell<Vec<List>>,
     reads: RefCell<Vec<Path>>,
     wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
@@ -216,6 +227,7 @@ impl Screen {
             shared,
             doors,
             lists: RefCell::default(),
+            before: RefCell::default(),
             reads: RefCell::default(),
             wake_at: RefCell::default(),
             read_clock: Cell::new(false),
@@ -227,9 +239,10 @@ impl Screen {
         })
     }
 
-    /// Forgets the lists of the VM before, for a new VM to declare its own.
+    /// Sets the lists of the VM before aside, for a new VM to declare its own: a list it declares
+    /// over the same path keeps their order and cursor until its items are placed again.
     pub(crate) fn restart(&self) {
-        self.lists.borrow_mut().clear();
+        *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
         *self.script.borrow_mut() = Weak::new();
         self.moved();
     }
@@ -684,7 +697,15 @@ impl Screen {
 
     fn declare(&self, path: &str) -> usize {
         let path: Path = path.split('.').map(str::to_owned).collect();
-        let list = List::new(path, &self.shared.kept.borrow());
+        let kept = self.shared.kept.borrow();
+        let before = {
+            let mut before = self.before.borrow_mut();
+            (before.iter().position(|list| list.path == path)).map(|at| before.remove(at))
+        };
+        let list = match before {
+            Some(before) => List::after(before, &kept),
+            None => List::new(path, &kept),
+        };
         let mut lists = self.lists.borrow_mut();
         lists.push(list);
         lists.len() - 1
