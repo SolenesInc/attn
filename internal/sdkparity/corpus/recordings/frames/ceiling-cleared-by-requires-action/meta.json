@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/ceiling-cleared-by-requires-action",
+  "scenario_sha256": "fa077bb12512934800bd68a668239c218ac246a8a007fb90bf9bc0a398d75e40",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 2067,
+  "identical_runs": 10
+}

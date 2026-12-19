@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/ceiling-cleared-by-stream-event",
+  "scenario_sha256": "6ec4314f9190ecade6ff14df861ba29fd8ae391703f188227141dbf1b02f52c3",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 2035,
+  "identical_runs": 10
+}
