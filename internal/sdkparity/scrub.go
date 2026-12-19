@@ -106,6 +106,11 @@ func scrubListed(v any, inList bool, changed *bool) any {
 				out[k] = scrubLongText(blocks, changed)
 				continue
 			}
+			if s, ok := e.(string); ok && v["type"] == "system" && k == "text" && len(s) > ScrubThreshold {
+				out[k] = scrubbed(s)
+				*changed = *changed || out[k] != s
+				continue
+			}
 			if texts, ok := e.([]any); ok && k == "errors" {
 				out[k] = scrubLongStrings(texts, changed)
 				continue

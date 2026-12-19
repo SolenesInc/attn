@@ -177,7 +177,7 @@ func Compare(t testing.TB, want, got Recording, tier Tier) {
 	}
 }
 
-var consumedTypes = []string{"control_request", "control_response", "control_cancel_request", "keep_alive"}
+var consumedTypes = []string{"control_request", "control_response", "control_cancel_request", "keep_alive", "transcript_mirror"}
 
 // CheckYielded checks one run: what the caller was yielded is each CLI process's stdout lines that hold a JSON
 // object or array, minus the frames the SDK consumes and a final line with no newline after it, in order, process

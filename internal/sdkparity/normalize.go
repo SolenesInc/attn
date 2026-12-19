@@ -44,7 +44,7 @@ var idPatterns = []struct {
 }
 
 var idKeys = map[string]string{
-	"request_id": "req", "requestId": "req", "task_id": "task", "parent_task_id": "task", "waiting_task_ids": "task", "backgroundTaskId": "task", "agent_id": "agent", "agentId": "agent", "x-claude-code-agent-id": "agent", "run_id": "run", "runId": "run",
+	"request_id": "req", "requestId": "req", "task_id": "task", "parent_task_id": "task", "waiting_task_ids": "task", "backgroundTaskId": "task", "agent_id": "agent", "agentId": "agent", "agentID": "agent", "x-claude-code-agent-id": "agent", "run_id": "run", "runId": "run",
 }
 
 var (
