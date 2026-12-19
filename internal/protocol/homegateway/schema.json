@@ -1059,6 +1059,25 @@
     ],
     "type": "object"
   },
+  "HomeGatewayAttnData": {
+    "properties": {
+      "changes": {
+        "items": {
+          "$ref": "HomeGatewayDataChange.json"
+        },
+        "type": "array"
+      },
+      "event": {
+        "const": "attn_data",
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "changes"
+    ],
+    "type": "object"
+  },
   "HomeGatewayCheckState": {
     "enum": [
       "open",
@@ -1155,6 +1174,21 @@
     ],
     "type": "object"
   },
+  "HomeGatewayDataChange": {
+    "properties": {
+      "path": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "value": {}
+    },
+    "required": [
+      "path"
+    ],
+    "type": "object"
+  },
   "HomeGatewayDelegationRole": {
     "properties": {
       "builtin": {
@@ -1243,6 +1277,81 @@
     },
     "required": [
       "step"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModule": {
+    "$defs": {
+      "RecordString": {
+        "properties": {},
+        "type": "object",
+        "unevaluatedProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "properties": {
+      "files": {
+        "$ref": "#/$defs/RecordString"
+      },
+      "name": {
+        "type": "string"
+      },
+      "screens": {
+        "items": {
+          "$ref": "HomeGatewayModuleScreen.json"
+        },
+        "type": "array"
+      },
+      "version": {
+        "maximum": 2147483647,
+        "minimum": -2147483648,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "name",
+      "version",
+      "screens",
+      "files"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleScreen": {
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "place": {
+        "type": "string"
+      },
+      "script": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "script",
+      "place"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayModuleSources": {
+    "properties": {
+      "event": {
+        "const": "module_sources",
+        "type": "string"
+      },
+      "modules": {
+        "items": {
+          "$ref": "HomeGatewayModule.json"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "event",
+      "modules"
     ],
     "type": "object"
   },

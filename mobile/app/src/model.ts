@@ -2,6 +2,7 @@ import * as UiSchema from '@effect/ui/UiSchema'
 import { Draft, PhoneAsk, Proposal } from 'attn-phone-core/asks/ask'
 import { GardenSeed, SeedDetail, Verb } from 'attn-phone-core/garden/seed'
 import { WaitRequest } from 'attn-phone-core/garden/wait'
+import { DataChange, ModuleSource } from 'attn-phone-core/moduleData'
 import { Pairing } from 'attn-phone-core/pairing'
 import {
   CrewMemberBetweenSessions,
@@ -185,6 +186,9 @@ const ownerCases = {
   },
   ReceivedAsks: { pairingId: Schema.String, asks: Schema.Array(PhoneAsk) },
   ReceivedGarden: { pairingId: Schema.String, seeds: Schema.Array(GardenSeed) },
+  ReceivedModules: { pairingId: Schema.String, modules: Schema.Array(ModuleSource) },
+  ReceivedAttnData: { pairingId: Schema.String, changes: Schema.Array(DataChange) },
+  ReadiedModuleView: { pairingId: Schema.String },
   ChangedSeed: Seeded,
   WentOffline: { pairingId: Schema.String },
   LostHome: { pairingId: Schema.String, reason: Schema.String },
@@ -342,6 +346,11 @@ const screenCases = {
   SucceededRunTiming: { table: Schema.String },
   FailedRunTiming: { message: Schema.String },
   PressedShareTiming: {},
+  PressedModule: { pairingId: Schema.String },
+  AskedByModule: { asks: Schema.String },
+  PressedShareModuleTiming: {},
+  SucceededModuleTiming: { table: Schema.String },
+  FailedModuleTiming: { message: Schema.String },
 }
 
 export const OwnerMessage = UiSchema.TaggedEnum(ownerCases)

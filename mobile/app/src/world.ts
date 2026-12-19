@@ -16,6 +16,8 @@ import type {
   HomeGatewayAskQuestionKind as QuestionKind,
   HomeGatewayAskWhenOp as WhenOp,
   HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayDataChange,
+  HomeGatewayModule,
   HomeGatewayPushBellScope,
   HomeGatewayPushLevel,
   HomeGatewayPushPrefs,
@@ -36,6 +38,7 @@ import type {
   TerminalRequest,
   TerminalSink,
 } from 'attn-phone-core/link'
+import type { Fed } from 'attn-phone-core/moduleData'
 import type { Pairing } from 'attn-phone-core/pairing'
 import type { CrewMemberBetweenSessions, QueueSession } from 'attn-phone-core/queue'
 import { Effect, Layer, Queue, Stream } from 'effect'
@@ -397,6 +400,7 @@ export type Call =
     } & Pending<string>)
   | ({ readonly kind: 'copy'; readonly text: string } & Pending<void>)
   | ({ readonly kind: 'timing'; readonly reps: number } & Pending<string>)
+  | ({ readonly kind: 'moduleTiming'; readonly instance: string } & Pending<string>)
 
 export type Terminal = {
   readonly pairingId: string
@@ -428,6 +432,7 @@ const makeWorld = (options: Options) =>
       readonly profileId: string
       readonly activeIds: ReadonlyArray<string>
     }> = []
+    const fedModules: Array<{ readonly instance: string; readonly fed: Fed }> = []
     const terminals: Array<Terminal> = []
     const posted: Array<{ readonly node: unknown; readonly message: unknown }> = []
     const injected: Array<string> = []
@@ -517,6 +522,11 @@ const makeWorld = (options: Options) =>
         })),
       copy: (text) => pending((answer) => ({ kind: 'copy', text, ...answer })),
       timing: (reps) => pending((answer) => ({ kind: 'timing', reps, ...answer })),
+      feedModule: (instance, fed) =>
+        Effect.sync(() => {
+          fedModules.push({ instance, fed })
+        }),
+      moduleTiming: (instance) => pending((answer) => ({ kind: 'moduleTiming', instance, ...answer })),
       watchArtifact: (pairingId, artifactId) =>
         Stream.unwrap(
           Effect.map(artifactChangesOf(pairingId, artifactId), (changes) => {
@@ -627,6 +637,10 @@ const makeWorld = (options: Options) =>
       garden: (seeds: ReadonlyArray<GardenSeed>) =>
         linkEvent(pairing.id, { _tag: 'Garden', seeds: seeds.map(gatewaySeed) }),
       seedChanged: (seedId: string) => linkEvent(pairing.id, { _tag: 'SeedChanged', seedId }),
+      modules: (modules: ReadonlyArray<HomeGatewayModule>) =>
+        linkEvent(pairing.id, { _tag: 'ModuleSources', modules }),
+      attnData: (changes: ReadonlyArray<HomeGatewayDataChange>) =>
+        linkEvent(pairing.id, { _tag: 'AttnData', changes }),
       artifactChanged: (
         artifactId: string,
         change: Omit<ArtifactChange, 'receiver'> & { readonly receiver?: boolean },
@@ -735,6 +749,7 @@ const makeWorld = (options: Options) =>
       pending: () => calls.map(describeCall),
       sent: (cmd?: string) => sent.filter((entry) => cmd === undefined || entry.command.cmd === cmd),
       reconciled: () => reconciled,
+      fedModules: () => fedModules,
       saves: () => saves,
       failSaves: (message: string | null) => {
         saveFailure = message
@@ -793,6 +808,8 @@ const describeCall = (call: Call) => {
       return { kind: call.kind, text: call.text }
     case 'timing':
       return { kind: call.kind, reps: call.reps }
+    case 'moduleTiming':
+      return { kind: call.kind, instance: call.instance }
   }
 }
 

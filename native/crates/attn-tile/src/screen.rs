@@ -65,6 +65,7 @@ pub struct Shared {
     pub(crate) kept: RefCell<Kept>,
     now: RefCell<String>,
     now_s: Cell<i64>,
+    row_ms: Cell<f64>,
 }
 
 impl Shared {
@@ -85,6 +86,11 @@ impl Shared {
 
     pub(crate) fn now_s(&self) -> i64 {
         self.now_s.get()
+    }
+
+    /// The time rows took to build since the last call.
+    pub(crate) fn take_row_ms(&self) -> f64 {
+        self.row_ms.replace(0.0)
     }
 }
 
@@ -446,6 +452,7 @@ impl Screen {
         if let Ok(mut doors) = self.doors.try_borrow_mut() {
             doors.spent_ms += ms;
         }
+        self.shared.row_ms.set(self.shared.row_ms.get() + ms);
         let reads = std::mem::take(&mut *self.reads.borrow_mut());
         let mut lists = self.lists.borrow_mut();
         if let Some(list) = lists.get_mut(id) {

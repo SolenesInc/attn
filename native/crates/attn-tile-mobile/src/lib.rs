@@ -5,9 +5,11 @@
 #![cfg(any(target_os = "ios", target_os = "android"))]
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use attn_protocol::ViewPartScript;
-use attn_tile::{Ask, Data, Given, Scripts};
+use attn_tile::kept::Change;
+use attn_tile::{Ask, Called, Data, Given, Scripts};
 use attn_ui::colors::scheme_for;
 use rune::embed::{EmbedFrame, LayerHost};
 use rune::{AppSpec, Cx, El, Key, KeyEvent, Mods, TouchPhase, Tx, Waker, col};
@@ -20,9 +22,18 @@ mod ios;
 
 const TILE: &str = "phone";
 
+/// A module's screen: the script that starts it among the module's files.
+struct Module {
+    entry: String,
+    files: Arc<BTreeMap<String, String>>,
+}
+
 pub struct Phone {
     scripts: Scripts<Phone, ()>,
     script: Option<ViewPartScript>,
+    module: Option<Module>,
+    fed: HashSet<Vec<String>>,
+    now: String,
     given: Given,
     given_version: u64,
     shown: bool,
@@ -35,6 +46,9 @@ impl Phone {
         Phone {
             scripts: Scripts::default(),
             script: None,
+            module: None,
+            fed: HashSet::new(),
+            now: String::new(),
             given: Given {
                 dark,
                 ..Given::default()
@@ -51,10 +65,16 @@ impl Phone {
             true => HashSet::from([()]),
             false => HashSet::new(),
         };
+        if self.module.is_some() {
+            self.tell_time();
+        }
         (self.scripts).hear(&(), self.given_version, || self.given.values.clone());
         let follow = self.scripts.follow(&shown, now, self.update_ms, tx);
         self.asked
             .extend(follow.asked.into_iter().map(|asked| asked.ask));
+        for called in follow.called {
+            self.carry_out(called);
+        }
         for report in self.scripts.reports() {
             if let Some(problem) = report.problem {
                 log(&format!("{TILE}: {problem}"));
@@ -63,19 +83,109 @@ impl Phone {
         follow.changed
     }
 
+    fn tell_time(&mut self) {
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        let now = attn_tile::screen::instant(ms);
+        if now != self.now {
+            self.scripts.set_now(&now);
+            self.now = now;
+        }
+    }
+
+    /// A screen's `attn.run`: the phone opens an agent through its own navigation, and does
+    /// nothing else a screen asks yet.
+    fn carry_out(&mut self, called: Called<()>) {
+        let Called {
+            command,
+            args,
+            outcome,
+            ..
+        } = called;
+        let id = match &args {
+            Data::Map(fields) => fields.get("id").and_then(Data::as_str).map(str::to_owned),
+            _ => None,
+        };
+        match (command.as_str(), id) {
+            ("open", Some(id)) if self.fed.contains(&session_path(&id)) => {
+                self.asked.push(Ask::Run { command, args });
+                outcome.ok();
+            }
+            ("open", Some(id)) => outcome.refused(format!("No agent {id} on this phone")),
+            ("open", None) => outcome.refused("attn.run(\"open\") needs id, the session's id"),
+            _ => outcome.refused(format!(
+                "attn.run(\"{command}\"): on the phone a screen runs open; settle and snooze on the desktop"
+            )),
+        }
+    }
+
+    /// Takes changes to attn's data, `{"reset": bool, "changes": [{"path": [...], "value"?: ...}]}`.
+    /// A reset holds every item, and removes what the phone was given before and it lacks.
+    fn feed(&mut self, fed: &Value) {
+        let mut changes = Vec::new();
+        let mut put = HashSet::new();
+        for change in fed["changes"].as_array().into_iter().flatten() {
+            let path: Vec<String> = (change["path"].as_array().into_iter().flatten())
+                .filter_map(|part| part.as_str().map(str::to_owned))
+                .collect();
+            if path.is_empty() {
+                continue;
+            }
+            match change.get("value") {
+                Some(value) if !value.is_null() => {
+                    put.insert(path.clone());
+                    self.fed.insert(path.clone());
+                    changes.push(Change::put(path, data(value)));
+                }
+                _ => {
+                    self.fed.remove(&path);
+                    changes.push(Change::remove(path));
+                }
+            }
+        }
+        if fed["reset"].as_bool() == Some(true) {
+            let gone: Vec<Vec<String>> = (self.fed.iter())
+                .filter(|path| !put.contains(*path))
+                .cloned()
+                .collect();
+            for path in gone {
+                self.fed.remove(&path);
+                changes.push(Change::remove(path));
+            }
+        }
+        if !changes.is_empty() {
+            self.scripts.apply(changes);
+        }
+    }
+
     fn unused() -> Phone {
         unreachable!("a phone view's state comes from View::new")
     }
 }
 
+fn session_path(id: &str) -> Vec<String> {
+    ["attn", "sessions", id].map(str::to_owned).to_vec()
+}
+
 fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
-    let body = phone.script.as_ref().map(|script| {
-        phone
-            .scripts
-            .draw(&(), TILE, script, phone.given_version, || {
-                phone.given.clone()
-            })
-    });
+    let body = match (&phone.module, &phone.script) {
+        (Some(module), _) => Some(phone.scripts.draw_screen(
+            &(),
+            TILE,
+            &module.entry,
+            &module.files,
+            phone.given.dark,
+        )),
+        (None, Some(script)) => Some(phone.scripts.draw(
+            &(),
+            TILE,
+            script,
+            phone.given_version,
+            || phone.given.clone(),
+        )),
+        (None, None) => None,
+    };
     let t = scheme_for(None).colors(cx.system_dark()).ui;
     col().w_full().h_full().fill(t.bg_tile).children(body)
 }
@@ -198,6 +308,39 @@ impl View {
         self.host
             .runtime_mut()
             .update(move |phone, _| phone.script = Some(script));
+    }
+
+    /// A module's screen to run in place of a view's script: `entry` among `files`, a JSON
+    /// object of each file's path and text.
+    pub fn set_module(&mut self, entry: &str, files: &str) -> Result<(), String> {
+        let files: BTreeMap<String, String> =
+            serde_json::from_str(files).map_err(|e| e.to_string())?;
+        let module = Module {
+            entry: entry.to_owned(),
+            files: Arc::new(files),
+        };
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.module = Some(module));
+        Ok(())
+    }
+
+    /// Changes to attn's data the screen reads, as [`Phone::feed`] takes them.
+    pub fn feed(&mut self, fed: &str) -> Result<(), String> {
+        let fed: Value = serde_json::from_str(fed).map_err(|e| e.to_string())?;
+        self.host
+            .runtime_mut()
+            .update(move |phone, _| phone.feed(&fed));
+        Ok(())
+    }
+
+    /// Module code's time per change since the view started, as markdown headed by `machine`.
+    pub fn change_times(&self, machine: &str) -> String {
+        let s = self.host.runtime().state.scripts.change_times();
+        format!(
+            "# attn module timing from real use\n\n{machine}\n\nModule code per change to attn's data: applying it, placing the agents it touched, and building the rows that moved, in milliseconds of the drawing thread.\n\n| Samples | Changes | Median ms | p99 ms | Worst ms |\n|---|---|---|---|---|\n| {} | {} | {:.3} | {:.3} | {:.3} |\n",
+            s.samples, s.changes, s.median_ms, s.p99_ms, s.worst_ms
+        )
     }
 
     /// `{"values": {...}, "answers": {...}, "commands": [...]}`, as the view's doors give them.

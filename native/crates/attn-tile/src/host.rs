@@ -16,6 +16,7 @@ use crate::fences::{self, Account};
 use crate::kept::Change;
 use crate::nodes::{self, Dragged};
 use crate::screen::{self, Screen, Shared};
+use crate::times::{ChangeSummary, ChangeTimes};
 
 /// What a script asked of attn, which the app carries out as its other parts' doors do.
 #[derive(Clone, Debug, PartialEq)]
@@ -288,6 +289,7 @@ pub struct Scripts<S, K = String> {
     forgotten: Vec<K>,
     started: Cell<u64>,
     changes: u64,
+    times: RefCell<ChangeTimes>,
     shape: std::marker::PhantomData<S>,
 }
 
@@ -300,6 +302,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             forgotten: Vec::new(),
             started: Cell::new(0),
             changes: 0,
+            times: RefCell::default(),
             shape: std::marker::PhantomData,
         }
     }
@@ -533,6 +536,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     ) -> Follow<K> {
         let tiles: Vec<Rc<Tile<K>>> = self.tiles.borrow().values().cloned().collect();
         let mut follow = Follow::default();
+        self.times.borrow_mut().built(self.shared.take_row_ms());
         for tile in &tiles {
             if tile.restart.take() {
                 self.start(tile);
@@ -681,11 +685,17 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     /// Takes changes to the kept data every screen reads: the items they affect wait to be placed
     /// again on the screens' next turns.
     pub fn apply(&self, changes: Vec<Change>) {
-        let touched = self.shared.apply(changes);
+        let mut times = self.times.borrow_mut();
+        times.built(self.shared.take_row_ms());
         let tiles = self.tiles.borrow();
-        for tile in tiles.values() {
-            tile.screen.touched(&touched);
-        }
+        let ((), ms) = fences::cpu_ms(|| {
+            let touched = self.shared.apply(changes);
+            for tile in tiles.values() {
+                tile.screen.touched(&touched);
+            }
+        });
+        times.changed(ms);
+        drop(times);
         if tiles.values().any(|tile| tile.screen.waiting())
             && let Some(waker) = self.waker.borrow().clone()
         {
@@ -712,10 +722,13 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             .collect();
         let budget_ms = fences::PLACE_MS / placing.len().max(1) as f64;
         let mut waiting = false;
+        let mut spent_ms = 0.0;
         for tile in placing {
-            let (placed, _) = entered(&tile.doors, || tile.screen.place(budget_ms));
+            let (placed, ms) = entered(&tile.doors, || tile.screen.place(budget_ms));
             waiting |= placed.waiting;
+            spent_ms += ms;
         }
+        self.times.borrow_mut().placed(spent_ms, waiting);
         let now_s = self.shared.now_s();
         let next_s = (tiles.iter())
             .filter(|tile| tile.running())
@@ -882,6 +895,11 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             }
         }
         reports
+    }
+
+    /// Module code's time for each change to kept data since the window started.
+    pub fn change_times(&self) -> ChangeSummary {
+        self.times.borrow().summary()
     }
 
     pub fn stats(&self, tile: &K) -> Option<Stats> {

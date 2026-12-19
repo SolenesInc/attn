@@ -1,6 +1,6 @@
 // To parse this data:
 //
-//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
+//   import { Convert, HomeGatewayArtifactBox, HomeGatewayArtifactChanged, HomeGatewayArtifactChunk, HomeGatewayArtifactClose, HomeGatewayArtifactComment, HomeGatewayArtifactCommentCommand, HomeGatewayArtifactCommentResult, HomeGatewayArtifactError, HomeGatewayArtifactGet, HomeGatewayArtifactOpen, HomeGatewayArtifactWindow, HomeGatewayAsk, HomeGatewayAskAnswer, HomeGatewayAskAnswerArtifact, HomeGatewayAskAnswerCommand, HomeGatewayAskAnswerResult, HomeGatewayAskChoice, HomeGatewayAskCommandBlock, HomeGatewayAskCommandOpen, HomeGatewayAskCommandOpenResult, HomeGatewayAskCommandRun, HomeGatewayAskCommandRunState, HomeGatewayAskDefault, HomeGatewayAskEvent, HomeGatewayAskFile, HomeGatewayAskImage, HomeGatewayAskImageChunk, HomeGatewayAskImageError, HomeGatewayAskNumberSpec, HomeGatewayAskPart, HomeGatewayAskPlace, HomeGatewayAskQuestion, HomeGatewayAskQuestionKind, HomeGatewayAskReply, HomeGatewayAskSeedMentions, HomeGatewayAskSeedMentionsResult, HomeGatewayAskThread, HomeGatewayAskWhen, HomeGatewayAskWhenOp, HomeGatewayAsks, HomeGatewayAttnData, HomeGatewayCheckState, HomeGatewayCheckTally, HomeGatewayCrewMemberBetweenSessions, HomeGatewayCrewStart, HomeGatewayCrewStartResult, HomeGatewayDataChange, HomeGatewayDelegationRole, HomeGatewayGarden, HomeGatewayGardenSeeds, HomeGatewayHello, HomeGatewayLaunch, HomeGatewayModule, HomeGatewayModuleScreen, HomeGatewayModuleSources, HomeGatewayPairingRevoke, HomeGatewayPairingRevokeResult, HomeGatewayPing, HomeGatewayPlotProgress, HomeGatewayPong, HomeGatewayProfile, HomeGatewayPushBell, HomeGatewayPushBellClear, HomeGatewayPushBellClearResult, HomeGatewayPushBellScope, HomeGatewayPushBellSet, HomeGatewayPushBellSetResult, HomeGatewayPushKey, HomeGatewayPushLevel, HomeGatewayPushNotify, HomeGatewayPushPrefs, HomeGatewayPushPrefsEvent, HomeGatewayPushPrefsSet, HomeGatewayPushPrefsSetResult, HomeGatewayPushRules, HomeGatewayRefused, HomeGatewaySeed, HomeGatewaySeedBlockToggle, HomeGatewaySeedBodyChunk, HomeGatewaySeedBodyFormat, HomeGatewaySeedBodyGet, HomeGatewaySeedBodyMismatch, HomeGatewaySeedChanged, HomeGatewaySeedCheck, HomeGatewaySeedDetail, HomeGatewaySeedError, HomeGatewaySeedGet, HomeGatewaySeedLogEntry, HomeGatewaySeedMention, HomeGatewaySeedMove, HomeGatewaySeedNoteCommand, HomeGatewaySeedResult, HomeGatewaySeedStatus, HomeGatewaySeedVerb, HomeGatewaySeedWait, HomeGatewaySeedWaitAction, HomeGatewaySeedWaitEndCommand, HomeGatewaySession, HomeGatewaySessionState, HomeGatewaySessions, HomeGatewayUnserved, HomeGatewayWaitCondition, HomeGatewayWaitConditionKind, HomeGatewayWaitEnd, HomeGatewayWaitEndCause, HomeGatewayWaitWakes, HomeGatewayWakeCheck, HomeGatewayWakeCheckState, HomeGatewayWelcome, SubmitPrompt, SubmitResult, TerminalAttach, TerminalCredit, TerminalDetach, TerminalEnded, TerminalError, TerminalFocus, TerminalInput, TerminalResize, TerminalResized, TerminalScreen } from "./generated";
 //
 //   const homeGatewayArtifactBox = Convert.toHomeGatewayArtifactBox(json);
 //   const homeGatewayArtifactChanged = Convert.toHomeGatewayArtifactChanged(json);
@@ -42,16 +42,21 @@
 //   const homeGatewayAskWhen = Convert.toHomeGatewayAskWhen(json);
 //   const homeGatewayAskWhenOp = Convert.toHomeGatewayAskWhenOp(json);
 //   const homeGatewayAsks = Convert.toHomeGatewayAsks(json);
+//   const homeGatewayAttnData = Convert.toHomeGatewayAttnData(json);
 //   const homeGatewayCheckState = Convert.toHomeGatewayCheckState(json);
 //   const homeGatewayCheckTally = Convert.toHomeGatewayCheckTally(json);
 //   const homeGatewayCrewMemberBetweenSessions = Convert.toHomeGatewayCrewMemberBetweenSessions(json);
 //   const homeGatewayCrewStart = Convert.toHomeGatewayCrewStart(json);
 //   const homeGatewayCrewStartResult = Convert.toHomeGatewayCrewStartResult(json);
+//   const homeGatewayDataChange = Convert.toHomeGatewayDataChange(json);
 //   const homeGatewayDelegationRole = Convert.toHomeGatewayDelegationRole(json);
 //   const homeGatewayGarden = Convert.toHomeGatewayGarden(json);
 //   const homeGatewayGardenSeeds = Convert.toHomeGatewayGardenSeeds(json);
 //   const homeGatewayHello = Convert.toHomeGatewayHello(json);
 //   const homeGatewayLaunch = Convert.toHomeGatewayLaunch(json);
+//   const homeGatewayModule = Convert.toHomeGatewayModule(json);
+//   const homeGatewayModuleScreen = Convert.toHomeGatewayModuleScreen(json);
+//   const homeGatewayModuleSources = Convert.toHomeGatewayModuleSources(json);
 //   const homeGatewayPairingRevoke = Convert.toHomeGatewayPairingRevoke(json);
 //   const homeGatewayPairingRevokeResult = Convert.toHomeGatewayPairingRevokeResult(json);
 //   const homeGatewayPing = Convert.toHomeGatewayPing(json);
@@ -710,6 +715,22 @@ export enum HomeGatewayAsksEvent {
     Asks = "asks",
 }
 
+export interface HomeGatewayAttnData {
+    changes: ChangeElement[];
+    event:   HomeGatewayAttnDataEvent;
+    [property: string]: any;
+}
+
+export interface ChangeElement {
+    path:   string[];
+    value?: any;
+    [property: string]: any;
+}
+
+export enum HomeGatewayAttnDataEvent {
+    AttnData = "attn_data",
+}
+
 export interface HomeGatewayCheckTally {
     confirmed: number;
     total:     number;
@@ -746,6 +767,12 @@ export interface HomeGatewayCrewStartResult {
 
 export enum HomeGatewayCrewStartResultEvent {
     CrewStartResult = "crew_start_result",
+}
+
+export interface HomeGatewayDataChange {
+    path:   string[];
+    value?: any;
+    [property: string]: any;
 }
 
 export interface HomeGatewayDelegationRole {
@@ -897,6 +924,46 @@ export enum HomeGatewayHelloCmd {
 export interface HomeGatewayLaunch {
     error?: string;
     step:   string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayModule {
+    files:   { [key: string]: string };
+    name:    string;
+    screens: ScreenElement[];
+    version: number;
+    [property: string]: any;
+}
+
+export interface ScreenElement {
+    name:   string;
+    place:  string;
+    script: string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayModuleScreen {
+    name:   string;
+    place:  string;
+    script: string;
+    [property: string]: any;
+}
+
+export interface HomeGatewayModuleSources {
+    event:   HomeGatewayModuleSourcesEvent;
+    modules: ModuleElement[];
+    [property: string]: any;
+}
+
+export enum HomeGatewayModuleSourcesEvent {
+    ModuleSources = "module_sources",
+}
+
+export interface ModuleElement {
+    files:   { [key: string]: string };
+    name:    string;
+    screens: ScreenElement[];
+    version: number;
     [property: string]: any;
 }
 
@@ -1985,6 +2052,14 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayAsks")), null, 2);
     }
 
+    public static toHomeGatewayAttnData(json: string): HomeGatewayAttnData {
+        return cast(JSON.parse(json), r("HomeGatewayAttnData"));
+    }
+
+    public static homeGatewayAttnDataToJson(value: HomeGatewayAttnData): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayAttnData")), null, 2);
+    }
+
     public static toHomeGatewayCheckState(json: string): HomeGatewayCheckState {
         return cast(JSON.parse(json), r("HomeGatewayCheckState"));
     }
@@ -2025,6 +2100,14 @@ export class Convert {
         return JSON.stringify(uncast(value, r("HomeGatewayCrewStartResult")), null, 2);
     }
 
+    public static toHomeGatewayDataChange(json: string): HomeGatewayDataChange {
+        return cast(JSON.parse(json), r("HomeGatewayDataChange"));
+    }
+
+    public static homeGatewayDataChangeToJson(value: HomeGatewayDataChange): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayDataChange")), null, 2);
+    }
+
     public static toHomeGatewayDelegationRole(json: string): HomeGatewayDelegationRole {
         return cast(JSON.parse(json), r("HomeGatewayDelegationRole"));
     }
@@ -2063,6 +2146,30 @@ export class Convert {
 
     public static homeGatewayLaunchToJson(value: HomeGatewayLaunch): string {
         return JSON.stringify(uncast(value, r("HomeGatewayLaunch")), null, 2);
+    }
+
+    public static toHomeGatewayModule(json: string): HomeGatewayModule {
+        return cast(JSON.parse(json), r("HomeGatewayModule"));
+    }
+
+    public static homeGatewayModuleToJson(value: HomeGatewayModule): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayModule")), null, 2);
+    }
+
+    public static toHomeGatewayModuleScreen(json: string): HomeGatewayModuleScreen {
+        return cast(JSON.parse(json), r("HomeGatewayModuleScreen"));
+    }
+
+    public static homeGatewayModuleScreenToJson(value: HomeGatewayModuleScreen): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayModuleScreen")), null, 2);
+    }
+
+    public static toHomeGatewayModuleSources(json: string): HomeGatewayModuleSources {
+        return cast(JSON.parse(json), r("HomeGatewayModuleSources"));
+    }
+
+    public static homeGatewayModuleSourcesToJson(value: HomeGatewayModuleSources): string {
+        return JSON.stringify(uncast(value, r("HomeGatewayModuleSources")), null, 2);
     }
 
     public static toHomeGatewayPairingRevoke(json: string): HomeGatewayPairingRevoke {
@@ -2738,6 +2845,10 @@ function o(props: any[], additional: any) {
     return { props, additional };
 }
 
+function m(additional: any) {
+    return { props: [], additional };
+}
+
 function r(name: string) {
     return { ref: name };
 }
@@ -3120,6 +3231,14 @@ const typeMap: any = {
         { json: "event", js: "event", typ: r("HomeGatewayAsksEvent") },
         { json: "ids", js: "ids", typ: a("") },
     ], "any"),
+    "HomeGatewayAttnData": o([
+        { json: "changes", js: "changes", typ: a(r("ChangeElement")) },
+        { json: "event", js: "event", typ: r("HomeGatewayAttnDataEvent") },
+    ], "any"),
+    "ChangeElement": o([
+        { json: "path", js: "path", typ: a("") },
+        { json: "value", js: "value", typ: u(undefined, "any") },
+    ], "any"),
     "HomeGatewayCheckTally": o([
         { json: "confirmed", js: "confirmed", typ: 0 },
         { json: "total", js: "total", typ: 0 },
@@ -3141,6 +3260,10 @@ const typeMap: any = {
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "event", js: "event", typ: r("HomeGatewayCrewStartResultEvent") },
         { json: "request_id", js: "request_id", typ: "" },
+    ], "any"),
+    "HomeGatewayDataChange": o([
+        { json: "path", js: "path", typ: a("") },
+        { json: "value", js: "value", typ: u(undefined, "any") },
     ], "any"),
     "HomeGatewayDelegationRole": o([
         { json: "builtin", js: "builtin", typ: u(undefined, "") },
@@ -3216,6 +3339,32 @@ const typeMap: any = {
     "HomeGatewayLaunch": o([
         { json: "error", js: "error", typ: u(undefined, "") },
         { json: "step", js: "step", typ: "" },
+    ], "any"),
+    "HomeGatewayModule": o([
+        { json: "files", js: "files", typ: m("") },
+        { json: "name", js: "name", typ: "" },
+        { json: "screens", js: "screens", typ: a(r("ScreenElement")) },
+        { json: "version", js: "version", typ: 0 },
+    ], "any"),
+    "ScreenElement": o([
+        { json: "name", js: "name", typ: "" },
+        { json: "place", js: "place", typ: "" },
+        { json: "script", js: "script", typ: "" },
+    ], "any"),
+    "HomeGatewayModuleScreen": o([
+        { json: "name", js: "name", typ: "" },
+        { json: "place", js: "place", typ: "" },
+        { json: "script", js: "script", typ: "" },
+    ], "any"),
+    "HomeGatewayModuleSources": o([
+        { json: "event", js: "event", typ: r("HomeGatewayModuleSourcesEvent") },
+        { json: "modules", js: "modules", typ: a(r("ModuleElement")) },
+    ], "any"),
+    "ModuleElement": o([
+        { json: "files", js: "files", typ: m("") },
+        { json: "name", js: "name", typ: "" },
+        { json: "screens", js: "screens", typ: a(r("ScreenElement")) },
+        { json: "version", js: "version", typ: 0 },
     ], "any"),
     "HomeGatewayPairingRevoke": o([
         { json: "cmd", js: "cmd", typ: r("HomeGatewayPairingRevokeCmd") },
@@ -3711,6 +3860,9 @@ const typeMap: any = {
     "HomeGatewayAsksEvent": [
         "asks",
     ],
+    "HomeGatewayAttnDataEvent": [
+        "attn_data",
+    ],
     "HomeGatewayCrewStartCmd": [
         "crew_start",
     ],
@@ -3761,6 +3913,9 @@ const typeMap: any = {
     ],
     "HomeGatewayHelloCmd": [
         "hello",
+    ],
+    "HomeGatewayModuleSourcesEvent": [
+        "module_sources",
     ],
     "HomeGatewayPairingRevokeCmd": [
         "pairing_revoke",

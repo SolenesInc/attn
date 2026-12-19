@@ -9,6 +9,7 @@ export const AppRoute = Route.union({
   Pairings: Route.make('/pairings'),
   Garden: Route.make('/garden'),
   Timing: Route.make('/timing'),
+  Module: Route.make('/module/:pairingId', { params: { pairingId: Schema.String } }),
   Ask: Route.make('/ask/:pairingId/:askId', { params: { pairingId: Schema.String, askId: Schema.String } }),
   Seed: Route.make('/seed/:pairingId/:seedId', {
     params: { pairingId: Schema.String, seedId: Schema.String },
@@ -84,6 +85,8 @@ export const navigationOf = (message: AppMessage) => {
       )
     case 'PressedSeed':
       return open(AppRoute.Seed({ params: { pairingId: message.pairingId, seedId: message.seedId } }))
+    case 'PressedModule':
+      return open(AppRoute.Module({ params: { pairingId: message.pairingId } }))
     case 'PressedNotifications':
       return open(AppRoute.Notifications({ params: { pairingId: message.pairingId } }))
     case 'PressedSession':

@@ -213,6 +213,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	d.syncModulePrograms(profile, a.Module)
 	d.forgetModuleData(profile, a.Module)
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
+	d.homeGateway.nudgeModules()
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
 
@@ -283,6 +284,7 @@ func (d *Daemon) moduleVersionChanged(profile, name string) {
 		return
 	}
 	d.toProfileClients(profile, moduleSourceEvent(profile, source))
+	d.homeGateway.nudgeModules()
 	d.reconcileModuleData(profile, source.Manifest)
 	d.syncModulePrograms(profile, name)
 }

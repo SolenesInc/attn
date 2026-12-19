@@ -629,6 +629,14 @@ type HomeGatewayAsks struct {
 	Ids []string `json:"ids"`
 }
 
+type HomeGatewayAttnData struct {
+	// Changes corresponds to the JSON schema field "changes".
+	Changes []HomeGatewayDataChange `json:"changes"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+}
+
 type HomeGatewayCheckState string
 
 const HomeGatewayCheckStateConfirmed HomeGatewayCheckState = "confirmed"
@@ -687,6 +695,14 @@ type HomeGatewayCrewStartResult struct {
 	RequestID string `json:"request_id"`
 }
 
+type HomeGatewayDataChange struct {
+	// Path corresponds to the JSON schema field "path".
+	Path []string `json:"path"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value interface{} `json:"value,omitempty,omitzero"`
+}
+
 type HomeGatewayDelegationRole struct {
 	// Builtin corresponds to the JSON schema field "builtin".
 	Builtin *string `json:"builtin,omitempty,omitzero"`
@@ -731,6 +747,39 @@ type HomeGatewayLaunch struct {
 
 	// Step corresponds to the JSON schema field "step".
 	Step string `json:"step"`
+}
+
+type HomeGatewayModule struct {
+	// Files corresponds to the JSON schema field "files".
+	Files RecordString `json:"files"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Screens corresponds to the JSON schema field "screens".
+	Screens []HomeGatewayModuleScreen `json:"screens"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type HomeGatewayModuleScreen struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place string `json:"place"`
+
+	// Script corresponds to the JSON schema field "script".
+	Script string `json:"script"`
+}
+
+type HomeGatewayModuleSources struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Modules corresponds to the JSON schema field "modules".
+	Modules []HomeGatewayModule `json:"modules"`
 }
 
 type HomeGatewayPairingRevoke struct {
@@ -1492,6 +1541,8 @@ type HomeGatewayWelcome struct {
 	// PushPrefs corresponds to the JSON schema field "push_prefs".
 	PushPrefs *HomeGatewayPushPrefs `json:"push_prefs,omitempty,omitzero"`
 }
+
+type RecordString map[string]interface{}
 
 type SubmitPrompt struct {
 	// Cmd corresponds to the JSON schema field "cmd".

@@ -6,6 +6,7 @@ import type {
 import { Schema } from 'effect'
 import { PhoneAsk } from './asks/ask'
 import { GardenSeed } from './garden/seed'
+import { AttnData, ModuleSource } from './moduleData'
 import { Pairing } from './pairing'
 
 export const SessionState = Schema.Literals([
@@ -134,6 +135,8 @@ export const Home = Schema.Struct({
   asks: Schema.Array(PhoneAsk),
   garden: Schema.NullOr(Schema.Array(GardenSeed)),
   pushPrefs: PushPrefs,
+  modules: Schema.Array(ModuleSource),
+  attnData: AttnData,
 })
 export type Home = typeof Home.Type
 

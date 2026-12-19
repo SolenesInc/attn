@@ -5,6 +5,8 @@ import type {
   HomeGatewayPushPrefs,
   HomeGatewaySeed,
   HomeGatewayCrewMemberBetweenSessions,
+  HomeGatewayDataChange,
+  HomeGatewayModule,
   HomeGatewaySession,
   TerminalScreen,
 } from './homeGateway/generated'
@@ -83,6 +85,8 @@ export type LinkEvent =
   | { readonly _tag: 'Asks'; readonly asks: ReadonlyArray<HomeGatewayAsk> }
   | { readonly _tag: 'Garden'; readonly seeds: ReadonlyArray<HomeGatewaySeed> }
   | { readonly _tag: 'SeedChanged'; readonly seedId: string }
+  | { readonly _tag: 'ModuleSources'; readonly modules: ReadonlyArray<HomeGatewayModule> }
+  | { readonly _tag: 'AttnData'; readonly changes: ReadonlyArray<HomeGatewayDataChange> }
   | { readonly _tag: 'HomeOffline' }
   | { readonly _tag: 'Lost'; readonly reason: string }
   | { readonly _tag: 'Closed'; readonly reason: string; readonly revoked: boolean }
@@ -352,6 +356,10 @@ const openSocket = (
         return onEvent({ _tag: 'SeedChanged', seedId: event.seed_id })
       case 'push_prefs':
         return onEvent({ _tag: 'PushPrefs', pushPrefs: event.push_prefs })
+      case 'module_sources':
+        return onEvent({ _tag: 'ModuleSources', modules: event.modules })
+      case 'attn_data':
+        return onEvent({ _tag: 'AttnData', changes: event.changes })
       case 'artifact_changed':
         return onArtifact({
           artifactId: event.artifact_id,

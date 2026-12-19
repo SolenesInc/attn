@@ -172,6 +172,49 @@ pub unsafe extern "C" fn attn_tile_view_set_given(v: *mut View, given: *const c_
     }
 }
 
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `entry` is NUL-terminated and `files` is a
+/// NUL-terminated JSON object of each file's path and text.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_set_module(
+    v: *mut View,
+    entry: *const c_char,
+    files: *const c_char,
+) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).set_module(unsafe { text(entry) }, unsafe { text(files) }) {
+        log(&format!("module files are not JSON: {e}"));
+    }
+}
+
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `fed` is NUL-terminated JSON.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_feed(v: *mut View, fed: *const c_char) {
+    // SAFETY: as the function's contract says.
+    if let Err(e) = view!(v).feed(unsafe { text(fed) }) {
+        log(&format!("fed data is not JSON: {e}"));
+    }
+}
+
+/// Module code's time per change as markdown headed by `machine`, which the caller frees with
+/// `attn_tile_string_free`, or null.
+///
+/// # Safety
+/// `v` is a live view from `attn_tile_view_new`; `machine` is NUL-terminated.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn attn_tile_view_change_times(
+    v: *mut View,
+    machine: *const c_char,
+) -> *mut c_char {
+    let Some(view) = (unsafe { v.as_mut() }) else {
+        return std::ptr::null_mut();
+    };
+    // SAFETY: as the function's contract says.
+    let table = view.change_times(unsafe { text(machine) });
+    CString::new(table.replace('\0', " ")).map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
 /// What the script asked, as a JSON array the caller frees with `attn_tile_string_free`, or null.
 ///
 /// # Safety

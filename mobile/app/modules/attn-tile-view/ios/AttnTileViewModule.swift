@@ -10,14 +10,20 @@ public class AttnTileViewModule: Module {
       TileHost.all.removeValue(forKey: instance)?.close()
     }
 
+    Function("feed") { (instance: String, fed: String) in
+      DispatchQueue.main.async { TileHost.all[instance]?.feed(fed) }
+    }
+
+    AsyncFunction("moduleTiming") { (instance: String) -> String? in
+      guard let view = TileHost.all[instance]?.view, let out = attn_tile_view_change_times(view, machineLine()) else { return nil }
+      defer { attn_tile_string_free(out) }
+      return String(cString: out)
+    }
+    .runOnQueue(.main)
+
     AsyncFunction("timing") { (reps: Int) throws -> String in
-      var system = utsname()
-      uname(&system)
-      let model = withUnsafeBytes(of: &system.machine) { bytes in
-        String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
-      }
       let info = ProcessInfo.processInfo
-      let machine = "\(model), iOS \(info.operatingSystemVersionString), Low Power Mode \(info.isLowPowerModeEnabled ? "on" : "off"), thermal state \(thermal(info.thermalState)) at the start"
+      let machine = "\(machineLine()) at the start"
       DispatchQueue.main.sync { UIApplication.shared.isIdleTimerDisabled = true }
       defer { DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = false } }
       var stopped = false
@@ -30,11 +36,13 @@ public class AttnTileViewModule: Module {
     .runOnQueue(DispatchQueue(label: "attn.timing", qos: .userInitiated))
 
     View(AttnTileView.self) {
-      Events("onAsk")
+      Events("onAsk", "onReady")
       Prop("instance") { (view: AttnTileView, instance: String) in view.instance = instance }
       Prop("scriptFile") { (view: AttnTileView, file: String) in view.scriptFile = file }
       Prop("scriptSource") { (view: AttnTileView, source: String) in view.scriptSource = source }
       Prop("given") { (view: AttnTileView, given: String) in view.given = given }
+      Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
+      Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
     }
   }
 }
@@ -46,6 +54,16 @@ final class TimingStopped: Exception, @unchecked Sendable {
     super.init()
   }
   override var reason: String { "The timing run stopped: \(text)" }
+}
+
+private func machineLine() -> String {
+  var system = utsname()
+  uname(&system)
+  let model = withUnsafeBytes(of: &system.machine) { bytes in
+    String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+  }
+  let info = ProcessInfo.processInfo
+  return "\(model), iOS \(info.operatingSystemVersionString), Low Power Mode \(info.isLowPowerModeEnabled ? "on" : "off"), thermal state \(thermal(info.thermalState))"
 }
 
 private func thermal(_ state: ProcessInfo.ThermalState) -> String {
@@ -146,6 +164,16 @@ final class TileHost {
     want()
   }
 
+  func setModule(entry: String, files: String) {
+    attn_tile_view_set_module(view, entry, files)
+    want()
+  }
+
+  func feed(_ fed: String) {
+    attn_tile_view_feed(view, fed)
+    want()
+  }
+
   @objc private func tick(_ link: CADisplayLink) {
     guard shown, let view else {
       link.isPaused = true
@@ -203,7 +231,10 @@ final class TileDrag: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
 public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
+  let onReady = EventDispatcher()
   var instance: String? { didSet { if instance != oldValue { attach() } } }
+  var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
+  var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
   var scriptFile = "" { didSet { if scriptFile != oldValue { giveScript() } } }
   var scriptSource = "" { didSet { if scriptSource != oldValue { giveScript() } } }
   var given = "" { didSet { if given != oldValue { giveGiven() } } }
@@ -256,7 +287,14 @@ public final class AttnTileView: ExpoView {
     host.resize(bounds.size, scale: scale)
     giveScript()
     giveGiven()
+    giveModule()
     look()
+    onReady([:])
+  }
+
+  private func giveModule() {
+    guard !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
+    host?.setModule(entry: moduleEntry, files: moduleFiles)
   }
 
   private func giveScript() {

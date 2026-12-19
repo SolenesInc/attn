@@ -1,0 +1,161 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/protocol/homegateway"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+type phoneAttnData map[string]json.RawMessage
+
+func (p *testPhone) moduleSources() []homegateway.HomeGatewayModule {
+	p.t.Helper()
+	var message homegateway.HomeGatewayModuleSources
+	p.next("module_sources", &message)
+	return message.Modules
+}
+
+func (p *testPhone) attnChanges() []homegateway.HomeGatewayDataChange {
+	p.t.Helper()
+	var message homegateway.HomeGatewayAttnData
+	p.next("attn_data", &message)
+	return message.Changes
+}
+
+// keepUntil folds attn_data frames into data, as the phone does, until done holds.
+func (p *testPhone) keepUntil(data phoneAttnData, done func(phoneAttnData) bool) {
+	p.t.Helper()
+	for !done(data) {
+		for _, change := range p.attnChanges() {
+			key := strings.Join(change.Path, ".")
+			if change.Value == nil {
+				delete(data, key)
+				continue
+			}
+			raw, _ := json.Marshal(change.Value)
+			data[key] = raw
+		}
+	}
+}
+
+func (d phoneAttnData) session(t *testing.T, id string) protocol.Session {
+	t.Helper()
+	var session protocol.Session
+	if err := json.Unmarshal(d["attn.sessions."+id], &session); err != nil {
+		t.Fatalf("attn.sessions.%s = %s: %v", id, d["attn.sessions."+id], err)
+	}
+	return session
+}
+
+func (d phoneAttnData) field(t *testing.T, key, field string) any {
+	t.Helper()
+	var value map[string]any
+	if err := json.Unmarshal(d[key], &value); err != nil {
+		t.Fatalf("%s = %s: %v", key, d[key], err)
+	}
+	return value[field]
+}
+
+func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "asks_enabled", "true")
+	placeSessions(t, w, app, cli, "s1", "s2")
+	profile := app.SelectedProfile()
+	other := createProfile(app, "Work")
+	if err := w.InjectSession("theirs", "theirs", w.Path("theirs"), "claude", other.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	phone := connectPhone(t, w, "phone-a", profile)
+	phone.welcomed()
+	if modules := phone.moduleSources(); len(modules) != 0 {
+		t.Fatalf("with modules off the phone got modules %+v, want none", modules)
+	}
+
+	setSetting(t, app, "modules_enabled", "true")
+	modules := phone.moduleSources()
+	if len(modules) != 1 || modules[0].Name != "sessions" || !strings.Contains(fmt.Sprint(modules[0].Files["sessions.luau"]), "kept.list") {
+		t.Fatalf("modules = %+v, want the built-in sessions module with its script", modules)
+	}
+	if screens := modules[0].Screens; len(screens) != 1 || screens[0].Name != "sessions" || screens[0].Place != "sidebar" {
+		t.Fatalf("sessions screens = %+v, want sessions in the sidebar", screens)
+	}
+
+	data := phoneAttnData{}
+	phone.keepUntil(data, func(d phoneAttnData) bool {
+		return d["attn.sessions.s1"] != nil && d["attn.sessions.s2"] != nil && d["attn.placements.s2"] != nil && d["attn.settings.modules_enabled"] != nil
+	})
+	if _, theirs := data["attn.sessions.theirs"]; theirs {
+		t.Fatal("the phone got a session of another profile")
+	}
+	desktop := app.Pane("s1").DesktopID
+	for i, id := range []string{"s1", "s2"} {
+		shown := testworld.AwaitSession(app, id, func(protocol.Session) bool { return true })
+		if got := data.session(t, id); got.ID != shown.ID || got.ProfileID != profile || got.State != shown.State {
+			t.Fatalf("attn.sessions.%s = %+v, want the session the app shows %+v", id, got, shown)
+		}
+		placement := "attn.placements." + id
+		if got := data.field(t, placement, "desktop"); got != desktop {
+			t.Fatalf("%s desktop = %v, want %s", placement, got, desktop)
+		}
+		if got := data.field(t, placement, "order"); got != float64(i+1) {
+			t.Fatalf("%s order = %v, want %d", placement, got, i+1)
+		}
+	}
+	if data["attn.desktops."+desktop] == nil || data.field(t, "attn.machines.local", "reachable") != true {
+		t.Fatalf("attn data %v lacks the sessions' desktop or the local machine", data)
+	}
+	if got := string(data["attn.settings.modules_enabled"]); got != `"true"` {
+		t.Fatalf("attn.settings.modules_enabled = %s, want \"true\"", got)
+	}
+
+	until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)
+	app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: "s1", Until: until})
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d.session(t, "s1").TurnSnoozedUntil != nil })
+	if _, err := cli.AskOpen("s2", "", ":::question\nShip it?\n- [ ] Yes\n:::\n", "", w.Path("docs")); err != nil {
+		t.Fatal(err)
+	}
+	var changed []homegateway.HomeGatewayDataChange
+	for len(changed) == 0 || data["attn.asks.s2"] == nil {
+		changed = phone.attnChanges()
+		for _, change := range changed {
+			if strings.Join(change.Path, ".") == "attn.sessions.s1" {
+				t.Fatalf("an ask for s2 sent s1 again: %+v", changed)
+			}
+			if raw, err := json.Marshal(change.Value); err == nil && change.Value != nil {
+				data[strings.Join(change.Path, ".")] = raw
+			}
+		}
+	}
+	if got := data.field(t, "attn.asks.s2", "open"); got != float64(1) {
+		t.Fatalf("attn.asks.s2 open = %v, want 1", got)
+	}
+
+	board := newModuleFolder(t, cli, "board")
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
+		t.Fatalf("after applying board the phone got modules %+v, want board version 1 beside sessions", modules)
+	}
+	writeModuleFiles(t, board, map[string]string{"board.luau": changedModuleScript + "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	if modules := phone.moduleSources(); len(modules) != 1 || modules[0].Name != "sessions" {
+		t.Fatalf("after board grew past a frame the phone got modules %+v, want sessions alone", modules)
+	}
+
+	setSetting(t, app, "modules_enabled", "false")
+	if modules := phone.moduleSources(); len(modules) != 0 {
+		t.Fatalf("after modules turned off the phone got modules %+v, want none", modules)
+	}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return len(d) == 0 })
+}

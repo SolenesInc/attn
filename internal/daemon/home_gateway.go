@@ -51,6 +51,7 @@ var homeGatewayFacts = bus.Filter{
 	FactWorktreeSessionsRemoved,
 	FactOutpostChanged,
 	FactProfileRenamed,
+	FactProfileArrangementChanged,
 	FactSettingChanged,
 	FactAskOpened,
 	FactAskAmended,
@@ -125,17 +126,21 @@ type homeGatewayConns struct {
 }
 
 type homeGatewayConn struct {
-	phone         HomeGatewayPhone
-	caller        who.Actor
-	stream        HomeGatewayStream
-	sendMu        sync.Mutex
-	changed       chan struct{}
-	gardenChanged chan struct{}
-	seedChanges   chan struct{}
-	pinged        chan struct{}
-	api           int
-	sent          *homegateway.HomeGatewaySessions
-	sentPushPrefs *homegateway.HomeGatewayPushPrefs
+	phone          HomeGatewayPhone
+	caller         who.Actor
+	stream         HomeGatewayStream
+	sendMu         sync.Mutex
+	changed        chan struct{}
+	gardenChanged  chan struct{}
+	seedChanges    chan struct{}
+	pinged         chan struct{}
+	api            int
+	sent           *homegateway.HomeGatewaySessions
+	sentPushPrefs  *homegateway.HomeGatewayPushPrefs
+	modulesChanged chan struct{}
+	modulesOn      bool
+	sentModules    *homegateway.HomeGatewayModuleSources
+	sentData       map[attnDataKey]json.RawMessage
 
 	sentAskIDs []string
 	sentAsks   map[string][]byte
@@ -250,6 +255,10 @@ func (g *homeGatewayConns) nudge() {
 	g.signal(func(conn *homeGatewayConn) chan struct{} { return conn.changed })
 }
 
+func (g *homeGatewayConns) nudgeModules() {
+	g.signal(func(conn *homeGatewayConn) chan struct{} { return conn.modulesChanged })
+}
+
 func (g *homeGatewayConns) nudgeGarden() {
 	g.signal(func(conn *homeGatewayConn) chan struct{} { return conn.gardenChanged })
 }
@@ -296,7 +305,7 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 	stopClosing := context.AfterFunc(d.life.Context(), func() { stream.Close() })
 	defer stopClosing()
 
-	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
+	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), modulesChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
 		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}}
 	d.homeGateway.add(conn)
 	defer d.homeGateway.remove(conn)
@@ -322,6 +331,13 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			}
 			d.homeGatewayResumeAwaiting(conn)
 			if err := d.homeGatewaySendState(conn); err != nil {
+				return err
+			}
+		case <-conn.modulesChanged:
+			if !d.phoneAccessEnabled() {
+				return d.homeGatewayRefuse(conn, phoneAccessOff)
+			}
+			if err := d.homeGatewaySendModuleSources(conn); err != nil {
 				return err
 			}
 		case <-conn.gardenChanged:
@@ -410,6 +426,9 @@ func (d *Daemon) homeGatewaySendState(conn *homeGatewayConn) error {
 		return err
 	}
 	if err := d.homeGatewaySendAsks(conn); err != nil {
+		return err
+	}
+	if err := d.homeGatewaySendModules(conn); err != nil {
 		return err
 	}
 	return d.homeGatewaySendPushPrefs(conn)

@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 26;
+const HOME_GATEWAY_API_VERSION = 27;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -286,6 +286,48 @@ model HomeGatewaySessions {
   event: "sessions";
   sessions: HomeGatewaySession[];
   crew_between_sessions?: HomeGatewayCrewMemberBetweenSessions[];
+}
+
+// Since api 27, while the setting modules_enabled is on: the modules of the
+// pairing's profile, each with its source, after welcome and whenever one is
+// applied, undone, restored or removed. An empty list means the phone shows no
+// module; the home sends one when modules_enabled turns off.
+model HomeGatewayModuleSources {
+  event: "module_sources";
+  modules: HomeGatewayModule[];
+}
+
+// A module as `attn module show` names it: its running version, its screens
+// and its files, each path relative to the module's folder.
+model HomeGatewayModule {
+  name: string;
+  version: int32;
+  screens: HomeGatewayModuleScreen[];
+  files: Record<string>;
+}
+
+model HomeGatewayModuleScreen {
+  name: string;
+  script: string;
+  // sidebar, tile or title-bar, as module.toml says.
+  place: string;
+}
+
+// Since api 27, while the setting modules_enabled is on: attn's own data as a
+// module screen reads it, the same values the desktop app gives its screens.
+// Each change puts value at path, or removes path when value is absent. Paths
+// are ["attn", <slice>, <key>], slice one of sessions, desktops, placements,
+// settings, machines and asks. The home sends every item after welcome, then
+// only what changed, over as many frames as it needs; when modules_enabled
+// turns off, it removes every item.
+model HomeGatewayAttnData {
+  event: "attn_data";
+  changes: HomeGatewayDataChange[];
+}
+
+model HomeGatewayDataChange {
+  path: string[];
+  value?: unknown;
 }
 
 // Since api 10: starts a session for a crew member of the pairing's profile,

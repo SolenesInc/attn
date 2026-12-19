@@ -13,7 +13,7 @@ export type TileAsk =
   | { readonly kind: 'answer'; readonly name: string; readonly value: unknown }
   | { readonly kind: 'run'; readonly command: string; readonly args: unknown }
 
-type TileEvents = Native.ViewEvents & { readonly ask: { readonly asks: string } }
+type TileEvents = Native.ViewEvents & { readonly ask: { readonly asks: string }; readonly ready: {} }
 
 export const tileView = Native.defineView(
   () => new Native.Element<any, never, TileEvents, 'attn-tile'>('attn-tile'),

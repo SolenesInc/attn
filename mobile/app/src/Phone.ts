@@ -27,6 +27,7 @@ import {
   readPairingCode,
   type LinkTarget,
 } from 'attn-phone-core/pairing'
+import type { Fed } from 'attn-phone-core/moduleData'
 import { phoneKeysFromSecrets, randomPhoneKeySecrets, type PhoneKeys } from 'attn-phone-core/phoneKeys'
 import { Clock, Context, Data, Effect, Layer, Queue, Schema, Stream } from 'effect'
 import * as TurboModuleRegistry from 'react-native/Libraries/TurboModule/TurboModuleRegistry'
@@ -311,6 +312,8 @@ export class Phone extends Context.Service<
     ) => Effect.Effect<string, PhoneError | ImageRefusedError>
     readonly copy: (text: string) => Effect.Effect<void, PhoneError>
     readonly timing: (reps: number) => Effect.Effect<string, PhoneError>
+    readonly feedModule: (instance: string, fed: Fed) => Effect.Effect<void>
+    readonly moduleTiming: (instance: string) => Effect.Effect<string, PhoneError>
     readonly attachTerminal: (
       pairingId: string,
       terminalId: string,
@@ -490,6 +493,17 @@ export class Phone extends Context.Service<
             catch: phoneError,
           }),
         timing: (reps) => Effect.tryPromise({ try: () => native.tileView().timing(reps), catch: phoneError }),
+        feedModule: (instance, fed) =>
+          Effect.sync(() => {
+            if (device.os === 'ios') native.tileView().feed(instance, JSON.stringify(fed))
+          }),
+        moduleTiming: (instance) =>
+          Effect.tryPromise({ try: () => native.tileView().moduleTiming(instance), catch: phoneError }).pipe(
+            Effect.filterOrFail(
+              (table): table is string => table !== null,
+              () => new PhoneError({ message: 'The module screen is not open' }),
+            ),
+          ),
         pushTokens: Stream.callback<PushEvent>((queue) =>
           Effect.acquireRelease(
             Effect.tryPromise({

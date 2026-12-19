@@ -26,6 +26,7 @@ import { fromHomeGatewaySeed, type GardenSeed } from 'attn-phone-core/garden/see
 import { stillOf } from 'attn-phone-core/gif'
 import { WaitAction, waitKey, endedWaitShownMs, type WaitRequest } from 'attn-phone-core/garden/wait'
 import { homeForgetApi, homePushReconcileApi, type LinkEvent } from 'attn-phone-core/link'
+import { DataChange, applyChanges, everything, type Fed } from 'attn-phone-core/moduleData'
 import { Pairing, linkTarget, pairingId as pairingIdOf, type LinkTarget } from 'attn-phone-core/pairing'
 import {
   KnownPushBellScope,
@@ -454,6 +455,24 @@ export class ReconcilePush extends Command.Service<ReconcilePush>()('attn/Reconc
   )
 }
 
+export class FeedModule extends Command.Service<FeedModule>()('attn/FeedModule', {
+  args: { instance: Schema.String, reset: Schema.Boolean, changes: Schema.Array(DataChange) },
+  success: Schema.Void,
+  mode: 'queue',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const phone = yield* Phone
+      return ({ instance, reset, changes }) => phone.feedModule(instance, { reset, changes })
+    }),
+  )
+}
+
+export const moduleInstance = (pairingId: string) => `module:${pairingId}`
+
+const feedModule = (pairingId: string, fed: Fed) =>
+  FeedModule.make({ instance: moduleInstance(pairingId), ...fed }).pipe(Command.asNoop)
+
 const reconcilePush = (homeId: string, profileId: string, activeIds: ReadonlyArray<string>) =>
   ReconcilePush.make({ homeId, profileId, activeIds }).pipe(Command.asNoop)
 
@@ -501,6 +520,8 @@ const newHome = (pairing: Pairing): Home => ({
   asks: [],
   garden: null,
   pushPrefs: defaultPushPrefs,
+  modules: [],
+  attnData: {},
 })
 
 const updateHome = (homes: ReadonlyArray<Home>, pairingId: string, change: (home: Home) => Home) =>
@@ -835,6 +856,10 @@ const linkMessage = (pairingId: string, event: LinkEvent): OwnerMessage | null =
       return OwnerMessage.ReceivedGarden({ pairingId, seeds: event.seeds.map(fromHomeGatewaySeed) })
     case 'SeedChanged':
       return OwnerMessage.ChangedSeed({ pairingId, seedId: event.seedId })
+    case 'ModuleSources':
+      return OwnerMessage.ReceivedModules({ pairingId, modules: event.modules })
+    case 'AttnData':
+      return OwnerMessage.ReceivedAttnData({ pairingId, changes: event.changes })
     case 'HomeOffline':
       return OwnerMessage.WentOffline({ pairingId })
     case 'Lost':
@@ -1009,6 +1034,7 @@ export const Owner = Native.component({
         revoked: false,
         pairing: { ...home.pairing, homeName, profileName },
         pushPrefs: pushPrefs ?? defaultPushPrefs,
+        attnData: {},
       }))
       const home = homes.find((candidate) => candidate.pairing.id === pairingId)
       return $.evolve({
@@ -1019,6 +1045,7 @@ export const Owner = Native.component({
       }).run(
         ...(renamed ? [save(homes)] : []),
         ...(home && $.model.pushToken ? registerWith([home.pairing], $.model.pushToken) : []),
+        feedModule(pairingId, { reset: true, changes: [] }),
       )
     },
     ReceivedPushPrefs: ($, { pairingId, pushPrefs }) =>
@@ -1060,6 +1087,20 @@ export const Owner = Native.component({
       return $.set(out.model).run(...(out.commands ?? []))
     },
     ReceivedGarden: ($, { pairingId, seeds }) => receiveGarden($.model, pairingId, seeds),
+    ReceivedModules: ($, { pairingId, modules }) =>
+      $.evolve({ homes: (homes) => updateHome(homes, pairingId, (home) => ({ ...home, modules })) }),
+    ReceivedAttnData: ($, { pairingId, changes }) =>
+      $.evolve({
+        homes: (homes) =>
+          updateHome(homes, pairingId, (home) => ({
+            ...home,
+            attnData: applyChanges(home.attnData, changes),
+          })),
+      }).run(feedModule(pairingId, { reset: false, changes })),
+    ReadiedModuleView: ($, { pairingId }) => {
+      const home = $.model.homes.find((candidate) => candidate.pairing.id === pairingId)
+      return home ? $.run(feedModule(pairingId, everything(home.attnData))) : $.model
+    },
     ChangedSeed: ($, { pairingId, seedId }) =>
       $.evolve({
         seedChanges: (changes) => bump(changes, seedKey(pairingId, seedId)),
