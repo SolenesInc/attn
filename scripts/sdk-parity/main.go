@@ -15,7 +15,7 @@ const usage = `usage: sdk-parity <command>
   status [--family f] [--rows]             count manifest rows by status, unexercised planned rows and scenarios in force, per family
   replay-ts [family/name ...]              replay the reference against each committed recording through the player; every recording when none is named
   timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
-  probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders and delete those it no longer does
+  probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
 Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.`

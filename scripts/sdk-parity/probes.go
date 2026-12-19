@@ -18,7 +18,7 @@ import (
 )
 
 // probesCommand writes the rule probes a manifest calls for into the scenario folders, each frame and request filled
-// from its sdk.d.ts declaration at the pin, and deletes the probes no row calls for any more.
+// from its sdk.d.ts declaration at the pin, and deletes the probes no row calls for any more with their recordings.
 func probesCommand(args []string) error {
 	flags := flag.NewFlagSet("probes", flag.ContinueOnError)
 	manifestPath := flags.String("manifest", filepath.Join(corpusDir(), "manifest.json"), "the manifest whose rows call for probes")
@@ -82,6 +82,9 @@ func probesCommand(args []string) error {
 		if err := os.Remove(path); err != nil {
 			return err
 		}
+		if err := os.RemoveAll(filepath.Join(filepath.Dir(*out), "recordings", filepath.FromSlash(name))); err != nil {
+			return err
+		}
 		removed = append(removed, name)
 	}
 	fmt.Printf("%d rule probes for SDK %s in %s\n", len(probes), m.SDK, *out)
@@ -96,9 +99,6 @@ func probesCommand(args []string) error {
 	}
 	if todo := append(added, changed...); len(todo) > 0 {
 		fmt.Printf("record them: go run ./scripts/sdk-parity record %s\n", strings.Join(todo, " "))
-	}
-	if len(removed) > 0 {
-		fmt.Println("delete the removed probes' folders under recordings/")
 	}
 	return nil
 }
