@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/exit-with-pending-ask",
+  "scenario_sha256": "a3a886aa5a0ab67aca2fa5a735d2927dcb62d7b1a2d7634384bce15124f06105",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 325,
+  "identical_runs": 10
+}

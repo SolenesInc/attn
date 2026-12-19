@@ -1,0 +1,88 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "await": "error"
+        },
+        {
+          "resolve": "late"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        },
+        "wait": "late"
+      }
+    ]
+  },
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "type": "control_response",
+        "response": {
+          "subtype": "success",
+          "request_id": "",
+          "response": {}
+        }
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "running",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "emit": {
+        "type": "system",
+        "subtype": "session_state_changed",
+        "state": "requires_action",
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "request_id": "a1",
+        "request": {
+          "subtype": "can_use_tool",
+          "tool_name": "Bash",
+          "input": {
+            "command": "true"
+          },
+          "tool_use_id": "toolu_ask1"
+        }
+      }
+    },
+    {
+      "exit": 1
+    }
+  ]
+}

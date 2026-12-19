@@ -193,6 +193,48 @@ func TestTheScriptedCLIRecordsAStubbornClose(t *testing.T) {
 	})
 }
 
+// TestTheScriptedCLIWaitsForStdinEndThenSleepsOnTheBubblesClock: in process, an expect of stdin_end holds the asks
+// after it until stdin ends, and a sleep takes its milliseconds of bubble time, as the executable takes them in real
+// time when the reference records the scenario.
+func TestTheScriptedCLIWaitsForStdinEndThenSleepsOnTheBubblesClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := entry(t, "lifecycle/ask-after-close")
+		cli := fakeagent.ScriptClaude(e.Scenario)
+		p, err := cli.Start([]string{"claude"}, nil, "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stdout := bufio.NewReader(p.Stdout())
+		writeLine(t, p, json.RawMessage(`{"type":"control_request","request_id":"caller-1","request":{"subtype":"initialize"}}`))
+		readLine(t, stdout)
+		writeLine(t, p, json.RawMessage(`{"type":"user","message":{"role":"user","content":"say hello"},"parent_tool_use_id":null}`))
+		readLine(t, stdout)
+		readLine(t, stdout)
+		p.Stdin().Close()
+		readLine(t, stdout)
+		readLine(t, stdout)
+		asked := time.Now()
+		if exit := p.Wait(); exit.Code == nil || *exit.Code != 0 {
+			t.Fatalf("the scripted CLI ended with %+v, want exit 0", exit)
+		}
+		if slept := time.Since(asked); slept != 500*time.Millisecond {
+			t.Fatalf("the scripted CLI exited %v after its asks, want the script's 500ms sleep", slept)
+		}
+		var order []string
+		for _, ev := range cli.Recording(nil).Wire {
+			switch ev.Dir {
+			case sdkparity.DirStdinEnd:
+				order = append(order, ev.Dir)
+			case sdkparity.DirOut:
+				order = append(order, sdkparity.FrameKind(ev.Line))
+			}
+		}
+		if want := "control_response/success, system/session_state_changed, assistant, stdin_end, control_request/can_use_tool, control_request/hook_callback"; strings.Join(order, ", ") != want {
+			t.Fatalf("the scripted CLI wrote %q, want %q", strings.Join(order, ", "), want)
+		}
+	})
+}
+
 func driveAsRecorded(t *testing.T, cli *fakeagent.ClaudeCLI, rec sdkparity.Recording, proc int, parent []string) {
 	t.Helper()
 	p, err := cli.Start(argv(rec.Spawns[proc]), env(rec.Spawns[proc], parent), rec.Spawns[proc].Cwd)

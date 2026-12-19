@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/ask-after-close",
+  "scenario_sha256": "ba94fbc91e09acb3f60931fd3a0ccac81d2588f9d14073c3bd65a1eade7d3a3d",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 931,
+  "identical_runs": 10
+}
