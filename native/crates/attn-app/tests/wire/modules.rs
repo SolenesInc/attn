@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use attn_app::Action;
-use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent, Session};
+use attn_protocol::{
+    GardenBed, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    Seed, Session,
+};
 use attn_testkit::{Daemon, Target, World};
 
 use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, snoozed, turn};
@@ -237,4 +240,87 @@ return {
         says(world, "Drawn dark") || says(world, "Drawn light")
     });
     assert!(says(&world, "Drawn dark"));
+}
+
+const BY_BED: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local function bed_of(s, read): string
+	local seed = s.seed_id and read.item("attn.seeds", s.seed_id)
+	local bed = seed and seed.bed_id and read.item("attn.beds", seed.bed_id)
+	return if bed then bed.name else "No bed"
+end
+local sessions = kept.list("attn.sessions", {
+	order = function(s, read)
+		return { "all", bed_of(s, read), s.id }
+	end,
+	row = function(s, read, at)
+		return ui.text(s.id, { role = "listitem", label = "Open " .. bed_of(s, read) .. "/" .. s.id })
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "all", from = sessions })
+	end,
+}
+"#;
+
+fn staked(id: &str, seed: &str) -> Session {
+    Session {
+        seed_id: Some(seed.into()),
+        ..turn(id, 5)
+    }
+}
+
+fn in_bed(id: &str, bed: &str) -> Seed {
+    Seed {
+        bed_id: Some(bed.into()),
+        ..super::garden::seed(id, id)
+    }
+}
+
+fn bed(id: &str, name: &str) -> GardenBed {
+    GardenBed {
+        id: id.into(),
+        profile_id: "work".into(),
+        name: name.into(),
+        slug: name.to_lowercase(),
+        ..GardenBed::default()
+    }
+}
+
+fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
+    GardenSeedsUpdatedMessage {
+        profile_id: "work".into(),
+        total: seeds.len() as i64,
+        seeds,
+        beds: vec![bed("b-attn", "attn"), bed("b-land", "land")],
+        ..GardenSeedsUpdatedMessage::new()
+    }
+}
+
+#[test]
+fn a_screen_groups_agents_by_the_bed_of_the_seed_each_tends() {
+    let mut world = started(vec![staked("a", "s-1"), staked("b", "s-2"), turn("c", 5)]);
+    world.daemon.emit(garden(vec![
+        in_bed("s-1", "b-land"),
+        in_bed("s-2", "b-attn"),
+        in_bed("s-unstaked", "b-attn"),
+    ]));
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), BY_BED.to_owned())]),
+        ..the_sessions_module()
+    });
+    world.settle_until("the screen groups by bed", |world| {
+        rows(world) == ["No bed/c", "attn/b", "land/a"]
+    });
+
+    world.daemon.emit(garden(vec![
+        in_bed("s-1", "b-attn"),
+        in_bed("s-2", "b-attn"),
+    ]));
+    world.settle_until("a seed moved to another bed moves its agent", |world| {
+        rows(world) == ["No bed/c", "attn/a", "attn/b"]
+    });
 }

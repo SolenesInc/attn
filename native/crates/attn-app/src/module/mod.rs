@@ -242,6 +242,7 @@ pub(crate) struct Feed {
     settings_at: usize,
     reach_at: (usize, usize, bool),
     asks_at: usize,
+    garden_at: usize,
     sessions: HashMap<String, u64>,
     slices: HashMap<&'static str, BTreeMap<String, Data>>,
     second: i64,
@@ -363,6 +364,12 @@ impl Feed {
                 .collect();
             self.slice("asks", asks, &mut changes);
         }
+        if sessions_moved || at(&facts.garden) != self.garden_at {
+            self.garden_at = at(&facts.garden);
+            let (seeds, beds) = seeds_and_beds(facts, &mine);
+            self.slice("seeds", seeds, &mut changes);
+            self.slice("beds", beds, &mut changes);
+        }
         self.sessions_at = at(&facts.sessions);
         changes
     }
@@ -412,6 +419,43 @@ fn desktops_and_placements(
         })
         .collect();
     (desktops, placements)
+}
+
+fn seeds_and_beds(
+    facts: &Facts,
+    mine: &[&Session],
+) -> (BTreeMap<String, Data>, BTreeMap<String, Data>) {
+    let selected = &facts.profiles.selected;
+    let staked: HashSet<&str> = (mine.iter()).filter_map(|s| s.seed_id.as_deref()).collect();
+    let text = |value: &Option<String>| value.as_deref().map(Data::from);
+    let seeds = (facts.garden.of(selected).iter())
+        .filter(|seed| staked.contains(seed.id.as_str()))
+        .map(|seed| {
+            let fields = [
+                ("id", Some(Data::from(seed.id.as_str()))),
+                ("title", Some(Data::from(seed.title.as_str()))),
+                ("slug", Some(Data::from(seed.step_slug.as_str()))),
+                ("status", Some(Data::from(seed.status.as_str()))),
+                ("bed_id", text(&seed.bed_id)),
+                ("pulse", text(&seed.pulse)),
+            ];
+            let fields = (fields.into_iter())
+                .filter_map(|(name, value)| Some((name.to_owned(), value?)))
+                .collect();
+            (seed.id.clone(), Data::Map(fields))
+        })
+        .collect();
+    let beds = (facts.garden.beds_of(selected).iter())
+        .map(|bed| {
+            let fields = BTreeMap::from([
+                ("id".to_owned(), Data::from(bed.id.as_str())),
+                ("name".to_owned(), Data::from(bed.name.as_str())),
+                ("slug".to_owned(), Data::from(bed.slug.as_str())),
+            ]);
+            (bed.id.clone(), Data::Map(fields))
+        })
+        .collect();
+    (seeds, beds)
 }
 
 fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
