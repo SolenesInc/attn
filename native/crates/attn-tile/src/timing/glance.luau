@@ -1,6 +1,6 @@
 --!strict
 -- Glance's inbox as module code: chats with their messages inside, newest chat first, and the
--- open chat's messages in time order.
+-- open chat's messages newest first, as a list anchored at its bottom edge shows them.
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 
@@ -12,6 +12,10 @@ local function latest(c)
 		end
 	end
 	return at, last
+end
+
+local function newest_first(at: string): number
+	return -(tonumber((string.gsub(at, "%D", ""))) or 0)
 end
 
 local function unread(c): number
@@ -27,7 +31,7 @@ end
 local chats = {
 	order = function(c, read)
 		local at = latest(c)
-		return { if c.muted then "muted" else "chats", "~" .. at, c.id }
+		return { if c.muted then "muted" else "chats", newest_first(at), c.id }
 	end,
 	row = function(c, read)
 		local at, last = latest(c)
@@ -48,7 +52,7 @@ local chats = {
 
 local messages = {
 	order = function(m, read)
-		return { "messages", m.at, m.id }
+		return { "messages", newest_first(m.at), m.id }
 	end,
 	row = function(m, read)
 		return ui.col({ key = m.id, px = 8, py = 4, gap = 2 }, {

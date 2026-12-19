@@ -360,8 +360,12 @@ fn chat_id(c: usize) -> String {
     format!("chat-{c:04}")
 }
 
-fn message(c: usize, m: usize) -> (String, Data) {
-    let id = format!("m-{c:04}-{m:08}");
+fn message_id(c: usize, m: usize) -> String {
+    format!("m-{c:04}-{m:08}")
+}
+
+fn message(c: usize, m: usize, at_s: i64) -> (String, Data) {
+    let id = message_id(c, m);
     let fields = map([
         ("id", Data::String(id.clone())),
         (
@@ -374,10 +378,7 @@ fn message(c: usize, m: usize) -> (String, Data) {
                 "Message {m} in chat {c}: are we still on for the review this afternoon?"
             )),
         ),
-        (
-            "at",
-            Data::String(clock(-((MESSAGES as i64 - m as i64) * 90 + c as i64 * 7))),
-        ),
+        ("at", Data::String(clock(at_s))),
         ("read", Data::Bool(m + 3 < MESSAGES)),
     ]);
     (id, fields)
@@ -400,14 +401,14 @@ pub fn chats_load() -> Vec<Change> {
     (0..CHATS)
         .map(|c| {
             let messages = (0..MESSAGES)
-                .map(|m| message(c, m))
+                .map(|m| message(c, m, -((MESSAGES - m) as i64 * 90 + c as i64 * 7)))
                 .collect::<BTreeMap<_, _>>();
             Change::put(
                 vec!["glance".into(), "chats".into(), chat_id(c)],
                 Data::Map(BTreeMap::from([
                     ("id".to_owned(), Data::String(chat_id(c))),
                     ("title".to_owned(), Data::String(format!("Chat {c}"))),
-                    ("muted".to_owned(), Data::Bool(c % 9 == 0)),
+                    ("muted".to_owned(), Data::Bool(c % 9 == 8)),
                     ("messages".to_owned(), Data::Map(messages)),
                 ])),
             )
@@ -424,8 +425,8 @@ pub fn message_arrives(rep: usize) -> (usize, String, Vec<Change>) {
         1 + rep * 31 % (CHATS - 1)
     };
     let n = rep / 2 + MESSAGES;
-    let (id, value) = message(c, n);
-    let (oldest, _) = message(c, n - MESSAGES);
+    let (id, value) = message(c, n, rep as i64 + 1);
+    let oldest = message_id(c, n - MESSAGES);
     let mut add = messages_list(c);
     add.push(id.clone());
     let mut drop = messages_list(c);

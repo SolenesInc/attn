@@ -80,6 +80,10 @@ local function sessionKey(s, attn, now)
 	return { "settled", if desktop then desktop.order_key else "~", if here then here.order else 0, s.id }
 end
 
+local function newest_first(at: string): number
+	return -(tonumber((string.gsub(at, "%D", ""))) or 0)
+end
+
 local function chatKey(c)
 	local at = ""
 	for _, m in c.messages do
@@ -87,7 +91,7 @@ local function chatKey(c)
 			at = m.at
 		end
 	end
-	return { if c.muted then "muted" else "chats", "~" .. at, c.id }
+	return { if c.muted then "muted" else "chats", newest_first(at), c.id }
 end
 
 local function sessions(now)
@@ -109,7 +113,7 @@ local function chats(open)
 	end
 	local inside = {}
 	for id, m in data.glance.chats[open].messages do
-		table.insert(inside, { k = { "messages", m.at, m.id }, id = id })
+		table.insert(inside, { k = { "messages", newest_first(m.at), m.id }, id = id })
 	end
 	return { sorted(items), sorted(inside) }
 end

@@ -313,10 +313,16 @@ fn list_name(list: &Path) -> &'static str {
 }
 
 fn changed_rows(o: &Ordered, before: &[String], keys: &BTreeSet<String>) -> Vec<String> {
-    o.keys()
+    let now: Vec<String> = o.keys().take(VIEW).map(str::to_owned).collect();
+    let touched: Vec<String> = keys.iter().cloned().collect();
+    view_rows(&now, before, &touched)
+}
+
+fn view_rows(now: &[String], before: &[String], touched: &[String]) -> Vec<String> {
+    now.iter()
         .take(VIEW)
-        .filter(|k| keys.contains(*k) || !before.iter().any(|b| b == k))
-        .map(str::to_owned)
+        .filter(|k| touched.contains(k) || !before.iter().take(VIEW).any(|b| b == *k))
+        .cloned()
         .collect()
 }
 
@@ -424,19 +430,7 @@ impl Sessions {
         let samples = (0..reps)
             .map(|r| {
                 let (changes, rows): (Vec<Change>, &PickSessionRows) = match case {
-                    Case::OneChanges => (
-                        vec![fixture::session_change(r).1],
-                        &|now, before, touched| {
-                            now.iter()
-                                .take(VIEW)
-                                .filter(|k| {
-                                    touched.contains(k)
-                                        || !before.iter().take(VIEW).any(|b| b == *k)
-                                })
-                                .cloned()
-                                .collect()
-                        },
-                    ),
+                    Case::OneChanges => (vec![fixture::session_change(r).1], &view_rows),
                     Case::EveryItemReads => {
                         (vec![fixture::every_item_reads(r)], &|now, before, _| {
                             now.iter()
@@ -581,14 +575,12 @@ impl Nested {
             Data::List(keys) => keys_of(keys),
             _ => Vec::new(),
         });
-        same_order(
-            &self.chats,
-            &lists.next().unwrap_or_default(),
-            "for chats after first load",
-        );
+        let mut chat_order = lists.next().unwrap_or_default();
+        let mut message_order = lists.next().unwrap_or_default();
+        same_order(&self.chats, &chat_order, "for chats after first load");
         same_order(
             &self.messages,
-            &lists.next().unwrap_or_default(),
+            &message_order,
             "for messages after first load",
         );
         (0..reps)
@@ -604,18 +596,25 @@ impl Nested {
                 let latency = wall.elapsed().as_secs_f64() * 1e3;
                 let mut spent = Spent::default();
                 let ((), take_ms) = cpu_ms(|| {
-                    let mut lists = answer.keys.into_iter();
-                    let chats = lists.next().map(|l| match l {
+                    let mut lists = answer.keys.into_iter().map(|l| match l {
                         Data::List(keys) => keys_of(keys),
                         _ => Vec::new(),
                     });
-                    drop(chats);
-                    spent += self.vm.row("chats", fixture::chat_path(chat));
-                    if chat == fixture::OPEN_CHAT {
-                        spent += self
-                            .vm
-                            .row("messages", under(&fixture::messages_list(chat), &message));
+                    let chats = lists.next().unwrap_or_default();
+                    let messages = lists.next().unwrap_or_default();
+                    let chat_id = fixture::chat_path(chat).pop().unwrap_or_default();
+                    for key in view_rows(&chats, &chat_order, &[chat_id]) {
+                        spent += self.vm.row("chats", under(&fixture::chats_list(), &key));
                     }
+                    for key in view_rows(&messages, &message_order, std::slice::from_ref(&message))
+                    {
+                        spent += self.vm.row(
+                            "messages",
+                            under(&fixture::messages_list(fixture::OPEN_CHAT), &key),
+                        );
+                    }
+                    chat_order = chats;
+                    message_order = messages;
                     self.vm.gc_step();
                 });
                 spent.native += send_ms;
