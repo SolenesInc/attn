@@ -56,6 +56,7 @@ type driverRun struct {
 	Out        string         `json:"out"`
 	API        string         `json:"api"`
 	MCPServers map[string]any `json:"mcpServers"`
+	Isolation  []string       `json:"isolation"`
 }
 
 func runReference(spec runSpec) (runResult, error) {
@@ -109,7 +110,7 @@ func runReference(spec runSpec) (runResult, error) {
 	defer stopMCP()
 	run := driverRun{
 		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: claudePath,
-		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers,
+		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers, Isolation: isolationKeys(),
 	}
 	runFile := filepath.Join(root, "run.json")
 	if err := writeJSON(runFile, run); err != nil {
@@ -119,7 +120,10 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	base := append(familyEnv(spec.scenario.Family(), baseEnv(root, api.URL, proxy.addr, path)), spec.extraEnv...)
+	base, err := parentEnv(append(familyEnv(spec.scenario.Family(), baseEnv(root, api.URL, proxy.addr, path)), spec.extraEnv...), spec.scenario.ParentEnv)
+	if err != nil {
+		return runResult{}, err
+	}
 	if spec.sdkEntrypoint {
 		base = launchenv.Without(base, "CLAUDE_CODE_ENTRYPOINT")
 	}

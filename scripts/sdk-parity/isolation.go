@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -116,6 +117,33 @@ func familyEnv(family string, base []string) []string {
 		return base
 	}
 	return append(slices.Clone(base), attnChatAgentEnv...)
+}
+
+// isolationKeys are the base variables an env option must keep, as "$parent:<name>": without them the CLI would
+// read the user's own HOME and reach hosts the proxy does not refuse. The entrypoint and USER are free to change.
+func isolationKeys() []string {
+	var keys []string
+	for _, kv := range baseEnv("", "", "", "") {
+		key, _, _ := strings.Cut(kv, "=")
+		if key != "CLAUDE_CODE_ENTRYPOINT" && key != "USER" {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// parentEnv is the environment the driver runs in: base with a scenario's parentEnv set over it. It may replace the
+// entrypoint or USER, never an isolation key.
+func parentEnv(base []string, extra map[string]string) ([]string, error) {
+	env := slices.Clone(base)
+	for _, key := range slices.Sorted(maps.Keys(extra)) {
+		if slices.Contains(isolationKeys(), key) {
+			return nil, fmt.Errorf("parentEnv.%s would replace an isolation variable of the base environment", key)
+		}
+		env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, key+"=") })
+		env = append(env, key+"="+extra[key])
+	}
+	return env, nil
 }
 
 func nodeBinary() (string, error) {

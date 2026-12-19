@@ -1,6 +1,7 @@
 // The reference driver: runs one scenario through the genuine TS Agent SDK and
 // writes the raw driver channels. It never normalizes; internal/sdkparity does.
 // Usage: node driver.mjs <run.json>
+import { spawn } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -135,12 +136,27 @@ class Input {
 }
 
 function substitute(value, replacements) {
+  if (typeof value === 'string' && value.startsWith('$parent:')) return parentVar(value.slice(8));
   if (typeof value === 'string') return value in replacements ? replacements[value] : value;
   if (Array.isArray(value)) return value.map((v) => substitute(v, replacements));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, replacements)]));
   }
   return value;
+}
+
+function parentVar(name) {
+  if (process.env[name] === undefined) fatal('$parent:' + name + ' names a variable the parent environment does not hold');
+  return process.env[name];
+}
+
+function spawnHook(options) {
+  const { command, args, cwd, env, signal } = options;
+  write('callbacks', {
+    callback: 'spawnClaudeCodeProcess',
+    input: { command, args, cwd: cwd ?? null, env: Object.keys(env).sort(), signal: signal !== undefined },
+  });
+  return spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'pipe'] });
 }
 
 function userMessage(send) {
@@ -273,6 +289,11 @@ function options(spec) {
   const opts = substitute(spec.options ?? {}, replacements());
   opts.pathToClaudeCodeExecutable = run.executable;
   if (opts.cwd === undefined && spec.entry !== 'prewarm') opts.cwd = run.cwd;
+  if (opts.env !== undefined) {
+    const dropped = run.isolation.filter((name) => opts.env[name] !== process.env[name]);
+    if (dropped.length > 0) fatal('an env option keeps the run isolated: give ' + dropped.map((n) => n + ' as "$parent:' + n + '"').join(', '));
+  }
+  if (opts.spawnClaudeCodeProcess === true) opts.spawnClaudeCodeProcess = spawnHook;
   const callbacks = scenario.callbacks ?? {};
   if (callbacks.canUseTool) opts.canUseTool = canUseTool(callbacks.canUseTool);
   if (callbacks.hooks) {
@@ -348,7 +369,12 @@ async function runQuery(spec, index) {
       );
     }
   } else {
-    q = sdk.query({ prompt, options: opts });
+    try {
+      q = sdk.query({ prompt, options: opts });
+    } catch (err) {
+      write('errors', errorData('options', err));
+      return;
+    }
   }
   const state = { paused: false, returning: false, resume: null, session: undefined };
   const reading = readMessages(q, state);

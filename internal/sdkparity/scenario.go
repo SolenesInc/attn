@@ -64,6 +64,7 @@ type Scenario struct {
 	Model     json.RawMessage
 	MCP       map[string]MCPServer
 	CLI       *CLIScript
+	ParentEnv map[string]string
 }
 
 type MCPTransport string
@@ -214,8 +215,8 @@ func (e *ScenarioError) Error() string {
 
 var (
 	sendKeys       = []string{"text", "content", "priority", "uuid", "shouldQuery", "isSynthetic", "client_composed", "origin", "timestamp"}
-	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "onElicitation", "onUserDialog", "abortController", "spawnClaudeCodeProcess", "stderr"}
-	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs"}
+	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "onElicitation", "onUserDialog", "abortController", "stderr"}
+	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs", "spawnClaudeCodeProcess"}
 	messageAwait   = regexp.MustCompile(`^message:[a-z_]+(/[a-z_]+)?$`)
 	sessionRef     = regexp.MustCompile(`^\$session:(\d+)$`)
 	mcpRef         = regexp.MustCompile(`^\$mcp:(.*)$`)
@@ -295,7 +296,7 @@ func (p *parser) scenario(data []byte) Scenario {
 		p.fail("", "%s is not a family; the families are %s", family, strings.Join(Families, ", "))
 	}
 	sc.Name = family + "/" + name
-	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp", "cli")
+	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp", "cli", "parentEnv")
 	if top == nil {
 		return sc
 	}
@@ -319,6 +320,12 @@ func (p *parser) scenario(data []byte) Scenario {
 	}
 	if raw, ok := top["model"]; ok {
 		sc.Model = raw
+	}
+	if raw, ok := top["parentEnv"]; ok {
+		if family != "spawn" {
+			p.fail("$.parentEnv", "only spawn scenarios set parentEnv; every other run starts from the base environment")
+		}
+		p.decode("$.parentEnv", raw, &sc.ParentEnv)
 	}
 	sc.MCP = p.mcpServers(top["mcp"])
 	if raw, ok := top["cli"]; ok {
@@ -762,6 +769,8 @@ func (p *parser) options(at string, raw json.RawMessage, index int) {
 			p.fail(at+"."+key, "the driver sets %s; callbacks come from the scenario's callbacks", key)
 		case slices.Contains(spawnOnly, key) && family != "spawn":
 			p.fail(at+"."+key, "only spawn scenarios set %s; the orchestrator gives every other run its own", key)
+		case key == "spawnClaudeCodeProcess" && string(value) != "true":
+			p.fail(at+"."+key, "write true: the driver's hook spawns the CLI and records what the SDK hands it")
 		case len(p.manifest.Rows) > 0 && !p.manifest.Declares("member:Options."+key):
 			p.fail(at+"."+key, "%s is not a member of Options in SDK %s%s", key, p.manifest.SDK, suggest(key, p.manifest.members("Options")))
 		}
