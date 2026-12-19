@@ -385,9 +385,7 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
   spare for one call and exit.
 - **Tools & schemas:** `--disallowedTools '*'` avoids ~19.3k tokens of tool
   definitions; `jsonSchema` on `initialize` returns `structured_output` only
-  under `--allowedTools`. Under `-p --output-format json --json-schema`,
-  `--verbose` wraps output in an event array whose last `type: "result"` holds
-  `structured_output`, `usage`, `modelUsage`, `total_cost_usd` `[2.1.310]`.
+  under `--allowedTools`.
 - **Model list:** the `initialize` answer's `models` give `supportsEffort` and
   `supportedEffortLevels` per model, and no default effort, per model or for
   the list `[2.1.337]`.
