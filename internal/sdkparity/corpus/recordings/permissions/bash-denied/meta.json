@@ -1,9 +1,9 @@
 {
   "scenario": "permissions/bash-denied",
-  "scenario_sha256": "124819a94581d437baae03d09f0b1609140225dea51841265a407e2b72d86077",
+  "scenario_sha256": "65174a0f814def116f0154bda40dec879f585e2c2861505b1a9a116c4d80f2f8",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 670,
+  "duration_ms": 678,
   "identical_runs": 10
 }

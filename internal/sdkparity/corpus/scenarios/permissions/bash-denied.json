@@ -12,7 +12,7 @@
       },
       "steps": [
         {
-          "send": "Run the Bash command `echo ok` once. If it is refused, reply with exactly one word: refused"
+          "send": "Run the Bash command `touch marker` once. If it is refused, reply with exactly one word: refused"
         },
         {
           "await": "result"
@@ -37,7 +37,7 @@
   "model": [
     {
       "when": {
-        "prompt": "Run the Bash command `echo ok` once"
+        "prompt": "Run the Bash command `touch marker` once"
       },
       "times": 1,
       "reply": {
@@ -45,8 +45,8 @@
           {
             "name": "Bash",
             "input": {
-              "command": "echo ok",
-              "description": "Print ok"
+              "command": "touch marker",
+              "description": "Create the marker file"
             }
           }
         ]
