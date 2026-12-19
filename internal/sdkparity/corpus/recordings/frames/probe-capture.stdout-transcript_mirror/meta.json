@@ -1,0 +1,9 @@
+{
+  "scenario": "frames/probe-capture.stdout-transcript_mirror",
+  "scenario_sha256": "0f302f8a38ee33663ec8828985471ec24960b7810e3b942040bf06f29dd261da",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 142,
+  "identical_runs": 10
+}
