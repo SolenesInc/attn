@@ -823,7 +823,7 @@ func TestOldNewEditOfALegacySeedChangesOnlyThePassage(t *testing.T) {
 
 const legacySeedSource = "---\ntitle: x\n---\n\nIntro line EDITME here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n**`code`** is bold.\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
 
-const legacySeedAfterEdit = "---\n\ntitle: x\n---\n\nIntro line EDITED here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n**`code`** is bold.\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
+var legacySeedAfterEdit = strings.Replace(legacySeedSource, "EDITME", "EDITED", 1)
 
 func plantLegacySeedWithDocs(t *testing.T, w *world) (*testworld.Peer, *client.Client, string, string) {
 	t.Helper()
