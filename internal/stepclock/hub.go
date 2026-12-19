@@ -19,6 +19,7 @@ type Hub struct {
 	workers  sync.WaitGroup
 	mu       sync.Mutex
 	peers    map[*peer]struct{}
+	stopped  map[int]bool
 	stepping sync.Mutex
 	firing   sync.Mutex
 	settled  chan struct{}
@@ -44,7 +45,7 @@ func Listen(socket string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), settled: make(chan struct{})}
+	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{})}
 	go func() {
 		defer close(h.accepted)
 		for {
@@ -151,30 +152,33 @@ func (h *Hub) Advance(ctx context.Context, d time.Duration) error {
 	h.mu.Lock()
 	h.pending.mark()
 	h.mu.Unlock()
-	return h.command(ctx, fmt.Sprintf("advance %s", d), "advanced", func(*peer) bool { return true })
+	return h.command(ctx, fmt.Sprintf("advance %s", d), "advanced")
 }
 
 func (h *Hub) Fire(ctx context.Context, name Name) error {
 	h.firing.Lock()
 	defer h.firing.Unlock()
-	return h.command(ctx, fmt.Sprintf("fire %s", name), "fired", func(p *peer) bool { return h.armsLocked(p, name) })
+	return h.command(ctx, fmt.Sprintf("fire %s", name), "fired")
 }
 
-func (h *Hub) armsLocked(p *peer, name Name) bool {
-	for key, t := range h.pending.timers {
-		if key.peer == p && t.name == name {
-			return true
-		}
+// Stopped marks the process pid as stopped, such as by SIGSTOP, so steps neither ask it nor wait for its answer until
+// it is marked running again.
+func (h *Hub) Stopped(pid int, stopped bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if stopped {
+		h.stopped[pid] = true
+	} else {
+		delete(h.stopped, pid)
 	}
-	return false
 }
 
-func (h *Hub) command(ctx context.Context, command, answer string, asked func(*peer) bool) error {
+func (h *Hub) command(ctx context.Context, command, answer string) error {
 	h.mu.Lock()
 	peers := make([]*peer, 0, len(h.peers))
 	answers := make(map[*peer]chan struct{}, len(h.peers))
 	for p := range h.peers {
-		if p.ready && asked(p) {
+		if p.ready && !h.stopped[p.pid] {
 			peers = append(peers, p)
 			answers[p] = make(chan struct{})
 			p.unanswered[answer] = append(p.unanswered[answer], answers[p])

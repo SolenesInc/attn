@@ -73,7 +73,8 @@ func (p *steppedProcess) advanceCancelledUnanswered() error {
 	return <-returned
 }
 
-func TestAnAdvanceItsCallerGaveUpOnNeitherStallsItsProcessNorAnswersTheNextAdvance(t *testing.T) {
+func listenHub(t *testing.T) (*stepclock.Hub, string) {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "attn-clock-")
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +97,39 @@ func TestAnAdvanceItsCallerGaveUpOnNeitherStallsItsProcessNorAnswersTheNextAdvan
 			t.Errorf("hub.Close did not return within %s", fakeagent.HangGuard)
 		}
 	})
+	return hub, socket
+}
+
+func TestAFireReachesAProcessWhoseArmedTimerTheHubHasNotReadYet(t *testing.T) {
+	hub, socket := listenHub(t)
+	process := connectProcess(t, hub, socket)
+	fired := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		defer cancel()
+		fired <- hub.Fire(ctx, "poll")
+	}()
+	received := make(chan string, 1)
+	go func() {
+		line, _ := process.reader.ReadString('\n')
+		received <- line
+	}()
+	select {
+	case err := <-fired:
+		t.Fatalf("Fire returned %v without asking the process, which may have armed a poll it has not reported yet", err)
+	case line := <-received:
+		if line != "fire poll\n" {
+			t.Fatalf("the process received %q, want fire poll", line)
+		}
+	}
+	process.send("fired poll")
+	if err := <-fired; err != nil {
+		t.Fatalf("an answered Fire reported %v", err)
+	}
+}
+
+func TestAnAdvanceItsCallerGaveUpOnNeitherStallsItsProcessNorAnswersTheNextAdvance(t *testing.T) {
+	hub, socket := listenHub(t)
 	process := connectProcess(t, hub, socket)
 
 	for range 2 {
