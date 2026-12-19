@@ -13,6 +13,11 @@ func (q *Query) InitializationResult() (claudesdk.InitializeResult, error) {
 	return readAs[claudesdk.InitializeResult](q, "initializationResult")
 }
 
+// Reinitialize sends the initialize request again and returns the CLI's fresh answer.
+func (q *Query) Reinitialize() (claudesdk.InitializeResult, error) {
+	return callAs[claudesdk.InitializeResult](q, "reinitialize")
+}
+
 func (q *Query) AccountInfo() (claudesdk.AccountInfo, error) {
 	return readAs[claudesdk.AccountInfo](q, "accountInfo")
 }

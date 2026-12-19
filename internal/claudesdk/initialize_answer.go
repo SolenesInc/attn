@@ -10,6 +10,7 @@ type controlState struct {
 	Answer   json.RawMessage `json:"answer,omitzero"`
 	Commands json.RawMessage `json:"commands,omitzero"`
 	Reads    []string        `json:"reads,omitzero"`
+	Request  json.RawMessage `json:"request,omitzero"`
 }
 
 // InitializeResult is the CLI's answer to initialize, as the CLI wrote it.
