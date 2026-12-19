@@ -3,16 +3,19 @@ package claudesdk
 import "fmt"
 
 type errorsState struct {
-	Failed      string `json:"failed,omitzero"`
-	ResultError bool   `json:"result_error,omitzero"`
+	Failed               string `json:"failed,omitzero"`
+	ResultError          bool   `json:"result_error,omitzero"`
+	StartupFailureReason string `json:"startup_failure_reason,omitzero"`
 }
 
-// ExitError ends a query whose CLI exited with an error: FromResult when an error result came before the exit.
+// ExitError ends a query whose CLI exited with an error: FromResult when an error result came before the exit, and
+// StartupFailureReason the startup_failure_reason of that result, as frames/error-result-without-idle records it.
 type ExitError struct {
-	Code       Opt[int]
-	Signal     string
-	Stderr     string
-	FromResult bool
+	Code                 Opt[int]
+	Signal               string
+	Stderr               string
+	FromResult           bool
+	StartupFailureReason string
 }
 
 func (e *ExitError) Error() string {
@@ -24,7 +27,11 @@ func (e *ExitError) Error() string {
 
 func (e *ExitError) Kind() ErrorKind {
 	if e.FromResult {
-		return ErrorKind{Name: "Error", Fields: Record[any]{{Key: "errorClass", Value: "error_result"}}}
+		fields := Record[any]{{Key: "errorClass", Value: "error_result"}}
+		if e.StartupFailureReason != "" {
+			fields = append(fields, Field[any]{Key: "startupFailureReason", Value: e.StartupFailureReason})
+		}
+		return ErrorKind{Name: "Error", Fields: fields}
 	}
 	fields := Record[any]{{Key: "errorClass", Value: "process_exited_nonzero"}}
 	if code, ok := e.Code.Get(); ok {
@@ -60,7 +67,7 @@ func (s *State) endError(ev Exited) error {
 		return nil
 	}
 	if s.d.Errors.ResultError {
-		return &ExitError{Code: ev.Code, Signal: ev.Signal, Stderr: ev.Stderr, FromResult: true}
+		return &ExitError{Code: ev.Code, Signal: ev.Signal, Stderr: ev.Stderr, FromResult: true, StartupFailureReason: s.d.Errors.StartupFailureReason}
 	}
 	return &ExitError{Code: ev.Code, Signal: ev.Signal, Stderr: ev.Stderr}
 }
