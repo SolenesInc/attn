@@ -1,0 +1,6 @@
+# Every place the port differs from the reference on purpose. sdkparity.Compare
+# applies a line only to the scenarios its glob names and only on its channel.
+# <name> <scenario glob> <channel> <what differs> <recording|-> <reason>
+double-sigterm  */*  lifecycle  repeated-sigterm   -                                  the reference's abort sends SIGTERM twice, an artifact of Node's spawn signal option; the port sends it once
+error-text      */*  errors     message-text       hooks/pre-tool-use-then-interrupt  error message text is attn's own wording, so SDK strings stay out of attn; only error kinds and data are compared
+group-kill      */*  lifecycle  signal-after-exit  -                                  attn kills the CLI's process group after the CLI exits (D13), which the SDK never does

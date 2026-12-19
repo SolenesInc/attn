@@ -1,0 +1,661 @@
+package sdkparity
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Tag string
+
+const (
+	TagLive   Tag = "live"
+	TagTiming Tag = "timing"
+	TagSlow   Tag = "slow"
+)
+
+type Entry string
+
+const (
+	EntryQuery   Entry = "query"
+	EntryStartup Entry = "startup"
+)
+
+type PromptKind string
+
+const (
+	PromptString PromptKind = "string"
+	PromptStream PromptKind = "stream"
+)
+
+type EndKind string
+
+const (
+	EndInput  EndKind = "input"
+	EndClose  EndKind = "close"
+	EndAbort  EndKind = "abort"
+	EndReturn EndKind = "return"
+	EndThrow  EndKind = "throw"
+)
+
+var Families = []string{
+	"spawn", "settings", "sessions", "turns", "frames", "kinds", "context", "permissions", "hooks",
+	"control", "interrupt", "mcp", "background", "errors", "lifecycle", "attn-chat", "headless",
+}
+
+type Scenario struct {
+	Name      string
+	Tags      []Tag
+	Files     map[string]string
+	Queries   []QuerySpec
+	Callbacks Callbacks
+	Model     json.RawMessage
+}
+
+func (s Scenario) Family() string {
+	family, _, _ := strings.Cut(s.Name, "/")
+	return family
+}
+
+type QuerySpec struct {
+	Entry          Entry
+	Prompt         PromptKind
+	StartupTimeout *time.Duration
+	Options        json.RawMessage
+	Steps          []StepSpec
+}
+
+type StepSpec struct {
+	Send    *Send
+	Await   string
+	Call    string
+	Args    []json.RawMessage
+	As      string
+	Resolve string
+	Release string
+	Pause   bool
+	Resume  bool
+	End     EndKind
+}
+
+type Send struct {
+	Text    string
+	Message json.RawMessage
+}
+
+type Callbacks struct {
+	CanUseTool []ToolAnswer
+	Hooks      map[string][]HookAnswer
+}
+
+type ToolAnswer struct {
+	Tool   string
+	Answer json.RawMessage
+	Wait   string
+}
+
+type HookAnswer struct {
+	Matcher string
+	Timeout *int
+	Answer  json.RawMessage
+	Wait    string
+}
+
+type Manifest struct {
+	SDK               string        `json:"sdk"`
+	ClaudeCodeVersion string        `json:"claudeCodeVersion"`
+	Rows              []ManifestRow `json:"rows"`
+}
+
+type ManifestRow struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Hash string `json:"hash"`
+}
+
+func (m Manifest) Declares(id string) bool {
+	i := sort.Search(len(m.Rows), func(i int) bool { return m.Rows[i].ID >= id })
+	return i < len(m.Rows) && m.Rows[i].ID == id
+}
+
+func (m Manifest) members(owner string) []string {
+	var names []string
+	prefix := "member:" + owner + "."
+	for _, row := range m.Rows {
+		if name, ok := strings.CutPrefix(row.ID, prefix); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+type ScenarioError struct {
+	File string
+	Path string
+	Msg  string
+}
+
+func (e *ScenarioError) Error() string {
+	if e.Path == "" {
+		return e.File + ": " + e.Msg
+	}
+	return e.File + ": " + e.Path + ": " + e.Msg
+}
+
+var (
+	sendKeys       = []string{"text", "content", "priority", "uuid", "shouldQuery", "isSynthetic", "client_composed", "origin", "timestamp"}
+	callerOwned    = []string{"pathToClaudeCodeExecutable", "canUseTool", "hooks", "abortController", "spawnClaudeCodeProcess", "stderr"}
+	spawnOnly      = []string{"env", "cwd", "executable", "executableArgs"}
+	messageAwait   = regexp.MustCompile(`^message:[a-z_]+(/[a-z_]+)?$`)
+	sessionRef     = regexp.MustCompile(`^\$session:(\d+)$`)
+	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end"}
+)
+
+func ParseScenario(file string, data []byte, m Manifest) (Scenario, error) {
+	p := &parser{file: file, manifest: m}
+	sc := p.scenario(data)
+	if p.err != nil {
+		return Scenario{}, p.err
+	}
+	return sc, nil
+}
+
+type parser struct {
+	file     string
+	manifest Manifest
+	err      error
+}
+
+func (p *parser) fail(at, format string, args ...any) {
+	if p.err == nil {
+		p.err = &ScenarioError{File: p.file, Path: at, Msg: fmt.Sprintf(format, args...)}
+	}
+}
+
+func (p *parser) object(at string, data json.RawMessage, allowed ...string) map[string]json.RawMessage {
+	var fields map[string]json.RawMessage
+	if err := strictUnmarshal(data, &fields); err != nil || fields == nil {
+		p.fail(at, "want a JSON object")
+		return nil
+	}
+	for key := range fields {
+		if !slices.Contains(allowed, key) {
+			p.fail(at+"."+key, "unknown key; the keys here are %s", strings.Join(allowed, ", "))
+		}
+	}
+	return fields
+}
+
+func (p *parser) decode(at string, data json.RawMessage, into any) bool {
+	if err := strictUnmarshal(data, into); err != nil {
+		p.fail(at, "%v", err)
+		return false
+	}
+	return true
+}
+
+func strictUnmarshal(data []byte, into any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	if err := dec.Decode(into); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("trailing data after the JSON value")
+	}
+	return nil
+}
+
+func (p *parser) scenario(data []byte) Scenario {
+	var sc Scenario
+	family, name, ok := scenarioName(p.file)
+	if !ok {
+		p.fail("", "a scenario lives at scenarios/<family>/<name>.json")
+		return sc
+	}
+	if !slices.Contains(Families, family) {
+		p.fail("", "%s is not a family; the families are %s", family, strings.Join(Families, ", "))
+	}
+	sc.Name = family + "/" + name
+	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model")
+	if top == nil {
+		return sc
+	}
+	if raw, ok := top["tags"]; ok {
+		var tags []Tag
+		if p.decode("$.tags", raw, &tags) {
+			for i, t := range tags {
+				if t != TagLive && t != TagTiming && t != TagSlow {
+					p.fail(fmt.Sprintf("$.tags[%d]", i), "%q is not a tag; tags are live, timing and slow", t)
+				}
+			}
+			sc.Tags = tags
+		}
+	}
+	if raw, ok := top["files"]; ok && p.decode("$.files", raw, &sc.Files) {
+		for name := range sc.Files {
+			if !strings.HasPrefix(name, "work/") || !isLocalPath(name) {
+				p.fail("$.files."+name, "a file path is relative to the run root and starts with work/")
+			}
+		}
+	}
+	if raw, ok := top["model"]; ok {
+		sc.Model = raw
+	}
+	sc.Callbacks = p.callbacks(top["callbacks"])
+	raw, ok := top["queries"]
+	var queries []json.RawMessage
+	if !ok || !p.decode("$.queries", raw, &queries) || len(queries) == 0 {
+		p.fail("$.queries", "a scenario runs at least one query")
+		return sc
+	}
+	waits := sc.Callbacks.waits()
+	resolved := map[string]bool{}
+	for i, q := range queries {
+		sc.Queries = append(sc.Queries, p.query(fmt.Sprintf("$.queries[%d]", i), q, i, sc.Callbacks, waits, resolved))
+	}
+	for label := range waits {
+		if !resolved[label] {
+			p.fail("$.callbacks", "the wait %q is never resolved by a step", label)
+		}
+	}
+	return sc
+}
+
+func scenarioName(file string) (family, name string, ok bool) {
+	clean := path.Clean(strings.ReplaceAll(file, "\\", "/"))
+	name, ok = strings.CutSuffix(path.Base(clean), ".json")
+	family = path.Base(path.Dir(clean))
+	return family, name, ok && name != "" && family != "." && family != "/"
+}
+
+func isLocalPath(name string) bool {
+	clean := path.Clean(name)
+	return clean == name && !path.IsAbs(clean) && !strings.HasPrefix(clean, "../") && clean != ".."
+}
+
+func (p *parser) callbacks(raw json.RawMessage) Callbacks {
+	var cb Callbacks
+	if raw == nil {
+		return cb
+	}
+	fields := p.object("$.callbacks", raw, "canUseTool", "hooks")
+	if tools, ok := fields["canUseTool"]; ok {
+		var entries []json.RawMessage
+		p.decode("$.callbacks.canUseTool", tools, &entries)
+		for i, e := range entries {
+			at := fmt.Sprintf("$.callbacks.canUseTool[%d]", i)
+			f := p.object(at, e, "tool", "answer", "wait")
+			var a ToolAnswer
+			if t, ok := f["tool"]; ok {
+				p.decode(at+".tool", t, &a.Tool)
+			}
+			a.Answer, a.Wait = p.answer(at, f)
+			cb.CanUseTool = append(cb.CanUseTool, a)
+		}
+	}
+	if hooks, ok := fields["hooks"]; ok {
+		var events map[string][]json.RawMessage
+		if p.decode("$.callbacks.hooks", hooks, &events) {
+			cb.Hooks = map[string][]HookAnswer{}
+		}
+		for event, entries := range events {
+			at := "$.callbacks.hooks." + event
+			if len(p.manifest.Rows) > 0 && !p.manifest.Declares("enum:HookEvent="+event) {
+				p.fail(at, "%s is not a HookEvent in SDK %s", event, p.manifest.SDK)
+			}
+			for i, e := range entries {
+				eat := fmt.Sprintf("%s[%d]", at, i)
+				f := p.object(eat, e, "matcher", "timeout", "answer", "wait")
+				var h HookAnswer
+				if m, ok := f["matcher"]; ok {
+					p.decode(eat+".matcher", m, &h.Matcher)
+				}
+				if t, ok := f["timeout"]; ok {
+					var timeout int
+					if p.decode(eat+".timeout", t, &timeout) {
+						h.Timeout = &timeout
+					}
+				}
+				h.Answer, h.Wait = p.answer(eat, f)
+				cb.Hooks[event] = append(cb.Hooks[event], h)
+			}
+		}
+	}
+	return cb
+}
+
+func (p *parser) answer(at string, f map[string]json.RawMessage) (json.RawMessage, string) {
+	answer, ok := f["answer"]
+	if !ok {
+		p.fail(at, "every callback entry has an answer; write null for no answer")
+	}
+	var wait string
+	if w, ok := f["wait"]; ok && p.decode(at+".wait", w, &wait) && !labelPattern.MatchString(wait) {
+		p.fail(at+".wait", "a wait label is letters, digits, '.', '_' or '-'")
+	}
+	return answer, wait
+}
+
+func (cb Callbacks) waits() map[string]bool {
+	waits := map[string]bool{}
+	for _, a := range cb.CanUseTool {
+		if a.Wait != "" {
+			waits[a.Wait] = true
+		}
+	}
+	for _, entries := range cb.Hooks {
+		for _, h := range entries {
+			if h.Wait != "" {
+				waits[h.Wait] = true
+			}
+		}
+	}
+	return waits
+}
+
+func (cb Callbacks) names() []string {
+	var names []string
+	if len(cb.CanUseTool) > 0 {
+		names = append(names, "canUseTool")
+	}
+	for event := range cb.Hooks {
+		names = append(names, event)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (p *parser) query(at string, raw json.RawMessage, index int, cb Callbacks, waits, resolved map[string]bool) QuerySpec {
+	var q QuerySpec
+	f := p.object(at, raw, "entry", "prompt", "startupTimeout", "options", "steps")
+	if f == nil {
+		return q
+	}
+	q.Entry = EntryQuery
+	if e, ok := f["entry"]; ok && p.decode(at+".entry", e, &q.Entry) && q.Entry != EntryQuery && q.Entry != EntryStartup {
+		p.fail(at+".entry", "entry is query or startup")
+	}
+	if pr, ok := f["prompt"]; !ok || !p.decode(at+".prompt", pr, &q.Prompt) || (q.Prompt != PromptString && q.Prompt != PromptStream) {
+		p.fail(at+".prompt", "prompt is string or stream")
+	}
+	if t, ok := f["startupTimeout"]; ok {
+		var ms int64
+		if q.Entry != EntryStartup {
+			p.fail(at+".startupTimeout", "only a startup entry has a startup timeout")
+		} else if p.decode(at+".startupTimeout", t, &ms) {
+			d := time.Duration(ms) * time.Millisecond
+			q.StartupTimeout = &d
+		}
+	}
+	q.Options = json.RawMessage("{}")
+	if o, ok := f["options"]; ok {
+		q.Options = o
+		p.options(at+".options", o, index)
+	}
+	var steps []json.RawMessage
+	if s, ok := f["steps"]; ok {
+		p.decode(at+".steps", s, &steps)
+	}
+	for i, s := range steps {
+		q.Steps = append(q.Steps, p.step(fmt.Sprintf("%s.steps[%d]", at, i), s))
+	}
+	p.checkSteps(at, q, cb, waits, resolved)
+	return q
+}
+
+func (p *parser) options(at string, raw json.RawMessage, index int) {
+	var opts map[string]json.RawMessage
+	if !p.decode(at, raw, &opts) {
+		return
+	}
+	family, _, _ := scenarioName(p.file)
+	for key, value := range opts {
+		switch {
+		case slices.Contains(callerOwned, key):
+			p.fail(at+"."+key, "the driver sets %s; callbacks come from the scenario's callbacks", key)
+		case slices.Contains(spawnOnly, key) && family != "spawn":
+			p.fail(at+"."+key, "only spawn scenarios set %s; the orchestrator gives every other run its own", key)
+		case len(p.manifest.Rows) > 0 && !p.manifest.Declares("member:Options."+key):
+			p.fail(at+"."+key, "%s is not a member of Options in SDK %s%s", key, p.manifest.SDK, suggest(key, p.manifest.members("Options")))
+		}
+		p.sessionRefs(at+"."+key, value, index)
+	}
+}
+
+func (p *parser) sessionRefs(at string, raw json.RawMessage, index int) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return
+	}
+	walkStrings(v, func(s string) {
+		if m := sessionRef.FindStringSubmatch(s); m != nil {
+			if n, _ := strconv.Atoi(m[1]); n >= index {
+				p.fail(at, "%s names query %d, which has not run yet", s, n)
+			}
+		}
+	})
+}
+
+func walkStrings(v any, visit func(string)) {
+	switch v := v.(type) {
+	case string:
+		visit(v)
+	case []any:
+		for _, e := range v {
+			walkStrings(e, visit)
+		}
+	case map[string]any:
+		for _, e := range v {
+			walkStrings(e, visit)
+		}
+	}
+}
+
+func (p *parser) step(at string, raw json.RawMessage) StepSpec {
+	var s StepSpec
+	f := p.object(at, raw, append(slices.Clone(stepActionKeys), "args", "as")...)
+	if f == nil {
+		return s
+	}
+	var actions []string
+	for _, key := range stepActionKeys {
+		if _, ok := f[key]; ok {
+			actions = append(actions, key)
+		}
+	}
+	if len(actions) != 1 {
+		p.fail(at, "a step has exactly one of %s", strings.Join(stepActionKeys, ", "))
+		return s
+	}
+	if _, ok := f["args"]; ok && actions[0] != "call" {
+		p.fail(at+".args", "only a call step has args")
+	}
+	if _, ok := f["as"]; ok && actions[0] != "call" {
+		p.fail(at+".as", "only a call step has as")
+	}
+	value := f[actions[0]]
+	switch actions[0] {
+	case "send":
+		s.Send = p.send(at+".send", value)
+	case "await":
+		p.decode(at+".await", value, &s.Await)
+	case "call":
+		p.decode(at+".call", value, &s.Call)
+		if a, ok := f["args"]; ok {
+			p.decode(at+".args", a, &s.Args)
+		}
+		if a, ok := f["as"]; ok && p.decode(at+".as", a, &s.As) && !labelPattern.MatchString(s.As) {
+			p.fail(at+".as", "a call handle is letters, digits, '.', '_' or '-'")
+		}
+	case "resolve":
+		p.decode(at+".resolve", value, &s.Resolve)
+	case "release":
+		if p.decode(at+".release", value, &s.Release) && s.Release == "" {
+			p.fail(at+".release", "release names a hold")
+		}
+	case "pause", "resume":
+		var on bool
+		if !p.decode(at+"."+actions[0], value, &on) || !on {
+			p.fail(at+"."+actions[0], "write %s: true", actions[0])
+		}
+		s.Pause, s.Resume = actions[0] == "pause", actions[0] == "resume"
+	case "end":
+		if p.decode(at+".end", value, &s.End) && !slices.Contains([]EndKind{EndInput, EndClose, EndAbort, EndReturn, EndThrow}, s.End) {
+			p.fail(at+".end", "end is input, close, abort, return or throw")
+		}
+	}
+	return s
+}
+
+func (p *parser) send(at string, raw json.RawMessage) *Send {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return &Send{Text: text}
+	}
+	f := p.object(at, raw, sendKeys...)
+	_, hasText := f["text"]
+	_, hasContent := f["content"]
+	if hasText == hasContent {
+		p.fail(at, "a sent message has text or content")
+	}
+	if pr, ok := f["priority"]; ok {
+		var priority string
+		if p.decode(at+".priority", pr, &priority) && priority != "now" && priority != "next" && priority != "later" {
+			p.fail(at+".priority", "priority is now, next or later")
+		}
+	}
+	return &Send{Message: raw}
+}
+
+func (p *parser) checkSteps(at string, q QuerySpec, cb Callbacks, waits, resolved map[string]bool) {
+	steps := q.Steps
+	if q.Prompt == PromptString {
+		if len(steps) == 0 || steps[0].Send == nil || steps[0].Send.Message != nil {
+			p.fail(at+".steps", "a string prompt's first step sends the prompt as a string")
+			return
+		}
+		steps = steps[1:]
+	}
+	offset := len(q.Steps) - len(steps)
+	handles := map[string]bool{}
+	paused, ended := false, false
+	for i, s := range steps {
+		sat := fmt.Sprintf("%s.steps[%d]", at, i+offset)
+		if ended && s.Await == "" {
+			p.fail(sat, "after an end step a query only awaits")
+		}
+		switch {
+		case s.Send != nil:
+			if q.Prompt == PromptString {
+				p.fail(sat, "a string prompt sends nothing after its prompt; use prompt stream")
+			}
+		case s.Await != "":
+			p.checkAwait(sat, s.Await, cb, handles, paused)
+		case s.Call != "":
+			switch {
+			case s.Call == "close":
+				p.fail(sat+".call", "close a query with end close")
+			case len(p.manifest.Rows) > 0 && !p.manifest.Declares("member:Query."+s.Call):
+				p.fail(sat+".call", "%s is not a member of Query in SDK %s%s", s.Call, p.manifest.SDK, suggest(s.Call, p.manifest.members("Query")))
+			}
+			if s.As != "" {
+				if handles[s.As] {
+					p.fail(sat+".as", "the handle %q is already taken", s.As)
+				}
+				handles[s.As] = true
+			}
+		case s.Resolve != "":
+			if !waits[s.Resolve] {
+				p.fail(sat+".resolve", "no callback entry waits on %q", s.Resolve)
+			}
+			resolved[s.Resolve] = true
+		case s.Pause:
+			paused = true
+		case s.Resume:
+			if !paused {
+				p.fail(sat, "resume follows a pause")
+			}
+			paused = false
+		case s.End != "":
+			if ended {
+				p.fail(sat, "a query ends once")
+			}
+			if s.End == EndInput || s.End == EndThrow {
+				if q.Prompt != PromptStream {
+					p.fail(sat, "only a stream prompt has an input to end")
+				}
+			}
+			ended = true
+		}
+	}
+	if q.Prompt == PromptStream && !ended {
+		p.fail(at+".steps", "a stream prompt ends with an end step, or the query never finishes")
+	}
+}
+
+func (p *parser) checkAwait(at, kind string, cb Callbacks, handles map[string]bool, paused bool) {
+	readsMessages := kind == "result" || kind == "end" || kind == "error" || strings.HasPrefix(kind, "message:")
+	switch {
+	case readsMessages && paused:
+		p.fail(at, "%s cannot arrive while the message stream is paused; resume first", kind)
+	case kind == "result" || kind == "end" || kind == "error":
+	case messageAwait.MatchString(kind):
+	case strings.HasPrefix(kind, "callback:") || strings.HasPrefix(kind, "abort:"):
+		_, name, _ := strings.Cut(kind, ":")
+		if !slices.Contains(cb.names(), name) {
+			p.fail(at, "%s needs callbacks for %s; this scenario has %v", kind, name, cb.names())
+		}
+	case strings.HasPrefix(kind, "call:"):
+		if !handles[strings.TrimPrefix(kind, "call:")] {
+			p.fail(at, "%s names no earlier call handle", kind)
+		}
+	default:
+		p.fail(at, "await %q: await result, end, error, message:<type>[/<subtype>], callback:<name>, abort:<name> or call:<handle>", kind)
+	}
+}
+
+func suggest(name string, candidates []string) string {
+	best, bestDistance := "", len(name)/2+1
+	for _, c := range candidates {
+		if d := editDistance(strings.ToLower(name), strings.ToLower(c)); d < bestDistance {
+			best, bestDistance = c, d
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return "; did you mean " + best + "?"
+}
+
+func editDistance(a, b string) int {
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		prev := row[0]
+		row[0] = i
+		for j := 1; j <= len(b); j++ {
+			cur := row[j]
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			row[j] = min(row[j]+1, row[j-1]+1, prev+cost)
+			prev = cur
+		}
+	}
+	return row[len(b)]
+}
