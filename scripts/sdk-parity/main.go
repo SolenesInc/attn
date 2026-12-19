@@ -13,7 +13,8 @@ const usage = `usage: sdk-parity <command>
   compare [--tier replay|live] want got    compare two recordings and print each difference
   manifest <sdk-version>                   build corpus/manifest.json from the SDK's declarations, package metadata, CHANGELOG and the recordings
   status [--family f] [--rows]             count manifest rows by status, unexercised planned rows and scenarios in force, per family
-  observe <wire.jsonl> <start-unix-micro>  append a death event to wire.jsonl when stdin closes
+  replay-ts [family/name ...]              replay the reference against each committed recording through the player; every recording when none is named
+  timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
 Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.`
@@ -40,8 +41,10 @@ func main() {
 		err = manifestCommand(os.Args[2:])
 	case "status":
 		err = statusCommand(os.Args[2:])
-	case "observe":
-		err = observeCommand(os.Args[2:])
+	case "replay-ts":
+		err = replayCommand(os.Args[2:])
+	case "timings":
+		err = timingsCommand(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return

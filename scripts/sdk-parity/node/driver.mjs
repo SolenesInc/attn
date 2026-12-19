@@ -333,4 +333,3 @@ async function runQuery(spec, index) {
 for (const [index, spec] of (scenario.queries ?? []).entries()) {
   await runQuery(spec, index);
 }
-process.exit(0);

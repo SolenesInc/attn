@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/abort-stubborn-cli",
+  "scenario_sha256": "be1f5b3d16740d11d300c06eae1c8718c931b996a196529ab65d1de8e7f165e4",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 7720,
+  "identical_runs": 10
+}

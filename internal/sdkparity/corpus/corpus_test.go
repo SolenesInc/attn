@@ -178,6 +178,78 @@ func TestEveryRecordingIsScrubbed(t *testing.T) {
 	}
 }
 
+// TestScriptedFramesHaveARealExample ties every frame a cli script writes to what the real CLI sends: its kind occurs
+// in a recording of the real CLI and each of its key paths occurs in some real frame of that kind, unless the step
+// cites the sdk.d.ts declaration row of a frame no real recording shows.
+func TestScriptedFramesHaveARealExample(t *testing.T) {
+	entries := corpus.Load(t)
+	real := map[string]map[string]bool{}
+	for _, e := range entries {
+		if e.Scenario.CLI != nil || e.Recording == nil {
+			continue
+		}
+		for _, line := range e.Recording.Lines(sdkparity.DirOut) {
+			kind := sdkparity.FrameKind(line)
+			if real[kind] == nil {
+				real[kind] = map[string]bool{}
+			}
+			for _, p := range keyPaths(t, line) {
+				real[kind][p] = true
+			}
+		}
+	}
+	for _, e := range entries {
+		if e.Scenario.CLI == nil {
+			continue
+		}
+		for i, step := range e.Scenario.CLI.Steps {
+			frame := step.Frame()
+			if step.Cancel {
+				frame = json.RawMessage(`{"type":"control_cancel_request","request_id":""}`)
+			}
+			if frame == nil || step.Declared != "" {
+				continue
+			}
+			kind := sdkparity.FrameKind(frame)
+			paths, ok := real[kind]
+			if !ok {
+				t.Errorf("%s: cli[%d] writes %s, which no recording of the real CLI shows; cite its sdk.d.ts row with \"declared\"", e.Name, i, kind)
+				continue
+			}
+			for _, p := range keyPaths(t, frame) {
+				if !paths[p] {
+					t.Errorf("%s: cli[%d] writes %s with %s, which no real %s frame has", e.Name, i, kind, p, kind)
+				}
+			}
+		}
+	}
+}
+
+func keyPaths(t *testing.T, line json.RawMessage) []string {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(line, &v); err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	var walk func(string, any)
+	walk = func(at string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, e := range v {
+				paths = append(paths, at+"."+k)
+				walk(at+"."+k, e)
+			}
+		case []any:
+			for _, e := range v {
+				walk(at+"[]", e)
+			}
+		}
+	}
+	walk("", v)
+	return paths
+}
+
 func unscrubbed(t *testing.T, name, file string, i int, have, rescrubbed json.RawMessage) {
 	t.Helper()
 	if have == nil {

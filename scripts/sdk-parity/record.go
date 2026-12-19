@@ -42,9 +42,10 @@ func recordCommand(args []string) error {
 		}
 	}
 	batch := filepath.Join(runsDir(), time.Now().Format("20060102-150405"))
+	standIns := &standIns{dir: batch}
 	failed := 0
 	for _, name := range names {
-		if err := recordScenario(name, f, versionDir, batch); err != nil {
+		if err := recordScenario(name, f, versionDir, batch, standIns); err != nil {
 			if errors.As(err, new(interrupted)) {
 				return err
 			}
@@ -99,8 +100,12 @@ func loadManifest() (sdkparity.Manifest, error) {
 	return m, json.Unmarshal(data, &m)
 }
 
+// loadScenario reads a corpus scenario by its <family>/<name>, or a scenario file outside the corpus by its path.
 func loadScenario(name string) (sdkparity.Scenario, string, error) {
 	path := filepath.Join(corpusDir(), "scenarios", filepath.FromSlash(name)+".json")
+	if strings.HasSuffix(name, ".json") {
+		path = name
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return sdkparity.Scenario{}, "", err
@@ -119,8 +124,37 @@ func loadScenario(name string) (sdkparity.Scenario, string, error) {
 	return sc, path, nil
 }
 
-func recordScenario(name string, f fetched, versionDir, batch string) error {
+// standIns builds the stand-ins' executable the first time a run needs it.
+type standIns struct {
+	dir       string
+	fakeagent string
+}
+
+// scripted is the scripted CLI for a scenario with a cli script, nil for one the real CLI runs.
+func (s *standIns) scripted(sc sdkparity.Scenario) (*standIn, error) {
+	if sc.CLI == nil {
+		return nil, nil
+	}
+	return s.player("")
+}
+
+func (s *standIns) player(recording string) (*standIn, error) {
+	if s.fakeagent == "" {
+		bin, err := buildFakeagent(filepath.Join(s.dir, "bin"))
+		if err != nil {
+			return nil, err
+		}
+		s.fakeagent = bin
+	}
+	return &standIn{fakeagent: s.fakeagent, recording: recording}, nil
+}
+
+func recordScenario(name string, f fetched, versionDir, batch string, standIns *standIns) error {
 	sc, path, err := loadScenario(name)
+	if err != nil {
+		return err
+	}
+	cli, err := standIns.scripted(sc)
 	if err != nil {
 		return err
 	}
@@ -133,7 +167,7 @@ func recordScenario(name string, f fetched, versionDir, batch string) error {
 	var longest time.Duration
 	for i := range recordRuns {
 		root := filepath.Join(batch, filepath.FromSlash(sc.Name), fmt.Sprintf("reference-%d", i))
-		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire})
+		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: cli})
 		if err != nil {
 			return fmt.Errorf("run %d: %w", i, err)
 		}
@@ -151,7 +185,7 @@ func recordScenario(name string, f fetched, versionDir, batch string) error {
 			first = result
 			continue
 		}
-		diffs := sdkparity.Diff(sc.Name, sdkparity.Normalize(first.recording), sdkparity.Normalize(result.recording), sdkparity.Live, nil)
+		diffs := sdkparity.Diff(sc.Name, sdkparity.Normalize(first.recording), sdkparity.Normalize(result.recording), sdkparity.Live, stableAcrossRuns())
 		if len(diffs) > 0 {
 			var text []string
 			for _, d := range diffs {
@@ -171,6 +205,18 @@ func recordScenario(name string, f fetched, versionDir, batch string) error {
 	}
 	fmt.Printf("%s: %d identical runs; recorded to %s\n", sc.Name, recordRuns, out)
 	return nil
+}
+
+// stableAcrossRuns are the deviations a reference run may show against another: a SIGTERM sent twice 0.1 ms apart
+// reaches the CLI as one or two, because the kernel and Go's runtime merge a signal sent while the same one is pending.
+func stableAcrossRuns() []sdkparity.Deviation {
+	var devs []sdkparity.Deviation
+	for _, d := range sdkparity.Deviations() {
+		if d.What == "repeated-sigterm" {
+			devs = append(devs, d)
+		}
+	}
+	return devs
 }
 
 func compareCommand(args []string) error {

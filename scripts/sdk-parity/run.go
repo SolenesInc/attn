@@ -12,13 +12,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
@@ -30,6 +29,15 @@ type runSpec struct {
 	versionDir   string
 	root         string
 	tripwire     time.Duration
+	standIn      *standIn
+	extraEnv     []string
+}
+
+// standIn names the fakeagent binary that runs as claude instead of the real CLI: the player when recording names
+// a recording folder, the scripted CLI otherwise.
+type standIn struct {
+	fakeagent string
+	recording string
 }
 
 type runResult struct {
@@ -84,15 +92,12 @@ func runReference(spec runSpec) (runResult, error) {
 	}
 	defer proxy.Close()
 
-	self, err := os.Executable()
+	claudePath, err := linkClaude(spec)
 	if err != nil {
 		return runResult{}, err
 	}
-	tapPath := filepath.Join(root, "bin", "claude")
-	if err := os.Symlink(self, tapPath); err != nil {
-		return runResult{}, err
-	}
-	if err := writeJSON(filepath.Join(root, "bin", "tap.json"), tapConfig{CLI: filepath.Join(spec.versionDir, "cli", "claude"), Out: filepath.Join(root, "tap")}); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		return runResult{}, err
 	}
 	mcpServers, stopMCP, err := startMCPServers(spec.scenario, root, self)
@@ -101,7 +106,7 @@ func runReference(spec runSpec) (runResult, error) {
 	}
 	defer stopMCP()
 	run := driverRun{
-		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: tapPath,
+		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: claudePath,
 		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers,
 	}
 	runFile := filepath.Join(root, "run.json")
@@ -112,7 +117,7 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	base := baseEnv(root, api.URL, proxy.addr, path)
+	base := append(baseEnv(root, api.URL, proxy.addr, path), spec.extraEnv...)
 	driverLog, err := os.Create(filepath.Join(root, "driver.log"))
 	if err != nil {
 		return runResult{}, err
@@ -172,9 +177,45 @@ func runReference(spec runSpec) (runResult, error) {
 	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused}, nil
 }
 
+// linkClaude puts the claude the reference spawns in the run's bin folder: the tap in front of the pinned CLI, or a
+// stand-in that writes its own process log.
+func linkClaude(spec runSpec) (string, error) {
+	bin := filepath.Join(spec.root, "bin")
+	claude := filepath.Join(bin, "claude")
+	out := filepath.Join(spec.root, "tap")
+	if spec.standIn == nil {
+		self, err := os.Executable()
+		if err != nil {
+			return "", err
+		}
+		if err := os.Symlink(self, claude); err != nil {
+			return "", err
+		}
+		return claude, writeJSON(filepath.Join(bin, "tap.json"), tapConfig{CLI: filepath.Join(spec.versionDir, "cli", "claude"), Out: out})
+	}
+	if err := os.Symlink(spec.standIn.fakeagent, claude); err != nil {
+		return "", err
+	}
+	return claude, fakeagent.WriteClaudeStream(bin, fakeagent.ClaudeStream{Scenario: spec.scenarioPath, Recording: spec.standIn.recording, Out: out})
+}
+
+// buildFakeagent builds the stand-ins' executable into dir once per command.
+func buildFakeagent(dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	bin := filepath.Join(dir, "fakeagent")
+	build := exec.Command("go", "build", "-o", bin, "./scripts/fakeagent")
+	build.Dir = repoRoot()
+	if out, err := build.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("go build ./scripts/fakeagent: %w\n%s", err, out)
+	}
+	return bin, nil
+}
+
 type interrupted struct{ signal syscall.Signal }
 
-func (i interrupted) Error() string { return "interrupted by " + signalName(i.signal) }
+func (i interrupted) Error() string { return "interrupted by " + sdkparity.SignalName(i.signal) }
 
 func endGroup(pgid int) error {
 	if syscall.Kill(-pgid, 0) != nil {
@@ -218,25 +259,6 @@ func tapGroups(dir string) []int {
 	return groups
 }
 
-func tapDirs(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var procs []int
-	for _, e := range entries {
-		if n, err := strconv.Atoi(e.Name()); err == nil && e.IsDir() {
-			procs = append(procs, n)
-		}
-	}
-	sort.Ints(procs)
-	var dirs []string
-	for _, n := range procs {
-		dirs = append(dirs, filepath.Join(dir, strconv.Itoa(n)))
-	}
-	return dirs, nil
-}
-
 func assemble(spec runSpec, base []string) (sdkparity.Recording, error) {
 	scenarioData, err := os.ReadFile(spec.scenarioPath)
 	if err != nil {
@@ -247,44 +269,14 @@ func assemble(spec runSpec, base []string) (sdkparity.Recording, error) {
 		Scenario: spec.scenario.Name, ScenarioSHA256: hex.EncodeToString(sum[:]),
 		SDK: spec.fetched.SDK, CLI: spec.fetched.CLI, Platform: runtime.GOOS + "-" + runtime.GOARCH,
 	}}
-	dirs, err := tapDirs(filepath.Join(spec.root, "tap"))
+	spawns, wires, err := sdkparity.ReadProcessLogs(filepath.Join(spec.root, "tap"))
 	if err != nil {
 		return rec, err
 	}
-	type timed struct {
-		at    int64
-		event sdkparity.WireEvent
+	for _, s := range spawns {
+		rec.Spawns = append(rec.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(base, s.Env), Cwd: s.Cwd})
 	}
-	var events []timed
-	for proc, dir := range dirs {
-		var raw rawSpawn
-		data, err := os.ReadFile(filepath.Join(dir, "spawn.json"))
-		if err != nil {
-			return rec, err
-		}
-		if err := json.Unmarshal(data, &raw); err != nil {
-			return rec, err
-		}
-		rec.Spawns = append(rec.Spawns, sdkparity.Spawn{Argv: raw.Argv[1:], Env: envDelta(base, raw.Env), Cwd: raw.Cwd})
-		lines, err := readLines(filepath.Join(dir, "wire.jsonl"))
-		if err != nil {
-			return rec, err
-		}
-		for _, line := range lines {
-			var e tapEvent
-			if err := json.Unmarshal([]byte(line), &e); err != nil {
-				return rec, fmt.Errorf("%s: %w", dir, err)
-			}
-			events = append(events, timed{
-				at:    raw.StartUS + int64(e.T*1000),
-				event: sdkparity.WireEvent{T: e.T, Proc: proc, Dir: e.Dir, Line: e.Line, Raw: e.Raw, Signal: e.Signal, Code: e.Code},
-			})
-		}
-	}
-	sort.SliceStable(events, func(i, j int) bool { return events[i].at < events[j].at })
-	for _, e := range events {
-		rec.Wire = append(rec.Wire, e.event)
-	}
+	rec.Wire = sdkparity.MergeWire(spawns, wires)
 	for name, into := range map[string]*[]json.RawMessage{
 		"yielded": &rec.Yielded, "callbacks": &rec.Callbacks, "calls": &rec.Calls, "errors": &rec.Errors,
 	} {
@@ -297,35 +289,4 @@ func assemble(spec runSpec, base []string) (sdkparity.Recording, error) {
 		}
 	}
 	return rec, nil
-}
-
-func envDelta(base, env []string) []string {
-	baseVars := envMap(base)
-	vars := envMap(env)
-	var delta []string
-	for k, v := range vars {
-		old, ok := baseVars[k]
-		switch {
-		case !ok:
-			delta = append(delta, "+"+k+"="+v)
-		case old != v:
-			delta = append(delta, "~"+k+"="+v)
-		}
-	}
-	for k := range baseVars {
-		if _, ok := vars[k]; !ok {
-			delta = append(delta, "-"+k)
-		}
-	}
-	slices.Sort(delta)
-	return delta
-}
-
-func envMap(env []string) map[string]string {
-	vars := map[string]string{}
-	for _, e := range env {
-		k, v, _ := strings.Cut(e, "=")
-		vars[k] = v
-	}
-	return vars
 }
