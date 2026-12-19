@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Copy-back destroys a table that sits directly under a text line: editing a cell writes \"Options:| a | b |\"",
+  "at": "2026-12-19T05:58:36.213Z",
+  "detail": "Linked Copies copy-back (doc_copy_back, internal/attndoc/slices.go) re-serializes an edited block and its slice. When a table sits directly under a text line (no blank line), editing a table cell writes the row text onto the text line: \"Options:| a | b |\". The table is destroyed in the user's repo file.\n\nWhere: internal/attndoc/slices.go:579. Trigger: a Linked Copy of a markdown file with a paragraph line immediately followed by a table, the user edits a cell in the attn doc and copies back. Behind attn_docs_enabled (experimental, off by default). Confirmed by a fresh verifier subagent; reproduction inputs are in the reviewer's report seed file review-18c584085-engine.md (seed s-nwjjq1).\n\nFix: preserve the separator between the text line and the table in the slice (the complete block+separator slices should keep it), or refuse copy-back for a block whose re-serialization does not re-import to the same blocks. Regression test: text line directly above a table, edit a cell, copy back, compare bytes of the untouched lines.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/slices.go",
+    "line": 579
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
