@@ -158,6 +158,36 @@ func TestExportWithSlicesChainedCopyBack(t *testing.T) {
 	}
 }
 
+func TestExportWithSlicesEditedBlockLeavesNeighbouringLines(t *testing.T) {
+	setCell := func(d *Doc) { d.Blocks[1].Kids[1].Kids[0].C = []Run{{Text: "9"}} }
+	cases := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{
+			name: "table_right_under_a_text_line",
+			src:  "Options:\n| a | b |\n|---|---|\n| 1 | 2 |\n",
+			want: "Options:\n| a | b |\n| --- | --- |\n| 9 | 2 |\n",
+		},
+		{
+			name: "table_right_under_a_text_line_with_crlf",
+			src:  "Options:\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n\r\ntail\r\n",
+			want: "Options:\r\n| a | b |\r\n| --- | --- |\r\n| 9 | 2 |\r\n\r\ntail\r\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, slices := ImportMarkdownWithSlices([]byte(tc.src))
+			setCell(&doc)
+			out, _ := ExportWithSlices(doc, []byte(tc.src), slices)
+			if string(out) != tc.want {
+				t.Fatalf("copy back:\ngot:  %q\nwant: %q", out, tc.want)
+			}
+		})
+	}
+}
+
 func TestRestoreFromSnapshotTable(t *testing.T) {
 	richSnapshot := Doc{
 		V:    SchemaVersion,

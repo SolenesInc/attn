@@ -66,6 +66,9 @@ func ImportMarkdownWithSlices(src []byte) (Doc, []SourceSlice) {
 		if start < cursor || end < start || end > len(body) {
 			return
 		}
+		for start < end && (body[start] == '\n' || body[start] == '\r') {
+			start++
+		}
 		if start > cursor {
 			if len(slices) > 0 && slices[len(slices)-1].Kind == SliceKindSep && slices[len(slices)-1].End == fmLen+cursor {
 				slices[len(slices)-1].End = fmLen + start
