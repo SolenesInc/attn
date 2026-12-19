@@ -284,6 +284,9 @@ type Daemon struct {
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
 	modules             *modules.Store
+	moduleData          moduleData
+	programsOnce        sync.Once
+	programs            *modulePrograms
 	processes           *machinevitals.Processes
 	rootWatchers        map[fsWatchKey]*notebook.Watcher
 	fsMu                sync.Mutex
@@ -703,6 +706,7 @@ func (d *Daemon) Start() error {
 		d.logf("attachment recovery incomplete: %v", err)
 	}
 	d.reapStrandedPluginRuntimes()
+	d.reapModulePrograms()
 	d.recoverInterruptedPluginSwaps()
 	d.refreshDeclarativePlugins()
 	d.failRunOfOtherMachines()
@@ -764,6 +768,7 @@ func (d *Daemon) Start() error {
 	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
 	d.startViewFollows()
+	d.startModulePrograms()
 
 	if hooks, ok := d.ptyBackend.(ptybackend.LifecycleHooks); ok {
 		hooks.SetExitHandler(func(info ptybackend.ExitInfo) { d.handlePTYExit(info) })
@@ -1700,6 +1705,7 @@ func (d *Daemon) stop() {
 	d.stopRootWatchers()
 	d.stopEventBus()
 	d.stopInstalledPlugins()
+	d.leaveModulePrograms()
 	d.monitors().registry.StopTranscriptWatchers()
 
 	d.stopInbox()

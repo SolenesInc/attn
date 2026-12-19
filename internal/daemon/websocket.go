@@ -1268,6 +1268,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleKeptConversationKeepWS(client, msg.(*protocol.KeptConversationKeepMessage))
 	case protocol.CmdKeptConversationForget:
 		d.handleKeptConversationForgetWS(client, msg.(*protocol.KeptConversationForgetMessage))
+	case protocol.CmdModuleProgramSet:
+		d.handleModuleProgramSet(client, msg.(*protocol.ModuleProgramSetMessage))
 	case protocol.CmdWorktreeList:
 		d.handleWorktreeListWS(client, msg.(*protocol.WorktreeListMessage))
 	case protocol.CmdWorktreeKeep:

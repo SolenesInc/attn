@@ -4927,17 +4927,19 @@ model MachineProcess {
   memory?: safeint; // Resident bytes; absent where the machine's user cannot read the process
 }
 
-// session: an agent or shell session; terminal: a terminal no session shows; attn: the daemon and the PTY hosts.
+// session: an agent or shell session; terminal: a terminal no session shows; attn: the daemon and the PTY hosts;
+// program: a module's program.
 enum MachineProcessOwnerKind {
   session,
   terminal,
   attn,
+  program,
 }
 
-// The session or terminal whose shell is an ancestor of the process, or attn itself.
+// The session, terminal or program that is the process or an ancestor of it, or attn itself.
 model MachineProcessOwner {
   kind: MachineProcessOwnerKind;
-  id?: string; // The session or terminal id
+  id?: string; // The session or terminal id, or for a program <module>/<program>
   name: string;
 }
 
@@ -5012,6 +5014,7 @@ model ModuleScreen {
 model ModuleData {
   name: string;
   keep: boolean; // Saved to files and read back when the home restarts
+  by: ModuleCaller[]; // The callers that may write it from the command line
 }
 
 model ModuleProgram {
@@ -5044,6 +5047,81 @@ model ModuleRemovedEvent {
   event: "module_removed";
   profile_id: string;
   module: string;
+}
+
+// The person starts or stops a module's program from an app, as attn module start and stop do, while modules_enabled
+// is on. The app's press is the person's.
+@extension("x-on", #{ home: true })
+model ModuleProgramSetMessage {
+  cmd: "module_program_set";
+  module: string;
+  program: string;
+  running: boolean; // true starts it, false stops it
+  request_id?: string;
+}
+
+model ModuleProgramSetResultEvent {
+  event: "module_program_set_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  program?: ModuleProgramListing; // The program as it runs after the change
+}
+
+// stopped: the person has not started it, or stopped it; changed: started on files the running version no longer
+// has, so stopped until the person starts it again; parked: crashed too often, so stopped until started again; waiting:
+// a program that runs every so often, between its runs.
+enum ModuleProgramState { stopped, changed, starting, running, backoff, parked, waiting }
+
+// A module's program as the home runs it.
+model ModuleProgramListing {
+  module: string;
+  program: string;
+  run: string[];
+  every?: string; // Run this often, as a Go duration such as 1m0s; absent for a program kept running
+  state: ModuleProgramState;
+  pid?: int32; // While a process of it runs
+  started_at?: string; // RFC3339: when the process that runs started
+  restarts: int32; // Restarts since it last stayed up
+  next_start_at?: string; // RFC3339: the next restart or run
+  last_exit?: string; // How the last process ended
+  log: string; // The file that holds its standard error, on the home's machine
+}
+
+model ModuleProgramsResult {
+  programs: ModuleProgramListing[]; // By module, then program
+}
+
+model ModuleProgramResult {
+  program: ModuleProgramListing;
+}
+
+model ModuleDataResult {
+  module: string;
+  path: string[];
+  value?: unknown; // Absent when nothing is at the path
+}
+
+model ModuleDataChangeResult {
+  module: string;
+  path: string[];
+  changed: boolean; // False when the data already held that value, or nothing was there to remove
+}
+
+// One change to a module's data: a value put at a path, or with no value, the path removed. The path starts with a
+// name the module declares under [data].
+model ModuleDataChange {
+  path: string[];
+  value?: unknown;
+}
+
+// A module's data changed at the home, sent to the profile's apps while modules_enabled is on. On connect, and when an
+// app switches to the profile, each module's data comes as one put for each top-level name that holds a value.
+model ModuleDataChangedEvent {
+  event: "module_data_changed";
+  profile_id: string;
+  module: string;
+  changes: ModuleDataChange[];
 }
 
 enum MachineSignal {
@@ -12191,6 +12269,8 @@ alias DaemonEvent =
   | KeptConversationsChangedEvent
   | ModuleSourceEvent
   | ModuleRemovedEvent
+  | ModuleDataChangedEvent
+  | ModuleProgramSetResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent

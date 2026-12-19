@@ -22,8 +22,10 @@ const (
 	CodeBadManifest                 = "bad_manifest"
 	CodeBadMode                     = "bad_mode"
 	CodeBadName                     = "bad_name"
+	CodeBadPath                     = "bad_path"
 	CodeBadScript                   = "bad_script"
 	CodeBadUntil                    = "bad_until"
+	CodeBadValue                    = "bad_value"
 	CodeBadWindow                   = "bad_window"
 	CodeBedAndClear                 = "bed_and_clear"
 	CodeBedWithPlot                 = "bed_with_plot"
@@ -84,8 +86,11 @@ const (
 	CodeNotAPlot                    = "not_a_plot"
 	CodeNotAPRURL                   = "not_a_pr_url"
 	CodeNotATable                   = "not_a_table"
+	CodeNotAllowed                  = "not_allowed"
+	CodeNotApplied                  = "not_applied"
 	CodeNotBuiltIn                  = "not_built_in"
 	CodeNotCollaborator             = "not_collaborator"
+	CodeNotDeclared                 = "not_declared"
 	CodeNotExported                 = "not_exported"
 	CodeNotFollowing                = "not_following"
 	CodeNotFound                    = "not_found"
@@ -102,6 +107,7 @@ const (
 	CodeOtherView                   = "other_view"
 	CodePassageNotFound             = "passage_not_found"
 	CodePassageNotUnique            = "passage_not_unique"
+	CodePersonOnly                  = "person_only"
 	CodePlotAndStale                = "plot_and_stale"
 	CodePRWithoutWhenMerged         = "pr_without_when_merged"
 	CodeReferenceNeedsPath          = "reference_needs_path"
@@ -241,6 +247,12 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"module undo":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "nothing_to_undo": "The running version is the first applied. Restore a built-in module with module_restore."}},
 		"module restore":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_built_in": "Only a built-in module has a shipped version to restore. Remove your own module with module_remove."}},
 		"module remove":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "built_in": "A built-in module cannot be removed: drop this profile's copy with module_restore."}},
+		"module programs":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
+		"module start":            {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module.", "not_applied": "Apply the module with module_apply first: a program runs from an applied version.", "person_only": "Ask the person to start it from a terminal outside an agent session."}},
+		"module stop":             {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module."}},
+		"module data get":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes."}},
+		"module data put":         {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "bad_value": "Pass one JSON value; to clear a path, use module_data_remove.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
+		"module data remove":      {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -885,6 +897,36 @@ type ModuleRestoreArgs struct {
 
 type ModuleRemoveArgs struct {
 	Module string `json:"module,omitempty"`
+}
+
+type ModuleProgramsArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleStartArgs struct {
+	Module  string `json:"module,omitempty"`
+	Program string `json:"program,omitempty"`
+}
+
+type ModuleStopArgs struct {
+	Module  string `json:"module,omitempty"`
+	Program string `json:"program,omitempty"`
+}
+
+type ModuleDataGetArgs struct {
+	Module string `json:"module,omitempty"`
+	Path   string `json:"path,omitempty"`
+}
+
+type ModuleDataPutArgs struct {
+	Module string `json:"module,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Value  string `json:"value,omitempty"`
+}
+
+type ModuleDataRemoveArgs struct {
+	Module string `json:"module,omitempty"`
+	Path   string `json:"path,omitempty"`
 }
 
 type NavStatusArgs struct {

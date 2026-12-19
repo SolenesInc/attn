@@ -41,6 +41,7 @@ func (d *Daemon) signalHere(_ context.Context, msg protocol.MachineSignalMessage
 func (d *Daemon) processRoots(ctx context.Context) map[int]*protocol.MachineProcessOwner {
 	attn := &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
 	roots := map[int]*protocol.MachineProcessOwner{os.Getpid(): attn}
+	d.programProcessRoots(roots)
 	if hosts, ok := d.ptyBackend.(ptybackend.WorkerProcessProvider); ok {
 		for _, pid := range hosts.WorkerPIDs(ctx) {
 			roots[pid] = attn

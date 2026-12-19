@@ -494,7 +494,7 @@ func (c *fakeClock) Now() time.Time {
 	return c.now
 }
 
-func (c *fakeClock) AfterFunc(delay time.Duration, fn func()) Timer {
+func (c *fakeClock) AfterFunc(_ TimerKind, delay time.Duration, fn func()) Timer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	timer := &fakeTimer{clock: c, at: c.now.Add(delay), fn: fn}

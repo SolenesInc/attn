@@ -56,6 +56,7 @@ type Screen struct {
 type Data struct {
 	Name string
 	Keep bool
+	By   []Caller
 }
 
 type Program struct {
@@ -95,7 +96,8 @@ type rawScreen struct {
 }
 
 type rawData struct {
-	Keep bool `toml:"keep"`
+	Keep bool     `toml:"keep"`
+	By   []string `toml:"by"`
 }
 
 type rawProgram struct {
@@ -159,8 +161,14 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		m.Screens = append(m.Screens, parsed)
 	}
 	for _, key := range sortedKeys(raw.Data) {
-		problems = append(problems, badKey("data."+key, key)...)
-		m.Data = append(m.Data, Data{Name: key, Keep: raw.Data[key].Keep})
+		data, at := raw.Data[key], "data."+key
+		problems = append(problems, badKey(at, key)...)
+		parsed := Data{Name: key, Keep: data.Keep, By: []Caller{CallerPerson}}
+		if data.By != nil {
+			by, bad := parseCallers(at, data.By)
+			parsed.By, problems = by, append(problems, bad...)
+		}
+		m.Data = append(m.Data, parsed)
 	}
 	for _, key := range sortedKeys(raw.Program) {
 		program, at := raw.Program[key], "program."+key
@@ -200,14 +208,8 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		if len(command.By) == 0 {
 			problems = append(problems, at+": by is required, such as by = [\"person\"]")
 		}
-		for _, by := range command.By {
-			switch caller := Caller(strings.TrimSpace(by)); caller {
-			case CallerPerson, CallerAgent:
-				parsed.By = append(parsed.By, caller)
-			default:
-				problems = append(problems, fmt.Sprintf("%s: by %q is not person or agent", at, by))
-			}
-		}
+		by, bad := parseCallers(at, command.By)
+		parsed.By, problems = by, append(problems, bad...)
 		if parsed.Program != "" && raw.Program[parsed.Program].Run == nil {
 			problems = append(problems, fmt.Sprintf("%s: program %q is not declared", at, parsed.Program))
 		}
@@ -217,6 +219,45 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		return Manifest{}, refused(CodeBadManifest, "%s: %s", ManifestName, strings.Join(problems, "; "))
 	}
 	return m, nil
+}
+
+func parseCallers(at string, raw []string) (callers []Caller, problems []string) {
+	for _, by := range raw {
+		switch caller := Caller(strings.TrimSpace(by)); caller {
+		case CallerPerson, CallerAgent:
+			callers = append(callers, caller)
+		default:
+			problems = append(problems, fmt.Sprintf("%s: by %q is not person or agent", at, by))
+		}
+	}
+	return callers, problems
+}
+
+func (m Manifest) DataNamed(name string) (Data, bool) {
+	for _, data := range m.Data {
+		if data.Name == name {
+			return data, true
+		}
+	}
+	return Data{}, false
+}
+
+func (m Manifest) ProgramNamed(name string) (Program, bool) {
+	for _, program := range m.Programs {
+		if program.Name == name {
+			return program, true
+		}
+	}
+	return Program{}, false
+}
+
+func (m Manifest) CommandNamed(name string) (Command, bool) {
+	for _, command := range m.Commands {
+		if command.Name == name {
+			return command, true
+		}
+	}
+	return Command{}, false
 }
 
 func badKey(at, key string) []string {
@@ -246,6 +287,11 @@ const (
 	CodeNotBuiltIn    = "not_built_in"
 	CodeBuiltIn       = "built_in"
 	CodeNoChecker     = "no_checker"
+	CodeNotDeclared   = "not_declared"
+	CodeNotApplied    = "not_applied"
+	CodeBadPath       = "bad_path"
+	CodeBadValue      = "bad_value"
+	CodeNotAllowed    = "not_allowed"
 )
 
 type Refusal struct {

@@ -25,14 +25,20 @@ const moduleCheckerEnv = "ATTN_MODULE_CHECK_BIN"
 
 func (d *Daemon) moduleCommands() map[string]command.Handler {
 	return map[string]command.Handler{
-		"module ls":      command.Typed(d.runModuleLs),
-		"module show":    command.Typed(d.runModuleShow),
-		"module new":     command.Typed(d.runModuleNew),
-		"module edit":    command.Typed(d.runModuleEdit),
-		"module apply":   command.Typed(d.runModuleApply),
-		"module undo":    command.Typed(d.runModuleUndo),
-		"module restore": command.Typed(d.runModuleRestore),
-		"module remove":  command.Typed(d.runModuleRemove),
+		"module ls":          command.Typed(d.runModuleLs),
+		"module show":        command.Typed(d.runModuleShow),
+		"module new":         command.Typed(d.runModuleNew),
+		"module edit":        command.Typed(d.runModuleEdit),
+		"module apply":       command.Typed(d.runModuleApply),
+		"module undo":        command.Typed(d.runModuleUndo),
+		"module restore":     command.Typed(d.runModuleRestore),
+		"module remove":      command.Typed(d.runModuleRemove),
+		"module programs":    command.Typed(d.runModulePrograms),
+		"module start":       command.Typed(d.runModuleStart),
+		"module stop":        command.Typed(d.runModuleStop),
+		"module data get":    command.Typed(d.runModuleDataGet),
+		"module data put":    command.Typed(d.runModuleDataPut),
+		"module data remove": command.Typed(d.runModuleDataRemove),
 	}
 }
 
@@ -94,7 +100,11 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Screens = append(result.Screens, protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)})
 	}
 	for _, data := range source.Manifest.Data {
-		result.Data = append(result.Data, protocol.ModuleData{Name: data.Name, Keep: data.Keep})
+		shown := protocol.ModuleData{Name: data.Name, Keep: data.Keep, By: []protocol.ModuleCaller{}}
+		for _, by := range data.By {
+			shown.By = append(shown.By, protocol.ModuleCaller(by))
+		}
+		result.Data = append(result.Data, shown)
 	}
 	for _, program := range source.Manifest.Programs {
 		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.Always}
@@ -158,7 +168,7 @@ func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command
 		return nil, refusedModule(err)
 	}
 	if applied {
-		d.sendModuleSource(profile, a.Module)
+		d.moduleVersionChanged(profile, a.Module)
 	}
 	return protocol.ModuleApplyResult{Module: d.moduleListing(profile, m), Applied: applied}, nil
 }
@@ -172,7 +182,7 @@ func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.Mo
 	if err != nil {
 		return nil, refusedModule(err)
 	}
-	d.sendModuleSource(profile, a.Module)
+	d.moduleVersionChanged(profile, a.Module)
 	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
 }
 
@@ -185,7 +195,7 @@ func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, refusedModule(err)
 	}
-	d.sendModuleSource(profile, a.Module)
+	d.moduleVersionChanged(profile, a.Module)
 	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
 }
 
@@ -197,6 +207,8 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	if err := d.modules.Remove(profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
+	d.syncModulePrograms(profile, a.Module)
+	d.forgetModuleData(profile, a.Module)
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
@@ -261,13 +273,15 @@ func isExecutable(path string) bool {
 	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
 }
 
-func (d *Daemon) sendModuleSource(profile, name string) {
+func (d *Daemon) moduleVersionChanged(profile, name string) {
 	source, err := d.modules.Running(profile, name)
 	if err != nil {
 		d.logf("module %s: reading the version that runs: %v", name, err)
 		return
 	}
 	d.toProfileClients(profile, moduleSourceEvent(profile, source))
+	d.reconcileModuleData(profile, source.Manifest)
+	d.syncModulePrograms(profile, name)
 }
 
 func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSourceEvent {
@@ -294,11 +308,13 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 	}
 	for _, source := range sources {
 		d.sendToClient(client, moduleSourceEvent(profile, source))
+		d.sendModuleData(client, profile, source.Manifest)
 	}
 }
 
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
+	d.startModulePrograms()
 }
 
 func (d *Daemon) toProfileClients(profile string, message any) {

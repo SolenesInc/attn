@@ -10393,6 +10393,7 @@ type MachineProcessOwner struct {
 type MachineProcessOwnerKind string
 
 const MachineProcessOwnerKindAttn MachineProcessOwnerKind = "attn"
+const MachineProcessOwnerKindProgram MachineProcessOwnerKind = "program"
 const MachineProcessOwnerKindSession MachineProcessOwnerKind = "session"
 const MachineProcessOwnerKindTerminal MachineProcessOwnerKind = "terminal"
 
@@ -11065,11 +11066,58 @@ type ModuleCommand struct {
 }
 
 type ModuleData struct {
+	// By corresponds to the JSON schema field "by".
+	By []ModuleCaller `json:"by"`
+
 	// Keep corresponds to the JSON schema field "keep".
 	Keep bool `json:"keep"`
 
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
+}
+
+type ModuleDataChange struct {
+	// Path corresponds to the JSON schema field "path".
+	Path []string `json:"path"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value interface{} `json:"value,omitempty,omitzero"`
+}
+
+type ModuleDataChangeResult struct {
+	// Changed corresponds to the JSON schema field "changed".
+	Changed bool `json:"changed"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path []string `json:"path"`
+}
+
+type ModuleDataChangedEvent struct {
+	// Changes corresponds to the JSON schema field "changes".
+	Changes []ModuleDataChange `json:"changes"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
+type ModuleDataResult struct {
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path []string `json:"path"`
+
+	// Value corresponds to the JSON schema field "value".
+	Value interface{} `json:"value,omitempty,omitzero"`
 }
 
 type ModuleEffect string
@@ -11124,6 +11172,95 @@ type ModuleProgram struct {
 
 	// Run corresponds to the JSON schema field "run".
 	Run []string `json:"run"`
+}
+
+type ModuleProgramListing struct {
+	// Every corresponds to the JSON schema field "every".
+	Every *string `json:"every,omitempty,omitzero"`
+
+	// LastExit corresponds to the JSON schema field "last_exit".
+	LastExit *string `json:"last_exit,omitempty,omitzero"`
+
+	// Log corresponds to the JSON schema field "log".
+	Log string `json:"log"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// NextStartAt corresponds to the JSON schema field "next_start_at".
+	NextStartAt *string `json:"next_start_at,omitempty,omitzero"`
+
+	// Pid corresponds to the JSON schema field "pid".
+	Pid *int `json:"pid,omitempty,omitzero"`
+
+	// Program corresponds to the JSON schema field "program".
+	Program string `json:"program"`
+
+	// Restarts corresponds to the JSON schema field "restarts".
+	Restarts int `json:"restarts"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run []string `json:"run"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt *string `json:"started_at,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State ModuleProgramState `json:"state"`
+}
+
+type ModuleProgramResult struct {
+	// Program corresponds to the JSON schema field "program".
+	Program ModuleProgramListing `json:"program"`
+}
+
+type ModuleProgramSetMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Program corresponds to the JSON schema field "program".
+	Program string `json:"program"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running bool `json:"running"`
+}
+
+type ModuleProgramSetResultEvent struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Program corresponds to the JSON schema field "program".
+	Program *ModuleProgramListing `json:"program,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type ModuleProgramState string
+
+const ModuleProgramStateBackoff ModuleProgramState = "backoff"
+const ModuleProgramStateChanged ModuleProgramState = "changed"
+const ModuleProgramStateParked ModuleProgramState = "parked"
+const ModuleProgramStateRunning ModuleProgramState = "running"
+const ModuleProgramStateStarting ModuleProgramState = "starting"
+const ModuleProgramStateStopped ModuleProgramState = "stopped"
+const ModuleProgramStateWaiting ModuleProgramState = "waiting"
+
+type ModuleProgramsResult struct {
+	// Programs corresponds to the JSON schema field "programs".
+	Programs []ModuleProgramListing `json:"programs"`
 }
 
 type ModuleRemoveResult struct {

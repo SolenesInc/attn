@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Change a module", tools: [module_edit, module_apply]}
     doc: |
-      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
+      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. A program runs at the home only once the person starts it with `module_start`, and a version with any changed file stops it until the person starts it again. A module's data lives at the home, and every app showing the profile receives each change. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -17,6 +17,10 @@ groups:
         commands: [module ls, module show]
       - title: Changing modules
         commands: [module new, module edit, module apply, module undo, module restore, module remove]
+      - title: Programs
+        commands: [module programs, module start, module stop]
+      - title: A module's data
+        commands: [module data get, module data put, module data remove]
 
 commands:
   - name: module ls
@@ -126,3 +130,106 @@ commands:
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: built_in, fix: "A built-in module cannot be removed: drop this profile's copy with module_restore."}
+
+  - name: module programs
+    summary: list the programs of this profile's modules and how each runs
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one started on files the running version no longer has is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`.
+    args:
+      - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
+    result: ModuleProgramsResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+
+  - name: module start
+    summary: start a module's program, and keep it running
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Starts a program the running version of the module declares, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs from the applied version's folder, and runs again when the home restarts, until the person stops it or applies a version with any changed file.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: program, type: name, required: true, cli: pos, placeholder: "<program>"}
+    result: ModuleProgramResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: not_declared, fix: "Name a program module_programs lists for the module."}
+      - {code: not_applied, fix: "Apply the module with module_apply first: a program runs from an applied version."}
+      - {code: person_only, fix: "Ask the person to start it from a terminal outside an agent session."}
+
+  - name: module stop
+    summary: stop a module's program until it is started again
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Stops a module's program: attn closes its standard input, and ends its processes if they have not exited soon after. It stays stopped, also when the home restarts, until the person starts it again.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: program, type: name, required: true, cli: pos, placeholder: "<program>"}
+    result: ModuleProgramResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: not_declared, fix: "Name a program module_programs lists for the module."}
+
+  - name: module data get
+    summary: read a value of a module's data
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Reads the value at `path` in the module's data at the home. The path starts with a name the module declares under `[data]`, and each part after it is a key, separated by slashes: `inbox/chats/12`.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+    result: ModuleDataResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
+      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
+
+  - name: module data put
+    summary: put a value into a module's data
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Puts `value`, JSON text, at `path` in the module's data, and sends the change to every app showing this profile. Keys missing on the way are made. A caller may write the data only when the data's `by` in `module.toml` names it: `person` by default, `agent` for a caller in an agent session. Data declared with `keep = true` is saved to a file and read back when the home restarts.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+      - {name: value, type: text, required: true, cli: pos, placeholder: "<json>", doc: "the value as JSON text, such as '{\"done\": true}' or '\"text\"'"}
+    result: ModuleDataChangeResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
+      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
+      - {code: bad_value, fix: "Pass one JSON value; to clear a path, use module_data_remove."}
+      - {code: not_allowed, fix: "Only the callers the data's by names may write it; ask the module's author to add the caller."}
+
+  - name: module data remove
+    summary: remove a value from a module's data
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Removes the value at `path` from the module's data, and sends the change to every app showing this profile. The callers the data's `by` names may remove, as for `module_data_put`.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+      - {name: path, type: text, required: true, cli: pos, placeholder: "<name/key/...>", doc: "the data's name, then a key at each level, separated by slashes"}
+    result: ModuleDataChangeResult
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
+      - {code: not_declared, fix: "Start the path with a data name module_show lists for the module."}
+      - {code: bad_path, fix: "Write the path as the data's name, then a key at each level, separated by slashes."}
+      - {code: not_allowed, fix: "Only the callers the data's by names may write it; ask the module's author to add the caller."}

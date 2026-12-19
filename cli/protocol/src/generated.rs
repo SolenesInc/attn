@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "40d93f853d3f";
+pub const PROTOCOL_VERSION: &str = "f539daea7612";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12971,8 +12971,58 @@ pub struct ModuleCommand {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleData {
+    #[serde(deserialize_with = "null_as_default")]
+    pub by: Vec<ModuleCaller>,
     pub keep: bool,
     pub name: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleDataChange {
+    #[serde(deserialize_with = "null_as_default")]
+    pub path: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleDataChangeResult {
+    pub changed: bool,
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub path: Vec<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleDataChangedEvent {
+    #[serde(deserialize_with = "null_as_default")]
+    pub changes: Vec<ModuleDataChange>,
+    pub event: String,
+    pub module: String,
+    pub profile_id: String,
+}
+
+impl Default for ModuleDataChangedEvent {
+    fn default() -> Self {
+        Self {
+            changes: Default::default(),
+            event: "module_data_changed".to_string(),
+            module: Default::default(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
+impl ModuleDataChangedEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleDataResult {
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub path: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
 }
 pub type ModuleEffect = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -13002,6 +13052,94 @@ pub struct ModuleProgram {
     pub name: String,
     #[serde(deserialize_with = "null_as_default")]
     pub run: Vec<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleProgramListing {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_exit: Option<String>,
+    pub log: String,
+    pub module: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_start_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<i64>,
+    pub program: String,
+    pub restarts: i64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub run: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    pub state: ModuleProgramState,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleProgramResult {
+    pub program: ModuleProgramListing,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleProgramSetMessage {
+    pub cmd: String,
+    pub module: String,
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub running: bool,
+}
+
+impl Default for ModuleProgramSetMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "module_program_set".to_string(),
+            module: Default::default(),
+            program: Default::default(),
+            request_id: Default::default(),
+            running: Default::default(),
+        }
+    }
+}
+
+impl ModuleProgramSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleProgramSetResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<ModuleProgramListing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl Default for ModuleProgramSetResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "module_program_set_result".to_string(),
+            program: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl ModuleProgramSetResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+pub type ModuleProgramState = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleProgramsResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub programs: Vec<ModuleProgramListing>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleRemoveResult {

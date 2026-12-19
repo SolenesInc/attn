@@ -21,6 +21,7 @@ place = "tile"
 
 [data.cards]
 keep = true
+by = ["person", "agent"]
 
 [program.sync]
 run = ["./sync.sh"]
@@ -49,6 +50,7 @@ program = "sync"
 			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
 		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nby = [\"robot\"]\nprogram = \"none\"\n", []string{
 			`command.go: effect "write" is not read, record or act`, `command.go: by "robot" is not person or agent`, `command.go: program "none" is not declared`}},
+		{"data with a caller that is not person or agent", head + "[data.cards]\nby = [\"robot\"]\n", []string{`data.cards: by "robot" is not person or agent`}},
 		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: by is required"}},
 	}
 	files := modules.Files{"board.luau": []byte("return {}"), "b.lua": []byte("")}

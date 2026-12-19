@@ -2,11 +2,14 @@ package modules
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -146,6 +149,28 @@ func (s *Store) versions(profile, name string) string {
 	return filepath.Join(s.root, profile, ".versions", name)
 }
 
+// VersionFolder holds an applied version's files. A module's programs run in it.
+func (s *Store) VersionFolder(profile, name string, version int) string {
+	return filepath.Join(s.versions(profile, name), strconv.Itoa(version))
+}
+
+// DataFolder holds the module's saved data, one JSON file per top-level name.
+func (s *Store) DataFolder(profile, name string) string {
+	return filepath.Join(s.root, profile, ".data", name)
+}
+
+// FilesFolder is where the module's programs keep their own files, such as a session or a cache,
+// across versions and restarts. A program finds it in ATTN_MODULE_FILES.
+func (s *Store) FilesFolder(profile, name string) string {
+	return filepath.Join(s.root, profile, ".files", name)
+}
+
+// ProcessRecords holds a record of each program process the home runs, so the next home ends them.
+func (s *Store) ProcessRecords() string { return filepath.Join(s.root, ".processes") }
+
+// ProgramLogs holds each program's stderr.
+func (s *Store) ProgramLogs() string { return filepath.Join(s.root, ".logs") }
+
 func (s *Store) List(profile string) ([]Module, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -276,7 +301,7 @@ func (s *Store) runningFiles(profile, name string, running int) (Files, error) {
 		files, _ := Shipped(name)
 		return files, nil
 	}
-	return readFolder(filepath.Join(s.versions(profile, name), strconv.Itoa(running)))
+	return readFolder(s.VersionFolder(profile, name, running))
 }
 
 // Apply checks the module's folder and makes it the version that runs. A folder the same as an
@@ -311,6 +336,9 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 		return Module{}, false, err
 	}
 	if err := writeFolder(staging, files); err != nil {
+		return Module{}, false, err
+	}
+	if err := copyExecutable(folder, staging, files); err != nil {
 		return Module{}, false, err
 	}
 	manifest, err := ParseManifest(name, files)
@@ -439,10 +467,12 @@ func (s *Store) Remove(profile, name string) error {
 	if _, err := s.module(profile, name); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(s.Folder(profile, name)); err != nil {
-		return err
+	for _, owned := range []string{s.Folder(profile, name), s.versions(profile, name), s.DataFolder(profile, name), s.FilesFolder(profile, name), s.startsFile(profile, name)} {
+		if err := os.RemoveAll(owned); err != nil {
+			return err
+		}
 	}
-	return os.RemoveAll(s.versions(profile, name))
+	return nil
 }
 
 // New writes a new module's folder. Nothing runs until it is applied.
@@ -483,6 +513,11 @@ func (s *Store) Edit(profile, name string) (Module, error) {
 	if err := writeFolder(s.Folder(profile, name), files); err != nil {
 		return Module{}, err
 	}
+	if module.Running > 0 {
+		if err := copyExecutable(s.VersionFolder(profile, name, module.Running), s.Folder(profile, name), files); err != nil {
+			return Module{}, err
+		}
+	}
 	return s.module(profile, name)
 }
 
@@ -515,6 +550,21 @@ func (s *Store) writeHistory(profile, name string, h history) error {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(dir, "versions.json"))
+}
+
+func copyExecutable(from, to string, files Files) error {
+	for name := range files {
+		info, err := os.Stat(filepath.Join(from, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm()&0o111 != 0 {
+			if err := os.Chmod(filepath.Join(to, filepath.FromSlash(name)), 0o755); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func readFolder(dir string) (Files, error) {
@@ -551,6 +601,17 @@ func writeFolder(dir string, files Files) error {
 		}
 	}
 	return nil
+}
+
+// Hash names the files' contents, so a program started on them stops when any file changes.
+func (f Files) Hash() string {
+	names := slices.Sorted(maps.Keys(f))
+	sum := sha256.New()
+	for _, name := range names {
+		fmt.Fprintf(sum, "%d:%s%d:", len(name), name, len(f[name]))
+		sum.Write(f[name])
+	}
+	return hex.EncodeToString(sum.Sum(nil))
 }
 
 func same(a, b Files) bool {

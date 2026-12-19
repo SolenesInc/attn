@@ -110,15 +110,24 @@ type Timer interface {
 	Stop() bool
 }
 
+type TimerKind string
+
+const (
+	TimerRestart         TimerKind = "supervise-restart"
+	TimerStartDeadline   TimerKind = "supervise-start-deadline"
+	TimerDisconnectGrace TimerKind = "supervise-disconnect-grace"
+	TimerStable          TimerKind = "supervise-stable"
+)
+
 type Clock interface {
 	Now() time.Time
-	AfterFunc(time.Duration, func()) Timer
+	AfterFunc(TimerKind, time.Duration, func()) Timer
 }
 
 type realClock struct{}
 
 func (realClock) Now() time.Time { return time.Now() }
-func (realClock) AfterFunc(delay time.Duration, fn func()) Timer {
+func (realClock) AfterFunc(_ TimerKind, delay time.Duration, fn func()) Timer {
 	return time.AfterFunc(delay, fn)
 }
 
@@ -129,6 +138,9 @@ type Options struct {
 	OnChange    func(name string)
 	OnGiveUp    func(name string, snapshot Snapshot)
 	Logf        func(format string, args ...any)
+	// ConnectedOnStart counts a child as connected once it starts, for children with no
+	// connection to make, so only exits before StableConnection count against it.
+	ConnectedOnStart bool
 }
 
 type child struct {
@@ -161,6 +173,7 @@ type Supervisor struct {
 	onChange    func(string)
 	onGiveUp    func(string, Snapshot)
 	logf        func(string, ...any)
+	connected   bool
 	shutdown    bool
 	changed     chan struct{}
 }
@@ -186,6 +199,7 @@ func New(opts Options) *Supervisor {
 		onChange:    opts.OnChange,
 		onGiveUp:    opts.OnGiveUp,
 		logf:        logf,
+		connected:   opts.ConnectedOnStart,
 		changed:     make(chan struct{}),
 	}
 }
@@ -407,18 +421,22 @@ func (s *Supervisor) NoteConnected(name string, generation uint64) bool {
 		s.mu.Unlock()
 		return false
 	}
+	s.connectLocked(c)
+	s.mu.Unlock()
+	s.notify(name)
+	return true
+}
+
+func (s *Supervisor) connectLocked(c *child) {
 	c.phase = PhaseConnected
 	c.connectedAt = s.clock.Now()
 	c.nextRestartAt = time.Time{}
 	stopTimer(&c.disconnectTimer)
 	stopTimer(&c.stabilityTimer)
-	capturedGeneration := c.generation
-	c.stabilityTimer = s.clock.AfterFunc(StableConnection, func() {
-		s.markStable(name, capturedGeneration)
+	name, generation := c.name, c.generation
+	c.stabilityTimer = s.clock.AfterFunc(TimerStable, StableConnection, func() {
+		s.markStable(name, generation)
 	})
-	s.mu.Unlock()
-	s.notify(name)
-	return true
 }
 
 func (s *Supervisor) NoteDisconnected(name string, generation uint64) {
@@ -434,7 +452,7 @@ func (s *Supervisor) NoteDisconnected(name string, generation uint64) {
 	stopTimer(&c.disconnectTimer)
 	capturedProcess := c.process
 	capturedGeneration := c.generation
-	c.disconnectTimer = s.clock.AfterFunc(DisconnectGrace, func() {
+	c.disconnectTimer = s.clock.AfterFunc(TimerDisconnectGrace, DisconnectGrace, func() {
 		s.connectionOverdue(name, capturedGeneration, capturedProcess, DisconnectGrace)
 	})
 	s.mu.Unlock()
@@ -498,9 +516,13 @@ func (s *Supervisor) spawnLocked(c *child) error {
 	c.startedAt = s.clock.Now()
 	name := c.name
 	stopTimer(&c.disconnectTimer)
-	c.disconnectTimer = s.clock.AfterFunc(StartDeadline, func() {
-		s.connectionOverdue(name, generation, process, StartDeadline)
-	})
+	if s.connected {
+		s.connectLocked(c)
+	} else {
+		c.disconnectTimer = s.clock.AfterFunc(TimerStartDeadline, StartDeadline, func() {
+			s.connectionOverdue(name, generation, process, StartDeadline)
+		})
+	}
 	exited := make(chan struct{})
 	c.exited = exited
 	go func(name string, generation uint64, process Process) {
@@ -585,7 +607,7 @@ func (s *Supervisor) scheduleRestartLocked(c *child) {
 	c.nextRestartAt = s.clock.Now().Add(delay)
 	name := c.name
 	capturedGeneration := c.generation
-	c.restartTimer = s.clock.AfterFunc(delay, func() {
+	c.restartTimer = s.clock.AfterFunc(TimerRestart, delay, func() {
 		s.restart(name, capturedGeneration)
 	})
 }

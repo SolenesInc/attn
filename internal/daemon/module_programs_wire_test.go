@@ -1,0 +1,426 @@
+package daemon_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/procreap"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
+	"github.com/victorarias/attn/internal/supervise"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+// feedAdapter is a module program as a person writes one: it records its pid, puts it into the
+// module's data, and exits when its stdin closes. A file named crash in its control folder makes it
+// exit at once; one named stubborn makes it outlive its stdin, as an adapter that holds a session
+// file would.
+const feedAdapter = `#!/bin/sh
+ctl=%q
+echo $$ >> "$ctl/pids"
+[ -f "$ctl/crash" ] && exit 3
+printf '{"put":["inbox","files"],"value":"%%s"}\n' "$ATTN_MODULE_FILES"
+printf '{"put":["inbox","pid"],"value":%%s}\n' "$$"
+while IFS= read -r line; do :; done
+[ -f "$ctl/stubborn" ] && exec sleep 86400
+exit 0
+`
+
+const feedManifest = `name  = "feed"
+title = "Feed"
+
+[data.inbox]
+
+[data.notes]
+keep = true
+by   = ["person", "agent"]
+
+[program.adapter]
+run   = ["./adapter"]
+start = "always"
+`
+
+func newFeedModule(t *testing.T, w *world, cli *client.Client) (ctl string) {
+	t.Helper()
+	ctl = w.Path("adapter-control")
+	if err := os.MkdirAll(ctl, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	folder := newModuleFolder(t, cli, "feed")
+	if err := os.Remove(filepath.Join(folder, "feed.luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, folder, map[string]string{"module.toml": feedManifest, "adapter": fmt.Sprintf(feedAdapter, ctl)})
+	if err := os.Chmod(filepath.Join(folder, "adapter"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"}); !applied.Applied {
+		t.Fatalf("apply = %+v, want feed applied", applied)
+	}
+	return ctl
+}
+
+func asPerson[T any](t *testing.T, cli *client.Client, name string, args any) T {
+	t.Helper()
+	var out T
+	if err := cli.RunCommand(name, "", args, &out); err != nil {
+		t.Fatalf("%s as the person: %v", name, err)
+	}
+	return out
+}
+
+func feedProgram(t *testing.T, cli *client.Client) protocol.ModuleProgramListing {
+	t.Helper()
+	listed := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{Module: "feed"})
+	if len(listed.Programs) != 1 {
+		t.Fatalf("module programs feed = %+v, want the adapter alone", listed.Programs)
+	}
+	return listed.Programs[0]
+}
+
+func awaitAdapterPID(app *testworld.Peer, mark int) int {
+	app.T.Helper()
+	event := testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "feed" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/pid"
+	})
+	return pidOf(app, event.Changes[0].Value)
+}
+
+// awaitConnectedAdapterPID reads the adapter's pid from what a newly connected app receives: the
+// whole inbox on connect when the adapter put it before, or its put when it comes after.
+func awaitConnectedAdapterPID(app *testworld.Peer) int {
+	app.T.Helper()
+	var pid any
+	testworld.AwaitSince(app, 0, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		for _, change := range m.Changes {
+			switch path := strings.Join(change.Path, "/"); {
+			case path == "inbox/pid":
+				pid = change.Value
+			case path == "inbox":
+				if inbox, ok := change.Value.(map[string]any); ok {
+					pid = inbox["pid"]
+				}
+			}
+		}
+		return m.Module == "feed" && pid != nil
+	})
+	return pidOf(app, pid)
+}
+
+func pidOf(app *testworld.Peer, value any) int {
+	app.T.Helper()
+	pid, ok := value.(float64)
+	if !ok {
+		app.T.Fatalf("the adapter put pid %v, want a number", value)
+	}
+	return int(pid)
+}
+
+func (w *world) awaitArmedSince(name stepclock.Name, armings uint64) {
+	w.T.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	if !w.clock.AwaitArmedSince(ctx, name, armings) {
+		w.T.Fatalf("no %s timer armed within %s", name, fakeagent.HangGuard)
+	}
+}
+
+func alivePIDs(t *testing.T, ctl string) []int {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(ctl, "pids"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alive []int
+	for _, line := range strings.Fields(string(content)) {
+		pid, err := strconv.Atoi(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if procreap.ProcessAlive(pid) {
+			alive = append(alive, pid)
+		}
+	}
+	return alive
+}
+
+func TestAModuleProgramRunsWithNoScreenIsRestartedParkedAndStaysStoppedAcrossRestarts(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStopped || got.Pid != nil {
+		t.Fatalf("an applied program nobody started = %+v, want stopped with no process", got)
+	}
+	if code, _ := refusedModule(t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"}); code != "person_only" {
+		t.Fatalf("an agent starting the program = %s, want person_only", code)
+	}
+
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	first := awaitAdapterPID(app, mark)
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateRunning || protocol.Deref(got.Pid) != first {
+		t.Fatalf("after the start module programs shows %+v, want running as pid %d", got, first)
+	}
+
+	armings := w.clock.Armings()
+	if err := syscall.Kill(first, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	w.awaitArmedSince(stepclock.Name(supervise.TimerRestart), armings)
+	mark = len(app.Log())
+	w.advance(supervise.RestartBackoff[0])
+	second := awaitAdapterPID(app, mark)
+	if got := feedProgram(t, cli); second == first || got.Restarts != 1 || protocol.Deref(got.Pid) != second {
+		t.Fatalf("after a crash module programs shows %+v, want pid %d restarted once", got, second)
+	}
+
+	if err := os.WriteFile(filepath.Join(ctl, "crash"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	armings = w.clock.Armings()
+	if err := syscall.Kill(second, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	w.awaitArmedSince(stepclock.Name(supervise.TimerRestart), armings)
+	for attempt := 2; attempt < supervise.DefaultGiveUpAfter; attempt++ {
+		armings = w.clock.Armings()
+		w.advance(supervise.RestartBackoff[len(supervise.RestartBackoff)-1])
+		w.awaitArmedSince(stepclock.Name(supervise.TimerRestart), armings)
+	}
+	mark = len(app.Log())
+	w.advance(supervise.RestartBackoff[len(supervise.RestartBackoff)-1])
+	testworld.AwaitSince(app, mark, protocol.EventNotificationsUpdated, func(m protocol.NotificationsUpdatedMessage) bool {
+		return strings.Contains(protocol.Deref(m.CriticalTitle), "adapter of feed")
+	})
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateParked || got.Pid != nil {
+		t.Fatalf("after crashing at every start module programs shows %+v, want parked", got)
+	}
+
+	if err := os.Remove(filepath.Join(ctl, "crash")); err != nil {
+		t.Fatal(err)
+	}
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	awaitAdapterPID(app, mark)
+	if stopped := asPerson[protocol.ModuleProgramResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"}); stopped.Program.State != protocol.ModuleProgramStateStopped {
+		t.Fatalf("module stop = %+v, want stopped", stopped.Program)
+	}
+
+	w.restart()
+	app, cli = w.App(), w.Client()
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStopped || got.Pid != nil {
+		t.Fatalf("after the person stopped it and the home restarted, module programs shows %+v, want stopped", got)
+	}
+
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	outliving := awaitAdapterPID(app, mark)
+	if err := os.WriteFile(filepath.Join(ctl, "stubborn"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.stop()
+	if !procreap.ProcessAlive(outliving) {
+		t.Fatalf("the stubborn adapter %d exited with its home; the test needs it to outlive the home", outliving)
+	}
+	if err := os.Remove(filepath.Join(ctl, "stubborn")); err != nil {
+		t.Fatal(err)
+	}
+	w.start()
+	app, cli = w.App(), w.Client()
+	restarted := awaitConnectedAdapterPID(app)
+	if alive := alivePIDs(t, ctl); len(alive) != 1 || alive[0] != restarted {
+		t.Fatalf("after the home restarted, adapter processes %v are alive, want only %d", alive, restarted)
+	}
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateRunning || protocol.Deref(got.Pid) != restarted {
+		t.Fatalf("after the home restarted module programs shows %+v, want running as pid %d", got, restarted)
+	}
+}
+
+func TestAChangedFileStopsAProgramUntilThePersonStartsItAgain(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newFeedModule(t, w, cli)
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	awaitAdapterPID(app, mark)
+
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "Feed", "Feeds", 1)})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateChanged {
+		t.Fatalf("after a changed file was applied module programs shows %+v, want changed", got)
+	}
+	w.restart()
+	app, cli = w.App(), w.Client()
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateChanged || got.Pid != nil {
+		t.Fatalf("after the home restarted module programs shows %+v, want changed and not running", got)
+	}
+	mark = len(app.Log())
+	if started := setProgram(app, true); !started.Success || started.Program.State == protocol.ModuleProgramStateChanged {
+		t.Fatalf("the person's start from the app = %+v, want the program started", started)
+	}
+	pid := awaitAdapterPID(app, mark)
+	if stopped := setProgram(app, false); !stopped.Success || stopped.Program.State != protocol.ModuleProgramStateStopped {
+		t.Fatalf("the person's stop from the app = %+v, want stopped", stopped)
+	}
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStopped {
+		t.Fatalf("after the app stopped pid %d module programs shows %+v, want stopped", pid, got)
+	}
+	if listing := programFiles(t, cli); !strings.HasSuffix(listing, filepath.Join(".files", "feed")) {
+		t.Fatalf("the adapter's ATTN_MODULE_FILES is %q, want the module's own files folder", listing)
+	}
+}
+
+func TestAQuietProgramKeepsRunningPastTheStartDeadline(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\ncat >/dev/null\n", ctl)})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+
+	started := asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"}).Program
+	w.advance(supervise.StartDeadline + time.Second)
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateRunning || protocol.Deref(got.Pid) != protocol.Deref(started.Pid) || got.Restarts != 0 {
+		t.Fatalf("a program that has said nothing for %s shows %+v, want still running as pid %d with no restarts", supervise.StartDeadline, got, protocol.Deref(started.Pid))
+	}
+}
+
+func TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	writeModuleFiles(t, folder, map[string]string{
+		"module.toml": strings.Replace(feedManifest, `start = "always"`, `every = "1m"`, 1),
+		"adapter":     fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\nprintf '{\"put\":[\"inbox\",\"pid\"],\"value\":%%s}\\n' \"$$\"\n", ctl),
+	})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+
+	armings := w.clock.Armings()
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	first := awaitAdapterPID(app, mark)
+	w.awaitArmedSince("module-program-every", armings)
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateWaiting || got.NextStartAt == nil || !strings.Contains(protocol.Deref(got.LastExit), "exit code 0") {
+		t.Fatalf("between runs module programs shows %+v, want waiting for its next run after exiting 0", got)
+	}
+	mark = len(app.Log())
+	w.advance(time.Minute)
+	if second := awaitAdapterPID(app, mark); second == first {
+		t.Fatalf("the second run put pid %d, the first run's", second)
+	}
+	asPerson[protocol.ModuleProgramResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStopped || got.NextStartAt != nil {
+		t.Fatalf("after the stop module programs shows %+v, want stopped with no next run", got)
+	}
+}
+
+func setProgram(app *testworld.Peer, running bool) protocol.ModuleProgramSetResultEvent {
+	app.T.Helper()
+	requestID := uuid.NewString()
+	return testworld.Request(app, protocol.ModuleProgramSetMessage{Cmd: protocol.CmdModuleProgramSet, Module: "feed", Program: "adapter", Running: running, RequestID: protocol.Ptr(requestID)},
+		protocol.EventModuleProgramSetResult, func(m protocol.ModuleProgramSetResultEvent) bool { return protocol.Deref(m.RequestID) == requestID })
+}
+
+func programFiles(t *testing.T, cli *client.Client) string {
+	t.Helper()
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/files"})
+	files, _ := got.Value.(string)
+	return files
+}
+
+func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newFeedModule(t, w, cli)
+	put := func(session protocol.SessionID, path, value string) error {
+		var out protocol.ModuleDataChangeResult
+		return cli.RunCommand("module data put", session, command.ModuleDataPutArgs{Module: "feed", Path: path, Value: value}, &out)
+	}
+	mark := len(app.Log())
+	if err := put("", "inbox/chats/12", `{"title": "Ada", "messages": {"880": "hi"}}`); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/chats/12"
+	})
+
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	pid := awaitAdapterPID(app, mark)
+	for _, raw := range app.Log()[mark:] {
+		if strings.Contains(string(raw), protocol.EventModuleDataChanged) && strings.Contains(string(raw), "chats") {
+			t.Fatalf("the program's one put sent the whole inbox to the app: %s", raw)
+		}
+	}
+	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/chats"}); fmt.Sprint(got.Value) != "map[12:map[messages:map[880:hi] title:Ada]]" {
+		t.Fatalf("module data get feed inbox/chats = %v, want the chat the person put", got.Value)
+	}
+	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/pid"}); pidOf(app, got.Value) != pid {
+		t.Fatalf("module data get feed inbox/pid = %v, want the program's pid %d", got.Value, pid)
+	}
+
+	if code, message := docRefusal(put("s1", "inbox/chats/13", `"x"`)); code != "not_allowed" || !strings.Contains(message, "agent") {
+		t.Fatalf("an agent writing inbox, which only the person may write = %s %q, want not_allowed naming the agent", code, message)
+	}
+	if code, _ := docRefusal(put("", "outbox/x", `1`)); code != "not_declared" {
+		t.Fatalf("a put to undeclared data = %s, want not_declared", code)
+	}
+	mark = len(app.Log())
+	if err := put("s1", "notes/today", `"call Ada"`); err != nil {
+		t.Fatalf("an agent writing notes, which names agents: %v", err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes/today" && m.Changes[0].Value == "call Ada"
+	})
+
+	asPerson[protocol.ModuleProgramResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
+	w.restart()
+	app, cli = w.App(), w.Client()
+	connected := testworld.AwaitSince(app, 0, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool { return m.Module == "feed" })
+	if len(connected.Changes) != 1 || strings.Join(connected.Changes[0].Path, "/") != "notes" || fmt.Sprint(connected.Changes[0].Value) != "map[today:call Ada]" {
+		t.Fatalf("after a restart the app received %+v, want the saved notes alone and no inbox, which is not kept", connected.Changes)
+	}
+	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "notes/today"}); got.Value != "call Ada" {
+		t.Fatalf("module data get feed notes/today after a restart = %v, want the saved value", got.Value)
+	}
+	folder := protocol.Deref(asPerson[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}).Module.Folder)
+	saved, err := os.ReadFile(filepath.Join(filepath.Dir(folder), ".data", "feed", "notes.json"))
+	if err != nil || !strings.Contains(string(saved), `"today": "call Ada"`) {
+		t.Fatalf("the saved notes file holds %q (%v), want the notes as JSON a person reads", saved, err)
+	}
+
+	mark = len(app.Log())
+	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "[data.notes]\nkeep = true\nby   = [\"person\", \"agent\"]\n", "", 1)})
+	asPerson[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && m.Changes[0].Value == nil
+	})
+	mark = len(app.Log())
+	asPerson[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "feed"})
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && fmt.Sprint(m.Changes[0].Value) == "map[today:call Ada]"
+	})
+}

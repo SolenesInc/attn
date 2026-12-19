@@ -20,12 +20,16 @@ type execProcess struct {
 }
 
 func (p *execProcess) Wait() Exit {
-	err := p.cmd.Wait()
+	return ExitOf(p.cmd, p.cmd.Wait())
+}
+
+// ExitOf describes how a command ended, from what its Wait returned.
+func ExitOf(cmd *exec.Cmd, err error) Exit {
 	exit := Exit{}
 	if err != nil {
 		exit.Error = err.Error()
 	}
-	if state := p.cmd.ProcessState; state != nil {
+	if state := cmd.ProcessState; state != nil {
 		if code := state.ExitCode(); code >= 0 {
 			exit.ExitCode = &code
 		}

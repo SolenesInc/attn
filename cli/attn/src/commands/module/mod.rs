@@ -7,8 +7,9 @@ use crate::command::{self, Command, Family, Parsed};
 use std::fmt::Write as _;
 
 use attn_protocol::{
-    ModuleApplyResult, ModuleListResult, ModuleListing, ModuleRemoveResult, ModuleResult,
-    ModuleShowResult,
+    ModuleApplyResult, ModuleDataChangeResult, ModuleDataResult, ModuleListResult, ModuleListing,
+    ModuleProgramListing, ModuleProgramResult, ModuleProgramsResult, ModuleRemoveResult,
+    ModuleResult, ModuleShowResult,
 };
 
 struct Module;
@@ -75,6 +76,36 @@ impl Family for Module {
                 let removed: ModuleRemoveResult = command::decode(run, self, cmd, &result)?;
                 format!("{}: removed\n", removed.module)
             }
+            "programs" => {
+                let listed: ModuleProgramsResult = command::decode(run, self, cmd, &result)?;
+                programs(&listed.programs)
+            }
+            "start" | "stop" => {
+                let changed: ModuleProgramResult = command::decode(run, self, cmd, &result)?;
+                program_summary(&changed.program)
+            }
+            "data get" => {
+                let read: ModuleDataResult = command::decode(run, self, cmd, &result)?;
+                match read.value {
+                    Some(value) => format!(
+                        "{}\n",
+                        serde_json::to_string_pretty(&value).unwrap_or_default()
+                    ),
+                    None => format!("{}: nothing at {}\n", read.module, read.path.join("/")),
+                }
+            }
+            "data put" | "data remove" => {
+                let changed: ModuleDataChangeResult = command::decode(run, self, cmd, &result)?;
+                let path = changed.path.join("/");
+                match (changed.changed, cmd.name) {
+                    (true, "data put") => format!("{}: {path} set\n", changed.module),
+                    (true, _) => format!("{}: {path} removed\n", changed.module),
+                    (false, "data put") => {
+                        format!("{}: {path} already held that value\n", changed.module)
+                    }
+                    (false, _) => format!("{}: nothing at {path} to remove\n", changed.module),
+                }
+            }
             _ => {
                 let changed: ModuleResult = command::decode(run, self, cmd, &result)?;
                 summary(&changed.module)
@@ -83,6 +114,57 @@ impl Family for Module {
         print_stdout(&out);
         Ok(())
     }
+}
+
+fn schedule(program: &ModuleProgramListing) -> String {
+    match &program.every {
+        Some(every) => format!("every {every}"),
+        None => "always".to_string(),
+    }
+}
+
+const PROGRAMS_HEADER: [&str; 7] = [
+    "MODULE",
+    "PROGRAM",
+    "RUNS",
+    "STATE",
+    "PID",
+    "RESTARTS",
+    "LAST EXIT",
+];
+
+fn programs(listed: &[ModuleProgramListing]) -> String {
+    if listed.is_empty() {
+        return "no module of this profile declares a program\n".to_string();
+    }
+    let rows = listed
+        .iter()
+        .map(|program| {
+            [
+                program.module.clone(),
+                program.program.clone(),
+                schedule(program),
+                program.state.clone(),
+                program.pid.map_or_default(|pid| pid.to_string()),
+                program.restarts.to_string(),
+                program.last_exit.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    aligned(PROGRAMS_HEADER, rows)
+}
+
+fn program_summary(program: &ModuleProgramListing) -> String {
+    let mut out = format!(
+        "{} of {}: {}",
+        program.program, program.module, program.state
+    );
+    if let Some(pid) = program.pid {
+        let _ = write!(out, ", pid {pid}");
+    }
+    out.push('\n');
+    let _ = writeln!(out, "log: {}", program.log);
+    out
 }
 
 fn runs(module: &ModuleListing) -> String {
@@ -150,7 +232,12 @@ fn shown_module(shown: &ModuleShowResult) -> String {
         out.push_str("\ndata:\n");
         for data in &shown.data {
             let kept = if data.keep { "kept" } else { "in memory" };
-            let _ = writeln!(out, "  {}: {kept}", data.name);
+            let _ = writeln!(
+                out,
+                "  {}: {kept}, written by {}",
+                data.name,
+                data.by.join(", ")
+            );
         }
     }
     if !shown.programs.is_empty() {

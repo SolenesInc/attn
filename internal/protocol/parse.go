@@ -241,6 +241,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdKeptConversationList:       decodeInto[KeptConversationListMessage],
 	CmdKeptConversationKeep:       decodeInto[KeptConversationKeepMessage],
 	CmdKeptConversationForget:     decodeInto[KeptConversationForgetMessage],
+	CmdModuleProgramSet:           decodeInto[ModuleProgramSetMessage],
 	CmdWorktreeList:               decodeInto[WorktreeListMessage],
 	CmdWorktreeKeep:               decodeInto[WorktreeKeepMessage],
 	CmdWorktreeSweepLog:           decodeInto[WorktreeSweepLogMessage],
