@@ -359,6 +359,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"live_docs":                         true,
 		"markdown_annotation_drafts":        true,
 		"model_calls":                       true,
+		"module_command_runs":               true,
 		"notebook_folders":                  true,
 		"notice_runs":                       true,
 		"notifications":                     true,
