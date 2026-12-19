@@ -3,6 +3,7 @@ package timeline
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/protocol"
@@ -55,6 +56,10 @@ func place(entries []chatlog.Entry, o Options) []placed {
 		p := placed{id: e.ID, seq: e.Seq}
 		switch d := e.Data.(type) {
 		case chatlog.User:
+			if label, ok := RoutineNoteLabel(d.Input, d.Text); ok {
+				p.row = protocol.ChatNoticeRow{Tag: "notice", ID: e.ID, Entry: int(e.Seq), Event: protocol.ChatNoticeEventContinued, Text: label}
+				break
+			}
 			p.row = protocol.ChatUserRow{Tag: "user", ID: e.ID, Entry: int(e.Seq), Author: author(&d.Author), Text: d.Text, At: nonzero(d.At)}
 		case chatlog.Assistant:
 			p.row = protocol.ChatAssistantRow{Tag: "assistant", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
@@ -139,6 +144,14 @@ func endMessage(d chatlog.End) string {
 		return d.Message
 	}
 	return "the agent stopped before it answered"
+}
+
+func RoutineNoteLabel(input, text string) (string, bool) {
+	if !strings.HasPrefix(input, "routine-note/") {
+		return "", false
+	}
+	first, _, _ := strings.Cut(text, "\n")
+	return strings.TrimSuffix(strings.Replace(first, "From your routine", "From the routine", 1), "."), true
 }
 
 func author(a *chatlog.Author) *protocol.ChatAuthor {
