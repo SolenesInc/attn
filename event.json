@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Converting a .md note to .attndoc deletes the original and rewrites the user's text with no restore",
+  "at": "2026-12-19T05:38:21.820Z",
+  "detail": "Converting a .md note to .attndoc destroys the only copy of the original and rewrites the user's text.\n\nWhere: internal/daemon/attndoc.go:228-233 and :261 (the doc_convert handler), triggered from native/crates/attn-app/src/notebook/view.rs:950 (\"Convert to attn doc\", a Notebook note) and :977 (\"Convert in place\", a repo file). One click, no confirmation. The handler imports with the plain ImportMarkdown, removes the .md, and saves no snapshot in this direction (the conversion LRU is written only for attndoc -> md).\n\nReproduced by the reviewer through a daemon wire test and confirmed by a fresh subagent: front matter became a divider plus \"## title: Weekly plan tags: [a, b]\"; \"**bold `code`**\" came back as \"**bold ****`code`**\"; quote and list lines were joined. Converting back does not restore them.\n\nNeeds attn_docs_enabled for the app buttons; the daemon handler itself is not gated.\n\nFix: the original bytes must never be the thing destroyed. Convert only losslessly: use the keeping-source import (ImportMarkdownKeepingSource, the seed fix in a321a24f5) with front matter carried byte for byte, and refuse the conversion (clear error, .md untouched) unless Export(Import(md)) equals the original bytes; and also save the original in the LRU entry before the .md is removed (a 30-day, 32 MiB entry alone is not a durable original; ImportMarkdownKeepingSource alone still altered front matter in the verifier's check). Regression test through the daemon wire harness: convert a note with front matter and bold-around-code, then back, and compare bytes; and a note that cannot round-trip is refused and left untouched.",
+  "severity": "p0",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/attndoc.go",
+    "line": 228
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
