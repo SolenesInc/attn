@@ -265,11 +265,23 @@ func blockOutline(blocks []Block) string {
 	parts := make([]string, len(blocks))
 	for i, b := range blocks {
 		parts[i] = b.ID
+		if b.T == BlockToggle && len(b.C) > 0 {
+			parts[i] += "[" + RunsPlainText(b.C) + "]"
+		}
 		if b.T == BlockColumns || b.T == BlockColumn || b.T == BlockToggle {
 			parts[i] += "(" + blockOutline(b.Kids) + ")"
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+func blockIDs(blocks []Block) []string {
+	var ids []string
+	for _, b := range blocks {
+		ids = append(ids, b.ID)
+		ids = append(ids, blockIDs(b.Kids)...)
+	}
+	return ids
 }
 
 func TestRestoreFromSnapshotKeepsLayoutAroundMovedAndAddedBlocks(t *testing.T) {
@@ -306,11 +318,14 @@ func TestRestoreFromSnapshotKeepsLayoutAroundMovedAndAddedBlocks(t *testing.T) {
 			para("three", "Third inside"),
 		}},
 		para("last", "Closing words"),
+		para("final", "Final words"),
+		{ID: "tog2", T: BlockToggle, C: []Run{{Text: "More"}}, Kids: []Block{para("four", "Fourth inside")}},
 	}}
 	const (
 		tableOutline  = "tbl"
 		colsOutline   = "cols(col1(left) col2(right))"
-		toggleOutline = "tog(one two three)"
+		toggleOutline = "tog[Details](one two three)"
+		tail          = " last final tog2[More](four)"
 	)
 	cases := []struct {
 		name    string
@@ -320,12 +335,107 @@ func TestRestoreFromSnapshotKeepsLayoutAroundMovedAndAddedBlocks(t *testing.T) {
 		{
 			name:    "paragraph_moved_to_the_top",
 			replace: []string{"| Item |", "Closing words\n\n| Item |", "\n\nClosing words\n", "\n"},
-			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline,
+			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline + " final tog2[More](four)",
+		},
+		{
+			name:    "paragraph_added_inside_the_toggle",
+			replace: []string{"First inside\n", "First inside\n\nBrand new\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one NEW two three)" + tail,
+		},
+		{
+			name:    "toggle_child_rewritten",
+			replace: []string{"Second inside", "Utterly different"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one NEW three)" + tail,
+		},
+		{
+			name:    "paragraph_added_between_columns",
+			replace: []string{"Left note\n", "Left note\n\nBrand new\n"},
+			want:    tableOutline + " cols(col1(left NEW) col2(right)) " + toggleOutline + tail,
+		},
+		{
+			name:    "paragraph_added_after_the_toggle",
+			replace: []string{"Third inside\n", "Third inside\n\nBrand new\n"},
+			want:    tableOutline + " " + colsOutline + " " + toggleOutline + " NEW" + tail,
+		},
+		{
+			name:    "toggle_child_moved_to_the_top",
+			replace: []string{"| Item |", "Third inside\n\n| Item |", "\n\nThird inside\n", "\n"},
+			want:    "three " + tableOutline + " " + colsOutline + " tog[Details](one two)" + tail,
+		},
+		{
+			name:    "column_child_moved_to_the_top",
+			replace: []string{"| Item |", "Right note\n\n| Item |", "Left note\n\nRight note\n", "Left note\n"},
+			want:    "right " + tableOutline + " cols(col1(left)) " + toggleOutline + tail,
+		},
+		{
+			name:    "paragraph_moved_into_the_toggle",
+			replace: []string{"\n\nClosing words\n", "\n", "First inside\n", "First inside\n\nClosing words\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one last two three) final tog2[More](four)",
+		},
+		{
+			name:    "toggle_child_moved_past_other_blocks",
+			replace: []string{"Third inside\n\n", "", "Final words\n", "Final words\n\nThird inside\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one two) last final three tog2[More](four)",
+		},
+		{
+			name:    "toggle_child_moved_into_another_toggle",
+			replace: []string{"Third inside\n\n", "", "Fourth inside\n", "Fourth inside\n\nThird inside\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one two)" + tail + " three",
+		},
+		{
+			name:    "toggle_child_moved_just_above_the_summary",
+			replace: []string{"Second inside\n\nThird inside\n", "Second inside\n", "**Details**", "Third inside\n\n**Details**"},
+			want:    tableOutline + " " + colsOutline + " three tog[Details](one two)" + tail,
+		},
+		{
+			name:    "column_child_moved_past_other_blocks",
+			replace: []string{"Right note\n\n", "", "Final words\n", "Final words\n\nRight note\n"},
+			want:    tableOutline + " cols(col1(left)) " + toggleOutline + " last final right tog2[More](four)",
+		},
+		{
+			name:    "columns_swapped",
+			replace: []string{"Left note\n\nRight note", "Right note\n\nLeft note"},
+			want:    tableOutline + " cols(col2(right) col1(left)) " + toggleOutline + tail,
+		},
+		{
+			name:    "toggle_moved_to_the_top",
+			replace: []string{"\n\n**More**\n\nFourth inside\n", "\n", "| Item |", "**More**\n\nFourth inside\n\n| Item |"},
+			want:    "tog2[More](four) " + tableOutline + " " + colsOutline + " " + toggleOutline + " last final",
+		},
+		{
+			name:    "summary_line_replaced_by_plain_text",
+			replace: []string{"**Details**", "Details now"},
+			want:    tableOutline + " " + colsOutline + " NEW tog(one two three)" + tail,
+		},
+		{
+			name:    "paragraph_moved_under_the_toggle_title",
+			replace: []string{"\n\nClosing words\n", "\n", "**Details**\n", "**Details**\n\nClosing words\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](last one two three) final tog2[More](four)",
+		},
+		{
+			name:    "paragraphs_moved_after_the_first_child",
+			replace: []string{"\n\nClosing words\n\nFinal words\n", "\n", "First inside\n", "First inside\n\nClosing words\n\nFinal words\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one last final two three) tog2[More](four)",
+		},
+		{
+			name:    "more_paragraphs_than_children_moved_under_a_title",
+			replace: []string{"\n\nClosing words\n\nFinal words\n", "\n", "**More**\n", "**More**\n\nClosing words\n\nFinal words\n"},
+			want:    tableOutline + " " + colsOutline + " " + toggleOutline + " tog2[More](last final four)",
+		},
+		{
+			name:    "block_moved_into_the_first_column",
+			replace: []string{"| Item | Owner |\n| --- | --- |\n\n", "", "Left note\n\n", "Left note\n\n| Item | Owner |\n| --- | --- |\n\n"},
+			want:    "cols(col1(left tbl) col2(right)) " + toggleOutline + tail,
+		},
+		{
+			name:    "two_children_moved_under_the_next_title",
+			replace: []string{"Second inside\n\nThird inside\n\nClosing words\n\nFinal words\n\n", "", "**More**\n", "**More**\n\nSecond inside\n\nThird inside\n"},
+			want:    tableOutline + " " + colsOutline + " tog[Details](one) tog2[More](two three four)",
 		},
 		{
 			name:    "paragraph_moved_to_the_top_and_table_edited",
 			replace: []string{"| Item | Owner |", "Closing words\n\n| Item | Owners |", "\n\nClosing words\n", "\n"},
-			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline,
+			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline + " final tog2[More](four)",
 		},
 	}
 	for _, tc := range cases {
@@ -336,7 +446,13 @@ func TestRestoreFromSnapshotKeepsLayoutAroundMovedAndAddedBlocks(t *testing.T) {
 				md = strings.Replace(md, tc.replace[i], tc.replace[i+1], 1)
 			}
 			restored := RestoreFromSnapshot(md, snapshot, exported)
-			if got := blockOutline(restored.Blocks); got != tc.want {
+			got := blockOutline(restored.Blocks)
+			for _, id := range blockIDs(restored.Blocks) {
+				if findBlock(snapshot.Blocks, id) == nil {
+					got = strings.Replace(got, id, "NEW", 1)
+				}
+			}
+			if got != tc.want {
 				t.Fatalf("outline:\ngot:  %s\nwant: %s\nmarkdown:\n%s", got, tc.want, md)
 			}
 			if got := ExportMarkdown(restored); got != md {

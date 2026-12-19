@@ -2,6 +2,7 @@ package attndoc
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,6 +20,18 @@ type restoreLeaf struct {
 	colAttr     map[string]json.RawMessage
 }
 
+func (l restoreLeaf) containerID() string {
+	if l.columnsID != "" {
+		return l.columnsID
+	}
+	return l.toggleID
+}
+
+type restoredItem struct {
+	block Block
+	leaf  *restoreLeaf
+}
+
 func RestoreFromSnapshot(currentMD string, snapshot Doc, exportedMD string) Doc {
 	if StampBytes([]byte(currentMD)) == StampBytes([]byte(exportedMD)) {
 		return CloneDoc(snapshot)
@@ -27,11 +40,6 @@ func RestoreFromSnapshot(currentMD string, snapshot Doc, exportedMD string) Doc 
 	current := ImportMarkdown(currentMD)
 	leaves := projectSnapshotLeaves(snapshot.Blocks)
 	matchedIdx := matchCurrentToLeaves(current.Blocks, leaves)
-
-	type restoredItem struct {
-		block Block
-		leaf  *restoreLeaf
-	}
 
 	items := make([]restoredItem, 0, len(current.Blocks))
 	for i, cur := range current.Blocks {
@@ -45,67 +53,21 @@ func RestoreFromSnapshot(currentMD string, snapshot Doc, exportedMD string) Doc 
 		items = append(items, restoredItem{block: merged, leaf: &leaves[li]})
 	}
 
+	runs := containerRuns(matchedIdx, leaves)
 	outBlocks := make([]Block, 0, len(items))
 	for i := 0; i < len(items); {
-		item := items[i]
-		if item.leaf != nil && item.leaf.columnsID != "" {
-			colsID := item.leaf.columnsID
-			colsAttr := cloneRawMap(item.leaf.columnsAttr)
-			var cols []Block
-			for i < len(items) && items[i].leaf != nil && items[i].leaf.columnsID == colsID {
-				colID := items[i].leaf.colID
-				colAttr := cloneRawMap(items[i].leaf.colAttr)
-				var colKids []Block
-				for i < len(items) && items[i].leaf != nil && items[i].leaf.columnsID == colsID && items[i].leaf.colID == colID {
-					colKids = append(colKids, items[i].block)
-					i++
-				}
-				cols = append(cols, Block{
-					ID:    colID,
-					T:     BlockColumn,
-					Attrs: colAttr,
-					Kids:  colKids,
-				})
-			}
-			outBlocks = append(outBlocks, Block{
-				ID:    colsID,
-				T:     BlockColumns,
-				Attrs: colsAttr,
-				Kids:  cols,
-			})
-			continue
-		}
-
-		if item.leaf != nil && item.leaf.toggleID != "" {
-			togID := item.leaf.toggleID
-			togOpen := cloneRaw(item.leaf.toggleOpen)
-			var (
-				summary []Run
-				kids    []Block
-			)
-			for i < len(items) && items[i].leaf != nil && items[i].leaf.toggleID == togID {
-				if items[i].leaf.toggleHead {
-					summary = stripOuterBold(items[i].block.C)
+		if leaf := items[i].leaf; leaf != nil {
+			if run, ok := runs[leaf.containerID()]; ok && run.start == i {
+				if leaf.columnsID != "" {
+					outBlocks = append(outBlocks, restoreColumns(items[run.start:run.end+1]))
 				} else {
-					kids = append(kids, items[i].block)
+					outBlocks = append(outBlocks, restoreToggle(items[run.start:run.end+1]))
 				}
-				i++
+				i = run.end + 1
+				continue
 			}
-			var attrs map[string]json.RawMessage
-			if len(togOpen) > 0 {
-				attrs = map[string]json.RawMessage{"open": togOpen}
-			}
-			outBlocks = append(outBlocks, Block{
-				ID:    togID,
-				T:     BlockToggle,
-				Attrs: attrs,
-				C:     summary,
-				Kids:  kids,
-			})
-			continue
 		}
-
-		outBlocks = append(outBlocks, item.block)
+		outBlocks = append(outBlocks, items[i].block)
 		i++
 	}
 
@@ -124,6 +86,136 @@ func RestoreFromSnapshot(currentMD string, snapshot Doc, exportedMD string) Doc 
 	}
 	ensureUniqueDocIDs(&out)
 	return out
+}
+
+type memberRun struct {
+	start int
+	end   int
+}
+
+func containerRuns(matched []int, leaves []restoreLeaf) map[string]memberRun {
+	containerAt := func(i int) string {
+		if matched[i] < 0 {
+			return ""
+		}
+		return leaves[matched[i]].containerID()
+	}
+
+	ordered := inOrderMatches(matched, func(i int) bool { return containerAt(i) != "" })
+	anchored := map[string]memberRun{}
+	longest := map[string]memberRun{}
+	titleAt := map[string]int{}
+	var run memberRun
+	runID := ""
+	for i, li := range matched {
+		if li < 0 {
+			continue
+		}
+		id := containerAt(i)
+		if id != runID {
+			run, runID = memberRun{start: i}, id
+		}
+		if id == "" {
+			continue
+		}
+		if leaves[li].toggleHead {
+			titleAt[id] = i
+		}
+		run.end = i
+		if best, ok := longest[id]; !ok || run.end-run.start > best.end-best.start {
+			longest[id] = run
+		}
+		if ordered[i] {
+			span, ok := anchored[id]
+			if !ok {
+				span.start = i
+			}
+			span.end = i
+			anchored[id] = span
+		}
+	}
+
+	for id, span := range longest {
+		if inOrder, ok := anchored[id]; ok {
+			span = inOrder
+		}
+		if title, ok := titleAt[id]; ok {
+			span = memberRun{start: title, end: max(title, span.end)}
+		} else {
+			for span.start > 0 && containerAt(span.start-1) == id {
+				span.start--
+			}
+		}
+		for span.end+1 < len(matched) && containerAt(span.end+1) == id {
+			span.end++
+		}
+		for other, title := range titleAt {
+			if other != id && title > span.start && title <= span.end {
+				span.end = title - 1
+			}
+		}
+		longest[id] = span
+	}
+	return longest
+}
+
+func inOrderMatches(matched []int, isMember func(int) bool) []bool {
+	score := make([]int, len(matched))
+	before := make([]int, len(matched))
+	last := -1
+	for i, li := range matched {
+		if li < 0 {
+			continue
+		}
+		weight := len(matched) + 1
+		if isMember(i) {
+			weight++
+		}
+		score[i], before[i] = weight, -1
+		for j := range i {
+			if matched[j] >= 0 && matched[j] < li && score[j]+weight > score[i] {
+				score[i], before[i] = score[j]+weight, j
+			}
+		}
+		if last < 0 || score[i] > score[last] {
+			last = i
+		}
+	}
+	ordered := make([]bool, len(matched))
+	for i := last; i >= 0; i = before[i] {
+		ordered[i] = true
+	}
+	return ordered
+}
+
+func restoreColumns(items []restoredItem) Block {
+	head := items[0].leaf
+	var cols []Block
+	opened := map[string]bool{}
+	for _, it := range items {
+		if it.leaf != nil && it.leaf.columnsID == head.columnsID && !opened[it.leaf.colID] {
+			opened[it.leaf.colID] = true
+			cols = append(cols, Block{ID: it.leaf.colID, T: BlockColumn, Attrs: cloneRawMap(it.leaf.colAttr)})
+		}
+		cols[len(cols)-1].Kids = append(cols[len(cols)-1].Kids, it.block)
+	}
+	return Block{ID: head.columnsID, T: BlockColumns, Attrs: cloneRawMap(head.columnsAttr), Kids: cols}
+}
+
+func restoreToggle(items []restoredItem) Block {
+	head := items[0].leaf
+	toggle := Block{ID: head.toggleID, T: BlockToggle}
+	if len(head.toggleOpen) > 0 {
+		toggle.Attrs = map[string]json.RawMessage{"open": cloneRaw(head.toggleOpen)}
+	}
+	if head.toggleHead {
+		toggle.C = stripOuterBold(items[0].block.C)
+		items = items[1:]
+	}
+	for _, it := range items {
+		toggle.Kids = append(toggle.Kids, it.block)
+	}
+	return toggle
 }
 
 func projectSnapshotLeaves(blocks []Block) []restoreLeaf {
@@ -223,7 +315,7 @@ func matchCurrentToLeaves(current []Block, leaves []restoreLeaf) []int {
 		bestIdx := -1
 		bestScore := 0.0
 		for j := from; j < to; j++ {
-			if usedLeaf[j] || leaves[j].block.T != current[i].T {
+			if usedLeaf[j] || leaves[j].block.T != current[i].T || leaves[j].toggleHead && !allBold(current[i].C) {
 				continue
 			}
 			score := blockSimilarity(current[i], curPlain[i], leaves[j].block, leaves[j].plain)
@@ -586,25 +678,20 @@ func tableHeaderTexts(tbl Block, colOrder []string) map[string]string {
 	return out
 }
 
+func allBold(runs []Run) bool {
+	for _, r := range runs {
+		if !slices.ContainsFunc(r.Marks, func(m Mark) bool { return m.Tag == MarkBold }) {
+			return false
+		}
+	}
+	return true
+}
+
 func stripOuterBold(runs []Run) []Run {
 	if len(runs) == 0 {
 		return nil
 	}
-	allBold := true
-	for _, r := range runs {
-		hasBold := false
-		for _, m := range r.Marks {
-			if m.Tag == MarkBold {
-				hasBold = true
-				break
-			}
-		}
-		if !hasBold {
-			allBold = false
-			break
-		}
-	}
-	if !allBold {
+	if !allBold(runs) {
 		return runs
 	}
 	out := make([]Run, len(runs))
