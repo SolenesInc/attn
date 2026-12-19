@@ -64,7 +64,8 @@ func lifetimeViolations() ([]string, error) {
 				switch node := node.(type) {
 				case *ast.GoStmt:
 					if base == "ws_session.go" && name == "(*Daemon).findMissingFilesHere" ||
-						base == "brout.go" && name == "(*Daemon).startBroutLoad" {
+						base == "brout.go" && name == "(*Daemon).startBroutLoad" ||
+						base == "conn.go" && name == "(*Conn).wait" {
 						return true
 					}
 					problem = "bare go statement: start it with d.life.Go (or Host.Life().Go in a harness adapter) so Daemon.stop waits for it (goTransport only for I/O that ends with its peer)"

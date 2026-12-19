@@ -7,7 +7,15 @@ import (
 	"fmt"
 
 	"github.com/victorarias/attn/internal/courier"
+	"github.com/victorarias/attn/internal/stepclock"
 )
+
+// ChatRetryTimer names the wait before a chat opens its connection again after it failed with an error other than
+// its agent's end.
+const ChatRetryTimer stepclock.Name = "chat-retry"
+
+// ChatIdleTimer names the wait after which a chat's agent that has nothing to do stops.
+const ChatIdleTimer stepclock.Name = "chat-idle"
 
 type ChatAdapter interface {
 	Adapter

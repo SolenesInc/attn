@@ -1,25 +1,19 @@
-package acp
+package chat
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"github.com/victorarias/attn/internal/stepclock"
 )
 
-// RetryTimer names the wait before a chat opens its connection again after Run failed with an error other than ErrEnded.
-const RetryTimer stepclock.Name = "acp-chat-retry"
-
-// IdleTimer names the wait after which a chat's agent that has nothing to do stops.
-const IdleTimer stepclock.Name = "acp-chat-idle"
-
-var ErrEnded = errors.New("acp: the agent ended")
+var ErrEnded = errors.New("chat: the agent ended")
 
 type Agent struct {
 	Host *harnesshost.Host
@@ -40,13 +34,10 @@ type Handler interface {
 }
 
 type Received struct {
-	End int64
-	At  int64
-	// Line is what the agent wrote. Message is nil when the line is no JSON-RPC.
-	Line    []byte
-	Message *Message
-	Answers *chatlog.Wait
-	Exited  *Exit
+	End    int64
+	At     int64
+	Line   []byte
+	Exited *Exit
 }
 
 type Exit struct {
@@ -61,39 +52,20 @@ type Step struct {
 	Waiting []chatlog.Wait
 	Got     []Received
 
-	batch chatlog.Batch
+	batch    chatlog.Batch
+	answered []int64
 }
 
-func (s *Step) Call(method string, params any, input string) (ID, error) {
-	n := s.Head.OutSeq + int64(len(s.batch.Out)) + 1
-	text, err := request(n, method, params)
-	if err != nil {
-		return ID{}, err
-	}
-	s.batch.Out = append(s.batch.Out, text)
-	s.batch.Waits = append(s.batch.Waits, chatlog.Wait{RPC: n, Method: method, Input: input})
-	return NumberID(n), nil
+func (s *Step) NextSeq() int64 { return s.Head.OutSeq + int64(len(s.batch.Out)) + 1 }
+
+func (s *Step) Send(line []byte) int64 {
+	s.batch.Out = append(s.batch.Out, string(line))
+	return s.Head.OutSeq + int64(len(s.batch.Out))
 }
 
-func (s *Step) Notify(method string, params any) error {
-	return s.add(notification(method, params))
-}
+func (s *Step) Await(w chatlog.Wait) { s.batch.Waits = append(s.batch.Waits, w) }
 
-func (s *Step) Reply(id ID, value any) error {
-	return s.add(result(id, value))
-}
-
-func (s *Step) ReplyError(id ID, code int, message string) error {
-	return s.add(errorReply(id, code, message))
-}
-
-func (s *Step) add(text string, err error) error {
-	if err != nil {
-		return err
-	}
-	s.batch.Out = append(s.batch.Out, text)
-	return nil
-}
+func (s *Step) Answered(rpc int64) { s.answered = append(s.answered, rpc) }
 
 func (s *Step) Change(changes ...chatlog.Change) {
 	s.batch.Entries = append(s.batch.Entries, changes...)
@@ -219,31 +191,15 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if err != nil {
 		return false, err
 	}
-	byRPC := make(map[int64]chatlog.Wait, len(waiting))
-	for _, w := range waiting {
-		byRPC[w.RPC] = w
-	}
 	step := &Step{Head: head, Waiting: waiting}
 	var passed int64
-	var answered []int64
 	ended := false
 	for _, l := range lines {
 		switch l.Kind {
 		case JournalToAgent:
 			passed = max(passed, l.Seq)
 		case JournalFromAgent:
-			got := Received{End: l.End, At: l.At, Line: l.Text}
-			if m, err := ParseMessage(l.Text); err == nil {
-				got.Message = &m
-				if n, ok := responseNumber(m); ok {
-					if w, waited := byRPC[n]; waited {
-						got.Answers = &w
-						answered = append(answered, n)
-						delete(byRPC, n)
-					}
-				}
-			}
-			step.Got = append(step.Got, got)
+			step.Got = append(step.Got, Received{End: l.End, At: l.At, Line: l.Text})
 		case JournalExited:
 			ended = true
 			read, err := c.read(ctx, head, passed)
@@ -264,18 +220,20 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if len(lines) > 0 {
 		batch.Journal = &chatlog.Mark{Host: c.agent.Journal(), Offset: lines[len(lines)-1].End}
 	}
-	batch.Passed, batch.Answered = passed, answered
+	batch.Passed, batch.Answered = passed, step.answered
 	if ended {
 		batch.Passed = head.OutSeq + int64(len(batch.Out))
-		for n := range byRPC {
-			batch.Answered = append(batch.Answered, n)
+		for _, w := range waiting {
+			if !slices.Contains(step.answered, w.RPC) {
+				batch.Answered = append(batch.Answered, w.RPC)
+			}
 		}
 	}
-	pausepoint.At(pausepoint.ACPBatchCommitting)
+	pausepoint.At(pausepoint.ChatBatchCommitting)
 	if _, err := c.chat.Commit(ctx, batch); err != nil {
-		return false, fmt.Errorf("acp: commit journal to %d: %w", offsetOf(batch), err)
+		return false, fmt.Errorf("chat: commit journal to %d: %w", offsetOf(batch), err)
 	}
-	pausepoint.At(pausepoint.ACPBatchCommitted)
+	pausepoint.At(pausepoint.ChatBatchCommitted)
 	return ended, nil
 }
 
@@ -306,17 +264,10 @@ func (c *Conn) send(ctx context.Context, sent int64) (int64, error) {
 			}
 			return sent, err
 		}
-		pausepoint.At(pausepoint.ACPLineWritten)
+		pausepoint.At(pausepoint.ChatLineWritten)
 		sent = line.Seq
 	}
 	return sent, nil
-}
-
-func responseNumber(m Message) (int64, bool) {
-	if !m.IsResponse() {
-		return 0, false
-	}
-	return m.ID.Number()
 }
 
 func offsetOf(b chatlog.Batch) int64 {

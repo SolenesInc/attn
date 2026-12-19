@@ -1,4 +1,4 @@
-package acp_test
+package acp
 
 import (
 	"bufio"
@@ -17,9 +17,10 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/victorarias/attn/internal/acp"
+	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/fakeagent"
+	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
@@ -50,19 +51,20 @@ const (
 // entry, named by where the line ends in the journal.
 type spikeClient struct{}
 
-func (spikeClient) Step(s *acp.Step) error {
+func (spikeClient) Step(st *chatconn.Step) error {
+	s := newStep(st)
 	if s.Head.OutSeq == 0 && len(s.Got) == 0 {
-		_, err := s.Call(acp.MethodInitialize, acp.InitializeParams{ProtocolVersion: acp.ProtocolVersion}, "")
+		_, err := s.Call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion}, "")
 		return err
 	}
 	settings := 0
 	for _, w := range s.Waiting {
-		if w.Method == acp.MethodSetConfigOption {
+		if w.Method == acpconn.MethodSetConfigOption {
 			settings++
 		}
 	}
 	session := s.Head.AgentSession
-	for _, got := range s.Got {
+	for _, got := range s.lines {
 		if got.Exited != nil {
 			text := strconv.Itoa(got.Exited.Code)
 			if got.Exited.HostGone {
@@ -76,8 +78,8 @@ func (spikeClient) Step(s *acp.Step) error {
 		if m == nil {
 			continue
 		}
-		if m.Method == acp.MethodRequestPermission {
-			if err := s.Reply(*m.ID, acp.RequestPermissionResult{Outcome: acp.PermissionOutcome{Outcome: "selected", OptionID: "allow-once"}}); err != nil {
+		if m.Method == acpconn.MethodRequestPermission {
+			if err := s.Reply(*m.ID, acpconn.RequestPermissionResult{Outcome: acpconn.PermissionOutcome{Outcome: "selected", OptionID: "allow-once"}}); err != nil {
 				return err
 			}
 		}
@@ -86,25 +88,25 @@ func (spikeClient) Step(s *acp.Step) error {
 		}
 		var err error
 		switch got.Answers.Method {
-		case acp.MethodInitialize:
-			_, err = s.Call(acp.MethodSessionNew, acp.NewSessionParams{Cwd: "/scratch/repo", MCPServers: []acp.MCPServer{}}, "")
-		case acp.MethodSessionNew:
-			var created acp.NewSessionResult
-			if created, err = acp.DecodeResult[acp.NewSessionResult](*m); err != nil {
+		case acpconn.MethodInitialize:
+			_, err = s.Call(acpconn.MethodSessionNew, acpconn.NewSessionParams{Cwd: "/scratch/repo", MCPServers: []acpconn.MCPServer{}}, "")
+		case acpconn.MethodSessionNew:
+			var created acpconn.NewSessionResult
+			if created, err = acpconn.DecodeResult[acpconn.NewSessionResult](*m); err != nil {
 				return err
 			}
 			session = created.SessionID
 			s.SetAgentSession(session)
 			for _, set := range [][2]string{{"model", "haiku"}, {"mode", "default"}} {
-				if _, err = s.Call(acp.MethodSetConfigOption, acp.SetConfigOptionParams{SessionID: session, ConfigID: set[0], Value: set[1]}, ""); err != nil {
+				if _, err = s.Call(acpconn.MethodSetConfigOption, acpconn.SetConfigOptionParams{SessionID: session, ConfigID: set[0], Value: set[1]}, ""); err != nil {
 					return err
 				}
 			}
-		case acp.MethodSetConfigOption:
+		case acpconn.MethodSetConfigOption:
 			if settings--; settings == 0 {
-				_, err = s.Call(acp.MethodSessionPrompt, acp.PromptParams{SessionID: session, Prompt: []acp.ContentBlock{acp.TextBlock("Write the file kill.txt with the text hi.")}}, "")
+				_, err = s.Call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: session, Prompt: []acpconn.ContentBlock{acpconn.TextBlock("Write the file kill.txt with the text hi.")}}, "")
 			}
-		case acp.MethodSessionPrompt:
+		case acpconn.MethodSessionPrompt:
 			s.Change(chatlog.Add{ID: turnEnded, Data: chatlog.End{Outcome: chatlog.Answered, At: got.At}})
 		}
 		if err != nil {
@@ -138,9 +140,11 @@ func TestACPClientProcess(t *testing.T) {
 	}
 	chat := log.Chat(setup.Chat)
 	ran := make(chan error, 1)
-	go func() { ran <- acp.Open(chat, acp.Agent{Host: host, ID: setup.Agent}, spikeClient{}).Run(ctx) }()
+	go func() {
+		ran <- chatconn.Open(chat, chatconn.Agent{Host: host, ID: setup.Agent}, spikeClient{}).Run(ctx)
+	}()
 	if setup.Until == untilAgentEnds {
-		if err := <-ran; !errors.Is(err, acp.ErrEnded) {
+		if err := <-ran; !errors.Is(err, chatconn.ErrEnded) {
 			t.Fatalf("Run: %v, want ErrEnded", err)
 		}
 		return
@@ -309,13 +313,13 @@ func readLine(conn net.Conn) string {
 
 func (w *world) agentLines() []string {
 	w.t.Helper()
-	lines, err := acp.ReadJournal(w.journal, 0, 1<<20)
+	lines, err := chatconn.ReadJournal(w.journal, 0, 1<<20)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	var said []string
 	for _, l := range lines {
-		if l.Kind == acp.JournalFromAgent {
+		if l.Kind == chatconn.JournalFromAgent {
 			said = append(said, string(l.Text))
 		}
 	}
@@ -330,7 +334,7 @@ func (w *world) received() []string {
 	}
 	var shapes []string
 	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
-		m, err := acp.ParseMessage([]byte(line))
+		m, err := acpconn.ParseMessage([]byte(line))
 		if err != nil {
 			w.t.Fatal(err)
 		}
@@ -358,14 +362,14 @@ func TestTheConnectionAppliesEachLineOnceAndPassesEachLineOnceThroughKills(t *te
 
 	// Four kills in one turn: after the prompt went to the agent, before a read of the journal commits, after a
 	// commit owes the agent a permission answer, and after that answer went to the agent.
-	w.runClient(untilTurnEnds, &kill{at: pausepoint.ACPLineWritten, hit: 5})
-	w.runClient(untilTurnEnds, &kill{at: pausepoint.ACPBatchCommitting, hit: 1})
-	w.runClient(untilTurnEnds, &kill{at: pausepoint.ACPBatchCommitted, hit: 1})
-	w.runClient(untilTurnEnds, &kill{at: pausepoint.ACPLineWritten, hit: 1})
+	w.runClient(untilTurnEnds, &kill{at: pausepoint.ChatLineWritten, hit: 5})
+	w.runClient(untilTurnEnds, &kill{at: pausepoint.ChatBatchCommitting, hit: 1})
+	w.runClient(untilTurnEnds, &kill{at: pausepoint.ChatBatchCommitted, hit: 1})
+	w.runClient(untilTurnEnds, &kill{at: pausepoint.ChatLineWritten, hit: 1})
 	w.runClient(untilTurnEnds, nil)
 
-	wantReceived := []string{acp.MethodInitialize, acp.MethodSessionNew, acp.MethodSetConfigOption,
-		acp.MethodSetConfigOption, acp.MethodSessionPrompt, "reply 0"}
+	wantReceived := []string{acpconn.MethodInitialize, acpconn.MethodSessionNew, acpconn.MethodSetConfigOption,
+		acpconn.MethodSetConfigOption, acpconn.MethodSessionPrompt, "reply 0"}
 	if got := w.received(); !slices.Equal(got, wantReceived) {
 		t.Fatalf("the agent read %q, want each line once: %q", got, wantReceived)
 	}
@@ -402,7 +406,7 @@ func TestTheConnectionAppliesEachLineOnceAndPassesEachLineOnceThroughKills(t *te
 		<-watch.Wake
 	}
 	// Killed between committing the exit and removing the journal, the next client still ends.
-	w.runClient(untilAgentEnds, &kill{at: pausepoint.ACPBatchCommitted, hit: 1})
+	w.runClient(untilAgentEnds, &kill{at: pausepoint.ChatBatchCommitted, hit: 1})
 	w.runClient(untilAgentEnds, nil)
 	if _, err := os.Stat(w.host.AgentDir(w.setup.Agent)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the agent's folder after its end was read: %v, want it removed", err)
@@ -419,16 +423,16 @@ func TestTheConnectionAppliesEachLineOnceAndPassesEachLineOnceThroughKills(t *te
 
 func (w *world) exited() bool {
 	w.t.Helper()
-	lines, err := acp.ReadJournal(w.journal, 0, 1<<20)
+	lines, err := chatconn.ReadJournal(w.journal, 0, 1<<20)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	return len(lines) > 0 && lines[len(lines)-1].Kind == acp.JournalExited
+	return len(lines) > 0 && lines[len(lines)-1].Kind == chatconn.JournalExited
 }
 
 func TestAChatWhoseHostDiesMidTurnAppliesWhatItsJournalHoldsAndEnds(t *testing.T) {
 	w := newWorld(t)
-	w.runClient(untilTurnEnds, &kill{at: pausepoint.ACPLineWritten, hit: 5})
+	w.runClient(untilTurnEnds, &kill{at: pausepoint.ChatLineWritten, hit: 5})
 	w.killHost()
 	said := w.agentLines()
 

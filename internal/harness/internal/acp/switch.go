@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
+	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
@@ -176,7 +176,7 @@ func (c *chat) parkLocked(ctx context.Context) error {
 }
 
 func (c *chat) endJournal(ctx context.Context, mark string) {
-	incarnation, id, ok := acpconn.JournalOf(mark)
+	incarnation, id, ok := chatconn.JournalOf(mark)
 	if !ok {
 		return
 	}

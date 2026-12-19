@@ -11,6 +11,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
 
@@ -25,7 +26,7 @@ var setupMethods = []string{acpconn.MethodInitialize, acpconn.MethodSessionNew, 
 
 type handler struct {
 	c     *chat
-	agent acpconn.Agent
+	agent chatconn.Agent
 
 	loaded     bool
 	seen       int64
@@ -52,12 +53,84 @@ type openRun struct {
 }
 
 type step struct {
-	*acpconn.Step
+	*chatconn.Step
+	lines   []received
 	waits   map[int64]chatlog.Wait
 	session string
 	config  config
 	exited  bool
 	notes   int
+}
+
+type received struct {
+	chatconn.Received
+	// Message is nil when the line is no JSON-RPC.
+	Message *acpconn.Message
+	Answers *chatlog.Wait
+}
+
+func receivedAt(at int64) received { return received{Received: chatconn.Received{At: at}} }
+
+func newStep(st *chatconn.Step) *step {
+	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession, config: configOf(st.Head.AgentConfig)}
+	byRPC := make(map[int64]chatlog.Wait, len(st.Waiting))
+	for _, w := range st.Waiting {
+		s.waits[w.RPC] = w
+		byRPC[w.RPC] = w
+	}
+	for _, got := range st.Got {
+		r := received{Received: got}
+		if m, err := acpconn.ParseMessage(got.Line); got.Exited == nil && err == nil {
+			r.Message = &m
+			if n, ok := responseNumber(m); ok {
+				if w, waited := byRPC[n]; waited {
+					r.Answers = &w
+					st.Answered(n)
+					delete(byRPC, n)
+				}
+			}
+		}
+		s.lines = append(s.lines, r)
+	}
+	return s
+}
+
+func responseNumber(m acpconn.Message) (int64, bool) {
+	if !m.IsResponse() {
+		return 0, false
+	}
+	return m.ID.Number()
+}
+
+func (s *step) Call(method string, params any, input string) (acpconn.ID, error) {
+	n := s.NextSeq()
+	text, err := acpconn.Request(n, method, params)
+	if err != nil {
+		return acpconn.ID{}, err
+	}
+	s.Send([]byte(text))
+	s.Await(chatlog.Wait{RPC: n, Method: method, Input: input})
+	return acpconn.NumberID(n), nil
+}
+
+func (s *step) Notify(method string, params any) error {
+	return s.add(acpconn.Notification(method, params))
+}
+
+func (s *step) Reply(id acpconn.ID, value any) error {
+	return s.add(acpconn.Result(id, value))
+}
+
+func (s *step) ReplyError(id acpconn.ID, code int, message string) error {
+	return s.add(acpconn.ErrorReply(id, code, message))
+}
+
+func (s *step) add(text string, err error) error {
+	if err != nil {
+		return err
+	}
+	s.Send([]byte(text))
+	return nil
 }
 
 func (s *step) setConfig(options []acpconn.ConfigOption) {
@@ -89,15 +162,12 @@ func (s *step) call(method string, params any, input string) error {
 	return err
 }
 
-func (h *handler) Step(st *acpconn.Step) error {
+func (h *handler) Step(st *chatconn.Step) error {
 	ctx := h.c.h.host.Life().Context()
 	if err := h.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
-	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession, config: configOf(st.Head.AgentConfig)}
-	for _, w := range st.Waiting {
-		s.waits[w.RPC] = w
-	}
+	s := newStep(st)
 	stored, err := h.c.log.Stored(ctx)
 	if err != nil {
 		return err
@@ -109,7 +179,7 @@ func (h *handler) Step(st *acpconn.Step) error {
 			return err
 		}
 	}
-	for _, got := range st.Got {
+	for _, got := range s.lines {
 		if err := h.take(s, got, stored); err != nil {
 			return err
 		}
@@ -124,7 +194,7 @@ func (h *handler) Step(st *acpconn.Step) error {
 	return nil
 }
 
-func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) error {
+func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
 	switch {
 	case got.Exited != nil:
 		s.exited = true
@@ -148,7 +218,7 @@ func (h *handler) take(s *step, got acpconn.Received, stored []chatlog.Input) er
 	return nil
 }
 
-func (h *handler) answered(s *step, got acpconn.Received, w chatlog.Wait, stored []chatlog.Input) error {
+func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatlog.Input) error {
 	m := *got.Message
 	switch w.Method {
 	case acpconn.MethodInitialize:
@@ -279,7 +349,7 @@ func (h *handler) cwd() string {
 	return ""
 }
 
-func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored []chatlog.Input) {
+func (h *handler) setupFailed(s *step, got received, err error, stored []chatlog.Input) {
 	if len(stored) > 0 {
 		in := stored[0]
 		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
@@ -292,7 +362,7 @@ func (h *handler) setupFailed(s *step, got acpconn.Received, err error, stored [
 	h.c.stopAgent(h.agent)
 }
 
-func (h *handler) exitEnd(s *step, exit acpconn.Exit) chatlog.End {
+func (h *handler) exitEnd(s *step, exit chatconn.Exit) chatlog.End {
 	if prompt := s.waiting(acpconn.MethodSessionPrompt); prompt != nil && prompt.RPC > exit.Read {
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: "the agent ended before it read these words"}
 	}
@@ -363,7 +433,7 @@ func allow(options []acpconn.PermissionOption) acpconn.PermissionOutcome {
 	return acpconn.PermissionOutcome{Outcome: "cancelled"}
 }
 
-func (h *handler) update(s *step, got acpconn.Received) error {
+func (h *handler) update(s *step, got received) error {
 	n, err := acpconn.DecodeParams[acpconn.SessionNotification](*got.Message)
 	if err != nil {
 		return nil
@@ -435,7 +505,7 @@ func (h *handler) takesWork(s *step) bool {
 	return h.run != nil
 }
 
-func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got acpconn.Received) {
+func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got received) {
 	if u.Content.Type != "text" || u.Content.Text == "" {
 		return
 	}
@@ -578,7 +648,7 @@ func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-func (h *handler) endRun(s *step, got acpconn.Received, end chatlog.End) {
+func (h *handler) endRun(s *step, got received, end chatlog.End) {
 	end.At = got.At
 	end.Harness = string(h.c.h.def.ID())
 	id := "end/" + h.agent.ID + "/" + itoa(got.End)
@@ -845,7 +915,7 @@ func bound(text string, tail bool) chatlog.Output {
 	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
 }
 
-func (h *handler) started(s *step, got acpconn.Received, options []acpconn.ConfigOption) {
+func (h *handler) started(s *step, got received, options []acpconn.ConfigOption) {
 	s.setConfig(options)
 	if h.model == nil {
 		h.settled(s, got)
@@ -869,24 +939,24 @@ func (h *handler) switchModel(s *step) (bool, error) {
 	case want.ID != "" && want.ID != now.ID && s.config.offers(acpconn.CategoryModel, want.ID):
 		return set(acpconn.CategoryModel, want.ID)
 	case want.ID != "" && want.ID != now.ID:
-		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no model %s", h.c.h.def.Harness.DisplayName, want.ID))
+		h.noteModel(s, receivedAt(h.c.now()), now, fmt.Sprintf("%s offers no model %s", h.c.h.def.Harness.DisplayName, want.ID))
 	case want.Effort != "" && want.Effort != now.Effort && s.config.offers(acpconn.CategoryThoughtLevel, want.Effort):
 		return set(acpconn.CategoryThoughtLevel, want.Effort)
 	case want.Effort != "" && want.Effort != now.Effort:
-		h.noteModel(s, acpconn.Received{At: h.c.now()}, now, fmt.Sprintf("%s offers no effort %s on %s", h.c.h.def.Harness.DisplayName, want.Effort, now.ID))
+		h.noteModel(s, receivedAt(h.c.now()), now, fmt.Sprintf("%s offers no effort %s on %s", h.c.h.def.Harness.DisplayName, want.Effort, now.ID))
 	case want.Asked:
-		h.settled(s, acpconn.Received{At: h.c.now()})
+		h.settled(s, receivedAt(h.c.now()))
 	}
 	return false, nil
 }
 
-func (h *handler) settled(s *step, got acpconn.Received) {
+func (h *handler) settled(s *step, got received) {
 	if now := h.c.h.model(s.config); now.ID != "" && (h.model == nil || *h.model != now) {
 		h.noteModel(s, got, now, "")
 	}
 }
 
-func (h *handler) noteModel(s *step, got acpconn.Received, model chatlog.Model, text string) {
+func (h *handler) noteModel(s *step, got received, model chatlog.Model, text string) {
 	s.notes++
 	id := fmt.Sprintf("model/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
 	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &model, At: got.At}})

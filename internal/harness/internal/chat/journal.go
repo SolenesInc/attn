@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"bufio"
@@ -30,7 +30,7 @@ type JournalLine struct {
 }
 
 func ParseJournalLine(raw []byte) (JournalLine, error) {
-	bad := func() (JournalLine, error) { return JournalLine{}, fmt.Errorf("acp: bad journal line %.120q", raw) }
+	bad := func() (JournalLine, error) { return JournalLine{}, fmt.Errorf("chat: bad journal line %.120q", raw) }
 	if len(raw) < 3 || raw[1] != ' ' {
 		return bad()
 	}

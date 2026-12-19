@@ -263,6 +263,12 @@ func isAdapterImporter(path string) bool {
 	})
 }
 
+var sharedAdapterDirs = []string{"internal/harness/internal/acp/", "internal/harness/internal/chat/"}
+
+func isSharedAdapterFile(path string) bool {
+	return slices.ContainsFunc(sharedAdapterDirs, func(dir string) bool { return strings.HasPrefix(path, dir) })
+}
+
 func appFindings() ([]finding, error) {
 	var found []finding
 	for _, root := range appRoots {
@@ -350,15 +356,15 @@ func goFindings() ([]finding, error) {
 		found = append(found, hostFindings(pkg, rel)...)
 		for _, file := range pkg.Syntax {
 			path := rel(pkg.Fset.Position(file.Pos()))
-			acpShared := strings.HasPrefix(path, "internal/harness/internal/acp/")
-			if path == "" || strings.HasSuffix(path, "_test.go") || (isAdapterFile(path) && !acpShared) || strings.HasPrefix(path, selfDir+"/") {
+			shared := isSharedAdapterFile(path)
+			if path == "" || strings.HasSuffix(path, "_test.go") || (isAdapterFile(path) && !shared) || strings.HasPrefix(path, selfDir+"/") {
 				continue
 			}
 			importer := isAdapterImporter(path)
-			if !importer && !acpShared {
+			if !importer && !shared {
 				found = append(found, importFindings(pkg, file, path)...)
 			}
-			c := checker{info: pkg.TypesInfo, fset: pkg.Fset, rel: rel, path: path, importer: importer || acpShared, seen: map[string]bool{}}
+			c := checker{info: pkg.TypesInfo, fset: pkg.Fset, rel: rel, path: path, importer: importer || shared, seen: map[string]bool{}}
 			for _, decl := range file.Decls {
 				gen, ok := decl.(*ast.GenDecl)
 				if !ok {

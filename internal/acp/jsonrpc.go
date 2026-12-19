@@ -87,19 +87,19 @@ func DecodeResult[T any](m Message) (T, error) {
 	return v, err
 }
 
-func request(id int64, method string, params any) (string, error) {
+func Request(id int64, method string, params any) (string, error) {
 	return line(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 }
 
-func notification(method string, params any) (string, error) {
+func Notification(method string, params any) (string, error) {
 	return line(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
 }
 
-func result(id ID, value any) (string, error) {
+func Result(id ID, value any) (string, error) {
 	return line(map[string]any{"jsonrpc": "2.0", "id": id, "result": value})
 }
 
-func errorReply(id ID, code int, message string) (string, error) {
+func ErrorReply(id ID, code int, message string) (string, error) {
 	return line(map[string]any{"jsonrpc": "2.0", "id": id, "error": Error{Code: code, Message: message}})
 }
 

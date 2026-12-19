@@ -14,6 +14,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -35,7 +36,7 @@ type chat struct {
 	store *chatlog.Log
 
 	mu        sync.Mutex
-	agent     *acpconn.Agent
+	agent     *chatconn.Agent
 	ending    bool
 	again     bool
 	closing   bool
@@ -103,7 +104,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 	if err != nil {
 		return fmt.Errorf("start %s: %w", executable, err)
 	}
-	agent := acpconn.Agent{Host: host, ID: id}
+	agent := chatconn.Agent{Host: host, ID: id}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
@@ -121,15 +122,15 @@ func agentID(s harness.SessionID) (string, error) {
 	return string(s) + "-" + hex.EncodeToString(b), nil
 }
 
-func (c *chat) run(agent acpconn.Agent) {
+func (c *chat) run(agent chatconn.Agent) {
 	ctx := c.h.host.Life().Context()
 	for {
-		err := acpconn.Open(c.log, agent, &handler{c: c, agent: agent, calls: map[string]chatlog.Call{}}).Run(ctx)
-		if errors.Is(err, acpconn.ErrEnded) || ctx.Err() != nil {
+		err := chatconn.Open(c.log, agent, &handler{c: c, agent: agent, calls: map[string]chatlog.Call{}}).Run(ctx)
+		if errors.Is(err, chatconn.ErrEnded) || ctx.Err() != nil {
 			break
 		}
 		c.h.host.Logf("%s: chat %s: agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
-		wait := c.h.host.Clock().NewTimer(acpconn.RetryTimer, retryAfter)
+		wait := c.h.host.Clock().NewTimer(harness.ChatRetryTimer, retryAfter)
 		select {
 		case <-ctx.Done():
 			wait.Stop()
@@ -171,13 +172,13 @@ func (c *chat) run(agent acpconn.Agent) {
 	}
 }
 
-func (c *chat) stopAgent(agent acpconn.Agent) {
+func (c *chat) stopAgent(agent chatconn.Agent) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stopLocked(agent)
 }
 
-func (c *chat) stopLocked(agent acpconn.Agent) {
+func (c *chat) stopLocked(agent chatconn.Agent) {
 	c.ending = true
 	c.wake()
 	c.h.host.Life().Go("acpChatStop", func() {
@@ -187,13 +188,13 @@ func (c *chat) stopLocked(agent acpconn.Agent) {
 	})
 }
 
-func (c *chat) leaving(agent acpconn.Agent) bool {
+func (c *chat) leaving(agent chatconn.Agent) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ending || c.agent == nil || c.agent.ID != agent.ID
 }
 
-func (c *chat) rest(agent acpconn.Agent, idle bool) {
+func (c *chat) rest(agent chatconn.Agent, idle bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !idle || c.agent == nil || c.agent.ID != agent.ID || c.ending || c.closing {
@@ -204,7 +205,7 @@ func (c *chat) rest(agent acpconn.Agent, idle bool) {
 		return
 	}
 	var timer stepclock.Timer
-	timer = c.h.host.Clock().AfterFunc(acpconn.IdleTimer, idleAfter, func() {
+	timer = c.h.host.Clock().AfterFunc(harness.ChatIdleTimer, idleAfter, func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.resting == timer {
@@ -227,7 +228,7 @@ func (c *chat) recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	incarnation, id, ok := acpconn.JournalOf(head.Journal.Host)
+	incarnation, id, ok := chatconn.JournalOf(head.Journal.Host)
 	if !ok {
 		return nil
 	}
@@ -244,7 +245,7 @@ func (c *chat) recover(ctx context.Context) error {
 	} else if err != nil {
 		return err
 	}
-	agent := acpconn.Agent{Host: host, ID: id}
+	agent := chatconn.Agent{Host: host, ID: id}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.agent == nil {
@@ -277,7 +278,7 @@ func (c *chat) remove(ctx context.Context) {
 }
 
 func (c *chat) removeJournal(mark string) {
-	incarnation, id, ok := acpconn.JournalOf(mark)
+	incarnation, id, ok := chatconn.JournalOf(mark)
 	if !ok {
 		return
 	}
