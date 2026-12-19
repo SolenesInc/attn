@@ -175,6 +175,200 @@ pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
     }
 }
 
+pub(crate) fn decode_ops_json(raw: &str) -> Result<Vec<BlockOp>, String> {
+    let vals: Vec<Value> = serde_json::from_str(raw).map_err(|e| format!("ops json: {e}"))?;
+    vals.iter().map(decode_op).collect()
+}
+
+pub(crate) fn encode_ops_json(ops: &[BlockOp]) -> String {
+    let vals: Vec<Value> = ops.iter().map(encode_op).collect();
+    serde_json::to_string(&vals).unwrap_or_else(|_| "[]".to_owned())
+}
+
+pub(crate) fn encode_op(op: &BlockOp) -> Value {
+    match op {
+        BlockOp::Insert {
+            parent_id,
+            index,
+            block,
+        } => json!({
+            "op": "insert",
+            "parent_id": parent_id,
+            "index": index,
+            "block": encode_block_value(block),
+        }),
+        BlockOp::Delete {
+            block_id,
+            parent_id,
+            index,
+            deleted_ids,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("delete"));
+            m.insert("block_id".into(), json!(block_id));
+            if !parent_id.is_empty() {
+                m.insert("parent_id".into(), json!(parent_id));
+            }
+            if *index > 0 {
+                m.insert("index".into(), json!(index));
+            }
+            if !deleted_ids.is_empty() {
+                m.insert("deleted_ids".into(), json!(deleted_ids));
+            }
+            Value::Object(m)
+        }
+        BlockOp::Move {
+            block_id,
+            parent_id,
+            index,
+        } => json!({
+            "op": "move",
+            "block_id": block_id,
+            "parent_id": parent_id,
+            "index": index,
+        }),
+        BlockOp::SetAttr {
+            block_id,
+            key,
+            value,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("set_attr"));
+            m.insert("block_id".into(), json!(block_id));
+            m.insert("key".into(), json!(key));
+            if let Some(v) = value {
+                m.insert("value".into(), v.clone());
+            }
+            Value::Object(m)
+        }
+        BlockOp::Replace {
+            block_id,
+            block,
+            deleted_ids,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("replace"));
+            m.insert("block_id".into(), json!(block_id));
+            m.insert("block".into(), encode_block_value(block));
+            if !deleted_ids.is_empty() {
+                m.insert("deleted_ids".into(), json!(deleted_ids));
+            }
+            Value::Object(m)
+        }
+        BlockOp::Splice {
+            block_id,
+            at,
+            del,
+            ins,
+        } => json!({
+            "op": "splice",
+            "block_id": block_id,
+            "at": at,
+            "del": del,
+            "ins": ins,
+        }),
+        BlockOp::Format {
+            block_id,
+            start,
+            end,
+            mark,
+            add,
+        } => json!({
+            "op": "format",
+            "block_id": block_id,
+            "start": start,
+            "end": end,
+            "mark": encode_mark_value(mark),
+            "mode": if *add { "add" } else { "remove" },
+        }),
+        BlockOp::Split {
+            block_id,
+            at,
+            new_id,
+            new_type,
+            parent_id,
+            index,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("split"));
+            m.insert("block_id".into(), json!(block_id));
+            m.insert("at".into(), json!(at));
+            m.insert("new_id".into(), json!(new_id));
+            if !new_type.is_empty() {
+                m.insert("new_type".into(), json!(new_type));
+            }
+            if !parent_id.is_empty() {
+                m.insert("parent_id".into(), json!(parent_id));
+            }
+            if *index > 0 {
+                m.insert("index".into(), json!(index));
+            }
+            Value::Object(m)
+        }
+        BlockOp::Join {
+            target_id,
+            source_id,
+            target_len,
+        } => {
+            let mut m = serde_json::Map::new();
+            m.insert("op".into(), json!("join"));
+            m.insert("target_id".into(), json!(target_id));
+            m.insert("source_id".into(), json!(source_id));
+            if *target_len > 0 {
+                m.insert("target_len".into(), json!(target_len));
+            }
+            Value::Object(m)
+        }
+    }
+}
+
+fn encode_mark_value(mark: &Mark) -> Value {
+    let mut arr = Vec::with_capacity(1 + mark.args.len());
+    arr.push(Value::String(mark.tag.clone()));
+    arr.extend(mark.args.iter().cloned());
+    Value::Array(arr)
+}
+
+fn encode_block_value(blk: &Block) -> Value {
+    let mut m = serde_json::Map::new();
+    m.insert("id".into(), Value::String(blk.id.clone()));
+    m.insert("t".into(), Value::String(blk.t.clone()));
+    if !blk.attrs.is_empty() {
+        let mut am = serde_json::Map::new();
+        for (k, v) in &blk.attrs {
+            am.insert(k.clone(), v.clone());
+        }
+        m.insert("attrs".into(), Value::Object(am));
+    }
+    if !blk.c.is_empty() {
+        let runs: Vec<Value> = blk
+            .c
+            .iter()
+            .map(|r| {
+                if r.marks.is_empty() {
+                    Value::String(r.text.clone())
+                } else {
+                    Value::Array(vec![
+                        Value::String(r.text.clone()),
+                        Value::Array(r.marks.iter().map(encode_mark_value).collect()),
+                    ])
+                }
+            })
+            .collect();
+        m.insert("c".into(), Value::Array(runs));
+    }
+    if !blk.kids.is_empty() {
+        m.insert(
+            "kids".into(),
+            Value::Array(blk.kids.iter().map(encode_block_value).collect()),
+        );
+    }
+    for (k, v) in &blk.extra {
+        m.insert(k.clone(), v.clone());
+    }
+    Value::Object(m)
+}
+
 pub(crate) fn apply_ops(doc: &Doc, ops: &[BlockOp]) -> Result<(Doc, Vec<BlockOp>), String> {
     let mut cur = doc.clone();
     if cur.v == 0 {
@@ -268,7 +462,32 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             key,
             value,
         } => {
-            if block_id.is_empty() || key.is_empty() {
+            if key.is_empty() {
+                return Err("set_attr requires key".to_owned());
+            }
+            if block_id.is_empty() && key == "page.width" {
+                match value {
+                    Some(Value::String(ref w)) if !w.is_empty() => {
+                        let page = doc.page.get_or_insert_with(super::Page::default);
+                        page.width = Some(w.clone());
+                    }
+                    None | Some(Value::Null) => {
+                        if let Some(page) = doc.page.as_mut() {
+                            page.width = None;
+                            if page.extra.is_empty() {
+                                doc.page = None;
+                            }
+                        }
+                    }
+                    _ => return Err("page.width must be a string or null".to_owned()),
+                }
+                return Ok(BlockOp::SetAttr {
+                    block_id,
+                    key,
+                    value,
+                });
+            }
+            if block_id.is_empty() {
                 return Err("set_attr requires block_id and key".to_owned());
             }
             let blk = find_block_mut(&mut doc.blocks, &block_id)

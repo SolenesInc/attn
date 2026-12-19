@@ -162,6 +162,7 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
     }
     super::collab::forget(state, id);
     super::live_docs::cancel_attach(state, id);
+    super::block_docs::detach(state, id);
     let Some(surface) = state.notebook.surface_mut(id) else {
         return;
     };
@@ -209,6 +210,8 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                         surface.show(Open::read(home, path, kind, content, hash));
                         if kind == FileKind::Markdown {
                             super::collab::probe(state, &id, tx);
+                        } else if kind == FileKind::AttnDoc {
+                            super::block_docs::attach(state, &id, tx);
                         }
                     }
                     Err(error) => surface.doc = Doc::Failed { path, error },
@@ -247,6 +250,8 @@ pub(crate) fn read_with(state: &mut State, id: &SurfaceId, path: String, nav: Na
                     }
                     if kind == FileKind::Markdown {
                         super::collab::probe(state, &id, tx);
+                    } else if kind == FileKind::AttnDoc {
+                        super::block_docs::attach(state, &id, tx);
                     }
                 }
                 Err(error) => surface.doc = Doc::Failed { path, error },
@@ -287,6 +292,7 @@ pub(crate) fn refresh_after_detach(state: &mut State, id: &SurfaceId, tx: &mut T
                 .filter(|o| {
                     o.path == path
                         && o.live.is_none()
+                        && !o.block_ot
                         && o.save.writing.is_none()
                         && o.save.conflict.is_none()
                 })
@@ -318,6 +324,8 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
         return;
     };
     if open.live.is_some()
+        || open.block_ot
+        || super::block_docs::has_session(state, id)
         || open.dirty()
         || open.save.writing.is_some()
         || open.save.conflict.is_some()
@@ -348,7 +356,11 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             let Some(open) = surface.open_mut().filter(|o| o.path == path) else {
                 return;
             };
-            if open.live.is_some() || open.save.writing.is_some() || open.save.conflict.is_some() {
+            if open.live.is_some()
+                || open.block_ot
+                || open.save.writing.is_some()
+                || open.save.conflict.is_some()
+            {
                 return;
             }
             if open.dirty() {
@@ -367,7 +379,7 @@ pub(crate) fn follow_disk(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                         super::model::Draft::Note(editor) => {
                             editor.active_table_cell_key(&editor_key)
                         }
-                        super::model::Draft::Field(_) => None,
+                        super::model::Draft::Field(_) | super::model::Draft::AttnDoc(_) => None,
                     };
                     let has_backlinks = matches!(open.kind, FileKind::Markdown | FileKind::AttnDoc);
                     open.reread(file.content, file.hash);
@@ -462,6 +474,10 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
         None => Some(open.hash.clone()).filter(|h| !h.is_empty()),
     };
     let content = open.draft.text();
+    let sent_rev = match &open.draft {
+        super::model::Draft::AttnDoc(ed) => ed.edit_rev,
+        super::model::Draft::Field(_) | super::model::Draft::Note(_) => 0,
+    };
     let notice_stood = open.save.error.is_some() || open.save.conflict.is_some();
     open.save.writing = Some((write_id, content.clone()));
     open.save.error = None;
@@ -493,7 +509,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
                         hash: result.hash,
                     })
                 });
-                finish_write(state, write_id, sent, outcome, tx);
+                finish_write(state, write_id, sent, sent_rev, outcome, tx);
             },
             tx,
         );
@@ -522,7 +538,7 @@ pub(crate) fn write(state: &mut State, place: Place, over: Option<Option<String>
                     hash: result.hash,
                 })
             });
-            finish_write(state, write_id, sent, outcome, tx);
+            finish_write(state, write_id, sent, sent_rev, outcome, tx);
         },
         tx,
     );
@@ -550,6 +566,7 @@ fn finish_write(
     state: &mut State,
     write_id: u64,
     sent: String,
+    sent_rev: u64,
     result: Result<WriteOutcome, String>,
     tx: &mut Tx,
 ) {
@@ -569,6 +586,7 @@ fn finish_write(
         }
         Ok(result) => {
             open.disk = sent;
+            open.clean_rev = sent_rev;
             open.hash = result.hash.unwrap_or_default();
             open.save.saved_at = Some(now);
             landed(state, &place, tx);
@@ -615,6 +633,7 @@ fn landed(state: &mut State, place: &Place, tx: &mut Tx) {
                             && let Some(shown) = surface.open_mut()
                             && shown.path == path
                             && shown.live.is_none()
+                            && !shown.block_ot
                             && !shown.dirty()
                             && shown.save.writing.is_none()
                             && (shown.disk != content || shown.hash != hash)

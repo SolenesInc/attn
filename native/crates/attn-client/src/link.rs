@@ -548,10 +548,9 @@ impl Header {
             "pr_action_result" => Some(pr_action_id(self.action.as_deref()?, self.id.as_deref()?)),
             "refresh_prs_result" => Some(REFRESH_PRS_ID.to_owned()),
             "fetch_pr_details_result" => Some(FETCH_PR_DETAILS_ID.to_owned()),
-            "live_doc_ops" | "live_doc_refused" | "doc_collab_changed" => {
-                Some(LIVE_DOC_ID.to_owned())
-            }
-            "live_doc_snapshot" => Some(
+            "live_doc_ops" | "live_doc_refused" | "doc_collab_changed" | "doc_block_ops"
+            | "doc_block_refused" => Some(LIVE_DOC_ID.to_owned()),
+            "live_doc_snapshot" | "doc_block_snapshot" => Some(
                 self.request_id
                     .clone()
                     .filter(|id| !id.is_empty())

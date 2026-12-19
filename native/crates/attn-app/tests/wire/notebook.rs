@@ -13,6 +13,7 @@ use attn_testkit::{Answer, Daemon, Target, World};
 use serde_json::{Value, json};
 
 mod agent;
+mod attndoc;
 mod links;
 mod live;
 mod mode;
@@ -2558,7 +2559,14 @@ fn attndoc_opens_when_flag_is_off_and_surfaces_repair_notices_for_malformed_conf
         &disk,
         Some(row(vec![pane("a"), editor_tile("n", "plan.attndoc")])),
     );
-    assert_eq!(main_tile_editor(&world), valid);
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.n.editor.block.b_01.input"))
+            .value
+            .as_deref(),
+        Some("Plan")
+    );
     assert!(
         world
             .screen()
@@ -2623,7 +2631,22 @@ fn attndoc_opens_when_flag_is_off_and_surfaces_repair_notices_for_malformed_conf
         &disk,
         Some(row(vec![pane("a"), editor_tile("n", "dups.attndoc")])),
     );
-    assert_eq!(main_tile_editor(&world), dup_ids);
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.n.editor.block.b_01.input"))
+            .value
+            .as_deref(),
+        Some("First")
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key("notebook.tile.n.editor.block.b_01_dup2.input"))
+            .value
+            .as_deref(),
+        Some("Second")
+    );
     let text = notice_text(&world);
     assert!(
         text.contains("Repaired 1 duplicate or missing block ID(s)"),

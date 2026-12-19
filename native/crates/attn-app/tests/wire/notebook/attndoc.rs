@@ -1,0 +1,840 @@
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use attn_protocol::{
+    Desktop, DesktopPane, FsEntry, GardenSeedsUpdatedMessage, InitialStateMessage, Profile,
+    ProfileArrangementChangedMessage, Seed, Session, SettingsUpdatedMessage,
+};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Daemon, Target, World};
+use serde_json::{Value, json};
+
+use super::{Disk, NOTEBOOK, editor_tile, start_with};
+
+fn element_center(world: &World, key: &str) -> (f32, f32) {
+    let rect = world
+        .runtime()
+        .elements()
+        .iter()
+        .find(|e| e.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("element {key} not found in layout"))
+        .rect;
+    (rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5)
+}
+
+fn input_value(world: &World, key: &str) -> String {
+    world
+        .screen()
+        .get(Target::key(key))
+        .value
+        .clone()
+        .unwrap_or_default()
+}
+
+fn persisted_doc(disk: &Disk, path: &str) -> Value {
+    let raw = disk.get(path).expect("saved .attndoc on disk");
+    serde_json::from_str(&raw).expect("valid canonical .attndoc JSON")
+}
+
+fn find_block_by_type<'a>(doc: &'a Value, block_type: &str) -> Option<&'a Value> {
+    fn walk<'a>(blocks: &'a [Value], t: &str) -> Option<&'a Value> {
+        for b in blocks {
+            if b["t"].as_str() == Some(t) {
+                return Some(b);
+            }
+            if let Some(kids) = b["kids"].as_array()
+                && let Some(found) = walk(kids, t)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+    walk(doc["blocks"].as_array()?, block_type)
+}
+
+fn table_col_width(table: &Value, col_idx: usize) -> f64 {
+    let col_id = table["attrs"]["col_order"][col_idx]
+        .as_str()
+        .expect("table attrs.col_order must hold column IDs");
+    table["attrs"]["cols"][col_id]["w"]
+        .as_f64()
+        .expect("table attrs.cols[col_id].w must be numeric")
+}
+
+fn flush_autosave(world: &mut World) {
+    world.advance(Duration::from_secs(2));
+}
+
+#[test]
+fn attndoc_editor_tables_columns_slash_markdown_handles_undo_redo_and_rest() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p"},
+  {"id":"b_02","t":"p","c":["Keep second"]}
+]}
+"#;
+    let disk = Disk::with(&[("design.attndoc", initial)]);
+    let mut world = start_with(
+        &disk,
+        Some(row(vec![pane("a"), editor_tile("n", "design.attndoc")])),
+    );
+    let prefix = "notebook.tile.n.editor";
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.type_text("# Architecture Plan");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    assert_eq!(saved["blocks"][0]["t"], "h1");
+    assert_eq!(saved["blocks"][0]["c"][0], "Architecture Plan");
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.press("mod+a");
+        d.press("mod+e");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    assert_eq!(
+        saved["blocks"][0]["c"][0][1][0][0], "code",
+        "inline code formatting must serialize canonical Shape A1 'code' mark"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.press("enter");
+        d.type_text("[] Ship A1 editor");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let todo = find_block_by_type(&saved, "todo").expect("markdown [] shortcut creates todo block");
+    let todo_id = todo["id"].as_str().unwrap().to_owned();
+    assert_eq!(todo["attrs"]["checked"], false);
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.{todo_id}.check")));
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let todo = find_block_by_type(&saved, "todo").unwrap();
+    assert_eq!(todo["attrs"]["checked"], true);
+
+    let before_split_ids: Vec<String> = saved["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_02.input")));
+        d.press("enter");
+    });
+    flush_autosave(&mut world);
+    let after_split = persisted_doc(&disk, "design.attndoc");
+    assert_eq!(
+        after_split["blocks"].as_array().unwrap().len(),
+        before_split_ids.len() + 1,
+        "Enter should split into a new sibling block"
+    );
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.undo")));
+    });
+    flush_autosave(&mut world);
+    let after_split_undo = persisted_doc(&disk, "design.attndoc");
+    let after_split_undo_ids: Vec<String> = after_split_undo["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        after_split_undo_ids, before_split_ids,
+        "undo should cleanly reverse block split"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_02.input")));
+        d.press("enter");
+        d.type_text("/divider");
+    });
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!("{prefix}.slash-menu.divider")))
+            .is_some(),
+        "typing /divider should open slash menu for canonical 'divider' block"
+    );
+    world.gesture(|d| {
+        d.press("enter");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    assert!(
+        find_block_by_type(&saved, "divider").is_some(),
+        "slash /divider must serialize canonical 'divider' block type"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_02.input")));
+        d.press("enter");
+        d.type_text("/quote");
+        d.press("enter");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let quote = find_block_by_type(&saved, "quote").expect("slash /quote creates a quote block");
+    assert_eq!(
+        quote["kids"][0]["t"], "p",
+        "canonical Shape A1 quote must hold child paragraph(s) in kids"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_02.input")));
+        d.press("enter");
+        d.type_text("/table");
+    });
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!("{prefix}.slash-menu.table")))
+            .is_some(),
+        "typing /table should open the slash command menu"
+    );
+    world.gesture(|d| {
+        d.press("enter");
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let table = find_block_by_type(&saved, "table").expect("slash /table creates a table block");
+    let table_id = table["id"].as_str().unwrap().to_owned();
+    let td0_id = table["kids"][0]["kids"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(table["kids"][0]["attrs"]["header"], true);
+    let initial_w0 = table_col_width(table, 0);
+    let initial_w1 = table_col_width(table, 1);
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.{td0_id}.input")));
+        d.press("mod+a");
+        d.type_text("Cell line 1");
+        d.press("enter");
+        d.type_text("Cell line 2");
+    });
+    assert_eq!(
+        input_value(&world, &format!("{prefix}.block.{td0_id}.input")),
+        "Cell line 1\nCell line 2"
+    );
+
+    let (rx, ry) = element_center(&world, &format!("{prefix}.table.{table_id}.col-resize.0"));
+    world.gesture(|d| {
+        d.drag_from((rx, ry), (rx + 90.0, ry));
+        d.runtime.pointer_up(rx + 90.0, ry);
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let table = find_block_by_type(&saved, "table").unwrap();
+    assert_eq!(
+        table["kids"][0]["kids"][0]["c"][0],
+        "Cell line 1\nCell line 2"
+    );
+    let resized_w0 = table_col_width(table, 0);
+    let resized_w1 = table_col_width(table, 1);
+    assert!(
+        resized_w0 > initial_w0 + 0.05 && resized_w1 < initial_w1 - 0.05,
+        "column border drag should update canonical attrs.cols weights: before=({initial_w0},{initial_w1}) after=({resized_w0},{resized_w1})"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.table.{table_id}.add-row")));
+        d.click(Target::key(format!("{prefix}.table.{table_id}.add-col")));
+        d.click(Target::key(format!("{prefix}.table.{table_id}.header")));
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let table = find_block_by_type(&saved, "table").unwrap();
+    assert_eq!(table["kids"].as_array().unwrap().len(), 3);
+    assert_eq!(table["attrs"]["col_order"].as_array().unwrap().len(), 3);
+    assert_eq!(table["attrs"]["cols"].as_object().unwrap().len(), 3);
+    assert!(
+        table["kids"][0]["attrs"]["header"].is_null(),
+        "toggling header off must clear tr[0].attrs.header"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_02.handle")));
+    });
+    assert!(
+        world
+            .screen()
+            .find(Target::key(format!("{prefix}.block-menu.split.cols")))
+            .is_some(),
+        "clicking block handle should open the block actions menu"
+    );
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block-menu.split.cols")));
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let cols = find_block_by_type(&saved, "columns").expect("block handle split creates columns");
+    let cols_id = cols["id"].as_str().unwrap().to_owned();
+    assert_eq!(cols["kids"].as_array().unwrap().len(), 2);
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.undo")));
+    });
+    flush_autosave(&mut world);
+    let undone_cols = persisted_doc(&disk, "design.attndoc");
+    assert!(
+        find_block_by_type(&undone_cols, "columns").is_none(),
+        "undo should cleanly reverse split-into-columns"
+    );
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.redo")));
+    });
+    flush_autosave(&mut world);
+    let redone_cols = persisted_doc(&disk, "design.attndoc");
+    assert!(
+        find_block_by_type(&redone_cols, "columns").is_some(),
+        "redo should reapply split-into-columns"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.columns.{cols_id}.add-col")));
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let cols = find_block_by_type(&saved, "columns").unwrap();
+    assert_eq!(cols["kids"].as_array().unwrap().len(), 3);
+
+    let (sx, sy) = element_center(&world, &format!("{prefix}.columns.{cols_id}.split.0"));
+    world.gesture(|d| {
+        d.drag_from((sx, sy), (sx + 80.0, sy));
+        d.runtime.pointer_up(sx + 80.0, sy);
+    });
+    flush_autosave(&mut world);
+    let saved = persisted_doc(&disk, "design.attndoc");
+    let cols = find_block_by_type(&saved, "columns").unwrap();
+    let cw0 = cols["attrs"]["widths"][0].as_f64().unwrap();
+    let cw1 = cols["attrs"]["widths"][1].as_f64().unwrap();
+    assert!(
+        cw0 > cw1 + 0.05,
+        "column splitter drag should rebalance canonical attrs.widths: cw0={cw0} cw1={cw1}"
+    );
+
+    let before_move: Vec<String> = saved["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.handle")));
+    });
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block-menu.move.down")));
+    });
+    flush_autosave(&mut world);
+    let after_move_doc = persisted_doc(&disk, "design.attndoc");
+    let after_move: Vec<String> = after_move_doc["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_ne!(
+        after_move, before_move,
+        "move down should reorder root blocks"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.undo")));
+    });
+    flush_autosave(&mut world);
+    let after_undo_doc = persisted_doc(&disk, "design.attndoc");
+    let after_undo: Vec<String> = after_undo_doc["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        after_undo, before_move,
+        "undo should restore block order across move"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.redo")));
+    });
+    flush_autosave(&mut world);
+    let after_redo_doc = persisted_doc(&disk, "design.attndoc");
+    let after_redo: Vec<String> = after_redo_doc["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(after_redo, after_move, "redo should reapply the block move");
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.page-width")));
+    });
+    flush_autosave(&mut world);
+    let wide_doc = persisted_doc(&disk, "design.attndoc");
+    assert_eq!(wide_doc["page"]["width"], "wide");
+
+    world.advance(Duration::from_secs(3));
+    assert!(
+        world.runtime_is_at_rest(),
+        "A1 block editor must settle with zero continuous repaints at rest"
+    );
+
+    let golden_raw =
+        include_str!("../../../../../../internal/attndoc/testdata/golden/full.attndoc");
+    let golden_disk = Disk::with(&[("full.attndoc", golden_raw)]);
+    let mut golden_world = start_with(
+        &golden_disk,
+        Some(row(vec![pane("a"), editor_tile("n", "full.attndoc")])),
+    );
+    assert_eq!(
+        input_value(&golden_world, &format!("{prefix}.block.b_01.input")),
+        "Relay reconnect design"
+    );
+    assert_eq!(
+        input_value(&golden_world, &format!("{prefix}.block.b_19.input")),
+        "Keep it simple."
+    );
+    assert_eq!(
+        input_value(&golden_world, &format!("{prefix}.block.c_04.input")),
+        "Keepalive"
+    );
+    assert!(
+        golden_world
+            .screen()
+            .find(Target::key(format!("{prefix}.block.b_22")))
+            .is_some(),
+        "golden divider block must render"
+    );
+    golden_world.advance(Duration::from_secs(2));
+    assert!(golden_world.runtime_is_at_rest());
+}
+
+#[test]
+fn attndoc_entity_chips_isolate_profiles_and_degrade_to_fallback_labels() {
+    let doc_json = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":[
+    "See ",
+    ["Archived seed ref",[["seed","s-alpha1"]]],
+    " and ",
+    ["Archived doc ref",[["doc","knowledge/alpha-plan.attndoc"]]],
+    " and ",
+    ["Owned doc ref",[["doc","knowledge/shared-name.attndoc","prof-a"]]]
+  ]}
+]}
+"#;
+    let alpha_root = format!("{NOTEBOOK}-alpha");
+    let beta_root = format!("{NOTEBOOK}-beta");
+    let mut settings_a = BTreeMap::new();
+    settings_a.insert("notebook.root.effective".into(), alpha_root.clone());
+
+    let alpha_seed = Seed {
+        id: "s-alpha1".into(),
+        profile_id: "prof-a".into(),
+        title: "Secret Alpha Roadmap".into(),
+        status: "planted".into(),
+        ..Seed::default()
+    };
+
+    let prof_a = Profile {
+        id: "prof-a".into(),
+        name: "Alpha".into(),
+        current_desktop_id: "prof-a/desk_1".into(),
+        ..Profile::default()
+    };
+    let prof_b = Profile {
+        id: "prof-b".into(),
+        name: "Beta".into(),
+        current_desktop_id: "prof-b/desk_1".into(),
+        ..Profile::default()
+    };
+
+    let make_desktop = |profile: &str, id: &str| Desktop {
+        id: id.into(),
+        profile_id: profile.into(),
+        name: "Desk".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: row(vec![pane("a"), editor_tile("n", "shared.attndoc")]).to_string(),
+        active_pane_id: "a".into(),
+        panes: vec![DesktopPane {
+            desktop_id: id.into(),
+            pane_id: "a".into(),
+            runtime_id: "r-a".into(),
+            session_id: "s-a".into(),
+            kind: "agent".into(),
+            ..DesktopPane::default()
+        }],
+        revision: 1,
+        ..Desktop::default()
+    };
+
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        settings: Some(settings_a),
+        profiles: Some(vec![prof_a.clone(), prof_b.clone()]),
+        selected_profile_id: Some("prof-a".into()),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            directory: "/work/a".into(),
+            profile_id: "prof-a".into(),
+            ..Session::default()
+        }]),
+        seeds: Some(vec![alpha_seed.clone()]),
+        desktops: Some(vec![make_desktop("prof-a", "prof-a/desk_1")]),
+        ..InitialStateMessage::new()
+    });
+
+    let disk = Disk::with(&[
+        ("shared.attndoc", doc_json),
+        (
+            "knowledge/alpha-plan.attndoc",
+            "{\"v\":1,\"blocks\":[{\"id\":\"b_01\",\"t\":\"h1\",\"c\":[\"Alpha Private Plan\"]}]}\n",
+        ),
+        (
+            "knowledge/shared-name.attndoc",
+            "{\"v\":1,\"blocks\":[{\"id\":\"b_01\",\"t\":\"h1\",\"c\":[\"Shared Name Doc\"]}]}\n",
+        ),
+    ]);
+    disk.serve(&daemon);
+    let active_profile = std::sync::Arc::new(std::sync::Mutex::new(String::from("prof-a")));
+    let list_profile = active_profile.clone();
+    daemon.on("fs_list", move |req| {
+        let entries = if req["path"].as_str().unwrap_or("").is_empty() {
+            if *list_profile.lock().unwrap() == "prof-a" {
+                vec![
+                    FsEntry {
+                        name: "alpha-plan.attndoc".into(),
+                        path: "knowledge/alpha-plan.attndoc".into(),
+                        is_dir: false,
+                        ..FsEntry::default()
+                    },
+                    FsEntry {
+                        name: "shared-name.attndoc".into(),
+                        path: "knowledge/shared-name.attndoc".into(),
+                        is_dir: false,
+                        ..FsEntry::default()
+                    },
+                ]
+            } else {
+                vec![FsEntry {
+                    name: "shared-name.attndoc".into(),
+                    path: "knowledge/shared-name.attndoc".into(),
+                    is_dir: false,
+                    ..FsEntry::default()
+                }]
+            }
+        } else {
+            Vec::new()
+        };
+        json!({ "event": "fs_list_result", "success": true, "entries": entries })
+    });
+    daemon.on("fs_watch", |req| {
+        let root = req["root"].as_str().unwrap_or("");
+        json!({ "event": "fs_watch_result", "success": true, "root": format!("/private{root}") })
+    });
+    daemon.on(
+        "fs_unwatch",
+        |req| json!({ "event": "fs_unwatch_result", "success": true, "root": req["root"] }),
+    );
+    daemon.on(
+        "desktop_update_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+    daemon.on(
+        "desktop_dock_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: "prof-a".into(),
+        seeds: vec![alpha_seed.clone()],
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.settle();
+
+    let seed_chip_key = "notebook.tile.n.editor.block.b_01.chip.0";
+    let doc_chip_key = "notebook.tile.n.editor.block.b_01.chip.1";
+    let owned_doc_chip_key = "notebook.tile.n.editor.block.b_01.chip.2";
+
+    let seed_chip_a = world.screen().get(Target::key(seed_chip_key));
+    assert_eq!(
+        seed_chip_a.name.as_deref(),
+        Some("s-alpha1 · Secret Alpha Roadmap"),
+        "same-profile @seed chip should resolve live title"
+    );
+    assert_eq!(seed_chip_a.role, "button");
+
+    let doc_chip_a = world.screen().get(Target::key(doc_chip_key));
+    assert_eq!(
+        doc_chip_a.name.as_deref(),
+        Some("alpha-plan"),
+        "same-profile @doc chip should resolve live document title"
+    );
+    assert_eq!(doc_chip_a.role, "button");
+
+    let owned_chip_a = world.screen().get(Target::key(owned_doc_chip_key));
+    assert_eq!(owned_chip_a.name.as_deref(), Some("shared-name"));
+    assert_eq!(owned_chip_a.role, "button");
+
+    *active_profile.lock().unwrap() = "prof-b".into();
+    let mut settings_b = BTreeMap::new();
+    settings_b.insert("notebook.root.effective".into(), beta_root);
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(settings_b),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: prof_b,
+        desktops: vec![make_desktop("prof-b", "prof-b/desk_1")],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: "prof-b".into(),
+        seeds: Vec::new(),
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.settle();
+
+    let seed_chip_b = world.screen().get(Target::key(seed_chip_key));
+    assert_eq!(
+        seed_chip_b.name.as_deref(),
+        Some("Archived seed ref"),
+        "cross-profile @seed chip must degrade to its stored static fallback label even when prof-a seeds are in memory"
+    );
+    assert_eq!(seed_chip_b.role, "note");
+
+    let doc_chip_b = world.screen().get(Target::key(doc_chip_key));
+    assert_eq!(
+        doc_chip_b.name.as_deref(),
+        Some("Archived doc ref"),
+        "cross-profile @doc chip must degrade to its stored static fallback label even when prof-a visited paths are in memory"
+    );
+    assert_eq!(doc_chip_b.role, "note");
+
+    let owned_chip_b = world.screen().get(Target::key(owned_doc_chip_key));
+    assert_eq!(
+        owned_chip_b.name.as_deref(),
+        Some("Owned doc ref"),
+        "cross-profile @doc chip tagged with owner_profile must degrade even when the relative path exists in prof-b"
+    );
+    assert_eq!(owned_chip_b.role, "note");
+
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+    let mut settings = BTreeMap::new();
+    settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        }]),
+        settings: Some(settings),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            directory: "/work/a".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        }]),
+        desktops: Some(vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: row(vec![pane("a"), editor_tile("n", "live.attndoc")]).to_string(),
+            active_pane_id: "a".into(),
+            panes: vec![DesktopPane {
+                desktop_id: "work/desktop_1".into(),
+                pane_id: "a".into(),
+                runtime_id: "r-a".into(),
+                session_id: "s-a".into(),
+                kind: "agent".into(),
+                ..DesktopPane::default()
+            }],
+            revision: 1,
+            ..Desktop::default()
+        }]),
+        ..InitialStateMessage::new()
+    });
+    let disk = Disk::with(&[("live.attndoc", initial)]);
+    disk.serve(&daemon);
+    let initial_copy = initial.to_owned();
+    daemon.on("doc_block_open", move |req| {
+        json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-live",
+            "path": "live.attndoc",
+            "client": "c-app",
+            "rev": 1,
+            "stamp": "s1",
+            "doc_json": initial_copy,
+            "sidecar_json": "{}"
+        })
+    });
+    let rev = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(1));
+    let rev_op = rev.clone();
+    daemon.on("doc_block_op", move |req| {
+        let next = rev_op.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        json!({
+            "event": "doc_block_ops",
+            "doc": req["doc"],
+            "client": req["client"],
+            "rev": next,
+            "op_id": req["op_id"],
+            "stamp": format!("s{next}"),
+            "ops_json": req["ops_json"],
+            "sidecar_json": "{}"
+        })
+    });
+    daemon.on("fs_watch", |req| {
+        let root = req["root"].as_str().unwrap_or("");
+        json!({ "event": "fs_watch_result", "success": true, "root": format!("/private{root}") })
+    });
+    daemon.on(
+        "fs_unwatch",
+        |req| json!({ "event": "fs_unwatch_result", "success": true, "root": req["root"] }),
+    );
+    daemon.on(
+        "desktop_update_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+    daemon.on(
+        "desktop_dock_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    let prefix = "notebook.tile.n.editor";
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.type_text(" world");
+    });
+    world.settle();
+    assert_eq!(
+        input_value(&world, &format!("{prefix}.block.b_01.input")),
+        "Hello world"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.block.b_01.input")));
+        d.press("mod+a");
+        d.press("mod+e");
+    });
+    world.settle();
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.page-width")));
+    });
+    world.settle();
+
+    let sent_ops = world.daemon.sent_of("doc_block_op");
+    assert!(
+        sent_ops.len() >= 3,
+        "expected splice, format, and page.width doc_block_op messages, got {}",
+        sent_ops.len()
+    );
+    let mut saw_splice = false;
+    let mut saw_format_code = false;
+    let mut saw_page_width = false;
+    for msg in &sent_ops {
+        assert_eq!(msg["doc"], "bd-live");
+        assert_eq!(msg["client"], "c-app");
+        assert!(msg["base_rev"].as_i64().unwrap_or(0) >= 1);
+        let ops: Value =
+            serde_json::from_str(msg["ops_json"].as_str().unwrap()).expect("valid ops_json array");
+        for op in ops.as_array().unwrap() {
+            match op["op"].as_str() {
+                Some("splice") if op["block_id"] == "b_01" => saw_splice = true,
+                Some("format")
+                    if op["block_id"] == "b_01"
+                        && op["mode"] == "add"
+                        && op["mark"][0] == "code" =>
+                {
+                    saw_format_code = true;
+                }
+                Some("set_attr")
+                    if op["block_id"] == ""
+                        && op["key"] == "page.width"
+                        && op["value"] == "wide" =>
+                {
+                    saw_page_width = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(saw_splice, "must emit valid splice BlockOp over WS");
+    assert!(
+        saw_format_code,
+        "must emit format BlockOp with canonical mode='add' and mark=['code']"
+    );
+    assert!(
+        saw_page_width,
+        "must emit set_attr BlockOp for page.width over WS"
+    );
+
+    let remote_rev = rev.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    world.daemon.emit(attn_protocol::DocBlockOpsMessage {
+        doc: "bd-live".into(),
+        client: "c-app".into(),
+        rev: remote_rev,
+        op_id: "remote-op-1".into(),
+        stamp: format!("s{remote_rev}"),
+        ops_json: r#"[{"op":"splice","block_id":"b_01","at":11,"del":0,"ins":"!"}]"#.into(),
+        ..attn_protocol::DocBlockOpsMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        input_value(&world, &format!("{prefix}.block.b_01.input")),
+        "Hello world!"
+    );
+
+    world.gesture(|d| {
+        d.click(Target::key(format!("{prefix}.undo")));
+        d.click(Target::key(format!("{prefix}.undo")));
+        d.click(Target::key(format!("{prefix}.undo")));
+    });
+    world.settle();
+    assert_eq!(
+        input_value(&world, &format!("{prefix}.block.b_01.input")),
+        "Hello!",
+        "local inverse-op undo after remote OT edit must revert only local text and preserve remote '!'"
+    );
+    assert!(
+        world.daemon.sent_of("fs_write").is_empty(),
+        "live Block OT session must not trigger concurrent raw fs_write autosaves"
+    );
+
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+}

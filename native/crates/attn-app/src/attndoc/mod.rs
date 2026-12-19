@@ -1,12 +1,10 @@
+pub(crate) mod editor;
 pub(crate) mod ot;
 
 use std::collections::{BTreeMap, HashSet};
-#[cfg(test)]
 use std::fmt::Write as _;
 
-#[cfg(test)]
-use serde_json::Map;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub(crate) const SCHEMA_VERSION: i64 = 1;
 
@@ -410,7 +408,138 @@ fn repair_block_ids(blocks: &mut [Block], seen: &mut HashSet<String>, repairs: &
     }
 }
 
-#[cfg(test)]
+impl Block {
+    pub(crate) fn new(id: impl Into<String>, t: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            t: t.into(),
+            attrs: BTreeMap::new(),
+            c: Vec::new(),
+            kids: Vec::new(),
+            extra: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn with_text(
+        id: impl Into<String>,
+        t: impl Into<String>,
+        text: impl Into<String>,
+    ) -> Self {
+        let s = text.into();
+        let c = if s.is_empty() {
+            Vec::new()
+        } else {
+            vec![Run {
+                text: s,
+                marks: Vec::new(),
+            }]
+        };
+        Self {
+            id: id.into(),
+            t: t.into(),
+            attrs: BTreeMap::new(),
+            c,
+            kids: Vec::new(),
+            extra: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn plain_text(&self) -> String {
+        let mut out = String::new();
+        for run in &self.c {
+            out.push_str(&run.text);
+        }
+        out
+    }
+}
+
+impl Doc {
+    pub(crate) fn block(&self, id: &str) -> Option<&Block> {
+        find_block_ref(&self.blocks, id)
+    }
+
+    pub(crate) fn block_location(&self, id: &str) -> Option<(String, usize)> {
+        find_block_loc(&self.blocks, "", id)
+    }
+
+    pub(crate) fn all_ids(&self) -> HashSet<String> {
+        let mut ids = HashSet::new();
+        collect_ids(&self.blocks, &mut ids);
+        ids
+    }
+
+    pub(crate) fn next_id(&self, prefix: &str) -> String {
+        let ids = self.all_ids();
+        let mut n = ids.len() + 1;
+        loop {
+            let candidate = format!("{prefix}_{n:02}");
+            if !ids.contains(&candidate) {
+                return candidate;
+            }
+            n += 1;
+        }
+    }
+
+    pub(crate) fn word_count(&self) -> usize {
+        count_words(&self.blocks)
+    }
+
+    pub(crate) fn title(&self) -> Option<String> {
+        for blk in &self.blocks {
+            if matches!(blk.t.as_str(), "h1" | "h2" | "h3") {
+                let s = blk.plain_text();
+                let trimmed = s.trim();
+                if !trimmed.is_empty() {
+                    return Some(trimmed.to_owned());
+                }
+            }
+        }
+        None
+    }
+}
+
+fn find_block_ref<'a>(blocks: &'a [Block], id: &str) -> Option<&'a Block> {
+    for blk in blocks {
+        if blk.id == id {
+            return Some(blk);
+        }
+        if let Some(found) = find_block_ref(&blk.kids, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_block_loc(blocks: &[Block], parent: &str, id: &str) -> Option<(String, usize)> {
+    for (idx, blk) in blocks.iter().enumerate() {
+        if blk.id == id {
+            return Some((parent.to_owned(), idx));
+        }
+        if let Some(found) = find_block_loc(&blk.kids, &blk.id, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn collect_ids(blocks: &[Block], out: &mut HashSet<String>) {
+    for blk in blocks {
+        out.insert(blk.id.clone());
+        collect_ids(&blk.kids, out);
+    }
+}
+
+fn count_words(blocks: &[Block]) -> usize {
+    let mut total = 0usize;
+    for blk in blocks {
+        for run in &blk.c {
+            total += run.text.split_whitespace().count();
+        }
+        total += count_words(&blk.kids);
+    }
+    total
+}
+
 pub(crate) fn marshal_canonical(doc: &Doc) -> String {
     let mut out = String::new();
     let _ = write!(&mut out, "{{\"v\":{}", doc.v);
@@ -444,7 +573,6 @@ pub(crate) fn marshal_canonical(doc: &Doc) -> String {
     out
 }
 
-#[cfg(test)]
 fn write_canonical_block(out: &mut String, blk: &Block, depth: usize) {
     for _ in 0..depth {
         out.push_str("  ");
@@ -491,7 +619,6 @@ fn write_canonical_block(out: &mut String, blk: &Block, depth: usize) {
     }
 }
 
-#[cfg(test)]
 fn write_canonical_run(out: &mut String, run: &Run) {
     if run.marks.is_empty() {
         write_json_str(out, &run.text);
@@ -515,7 +642,6 @@ fn write_canonical_run(out: &mut String, run: &Run) {
     out.push_str("]]");
 }
 
-#[cfg(test)]
 fn write_canonical_btree(out: &mut String, map: &BTreeMap<String, Value>) {
     out.push('{');
     for (i, (k, v)) in map.iter().enumerate() {
@@ -529,7 +655,6 @@ fn write_canonical_btree(out: &mut String, map: &BTreeMap<String, Value>) {
     out.push('}');
 }
 
-#[cfg(test)]
 fn write_canonical_map(out: &mut String, map: &Map<String, Value>) {
     let sorted: BTreeMap<&String, &Value> = map.iter().collect();
     out.push('{');
@@ -544,7 +669,6 @@ fn write_canonical_map(out: &mut String, map: &Map<String, Value>) {
     out.push('}');
 }
 
-#[cfg(test)]
 fn write_canonical_value(out: &mut String, val: &Value) {
     match val {
         Value::Null => out.push_str("null"),
@@ -565,9 +689,24 @@ fn write_canonical_value(out: &mut String, val: &Value) {
     }
 }
 
-#[cfg(test)]
 fn write_json_str(out: &mut String, s: &str) {
-    out.push_str(&serde_json::to_string(s).expect("string always serializes to JSON"));
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\x08' => out.push_str("\\b"),
+            '\x0c' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
 }
 
 #[cfg(test)]

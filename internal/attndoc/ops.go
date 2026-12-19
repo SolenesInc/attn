@@ -155,7 +155,32 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 		return *doc, rec, nil
 
 	case OpSetAttr:
-		if op.BlockID == "" || op.Key == "" {
+		if op.Key == "" {
+			return *doc, op, fmt.Errorf("%w: set_attr requires key", ErrInvalidOp)
+		}
+		if op.BlockID == "" && op.Key == "page.width" {
+			if len(bytes.TrimSpace(op.Value)) == 0 || isJSONNull(op.Value) {
+				if doc.Page != nil {
+					doc.Page.Width = ""
+					if len(doc.Page.Extra) == 0 {
+						doc.Page = nil
+					}
+				}
+				rec := op
+				rec.Value = nil
+				return *doc, rec, nil
+			}
+			var width string
+			if err := json.Unmarshal(op.Value, &width); err != nil {
+				return *doc, op, fmt.Errorf("%w: page.width must be a JSON string", ErrInvalidOp)
+			}
+			if doc.Page == nil {
+				doc.Page = &Page{}
+			}
+			doc.Page.Width = width
+			return *doc, op, nil
+		}
+		if op.BlockID == "" {
 			return *doc, op, fmt.Errorf("%w: set_attr requires block_id and key", ErrInvalidOp)
 		}
 		blkPtr := findBlockPtr(doc.Blocks, op.BlockID)

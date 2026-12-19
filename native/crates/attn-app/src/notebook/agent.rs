@@ -318,7 +318,7 @@ pub(crate) fn send_active(state: &mut State, tx: &mut Tx) -> bool {
             .and_then(|s| s.open())
             .is_some_and(|o| match &o.draft {
                 Draft::Note(editor) => editor.margin.pending_draft_count() > 0,
-                Draft::Field(_) => false,
+                Draft::Field(_) | Draft::AttnDoc(_) => false,
             });
         if has_drafts {
             super::collab::publish_drafts(state, &id, tx);

@@ -6,6 +6,7 @@ use rune::{El, Span, TextStyle};
 
 use super::{IconSize, Radius, Space, Type};
 
+pub(crate) mod attndoc;
 pub(crate) mod document;
 
 pub(crate) const fn style(kind: Type) -> TextStyle {

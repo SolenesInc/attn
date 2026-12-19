@@ -474,6 +474,10 @@ mark!(
     OVERVIEW,
     r#"<g fill="none" stroke="currentColor" stroke-width="1"><rect x="3.5" y="3.5" width="9" height="9"/><path d="M8 3.5v9M3.5 8h9"/></g>"#
 );
+mark!(
+    GRIP,
+    r#"<g fill="currentColor"><circle cx="6" cy="4" r="1.2"/><circle cx="10" cy="4" r="1.2"/><circle cx="6" cy="8" r="1.2"/><circle cx="10" cy="8" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="10" cy="12" r="1.2"/></g>"#
+);
 
 macro_rules! seed {
     ($name:ident, $body:expr) => {

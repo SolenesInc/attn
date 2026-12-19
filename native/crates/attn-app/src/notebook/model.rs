@@ -25,6 +25,7 @@ pub struct Notebook {
     pub(crate) window_w: f32,
     pub(crate) revision: u64,
     pub(crate) live: super::live_docs::LiveDocs,
+    pub(crate) block_docs: super::block_docs::BlockDocs,
     pub(crate) agents: BTreeMap<SurfaceId, super::agent::Agent>,
     pub(crate) collab: BTreeMap<SurfaceId, super::collab::CollabUi>,
     pub(crate) landing: BTreeMap<String, usize>,
@@ -127,6 +128,7 @@ impl Notebook {
         let open = self.tiles.get(tile).filter(|s| s.pinned)?.open()?;
         match &open.draft {
             Draft::Note(editor) => editor.document_title(),
+            Draft::AttnDoc(editor) => editor.document_title(),
             Draft::Field(_) => None,
         }
     }
@@ -178,6 +180,8 @@ pub(crate) struct Open {
     pub(crate) path: String,
     pub(crate) kind: FileKind,
     pub(crate) live: Option<u64>,
+    pub(crate) block_ot: bool,
+    pub(crate) clean_rev: u64,
     pub(crate) disk: String,
     pub(crate) hash: String,
     pub(crate) draft: Draft,
@@ -293,15 +297,21 @@ impl Open {
         hash: String,
     ) -> Open {
         let draft = Draft::of(kind, &content, &path);
+        let (clean_rev, disk) = match &draft {
+            Draft::AttnDoc(ed) => (ed.edit_rev, ed.to_canonical_json()),
+            Draft::Field(_) | Draft::Note(_) => (0, content.clone()),
+        };
         let attndoc = (kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&content));
         Open {
             home,
             path,
             kind,
             live: None,
+            block_ot: false,
+            clean_rev,
             draft,
             attndoc,
-            disk: content,
+            disk,
             hash,
             save: Save::default(),
             edited_at: None,
@@ -318,24 +328,49 @@ impl Open {
 
     fn with_text(mut self, text: &str) -> Open {
         self.draft = Draft::of(self.kind, text, &self.path);
+        if let Draft::AttnDoc(ed) = &self.draft {
+            self.clean_rev = ed.edit_rev;
+        }
         self.refresh_attndoc();
         self
     }
 
     pub(crate) fn reread(&mut self, content: String, hash: String) {
         self.draft.follow(&content);
-        self.disk = content;
+        if self.kind == FileKind::AttnDoc {
+            self.attndoc = Some(crate::attndoc::parse_tolerant(&content));
+        }
+        match &self.draft {
+            Draft::AttnDoc(ed) => {
+                self.clean_rev = ed.edit_rev;
+                self.disk = ed.to_canonical_json();
+            }
+            Draft::Field(_) | Draft::Note(_) => {
+                self.clean_rev = 0;
+                self.disk = content;
+            }
+        }
         self.hash = hash;
-        self.refresh_attndoc();
     }
 
     pub(crate) fn refresh_attndoc(&mut self) {
-        self.attndoc = (self.kind == FileKind::AttnDoc)
-            .then(|| crate::attndoc::parse_tolerant(&self.draft.text()));
+        if self.kind != FileKind::AttnDoc {
+            self.attndoc = None;
+            return;
+        }
+        if matches!(self.draft, Draft::Field(_)) {
+            self.attndoc = Some(crate::attndoc::parse_tolerant(&self.draft.text()));
+        }
     }
 
     pub(crate) fn dirty(&self) -> bool {
-        self.live.is_none() && self.draft.text() != self.disk
+        if self.live.is_some() || self.block_ot {
+            return false;
+        }
+        match &self.draft {
+            Draft::AttnDoc(ed) => ed.edit_rev != self.clean_rev,
+            Draft::Field(_) | Draft::Note(_) => self.draft.text() != self.disk,
+        }
     }
 }
 
@@ -346,12 +381,14 @@ pub(crate) struct Handed {
     disk: String,
     hash: String,
     text: String,
+    was_dirty: bool,
     save: Save,
     edited_at: Option<f64>,
 }
 
 impl Open {
     pub(crate) fn hand(self) -> Handed {
+        let was_dirty = self.dirty();
         Handed {
             text: self.draft.text(),
             home: self.home,
@@ -359,6 +396,7 @@ impl Open {
             kind: self.kind,
             disk: self.disk,
             hash: self.hash,
+            was_dirty,
             save: self.save,
             edited_at: self.edited_at,
         }
@@ -369,10 +407,23 @@ impl Handed {
     pub(crate) fn open(self) -> Open {
         let attndoc =
             (self.kind == FileKind::AttnDoc).then(|| crate::attndoc::parse_tolerant(&self.text));
+        let draft = Draft::of(self.kind, &self.text, &self.path);
+        let clean_rev = match &draft {
+            Draft::AttnDoc(ed) => {
+                if self.was_dirty {
+                    u64::MAX
+                } else {
+                    ed.edit_rev
+                }
+            }
+            Draft::Field(_) | Draft::Note(_) => 0,
+        };
         Open {
-            draft: Draft::of(self.kind, &self.text, &self.path),
+            draft,
             attndoc,
             live: None,
+            block_ot: false,
+            clean_rev,
             home: self.home,
             path: self.path,
             kind: self.kind,
@@ -531,6 +582,7 @@ impl Shelf {
 pub(crate) enum Draft {
     Field(Box<TextEdit>),
     Note(Box<super::editor::Editor>),
+    AttnDoc(Box<crate::attndoc::editor::AttnDocEditor>),
 }
 
 impl Draft {
@@ -539,6 +591,14 @@ impl Draft {
             FileKind::Markdown => Draft::Note(Box::new(
                 super::editor::Editor::new(content).in_folder(super::links::note_dir(path)),
             )),
+            FileKind::AttnDoc => match crate::attndoc::parse_tolerant(content) {
+                crate::attndoc::ParseOutcome::Parsed { doc, .. } => Draft::AttnDoc(Box::new(
+                    crate::attndoc::editor::AttnDocEditor::from_doc(doc),
+                )),
+                crate::attndoc::ParseOutcome::RawFallback { .. } => {
+                    Draft::Field(Box::new(TextEdit::new(content)))
+                }
+            },
             _ => Draft::Field(Box::new(TextEdit::new(content))),
         }
     }
@@ -547,6 +607,7 @@ impl Draft {
         match self {
             Draft::Field(edit) => edit.text.clone(),
             Draft::Note(editor) => editor.text(),
+            Draft::AttnDoc(editor) => editor.to_canonical_json(),
         }
     }
 
@@ -557,6 +618,12 @@ impl Draft {
                 editor.doc.follow(content);
                 editor.refresh();
             }
+            Draft::AttnDoc(editor) => match crate::attndoc::parse_tolerant(content) {
+                crate::attndoc::ParseOutcome::Parsed { doc, .. } => editor.follow_doc(doc),
+                crate::attndoc::ParseOutcome::RawFallback { .. } => {
+                    *self = Draft::Field(Box::new(TextEdit::new(content)));
+                }
+            },
         }
     }
 }

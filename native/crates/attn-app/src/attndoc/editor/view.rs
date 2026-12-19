@@ -1,0 +1,1551 @@
+use attn_ui::Tokens;
+use attn_ui::system::{
+    ATTNDOC_WIDE_MEASURE, Button, Look, Reading, Size, Type, WRITTEN_MEASURE,
+    attndoc_block_gutter_handle, attndoc_block_input, attndoc_block_row, attndoc_callout,
+    attndoc_chip_strip, attndoc_code_frame, attndoc_column_pane, attndoc_column_splitter,
+    attndoc_columns_row, attndoc_divider, attndoc_entity_chip, attndoc_format_bar,
+    attndoc_image_frame, attndoc_list_row, attndoc_page, attndoc_popover_menu, attndoc_quote_frame,
+    attndoc_row_tight, attndoc_row_wrap, attndoc_stack_tight, attndoc_table_cell,
+    attndoc_table_col_resize_handle, attndoc_table_frame, attndoc_toggle, attndoc_toggle_chevron,
+    attndoc_toolbar, attndoc_unknown_block, list_marker_box, table_grid_row, task_ring, words,
+};
+use rune::{Align, El, Key, KeyEvent, KeyPlatform, Phase, TextEdit, Tx, col, el, memo, row};
+use serde_json::Value;
+
+use super::chips::{ChipLookup, chips_in_block};
+use super::{AttnDocEditor, ColDrag, TableDrag, snap_char_boundary};
+use crate::State;
+use crate::attndoc::Block;
+
+pub(crate) type Read = for<'a> fn(&'a State, &str) -> Option<&'a AttnDocEditor>;
+pub(crate) type Access = for<'a> fn(&'a mut State, &str) -> Option<&'a mut AttnDocEditor>;
+pub(crate) type OnEdited = fn(&mut State, &str, &mut Tx);
+
+pub(crate) fn input_key(editor_key: &str, block_id: &str) -> String {
+    format!("{editor_key}.block.{block_id}.input")
+}
+
+pub(crate) fn view(
+    editor: &AttnDocEditor,
+    editor_key: &str,
+    label: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let mut children = Vec::new();
+    if !editor.read_only {
+        children.push(top_toolbar(editor, editor_key, access, on_edited, t));
+    }
+    if !editor.read_only
+        && let Some(active_id) = editor.active_block.as_deref()
+        && editor.selected_range(active_id).is_some()
+    {
+        children.push(floating_format_bar(
+            editor_key, active_id, access.1, on_edited, t,
+        ));
+    }
+    for blk in &editor.doc.blocks {
+        children.push(render_block(
+            editor, blk, editor_key, lookup, access, on_edited, t,
+        ));
+    }
+    attndoc_page(editor.is_wide(), children)
+        .key(editor_key.to_owned())
+        .role("region")
+        .label(label.to_owned())
+}
+
+fn top_toolbar(
+    editor: &AttnDocEditor,
+    editor_key: &str,
+    (read, write): (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let width_label = if editor.is_wide() { "Wide" } else { "Normal" };
+    let ek = editor_key.to_owned();
+    let width_btn: El = Button::new(format!("Width: {width_label}"))
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            if let Some(ed) = write(state, &ek) {
+                ed.toggle_page_width();
+                on_edited(state, &ek, tx);
+            }
+        })
+        .build(t)
+        .key(format!("{editor_key}.page-width"))
+        .label(format!("Page width: {width_label}"))
+        .into();
+
+    let ek_u = editor_key.to_owned();
+    let undo_btn: El = Button::new("Undo")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .disabled(!editor.can_undo())
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            if !read(state, &ek_u).is_some_and(AttnDocEditor::can_undo) {
+                return;
+            }
+            let focus = write(state, &ek_u).and_then(AttnDocEditor::undo);
+            if let Some(id) = focus {
+                tx.focus_when_shown(input_key(&ek_u, &id), false);
+            }
+            on_edited(state, &ek_u, tx);
+        })
+        .build(t)
+        .key(format!("{editor_key}.undo"))
+        .label("Undo")
+        .into();
+
+    let ek_r = editor_key.to_owned();
+    let redo_btn: El = Button::new("Redo")
+        .size(Size::Compact)
+        .look(Look::Quiet)
+        .disabled(!editor.can_redo())
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            if !read(state, &ek_r).is_some_and(AttnDocEditor::can_redo) {
+                return;
+            }
+            let focus = write(state, &ek_r).and_then(AttnDocEditor::redo);
+            if let Some(id) = focus {
+                tx.focus_when_shown(input_key(&ek_r, &id), false);
+            }
+            on_edited(state, &ek_r, tx);
+        })
+        .build(t)
+        .key(format!("{editor_key}.redo"))
+        .label("Redo")
+        .into();
+
+    attndoc_toolbar(vec![undo_btn, redo_btn, el().grow(1.0), width_btn], t)
+}
+
+fn floating_format_bar(
+    editor_key: &str,
+    block_id: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let mut items = Vec::new();
+    for (tag, label, aria) in [
+        ("b", "B", "Bold"),
+        ("i", "I", "Italic"),
+        ("code", "</>", "Inline code"),
+        ("s", "S", "Strikethrough"),
+    ] {
+        let ek = editor_key.to_owned();
+        let bid = block_id.to_owned();
+        let btn: El = Button::new(label)
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if let Some(ed) = write(state, &ek)
+                    && ed.toggle_format(&bid, tag)
+                {
+                    on_edited(state, &ek, tx);
+                }
+            })
+            .build(t)
+            .key(format!("{editor_key}.format-bar.{tag}"))
+            .label(aria)
+            .into();
+        items.push(btn);
+    }
+    attndoc_format_bar(format!("{editor_key}.format-bar"), items, t)
+}
+
+fn render_chip_strip(
+    blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    t: &Tokens,
+) -> Option<El> {
+    let chips = chips_in_block(blk, lookup);
+    if chips.is_empty() {
+        return None;
+    }
+    let mut chip_els = Vec::with_capacity(chips.len());
+    for (idx, chip) in chips.into_iter().enumerate() {
+        let chip_key = format!("{editor_key}.block.{}.chip.{idx}", blk.id);
+        let mut pill = attndoc_entity_chip(chip_key, &chip.kind, chip.label, chip.resolved, t);
+        if chip.resolved {
+            let kind = chip.kind.clone();
+            let target = chip.target.clone();
+            let ek_chip = editor_key.to_owned();
+            pill = pill.on_press_tx(move |state: &mut State, tx: &mut Tx| match kind.as_str() {
+                "seed" => crate::garden::open_seed(state, &target, tx),
+                "doc" => crate::notebook::open_doc_chip(state, &ek_chip, &target, tx),
+                _ => {}
+            });
+        }
+        chip_els.push(pill);
+    }
+    Some(attndoc_chip_strip(chip_els))
+}
+
+fn render_block(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let active = editor.active_block.as_deref() == Some(blk.id.as_str());
+    let body = render_block_body(editor, blk, editor_key, lookup, access, on_edited, t);
+    let mut wrapped = col().w_full().child(body);
+
+    if let Some(strip) = render_chip_strip(blk, editor_key, lookup, t) {
+        wrapped = wrapped.child(strip);
+    }
+
+    if !editor.read_only
+        && editor
+            .slash_menu
+            .as_ref()
+            .is_some_and(|m| m.block_id == blk.id)
+    {
+        wrapped = wrapped.child(render_slash_menu(
+            editor, &blk.id, editor_key, access.1, on_edited, t,
+        ));
+    }
+
+    if !editor.read_only && editor.block_menu.as_deref() == Some(blk.id.as_str()) {
+        wrapped = wrapped.child(render_block_menu(blk, editor_key, access.1, on_edited, t));
+    }
+
+    if editor.read_only {
+        return wrapped.key(format!("{editor_key}.block.{}", blk.id));
+    }
+
+    let gutter = render_gutter_handle(blk, active, editor_key, access.1, on_edited, t);
+    attndoc_block_row(gutter, wrapped, active, t).key(format!("{editor_key}.block.{}", blk.id))
+}
+
+fn render_gutter_handle(
+    blk: &Block,
+    active: bool,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let ek_drag = editor_key.to_owned();
+    let bid_drag = blk.id.clone();
+    attndoc_block_gutter_handle(
+        format!("{editor_key}.block.{}.handle", blk.id),
+        format!("Block actions for {}", blk.id),
+        active,
+        t,
+    )
+    .on_drag(move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| {
+        if d.phase != Phase::Up {
+            return;
+        }
+        let mut mutated = false;
+        let mut focus = None;
+        if let Some(ed) = write(state, &ek_drag)
+            && !d.cancelled()
+        {
+            if d.dx.abs() < 6.0 && d.dy.abs() < 6.0 {
+                if ed.block_menu.as_deref() == Some(bid_drag.as_str()) {
+                    ed.block_menu = None;
+                } else {
+                    ed.block_menu = Some(bid_drag.clone());
+                }
+                state.notebook.revision += 1;
+            } else if d.dx.abs() >= 60.0 && d.dx.abs() > d.dy.abs() {
+                focus = ed.split_block_into_columns(&bid_drag);
+                mutated = focus.is_some();
+            } else if d.dy.abs() >= 20.0 {
+                let delta = if d.dy > 0.0 { 1 } else { -1 };
+                mutated = ed.move_block_relative(&bid_drag, delta);
+            }
+        }
+        if let Some(id) = focus {
+            tx.focus_when_shown(input_key(&ek_drag, &id), false);
+        }
+        if mutated {
+            on_edited(state, &ek_drag, tx);
+        }
+    })
+}
+
+fn render_block_body(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let (read, write) = access;
+    match blk.t.as_str() {
+        "p" => block_text_field(
+            editor,
+            blk,
+            Reading::Text,
+            false,
+            Align::Start,
+            Some("Type text, or / for commands…"),
+            editor_key,
+            access,
+            on_edited,
+            t,
+        ),
+        "h1" | "h2" | "h3" => {
+            let role = match blk.t.as_str() {
+                "h1" => Reading::Title,
+                "h2" => Reading::Heading,
+                _ => Reading::Subheading,
+            };
+            let heading_input = block_text_field(
+                editor,
+                blk,
+                role,
+                false,
+                Align::Start,
+                Some("Heading"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            let toggleable = blk
+                .attrs
+                .get("toggleable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            if toggleable || !blk.kids.is_empty() {
+                let collapsed = blk
+                    .attrs
+                    .get("collapsed")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let chevron =
+                    toggle_chevron_button(blk, !collapsed, editor_key, write, on_edited, t);
+                let kids = (!blk.kids.is_empty()).then(|| {
+                    attndoc_stack_tight(
+                        blk.kids
+                            .iter()
+                            .map(|k| {
+                                render_block(editor, k, editor_key, lookup, access, on_edited, t)
+                            })
+                            .collect(),
+                    )
+                });
+                attndoc_toggle(!collapsed, chevron, heading_input, kids)
+            } else {
+                heading_input
+            }
+        }
+        "quote" => {
+            let inner = if blk.kids.is_empty() {
+                block_text_field(
+                    editor,
+                    blk,
+                    Reading::Text,
+                    true,
+                    Align::Start,
+                    Some("Quote"),
+                    editor_key,
+                    access,
+                    on_edited,
+                    t,
+                )
+            } else {
+                attndoc_stack_tight(
+                    blk.kids
+                        .iter()
+                        .map(|k| render_block(editor, k, editor_key, lookup, access, on_edited, t))
+                        .collect(),
+                )
+            };
+            attndoc_quote_frame(inner, t)
+        }
+        "todo" => {
+            let checked = blk
+                .attrs
+                .get("checked")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let ek = editor_key.to_owned();
+            let bid = blk.id.clone();
+            let ring = task_ring(checked, t)
+                .key(format!("{editor_key}.block.{}.check", blk.id))
+                .role("checkbox")
+                .label(if checked {
+                    "Uncheck task"
+                } else {
+                    "Check task"
+                })
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(ed) = write(state, &ek)
+                        && ed.toggle_todo(&bid)
+                    {
+                        on_edited(state, &ek, tx);
+                    }
+                });
+            let body = block_text_field(
+                editor,
+                blk,
+                Reading::Item,
+                false,
+                Align::Start,
+                Some("To-do"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            attndoc_list_row(ring, body, None)
+        }
+        "ul" | "ol" => {
+            let ordered = blk.t == "ol";
+            let mut items = Vec::with_capacity(blk.kids.len());
+            for (idx, item) in blk.kids.iter().enumerate() {
+                let marker_text = if ordered {
+                    format!("{}.", idx + 1)
+                } else {
+                    "•".to_owned()
+                };
+                let marker = list_marker_box(marker_text, 24.0, ordered, t.accent.alpha(0.75));
+                let body = block_text_field(
+                    editor,
+                    item,
+                    Reading::Item,
+                    false,
+                    Align::Start,
+                    Some("List item"),
+                    editor_key,
+                    access,
+                    on_edited,
+                    t,
+                );
+                let nested = (!item.kids.is_empty()).then(|| {
+                    attndoc_stack_tight(
+                        item.kids
+                            .iter()
+                            .map(|k| {
+                                render_block(editor, k, editor_key, lookup, access, on_edited, t)
+                            })
+                            .collect(),
+                    )
+                });
+                items.push(
+                    attndoc_list_row(marker, body, nested)
+                        .key(format!("{editor_key}.block.{}", item.id)),
+                );
+            }
+            attndoc_stack_tight(items)
+        }
+        "li" => {
+            let marker = list_marker_box("•".to_owned(), 24.0, false, t.accent.alpha(0.75));
+            let body = block_text_field(
+                editor,
+                blk,
+                Reading::Item,
+                false,
+                Align::Start,
+                Some("List item"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            attndoc_list_row(marker, body, None)
+        }
+        "divider" => attndoc_divider(t),
+        "callout" => {
+            let tone = blk
+                .attrs
+                .get("tone")
+                .and_then(Value::as_str)
+                .unwrap_or("note");
+            let ek = editor_key.to_owned();
+            let bid = blk.id.clone();
+            let tone_btn: El = Button::new(tone.to_uppercase())
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .disabled(editor.read_only)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(ed) = write(state, &ek)
+                        && ed.cycle_callout_tone(&bid)
+                    {
+                        on_edited(state, &ek, tx);
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.block.{}.tone", blk.id))
+                .label(format!("Callout tone: {tone}"))
+                .into();
+            let kids_el = attndoc_stack_tight(
+                blk.kids
+                    .iter()
+                    .map(|k| render_block(editor, k, editor_key, lookup, access, on_edited, t))
+                    .collect(),
+            );
+            attndoc_callout(tone, tone_btn, kids_el, t)
+        }
+        "toggle" => {
+            let collapsed = blk
+                .attrs
+                .get("collapsed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let chevron = toggle_chevron_button(blk, !collapsed, editor_key, write, on_edited, t);
+            let head = block_text_field(
+                editor,
+                blk,
+                Reading::Text,
+                false,
+                Align::Start,
+                Some("Toggle heading"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            let kids = (!blk.kids.is_empty()).then(|| {
+                attndoc_stack_tight(
+                    blk.kids
+                        .iter()
+                        .map(|k| render_block(editor, k, editor_key, lookup, access, on_edited, t))
+                        .collect(),
+                )
+            });
+            attndoc_toggle(!collapsed, chevron, head, kids)
+        }
+        "code" => {
+            let lang = blk
+                .attrs
+                .get("lang")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("code");
+            let ek_copy = editor_key.to_owned();
+            let bid_copy = blk.id.clone();
+            let copy_btn: El = Button::new("Copy")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(text) = read(state, &ek_copy)
+                        .and_then(|ed| ed.doc.block(&bid_copy))
+                        .map(Block::plain_text)
+                    {
+                        tx.copy(text);
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.block.{}.copy", blk.id))
+                .label("Copy code")
+                .into();
+            let header = attndoc_row_tight(vec![
+                words(lang.to_owned(), Type::Mono, t.text_tertiary),
+                el().grow(1.0),
+                copy_btn,
+            ]);
+            let body = block_text_field(
+                editor,
+                blk,
+                Reading::Code,
+                false,
+                Align::Start,
+                Some("Write code…"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            attndoc_code_frame(header, body, t)
+        }
+        "mermaid" => {
+            let editing = editor.editing_mermaid.contains(&blk.id);
+            let ek = editor_key.to_owned();
+            let bid = blk.id.clone();
+            let toggle_btn: El = Button::new(if editing { "Preview" } else { "Edit source" })
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .disabled(editor.read_only)
+                .on_press_tx(move |state: &mut State, _: &mut Tx| {
+                    if let Some(ed) = write(state, &ek) {
+                        if !ed.editing_mermaid.remove(&bid) {
+                            ed.editing_mermaid.insert(bid.clone());
+                        }
+                        state.notebook.revision += 1;
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.block.{}.mermaid-toggle", blk.id))
+                .label("Toggle Mermaid diagram source")
+                .into();
+            let header = attndoc_row_tight(vec![
+                words("mermaid".to_owned(), Type::Mono, t.text_tertiary),
+                el().grow(1.0),
+                toggle_btn,
+            ]);
+            let body = if editing {
+                block_text_field(
+                    editor,
+                    blk,
+                    Reading::Code,
+                    false,
+                    Align::Start,
+                    Some("flowchart LR"),
+                    editor_key,
+                    access,
+                    on_edited,
+                    t,
+                )
+            } else {
+                let src = blk.plain_text();
+                let memo_key = format!("{editor_key}.block.{}.mermaid.render", blk.id);
+                let bars = format!("{editor_key}.block.{}.mermaid.", blk.id);
+                let width = if editor.is_wide() {
+                    ATTNDOC_WIDE_MEASURE
+                } else {
+                    WRITTEN_MEASURE
+                };
+                memo(memo_key, (src.clone(), width.to_bits(), *t), || {
+                    let fenced = format!("```mermaid\n{src}\n```");
+                    let read_el = crate::markdown::diagrams(
+                        rune_kit::Markdown::new(&fenced),
+                        bars.clone(),
+                        t,
+                    );
+                    read_el
+                        .style(attn_ui::system::laid_out(
+                            attn_ui::system::document_style(t),
+                            Some(width),
+                            Some(width),
+                        ))
+                        .build(attn_ui::kit(t))
+                })
+            };
+            attndoc_code_frame(header, body, t)
+        }
+        "image" => {
+            let src = blk
+                .attrs
+                .get("src")
+                .and_then(Value::as_str)
+                .unwrap_or("(no image source)");
+            let cur_w = blk.attrs.get("width").and_then(Value::as_f64);
+            let ek_s = editor_key.to_owned();
+            let bid_s = blk.id.clone();
+            let smaller: El = Button::new("−")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .disabled(editor.read_only)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(ed) = write(state, &ek_s) {
+                        let next = cur_w.unwrap_or(480.0) - 80.0;
+                        ed.resize_image(&bid_s, next);
+                        on_edited(state, &ek_s, tx);
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.block.{}.img-smaller", blk.id))
+                .label("Shrink image")
+                .into();
+            let ek_l = editor_key.to_owned();
+            let bid_l = blk.id.clone();
+            let larger: El = Button::new("+")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .disabled(editor.read_only)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(ed) = write(state, &ek_l) {
+                        let next = cur_w.unwrap_or(480.0) + 80.0;
+                        ed.resize_image(&bid_l, next);
+                        on_edited(state, &ek_l, tx);
+                    }
+                })
+                .build(t)
+                .key(format!("{editor_key}.block.{}.img-larger", blk.id))
+                .label("Widen image")
+                .into();
+            let header = attndoc_row_tight(vec![
+                words(format!("Image: {src}"), Type::Small, t.text_secondary),
+                el().grow(1.0),
+                smaller,
+                larger,
+            ]);
+            let caption = blk
+                .attrs
+                .get("caption")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(|c| words(c.to_owned(), Type::Small, t.text_tertiary));
+            attndoc_image_frame(cur_w.map(|w| w as f32), header, caption, t)
+        }
+        "raw_md" => {
+            let header = words(
+                "raw markdown (preserved verbatim)".to_owned(),
+                Type::Mono,
+                t.text_tertiary,
+            );
+            let body = block_text_field(
+                editor,
+                blk,
+                Reading::Code,
+                false,
+                Align::Start,
+                Some("Raw markdown"),
+                editor_key,
+                access,
+                on_edited,
+                t,
+            );
+            attndoc_code_frame(header, body, t)
+        }
+        "table" => render_table(editor, blk, editor_key, lookup, access, on_edited, t),
+        "columns" => render_columns(editor, blk, editor_key, lookup, access, on_edited, t),
+        other => attndoc_unknown_block(other, &blk.id, t),
+    }
+}
+
+fn render_table(
+    editor: &AttnDocEditor,
+    tbl: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let write = access.1;
+    let cols = editor.table_cols(&tbl.id);
+    let header_row = AttnDocEditor::table_has_header_row(tbl);
+    let table_id = tbl.id.clone();
+    let table_w = if editor.is_wide() {
+        ATTNDOC_WIDE_MEASURE
+    } else {
+        WRITTEN_MEASURE
+    };
+
+    let table_btn = |part: &'static str,
+                     text_lbl: &'static str,
+                     aria: &'static str,
+                     disabled: bool,
+                     act: fn(&mut AttnDocEditor, &str) -> Option<String>|
+     -> El {
+        let ek = editor_key.to_owned();
+        let tid = table_id.clone();
+        Button::new(text_lbl)
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .disabled(disabled || editor.read_only)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                let focus = write(state, &ek).and_then(|ed| act(ed, &tid));
+                if let Some(id) = focus {
+                    tx.focus_when_shown(input_key(&ek, &id), false);
+                }
+                on_edited(state, &ek, tx);
+            })
+            .build(t)
+            .key(format!("{editor_key}.table.{}.{part}", tbl.id))
+            .label(aria)
+            .into()
+    };
+
+    let bar = if editor.read_only {
+        row()
+    } else {
+        attndoc_row_wrap(vec![
+            table_btn(
+                "header",
+                if header_row {
+                    "Header: on"
+                } else {
+                    "Header: off"
+                },
+                "Toggle table header row",
+                false,
+                |ed, tid| {
+                    ed.table_toggle_header(tid);
+                    None
+                },
+            ),
+            table_btn(
+                "align",
+                "Align",
+                "Cycle column alignment",
+                false,
+                |ed, tid| {
+                    ed.table_cycle_align(tid);
+                    None
+                },
+            ),
+            table_btn("add-row", "+ Row", "Add row", false, |ed, tid| {
+                ed.table_add_row(tid)
+            }),
+            table_btn("add-col", "+ Col", "Add column", false, |ed, tid| {
+                ed.table_add_col(tid)
+            }),
+            table_btn(
+                "del-row",
+                "− Row",
+                "Delete row",
+                tbl.kids.len() <= 1,
+                |ed, tid| {
+                    ed.table_delete_row(tid);
+                    None
+                },
+            ),
+            table_btn(
+                "del-col",
+                "− Col",
+                "Delete column",
+                cols.len() <= 1,
+                |ed, tid| {
+                    ed.table_delete_col(tid);
+                    None
+                },
+            ),
+            table_btn(
+                "move-row-up",
+                "↑",
+                "Move row up",
+                tbl.kids.len() <= 1,
+                |ed, tid| {
+                    ed.table_move_row(tid, -1);
+                    None
+                },
+            ),
+            table_btn(
+                "move-row-down",
+                "↓",
+                "Move row down",
+                tbl.kids.len() <= 1,
+                |ed, tid| {
+                    ed.table_move_row(tid, 1);
+                    None
+                },
+            ),
+            table_btn(
+                "move-col-left",
+                "←",
+                "Move column left",
+                cols.len() <= 1,
+                |ed, tid| {
+                    ed.table_move_col(tid, -1);
+                    None
+                },
+            ),
+            table_btn(
+                "move-col-right",
+                "→",
+                "Move column right",
+                cols.len() <= 1,
+                |ed, tid| {
+                    ed.table_move_col(tid, 1);
+                    None
+                },
+            ),
+            table_btn(
+                "autofit",
+                "Auto-fit",
+                "Auto-fit columns",
+                false,
+                |ed, tid| {
+                    ed.table_autofit_cols(tid);
+                    None
+                },
+            ),
+        ])
+    };
+
+    let mut rows = Vec::with_capacity(tbl.kids.len());
+    for (r_idx, tr) in tbl.kids.iter().enumerate() {
+        let is_header = header_row && r_idx == 0;
+        let mut cells = Vec::with_capacity(tr.kids.len());
+        for (c_idx, td) in tr.kids.iter().enumerate() {
+            let spec = cols.get(c_idx);
+            let weight = spec.map_or(1.0, |c| c.w as f32);
+            let align = match spec.map(|c| c.align.as_str()) {
+                Some("center") => Align::Center,
+                Some("right") => Align::End,
+                _ => Align::Start,
+            };
+            let active = editor.active_block.as_deref() == Some(td.id.as_str());
+            let mut cell_body = col().w_full().child(block_text_field(
+                editor,
+                td,
+                Reading::Item,
+                false,
+                align,
+                None,
+                editor_key,
+                access,
+                on_edited,
+                t,
+            ));
+            if let Some(strip) = render_chip_strip(td, editor_key, lookup, t) {
+                cell_body = cell_body.child(strip);
+            }
+
+            let resize_handle =
+                (!editor.read_only && r_idx == 0 && c_idx + 1 < cols.len()).then(|| {
+                    let ek = editor_key.to_owned();
+                    let tid = table_id.clone();
+                    attndoc_table_col_resize_handle(
+                        format!("{editor_key}.table.{}.col-resize.{c_idx}", tbl.id),
+                        format!("Resize column {}", c_idx + 1),
+                        t,
+                    )
+                    .on_drag(
+                        move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| match d.phase {
+                            Phase::Down => {
+                                if let Some(ed) = write(state, &ek) {
+                                    let start_cols = ed.table_cols(&tid);
+                                    ed.table_drag = Some(TableDrag {
+                                        table_id: tid.clone(),
+                                        col_idx: c_idx,
+                                        preview_cols: start_cols.clone(),
+                                        start_cols,
+                                        table_width: table_w,
+                                    });
+                                }
+                            }
+                            Phase::Move => {
+                                if let Some(ed) = write(state, &ek)
+                                    && let Some(drag) = ed.table_drag.as_mut()
+                                {
+                                    drag.preview_cols = AttnDocEditor::compute_resized_table_cols(
+                                        &drag.start_cols,
+                                        drag.col_idx,
+                                        d.dx,
+                                        drag.table_width,
+                                    );
+                                    state.notebook.revision += 1;
+                                }
+                            }
+                            Phase::Up => {
+                                let mut changed = false;
+                                if let Some(ed) = write(state, &ek) {
+                                    let drag = ed.table_drag.take();
+                                    if !d.cancelled() {
+                                        if d.clicks == 2 {
+                                            ed.table_autofit_cols(&tid);
+                                            changed = true;
+                                        } else if let Some(ref drag) = drag
+                                            && d.dx.abs() > 0.5
+                                        {
+                                            let final_cols =
+                                                AttnDocEditor::compute_resized_table_cols(
+                                                    &drag.start_cols,
+                                                    drag.col_idx,
+                                                    d.dx,
+                                                    drag.table_width,
+                                                );
+                                            ed.table_set_cols(&drag.table_id, &final_cols);
+                                            changed = true;
+                                        } else if drag.is_some() {
+                                            state.notebook.revision += 1;
+                                        }
+                                    } else if drag.is_some() {
+                                        state.notebook.revision += 1;
+                                    }
+                                }
+                                if changed {
+                                    on_edited(state, &ek, tx);
+                                }
+                            }
+                        },
+                    )
+                });
+
+            cells.push(attndoc_table_cell(
+                cell_body,
+                weight,
+                is_header,
+                active,
+                c_idx == 0,
+                resize_handle,
+                t,
+            ));
+        }
+        rows.push(table_grid_row(row().children(cells), is_header, t));
+    }
+
+    attndoc_table_frame(bar, rows, t)
+}
+
+fn render_columns(
+    editor: &AttnDocEditor,
+    cols_blk: &Block,
+    editor_key: &str,
+    lookup: &ChipLookup<'_>,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let write = access.1;
+    let widths = editor.columns_widths(&cols_blk.id);
+    let cols_id = cols_blk.id.clone();
+    let total_w = if editor.is_wide() {
+        ATTNDOC_WIDE_MEASURE
+    } else {
+        WRITTEN_MEASURE
+    };
+
+    let mut panes_and_splitters = Vec::new();
+    for (idx, col_blk) in cols_blk.kids.iter().enumerate() {
+        let w = widths.get(idx).copied().unwrap_or(1.0) as f32;
+        let mut kids: Vec<El> = col_blk
+            .kids
+            .iter()
+            .map(|k| render_block(editor, k, editor_key, lookup, access, on_edited, t))
+            .collect();
+        if !editor.read_only && cols_blk.kids.len() > 2 {
+            let ek = editor_key.to_owned();
+            let cid = cols_id.clone();
+            let rem_btn: El = Button::new("Remove col")
+                .size(Size::Compact)
+                .look(Look::Quiet)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    if let Some(ed) = write(state, &ek)
+                        && ed.columns_remove_col(&cid, idx)
+                    {
+                        on_edited(state, &ek, tx);
+                    }
+                })
+                .build(t)
+                .key(format!(
+                    "{editor_key}.columns.{}.del-col.{idx}",
+                    cols_blk.id
+                ))
+                .label(format!("Remove column {}", idx + 1))
+                .into();
+            kids.push(rem_btn);
+        }
+        panes_and_splitters.push(attndoc_column_pane(kids, w, t));
+
+        if !editor.read_only && idx + 1 < cols_blk.kids.len() {
+            let ek = editor_key.to_owned();
+            let cid = cols_id.clone();
+            let splitter = attndoc_column_splitter(
+                format!("{editor_key}.columns.{}.split.{idx}", cols_blk.id),
+                format!("Resize columns {} and {}", idx + 1, idx + 2),
+                t,
+            )
+            .on_drag(
+                move |state: &mut State, d: &mut rune::Drag, tx: &mut Tx| match d.phase {
+                    Phase::Down => {
+                        if let Some(ed) = write(state, &ek) {
+                            let start_widths = ed.columns_widths(&cid);
+                            ed.col_drag = Some(ColDrag {
+                                columns_id: cid.clone(),
+                                left_idx: idx,
+                                preview_widths: start_widths.clone(),
+                                start_widths,
+                                total_width: total_w,
+                            });
+                        }
+                    }
+                    Phase::Move => {
+                        if let Some(ed) = write(state, &ek)
+                            && let Some(drag) = ed.col_drag.as_mut()
+                        {
+                            drag.preview_widths = AttnDocEditor::compute_resized_column_widths(
+                                &drag.start_widths,
+                                drag.left_idx,
+                                d.dx,
+                                drag.total_width,
+                            );
+                            state.notebook.revision += 1;
+                        }
+                    }
+                    Phase::Up => {
+                        let mut changed = false;
+                        if let Some(ed) = write(state, &ek) {
+                            let drag = ed.col_drag.take();
+                            if !d.cancelled()
+                                && let Some(ref drag) = drag
+                                && d.dx.abs() > 0.5
+                            {
+                                let final_widths = AttnDocEditor::compute_resized_column_widths(
+                                    &drag.start_widths,
+                                    drag.left_idx,
+                                    d.dx,
+                                    drag.total_width,
+                                );
+                                ed.columns_set_widths(&drag.columns_id, &final_widths);
+                                changed = true;
+                            } else if drag.is_some() {
+                                state.notebook.revision += 1;
+                            }
+                        }
+                        if changed {
+                            on_edited(state, &ek, tx);
+                        }
+                    }
+                },
+            );
+            panes_and_splitters.push(splitter);
+        }
+    }
+
+    let mut stack = vec![attndoc_columns_row(panes_and_splitters)];
+    if !editor.read_only && cols_blk.kids.len() < 4 {
+        let ek = editor_key.to_owned();
+        let cid = cols_id;
+        let add_btn: El = Button::new("+ Column")
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                let focus = write(state, &ek).and_then(|ed| ed.columns_add_col(&cid));
+                if let Some(id) = focus {
+                    tx.focus_when_shown(input_key(&ek, &id), false);
+                    on_edited(state, &ek, tx);
+                }
+            })
+            .build(t)
+            .key(format!("{editor_key}.columns.{}.add-col", cols_blk.id))
+            .label("Add column")
+            .into();
+        stack.push(add_btn);
+    }
+    attndoc_stack_tight(stack)
+}
+
+fn toggle_chevron_button(
+    blk: &Block,
+    expanded: bool,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let ek = editor_key.to_owned();
+    let bid = blk.id.clone();
+    attndoc_toggle_chevron(
+        format!("{editor_key}.block.{}.toggle", blk.id),
+        expanded,
+        if expanded {
+            "Collapse section".to_owned()
+        } else {
+            "Expand section".to_owned()
+        },
+        t,
+    )
+    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+        if let Some(ed) = write(state, &ek)
+            && ed.toggle_collapsed(&bid)
+        {
+            on_edited(state, &ek, tx);
+        }
+    })
+}
+
+fn render_slash_menu(
+    editor: &AttnDocEditor,
+    block_id: &str,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let items = editor.slash_items();
+    let selected = editor.slash_menu.as_ref().map_or(0, |m| m.selected);
+    let mut rows = Vec::new();
+    if items.is_empty() {
+        rows.push(words(
+            "No matching blocks".to_owned(),
+            Type::Small,
+            t.text_tertiary,
+        ));
+    } else {
+        for (idx, item) in items.into_iter().enumerate() {
+            let ek = editor_key.to_owned();
+            let bid = block_id.to_owned();
+            let kind = item.id;
+            let look = if idx == selected {
+                Look::Primary
+            } else {
+                Look::Quiet
+            };
+            let btn: El = Button::new(format!("{} — {}", item.label, item.hint))
+                .size(Size::Compact)
+                .look(look)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    let focus = write(state, &ek).and_then(|ed| ed.execute_slash(&bid, kind));
+                    if let Some(id) = focus {
+                        tx.focus_when_shown(input_key(&ek, &id), false);
+                    }
+                    on_edited(state, &ek, tx);
+                })
+                .build(t)
+                .key(format!("{editor_key}.slash-menu.{kind}"))
+                .label(item.label)
+                .into();
+            rows.push(btn);
+        }
+    }
+    attndoc_popover_menu(
+        format!("{editor_key}.slash-menu"),
+        "Insert block".to_owned(),
+        rows,
+        t,
+    )
+}
+
+fn render_block_menu(
+    blk: &Block,
+    editor_key: &str,
+    write: Access,
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let bid = blk.id.clone();
+    let make_item = |part: &'static str,
+                     title: &'static str,
+                     act: fn(&mut AttnDocEditor, &str) -> Option<String>|
+     -> El {
+        let ek = editor_key.to_owned();
+        let id = bid.clone();
+        Button::new(title)
+            .size(Size::Compact)
+            .look(Look::Quiet)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                let focus = write(state, &ek).and_then(|ed| act(ed, &id));
+                if let Some(next_id) = focus {
+                    tx.focus_when_shown(input_key(&ek, &next_id), false);
+                }
+                on_edited(state, &ek, tx);
+            })
+            .build(t)
+            .key(format!("{editor_key}.block-menu.{part}"))
+            .label(title)
+            .into()
+    };
+
+    let items = vec![
+        make_item("turn.p", "Turn into Paragraph", |ed, id| {
+            ed.turn_into(id, "p")
+        }),
+        make_item("turn.h1", "Turn into Heading 1", |ed, id| {
+            ed.turn_into(id, "h1")
+        }),
+        make_item("turn.h2", "Turn into Heading 2", |ed, id| {
+            ed.turn_into(id, "h2")
+        }),
+        make_item("turn.todo", "Turn into Checklist", |ed, id| {
+            ed.turn_into(id, "todo")
+        }),
+        make_item("turn.quote", "Turn into Quote", |ed, id| {
+            ed.turn_into(id, "quote")
+        }),
+        make_item("turn.callout", "Turn into Callout", |ed, id| {
+            ed.turn_into(id, "callout")
+        }),
+        make_item("turn.toggle", "Turn into Toggle", |ed, id| {
+            ed.turn_into(id, "toggle")
+        }),
+        make_item("move.up", "Move up", |ed, id| {
+            ed.move_block_relative(id, -1);
+            Some(id.to_owned())
+        }),
+        make_item("move.down", "Move down", |ed, id| {
+            ed.move_block_relative(id, 1);
+            Some(id.to_owned())
+        }),
+        make_item("split.cols", "Split into 2 columns", |ed, id| {
+            ed.split_block_into_columns(id)
+        }),
+        make_item("duplicate", "Duplicate", |ed, id| ed.duplicate_block(id)),
+        make_item("delete", "Delete block", |ed, id| ed.delete_block(id)),
+    ];
+    attndoc_popover_menu(
+        format!("{editor_key}.block-menu"),
+        "Block menu".to_owned(),
+        items,
+        t,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn block_text_field(
+    editor: &AttnDocEditor,
+    blk: &Block,
+    role: Reading,
+    italic: bool,
+    align: Align,
+    placeholder: Option<&str>,
+    editor_key: &str,
+    access: (Read, Access),
+    on_edited: OnEdited,
+    t: &Tokens,
+) -> El {
+    let (read, write) = access;
+    if editor.read_only {
+        return words(
+            blk.plain_text(),
+            match role {
+                Reading::Title => Type::PageTitle,
+                Reading::Heading => Type::Heading,
+                Reading::Subheading => Type::Name,
+                Reading::Code => Type::Mono,
+                _ => Type::Body,
+            },
+            t.text_primary,
+        )
+        .key(input_key(editor_key, &blk.id))
+        .wrap();
+    }
+    let fallback;
+    let edit_ref = match editor.edit_for(&blk.id) {
+        Some(edit) => edit,
+        None => {
+            fallback = TextEdit::new(blk.plain_text());
+            &fallback
+        }
+    };
+
+    let ek_edit = editor_key.to_owned();
+    let ek_change = editor_key.to_owned();
+    let ek_key = editor_key.to_owned();
+    let ek_sel = editor_key.to_owned();
+    let bid_edit = blk.id.clone();
+    let bid_change = blk.id.clone();
+    let bid_key = blk.id.clone();
+    let bid_sel = blk.id.clone();
+    let block_type = blk.t.clone();
+
+    attndoc_block_input(edit_ref, role, italic, align, placeholder, t)
+        .key(input_key(editor_key, &blk.id))
+        .label(format!("{} block {}", blk.t, blk.id))
+        .on_edit(move |state: &mut State| {
+            if read(state, &ek_edit).is_some() {
+                let ed = write(state, &ek_edit).expect("checked above");
+                ed.focus_block(&bid_edit, false);
+                return ed.edit_mut(&bid_edit);
+            }
+            state.notebook.closed_input = TextEdit::default();
+            &mut state.notebook.closed_input
+        })
+        .on_input_change(move |state: &mut State, tx: &mut Tx| {
+            let refocus =
+                write(state, &ek_change).and_then(|ed| ed.sync_block_from_input(&bid_change));
+            if let Some(next_id) = refocus {
+                tx.focus_when_shown(input_key(&ek_change, &next_id), false);
+            }
+            on_edited(state, &ek_change, tx);
+        })
+        .on_input_key(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+            handle_block_key(
+                state,
+                &ek_key,
+                &bid_key,
+                &block_type,
+                access,
+                on_edited,
+                ev,
+                tx,
+            )
+        })
+        .on_input_selection(move |state: &mut State, _| {
+            let Some((active_changed, has_sel, bar_changed)) = read(state, &ek_sel).map(|ed| {
+                let active_changed = ed.active_block.as_deref() != Some(bid_sel.as_str());
+                let has_sel = ed.selected_range(&bid_sel).is_some();
+                let bar_changed = ed.format_bar_visible != has_sel;
+                (active_changed, has_sel, bar_changed)
+            }) else {
+                return;
+            };
+            if active_changed || bar_changed {
+                if let Some(ed) = write(state, &ek_sel) {
+                    ed.focus_block(&bid_sel, false);
+                    ed.format_bar_visible = has_sel;
+                }
+                state.notebook.revision += 1;
+            }
+        })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_block_key(
+    state: &mut State,
+    editor_key: &str,
+    block_id: &str,
+    block_type: &str,
+    (read, write): (Read, Access),
+    on_edited: OnEdited,
+    ev: &KeyEvent,
+    tx: &mut Tx,
+) -> bool {
+    let m = ev.mods;
+    let plain = !(m.cmd || m.ctrl || m.alt || m.shift);
+    let shift_only = m.shift && !(m.cmd || m.ctrl || m.alt);
+
+    let is_redo = matches!(&ev.key, Key::Command('z') if m.shift)
+        || (KeyPlatform::current() != KeyPlatform::Mac && matches!(&ev.key, Key::Command('y')));
+    let is_undo = matches!(&ev.key, Key::Command('z') if !m.shift && !m.alt);
+
+    if is_redo {
+        if read(state, editor_key).is_some_and(AttnDocEditor::can_redo) {
+            let focus = write(state, editor_key).and_then(AttnDocEditor::redo);
+            if let Some(id) = focus {
+                tx.focus_when_shown(input_key(editor_key, &id), false);
+            }
+            on_edited(state, editor_key, tx);
+        }
+        return true;
+    }
+    if is_undo {
+        if read(state, editor_key).is_some_and(AttnDocEditor::can_undo) {
+            let focus = write(state, editor_key).and_then(AttnDocEditor::undo);
+            if let Some(id) = focus {
+                tx.focus_when_shown(input_key(editor_key, &id), false);
+            }
+            on_edited(state, editor_key, tx);
+        }
+        return true;
+    }
+
+    if let Key::Command(ch) = ev.key {
+        let tag = match ch {
+            'b' if !m.shift => Some("b"),
+            'i' if !m.shift => Some("i"),
+            'e' if !m.shift => Some("code"),
+            'x' if m.shift => Some("s"),
+            _ => None,
+        };
+        if let Some(tag) = tag {
+            if let Some(ed) = write(state, editor_key)
+                && ed.toggle_format(block_id, tag)
+            {
+                on_edited(state, editor_key, tx);
+            }
+            return true;
+        }
+    }
+
+    let slash_open = read(state, editor_key)
+        .and_then(|ed| ed.slash_menu.as_ref())
+        .is_some_and(|sm| sm.block_id == block_id);
+
+    if slash_open {
+        match ev.key {
+            Key::Up if plain => {
+                if let Some(ed) = write(state, editor_key) {
+                    ed.slash_move(-1);
+                }
+                state.notebook.revision += 1;
+                return true;
+            }
+            Key::Down if plain => {
+                if let Some(ed) = write(state, editor_key) {
+                    ed.slash_move(1);
+                }
+                state.notebook.revision += 1;
+                return true;
+            }
+            Key::Enter if plain => {
+                let focus = write(state, editor_key).and_then(|ed| {
+                    let items = ed.slash_items();
+                    let idx = ed.slash_menu.as_ref()?.selected;
+                    let item = items.get(idx).copied()?;
+                    ed.execute_slash(block_id, item.id)
+                });
+                if let Some(id) = focus {
+                    tx.focus_when_shown(input_key(editor_key, &id), false);
+                }
+                on_edited(state, editor_key, tx);
+                return true;
+            }
+            Key::Escape if plain => {
+                if let Some(ed) = write(state, editor_key) {
+                    ed.slash_menu = None;
+                }
+                state.notebook.revision += 1;
+                return true;
+            }
+            _ => {}
+        }
+    }
+
+    if block_type == "td" {
+        match ev.key {
+            Key::Tab if plain || shift_only => {
+                let delta = if shift_only { -1 } else { 1 };
+                let next =
+                    read(state, editor_key).and_then(|ed| ed.table_neighbor_cell(block_id, delta));
+                if let Some(next_id) = next {
+                    if let Some(ed) = write(state, editor_key) {
+                        ed.focus_block(&next_id, true);
+                    }
+                    tx.focus_when_shown(input_key(editor_key, &next_id), false);
+                    state.notebook.revision += 1;
+                    return true;
+                }
+                return false;
+            }
+            Key::Enter if plain || shift_only => {
+                if let Some(ed) = write(state, editor_key) {
+                    let edit = ed.edit_mut(block_id);
+                    let (lo, hi) = if edit.anchor <= edit.focus {
+                        (edit.anchor, edit.focus)
+                    } else {
+                        (edit.focus, edit.anchor)
+                    };
+                    let hi = snap_char_boundary(&edit.text, hi);
+                    let lo = snap_char_boundary(&edit.text, lo).min(hi);
+                    edit.text.replace_range(lo..hi, "\n");
+                    let next_pos = lo + 1;
+                    edit.anchor = next_pos;
+                    edit.focus = next_pos;
+                    ed.sync_block_from_input(block_id);
+                    on_edited(state, editor_key, tx);
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    match ev.key {
+        Key::Enter if plain && !matches!(block_type, "code" | "mermaid" | "raw_md" | "td") => {
+            let focus = write(state, editor_key).and_then(|ed| ed.split_block(block_id));
+            if let Some(id) = focus {
+                tx.focus_when_shown(input_key(editor_key, &id), false);
+                on_edited(state, editor_key, tx);
+                return true;
+            }
+        }
+        Key::Backspace if plain => {
+            let at_start = read(state, editor_key)
+                .and_then(|ed| ed.edit_for(block_id))
+                .is_some_and(|e| e.anchor == 0 && e.focus == 0);
+            if at_start {
+                let focus = write(state, editor_key).and_then(|ed| ed.backspace_at_start(block_id));
+                if let Some(id) = focus {
+                    tx.focus_when_shown(input_key(editor_key, &id), false);
+                    on_edited(state, editor_key, tx);
+                    return true;
+                }
+            }
+        }
+        Key::Escape
+            if plain
+                && read(state, editor_key)
+                    .is_some_and(|ed| ed.block_menu.is_some() || ed.slash_menu.is_some()) =>
+        {
+            if let Some(ed) = write(state, editor_key) {
+                ed.block_menu = None;
+                ed.slash_menu = None;
+            }
+            state.notebook.revision += 1;
+            return true;
+        }
+        _ => {}
+    }
+    false
+}

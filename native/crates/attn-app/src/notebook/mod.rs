@@ -1,4 +1,5 @@
 pub(crate) mod agent;
+mod block_docs;
 pub(crate) mod collab;
 mod editor;
 mod file_kind;
@@ -100,6 +101,7 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
     let id = SurfaceId::Fullscreen;
     collab::forget(state, &id);
     live_docs::cancel_attach(state, &id);
+    block_docs::detach(state, &id);
     let changes = changes_of(state, None);
     state.notebook.fullscreen = Some(Surface::new(None, notebook_root(state), changes));
     io::list(state, &id, "", tx);
@@ -113,6 +115,7 @@ pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
     io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, _| {
         collab::forget(state, &SurfaceId::Fullscreen);
         live_docs::cancel_attach(state, &SurfaceId::Fullscreen);
+        block_docs::detach(state, &SurfaceId::Fullscreen);
         state.notebook.fullscreen = None;
         if state.window.layer == Some(Layer::Notebook) {
             state.window.layer = None;
@@ -401,6 +404,7 @@ fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
                     let existing = state.notebook.tiles.get(&leaf.id);
                     let keep_dirty = existing.and_then(Surface::open).is_some_and(|o| {
                         o.live.is_some()
+                            || o.block_ot
                             || o.dirty()
                             || o.save.writing.is_some()
                             || o.save.conflict.is_some()
@@ -448,6 +452,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         follow_links(state, &id, tx);
     }
     live_docs::follow(state, tx);
+    block_docs::follow(state, tx);
     changed |= agent::follow(state, now);
     state.notebook.revision = before + u64::from(changed);
     changed
@@ -488,7 +493,9 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
         .collect();
     let mut changed = !leaving.is_empty();
     for tile in leaving {
-        live_docs::flush(state, &SurfaceId::Tile(tile.clone()));
+        let leaving_sid = SurfaceId::Tile(tile.clone());
+        live_docs::flush(state, &leaving_sid);
+        block_docs::detach(state, &leaving_sid);
         let owner = state.notebook.tile_owners.remove(&tile);
         let Some(surface) = state.notebook.tiles.remove(&tile) else {
             let sid = SurfaceId::Tile(tile);
@@ -589,8 +596,11 @@ fn place_tiles(state: &mut State, tx: &mut Tx) -> bool {
                         &path,
                     )
                 {
-                    if file_kind::file_kind(&path) == file_kind::FileKind::Markdown {
+                    let kind = file_kind::file_kind(&path);
+                    if kind == file_kind::FileKind::Markdown {
                         collab::probe(state, &id, tx);
+                    } else if kind == file_kind::FileKind::AttnDoc {
+                        block_docs::attach(state, &id, tx);
                     }
                 } else {
                     io::read(state, &id, path, tx);
@@ -684,7 +694,10 @@ fn seed_tile_surface(
         return false;
     };
     surface.tile_content_rev = cached.revision;
-    if surface.open().is_some_and(|o| o.live.is_some()) {
+    if surface
+        .open()
+        .is_some_and(|o| o.live.is_some() || o.block_ot)
+    {
         return false;
     }
     if let Some(error) = cached.message.error.as_deref().filter(|e| !e.is_empty()) {
@@ -738,6 +751,7 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     }
     surface.load += 1;
     let is_markdown = open.kind == file_kind::FileKind::Markdown;
+    let is_attndoc = open.kind == file_kind::FileKind::AttnDoc;
     let has_backlinks = matches!(
         open.kind,
         file_kind::FileKind::Markdown | file_kind::FileKind::AttnDoc
@@ -750,6 +764,8 @@ fn show_returning(state: &mut State, tile: &str, open: model::Open, tx: &mut Tx)
     }
     if is_markdown {
         collab::probe(state, &sid, tx);
+    } else if is_attndoc {
+        block_docs::attach(state, &sid, tx);
     }
 }
 
@@ -810,7 +826,11 @@ fn show_settled(state: &mut State, tile: &str, tx: &mut Tx) -> bool {
         return false;
     };
     let shows_disk = surface.open().is_none_or(|o| {
-        o.live.is_none() && !o.dirty() && o.save.writing.is_none() && o.save.conflict.is_none()
+        o.live.is_none()
+            && !o.block_ot
+            && !o.dirty()
+            && o.save.writing.is_none()
+            && o.save.conflict.is_none()
     });
     if !shows_disk {
         return false;
@@ -949,6 +969,7 @@ fn follow_notebook(state: &mut State, tx: &mut Tx) -> bool {
                 let sid = SurfaceId::Tile(tile.clone());
                 collab::forget(state, &sid);
                 live_docs::cancel_attach(state, &sid);
+                block_docs::detach(state, &sid);
                 state.notebook.tiles.remove(&tile);
                 place_tiles(state, tx);
             }
@@ -1023,7 +1044,10 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
         return false;
     };
     surface.tile_content_rev = cached.revision;
-    if surface.open().is_some_and(|o| o.live.is_some()) {
+    if surface
+        .open()
+        .is_some_and(|o| o.live.is_some() || o.block_ot)
+    {
         return false;
     }
     if let Some(error) = cached.message.error.as_deref().filter(|e| !e.is_empty()) {
@@ -1047,7 +1071,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
     let hash = cached.message.hash.clone().unwrap_or_default();
     match &mut surface.doc {
         Doc::Open(open) => {
-            if open.live.is_some() {
+            if open.live.is_some() || open.block_ot {
                 return false;
             }
             let had_error = open.save.error.take().is_some();
@@ -1060,7 +1084,7 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
                 let editor_key = view::key(id, "editor");
                 let had_cell = match &open.draft {
                     model::Draft::Note(editor) => editor.active_table_cell_key(&editor_key),
-                    model::Draft::Field(_) => None,
+                    model::Draft::Field(_) | model::Draft::AttnDoc(_) => None,
                 };
                 open.reread(cached.message.content.clone(), hash);
                 restore_table_focus(state, id, had_cell, tx);
@@ -1089,6 +1113,8 @@ fn follow_tile_surface(state: &mut State, id: &SurfaceId, now: f64, tx: &mut Tx)
             ));
             if kind == file_kind::FileKind::Markdown {
                 collab::probe(state, id, tx);
+            } else if kind == file_kind::FileKind::AttnDoc {
+                block_docs::attach(state, id, tx);
             }
             true
         }
@@ -1208,10 +1234,13 @@ pub(crate) fn show_unkept(state: &mut State, slot: u64, tx: &mut Tx) {
 
 pub(crate) fn disconnected(state: &mut State) {
     live_docs::disconnected(state);
+    block_docs::disconnected(state);
 }
 
 pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx) -> bool {
-    collab::receive(state, reply, tx) || live_docs::receive(state, reply, tx)
+    collab::receive(state, reply, tx)
+        || live_docs::receive(state, reply, tx)
+        || block_docs::receive(state, reply, tx)
 }
 
 pub(crate) fn keys_act_on_one(state: &State) -> bool {
@@ -1431,7 +1460,7 @@ pub(crate) fn editor_of<'a>(state: &'a State, key: &str) -> Option<&'a editor::E
     let id = surface_of_editor(key)?;
     match &state.notebook.surface(&id)?.open()?.draft {
         model::Draft::Note(editor) => Some(editor),
-        model::Draft::Field(_) => None,
+        model::Draft::Field(_) | model::Draft::AttnDoc(_) => None,
     }
 }
 
@@ -1439,7 +1468,90 @@ pub(crate) fn editor_of_mut<'a>(state: &'a mut State, key: &str) -> Option<&'a m
     let id = surface_of_editor(key)?;
     match &mut state.notebook.surface_mut(&id)?.open_mut()?.draft {
         model::Draft::Note(editor) => Some(editor),
-        model::Draft::Field(_) => None,
+        model::Draft::Field(_) | model::Draft::AttnDoc(_) => None,
+    }
+}
+
+pub(crate) fn attndoc_editor_of<'a>(
+    state: &'a State,
+    key: &str,
+) -> Option<&'a crate::attndoc::editor::AttnDocEditor> {
+    let id = surface_of_editor(key)?;
+    match &state.notebook.surface(&id)?.open()?.draft {
+        model::Draft::AttnDoc(editor) => Some(editor),
+        model::Draft::Note(_) | model::Draft::Field(_) => None,
+    }
+}
+
+pub(crate) fn attndoc_editor_of_mut<'a>(
+    state: &'a mut State,
+    key: &str,
+) -> Option<&'a mut crate::attndoc::editor::AttnDocEditor> {
+    let id = surface_of_editor(key)?;
+    match &mut state.notebook.surface_mut(&id)?.open_mut()?.draft {
+        model::Draft::AttnDoc(editor) => Some(editor),
+        model::Draft::Note(_) | model::Draft::Field(_) => None,
+    }
+}
+
+pub(crate) fn open_doc_chip(state: &mut State, editor_key: &str, path: &str, tx: &mut Tx) {
+    if let Some(id) = surface_of_editor(editor_key)
+        && state
+            .notebook
+            .surface(&id)
+            .is_some_and(|s| !s.pinned && s.on_notebook())
+    {
+        io::open(state, &id, path.to_owned(), tx);
+        return;
+    }
+    if state
+        .notebook
+        .fullscreen
+        .as_ref()
+        .is_some_and(Surface::on_notebook)
+    {
+        io::open(state, &SurfaceId::Fullscreen, path.to_owned(), tx);
+    } else if let Some(tile) = state
+        .notebook
+        .tiles
+        .iter()
+        .find(|(_, s)| !s.pinned && s.on_notebook())
+        .map(|(t, _)| t.clone())
+    {
+        io::open(state, &SurfaceId::Tile(tile), path.to_owned(), tx);
+    } else {
+        open_tile_at(
+            state,
+            Params {
+                root: None,
+                path: Some(path.to_owned()),
+            },
+            tx,
+        );
+    }
+}
+
+pub(crate) fn edited_attndoc(state: &mut State, key: &str, tx: &mut Tx) {
+    let Some(id) = surface_of_editor(key) else {
+        return;
+    };
+    let ops = attndoc_editor_of_mut(state, key)
+        .map(crate::attndoc::editor::AttnDocEditor::drain_ops)
+        .unwrap_or_default();
+    if block_docs::has_session(state, &id) {
+        block_docs::push_ops(state, &id, ops);
+        state.notebook.revision += 1;
+        return;
+    }
+    let dirty = state
+        .notebook
+        .surface(&id)
+        .and_then(Surface::open)
+        .is_some_and(model::Open::dirty);
+    if dirty {
+        edited(state, &id, tx);
+    } else {
+        state.notebook.revision += 1;
     }
 }
 
@@ -1972,7 +2084,7 @@ fn open_notes(state: &State) -> impl Iterator<Item = (Option<String>, &editor::E
         .filter(|s| !s.is_tile_doc())
         .filter_map(|s| match &s.open()?.draft {
             model::Draft::Note(editor) => Some((io::root(state, s), &**editor, s.changes)),
-            model::Draft::Field(_) => None,
+            model::Draft::Field(_) | model::Draft::AttnDoc(_) => None,
         })
 }
 

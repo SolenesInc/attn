@@ -422,6 +422,9 @@ export const applyBlockOps = (
   ops: ReadonlyArray<BlockOp>,
 ): { readonly doc: AttnDoc; readonly committed: ReadonlyArray<BlockOp> } => {
   const blocks = doc.blocks.map(cloneBlock)
+  let page: { width?: string; extra?: Readonly<Record<string, JsonValue>> } | undefined = doc.page
+    ? { ...doc.page }
+    : undefined
   const committed: BlockOp[] = []
 
   const getChildren = (parentId: string): { parentType: string; list: MutableBlock[] } => {
@@ -481,6 +484,20 @@ export const applyBlockOps = (
         break
       }
       case 'set_attr': {
+        if (op.block_id === '' && op.key === 'page.width') {
+          if (op.value === undefined || op.value === null) {
+            if (page) {
+              delete page.width
+              if (!page.extra || Object.keys(page.extra).length === 0) page = undefined
+            }
+          } else if (typeof op.value === 'string') {
+            page = { ...page, width: op.value }
+          } else {
+            throw new Error('page.width must be a string or null')
+          }
+          committed.push(op)
+          break
+        }
         const blk = findBlock(blocks, op.block_id)
         if (!blk) throw new Error(`block ${op.block_id} not found`)
         if (op.value === undefined || op.value === null) {
@@ -584,7 +601,7 @@ export const applyBlockOps = (
   return {
     doc: {
       v: doc.v || ATTN_DOC_SCHEMA_VERSION,
-      ...(doc.page ? { page: doc.page } : {}),
+      ...(page ? { page } : {}),
       blocks,
       ...(doc.extra ? { extra: doc.extra } : {}),
     },

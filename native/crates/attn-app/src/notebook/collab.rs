@@ -915,7 +915,7 @@ fn reply_edit<'a>(state: &'a mut State, id: &SurfaceId, thread_id: &str) -> &'a 
                 .threads
                 .iter()
                 .any(|t| t.id == thread_id && !t.resolved),
-            Draft::Field(_) => false,
+            Draft::Field(_) | Draft::AttnDoc(_) => false,
         });
     if !open_thread {
         state.notebook.closed_input.clear();

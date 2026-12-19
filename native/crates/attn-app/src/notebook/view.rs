@@ -52,6 +52,7 @@ pub(crate) fn fullscreen(state: &State, t: &Tokens) -> El {
         Some(surface) => {
             let bar = Bar {
                 keys: super::Keys::of(&state.keymap),
+                facts: &state.facts,
                 now_ms: state.window.now_ms,
                 aside: pulse.into_iter().collect(),
                 close: Some(close.into()),
@@ -91,6 +92,7 @@ fn chief(state: &State) -> Option<bool> {
 
 pub(crate) fn tile_body(
     notebook: &super::Notebook,
+    facts: &attn_client::Facts,
     (drafts, readings): (&crate::markdown::Drafts, &crate::markdown::Readings),
     tile: &str,
     (keys, agent): (&super::Keys, super::agent::Shown),
@@ -107,6 +109,7 @@ pub(crate) fn tile_body(
         Some(surface) => {
             let bar = Bar {
                 keys: keys.clone(),
+                facts,
                 now_ms,
                 aside: Vec::new(),
                 close: None,
@@ -126,6 +129,7 @@ pub(crate) fn tile_body(
 
 struct Bar<'a> {
     keys: super::Keys,
+    facts: &'a attn_client::Facts,
     now_ms: i64,
     aside: Vec<El>,
     close: Option<El>,
@@ -144,7 +148,7 @@ fn surface_view(
     let files_open = !surface.pinned && surface.folds.tree.unwrap_or(false);
     let has_note_card = surface
         .open()
-        .is_some_and(|o| matches!(o.draft, Draft::Note(_)));
+        .is_some_and(|o| matches!(o.draft, Draft::Note(_) | Draft::AttnDoc(_)));
     let surface_el = row().key(key(id, "surface"));
     let surface_el = match id {
         SurfaceId::Tile(_) if !has_note_card => surface_el.fill(t.bg_panel),
@@ -597,7 +601,7 @@ fn page(
     let comment_target = collab_label.as_deref().or(talk.name.as_deref());
     let comment_range = match &open.draft {
         Draft::Note(editor) => editor.margin.comment_range.clone(),
-        Draft::Field(_) => None,
+        Draft::Field(_) | Draft::AttnDoc(_) => None,
     };
     let comment_popover = talk.comment.as_ref().map(|c| {
         (
@@ -624,6 +628,59 @@ fn page(
                 .map(|l| l.split_whitespace().count())
                 .sum::<usize>(),
         ),
+        Draft::AttnDoc(editor) => {
+            let profile_id = bar.facts.profiles.selected.as_str();
+            let mut nb_paths = Vec::new();
+            if editor.has_chips() {
+                let nb_root = bar
+                    .facts
+                    .settings
+                    .get(crate::opener::NOTEBOOK_ROOT)
+                    .map(|r| r.trim_end_matches('/'))
+                    .filter(|r| !r.is_empty());
+                if surface.on_notebook()
+                    && surface.notebook.as_deref().map(|r| r.trim_end_matches('/')) == nb_root
+                {
+                    for listing in surface.tree.folders.values() {
+                        if let Listing::Listed(entries) = listing {
+                            for entry in entries {
+                                if !entry.is_dir {
+                                    nb_paths.push(entry.path.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(root) = nb_root {
+                    for (abs, _) in notebook.visited_for(profile_id) {
+                        if let Some(rel) = abs.strip_prefix(root).and_then(|s| s.strip_prefix('/'))
+                        {
+                            nb_paths.push(rel.to_owned());
+                        }
+                    }
+                }
+            }
+            let lookup = crate::attndoc::editor::chips::ChipLookup {
+                profile_id,
+                seeds: bar.facts.garden.of(profile_id),
+                sessions: &bar.facts.sessions,
+                crew: &bar.facts.crew,
+                notebook_paths: &nb_paths,
+            };
+            (
+                crate::attndoc::editor::view::view(
+                    editor,
+                    &key(id, "editor"),
+                    "Attn doc",
+                    &lookup,
+                    (super::attndoc_editor_of, super::attndoc_editor_of_mut),
+                    super::edited_attndoc,
+                    t,
+                ),
+                None,
+                editor.word_count(),
+            )
+        }
         Draft::Field(field) => {
             let (field_id, changed_id) = (id.clone(), id.clone());
             let area = TextArea::new(field)
@@ -669,7 +726,7 @@ fn page(
             super::editor_of_mut,
             t,
         ),
-        Draft::Field(_) => None,
+        Draft::Field(_) | Draft::AttnDoc(_) => None,
     };
     let sheet = match find {
         Some(find) => sheet.top(find),
@@ -718,6 +775,31 @@ fn page(
                 UiSurface::gutter(row().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
                     .child(scroll)
                     .children(rail);
+            sheet.fill(framed)
+        }
+        Draft::AttnDoc(_) => {
+            let avail_w = surface.gutter_w.map(|w| w as u32);
+            let (padding, _) = crate::markdown::card_fit(avail_w, f32::INFINITY);
+            let card = UiSurface::document(editor, padding, t);
+            let scroll_y = surface.scroll_y.clone();
+            let scroll = col()
+                .key(key(id, "scroll"))
+                .role("article")
+                .label(note_title(&open.path))
+                .grow_from(1.0, 0.0)
+                .min_w(0.0)
+                .h_full()
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .on_scroll_offset(move |at: rune::ScrollPos| scroll_y.set(at.offset[1]))
+                .items_center()
+                .child(card)
+                .scroll_bar_styled(attn_ui::document_scroll_bar(t));
+            let framed =
+                UiSurface::gutter(row().key(key(id, "gutter")).w_full().grow(1.0).min_h(0.0))
+                    .child(scroll);
             sheet.fill(framed)
         }
         Draft::Field(_) => sheet
@@ -815,7 +897,7 @@ fn draft_of<'a>(state: &'a mut State, id: &SurfaceId) -> &'a mut rune::TextEdit 
     .and_then(|s| match &mut s.doc {
         Doc::Open(open) => match &mut open.draft {
             Draft::Field(field) => Some(field),
-            Draft::Note(_) => None,
+            Draft::Note(_) | Draft::AttnDoc(_) => None,
         },
         _ => None,
     });
@@ -835,7 +917,7 @@ fn on_this_page(id: &SurfaceId, surface: &Surface, open: &Open, t: &Tokens) -> B
                 .map(|s| editor.doc.pos(s.start).line)
                 .collect(),
         ),
-        Draft::Field(_) => (Vec::new(), Vec::new()),
+        Draft::Field(_) | Draft::AttnDoc(_) => (Vec::new(), Vec::new()),
     };
     let starts: Vec<usize> = headings.iter().map(|h| h.line - 1).collect();
     let rows = headings.into_iter().enumerate().map(|(i, h)| {

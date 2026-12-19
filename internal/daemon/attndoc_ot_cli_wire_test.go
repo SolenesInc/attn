@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -565,5 +566,119 @@ func TestAttnDocCLIPatchRefusesUnknownKeysAndHonorsInsertAfterAndFormatMode(t *t
 	}
 	if got := markdownOnDisk(); strings.Contains(got, "**") {
 		t.Fatalf("format mode remove left the mark:\n%s", got)
+	}
+}
+
+func TestAttnDocTwoProfileIsolation(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	appA := w.TrustedApp()
+	profA := createProfile(appA, "Alpha")
+	profB := createProfile(appA, "Beta")
+	selectProfile(appA, profA.ID)
+	appB := w.TrustedApp()
+	selectProfile(appB, profB.ID)
+	cli := w.Client()
+
+	sharedDir := t.TempDir()
+	withProfile := func(id string) func(*protocol.SpawnSessionMessage) {
+		return func(m *protocol.SpawnSessionMessage) { m.ProfileID = id }
+	}
+	sessA := protocol.SessionID(w.Spawn(appA, fakeagent.Claude, sharedDir, withProfile(profA.ID)))
+	sessB := protocol.SessionID(w.Spawn(appB, fakeagent.Claude, sharedDir, withProfile(profB.ID)))
+
+	planted, err := cli.SeedPlant(sessA, "Secret Alpha Roadmap", "Private Alpha body", "", "")
+	if err != nil {
+		t.Fatalf("seed plant in Alpha: %v", err)
+	}
+
+	sharedDoc := filepath.Join(sharedDir, "shared.attndoc")
+	raw := []byte(fmt.Sprintf(
+		"{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"See \",[\"Fallback seed\",[[\"seed\",%q]]],\" and \",[\"Fallback doc\",[[\"doc\",\"knowledge/secret.attndoc\"]]]]}\n]}\n",
+		planted.ID,
+	))
+	fsWriteFile(t, sharedDoc, raw)
+
+	snapA := testworld.Request(appA, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-a"),
+		Path:      sharedDoc,
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-a"
+	})
+	if !snapA.Success {
+		t.Fatalf("open-a failed: %+v", snapA)
+	}
+
+	cmt := testworld.Request(appA, protocol.DocBlockCommentMessage{
+		Cmd:       protocol.CmdDocBlockComment,
+		RequestID: "cmt-a",
+		Doc:       protocol.Deref(snapA.Doc),
+		Client:    protocol.Deref(snapA.Client),
+		BlockID:   protocol.Ptr("b_01"),
+		Text:      "Alpha private thread",
+	}, protocol.EventDocBlockThreadResult, func(m protocol.DocBlockThreadResultMessage) bool {
+		return m.RequestID == "cmt-a"
+	})
+	if !cmt.Ok {
+		t.Fatalf("comment-a failed: %+v", cmt)
+	}
+
+	snapB := testworld.Request(appB, protocol.DocBlockOpenMessage{
+		Cmd:       protocol.CmdDocBlockOpen,
+		RequestID: protocol.Ptr("open-b"),
+		Path:      sharedDoc,
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-b"
+	})
+	if !snapB.Success {
+		t.Fatalf("open-b failed: %+v", snapB)
+	}
+	if strings.Contains(protocol.Deref(snapB.SidecarJson), "Alpha private thread") {
+		t.Fatalf("profile A sidecar thread leaked into profile B snapshot: %s", protocol.Deref(snapB.SidecarJson))
+	}
+	if protocol.Deref(snapB.Doc) == protocol.Deref(snapA.Doc) {
+		t.Fatalf("profile B reused profile A blockDoc instance id %s", protocol.Deref(snapA.Doc))
+	}
+
+	alphaNb := w.Path("nb-alpha")
+	betaNb := w.Path("nb-beta")
+	testworld.Request(appA, protocol.SetSettingMessage{
+		Cmd:   protocol.CmdSetSetting,
+		Key:   "notebook.root",
+		Value: alphaNb,
+	}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.Settings["notebook.root"] == alphaNb
+	})
+	testworld.Request(appB, protocol.SetSettingMessage{
+		Cmd:   protocol.CmdSetSetting,
+		Key:   "notebook.root",
+		Value: betaNb,
+	}, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.Settings["notebook.root"] == betaNb
+	})
+
+	secretRaw := []byte("{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"h1\",\"c\":[\"Alpha Private Plan\"]}\n]}\n")
+	fsWriteFile(t, filepath.Join(alphaNb, "knowledge", "secret.attndoc"), secretRaw)
+
+	var sharedReadB protocol.DocReadResult
+	if err := cli.RunCommand("doc read", sessB, map[string]any{
+		"path": sharedDoc,
+	}, &sharedReadB); err != nil {
+		t.Fatalf("doc read shared from Beta: %v", err)
+	}
+	if !strings.Contains(sharedReadB.Content, "Fallback seed") || !strings.Contains(sharedReadB.Content, "Fallback doc") {
+		t.Fatalf("Beta doc read should preserve static fallback labels, got %q", sharedReadB.Content)
+	}
+	if strings.Contains(sharedReadB.Content, "Secret Alpha Roadmap") || strings.Contains(sharedReadB.Content, "Alpha Private Plan") {
+		t.Fatalf("Beta doc read leaked Alpha entity data: %q", sharedReadB.Content)
+	}
+
+	var readRes protocol.DocReadResult
+	assertRefusalCode(t, cli.RunCommand("doc read", sessB, map[string]any{
+		"path": "knowledge/secret.attndoc",
+	}, &readRes), command.CodeNotFound)
+
+	if _, err := cli.SeedShow(sessB, planted.ID); err == nil {
+		t.Fatalf("profile B should not be able to read profile A seed %s", planted.ID)
 	}
 }
