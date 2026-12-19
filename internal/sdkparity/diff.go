@@ -19,10 +19,11 @@ const (
 	Replay Tier = iota
 	ChatReplay
 	Live
+	Accounts
 )
 
 func (t Tier) String() string {
-	return [...]string{"replay", "chat-replay", "live"}[t]
+	return [...]string{"replay", "chat-replay", "live", "accounts"}[t]
 }
 
 func (t Tier) Channels() []Channel {
@@ -31,6 +32,8 @@ func (t Tier) Channels() []Channel {
 		return AllChannels
 	case ChatReplay:
 		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle}
+	case Accounts:
+		return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelYielded}
 	}
 	return []Channel{ChannelArgv, ChannelEnv, ChannelStdin, ChannelLifecycle, ChannelStderr, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}
 }
@@ -147,6 +150,10 @@ func Diff(scenario string, want, got Channels, tier Tier, devs []Deviation) []Di
 		case tier == Live && (c == ChannelStdout || c == ChannelYielded):
 			for _, thread := range threads(w, g) {
 				diffs = append(diffs, diffSequence(c, thread, inThread(w, thread), inThread(g, thread))...)
+			}
+		case tier == Accounts && c == ChannelYielded:
+			for _, thread := range threads(w, g) {
+				diffs = append(diffs, diffSequence(c, thread, kinds(inThread(w, thread)), kinds(inThread(g, thread)))...)
 			}
 		case tier == Live && c == ChannelAPI:
 			for _, lane := range lanes(w, g) {
@@ -282,6 +289,15 @@ func diffSequence(c Channel, thread string, want, got []Item) []Difference {
 		}
 	}
 	return nil
+}
+
+// kinds keeps each message's kind, since a real model's words differ from run to run.
+func kinds(items []Item) []Item {
+	out := make([]Item, len(items))
+	for i, item := range items {
+		out[i] = Item{Thread: item.Thread, Value: mustJSON(FrameKind(item.Value))}
+	}
+	return out
 }
 
 func threads(want, got []Item) []string {

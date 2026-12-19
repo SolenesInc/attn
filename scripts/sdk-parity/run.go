@@ -37,6 +37,13 @@ type runSpec struct {
 	port bool
 	// cli is the claude the tap runs in place of the pinned CLI in the cache.
 	cli string
+	// accounts runs against Anthropic's API, signed in to the subscription test account, in place of the fake API.
+	accounts *accountsSpec
+}
+
+type accountsSpec struct {
+	testAccounts  string
+	tokenTripwire int
 }
 
 // standIn names the fakeagent binary that runs as claude instead of the real CLI: the player when recording names
@@ -50,6 +57,7 @@ type runResult struct {
 	recording sdkparity.Recording
 	duration  time.Duration
 	refused   []string
+	tokens    int
 }
 
 type driverRun struct {
@@ -85,6 +93,11 @@ func runReference(spec runSpec) (runResult, error) {
 		}
 	}
 	work := filepath.Join(root, "work")
+	if spec.accounts != nil {
+		if out, err := exec.Command(spec.accounts.testAccounts, "install", "claude", filepath.Join(root, "home")).CombinedOutput(); err != nil {
+			return runResult{}, fmt.Errorf("%s install claude: %w\n%s", spec.accounts.testAccounts, err, out)
+		}
+	}
 	if err := fakeclaudeapi.WriteClaudeConfigFor(spec.fetched.CLI, filepath.Join(root, "home", ".claude"), work); err != nil {
 		return runResult{}, err
 	}
@@ -133,7 +146,11 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	base, err := parentEnv(append(familyEnv(spec.scenario.Family(), baseEnv(root, api.URL, proxy.addr, path)), spec.extraEnv...), spec.scenario.ParentEnv)
+	env := baseEnv(root, api.URL, proxy.addr, path)
+	if spec.accounts != nil {
+		env = accountsEnv(env)
+	}
+	base, err := parentEnv(append(familyEnv(spec.scenario.Family(), env), spec.extraEnv...), spec.scenario.ParentEnv)
 	if err != nil {
 		return runResult{}, err
 	}
@@ -178,6 +195,13 @@ func runReference(spec runSpec) (runResult, error) {
 	for _, pgid := range tapGroups(filepath.Join(root, "tap")) {
 		runErr = errors.Join(runErr, endGroup(pgid))
 	}
+	tokens := 0
+	if spec.accounts != nil {
+		var stopped error
+		if tokens, stopped = accountsOutcome(filepath.Join(root, "tap"), spec.accounts.tokenTripwire); stopped != nil {
+			return runResult{tokens: tokens}, fmt.Errorf("%w; driver log: %s", stopped, filepath.Join(root, "driver.log"))
+		}
+	}
 	if runErr != nil {
 		return runResult{}, fmt.Errorf("%w; driver log: %s", runErr, filepath.Join(root, "driver.log"))
 	}
@@ -192,10 +216,12 @@ func runReference(spec runSpec) (runResult, error) {
 	portable := sdkparity.PortableText(root, fakeclaudeapi.APIKey)
 	ids := sdkparity.RunIDs(rec)
 	mask := sdkparity.MaskRunIDsText(ids)
-	rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
+	if spec.accounts == nil {
+		rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
+	}
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
 	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey), ids)
-	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused}, nil
+	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused, tokens: tokens}, nil
 }
 
 // driverCommand is the caller the run drives the CLI with: the reference's node driver, or this binary's port-driver.
@@ -228,7 +254,11 @@ func linkClaude(spec runSpec) (string, error) {
 		if cli == "" {
 			cli = filepath.Join(spec.versionDir, "cli", "claude")
 		}
-		return claude, writeJSON(filepath.Join(bin, "tap.json"), tapConfig{CLI: cli, Out: out})
+		config := tapConfig{CLI: cli, Out: out}
+		if spec.accounts != nil {
+			config.Accounts = &accountsTap{TokenTripwire: spec.accounts.tokenTripwire}
+		}
+		return claude, writeJSON(filepath.Join(bin, "tap.json"), config)
 	}
 	if err := os.Symlink(spec.standIn.fakeagent, claude); err != nil {
 		return "", err

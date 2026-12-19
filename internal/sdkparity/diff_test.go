@@ -67,3 +67,37 @@ group-kill      */*  lifecycle  signal-after-exit  -  reason
 		})
 	}
 }
+
+func TestTheAccountsTierComparesYieldedMessagesByKindInEachThread(t *testing.T) {
+	assistant := func(text string, parent string) json.RawMessage {
+		parentID := "null"
+		if parent != "" {
+			parentID = `"` + parent + `"`
+		}
+		return json.RawMessage(`{"type":"assistant","parent_tool_use_id":` + parentID + `,"message":{"content":[{"type":"text","text":"` + text + `"}]}}`)
+	}
+	result := json.RawMessage(`{"type":"result","subtype":"success","result":"ok"}`)
+	cases := []struct {
+		name        string
+		want, got   []json.RawMessage
+		differences int
+	}{
+		{"the model words its reply another way",
+			[]json.RawMessage{assistant("ok", ""), result},
+			[]json.RawMessage{assistant("Ok.", ""), result}, 0},
+		{"a subagent's message comes before the main thread's",
+			[]json.RawMessage{assistant("main", ""), assistant("sub", "toolu_1"), result},
+			[]json.RawMessage{assistant("sub", "toolu_1"), assistant("main", ""), result}, 0},
+		{"the port yields a message more",
+			[]json.RawMessage{assistant("ok", ""), result},
+			[]json.RawMessage{assistant("ok", ""), assistant("ok", ""), result}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diffs := sdkparity.Diff("turns/one-word-reply", sdkparity.Normalize(sdkparity.Recording{Yielded: c.want}), sdkparity.Normalize(sdkparity.Recording{Yielded: c.got}), sdkparity.Accounts, nil)
+			if len(diffs) != c.differences {
+				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
+			}
+		})
+	}
+}

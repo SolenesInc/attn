@@ -1,0 +1,207 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/victorarias/attn/internal/launchenv"
+	"github.com/victorarias/attn/internal/sdkparity"
+)
+
+// accountsTokenTripwire caps one run's input, output and cache-write tokens. Provisional until the first run's receipt.
+const accountsTokenTripwire = 200_000
+
+// accountsCommand runs every scenario tagged live, or those named, with the reference and with the port on the
+// pinned CLI signed in to the subscription test account (D19), and compares argv, env, stdin and the kinds of the
+// yielded messages. It writes each run's recording and accounts.txt under --out.
+func accountsCommand(args []string) error {
+	flags := flag.NewFlagSet("accounts", flag.ContinueOnError)
+	out := flags.String("out", "", "write accounts.txt and the recordings under this folder")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	testAccounts := os.Getenv("ATTN_TEST_ACCOUNTS")
+	if testAccounts == "" {
+		return errors.New("accounts needs ATTN_TEST_ACCOUNTS, the command that signs a tool home in to the test accounts; sdk-parity never uses your own sign-in")
+	}
+	p, err := readPin()
+	if err != nil {
+		return err
+	}
+	f, versionDir, err := requireFetched(p)
+	if err != nil {
+		return err
+	}
+	names := flags.Args()
+	if len(names) == 0 {
+		if names, err = liveScenarios(); err != nil {
+			return err
+		}
+	}
+	if len(names) == 0 {
+		return errors.New("no scenario is tagged live")
+	}
+	batch := filepath.Join(runsDir(), "accounts-"+time.Now().Format("20060102-150405"))
+	if *out == "" {
+		*out = filepath.Join(batch, "report")
+	}
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		return err
+	}
+	report, err := os.Create(filepath.Join(*out, "accounts.txt"))
+	if err != nil {
+		return err
+	}
+	defer report.Close()
+	w := io.MultiWriter(os.Stdout, report)
+	run := accountsRun{f: f, versionDir: versionDir, batch: batch, out: *out, spec: accountsSpec{testAccounts: testAccounts, tokenTripwire: accountsTokenTripwire}}
+	fmt.Fprintf(w, "accounts: SDK %s on CLI %s, signed in with %s; token tripwire %d per run\n", f.SDK, f.CLI, testAccounts, accountsTokenTripwire)
+	failed, total, largest := 0, 0, 0
+	for _, name := range names {
+		reference, err := run.side(w, name, "reference")
+		total += reference.tokens
+		largest = max(largest, reference.tokens)
+		if err != nil {
+			if errors.As(err, new(interrupted)) || errors.As(err, new(notTestAccount)) {
+				return err
+			}
+			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
+			failed++
+			continue
+		}
+		port, err := run.side(w, name, "port")
+		total += port.tokens
+		largest = max(largest, port.tokens)
+		if err != nil {
+			if errors.As(err, new(interrupted)) || errors.As(err, new(notTestAccount)) {
+				return err
+			}
+			fmt.Fprintf(w, "%s: FAILED: %v\n", name, err)
+			failed++
+			continue
+		}
+		diffs := sdkparity.Diff(name, sdkparity.Normalize(reference.recording), sdkparity.Normalize(port.recording), sdkparity.Accounts, sdkparity.Deviations())
+		if len(diffs) == 0 {
+			fmt.Fprintf(w, "%s: the port matches the reference on every accounts channel\n", name)
+			continue
+		}
+		failed++
+		for _, d := range diffs {
+			fmt.Fprintf(w, "%s: %s\n", name, d)
+		}
+		fmt.Fprintf(w, "%s: the port differs from the reference on %d channels\n", name, len(diffs))
+		paired, err := run.side(w, name, "reference-paired")
+		total += paired.tokens
+		largest = max(largest, paired.tokens)
+		switch {
+		case errors.As(err, new(interrupted)) || errors.As(err, new(notTestAccount)):
+			return err
+		case err != nil:
+			fmt.Fprintf(w, "%s: paired reference run failed: %v\n", name, err)
+		default:
+			again := sdkparity.Diff(name, sdkparity.Normalize(reference.recording), sdkparity.Normalize(paired.recording), sdkparity.Accounts, sdkparity.Deviations())
+			if len(again) == 0 {
+				fmt.Fprintf(w, "%s: paired reference run reproduces the first, so the difference is the port's\n", name)
+			} else {
+				fmt.Fprintf(w, "%s: paired reference run differs from the first on %d channels, so the CLI or the model varies here:\n%s\n", name, len(again), again[0])
+			}
+		}
+	}
+	fmt.Fprintf(w, "accounts: %d tokens in all; the largest run took %d, against a tripwire of %d per run\n", total, largest, accountsTokenTripwire)
+	if failed > 0 {
+		return fmt.Errorf("accounts: %d of %d scenarios failed; the report is in %s", failed, len(names), *out)
+	}
+	fmt.Fprintf(w, "accounts: %d of %d scenarios match\n", len(names), len(names))
+	return nil
+}
+
+type accountsRun struct {
+	f          fetched
+	versionDir string
+	batch      string
+	out        string
+	spec       accountsSpec
+}
+
+// side runs one scenario once with the reference or the port, prints its tokens and writes its recording.
+func (a accountsRun) side(w io.Writer, name, side string) (runResult, error) {
+	sc, path, err := loadScenario(name)
+	if err != nil {
+		return runResult{}, err
+	}
+	if sc.CLI != nil {
+		return runResult{}, fmt.Errorf("%s runs the scripted CLI; the accounts tier runs only the real one", name)
+	}
+	dir, ok := equalLengthDirs[side]
+	if !ok {
+		dir = side
+	}
+	spec := a.spec
+	result, err := runReference(runSpec{
+		scenario: sc, scenarioPath: path, fetched: a.f, versionDir: a.versionDir,
+		root: filepath.Join(a.batch, filepath.FromSlash(sc.Name), dir), tripwire: firstRecordingTripwire,
+		port: side == "port", accounts: &spec,
+	})
+	fmt.Fprintf(w, "%s: %s: %d tokens\n", name, side, result.tokens)
+	if err != nil {
+		return result, fmt.Errorf("%s: %w", side, err)
+	}
+	if bad := sdkparity.CheckYielded(result.recording); len(bad) > 0 {
+		return result, fmt.Errorf("the %s yielded what its stdout does not hold: %s", side, bad[0])
+	}
+	return result, result.recording.Write(filepath.Join(a.out, filepath.FromSlash(sc.Name), side))
+}
+
+// notTestAccount stops the whole command: a home that signed in as anyone but the test account would do so again.
+type notTestAccount struct{ reason string }
+
+func (n notTestAccount) Error() string {
+	return "stopped before the first prompt: " + n.reason
+}
+
+// accountsOutcome reads what the tap recorded for each CLI process of a run: the run's tokens, and whether a process
+// was refused or stopped past the tripwire.
+func accountsOutcome(tapDir string, tripwire int) (int, error) {
+	tokens := 0
+	for _, a := range runAccounts(tapDir) {
+		tokens += a.Tokens
+		if a.Refused != "" {
+			return tokens, notTestAccount{reason: a.Refused}
+		}
+		if a.Tripped {
+			return tokens, fmt.Errorf("the run passed its token tripwire of %d and was stopped", tripwire)
+		}
+	}
+	return tokens, nil
+}
+
+// accountsEnv is the base environment without the fake API and the refusing proxy: the CLI reaches Anthropic.
+func accountsEnv(base []string) []string {
+	return launchenv.Without(base, "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "NO_PROXY", "no_proxy")
+}
+
+// liveScenarios names every scenario tagged live.
+func liveScenarios() ([]string, error) {
+	names, err := allScenarios()
+	if err != nil {
+		return nil, err
+	}
+	var live []string
+	for _, name := range names {
+		sc, _, err := loadScenario(name)
+		if err != nil {
+			return nil, err
+		}
+		if sc.Has(sdkparity.TagLive) {
+			live = append(live, name)
+		}
+	}
+	slices.Sort(live)
+	return live, nil
+}
