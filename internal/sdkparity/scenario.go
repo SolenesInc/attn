@@ -30,6 +30,7 @@ type Entry string
 const (
 	EntryQuery   Entry = "query"
 	EntryStartup Entry = "startup"
+	EntryPrewarm Entry = "prewarm"
 )
 
 type PromptKind string
@@ -76,9 +77,10 @@ const (
 
 // An MCPServer is a fake MCP server a scenario declares; a query's options name it as "$mcp:<name>".
 type MCPServer struct {
-	Transport MCPTransport  `json:"transport"`
-	Tools     []MCPTool     `json:"tools,omitempty"`
-	Resources []MCPResource `json:"resources,omitempty"`
+	Transport MCPTransport      `json:"transport"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	Tools     []MCPTool         `json:"tools,omitempty"`
+	Resources []MCPResource     `json:"resources,omitempty"`
 }
 
 // An MCPTool answers every call with Result. With Elicit, a stdio server first sends elicitation/create with those
@@ -148,6 +150,7 @@ type QuerySpec struct {
 	Prompt         PromptKind
 	StartupTimeout *time.Duration
 	Options        json.RawMessage
+	Claim          json.RawMessage
 	Steps          []StepSpec
 }
 
@@ -368,6 +371,9 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 		}
 		if s.Transport == MCPSDK && len(s.Resources) > 0 {
 			p.fail(at+".resources", "an sdk server built with createSdkMcpServer offers tools only")
+		}
+		if len(s.Headers) > 0 && s.Transport != MCPHTTP {
+			p.fail(at+".headers", "only an http server has headers")
 		}
 		if len(s.Tools) == 0 && len(s.Resources) == 0 {
 			p.fail(at, "a server offers at least one tool or resource")
@@ -702,21 +708,27 @@ func (cb Callbacks) names() []string {
 
 func (p *parser) query(at string, raw json.RawMessage, index int, cb Callbacks, waits, resolved map[string]bool) QuerySpec {
 	var q QuerySpec
-	f := p.object(at, raw, "entry", "prompt", "startupTimeout", "options", "steps")
+	f := p.object(at, raw, "entry", "prompt", "startupTimeout", "options", "claim", "steps")
 	if f == nil {
 		return q
 	}
 	q.Entry = EntryQuery
-	if e, ok := f["entry"]; ok && p.decode(at+".entry", e, &q.Entry) && q.Entry != EntryQuery && q.Entry != EntryStartup {
-		p.fail(at+".entry", "entry is query or startup")
+	if e, ok := f["entry"]; ok && p.decode(at+".entry", e, &q.Entry) && !slices.Contains([]Entry{EntryQuery, EntryStartup, EntryPrewarm}, q.Entry) {
+		p.fail(at+".entry", "entry is query, startup or prewarm")
+	}
+	if c, ok := f["claim"]; ok != (q.Entry == EntryPrewarm) {
+		p.fail(at+".claim", "a prewarm entry, and only it, has the claim's options")
+	} else if ok {
+		q.Claim = c
+		p.claim(at+".claim", c)
 	}
 	if pr, ok := f["prompt"]; !ok || !p.decode(at+".prompt", pr, &q.Prompt) || (q.Prompt != PromptString && q.Prompt != PromptStream) {
 		p.fail(at+".prompt", "prompt is string or stream")
 	}
 	if t, ok := f["startupTimeout"]; ok {
 		var ms int64
-		if q.Entry != EntryStartup {
-			p.fail(at+".startupTimeout", "only a startup entry has a startup timeout")
+		if q.Entry == EntryQuery {
+			p.fail(at+".startupTimeout", "only a startup or prewarm entry has a startup timeout")
 		} else if p.decode(at+".startupTimeout", t, &ms) {
 			d := time.Duration(ms) * time.Millisecond
 			q.StartupTimeout = &d
@@ -754,6 +766,21 @@ func (p *parser) options(at string, raw json.RawMessage, index int) {
 			p.fail(at+"."+key, "%s is not a member of Options in SDK %s%s", key, p.manifest.SDK, suggest(key, p.manifest.members("Options")))
 		}
 		p.sessionRefs(at+"."+key, value, index)
+	}
+}
+
+func (p *parser) claim(at string, raw json.RawMessage) {
+	var opts map[string]json.RawMessage
+	if !p.decode(at, raw, &opts) {
+		return
+	}
+	for key := range opts {
+		switch {
+		case key == "cwd":
+			p.fail(at+".cwd", "the driver claims the spare for the run's work folder")
+		case len(p.manifest.Rows) > 0 && !p.manifest.Declares("member:ClaimOptions."+key):
+			p.fail(at+"."+key, "%s is not a member of ClaimOptions in SDK %s%s", key, p.manifest.SDK, suggest(key, p.manifest.members("ClaimOptions")))
+		}
 	}
 }
 

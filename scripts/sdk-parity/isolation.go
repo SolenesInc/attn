@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -18,6 +19,9 @@ import (
 const syntheticUser = "sdk-parity"
 
 const entrypoint = "attn"
+
+// sdkEntrypoint is the entrypoint the SDK sets when its caller sets none.
+const sdkEntrypoint = "sdk-ts"
 
 type refusingProxy struct {
 	server *http.Server
@@ -95,6 +99,23 @@ func baseEnv(root, apiURL, proxyAddr, pathDirs string) []string {
 		"no_proxy=127.0.0.1,localhost",
 		"CLAUDE_CODE_ENTRYPOINT=" + entrypoint,
 	}
+}
+
+// attnChatAgentEnv stands for the ATTN_ variables launchenv.Agent gives every chat agent, with fixed values; the
+// credential is the one the attn MCP server's Bearer header expands.
+var attnChatAgentEnv = []string{
+	"ATTN_INSIDE_APP=1",
+	"ATTN_AGENT=claude",
+	"ATTN_TERMINAL_ID=chat/sdk-parity",
+	"ATTN_AGENT_CREDENTIAL=sdk-parity-credential",
+}
+
+// familyEnv is the base environment of a family's runs: attn-chat runs add the variables of attn's chat agents.
+func familyEnv(family string, base []string) []string {
+	if family != "attn-chat" {
+		return base
+	}
+	return append(slices.Clone(base), attnChatAgentEnv...)
 }
 
 func nodeBinary() (string, error) {

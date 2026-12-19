@@ -31,7 +31,11 @@ func startMCPServers(sc sdkparity.Scenario, root, self string) (map[string]any, 
 				server = httptest.NewServer(mux)
 			}
 			mux.Handle("/mcp/"+name, fakeagent.MCPHandler(name, spec))
-			configs[name] = map[string]any{"type": "http", "url": server.URL + "/mcp/" + name}
+			config := map[string]any{"type": "http", "url": server.URL + "/mcp/" + name}
+			if len(spec.Headers) > 0 {
+				config["headers"] = spec.Headers
+			}
+			configs[name] = config
 		case sdkparity.MCPSSE:
 			if server == nil {
 				server = httptest.NewServer(mux)

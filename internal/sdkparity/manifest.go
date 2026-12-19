@@ -250,6 +250,14 @@ func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 				rows = append(rows, "member:Query."+s.Call)
 			}
 		}
+		if q.Entry == EntryPrewarm {
+			var claim map[string]json.RawMessage
+			_ = json.Unmarshal(q.Claim, &claim)
+			rows = append(rows, "export:prewarm", "member:ClaimOptions.cwd")
+			for key := range claim {
+				rows = append(rows, "member:ClaimOptions."+key)
+			}
+		}
 	}
 	if len(sc.Callbacks.CanUseTool) > 0 {
 		rows = append(rows, "member:Options.canUseTool")

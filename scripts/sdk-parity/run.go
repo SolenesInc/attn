@@ -19,18 +19,20 @@ import (
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
+	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
 type runSpec struct {
-	scenario     sdkparity.Scenario
-	scenarioPath string
-	fetched      fetched
-	versionDir   string
-	root         string
-	tripwire     time.Duration
-	standIn      *standIn
-	extraEnv     []string
+	scenario      sdkparity.Scenario
+	scenarioPath  string
+	fetched       fetched
+	versionDir    string
+	root          string
+	tripwire      time.Duration
+	standIn       *standIn
+	extraEnv      []string
+	sdkEntrypoint bool
 }
 
 // standIn names the fakeagent binary that runs as claude instead of the real CLI: the player when recording names
@@ -117,7 +119,10 @@ func runReference(spec runSpec) (runResult, error) {
 	if err != nil {
 		return runResult{}, err
 	}
-	base := append(baseEnv(root, api.URL, proxy.addr, path), spec.extraEnv...)
+	base := append(familyEnv(spec.scenario.Family(), baseEnv(root, api.URL, proxy.addr, path)), spec.extraEnv...)
+	if spec.sdkEntrypoint {
+		base = launchenv.Without(base, "CLAUDE_CODE_ENTRYPOINT")
+	}
 	driverLog, err := os.Create(filepath.Join(root, "driver.log"))
 	if err != nil {
 		return runResult{}, err

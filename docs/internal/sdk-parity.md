@@ -53,7 +53,7 @@ A recording is a folder `corpus/recordings/<family>/<name>/`, one file per chann
 | `wire.jsonl` | `stdin`, `stdout`, `lifecycle`, `stderr` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death`, `exit` or `stderr` (a stderr line as `raw` text); `t` in milliseconds since the process started | stdin, lifecycle and stderr in order; stdout in order within each causal thread |
 | `yielded.jsonl` | `yielded` | each message the caller received | in order; per causal thread in the live tier |
 | `callbacks.jsonl` | `callbacks` | each callback's input beside the answer the driver gave, and each `abort` | in order |
-| `calls.jsonl` | `calls` | each `Query` method's result, or `threw` | in order |
+| `calls.jsonl` | `calls` | each `Query` method's result, or `threw`, and a prewarm entry's claim result as `claimed` | in order |
 | `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source`, `name` and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
 | `api.jsonl` | `api` | one summary per request the CLI sent the fake API, with its lane (`answered_by`) | per lane, as a sorted list |
 
@@ -81,7 +81,7 @@ No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reac
 
 Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
 
-`TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. Fix it by adding the key to the scrub list. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
+`TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. A string that parses as a JSON object or array, such as a tool input streaming in `partial_json`, is checked value by value. Fix a failure by adding the key to the scrub list, or by shortening the scenario's own text. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
 
 ## Scenario vocabulary
 
@@ -91,9 +91,10 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | --- | --- |
 | `tags` | `live` (also runs in the accounts tier), `timing` (lifecycle times compared), `slow` (recorded only at a bump) |
 | `files` | files written under the run root before the first query; each path starts with `work/` |
-| `queries` | one entry per `query()` or `startup()`, run in order |
-| `queries[].entry` | `query` (the default) or `startup` |
-| `queries[].startupTimeout` | milliseconds, given to `startup()` as `initializeTimeoutMs` |
+| `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
+| `queries[].entry` | `query` (the default), `startup` or `prewarm`; a prewarm entry claims the spare with the query's prompt |
+| `queries[].startupTimeout` | milliseconds, given to `startup()` or `prewarm()` as `initializeTimeoutMs` |
+| `queries[].claim` | a prewarm entry's `ClaimOptions` by TypeScript name, without `cwd`: the driver claims for the run's `work/` |
 | `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
 | `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, and `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`, here and in a `call` step's `args`. `env`, `cwd`, `executable` and `executableArgs` belong to `spawn` scenarios; the driver sets the executable and the callbacks. |
 | `queries[].steps` | the steps below, in order |
@@ -102,7 +103,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `callbacks.onElicitation`, `callbacks.onUserDialog` | `[{answer, wait}]`, answering the calls in order |
 | `callbacks.stderr` | `true` sets `Options.stderr`, which records each chunk it gets |
 | `model` | the fake model's rules, below |
-| `mcp` | `{<name>: {transport, tools, resources}}`: fake MCP servers, `stdio`, `http`, `sse` or `sdk`, each tool `{name, description, inputSchema, result, elicit}` with `result` the `CallToolResult` every call returns and `elicit` the `elicitation/create` params a `stdio` tool sends before it answers, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
+| `mcp` | `{<name>: {transport, headers, tools, resources}}`: fake MCP servers, `stdio`, `http`, `sse` or `sdk`, `headers` the request headers an `http` server's config names, each tool `{name, description, inputSchema, result, elicit}` with `result` the `CallToolResult` every call returns and `elicit` the `elicitation/create` params a `stdio` tool sends before it answers, each resource `{uri, name, mimeType, text}`; every server is given to a query as `$mcp:<name>` |
 | `cli` | a script the scripted CLI runs in place of `claude`, in every tier; a scenario has a `model` or a `cli`, not both |
 
 An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
@@ -121,7 +122,7 @@ Every step waits only on what a caller can see. A stream prompt has one `end` st
 
 ### Model rules
 
-`model` is a list of rules, `{when: {prompt}, times, reply}`. The fake API answers each conversation request, the main thread's or a subagent's, with the first rule whose `when.prompt` is in the text since the last reply and that has uses left. `times` caps a rule's uses; without it, the rule answers every match. Matching never depends on request order, because the CLI sends side requests concurrently. Side requests (titles, suggestions, goal checks) and requests no rule matches get the fake API's default replies, such as `Noted.`. A subagent's first request carries the `prompt` of its `Agent` call, so a rule on that phrase answers the subagent.
+`model` is a list of rules, `{when: {prompt}, times, reply}`. The fake API answers each conversation request, the main thread's or a subagent's, with the first rule whose `when.prompt` is in the text since the last reply and that has uses left. `times` caps a rule's uses; without it, the rule answers every match. Matching never depends on request order, because the CLI sends side requests concurrently. Side requests (titles, suggestions, goal checks) and requests no rule matches get the fake API's default replies, such as `Noted.`. A request that offers no tools counts as a side request, so no rule answers a query run with `tools: []`. A subagent's first request carries the `prompt` of its `Agent` call, so a rule on that phrase answers the subagent.
 
 | `reply` key | Holds |
 | --- | --- |
@@ -233,7 +234,7 @@ Go-only API the TypeScript SDK does not have:
 Run from the repository root:
 
 - `go run ./scripts/sdk-parity fetch [version]` downloads an SDK release, its platform CLI, the TypeScript compiler in `scripts/sdk-parity/node/typescript.version` and a clone of anthropics/claude-agent-sdk-typescript into `~/.cache/attn-sdk-parity/`. Each tarball must match its npm `dist.integrity`; nothing runs `npm install` or a package script.
-- `go run ./scripts/sdk-parity record [family/name …]` runs the reference ten times on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and writes the recording only when every run matches the first and no run tried to reach a host. A SIGTERM repeated 0.1 ms later counts once in that match, because the kernel and Go's runtime merge a signal that arrives while the same signal is pending.
+- `go run ./scripts/sdk-parity record [--out dir] [--entrypoint attn|sdk-ts] [family/name …]` runs the reference ten times on the pinned CLI, or on the scripted CLI for a scenario with a `cli` script, and writes the recording only when every run matches the first and no run tried to reach a host. `--out` writes the recordings under another folder; `--entrypoint sdk-ts` leaves `CLAUDE_CODE_ENTRYPOINT` out of the base environment, so the SDK sets its default, to show what attn's entrypoint changes. A SIGTERM repeated 0.1 ms later counts once in that match, because the kernel and Go's runtime merge a signal that arrives while the same signal is pending.
 - `go run ./scripts/sdk-parity replay-ts [family/name …]` runs the reference against each committed recording through the player executable and fails when any channel the replay tier compares, or stdout, differs from the recording. The api channel is left out, because the player sends the fake API nothing. A failure means the replay tiers no longer test what the reference does.
 - `go run ./scripts/sdk-parity timings [--runs N] [--env K=V] <family/name | path.json>` runs the reference N times, 20 by default, and prints each lifecycle event's delay after the event before it, run by run, with the window: the spread doubled, from the fastest run minus half the spread to the slowest plus half. `--env` adds a variable to the base environment, which the driver and the CLI both get.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
@@ -242,4 +243,4 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
-Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. The node driver exits once the SDK holds no timer and no child, so a close's SIGKILL lands inside the run. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.
+Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. `attn-chat` runs add the variables attn gives every chat agent (`launchenv.Agent`), with fixed values: `ATTN_INSIDE_APP=1`, `ATTN_AGENT=claude`, `ATTN_TERMINAL_ID=chat/sdk-parity` and `ATTN_AGENT_CREDENTIAL=sdk-parity-credential`, the credential the `attn` MCP server's `Authorization` header expands. The node driver exits once the SDK holds no timer and no child, so a close's SIGKILL lands inside the run. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.

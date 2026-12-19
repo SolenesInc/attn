@@ -265,15 +265,21 @@ type LongString struct {
 
 func LongStrings(r Recording, own []string) []LongString {
 	var found []LongString
-	check := func(file, at string, raw json.RawMessage) {
+	var check func(file, at string, raw json.RawMessage)
+	check = func(file, at string, raw json.RawMessage) {
 		v, err := decodeJSON(raw)
 		if err != nil {
 			return
 		}
 		walkPaths(v, at, func(p, s string) {
-			if len(s) > ScrubThreshold && !scrubbedToken.MatchString(s) && !slices.Contains(own, s) {
-				found = append(found, LongString{File: file, Path: p, Value: s})
+			if len(s) <= ScrubThreshold || scrubbedToken.MatchString(s) || slices.Contains(own, s) {
+				return
 			}
+			if inner, err := decodeJSON([]byte(s)); err == nil && isContainer(inner) {
+				check(file, p+"(json)", json.RawMessage(s))
+				return
+			}
+			found = append(found, LongString{File: file, Path: p, Value: s})
 		})
 	}
 	for i, s := range r.Spawns {
@@ -298,6 +304,14 @@ func LongStrings(r Recording, own []string) []LongString {
 		}
 	}
 	return found
+}
+
+func isContainer(v any) bool {
+	switch v.(type) {
+	case map[string]any, []any:
+		return true
+	}
+	return false
 }
 
 func mustJSON(v any) json.RawMessage {

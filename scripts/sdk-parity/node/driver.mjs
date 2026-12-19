@@ -272,7 +272,7 @@ function replacements() {
 function options(spec) {
   const opts = substitute(spec.options ?? {}, replacements());
   opts.pathToClaudeCodeExecutable = run.executable;
-  if (opts.cwd === undefined) opts.cwd = run.cwd;
+  if (opts.cwd === undefined && spec.entry !== 'prewarm') opts.cwd = run.cwd;
   const callbacks = scenario.callbacks ?? {};
   if (callbacks.canUseTool) opts.canUseTool = canUseTool(callbacks.canUseTool);
   if (callbacks.hooks) {
@@ -324,17 +324,29 @@ async function runQuery(spec, index) {
   let rest = steps;
   const prompt = spec.prompt === 'string' ? steps[0].send : input;
   if (spec.prompt === 'string') rest = steps.slice(1);
-  if (spec.entry === 'startup') {
+  let claimed = null;
+  if (spec.entry === 'startup' || spec.entry === 'prewarm') {
     const params = { options: opts };
     if (spec.startupTimeout !== undefined) params.initializeTimeoutMs = spec.startupTimeout;
     let warm;
     try {
-      warm = await runner.settle(sdk.startup(params));
+      warm = await runner.settle(spec.entry === 'startup' ? sdk.startup(params) : sdk.prewarm(params));
     } catch (err) {
-      write('errors', errorData('startup', err));
+      write('errors', errorData(spec.entry, err));
       return;
     }
-    q = warm.query(prompt);
+    if (spec.entry === 'startup') {
+      q = warm.query(prompt);
+    } else {
+      q = warm.claim({ prompt, options: { ...spec.claim, cwd: run.cwd } });
+      claimed = warm.claimed.then(
+        (result) => write('calls', { call: 'claimed', result }),
+        (err) => {
+          write('calls', { call: 'claimed', threw: true });
+          write('errors', errorData('claimed', err));
+        },
+      );
+    }
   } else {
     q = sdk.query({ prompt, options: opts });
   }
@@ -388,7 +400,7 @@ async function runQuery(spec, index) {
   }
   runner.park();
   await reading;
-  await Promise.allSettled(calls.values());
+  await Promise.allSettled([...calls.values(), claimed]);
   sessions[index] = state.session;
 }
 

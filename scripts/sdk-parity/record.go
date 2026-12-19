@@ -24,8 +24,17 @@ const (
 
 func recordCommand(args []string) error {
 	flags := flag.NewFlagSet("record", flag.ContinueOnError)
+	out := flags.String("out", "", "write each recording under this folder instead of the corpus")
+	entry := flags.String("entrypoint", entrypoint, "attn, or sdk-ts to leave CLAUDE_CODE_ENTRYPOINT out of the base environment so the SDK sets its default")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *entry != entrypoint && *entry != sdkEntrypoint {
+		return fmt.Errorf("--entrypoint is %s or %s", entrypoint, sdkEntrypoint)
+	}
+	to := recordTo{dir: filepath.Join(corpusDir(), "recordings"), sdkEntrypoint: *entry == sdkEntrypoint}
+	if *out != "" {
+		to.dir = *out
 	}
 	p, err := readPin()
 	if err != nil {
@@ -45,7 +54,7 @@ func recordCommand(args []string) error {
 	standIns := &standIns{dir: batch}
 	failed := 0
 	for _, name := range names {
-		if err := recordScenario(name, f, versionDir, batch, standIns); err != nil {
+		if err := recordScenario(name, f, versionDir, batch, standIns, to); err != nil {
 			if errors.As(err, new(interrupted)) {
 				return err
 			}
@@ -149,7 +158,13 @@ func (s *standIns) player(recording string) (*standIn, error) {
 	return &standIn{fakeagent: s.fakeagent, recording: recording}, nil
 }
 
-func recordScenario(name string, f fetched, versionDir, batch string, standIns *standIns) error {
+// recordTo says where recordings go and whether the base environment leaves the entrypoint to the SDK.
+type recordTo struct {
+	dir           string
+	sdkEntrypoint bool
+}
+
+func recordScenario(name string, f fetched, versionDir, batch string, standIns *standIns, to recordTo) error {
 	sc, path, err := loadScenario(name)
 	if err != nil {
 		return err
@@ -158,7 +173,7 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 	if err != nil {
 		return err
 	}
-	out := filepath.Join(corpusDir(), "recordings", filepath.FromSlash(sc.Name))
+	out := filepath.Join(to.dir, filepath.FromSlash(sc.Name))
 	tripwire := firstRecordingTripwire
 	if prior, err := sdkparity.ReadRecording(os.DirFS(out), "."); err == nil && prior.Meta.DurationMS > 0 {
 		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
@@ -167,7 +182,7 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 	var longest time.Duration
 	for i := range recordRuns {
 		root := filepath.Join(batch, filepath.FromSlash(sc.Name), fmt.Sprintf("reference-%d", i))
-		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: cli})
+		result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: cli, sdkEntrypoint: to.sdkEntrypoint})
 		if err != nil {
 			return fmt.Errorf("run %d: %w", i, err)
 		}
