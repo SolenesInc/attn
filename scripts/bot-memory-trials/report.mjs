@@ -13,6 +13,7 @@ for (const set of ['letta', 'lme']) {
       const t = JSON.parse(await fs.readFile(path.join(dir, item, 'trial.json'), 'utf8').catch(() => 'null'));
       if (!t) continue;
       t.verdict = JSON.parse(await fs.readFile(path.join(dir, item, 'verdict.json'), 'utf8').catch(() => 'null'));
+      t.verdict2 = JSON.parse(await fs.readFile(path.join(dir, item, 'verdict-2.json'), 'utf8').catch(() => 'null'));
       trials.push(t);
     }
   }
@@ -36,7 +37,7 @@ function refusals(t) {
 }
 
 function directEdits(t) {
-  return t.teaching_calls.flat().concat(t.question_calls).filter((c) => /facts\.json|attempts\.jsonl/.test(c.subject ?? '') && !/^\.\/remember\b/.test(c.subject ?? '') && c.name !== 'read').map((c) => c.subject);
+  return t.teaching_calls.flat().concat(t.question_calls).filter((c) => /facts\.json|attempts\.jsonl/.test(c.subject ?? '') && (['edit', 'write'].includes(c.name) || /(>|sed -i|\btee\b|\bmv\b|\bcp\b|\brm\b)[^|&;]*(facts\.json|attempts\.jsonl)/.test(c.subject ?? ''))).map((c) => c.subject);
 }
 
 const rowsOut = [];
@@ -64,6 +65,9 @@ for (const set of ['letta', 'lme']) {
       tokens: ts.reduce((n, t) => n + t.usage.reduce((m, u) => m + (u?.total_tokens ?? 0), 0), 0),
       turns: ts.reduce((n, t) => n + t.turn_ms.flat().length, 0),
       turn_seconds: +(ts.reduce((n, t) => n + t.turn_ms.flat().reduce((a, b) => a + b, 0), 0) / 1000).toFixed(0),
+      judge_repeated: graded.filter((t) => t.verdict2).length,
+      judge_changed_strict: graded.filter((t) => t.verdict2 && t.verdict2.strict !== t.verdict.strict).map((t) => `${t.item} ${t.verdict.strict}→${t.verdict2.strict}`),
+      judge_changed_lme_rule: graded.filter((t) => t.verdict2 && t.verdict2.lme_rule !== t.verdict.lme_rule).map((t) => t.item),
       judge_cost_usd: +graded.reduce((n, t) => n + t.verdict.cost_usd, 0).toFixed(3),
     };
     if (set === 'lme') {
@@ -105,6 +109,8 @@ md += '| Set / run | Trials | Right | Stale | Wrong | Right, LongMemEval rule | 
 for (const [k, s] of Object.entries(summary)) {
   md += `| ${k} | ${s.trials} (${s.graded} graded) | ${s.right} | ${s.stale} | ${s.wrong} | ${s.lme_rule_right ?? '–'} | ${s.nothing_saved} | ${k.endsWith('/B') ? s.saves : '–'} | ${k.endsWith('/B') ? `${s.refused} (${s.trials_with_refusal})${s.refused_reasons ? ': ' + s.refused_reasons : ''}` : '–'} | ${s.memory_holds_new != null ? s.memory_holds_new + ' / ' + s.memory_holds_old : '–'} | $${s.cost_usd} | ${s.turns} | ${s.turn_seconds} s |\n`;
 }
+md += '\n## The judge against itself\n\nEach answer was graded a second time with the same prompts and model (verdict-2.json). The strict verdicts that changed:\n\n';
+for (const [k, s] of Object.entries(summary)) md += `- ${k}: ${s.judge_changed_strict.length} of ${s.judge_repeated}${s.judge_changed_strict.length ? ' (' + s.judge_changed_strict.join(', ') + ')' : ''}${k.startsWith('lme') ? `; LongMemEval rule changed on ${s.judge_changed_lme_rule.length}` : ''}\n`;
 for (const set of ['letta', 'lme']) {
   const d = disagreements[set];
   if (!d) continue;

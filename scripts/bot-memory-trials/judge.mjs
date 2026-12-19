@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Grades every trial.json under $BOTMEM_RUN/trials with a fixed judge model through the test account's Claude Code.
-// node scripts/bot-memory-trials/judge.mjs [--set letta|lme] [--concurrency 4]
+// node scripts/bot-memory-trials/judge.mjs [--set letta|lme] [--concurrency 4] [--out verdict-2.json]
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -57,16 +57,18 @@ async function files(dir) {
 }
 
 const oldValues = new Map();
-async function oldValue(t) {
+async function oldValue(t, dir) {
   if (t.old) return t.old;
+  const first = JSON.parse(await fs.readFile(path.join(dir, 'verdict.json'), 'utf8').catch(() => 'null'));
+  if (first?.old_value) return first.old_value;
   if (!oldValues.has(t.item)) {
     oldValues.set(t.item, once(OLD_VALUE + JSON.stringify({ question: t.question, current_answer: t.gold, earlier_message: t.has_answer_turns[0].join('\n\n') }), (x) => x || null).then((r) => r.value));
   }
   return oldValues.get(t.item);
 }
 
-async function verdict(t) {
-  const old = await oldValue(t);
+async function verdict(t, dir) {
+  const old = await oldValue(t, dir);
   const answer = t.answer;
   const prompts = {
     rubric: RUBRIC.replace(/\{(question|target|predicted_answer)\}/gu, (_, s) => (s === 'question' ? t.question : s === 'target' ? t.gold : answer)),
@@ -96,11 +98,11 @@ let failed = 0;
 await Promise.all(Array.from({ length: Number(args.concurrency ?? 4) }, async () => {
   while (queue.length) {
     const p = queue.shift();
-    const out = path.join(path.dirname(p), 'verdict.json');
+    const out = path.join(path.dirname(p), args.out ?? 'verdict.json');
     if (await fs.stat(out).then(() => true, () => false)) continue;
     const t = JSON.parse(await fs.readFile(p, 'utf8'));
     try {
-      const v = await verdict(t);
+      const v = await verdict(t, path.dirname(p));
       await fs.writeFile(out, JSON.stringify(v, null, 2));
       console.log(t.set, t.run, t.item, v.strict, v.grade, v.staleness, v.lme_rule ?? '');
     } catch (e) {
