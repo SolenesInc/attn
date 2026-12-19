@@ -1,0 +1,171 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "stdio",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ],
+      "resources": [
+        {
+          "uri": "ui://notes/panel",
+          "name": "panel",
+          "mimeType": "text/html",
+          "text": "<p>Notes panel</p>"
+        },
+        {
+          "uri": "fake://notes/today",
+          "name": "today",
+          "mimeType": "text/plain",
+          "text": "Notes for today."
+        }
+      ]
+    },
+    "web": {
+      "transport": "http",
+      "tools": [
+        {
+          "name": "search",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "send": "say hello before the server calls"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "mcpServerStatus"
+        },
+        {
+          "call": "readMcpResource",
+          "args": [
+            "notes",
+            "ui://notes/panel"
+          ]
+        },
+        {
+          "call": "readMcpResource",
+          "args": [
+            "notes",
+            "fake://notes/today"
+          ]
+        },
+        {
+          "call": "toggleMcpServer",
+          "args": [
+            "notes",
+            false
+          ]
+        },
+        {
+          "call": "mcpServerStatus"
+        },
+        {
+          "call": "toggleMcpServer",
+          "args": [
+            "notes",
+            true
+          ]
+        },
+        {
+          "call": "reconnectMcpServer",
+          "args": [
+            "notes"
+          ]
+        },
+        {
+          "call": "setMcpServers",
+          "args": [
+            {
+              "notes": "$mcp:notes",
+              "web": "$mcp:web"
+            }
+          ]
+        },
+        {
+          "call": "setMcpPermissionModeOverride",
+          "args": [
+            "web",
+            "default"
+          ]
+        },
+        {
+          "call": "setMcpPermissionModeOverride",
+          "args": [
+            "web",
+            null
+          ]
+        },
+        {
+          "call": "mcpServerStatus"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello before the server calls"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    }
+  ]
+}

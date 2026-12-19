@@ -1,0 +1,64 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "perTaskStopAffordance": true
+      },
+      "steps": [
+        {
+          "send": "start a background helper"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "interrupt"
+        },
+        {
+          "release": "helper"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "start a background helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Background helper",
+              "prompt": "work slowly as the background helper",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "work slowly as the background helper"
+      },
+      "reply": {
+        "text": "Helper finished.",
+        "hold": {
+          "name": "helper",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

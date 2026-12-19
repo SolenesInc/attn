@@ -1,0 +1,9 @@
+{
+  "scenario": "mcp/user-dialog-no-handler",
+  "scenario_sha256": "04ac33cbd38360319e9e0a2102015cea52ac0ff00566dbbe8feea8ad6dbad3d3",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 402,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "errors/refusal-fallback",
+  "scenario_sha256": "955d06d0e6bea0f5594fb89b150f1f106bdca31884c39c351a3a4c7b849aebaf",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 389,
+  "identical_runs": 10
+}

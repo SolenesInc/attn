@@ -1,0 +1,9 @@
+{
+  "scenario": "background/interrupt-kills-background-agent",
+  "scenario_sha256": "b13280dd886e173ae921bbbb4369af222aff80f91f39d2007be9688855855739",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 443,
+  "identical_runs": 10
+}

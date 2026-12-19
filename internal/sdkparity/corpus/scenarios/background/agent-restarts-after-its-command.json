@@ -1,0 +1,89 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "start a helper that waits on a command"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "start a helper that waits on a command"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Waiting helper",
+              "prompt": "run the short command as the waiting helper",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "run the short command as the waiting helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 2; echo finished",
+              "description": "Short command",
+              "run_in_background": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Command running in background with ID"
+      },
+      "times": 1,
+      "reply": {
+        "text": "The command runs."
+      }
+    }
+  ]
+}

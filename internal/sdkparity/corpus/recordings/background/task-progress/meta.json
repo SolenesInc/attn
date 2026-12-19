@@ -1,0 +1,9 @@
+{
+  "scenario": "background/task-progress",
+  "scenario_sha256": "0fdc077c44d6d9ba359a14e72c1054599b2c9b37b4a5942d33bad7ff08aaa9a1",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 653,
+  "identical_runs": 10
+}

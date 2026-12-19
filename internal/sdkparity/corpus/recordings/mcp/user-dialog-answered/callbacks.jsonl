@@ -1,0 +1,1 @@
+{"callback":"onUserDialog","input":{"request":{"dialogKind":"refusal_fallback_prompt","payload":{"original_model":"claude-opus-5-5","fallback_model":"claude-opus-5"}},"options":{"requestId":"dialog-1"}},"answer":{"behavior":"cancelled"}}

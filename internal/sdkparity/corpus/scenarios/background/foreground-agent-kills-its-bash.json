@@ -1,0 +1,82 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "run a foreground helper"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "run a foreground helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Foreground helper",
+              "prompt": "start a watcher as the foreground helper",
+              "subagent_type": "general-purpose",
+              "run_in_background": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "start a watcher as the foreground helper"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 30",
+              "description": "Watch for a while",
+              "run_in_background": true
+            }
+          },
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 0.3",
+              "description": "Pause briefly"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Command running in background with ID"
+      },
+      "times": 1,
+      "reply": {
+        "text": "The watcher runs."
+      }
+    }
+  ]
+}

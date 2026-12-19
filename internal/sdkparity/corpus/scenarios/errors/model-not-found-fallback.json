@@ -1,0 +1,46 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "fallbackModel": "claude-sonnet-5"
+      },
+      "steps": [
+        {
+          "send": "answer on the fallback model"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "answer on the fallback model"
+      },
+      "times": 1,
+      "reply": {
+        "error": {
+          "status": 404,
+          "body": {
+            "type": "error",
+            "error": {
+              "type": "not_found_error",
+              "message": "model: claude-opus-5-5"
+            }
+          }
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "answer on the fallback model"
+      },
+      "reply": {
+        "text": "Answered on the fallback."
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{"call":"mcpServerStatus","result":[{"config":{"args":["notes","<root>/mcp/notes.json"],"command":"<root>/bin/fake-mcp","type":"stdio"},"name":"notes","scope":"dynamic","serverInfo":{"name":"notes","version":"0.0.0"},"source":"dynamic","status":"connected","tools":[{"annotations":{},"name":"lookup"}],"transport":"stdio"}]}
+{"call":"readMcpResource","result":{"contents":[{"uri":"ui://notes/panel","mimeType":"text/html","text":"<p>Notes panel</p>"}]}}
+{"call":"readMcpResource","threw":true}
+{"call":"toggleMcpServer","result":null}
+{"call":"mcpServerStatus","result":[{"config":{"args":["notes","<root>/mcp/notes.json"],"command":"<root>/bin/fake-mcp","type":"stdio"},"name":"notes","scope":"dynamic","source":"dynamic","status":"disabled","transport":"stdio"}]}
+{"call":"toggleMcpServer","result":null}
+{"call":"reconnectMcpServer","result":null}
+{"call":"setMcpServers","result":{"added":["notes","web"],"removed":[],"errors":{}}}
+{"call":"setMcpPermissionModeOverride","result":{}}
+{"call":"setMcpPermissionModeOverride","result":{}}
+{"call":"mcpServerStatus","result":[{"config":{"args":["notes","<root>/mcp/notes.json"],"command":"<root>/bin/fake-mcp","type":"stdio"},"name":"notes","scope":"dynamic","serverInfo":{"name":"notes","version":"0.0.0"},"source":"dynamic","status":"connected","tools":[{"annotations":{},"name":"lookup"}],"transport":"stdio"},{"config":{"type":"http","url":"http://127.0.0.1:<port>/mcp/web"},"name":"web","scope":"dynamic","serverInfo":{"name":"web","version":"0.0.0"},"source":"dynamic","status":"connected","tools":[{"annotations":{},"name":"search"}],"transport":"http"}]}

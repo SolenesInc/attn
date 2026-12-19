@@ -1,0 +1,77 @@
+{
+  "files": {
+    "work/README.md": "A file the subagent reads.\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits",
+        "agentProgressSummaries": true
+      },
+      "steps": [
+        {
+          "send": "ask a subagent to read the readme"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "ask a subagent to read the readme"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Read the readme",
+              "prompt": "read the readme for the progress subagent",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "read the readme for the progress subagent"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "README.md"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "A file the subagent reads"
+      },
+      "reply": {
+        "text": "The readme is one line long.",
+        "hold": {
+          "name": "subagent",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

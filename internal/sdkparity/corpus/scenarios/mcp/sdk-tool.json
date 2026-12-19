@@ -1,0 +1,78 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "sdk",
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "send": "look up the word in process"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "mcp__notes__lookup",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "look up the word in process"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "mcp__notes__lookup",
+            "input": {
+              "word": "parity"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

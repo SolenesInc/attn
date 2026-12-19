@@ -1,0 +1,9 @@
+{
+  "scenario": "errors/session-writes-lost",
+  "scenario_sha256": "046c6173ddad9c699eb6813d73464c0020eae699fd0c020b1c937ff67135bbb3",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 240,
+  "identical_runs": 10
+}

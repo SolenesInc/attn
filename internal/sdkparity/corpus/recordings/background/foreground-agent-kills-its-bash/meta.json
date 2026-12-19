@@ -1,0 +1,9 @@
+{
+  "scenario": "background/foreground-agent-kills-its-bash",
+  "scenario_sha256": "cbc7796f07ea697e0654dd5b03a1bbec870f4260710bf3f1a7403eaf60c399d0",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1599,
+  "identical_runs": 10
+}

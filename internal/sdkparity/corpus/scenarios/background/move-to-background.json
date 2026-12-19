@@ -1,0 +1,60 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "run the slow command"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "call": "backgroundTasks",
+          "args": [
+            "toolu_not_running"
+          ]
+        },
+        {
+          "call": "backgroundTasks"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "call": "backgroundTasks"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "run the slow command"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 5; echo slept",
+              "description": "Sleep then echo"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

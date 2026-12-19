@@ -4,7 +4,12 @@
 # Options
 member:Options.stderr                         planned
 
+# captures
+capture.argv:--fallback-model=                planned
+capture.argv:--no-such-flag                   not-applicable  an unknown flag errors/unknown-flag-exit passes through extraArgs to make the CLI fail
+
 # stdout kinds
+capture.stdout:system/model_fallback          planned
 wire.stdout:auth_status                       planned
 wire.stdout:rate_limit_event                  planned
 wire.stdout:system/api_retry                  planned

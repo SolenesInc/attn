@@ -1,0 +1,40 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "steps": [
+        {
+          "send": "ask for something refused"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "error"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "ask for something refused"
+      },
+      "times": 1,
+      "reply": {
+        "text": "I cannot help with that.",
+        "stop_reason": "refusal"
+      }
+    },
+    {
+      "when": {
+        "prompt": "safety classifier"
+      },
+      "times": 1,
+      "reply": {
+        "text": "Still cannot.",
+        "stop_reason": "refusal"
+      }
+    }
+  ]
+}

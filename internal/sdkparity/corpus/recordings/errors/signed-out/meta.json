@@ -1,0 +1,9 @@
+{
+  "scenario": "errors/signed-out",
+  "scenario_sha256": "0febd352bbfcabd35660bea91a4b04445b20a0eee3230615f0e92c17d83f69ee",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 179,
+  "identical_runs": 10
+}

@@ -46,6 +46,9 @@ message:SDKElicitationCompleteMessage                           planned
 
 # captures
 capture.argv:--await-initialize                                 planned
+capture.argv:--mcp-config+                                      planned
+capture.argv:--strict-mcp-config                                planned
+capture.control_request:set_mcp_permission_mode_override        planned
 
 # types
 decl:CreateSdkMcpServerOptions                                  planned

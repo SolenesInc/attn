@@ -1,0 +1,92 @@
+{
+  "mcp": {
+    "forms": {
+      "transport": "stdio",
+      "tools": [
+        {
+          "name": "signup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          },
+          "elicit": {
+            "message": "Which name should the account use?",
+            "requestedSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "forms": "$mcp:forms"
+        }
+      },
+      "steps": [
+        {
+          "send": "sign up with the form"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "mcp__forms__signup",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "sign up with the form"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "mcp__forms__signup",
+            "input": {
+              "word": "x"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

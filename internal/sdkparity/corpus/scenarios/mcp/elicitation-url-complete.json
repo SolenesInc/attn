@@ -1,0 +1,97 @@
+{
+  "mcp": {
+    "auth": {
+      "transport": "stdio",
+      "tools": [
+        {
+          "name": "connect",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          },
+          "elicit": {
+            "mode": "url",
+            "message": "Sign in to the fake service",
+            "url": "https://example.invalid/auth",
+            "elicitationId": "elicit-url-1"
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "mcpServers": {
+          "auth": "$mcp:auth"
+        }
+      },
+      "steps": [
+        {
+          "send": "connect the account"
+        },
+        {
+          "await": "message:system/elicitation_complete"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "mcp__auth__connect",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ],
+    "onElicitation": [
+      {
+        "answer": {
+          "action": "accept"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "connect the account"
+      },
+      "reply": {
+        "tool_use": [
+          {
+            "name": "mcp__auth__connect",
+            "input": {
+              "word": "x"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

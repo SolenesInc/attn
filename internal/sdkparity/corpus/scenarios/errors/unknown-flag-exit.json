@@ -1,0 +1,33 @@
+{
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "extraArgs": {
+          "no-such-flag": null
+        }
+      },
+      "steps": [
+        {
+          "send": "answer with a bad flag"
+        },
+        {
+          "await": "error"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "stderr": true
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "answer with a bad flag"
+      },
+      "reply": {
+        "text": "Unreachable."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "mcp/argv-delivery-strict",
+  "scenario_sha256": "738bb4ffa9c26c4068f9260ec061695c6dd05dd7bb9a63ced994acd8434c0228",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 464,
+  "identical_runs": 10
+}
