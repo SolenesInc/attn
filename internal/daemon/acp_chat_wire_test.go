@@ -92,7 +92,7 @@ func TestAChatWhoseAgentAnswersBeforeItsLaunchIsActivatedGoesIdleWithTheAnswer(t
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	activating := w.PauseAt(pausepoint.AgentLaunchActivating)
-	answered := w.PauseAt(pausepoint.ACPRunEndReported)
+	answered := w.PauseAt(pausepoint.ChatRunEndReported)
 	session := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr("find the flaky test")
 	})

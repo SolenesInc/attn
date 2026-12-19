@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -25,8 +26,8 @@ type accounts struct {
 func (h *Harness) providerID() string { return cmp.Or(h.def.Harness.Provider.ID, string(h.def.ID())) }
 
 func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProvider, error) {
-	if !h.enabled() {
-		return protocol.ChatProvider{}, errOff
+	if !h.Enabled() {
+		return protocol.ChatProvider{}, chat.ErrOff
 	}
 	p := protocol.ChatProvider{ID: h.providerID(), Name: h.def.Harness.DisplayName, Kind: string(h.def.ID()), SignIn: []string{}}
 	if health := h.Health(ctx); health.Installation == harness.Missing {
@@ -207,8 +208,8 @@ func (h *Harness) SignInAnswer(ctx context.Context, flow string, answer harness.
 }
 
 func (h *Harness) on() error {
-	if !h.enabled() {
-		return errOff
+	if !h.Enabled() {
+		return chat.ErrOff
 	}
 	return nil
 }

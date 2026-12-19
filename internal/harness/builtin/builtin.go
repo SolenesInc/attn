@@ -4,6 +4,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/acp"
+	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
@@ -23,13 +24,13 @@ func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
 	for _, def := range chatdef.Definitions {
 		h := def.Harness
 		h.Terminal = terminals[h.ID]
-		h.Chat = chatAdapters[def.Protocol](def, h.Terminal, host(""), acp.Deps{Hosts: chats.Hosts, Log: chats.Log})
+		h.Chat = chatAdapters[def.Protocol](def, h.Terminal, host(""), chat.Deps{Hosts: chats.Hosts, Log: chats.Log})
 		all = append(all, h)
 	}
 	return all
 }
 
-var chatAdapters = map[chatdef.Protocol]func(chatdef.Definition, harness.Adapter, harness.Host, acp.Deps) harness.ChatAdapter{
+var chatAdapters = map[chatdef.Protocol]func(chatdef.Definition, harness.Adapter, harness.Host, chat.Deps) harness.ChatAdapter{
 	chatdef.ACP: acp.New,
 }
 

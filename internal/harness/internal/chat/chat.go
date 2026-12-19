@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"context"
@@ -11,10 +11,8 @@ import (
 	"sync"
 	"time"
 
-	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
-	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -29,14 +27,19 @@ const retryAfter = time.Second
 // 627 Claude Code sessions came within 15 minutes, each later minute adding under 0.5%.
 const idleAfter = 15 * time.Minute
 
-type chat struct {
+const (
+	StopUnsent = "unsent"
+	PageSize   = 64
+)
+
+type Chat struct {
 	h     *Harness
 	id    harness.SessionID
 	log   *chatlog.Chat
 	store *chatlog.Log
 
 	mu        sync.Mutex
-	agent     *chatconn.Agent
+	agent     *Agent
 	ending    bool
 	again     bool
 	closing   bool
@@ -49,9 +52,13 @@ type chat struct {
 	working  bool
 }
 
-func (c *chat) epoch() string { return string(c.id) }
+func (c *Chat) ID() harness.SessionID { return c.id }
 
-func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
+func (c *Chat) Log() *chatlog.Chat { return c.log }
+
+func (c *Chat) epoch() string { return string(c.id) }
+
+func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -90,7 +97,7 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
-	executable, err := c.h.host.Executable(c.h.def.ID(), harness.Chat, c.h.def.Executable, "")
+	spawn, err := c.h.mapper(c).Spawn(ctx, Spawning{Dir: dir})
 	if err != nil {
 		return err
 	}
@@ -98,19 +105,17 @@ func (c *chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 	if err != nil {
 		return err
 	}
-	argv := append([]string{executable}, c.h.def.Args...)
-	env := c.h.agentEnv(executable, c.h.inAttn(c.id))
-	host, _, err := hosts.Start(ctx, harnesshost.Agent{ID: id, Argv: argv, Env: env, Cwd: dir})
+	host, _, err := hosts.Start(ctx, harnesshost.Agent{ID: id, Argv: spawn.Argv, Env: spawn.Env, Cwd: spawn.Dir})
 	if err != nil {
-		return fmt.Errorf("start %s: %w", executable, err)
+		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
-	agent := chatconn.Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}}); err != nil {
+	agent := Agent{Host: host, ID: id}
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}
 	c.agent = &agent
-	c.h.host.Life().Go("acpChat", func() { c.run(agent) })
+	c.h.host.Life().Go("chat", func() { c.run(agent) })
 	return nil
 }
 
@@ -122,11 +127,11 @@ func agentID(s harness.SessionID) (string, error) {
 	return string(s) + "-" + hex.EncodeToString(b), nil
 }
 
-func (c *chat) run(agent chatconn.Agent) {
+func (c *Chat) run(agent Agent) {
 	ctx := c.h.host.Life().Context()
 	for {
-		err := chatconn.Open(c.log, agent, &handler{c: c, agent: agent, calls: map[string]chatlog.Call{}}).Run(ctx)
-		if errors.Is(err, chatconn.ErrEnded) || ctx.Err() != nil {
+		err := c.conn(agent).Run(ctx)
+		if errors.Is(err, ErrEnded) || ctx.Err() != nil {
 			break
 		}
 		c.h.host.Logf("%s: chat %s: agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
@@ -149,8 +154,8 @@ func (c *chat) run(agent chatconn.Agent) {
 	again, closing := c.again, c.closing
 	c.ending, c.again = false, false
 	c.mu.Unlock()
-	pausepoint.At(pausepoint.ACPAgentEnded)
-	defer pausepoint.At(pausepoint.ACPAgentEndHandled)
+	pausepoint.At(pausepoint.ChatAgentEnded)
+	defer pausepoint.At(pausepoint.ChatAgentEndHandled)
 	switch {
 	case closing:
 		c.remove(ctx)
@@ -172,29 +177,33 @@ func (c *chat) run(agent chatconn.Agent) {
 	}
 }
 
-func (c *chat) stopAgent(agent chatconn.Agent) {
+func (c *Chat) conn(agent Agent) *Conn {
+	return &Conn{log: c.log, agent: agent, mapper: c.h.mapper(c), chat: c}
+}
+
+func (c *Chat) stopAgent(agent Agent) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stopLocked(agent)
 }
 
-func (c *chat) stopLocked(agent chatconn.Agent) {
+func (c *Chat) stopLocked(agent Agent) {
 	c.ending = true
 	c.wake()
-	c.h.host.Life().Go("acpChatStop", func() {
+	c.h.host.Life().Go("chatStop", func() {
 		if err := agent.Host.Stop(c.h.host.Life().Context(), agent.ID); err != nil {
 			c.h.host.Logf("%s: chat %s: stop agent %s: %v", c.h.def.ID(), c.id, agent.ID, err)
 		}
 	})
 }
 
-func (c *chat) leaving(agent chatconn.Agent) bool {
+func (c *Chat) leaving(agent Agent) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ending || c.agent == nil || c.agent.ID != agent.ID
 }
 
-func (c *chat) rest(agent chatconn.Agent, idle bool) {
+func (c *Chat) rest(agent Agent, idle bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !idle || c.agent == nil || c.agent.ID != agent.ID || c.ending || c.closing {
@@ -216,19 +225,19 @@ func (c *chat) rest(agent chatconn.Agent, idle bool) {
 	c.resting = timer
 }
 
-func (c *chat) wake() {
+func (c *Chat) wake() {
 	if c.resting != nil {
 		c.resting.Stop()
 		c.resting = nil
 	}
 }
 
-func (c *chat) recover(ctx context.Context) error {
+func (c *Chat) recover(ctx context.Context) error {
 	head, err := c.log.Head(ctx)
 	if err != nil {
 		return err
 	}
-	incarnation, id, ok := chatconn.JournalOf(head.Journal.Host)
+	incarnation, id, ok := JournalOf(head.Journal.Host)
 	if !ok {
 		return nil
 	}
@@ -245,17 +254,17 @@ func (c *chat) recover(ctx context.Context) error {
 	} else if err != nil {
 		return err
 	}
-	agent := chatconn.Agent{Host: host, ID: id}
+	agent := Agent{Host: host, ID: id}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.agent == nil {
 		c.agent = &agent
-		c.h.host.Life().Go("acpChat", func() { c.run(agent) })
+		c.h.host.Life().Go("chat", func() { c.run(agent) })
 	}
 	return nil
 }
 
-func (c *chat) close() {
+func (c *Chat) close() {
 	c.mu.Lock()
 	c.closing = true
 	agent := c.agent
@@ -267,7 +276,7 @@ func (c *chat) close() {
 	c.remove(c.h.host.Life().Context())
 }
 
-func (c *chat) remove(ctx context.Context) {
+func (c *Chat) remove(ctx context.Context) {
 	if head, err := c.log.Head(ctx); err == nil {
 		c.removeJournal(head.Journal.Host)
 	}
@@ -277,8 +286,8 @@ func (c *chat) remove(ctx context.Context) {
 	c.h.forget(c)
 }
 
-func (c *chat) removeJournal(mark string) {
-	incarnation, id, ok := chatconn.JournalOf(mark)
+func (c *Chat) removeJournal(mark string) {
+	incarnation, id, ok := JournalOf(mark)
 	if !ok {
 		return
 	}
@@ -291,7 +300,7 @@ func (c *chat) removeJournal(mark string) {
 	}
 }
 
-func (c *chat) report(position int64, working, turned bool) {
+func (c *Chat) report(position int64, working, turned bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
 	if position <= 0 || c.reported != 0 && working == c.working && (position == c.reported || !turned) {
@@ -304,11 +313,11 @@ func (c *chat) report(position int64, working, turned bool) {
 	}
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
 	if !working {
-		pausepoint.At(pausepoint.ACPRunEndReported)
+		pausepoint.At(pausepoint.ChatRunEndReported)
 	}
 }
 
-func (c *chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
+func (c *Chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if thePersons {
@@ -318,13 +327,13 @@ func (c *chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
 	return c.stoppedAt, !c.stoppedAt.IsZero() && c.h.host.Clock().Now().Sub(c.stoppedAt) < harness.StopHold
 }
 
-func (c *chat) resumeInput() {
+func (c *Chat) resumeInput() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stoppedAt = time.Time{}
 }
 
-func (c *chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
+func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
 	if turn != harness.Interrupt {
 		return harness.Queue, nil
 	}
@@ -336,13 +345,13 @@ func (c *chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUs
 	if err != nil {
 		return harness.Queue, err
 	}
-	if !running || firstInterrupt(stored) != nil {
+	if !running || FirstInterrupt(stored) != nil {
 		return harness.Queue, nil
 	}
 	return harness.Interrupt, nil
 }
 
-func (c *chat) interrupt(ctx context.Context, request string) error {
+func (c *Chat) interrupt(ctx context.Context, request string) error {
 	c.mu.Lock()
 	done := c.stops[request]
 	if !done {
@@ -361,7 +370,7 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 		if err != nil {
 			return err
 		}
-		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.now()}
+		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.Now()}
 		var moved []chatlog.InputChange
 		var rings []chatlog.Input
 		for _, in := range inputs {
@@ -392,7 +401,7 @@ func (c *chat) interrupt(ctx context.Context, request string) error {
 	}
 }
 
-func (c *chat) serve(ctx context.Context) error {
+func (c *Chat) serve(ctx context.Context) error {
 	err := c.start(ctx, "", nil)
 	if err != nil {
 		c.startFailed(ctx, err)
@@ -400,19 +409,19 @@ func (c *chat) serve(ctx context.Context) error {
 	return err
 }
 
-func (c *chat) startFailed(ctx context.Context, reason error) {
+func (c *Chat) startFailed(ctx context.Context, reason error) {
 	c.h.host.Logf("%s: chat %s: start its agent: %v", c.h.def.ID(), c.id, reason)
 	stored, err := c.log.Stored(ctx)
 	if err != nil || len(stored) == 0 {
 		return
 	}
 	var b chatlog.Batch
-	at := c.now()
+	at := c.Now()
 	for _, in := range stored {
 		b.Inputs = append(b.Inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
 		b.Entries = append(b.Entries,
 			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}},
-			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: stopUnsent, Message: "attn could not start the agent: " + reason.Error(), At: at}})
+			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: "attn could not start the agent: " + reason.Error(), At: at}})
 	}
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
@@ -422,12 +431,12 @@ func (c *chat) startFailed(ctx context.Context, reason error) {
 	c.report(head.Position, false, true)
 }
 
-func (c *chat) resume(ctx context.Context) error {
-	waiting, err := c.log.Waiting(ctx)
+func (c *Chat) resume(ctx context.Context) error {
+	working, err := c.h.mapper(c).Working(ctx)
 	if err != nil {
 		return err
 	}
-	if waitOn(waiting, acpconn.MethodSessionPrompt) != nil {
+	if working {
 		return errors.New("the chat is working")
 	}
 	run, err := lastRun(ctx, c.log)
@@ -438,10 +447,10 @@ func (c *chat) resume(ctx context.Context) error {
 		return errors.New("the chat's last run did not end short of an answer")
 	}
 	in := chatlog.Input{ID: "continue/" + run.endID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Text: run.facts()}
-	if run.end.StopReason == stopUnsent && run.user != nil {
+	if run.end.StopReason == StopUnsent && run.user != nil {
 		in.Author, in.Text = run.user.Author, run.user.Text
 	}
-	notice := chatlog.Add{ID: in.ID, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), At: c.now()}}
+	notice := chatlog.Add{ID: in.ID, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), At: c.Now()}}
 	_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Take{Input: in}}, Entries: []chatlog.Change{notice}})
 	if errors.Is(err, chatlog.ErrConflict) {
 		return errors.New("the chat's last run was continued already")
@@ -453,7 +462,7 @@ func (c *chat) resume(ctx context.Context) error {
 	return c.serve(ctx)
 }
 
-func (c *chat) now() int64 { return c.h.host.Clock().Now().UnixMilli() }
+func (c *Chat) Now() int64 { return c.h.host.Clock().Now().UnixMilli() }
 
 func author(voice harness.Voice) chatlog.Author {
 	if voice == harness.VoiceUser {
@@ -468,10 +477,10 @@ func author(voice harness.Voice) chatlog.Author {
 
 func ptr[T any](v T) *T { return &v }
 
-func waitOn(waiting []chatlog.Wait, method string) *chatlog.Wait {
-	for i := range waiting {
-		if waiting[i].Method == method {
-			return &waiting[i]
+func FirstInterrupt(stored []chatlog.Input) *chatlog.Input {
+	for i := range stored {
+		if stored[i].Turn == harness.Interrupt {
+			return &stored[i]
 		}
 	}
 	return nil

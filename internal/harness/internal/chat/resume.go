@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 	run := lastRunRead{}
 	before := int64(0)
 	for {
-		page, err := log.Page(ctx, before, pageSize)
+		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
 			return run, err
 		}
@@ -47,7 +47,7 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 				}
 			}
 		}
-		if len(page.Entries) < pageSize {
+		if len(page.Entries) < PageSize {
 			return run, nil
 		}
 		before = page.Entries[0].Seq
@@ -57,7 +57,7 @@ func lastRun(ctx context.Context, log *chatlog.Chat) (lastRunRead, error) {
 func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 	before := int64(0)
 	for {
-		page, err := log.Page(ctx, before, pageSize)
+		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
 			return false, err
 		}
@@ -70,7 +70,7 @@ func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 				return true, nil
 			}
 		}
-		if len(page.Entries) < pageSize {
+		if len(page.Entries) < PageSize {
 			return false, nil
 		}
 		before = page.Entries[0].Seq

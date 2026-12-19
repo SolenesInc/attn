@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"context"
@@ -21,8 +21,8 @@ const catchUpOutputChars = 2_000
 
 var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindCall}
 
-func (h *handler) catchUp(ctx context.Context, owed int64) (string, error) {
-	return renderCatchUp(ctx, h.c.log, owed, catchUpChars, len(h.tools()) > 0)
+func CatchUp(ctx context.Context, log *chatlog.Chat, owed int64, tools bool) (string, error) {
+	return renderCatchUp(ctx, log, owed, catchUpChars, tools)
 }
 
 // renderCatchUp tells the messages and calls of the chat after seq owed, oldest first, with no reasoning, within
@@ -41,7 +41,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	oldestBefore, oldestAfter := int64(0), int64(0)
 	whole := false
 	for before := int64(0); !whole; {
-		page, err := log.Page(ctx, before, pageSize)
+		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
 			return "", err
 		}
@@ -75,7 +75,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 		if full {
 			break
 		}
-		if len(page.Entries) < pageSize {
+		if len(page.Entries) < PageSize {
 			whole = true
 		}
 		if len(page.Entries) > 0 {

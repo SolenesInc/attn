@@ -10,6 +10,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -32,12 +33,7 @@ func (h modelTestHost) Clock() harness.Clock { return h.clock }
 
 func newTestHarness(t *testing.T, id harness.ID, displayName string, log *chatlog.Log) *Harness {
 	t.Helper()
-	return &Harness{
-		def:   chatdef.Definition{Harness: harness.Harness{ID: id, DisplayName: displayName}},
-		host:  modelTestHost{clock: stepclock.New()},
-		deps:  Deps{Log: func() (*chatlog.Log, error) { return log, nil }},
-		chats: map[harness.SessionID]*chat{},
-	}
+	return newHarness(chatdef.Definition{Harness: harness.Harness{ID: id, DisplayName: displayName}}, nil, modelTestHost{clock: stepclock.New()}, chat.Deps{Log: func() (*chatlog.Log, error) { return log, nil }})
 }
 
 func TestACatalogListsAStandInAsAnAliasOfTheModelItsDescriptionNames(t *testing.T) {
@@ -124,7 +120,7 @@ func TestModelRefusesToCommitWhenAnotherHarnessHoldsTheChat(t *testing.T) {
 			if _, err := b.Model(ctx, "s1", "b-model", "low"); err == nil {
 				t.Fatal("superseded harness Model succeeded, want error")
 			}
-			now, err := chatModel(ctx, c)
+			now, err := chat.ModelOf(ctx, c)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,7 +182,7 @@ func TestModelCancellingAPendingSwitchWithEmptyModelDoesNotCopyTheOtherHarnesses
 			if head.LeavingFor != nil {
 				t.Fatalf("head.LeavingFor = %+v, want nil after cancel", head.LeavingFor)
 			}
-			now, err := chatModel(ctx, c)
+			now, err := chat.ModelOf(ctx, c)
 			if err != nil {
 				t.Fatal(err)
 			}

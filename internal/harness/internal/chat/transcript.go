@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"context"
@@ -44,7 +44,7 @@ func parseCursor(s string) (cursor, error) {
 }
 
 func (h *Harness) readable(ref harness.ConversationRef) (*chatlog.Chat, error) {
-	if !h.enabled() || ref.Session == "" || h.host.Sessions().Get(ref.Session) == nil {
+	if !h.Enabled() || ref.Session == "" || h.host.Sessions().Get(ref.Session) == nil {
 		return nil, harness.ErrTranscriptUnavailable
 	}
 	c, err := h.chat(ref.Session)
@@ -73,7 +73,7 @@ func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcr
 		return out, err
 	}
 	for seq := from.seq; ; {
-		read, err := log.From(ctx, seq, pageSize)
+		read, err := log.From(ctx, seq, PageSize)
 		if err != nil {
 			return transcript.EventPage{}, err
 		}
@@ -100,7 +100,7 @@ func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcr
 				return out, nil
 			}
 		}
-		if len(read.Entries) < pageSize {
+		if len(read.Entries) < PageSize {
 			return out, nil
 		}
 		seq = read.Entries[len(read.Entries)-1].Seq + 1
@@ -191,7 +191,7 @@ func (h *Harness) LastReply(ctx context.Context, ref harness.ConversationRef, ma
 		return "", nil
 	}
 	for before := int64(0); ; {
-		read, err := log.Page(ctx, before, pageSize)
+		read, err := log.Page(ctx, before, PageSize)
 		if err != nil || len(read.Entries) == 0 {
 			return "", err
 		}
@@ -214,13 +214,13 @@ func (h *Harness) Window(ctx context.Context, ref harness.ConversationRef) (harn
 	if err != nil {
 		return harness.AssistantWindow{}, false
 	}
-	read, err := log.Page(ctx, 0, pageSize+1)
+	read, err := log.Page(ctx, 0, PageSize+1)
 	if err != nil {
 		return harness.AssistantWindow{}, false
 	}
 	window := transcript.NewAnnotatableWindow()
 	entries := read.Entries
-	if len(entries) > pageSize {
+	if len(entries) > PageSize {
 		window.MarkPrefixOmitted()
 		entries = entries[1:]
 	}
@@ -240,7 +240,7 @@ func (h *Harness) Activity(ctx context.Context, ref harness.ConversationRef, kin
 	}
 	switch kind {
 	case "head":
-		read, err := log.Page(ctx, 0, pageSize)
+		read, err := log.Page(ctx, 0, PageSize)
 		if err != nil || len(read.Entries) == 0 {
 			return result, nil
 		}

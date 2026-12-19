@@ -49,7 +49,7 @@ const (
 
 // spikeClient makes the calls the spike made in claude-kill.journal and keeps each line the agent wrote as one
 // entry, named by where the line ends in the journal.
-type spikeClient struct{}
+type spikeClient struct{ chatconn.Mapper }
 
 func (spikeClient) Step(st *chatconn.Step) error {
 	s := newStep(st)

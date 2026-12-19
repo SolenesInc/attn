@@ -118,7 +118,7 @@ func TestWordsSentAfterAPickedHarnessTookTheChatAreAnsweredByItWhenTheHarnessLef
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
 
-	ended, handled := w.PauseAt(pausepoint.ACPAgentEnded), w.PassesOf(pausepoint.ACPAgentEndHandled)
+	ended, handled := w.PauseAt(pausepoint.ChatAgentEnded), w.PassesOf(pausepoint.ChatAgentEndHandled)
 	requireTalked(t, "a pick of Codex's Astra", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
 	ended.Await()
 	switchTo(t, app, session, "model-2", fakeagent.Codex, "gpt-6.2-astra")

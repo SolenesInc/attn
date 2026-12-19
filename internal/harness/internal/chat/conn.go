@@ -29,8 +29,26 @@ func JournalOf(mark string) (incarnation, agent string, ok bool) {
 	return incarnation, agent, ok && incarnation != "" && agent != ""
 }
 
-type Handler interface {
-	Step(*Step) error
+type Mapper interface {
+	Spawn(ctx context.Context, s Spawning) (Spawn, error)
+	Step(st *Step) error
+	Working(ctx context.Context) (bool, error)
+	Offered(agentConfig string) (current string, offered []string)
+}
+
+type Spawning struct {
+	Dir string
+}
+
+type Spawn struct {
+	Argv, Env []string
+	Dir       string
+	Out       []string
+}
+
+type Activity struct {
+	Working bool
+	Turned  bool
 }
 
 type Received struct {
@@ -49,12 +67,24 @@ type Exit struct {
 
 type Step struct {
 	Head    chatlog.Head
+	Agent   Agent
 	Waiting []chatlog.Wait
 	Got     []Received
 
+	chat     *Chat
 	batch    chatlog.Batch
 	answered []int64
 }
+
+func (s *Step) Report(a Activity) { s.chat.report(s.Head.Position, a.Working, a.Turned) }
+
+func (s *Step) Idle(idle bool) { s.chat.rest(s.Agent, idle) }
+
+func (s *Step) Ending() bool { return s.chat.leaving(s.Agent) }
+
+func (s *Step) Stop() { s.chat.stopAgent(s.Agent) }
+
+func (s *Step) Switching() bool { return s.chat.leavesFor(s.Head) != nil }
 
 func (s *Step) NextSeq() int64 { return s.Head.OutSeq + int64(len(s.batch.Out)) + 1 }
 
@@ -82,13 +112,14 @@ func (s *Step) SetAgentConfig(config string) { s.batch.AgentConfig = config }
 func (s *Step) SetCaughtUp() { s.batch.CaughtUp = true }
 
 type Conn struct {
-	chat    *chatlog.Chat
-	agent   Agent
-	handler Handler
+	log    *chatlog.Chat
+	agent  Agent
+	mapper Mapper
+	chat   *Chat
 }
 
-func Open(chat *chatlog.Chat, agent Agent, handler Handler) *Conn {
-	return &Conn{chat: chat, agent: agent, handler: handler}
+func Open(log *chatlog.Chat, agent Agent, mapper Mapper) *Conn {
+	return &Conn{log: log, agent: agent, mapper: mapper}
 }
 
 func (c *Conn) Run(ctx context.Context) error {
@@ -104,7 +135,7 @@ func (c *Conn) Run(ctx context.Context) error {
 	var sent int64
 	seen := int64(-1)
 	for {
-		head, err := c.chat.Head(ctx)
+		head, err := c.log.Head(ctx)
 		if err != nil {
 			return err
 		}
@@ -170,7 +201,7 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 	defer cancel()
 	committed := make(chan struct{})
 	go func() {
-		if _, err := c.chat.Wait(waitCtx, seen); err == nil {
+		if _, err := c.log.Wait(waitCtx, seen); err == nil {
 			close(committed)
 		}
 	}()
@@ -187,11 +218,11 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 }
 
 func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine, hostGone bool) (bool, error) {
-	waiting, err := c.chat.Waiting(ctx)
+	waiting, err := c.log.Waiting(ctx)
 	if err != nil {
 		return false, err
 	}
-	step := &Step{Head: head, Waiting: waiting}
+	step := &Step{Head: head, Agent: c.agent, Waiting: waiting, chat: c.chat}
 	var passed int64
 	ended := false
 	for _, l := range lines {
@@ -213,7 +244,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 			step.Got = append(step.Got, Received{End: l.End, At: l.At, Exited: exit})
 		}
 	}
-	if err := c.handler.Step(step); err != nil {
+	if err := c.mapper.Step(step); err != nil {
 		return false, err
 	}
 	batch := step.batch
@@ -230,7 +261,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 		}
 	}
 	pausepoint.At(pausepoint.ChatBatchCommitting)
-	if _, err := c.chat.Commit(ctx, batch); err != nil {
+	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return false, fmt.Errorf("chat: commit journal to %d: %w", offsetOf(batch), err)
 	}
 	pausepoint.At(pausepoint.ChatBatchCommitted)
@@ -238,7 +269,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 }
 
 func (c *Conn) read(ctx context.Context, head chatlog.Head, passed int64) (int64, error) {
-	out, err := c.chat.Outbox(ctx)
+	out, err := c.log.Outbox(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -250,7 +281,7 @@ func (c *Conn) read(ctx context.Context, head chatlog.Head, passed int64) (int64
 }
 
 func (c *Conn) send(ctx context.Context, sent int64) (int64, error) {
-	out, err := c.chat.Outbox(ctx)
+	out, err := c.log.Outbox(ctx)
 	if err != nil {
 		return sent, err
 	}

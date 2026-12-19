@@ -1,29 +1,25 @@
-package acp
+package chat
 
 import (
 	"context"
 	"math"
-	"os"
 
-	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/sessioncost"
-	"github.com/victorarias/attn/internal/tooldetect"
 )
 
 // usageSource is the one source of a chat's cost, whichever harness runs it, so a report of any of them replaces the
 // last.
 const usageSource = "chat"
 
-func (h *handler) reportUsage(ctx context.Context) {
-	marks, err := h.c.log.Marks(ctx, math.MaxInt64)
+func (c *Chat) ReportUsage(ctx context.Context) {
+	marks, err := c.log.Marks(ctx, math.MaxInt64)
 	if err != nil {
-		h.c.h.host.Logf("%s: chat %s: read what its runs spent: %v", h.c.h.def.ID(), h.c.id, err)
+		c.h.host.Logf("%s: chat %s: read what its runs spent: %v", c.h.def.ID(), c.id, err)
 		return
 	}
 	if spent := spentBy(marks.Entries); len(spent) > 0 {
-		h.c.h.host.Events().Usage(h.c.id, usageSource, true, spent)
+		c.h.host.Events().Usage(c.id, usageSource, true, spent)
 	}
 }
 
@@ -57,27 +53,4 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 		spent = append(spent, sessioncost.Observation{ObservationID: e.ID, Model: model, Purpose: sessioncost.PurposeAgent, Usage: usage})
 	}
 	return spent
-}
-
-func (h *handler) reportTool(call chatlog.Call) {
-	home, _ := os.UserHomeDir()
-	var use harness.ToolUse
-	switch call.Tool {
-	case chatlog.ToolEdit:
-		if call.Name != acpconn.ToolEdit {
-			break
-		}
-		use.EditedFiles = tooldetect.MarkdownFiles(call.Paths, h.cwd(), home)
-		if len(call.Paths) == 0 {
-			use.EditedFiles = tooldetect.MarkdownEdits("edit", call.Input, h.cwd(), home)
-		}
-	case chatlog.ToolExecute:
-		use.PullRequests = tooldetect.PullRequestsCreated("shell", call.Input, call.Output.Text)
-	}
-	if len(use.EditedFiles) == 0 && len(use.PullRequests) == 0 {
-		return
-	}
-	if err := h.c.h.host.Events().Tool(h.c.id, use); err != nil {
-		h.c.h.host.Logf("%s: chat %s: record what call %s did: %v", h.c.h.def.ID(), h.c.id, call.Name, err)
-	}
 }

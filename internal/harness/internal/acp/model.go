@@ -4,14 +4,11 @@ import (
 	"bufio"
 	"cmp"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"os"
 	"os/exec"
 	"slices"
@@ -99,94 +96,6 @@ func standsFor(models []acpconn.ConfigOptionValue) string {
 
 func isVersion(word string) bool {
 	return word != "" && word[0] >= '0' && word[0] <= '9' && strings.Trim(word, "0123456789.") == ""
-}
-
-func chatModel(ctx context.Context, log *chatlog.Chat) (*chatlog.Model, error) {
-	marks, err := log.Marks(ctx, math.MaxInt64)
-	if err != nil {
-		return nil, err
-	}
-	var newest *chatlog.Model
-	for _, e := range marks.Entries {
-		if n, ok := e.Data.(chatlog.Notice); ok && n.Model != nil {
-			newest = n.Model
-		}
-	}
-	return newest, nil
-}
-
-func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort string) (string, error) {
-	c, err := h.heldChat(s)
-	if err != nil {
-		return "", err
-	}
-	head, err := c.log.Head(ctx)
-	if err != nil {
-		return "", err
-	}
-	stays := c.leavesFor(head) != nil
-	if stays && head.Harness != h.def.ID() {
-		return "", switching(s, *head.LeavingFor)
-	}
-	if head.Harness != h.def.ID() {
-		if err := c.claim(ctx); err != nil {
-			return "", err
-		}
-		if head, err = c.log.Head(ctx); err != nil {
-			return "", err
-		}
-		if head.Harness != h.def.ID() {
-			return "", c.notHeld(head)
-		}
-	}
-	if offered := configOf(head.AgentConfig); model != "" && offered.option(acpconn.CategoryModel) != nil && !offered.offers(acpconn.CategoryModel, model) {
-		return "", fmt.Errorf("%s offers no model %q", h.def.Harness.DisplayName, model)
-	}
-	now, err := chatModel(ctx, c.log)
-	if err != nil {
-		return "", err
-	}
-	if model == "" {
-		if now != nil && now.Harness == h.def.ID() {
-			model = now.ID
-		} else {
-			model = configOf(head.AgentConfig).current(acpconn.CategoryModel)
-		}
-	}
-	picked := chatlog.Model{Harness: h.def.ID(), ID: model, Effort: effort, Asked: true}
-	if !stays && now != nil && *now == picked {
-		return model, nil
-	}
-	pick, err := pickID()
-	if err != nil {
-		return "", err
-	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Author: ptr(author(harness.VoiceUser)), Model: &picked, At: c.now()}
-	if now != nil && now.Harness != h.def.ID() {
-		asked.Text = switched(now, picked)
-	}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: pick, Data: asked}}, Stays: stays}); err != nil {
-		return "", err
-	}
-	return model, nil
-}
-
-func pickID() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return "model/" + hex.EncodeToString(b), nil
-}
-
-func (h *Harness) askLaunchModel(ctx context.Context, c *chat, req harness.LaunchRequest) error {
-	current, err := chatModel(ctx, c.log)
-	if err != nil || current != nil {
-		return err
-	}
-	asked := chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: h.def.ID(), ID: req.Options.Model, Effort: req.Options.Effort, Asked: true}}
-	_, err = c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: "model/launch/" + req.Lifecycle, Data: asked}}})
-	return err
 }
 
 func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) {

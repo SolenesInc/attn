@@ -1,4 +1,4 @@
-package acp
+package chat
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/harness"
-	chatconn "github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
@@ -37,7 +36,7 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 	case head.Harness == "" && head.LeavingFor != nil:
 		return switching(s, *head.LeavingFor)
 	default:
-		from, err := chatModel(ctx, c.log)
+		from, err := ModelOf(ctx, c.log)
 		if err != nil {
 			return err
 		}
@@ -46,7 +45,7 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 			return err
 		}
 		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort, Asked: true}
-		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked), Model: &picked, At: c.now()}
+		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked), Model: &picked, At: c.Now()}
 		if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: id, Data: notice}}, Leaving: &to}); err != nil {
 			return err
 		}
@@ -86,14 +85,14 @@ func displayName(id harness.ID) string {
 	return string(id)
 }
 
-func (c *chat) leavesFor(head chatlog.Head) *harness.Choice {
+func (c *Chat) leavesFor(head chatlog.Head) *harness.Choice {
 	if to := head.LeavingFor; to != nil && to.Harness != c.h.def.ID() {
 		return to
 	}
 	return nil
 }
 
-func (c *chat) claim(ctx context.Context) error {
+func (c *Chat) claim(ctx context.Context) error {
 	stored, err := c.log.Stored(ctx)
 	if err != nil {
 		return err
@@ -137,7 +136,7 @@ func (c *chat) claim(ctx context.Context) error {
 	return nil
 }
 
-func (c *chat) notHeld(head chatlog.Head) error {
+func (c *Chat) notHeld(head chatlog.Head) error {
 	if head.Harness != "" && head.Harness != c.h.def.ID() {
 		return fmt.Errorf("%s holds chat %s, not %s", displayName(head.Harness), c.id, c.h.def.Harness.DisplayName)
 	}
@@ -147,7 +146,7 @@ func (c *chat) notHeld(head chatlog.Head) error {
 	return fmt.Errorf("%s does not hold chat %s", c.h.def.Harness.DisplayName, c.id)
 }
 
-func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) {
+func (c *Chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) {
 	if head.Harness == c.h.def.ID() {
 		return true, nil
 	}
@@ -163,7 +162,7 @@ func (c *chat) holdLocked(ctx context.Context, head chatlog.Head) (bool, error) 
 	return true, nil
 }
 
-func (c *chat) parkLocked(ctx context.Context) error {
+func (c *Chat) parkLocked(ctx context.Context) error {
 	left, to, err := c.log.Park(ctx, c.h.def.ID())
 	if err != nil || to == nil {
 		return err
@@ -175,8 +174,8 @@ func (c *chat) parkLocked(ctx context.Context) error {
 	return nil
 }
 
-func (c *chat) endJournal(ctx context.Context, mark string) {
-	incarnation, id, ok := chatconn.JournalOf(mark)
+func (c *Chat) endJournal(ctx context.Context, mark string) {
+	incarnation, id, ok := JournalOf(mark)
 	if !ok {
 		return
 	}
