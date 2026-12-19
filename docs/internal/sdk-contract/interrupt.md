@@ -1,6 +1,25 @@
 # Interrupt
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) answers the interrupt requests a CLI sends it. Each statement cites the scenario or probe that shows it.
+How the SDK at the pin (0.3.353, CLI 2.1.353) stops a turn with `interrupt()` and a task with `stopTask()`, and answers the interrupt requests a CLI sends it. Each statement cites the scenario or probe that shows it.
+
+## interrupt() stops the turn in every phase
+
+- `includePartialMessages: true` adds `--include-partial-messages`, and the CLI writes each streaming event of a reply as a `stream_event` message, so a caller can interrupt mid-reply. (`interrupt/during-text`)
+- `interrupt()` sends an `interrupt` control request and resolves with the CLI's answer, `{still_queued: []}` in every scenario below. (`interrupt/when-idle`)
+- When idle, the CLI answers and nothing else happens: no `result`, and the CLI exits 0 once stdin ends. (`interrupt/when-idle`)
+- During streamed text, the CLI answers at once, writes the partial `assistant` message and the stream's closing events, a user message marking the interrupt, then `result` `error_during_execution` with `terminal_reason` `aborted_streaming`. A registered `Interrupt` hook is called before the `result`. (`interrupt/during-text`)
+- During a running Bash call, the CLI stops the task (`system/task_notification` with `status` `stopped`), writes an error `tool_result`, a user message marking the interrupt, and `result` `error_during_execution` with `terminal_reason` `aborted_tools`. (`interrupt/during-tool`)
+- During a pending `can_use_tool` ask, the CLI writes `control_cancel_request` naming the ask's `request_id` before its interrupt answer. The SDK aborts the signal it gave `canUseTool`, and the callback's later answer is still written. The turn ends as during a tool, with the call in `permission_denials`. (`interrupt/during-pending-ask`)
+- The same holds when a `PreToolUse` hook ran before the ask. (`hooks/pre-tool-use-then-interrupt`)
+- During a background subagent, with the subagent's reply and the main thread's next reply both streaming, the CLI kills the subagent's task (`system/task_updated` with `status` `killed`, then `system/task_notification` `stopped`) before it answers, then writes a user message marking the interrupt on the main thread and on the subagent's, and `result` `error_during_execution` with `terminal_reason` `aborted_streaming`. (`interrupt/during-subagent`)
+- After an interrupt that ends a turn, the CLI exits 1 once stdin ends, and the query throws. (`interrupt/during-tool`)
+- Called just before `close()` at session start, `interrupt()` writes nothing to the CLI and rejects with a `query_closed` transport error; the CLI exits 0. (`interrupt/before-close-at-start`)
+
+## stopTask() stops one task
+
+- `stopTask(taskId)` sends `stop_task` with `task_id` and resolves `undefined` once the CLI answers `success` with `{}`. (`interrupt/stop-background-bash`)
+- For a background Bash task, the CLI writes `system/task_updated` with `status` `killed`, `system/task_notification` `stopped` and `system/background_tasks_changed` with no tasks before its answer, and no turn follows. (`interrupt/stop-background-bash`)
+- For an unknown id, the CLI answers `success` with `{}` all the same. (`interrupt/stop-unknown-task`)
 
 ## Answers to requests from the CLI
 
