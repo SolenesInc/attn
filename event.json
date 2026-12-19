@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "module_command_runs is not classified for home move: the store suite fails on main",
+  "at": "2026-12-19T03:57:23.300Z",
+  "detail": "The new table module_command_runs (migration 1797649751988632, schema.sql:116) is not classified for home move, so ./internal/store fails at head: TestEverySchemaTableIsClassifiedForHomeMove reports 'table \"module_command_runs\" in schema.sql is unclassified'.\n\nWhere: internal/store/home_move_test.go homeTables (~l.321-410). The test passes at 1769cb9e0^ (1ce4a0a52) and no later commit classifies the table (checked at origin/main 58ac179bb). A fresh verifier confirmed.\n\nWhy it matters: it breaks the store suite (land and CI), so it blocks landing and turns main red for everyone; and the rows are per-profile idempotency records (run_id keyed), so they must travel with the home on a home move like ask_command_runs, otherwise a moved home forgets which module command runs already happened and could run one again.\n\nFix: add \"module_command_runs\": true to homeTables, alphabetically after \"model_calls\", and run ./scripts/test-go.sh --packages ./internal/store.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/store/home_move_test.go",
+    "line": 321
+  },
+  "culprit": "1769cb9e0a04e450e219f22f7c8003be258eb6f4"
+}
