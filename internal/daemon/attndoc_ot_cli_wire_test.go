@@ -682,3 +682,92 @@ func TestAttnDocTwoProfileIsolation(t *testing.T) {
 		t.Fatalf("profile B should not be able to read profile A seed %s", planted.ID)
 	}
 }
+
+func TestAttnDocExternalRewriteRefusesStaleEditorOpsAndTellsAttachedClients(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	editor := w.App()
+	other := w.App()
+
+	original := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Keepalive\"]}\n]}\n"
+	rewritten := "{\"v\":1,\"blocks\":[\n  {\"id\":\"b_01\",\"t\":\"p\",\"c\":[\"Heartbeat Keepalive\"]}\n]}\n"
+	root := fsNotebookRoot(t, w)
+	docPath := filepath.Join(root, "knowledge", "stale.attndoc")
+	fsWriteFile(t, docPath, []byte(original))
+
+	open := func(app *testworld.Peer, requestID string) protocol.DocBlockSnapshotMessage {
+		return testworld.Request(app, protocol.DocBlockOpenMessage{
+			Cmd:       protocol.CmdDocBlockOpen,
+			RequestID: protocol.Ptr(requestID),
+			Path:      "knowledge/stale.attndoc",
+		}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+			return protocol.Deref(m.RequestID) == requestID
+		})
+	}
+	editorSnap := open(editor, "open-editor")
+	if !editorSnap.Success {
+		t.Fatalf("editor open = %+v", editorSnap)
+	}
+	docID := protocol.Deref(editorSnap.Doc)
+	editorClient := protocol.Deref(editorSnap.Client)
+
+	fsWriteFile(t, docPath, []byte(rewritten))
+	otherSnap := open(other, "open-other")
+	if !otherSnap.Success || protocol.Deref(otherSnap.DocJson) != rewritten {
+		t.Fatalf("other open = %+v", otherSnap)
+	}
+	if protocol.Deref(otherSnap.Rev) <= protocol.Deref(editorSnap.Rev) {
+		t.Fatalf("rev after an external rewrite = %d, want above %d", protocol.Deref(otherSnap.Rev), protocol.Deref(editorSnap.Rev))
+	}
+
+	told := testworld.Await(editor, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
+		return m.Doc == docID && m.Client == editorClient && m.OpID == nil
+	})
+	if !strings.Contains(told.Error, "reopen to resync") {
+		t.Fatalf("resync notice = %q", told.Error)
+	}
+
+	editor.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     docID,
+		Client:  editorClient,
+		OpID:    "stale-splice",
+		BaseRev: protocol.Deref(editorSnap.Rev),
+		OpsJson: `[{"op":"splice","block_id":"b_01","at":9,"ins":"X"}]`,
+	})
+	refused := testworld.Await(editor, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
+		return m.Doc == docID && protocol.Deref(m.OpID) == "stale-splice"
+	})
+	if !strings.Contains(refused.Error, "reopen") {
+		t.Fatalf("stale splice refusal = %q", refused.Error)
+	}
+	onDisk, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(onDisk) != rewritten {
+		t.Fatalf("a refused stale splice changed the file:\n%s", onDisk)
+	}
+
+	resynced := open(editor, "open-editor-again")
+	if !resynced.Success || protocol.Deref(resynced.DocJson) != rewritten {
+		t.Fatalf("resynced open = %+v", resynced)
+	}
+	editor.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     protocol.Deref(resynced.Doc),
+		Client:  protocol.Deref(resynced.Client),
+		OpID:    "fresh-splice",
+		BaseRev: protocol.Deref(resynced.Rev),
+		OpsJson: `[{"op":"splice","block_id":"b_01","at":19,"ins":"!"}]`,
+	})
+	testworld.Await(editor, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.OpID == "fresh-splice"
+	})
+	onDisk, err = os.ReadFile(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(onDisk), "Heartbeat Keepalive!") {
+		t.Fatalf("splice after resync did not land in the new text:\n%s", onDisk)
+	}
+}

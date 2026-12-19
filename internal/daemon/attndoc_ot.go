@@ -147,6 +147,7 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 	if bd.loaded && bd.fileHash == diskHash {
 		return nil
 	}
+	wasLoaded := bd.loaded
 	parsed := attndoc.ParseTolerant([]byte(content))
 	if parsed.RawFallback {
 		bd.rawFallback = true
@@ -166,6 +167,17 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 		bd.stamp = stamp
 	}
 	bd.fileHash = diskHash
+	if wasLoaded {
+		bd.rev++
+		for clientID, member := range bd.members {
+			d.sendToClient(member, protocol.DocBlockRefusedMessage{
+				Event:  protocol.EventDocBlockRefused,
+				Doc:    bd.id,
+				Client: clientID,
+				Error:  errBlockDocConflict.Error(),
+			})
+		}
+	}
 	if !bd.loaded {
 		if row, found, err := d.store.AttnDocSidecar(bd.profileID, bd.backing.Key()); err == nil && found {
 			bd.rev = row.Rev

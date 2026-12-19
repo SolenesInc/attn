@@ -838,3 +838,148 @@ fn attndoc_editor_syncs_live_block_ot_ops_and_receives_remote_edits() {
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands_in_the_new_text() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+    let rewritten = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Heartbeat Hello"]}
+]}
+"#;
+    let mut settings = BTreeMap::new();
+    settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        }]),
+        settings: Some(settings),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            directory: "/work/a".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        }]),
+        desktops: Some(vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: row(vec![pane("a"), editor_tile("n", "live.attndoc")]).to_string(),
+            active_pane_id: "a".into(),
+            panes: vec![DesktopPane {
+                desktop_id: "work/desktop_1".into(),
+                pane_id: "a".into(),
+                runtime_id: "r-a".into(),
+                session_id: "s-a".into(),
+                kind: "agent".into(),
+                ..DesktopPane::default()
+            }],
+            revision: 1,
+            ..Desktop::default()
+        }]),
+        ..InitialStateMessage::new()
+    });
+    let disk = Disk::with(&[("live.attndoc", initial)]);
+    disk.serve(&daemon);
+    let initial_copy = initial.to_owned();
+    let rewritten_copy = rewritten.to_owned();
+    let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let opens_seen = opens.clone();
+    daemon.on("doc_block_open", move |req| {
+        let nth = opens_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (client, rev, doc_json) = if nth == 0 {
+            ("c-app-1", 1, initial_copy.clone())
+        } else {
+            ("c-app-2", 3, rewritten_copy.clone())
+        };
+        json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-live",
+            "path": "live.attndoc",
+            "client": client,
+            "rev": rev,
+            "stamp": "s1",
+            "doc_json": doc_json,
+            "sidecar_json": "{}"
+        })
+    });
+    daemon.on("doc_block_op", |req| {
+        json!({
+            "event": "doc_block_ops",
+            "doc": req["doc"],
+            "client": req["client"],
+            "rev": 4,
+            "op_id": req["op_id"],
+            "stamp": "s4",
+            "ops_json": req["ops_json"],
+            "sidecar_json": "{}"
+        })
+    });
+    daemon.on("fs_watch", |req| {
+        let root = req["root"].as_str().unwrap_or("");
+        json!({ "event": "fs_watch_result", "success": true, "root": format!("/private{root}") })
+    });
+    daemon.on(
+        "fs_unwatch",
+        |req| json!({ "event": "fs_unwatch_result", "success": true, "root": req["root"] }),
+    );
+    daemon.on(
+        "desktop_update_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+    daemon.on(
+        "desktop_dock_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    let prefix = "notebook.tile.n.editor";
+    let input = format!("{prefix}.block.b_01.input");
+    assert_eq!(input_value(&world, &input), "Hello");
+
+    world.daemon.emit(attn_protocol::DocBlockRefusedMessage {
+        doc: "bd-live".into(),
+        client: "c-app-1".into(),
+        error: "document changed on disk; reopen to resync".into(),
+        ..attn_protocol::DocBlockRefusedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        input_value(&world, &input),
+        "Heartbeat Hello",
+        "the editor must show the rewritten file after the daemon's resync notice"
+    );
+    assert_eq!(opens.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+    world.gesture(|d| {
+        d.click(Target::key(input.clone()));
+        d.press("end");
+        d.type_text("!");
+    });
+    world.settle();
+    assert_eq!(input_value(&world, &input), "Heartbeat Hello!");
+    let sent = world.daemon.sent_of("doc_block_op");
+    let last = sent.last().expect("typing after the resync sends an op");
+    assert_eq!(last["client"], "c-app-2");
+    assert_eq!(last["base_rev"], 3);
+    let ops: Value = serde_json::from_str(last["ops_json"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        ops[0]["at"], 15,
+        "the splice must land at the end of the new text"
+    );
+
+    world.advance(Duration::from_secs(2));
+    assert!(world.runtime_is_at_rest());
+}
