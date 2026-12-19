@@ -1,8 +1,79 @@
 package portdriver
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+
 	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {}
+// mcpCallbacks gives the query the scenario's onElicitation and onUserDialog, each answering its calls in order and
+// recording them, and gives each in-process server the scenario declares its fake server as the instance.
+func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
+	if len(cb.OnElicitation) > 0 {
+		o.OnElicitation = claudesdk.OnElicitation(d.inOrder("onElicitation", cb.OnElicitation))
+	}
+	if len(cb.OnUserDialog) > 0 {
+		o.OnUserDialog = claudesdk.OnUserDialog(d.inOrder("onUserDialog", cb.OnUserDialog))
+	}
+	servers, ok := o.McpServers.Get()
+	if !ok {
+		return
+	}
+	for i, f := range servers {
+		spec, declared := d.sc.MCP[f.Key]
+		if declared && spec.Transport == sdkparity.MCPSDK && f.Value.InProcess() {
+			servers[i].Value.Instance = fakeMCPServer{fakeagent.MCPHandler(f.Key, spec)}
+		}
+	}
+}
+
+// inOrder answers the n-th call with the n-th answer and records each call's input beside it.
+func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(context.Context, json.RawMessage) (json.RawMessage, error) {
+	var mu sync.Mutex
+	next := 0
+	return func(_ context.Context, input json.RawMessage) (json.RawMessage, error) {
+		mu.Lock()
+		n := next
+		next++
+		mu.Unlock()
+		if n >= len(answers) {
+			return nil, fmt.Errorf("the scenario answers %s %d times, not %d", name, len(answers), n+1)
+		}
+		answer := answers[n].Answer
+		d.record(&d.out.Callbacks, struct {
+			Callback string          `json:"callback"`
+			Input    json.RawMessage `json:"input"`
+			Answer   json.RawMessage `json:"answer"`
+		}{name, input, answer})
+		var thrown struct {
+			Throw *string `json:"throw"`
+		}
+		if json.Unmarshal(answer, &thrown) == nil && thrown.Throw != nil {
+			return nil, fmt.Errorf("%s", *thrown.Throw)
+		}
+		return answer, nil
+	}
+}
+
+// fakeMCPServer is a scenario's in-process server: the fake MCP server's answers, one JSON-RPC message at a time.
+type fakeMCPServer struct{ h http.Handler }
+
+func (s fakeMCPServer) Answer(_ context.Context, message json.RawMessage) (json.RawMessage, error) {
+	reply := httptest.NewRecorder()
+	s.h.ServeHTTP(reply, httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(message)))
+	switch reply.Code {
+	case http.StatusAccepted:
+		return nil, nil
+	case http.StatusOK:
+		return bytes.TrimSpace(reply.Body.Bytes()), nil
+	}
+	return nil, fmt.Errorf("the fake MCP server answered %d: %s", reply.Code, bytes.TrimSpace(reply.Body.Bytes()))
+}
