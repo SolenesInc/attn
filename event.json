@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "One-shots and vision-check send a second model request for a session title",
+  "at": "2026-12-19T21:13:54.184Z",
+  "detail": "Every Claude one-shot and every attn vision-check now also makes Claude Code send a session-title request to the model, carrying the prompt: 2 model requests per call where the old argv made 1 (3 if the title reply does not parse).\n\nWhere: internal/harness/internal/claude/cli.go:196 (claudeHeadlessOptions, query.Start :155); cmd/attnd/vision_check.go:78. Commits e55cdd64e (one-shots) and 91a519b04 (vision-check).\nTrigger: any classifier, session title, activity, attention supervisor, editor refine or cold paired-sender call, or vision-check, on an ordinary install.\nWhy it matters: extra spend on the user's account on each call; it can also land in total_cost_usd, so attn's call cost and maxBudgetUsd count it. No requirement asks for a title.\nProof (pass 153 unit A, real claude 2.1.353 against a fake API, API-key auth): old 1 request, new 2. A fresh subagent reproduced it. sdk-parity misses it because its runs set CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1.\nFix needs: CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 in the child env of one-shots (claudeHeadlessEnv Extra) and of vision-check (verified to give 1 request), or Options.Title, plus a test that pins one request per call. Full note on seed s-rbgrvm.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/claude/cli.go",
+    "line": 196
+  },
+  "culprit": "e55cdd64e752e7e356c4fc484aeb8ca6e0b4a7bc"
+}
