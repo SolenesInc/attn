@@ -202,22 +202,42 @@ func matchCurrentToLeaves(current []Block, leaves []restoreLeaf) []int {
 		curPlain[i] = strings.TrimSpace(blockPlainText(blk))
 	}
 
+	assign := func(i, j int) {
+		matched[i] = j
+		usedLeaf[j] = true
+	}
+
 	leafCursor := 0
 	for i, blk := range current {
-		for j := leafCursor; j < len(leaves); j++ {
-			if usedLeaf[j] {
-				continue
-			}
-			if leaves[j].block.T == blk.T && leaves[j].exported == curExport[i] && curExport[i] != "" {
-				matched[i] = j
-				usedLeaf[j] = true
+		for n := range len(leaves) {
+			j := (leafCursor + n) % len(leaves)
+			if !usedLeaf[j] && leaves[j].block.T == blk.T && leaves[j].exported == curExport[i] && curExport[i] != "" {
+				assign(i, j)
 				leafCursor = j + 1
 				break
 			}
 		}
 	}
 
-	for i, blk := range current {
+	assignMostSimilar := func(i, from, to int) {
+		bestIdx := -1
+		bestScore := 0.0
+		for j := from; j < to; j++ {
+			if usedLeaf[j] || leaves[j].block.T != current[i].T {
+				continue
+			}
+			score := blockSimilarity(current[i], curPlain[i], leaves[j].block, leaves[j].plain)
+			if score > bestScore {
+				bestScore = score
+				bestIdx = j
+			}
+		}
+		if bestIdx >= 0 && bestScore >= 0.35 {
+			assign(i, bestIdx)
+		}
+	}
+
+	for i := range current {
 		if matched[i] >= 0 {
 			continue
 		}
@@ -235,21 +255,12 @@ func matchCurrentToLeaves(current []Block, leaves []restoreLeaf) []int {
 				break
 			}
 		}
-		bestIdx := -1
-		bestScore := 0.0
-		for j := minLeaf; j < maxLeaf; j++ {
-			if usedLeaf[j] || leaves[j].block.T != blk.T {
-				continue
-			}
-			score := blockSimilarity(blk, curPlain[i], leaves[j].block, leaves[j].plain)
-			if score > bestScore {
-				bestScore = score
-				bestIdx = j
-			}
-		}
-		if bestIdx >= 0 && bestScore >= 0.35 {
-			matched[i] = bestIdx
-			usedLeaf[bestIdx] = true
+		assignMostSimilar(i, minLeaf, maxLeaf)
+	}
+
+	for i := range current {
+		if matched[i] < 0 {
+			assignMostSimilar(i, 0, len(leaves))
 		}
 	}
 

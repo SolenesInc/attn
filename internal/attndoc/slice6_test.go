@@ -261,6 +261,96 @@ func TestExportWithSlicesRefusesToWriteInlineImagesAsLinks(t *testing.T) {
 	}
 }
 
+func blockOutline(blocks []Block) string {
+	parts := make([]string, len(blocks))
+	for i, b := range blocks {
+		parts[i] = b.ID
+		if b.T == BlockColumns || b.T == BlockColumn || b.T == BlockToggle {
+			parts[i] += "(" + blockOutline(b.Kids) + ")"
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func TestRestoreFromSnapshotKeepsLayoutAroundMovedAndAddedBlocks(t *testing.T) {
+	para := func(id, text string) Block { return Block{ID: id, T: BlockParagraph, C: []Run{{Text: text}}} }
+	column := func(id string, w int, kids ...Block) Block {
+		return Block{ID: id, T: BlockColumn, Attrs: map[string]json.RawMessage{"w": mustRawJSON(w)}, Kids: kids}
+	}
+	table := Block{
+		ID: "tbl",
+		T:  BlockTable,
+		Attrs: map[string]json.RawMessage{
+			"col_order": mustRawJSON([]string{"c1", "c2"}),
+			"cols":      mustRawJSON(map[string]any{"c1": map[string]any{"w": 80}, "c2": map[string]any{"w": 20}}),
+		},
+		Kids: []Block{{
+			ID:    "r0",
+			T:     BlockTableRow,
+			Attrs: map[string]json.RawMessage{"header": mustRawJSON(true)},
+			Kids: []Block{
+				{ID: "c00", T: BlockTableCell, Attrs: map[string]json.RawMessage{"col": mustRawJSON("c1")}, C: []Run{{Text: "Item"}}},
+				{ID: "c01", T: BlockTableCell, Attrs: map[string]json.RawMessage{"col": mustRawJSON("c2")}, C: []Run{{Text: "Owner"}}},
+			},
+		}},
+	}
+	snapshot := Doc{V: SchemaVersion, Blocks: []Block{
+		table,
+		{ID: "cols", T: BlockColumns, Kids: []Block{
+			column("col1", 60, para("left", "Left note")),
+			column("col2", 40, para("right", "Right note")),
+		}},
+		{ID: "tog", T: BlockToggle, C: []Run{{Text: "Details"}}, Kids: []Block{
+			para("one", "First inside"),
+			para("two", "Second inside"),
+			para("three", "Third inside"),
+		}},
+		para("last", "Closing words"),
+	}}
+	const (
+		tableOutline  = "tbl"
+		colsOutline   = "cols(col1(left) col2(right))"
+		toggleOutline = "tog(one two three)"
+	)
+	cases := []struct {
+		name    string
+		replace []string
+		want    string
+	}{
+		{
+			name:    "paragraph_moved_to_the_top",
+			replace: []string{"| Item |", "Closing words\n\n| Item |", "\n\nClosing words\n", "\n"},
+			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline,
+		},
+		{
+			name:    "paragraph_moved_to_the_top_and_table_edited",
+			replace: []string{"| Item | Owner |", "Closing words\n\n| Item | Owners |", "\n\nClosing words\n", "\n"},
+			want:    "last " + tableOutline + " " + colsOutline + " " + toggleOutline,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			exported := ExportMarkdown(snapshot)
+			md := exported
+			for i := 0; i < len(tc.replace); i += 2 {
+				md = strings.Replace(md, tc.replace[i], tc.replace[i+1], 1)
+			}
+			restored := RestoreFromSnapshot(md, snapshot, exported)
+			if got := blockOutline(restored.Blocks); got != tc.want {
+				t.Fatalf("outline:\ngot:  %s\nwant: %s\nmarkdown:\n%s", got, tc.want, md)
+			}
+			if got := ExportMarkdown(restored); got != md {
+				t.Fatalf("restored doc does not export the edited markdown:\ngot:  %q\nwant: %q", got, md)
+			}
+			var cols map[string]map[string]any
+			_ = json.Unmarshal(findBlock(restored.Blocks, "tbl").Attrs["cols"], &cols)
+			if cols["c1"]["w"] != float64(80) {
+				t.Fatalf("table widths lost: %+v", cols)
+			}
+		})
+	}
+}
+
 func TestRestoreFromSnapshotTable(t *testing.T) {
 	richSnapshot := Doc{
 		V:    SchemaVersion,
