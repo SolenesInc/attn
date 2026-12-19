@@ -1,8 +1,10 @@
 package fakeclaudeapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/sdkparity"
 )
 
 const (
@@ -47,6 +50,9 @@ type Model struct {
 	suggestionAt  chan struct{}
 	goalMet       bool
 	refuses       string
+	recording     bool
+	rewrite       func([]byte) []byte
+	requests      []json.RawMessage
 }
 
 type bashStep struct {
@@ -227,18 +233,64 @@ func (m *Model) record(prompt, opening string, offered []string) {
 	m.changed = make(chan struct{})
 }
 
+// RecordRequests keeps a sdkparity.SummarizeRequest summary of every request from now on,
+// with rewrite applied to each body first so run-specific paths hash alike.
+func (m *Model) RecordRequests(rewrite func([]byte) []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.recording, m.rewrite = true, rewrite
+}
+
+func (m *Model) Requests() []json.RawMessage {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]json.RawMessage(nil), m.requests...)
+}
+
 func (m *Model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	recording, rewrite := m.recording, m.rewrite
+	m.mu.Unlock()
+	if !recording {
+		m.serve(w, r)
+		return
+	}
+	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	answeredBy := m.serve(w, r)
+	if rewrite != nil {
+		body = rewrite(body)
+	}
+	var summary map[string]json.RawMessage
+	_ = json.Unmarshal(sdkparity.SummarizeRequest(body, r.Header), &summary)
+	summary["method"], _ = json.Marshal(r.Method)
+	summary["path"], _ = json.Marshal(r.URL.Path)
+	summary["answered_by"], _ = json.Marshal(answeredBy)
+	encoded, _ := json.Marshal(summary)
+	m.mu.Lock()
+	m.requests = append(m.requests, encoded)
+	m.mu.Unlock()
+}
+
+func (m *Model) serve(w http.ResponseWriter, r *http.Request) (answeredBy string) {
 	switch {
 	case r.URL.Path == QuestionWaitingPath:
 		m.record(QuestionWaitingPath, "", nil)
+		return "question_waiting"
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/v1/messages/count_tokens"):
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"input_tokens":1200}`))
+		return "count_tokens"
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/v1/messages"):
-		m.answer(w, r)
+		return m.answer(w, r)
 	default:
 		http.NotFound(w, r)
+		return "not_found"
 	}
+}
+
+func messageID() string {
+	return "msg_" + strings.ReplaceAll(uuid.NewString(), "-", "")[:24]
 }
 
 func (m *Model) usage() map[string]any {
@@ -256,7 +308,7 @@ func (m *Model) usage() map[string]any {
 	}
 }
 
-func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
+func (m *Model) answer(w http.ResponseWriter, r *http.Request) (answeredBy string) {
 	var body struct {
 		Model    string          `json:"model"`
 		Stream   bool            `json:"stream"`
@@ -266,7 +318,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+		return "bad_request"
 	}
 	m.mu.Lock()
 	m.requestTimes = append(m.requestTimes, time.Now())
@@ -297,7 +349,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]any{"type": "error", "error": map[string]string{"type": "invalid_request_error", "message": RefusedRequest}})
-			return
+			return "refused"
 		}
 	}
 	usage := m.usage()
@@ -327,18 +379,29 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 			say = "<analysis>The user asked for the checkout fix.</analysis>\n<summary>" + CompactSummary + "</summary>"
 		}
 	}
+	answeredBy = "text"
+	switch {
+	case evaluatesGoal:
+		answeredBy = "goal"
+	case suggests:
+		answeredBy = "suggestion"
+	case compacts:
+		answeredBy = "compact"
+	case sideQuery:
+		answeredBy = "side"
+	}
 	if step.command != "" && body.Stream {
 		writeBashToolUse(w, body.Model, step, usage)
-		return
+		return "bash"
 	}
 	if !body.Stream {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": "msg_mock", "type": "message", "role": "assistant", "model": body.Model,
+			"id": messageID(), "type": "message", "role": "assistant", "model": body.Model,
 			"content":     []map[string]string{{"type": "text", "text": say}},
 			"stop_reason": "end_turn", "stop_sequence": nil, "usage": usage,
 		})
-		return
+		return answeredBy
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -348,7 +411,7 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, encoded)
 	}
 	send("message_start", map[string]any{"message": map[string]any{
-		"id": "msg_mock", "type": "message", "role": "assistant", "model": body.Model, "content": []any{},
+		"id": messageID(), "type": "message", "role": "assistant", "model": body.Model, "content": []any{},
 		"stop_reason": nil, "stop_sequence": nil, "usage": usage,
 	}})
 	if callsTool {
@@ -357,13 +420,14 @@ func (m *Model) answer(w http.ResponseWriter, r *http.Request) {
 		send("content_block_stop", map[string]any{"index": 0})
 		send("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "tool_use", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
 		send("message_stop", map[string]any{})
-		return
+		return "tool"
 	}
 	send("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
 	send("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": say}})
 	send("content_block_stop", map[string]any{"index": 0})
 	send("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "end_turn", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
 	send("message_stop", map[string]any{})
+	return answeredBy
 }
 
 func writeBashToolUse(w http.ResponseWriter, model string, step bashStep, usage map[string]any) {
@@ -376,7 +440,7 @@ func writeBashToolUse(w http.ResponseWriter, model string, step bashStep, usage 
 	}
 	input, _ := json.Marshal(map[string]any{"command": step.command, "description": "Run attn", "run_in_background": step.background})
 	send("message_start", map[string]any{"message": map[string]any{
-		"id": "msg_mock_bash", "type": "message", "role": "assistant", "model": model, "content": []any{},
+		"id": messageID(), "type": "message", "role": "assistant", "model": model, "content": []any{},
 		"stop_reason": nil, "stop_sequence": nil, "usage": usage,
 	}})
 	send("content_block_start", map[string]any{"index": 0, "content_block": map[string]any{"type": "tool_use", "id": "toolu_" + uuid.NewString()[:8], "name": "Bash", "input": map[string]any{}}})

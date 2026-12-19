@@ -11,6 +11,15 @@ import (
 )
 
 func WriteClaudeConfig(claude, configDir, work string) error {
+	out, err := exec.Command(claude, "--version").Output()
+	if err != nil {
+		return fmt.Errorf("claude --version: %w", err)
+	}
+	version, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	return WriteClaudeConfigFor(version, configDir, work)
+}
+
+func WriteClaudeConfigFor(version, configDir, work string) error {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return err
 	}
@@ -21,11 +30,6 @@ func WriteClaudeConfig(claude, configDir, work string) error {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return err
 	}
-	out, err := exec.Command(claude, "--version").Output()
-	if err != nil {
-		return fmt.Errorf("claude --version: %w", err)
-	}
-	version, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
 	trusted := map[string]any{"hasTrustDialogAccepted": true, "hasCompletedProjectOnboarding": true}
 	state := map[string]any{
 		"hasCompletedOnboarding":                        true,
