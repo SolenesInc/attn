@@ -92,6 +92,7 @@ var ErrNotPorted = errors.New("claudesdk: not ported yet")
 func Begin(l Launch, b Beginning, to Effects) State {
 	s := State{d: stateData{Schema: StateSchema, Begun: true, Seed: b.Seed, Startup: b.Startup, StringPrompt: b.StringPrompt}}
 	s.d.WaitsForIdle = l.options.CanUseTool != nil
+	s.d.Frames.Ceiling = runCeiling(l.Env)
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: InitializeRef})
 	s.write(to, controlRequest(id, l.initialize))
@@ -118,6 +119,7 @@ func Step(s State, ev Event, to Effects) State {
 	if s.d.Ended {
 		return s
 	}
+	s.expire(ev.when(), to)
 	switch ev := ev.(type) {
 	case Line:
 		s.line(ev, to)
@@ -129,6 +131,7 @@ func Step(s State, ev Event, to Effects) State {
 		s.call(ev, to)
 	case Answer:
 		s.answer(ev, to)
+		s.mayCloseInput(to)
 	case EndInput:
 		s.endInput(to)
 	case Tick:
@@ -154,9 +157,10 @@ func (s *State) line(ev Line, to Effects) {
 	}
 	if row, ok := stdoutKinds[m.Kind()]; ok {
 		row.on(s, m, to)
-		return
+	} else {
+		s.yield(m, to)
 	}
-	s.yield(m, to)
+	s.armCeiling(ev.At)
 }
 
 func (s *State) yield(m Message, to Effects) {
@@ -198,11 +202,7 @@ func requestID(seed, n uint64) string {
 }
 
 func controlRequest(id string, request json.RawMessage) []byte {
-	line, _ := json.Marshal(struct {
-		RequestID string          `json:"request_id"`
-		Type      string          `json:"type"`
-		Request   json.RawMessage `json:"request"`
-	}{id, "control_request", request})
+	line, _ := json.Marshal(ControlRequestFrame{RequestID: id, Type: "control_request", Request: request})
 	return line
 }
 
@@ -240,19 +240,11 @@ func (e *ControlError) Error() string { return "claudesdk: the CLI refused the r
 // matchResponse resolves the outbound request a control_response answers; a response to no pending request is
 // dropped.
 func (s *State) matchResponse(m Message, to Effects) {
-	var frame struct {
-		Response struct {
-			Subtype   string          `json:"subtype"`
-			RequestID string          `json:"request_id"`
-			Response  json.RawMessage `json:"response"`
-			Error     string          `json:"error"`
-			Code      string          `json:"error_code"`
-		} `json:"response"`
-	}
-	if json.Unmarshal(m.Raw, &frame) != nil {
+	var frame ControlResponseFrame
+	var r ControlResponse
+	if json.Unmarshal(m.Raw, &frame) != nil || json.Unmarshal(frame.Response, &r) != nil {
 		return
 	}
-	r := frame.Response
 	for i, c := range s.d.Calls {
 		if c.ID != r.RequestID {
 			continue
@@ -261,7 +253,9 @@ func (s *State) matchResponse(m Message, to Effects) {
 		s.touch()
 		res := Resolve{Ref: c.Ref, Value: r.Response}
 		if r.Subtype == "error" {
-			res = Resolve{Ref: c.Ref, Err: &ControlError{Message: r.Error, Code: r.Code}}
+			var refused ControlErrorResponse
+			_ = json.Unmarshal(frame.Response, &refused)
+			res = Resolve{Ref: c.Ref, Err: &ControlError{Message: refused.Error, Code: refused.Code}}
 		}
 		if c.Ref == InitializeRef {
 			s.initialized(res, to)
@@ -272,10 +266,7 @@ func (s *State) matchResponse(m Message, to Effects) {
 }
 
 func (s *State) inbound(m Message, to Effects) {
-	var frame struct {
-		RequestID string          `json:"request_id"`
-		Request   json.RawMessage `json:"request"`
-	}
+	var frame ControlRequestFrame
 	if json.Unmarshal(m.Raw, &frame) != nil {
 		return
 	}
@@ -310,32 +301,16 @@ func (s *State) unsupported(id string, request json.RawMessage, to Effects) {
 }
 
 func controlError(id, message, code string) []byte {
-	type body struct {
-		Subtype   string `json:"subtype"`
-		RequestID string `json:"request_id"`
-		Error     string `json:"error"`
-		Code      string `json:"error_code,omitempty"`
-	}
-	line, _ := json.Marshal(struct {
-		Type     string `json:"type"`
-		Response body   `json:"response"`
-	}{"control_response", body{"error", id, message, code}})
-	return line
+	return controlResponse(ControlErrorResponse{Subtype: "error", RequestID: id, Error: message, Code: code})
 }
 
 func controlSuccess(id string, response json.RawMessage) []byte {
-	line, _ := json.Marshal(struct {
-		Type     string `json:"type"`
-		Response struct {
-			Subtype   string          `json:"subtype"`
-			RequestID string          `json:"request_id"`
-			Response  json.RawMessage `json:"response"`
-		} `json:"response"`
-	}{Type: "control_response", Response: struct {
-		Subtype   string          `json:"subtype"`
-		RequestID string          `json:"request_id"`
-		Response  json.RawMessage `json:"response"`
-	}{"success", id, response}})
+	return controlResponse(ControlResponse{Subtype: "success", RequestID: id, Response: response})
+}
+
+func controlResponse(body any) []byte {
+	raw, _ := json.Marshal(body)
+	line, _ := json.Marshal(ControlResponseFrame{Type: "control_response", Response: raw})
 	return line
 }
 

@@ -4,33 +4,42 @@
 # stdout kinds
 wire.stdout:control_request                    planned
 wire.stdout:control_response                   ported          claudesdk.onControlResponse
-wire.stdout:keep_alive                         planned
+wire.stdout:keep_alive                         ported          claudesdk.onKeepAlive
 wire.stdout:system/session_state_changed       ported          claudesdk.onSystemSessionStateChanged
 
 # messages
-message:SDKSessionStateChangedMessage          planned
+message:SDKSessionStateChangedMessage          ported          claudesdk.onSystemSessionStateChanged
 
 # captures
 capture.filtered:control_request               planned
 capture.filtered:control_response              ported          claudesdk.onControlResponse
-capture.filtered:keep_alive                    planned
-capture.filtered:transcript_mirror             planned
-capture.stdout:transcript_mirror               planned
+capture.filtered:keep_alive                    ported          claudesdk.onKeepAlive
+capture.filtered:transcript_mirror             ported          claudesdk.onTranscriptMirror
+capture.stdout:transcript_mirror               ported          claudesdk.onTranscriptMirror
 
 # types
-decl:ControlErrorResponse                      planned
-decl:ControlResponse                           planned
+decl:ControlErrorResponse                      ported          claudesdk.ControlErrorResponse
+decl:ControlResponse                           ported          claudesdk.ControlResponse
 decl:SDKControlRequestInner                    not-applicable  a union; each member is classified on its own row
-decl:SDKKeepAliveMessage                       planned
+decl:SDKKeepAliveMessage                       ported          claudesdk.onKeepAlive
 decl:StdoutMessage                             not-applicable  a union; each member is classified on its own row
 enum:SDKSessionStateChangedMessage.*           passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:SDKControlRequest                       planned
-export:SDKControlResponse                      planned
-export:SDKSessionStateChangedMessage           planned
-member:ControlErrorResponse.*                  planned
-member:ControlResponse.*                       planned
-member:SDKControlRequest.*                     planned
-member:SDKControlResponse.*                    planned
+export:SDKControlRequest                       ported          claudesdk.ControlRequestFrame
+export:SDKControlResponse                      ported          claudesdk.ControlResponseFrame
+export:SDKSessionStateChangedMessage           ported          claudesdk.SessionStateChanged
+member:ControlErrorResponse.error              ported          claudesdk.ControlErrorResponse.Error
+member:ControlErrorResponse.request_id         ported          claudesdk.ControlErrorResponse.RequestID
+member:ControlErrorResponse.subtype            ported          claudesdk.ControlErrorResponse.Subtype
+member:ControlErrorResponse.pending_*          not-applicable  the SDK never writes it, and no initializationResult, yielded message or callback in the corpus carries it; a client joining an already-initialized CLI reads it, and the SDK always starts its own CLI
+member:ControlResponse.request_id              ported          claudesdk.ControlResponse.RequestID
+member:ControlResponse.response                ported          claudesdk.ControlResponse.Response
+member:ControlResponse.subtype                 ported          claudesdk.ControlResponse.Subtype
+member:ControlResponse.pending_*               not-applicable  the SDK never writes it, and no initializationResult, yielded message or callback in the corpus carries it; a client joining an already-initialized CLI reads it, and the SDK always starts its own CLI
+member:SDKControlRequest.request               ported          claudesdk.ControlRequestFrame.Request
+member:SDKControlRequest.request_id            ported          claudesdk.ControlRequestFrame.RequestID
+member:SDKControlRequest.type                  ported          claudesdk.ControlRequestFrame.Type
+member:SDKControlResponse.response             ported          claudesdk.ControlResponseFrame.Response
+member:SDKControlResponse.type                 ported          claudesdk.ControlResponseFrame.Type
 member:SDKKeepAliveMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
