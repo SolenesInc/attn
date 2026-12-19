@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: SDK parity stand-ins could record SIGTERM before stdin_end",
+  "at": "2026-12-19T14:33:06.605Z",
+  "fixesBug": "c88c544dc3647b7a17d90259e7b0a40374f08fd5"
+}
