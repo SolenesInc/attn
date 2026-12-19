@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "attn doc replace skips the allow-delete guard; str_replace strips marks",
+  "at": "2026-12-19T02:19:09.829Z",
+  "detail": "The --allow-delete guard on attn doc patch \"replace\" is bypassed for any rich-to-rich replace, and the replaced rich block's content is dropped.\n\nWhere: internal/attndoc/agent_edit.go:446. The guard is blockContainsRich(old) && !blockContainsRich(new); callout, toggle and other containers count as rich, so replace{id: <table>, block:{t:\"callout\"}} is accepted with Guard{} (no --allow-delete) and ApplyOps drops the whole table and its cells. Replacing a callout that holds an image with a bare callout drops the image. Replacing with a plain type (p) is refused, and the str_replace path (planTopLevelSpanReplace) compares per-type rich counts and refuses.\n\nTrigger: an agent runs attn doc patch with a replace op whose old block holds a table, image or other rich descendant and whose new block is itself a rich-container type, without --allow-delete.\n\nProof (measured by the reviewer, confirmed by a fresh subagent): scratch tests on the golden documents.\n\nFix: compare countRichBlocks(old subtree) against countRichBlocks(new subtree) per type, as the str_replace path does, and refuse unless --allow-delete when the new subtree holds fewer of any rich type. Add a regression test for table-to-callout and callout-with-image-to-bare-callout."
+}
