@@ -1,0 +1,1 @@
+The SDK parity corpus now records spawn, settings and sessions on SDK 0.3.353 against the fake API, with a sweep of every Options field, enum value and argv/env/initialize-reaching field pair, and the matching contract pages (docs/internal/sdk-contract/spawn.md, settings.md, sessions.md) that the Go port's spawn, settings and sessions families build against.

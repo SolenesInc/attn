@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "18c5840853e595136cb3d9390998dcf8f371837f",
+  "head": "a91999b1f85241976bb73e71ccf4d853e03b29bb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 175.822,
+    "ranOn": "a91999b1f85241976bb73e71ccf4d853e03b29bb"
+  },
+  "noMediaReason": "Corpus recordings, harness code and contract docs only; no visual surface",
+  "recordings": []
+}
