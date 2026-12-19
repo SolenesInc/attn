@@ -31,6 +31,22 @@ func (*AbortError) Kind() ErrorKind {
 	return ErrorKind{Name: "Error", InstanceOf: "AbortError", Fields: Record[any]{{Key: "errorClass", Value: "aborted"}}}
 }
 
+// InitializeTimeoutError fails a startup whose CLI did not answer initialize within its budget. The port reads no
+// startup marks and no startup hooks, so it reports none open and no mark.
+type InitializeTimeoutError struct{}
+
+func (*InitializeTimeoutError) Error() string {
+	return "claudesdk: Claude Code did not answer initialize within the startup budget"
+}
+
+func (*InitializeTimeoutError) Kind() ErrorKind {
+	return ErrorKind{Name: "Error", Fields: Record[any]{
+		{Key: "errorClass", Value: "initialize_timeout"},
+		{Key: "startupHooksOpen", Value: 0},
+		{Key: "startupMark", Value: "none"},
+	}}
+}
+
 func (s *State) close(to Effects) {
 	s.d.Lifecycle.Closing = true
 	s.touch()

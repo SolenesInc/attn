@@ -14,11 +14,12 @@ wire.stdout:control_cancel_request       planned
 capture.filtered:control_cancel_request  planned
 
 # types
-decl:SDKControlCancelRequest             planned
+decl:SDKControlCancelRequest             ported          claudesdk.onControlCancelRequest
 enum:SDKStartupFailureReason=*           passthrough     a value of SDKStartupFailureReason; the result message carries it raw
 export:AbortError                        ported          claudesdk.AbortError
 export:SDKStartupFailureReason           passthrough     startup_failure_reason on an error result, which the caller reads from the message raw
-member:SDKControlCancelRequest.*         planned
+member:SDKControlCancelRequest.request_id  ported        claudesdk.onControlCancelRequest
+member:SDKControlCancelRequest.type      ported          claudesdk.onControlCancelRequest
 
 # package
 meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and claudesdk.Pinned hold it and the bump moves both

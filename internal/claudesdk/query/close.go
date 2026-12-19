@@ -20,8 +20,22 @@ func (q *Query) abort() { q.shutdown(claudesdk.Abort{At: now()}) }
 // shutdown steps a close or an abort and starts the signal timers from it, whether stdin is still open, already
 // ended, or blocked on a CLI that stopped reading.
 func (q *Query) shutdown(ev claudesdk.Event) {
+	if q.proc == nil {
+		return
+	}
 	q.step(ev)
+	q.stopCallbacks()
 	q.ending.Do(func() { go q.finish() })
+}
+
+// stopCallbacks tells every callback still answering to stop, as close() and an abort abort their signals; the core
+// writes nothing they answer afterwards.
+func (q *Query) stopCallbacks() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, cancel := range q.asks {
+		cancel()
+	}
 }
 
 func (q *Query) finish() {
