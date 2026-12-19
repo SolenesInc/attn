@@ -2,33 +2,33 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # stdout kinds
-wire.stdout:active_goal                      planned
-wire.stdout:conversation_reset               planned
-wire.stdout:prompt_suggestion                planned
-wire.stdout:system/control_request_progress  planned
-wire.stdout:system/files_persisted           planned
-wire.stdout:system/informational             planned
-wire.stdout:system/memory_recall             planned
-wire.stdout:system/mirror_error              planned
-wire.stdout:system/notification              planned
-wire.stdout:system/thinking_tokens           planned
-wire.stdout:system/worker_shutting_down      planned
-wire.stdout:tool_progress                    planned
-wire.stdout:tool_use_summary                 planned
+wire.stdout:active_goal                      ported          claudesdk.onActiveGoal
+wire.stdout:conversation_reset               planned         in force with kinds/clear-conversation once turns ports capture.stdout:command_lifecycle and background ports wire.stdout:system/background_tasks_changed
+wire.stdout:prompt_suggestion                ported          claudesdk.onPromptSuggestion
+wire.stdout:system/control_request_progress  ported          claudesdk.onSystemControlRequestProgress
+wire.stdout:system/files_persisted           ported          claudesdk.onSystemFilesPersisted
+wire.stdout:system/informational             planned         in force with kinds/goal-not-met and errors/refusal-stop once turns ports wire.stdout:user and capture.stdout:command_lifecycle
+wire.stdout:system/memory_recall             ported          claudesdk.onSystemMemoryRecall
+wire.stdout:system/mirror_error              ported          claudesdk.onSystemMirrorError
+wire.stdout:system/notification              planned         in force with kinds/goal-not-met once turns ports wire.stdout:user and capture.stdout:command_lifecycle
+wire.stdout:system/thinking_tokens           planned         in force with turns/thinking-reply once the replay tiers run turns/hold-and-release, which comes into force with it, and its release step
+wire.stdout:system/worker_shutting_down      ported          claudesdk.onSystemWorkerShuttingDown
+wire.stdout:tool_progress                    ported          claudesdk.onToolProgress
+wire.stdout:tool_use_summary                 ported          claudesdk.onToolUseSummary
 
 # messages
-message:SDKControlRequestProgressMessage     planned
-message:SDKConversationResetMessage          planned
-message:SDKFilesPersistedEvent               planned
-message:SDKInformationalMessage              planned
-message:SDKMemoryRecallMessage               planned
-message:SDKMirrorErrorMessage                planned
-message:SDKNotificationMessage               planned
-message:SDKPromptSuggestionMessage           planned
-message:SDKThinkingTokensMessage             planned
-message:SDKToolProgressMessage               planned
-message:SDKToolUseSummaryMessage             planned
-message:SDKWorkerShuttingDownMessage         planned
+message:SDKControlRequestProgressMessage     ported          claudesdk.Message.ControlRequestProgress
+message:SDKConversationResetMessage          ported          claudesdk.Message.ConversationReset
+message:SDKFilesPersistedEvent               ported          claudesdk.Message.FilesPersisted
+message:SDKInformationalMessage              ported          claudesdk.Message.Informational
+message:SDKMemoryRecallMessage               ported          claudesdk.Message.MemoryRecall
+message:SDKMirrorErrorMessage                ported          claudesdk.Message.MirrorError
+message:SDKNotificationMessage               ported          claudesdk.Message.Notification
+message:SDKPromptSuggestionMessage           ported          claudesdk.Message.PromptSuggestion
+message:SDKThinkingTokensMessage             ported          claudesdk.Message.ThinkingTokens
+message:SDKToolProgressMessage               ported          claudesdk.Message.ToolProgress
+message:SDKToolUseSummaryMessage             ported          claudesdk.Message.ToolUseSummary
+message:SDKWorkerShuttingDownMessage         ported          claudesdk.Message.WorkerShuttingDown
 
 # types
 enum:SDKControlRequestProgressMessage.*      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
@@ -36,20 +36,20 @@ enum:SDKConversationResetMessage.*           passthrough     decoded raw: Messag
 enum:SDKInformationalMessage.*               passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKMemoryRecallMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SDKNotificationMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:SDKActiveGoalMessage                  planned
-export:SDKControlRequestProgressMessage      planned
-export:SDKConversationResetMessage           planned
-export:SDKFilesPersistedEvent                planned
-export:SDKInformationalMessage               planned
-export:SDKMemoryRecallMessage                planned
-export:SDKMirrorErrorMessage                 planned
-export:SDKNotificationMessage                planned
-export:SDKPromptSuggestionMessage            planned
-export:SDKThinkingTokensMessage              planned
-export:SDKToolProgressMessage                planned
-export:SDKToolUseSummaryMessage              planned
-export:SDKWorkerShuttingDownMessage          planned
-export:SessionCronSummary                    planned
+export:SDKActiveGoalMessage                  ported          claudesdk.ActiveGoalMessage
+export:SDKControlRequestProgressMessage      ported          claudesdk.ControlRequestProgressMessage
+export:SDKConversationResetMessage           ported          claudesdk.ConversationResetMessage
+export:SDKFilesPersistedEvent                ported          claudesdk.FilesPersistedEvent
+export:SDKInformationalMessage               ported          claudesdk.InformationalMessage
+export:SDKMemoryRecallMessage                ported          claudesdk.MemoryRecallMessage
+export:SDKMirrorErrorMessage                 ported          claudesdk.MirrorErrorMessage
+export:SDKNotificationMessage                ported          claudesdk.NotificationMessage
+export:SDKPromptSuggestionMessage            ported          claudesdk.PromptSuggestionMessage
+export:SDKThinkingTokensMessage              ported          claudesdk.ThinkingTokensMessage
+export:SDKToolProgressMessage                ported          claudesdk.ToolProgressMessage
+export:SDKToolUseSummaryMessage              ported          claudesdk.ToolUseSummaryMessage
+export:SDKWorkerShuttingDownMessage          ported          claudesdk.WorkerShuttingDownMessage
+export:SessionCronSummary                    ported          claudesdk.SessionCronSummary
 member:SDKActiveGoalMessage.*                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKControlRequestProgressMessage.*    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKConversationResetMessage.*         passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
@@ -74,7 +74,7 @@ entry:./sdk-tools.js                         passthrough     tool inputs and out
 changelog:0.3.353#1                          not-applicable  a new field in a tool result, carried raw inside the message
 
 # captures
-capture.stdout:system/ui_invalidate          planned
+capture.stdout:system/ui_invalidate          passthrough     yielded raw as frames/probe-capture.stdout-system-ui_invalidate shows; only headless/spare-prewarm-claim reaches it, and prewarm is not ported (D6)
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.349#15  not-applicable  a CLI change to how often prompt suggestions come; the frame keeps its shape
