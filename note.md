@@ -1,0 +1,1 @@
+Typing in an .attndoc is no longer dropped when the editor resyncs with the daemon (refused op, reconnect, daemon restart): the unconfirmed edits are replayed onto the fresh snapshot, except into a block the snapshot itself changed.
