@@ -287,7 +287,7 @@ func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) 
 			}
 		}
 	}
-	docJSON, exported, err := marshalAndExport(importNoteMarkdown(md))
+	docJSON, exported, err := marshalAndExport(attndoc.ImportMarkdownKeepingSource(md))
 	if err != nil {
 		return nil, false, err
 	}
@@ -303,21 +303,6 @@ func marshalAndExport(doc attndoc.Doc) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("marshal attn doc: %w", err)
 	}
 	return docJSON, attndoc.ExportMarkdown(attndoc.ParseTolerant(docJSON).Doc), nil
-}
-
-func importNoteMarkdown(md string) attndoc.Doc {
-	_, body, ok := notebook.SplitFrontmatter(md)
-	if !ok {
-		return attndoc.ImportMarkdownKeepingSource(md)
-	}
-	doc := attndoc.ImportMarkdownKeepingSource(body)
-	frontmatter := attndoc.Block{
-		ID: attndoc.DeterministicBlockID(notebook.Hash([]byte(md)), "frontmatter"),
-		T:  attndoc.BlockRawMD,
-		C:  []attndoc.Run{{Text: strings.TrimRight(md[:len(md)-len(body)], "\n")}},
-	}
-	doc.Blocks = append([]attndoc.Block{frontmatter}, doc.Blocks...)
-	return doc
 }
 
 func firstDifferingLine(a, b string) int {

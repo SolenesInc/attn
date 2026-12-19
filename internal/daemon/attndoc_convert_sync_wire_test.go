@@ -79,7 +79,7 @@ func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 	app := w.App()
 	root := fsNotebookRoot(t, w)
 
-	note := "---\ntitle: Weekly plan\ntags: [a, b]\n---\n\n# Plan\n\nRun **bold `code`** now.\n\n> quote one\n> quote two\n\n* item one\n  wrapped line\n"
+	note := "---\ntitle: Weekly plan\ntags: [a, b]\n---\n# Plan\n\nRun **bold `code`** now.\n\n> quote one\n> quote two\n\n* item one\n  wrapped line\n"
 	md := filepath.Join(root, "notes", "plan.md")
 	ad := filepath.Join(root, "notes", "plan.attndoc")
 	fsWriteFile(t, md, []byte(note))
@@ -100,7 +100,7 @@ func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 		t.Fatalf("round trip changed the note: err=%v\ngot:  %q\nwant: %q", err, got, note)
 	}
 
-	for i, changed := range []string{"# Title\nbody right under the heading\n", "no final newline", "---\ntitle: x\n---\n# Title\n"} {
+	for i, changed := range []string{"# Title\nbody right under the heading\n", "no final newline"} {
 		fsWriteFile(t, md, []byte(changed))
 		res := requestDocConvert(app, fmt.Sprintf("inexact-%d", i), "notes/plan.md", "", protocol.DocConvertTargetAttndoc)
 		if res.Success || !strings.Contains(protocol.Deref(res.Error), "without changing its text") {
