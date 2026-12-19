@@ -279,11 +279,18 @@ func refuseReviewState(name string, live *livedoc.Document) error {
 
 func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) ([]byte, bool, error) {
 	entry, found, err := d.store.LookupAttnDocConversionLRU(profileID, conversionLRUKey(src), notebook.Hash([]byte(md)), d.clock.Now().UTC())
-	if err == nil && found {
+	if err != nil {
+		return nil, false, fmt.Errorf("cannot convert %s: read the layout saved for it: %w", src.Display(), err)
+	}
+	if found {
 		if parsed := attndoc.ParseTolerant(entry.DocJSON); !parsed.RawFallback {
-			docJSON, exported, err := marshalAndExport(attndoc.RestoreFromSnapshot(md, parsed.Doc, entry.ExportedMD))
+			restored := attndoc.RestoreFromSnapshot(md, parsed.Doc, entry.ExportedMD)
+			docJSON, exported, err := marshalAndExport(restored)
 			if err != nil || exported == md {
 				return docJSON, err == nil, err
+			}
+			if attndoc.HoldsMoreThanMarkdown(restored, md) {
+				return nil, false, fmt.Errorf("cannot convert %s without losing its attn doc layout: line %d is not how attn writes Markdown. Make the line match (\"- \" bullets, each paragraph on one line), or rename the file to convert it as a plain note", src.Display(), firstDifferingLine(md, exported))
 			}
 		}
 	}

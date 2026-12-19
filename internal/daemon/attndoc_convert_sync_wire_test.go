@@ -74,6 +74,103 @@ func requestDocCopyBack(app *testworld.Peer, reqID, nbPath string, confirmFull b
 	})
 }
 
+func convertDocToEditedMarkdown(t *testing.T, app *testworld.Peer, root, name, docJSON string, edit func(md string) string) (protocol.DocConvertResultMessage, string, string) {
+	t.Helper()
+	attnPath := filepath.Join(root, "notes", name+".attndoc")
+	mdPath := filepath.Join(root, "notes", name+".md")
+	fsWriteFile(t, attnPath, []byte(docJSON))
+	if res := requestDocConvert(app, name+"-md", "notes/"+name+".attndoc", "", protocol.DocConvertTargetMarkdown); !res.Success {
+		t.Fatalf("convert %s to markdown: %s", name, protocol.Deref(res.Error))
+	}
+	exported, err := os.ReadFile(mdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := edit(string(exported))
+	fsWriteFile(t, mdPath, []byte(edited))
+	return requestDocConvert(app, name+"-back", "notes/"+name+".md", "", protocol.DocConvertTargetAttndoc), string(exported), edited
+}
+
+func assertConvertRefusedUntouched(t *testing.T, root, name, edited string, res protocol.DocConvertResultMessage, reason string) {
+	t.Helper()
+	if res.Success || !strings.Contains(protocol.Deref(res.Error), reason) {
+		t.Fatalf("convert %s back = success %v %q, want a refusal naming %q", name, res.Success, protocol.Deref(res.Error), reason)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, "notes", name+".md")); err != nil || string(got) != edited {
+		t.Fatalf("refused convert touched %s.md: err=%v got %q", name, err, got)
+	}
+	if _, err := os.Stat(filepath.Join(root, "notes", name+".attndoc")); !os.IsNotExist(err) {
+		t.Fatalf("refused convert left %s.attndoc: %v", name, err)
+	}
+}
+
+func convertedDoc(t *testing.T, root, name string) attndoc.Doc {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, "notes", name+".attndoc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := attndoc.ParseStrict(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestAttnDocConvertBackKeepsTheLayoutOrLeavesTheEditedNoteAlone(t *testing.T) {
+	w := newWorld(t)
+	app := w.App()
+	root := fsNotebookRoot(t, w)
+
+	laidOut := `{"v":1,"page":{"width":"wide"},"frontmatter":"---\ntitle: Plan\n---\n","blocks":[
+{"id":"tbl","t":"table","attrs":{"col_order":["c1","c2"],"cols":{"c1":{"w":80},"c2":{"w":20}}},"kids":[{"id":"r0","t":"tr","attrs":{"header":true},"kids":[{"id":"c00","t":"td","attrs":{"col":"c1"},"c":["Item"]},{"id":"c01","t":"td","attrs":{"col":"c2"},"c":["Owner"]}]}]},
+{"id":"tog","t":"toggle","c":["Details"],"kids":[{"id":"inside","t":"p","c":["Inside the toggle"]}]}]}`
+
+	appended := map[string]string{
+		"wrapped": "\nA new note that wraps\nonto a second line.\n",
+		"starred": "\n* a bullet\n",
+	}
+	for name, added := range appended {
+		res, exported, edited := convertDocToEditedMarkdown(t, app, root, name, laidOut, func(md string) string { return md + added })
+		assertConvertRefusedUntouched(t, root, name, edited, res, fmt.Sprintf("line %d", strings.Count(exported, "\n")+2))
+
+		fsWriteFile(t, filepath.Join(root, "notes", name+".md"), []byte(strings.Replace(exported, "title: Plan", "title: Renamed", 1)+"\n- a bullet\n"))
+		if res := requestDocConvert(app, name+"-fixed", "notes/"+name+".md", "", protocol.DocConvertTargetAttndoc); !res.Success {
+			t.Fatalf("convert %s back once it reads as attn writes it: %s", name, protocol.Deref(res.Error))
+		}
+		doc := convertedDoc(t, root, name)
+		if doc.Page == nil || doc.Page.Width != "wide" || !strings.Contains(string(doc.Blocks[0].Attrs["cols"]), "80") || doc.Blocks[1].T != attndoc.BlockToggle {
+			t.Fatalf("convert %s back lost the layout: page=%+v blocks=%+v", name, doc.Page, doc.Blocks)
+		}
+		if !strings.Contains(attndoc.ExportMarkdown(doc), "title: Renamed") {
+			t.Fatalf("convert %s back kept the old front matter:\n%s", name, attndoc.ExportMarkdown(doc))
+		}
+	}
+
+	starred := attndoc.ImportMarkdownKeepingSource("* one\n* two\n\nA wrapped\nparagraph.\n")
+	starred.Page = &attndoc.Page{Width: "wide"}
+	starredJSON, err := attndoc.MarshalCanonical(starred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tidied, _, tidy := convertDocToEditedMarkdown(t, app, root, "tidied", string(starredJSON), func(md string) string { return strings.ReplaceAll(md, "* ", "- ") })
+	if !tidied.Success {
+		t.Fatalf("convert a tidied note back: %s", protocol.Deref(tidied.Error))
+	}
+	if doc := convertedDoc(t, root, "tidied"); doc.Page == nil || attndoc.ExportMarkdown(doc) != tidy {
+		t.Fatalf("tidied note came back as page=%+v %q, want %q", doc.Page, attndoc.ExportMarkdown(doc), tidy)
+	}
+
+	plain := `{"v":1,"blocks":[{"id":"only","t":"p","c":["Just words"]}]}`
+	res, _, edited := convertDocToEditedMarkdown(t, app, root, "plain", plain, func(md string) string { return md + appended["wrapped"] })
+	if !res.Success {
+		t.Fatalf("convert a doc with no layout back: %s", protocol.Deref(res.Error))
+	}
+	if got := attndoc.ExportMarkdown(convertedDoc(t, root, "plain")); got != edited {
+		t.Fatalf("convert back changed the note: got %q want %q", got, edited)
+	}
+}
+
 func TestAttnDocConvertKeepsTheNoteByteForByteOrLeavesItAlone(t *testing.T) {
 	w := newWorld(t)
 	app := w.App()

@@ -1,6 +1,7 @@
 package attndoc
 
 import (
+	"bytes"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -81,11 +82,47 @@ func RestoreFromSnapshot(currentMD string, snapshot Doc, exportedMD string) Doc 
 			out.Page = p
 		}
 	}
-	if len(snapshot.Extra) > 0 {
-		out.Extra = cloneRawMap(snapshot.Extra)
+	out.Extra = cloneRawMap(snapshot.Extra)
+	delete(out.Extra, extraFrontmatter)
+	if fm, ok := current.Extra[extraFrontmatter]; ok {
+		if out.Extra == nil {
+			out.Extra = map[string]json.RawMessage{}
+		}
+		out.Extra[extraFrontmatter] = cloneRaw(fm)
 	}
 	ensureUniqueDocIDs(&out)
+	dropStaleSources(out.Blocks, currentMD)
 	return out
+}
+
+func dropStaleSources(blocks []Block, md string) {
+	for i := range blocks {
+		if source, _, ok := keptSourceOf(blocks[i:]); ok && !strings.Contains(md, source) {
+			delete(blocks[i].Extra, extraKeptSource)
+		}
+		dropStaleSources(blocks[i].Kids, md)
+	}
+}
+
+func HoldsMoreThanMarkdown(doc Doc, md string) bool {
+	held, heldErr := contentWithoutIdentity(doc)
+	plain, plainErr := contentWithoutIdentity(ImportMarkdown(md))
+	return heldErr != nil || plainErr != nil || !bytes.Equal(held, plain)
+}
+
+func contentWithoutIdentity(doc Doc) ([]byte, error) {
+	doc = CloneDoc(doc)
+	var strip func([]Block)
+	strip = func(blocks []Block) {
+		for i := range blocks {
+			blocks[i].ID = "_"
+			blocks[i].C = coalesceRuns(blocks[i].C)
+			delete(blocks[i].Extra, extraKeptSource)
+			strip(blocks[i].Kids)
+		}
+	}
+	strip(doc.Blocks)
+	return MarshalCanonical(doc)
 }
 
 type memberRun struct {
