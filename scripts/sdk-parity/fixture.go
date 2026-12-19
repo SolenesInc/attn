@@ -23,8 +23,6 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-// A fixtureSpec names control requests the reference never sends, for an attn addition: the CLI starts as it did in
-// the base recording, reads the base's initialize line, then each frame of Send, one after the other answer.
 type fixtureSpec struct {
 	Base string            `json:"base"`
 	Send []json.RawMessage `json:"send"`
@@ -36,7 +34,7 @@ func fixtureCommand(args []string) error {
 		return err
 	}
 	if flags.NArg() == 0 {
-		return errors.New("usage: sdk-parity fixture family/name ...")
+		return errors.New("usage: sdk-parity fixture family/name [family/name]")
 	}
 	p, err := readPin()
 	if err != nil {
@@ -155,8 +153,6 @@ func recordFixture(name string, f fetched, versionDir, batch string) error {
 	return nil
 }
 
-// runFixture starts the pinned CLI through the tap with the base's argv and environment and writes it the base's
-// initialize line and then each frame the fixture sends, each once the one before it is answered.
 func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMessage, f fetched, versionDir, root string) (sdkparity.Recording, time.Duration, []string, error) {
 	for _, dir := range []string{"home/.claude", "home/.anthropic", "work", "bin", "tap"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
@@ -268,7 +264,6 @@ func writeAndAwaitAnswer(stdin io.Writer, stdout *bufio.Reader, frame json.RawMe
 	}
 }
 
-// applyEnvDelta is EnvDelta's inverse: base with the +K=V, ~K=V and -K operations applied.
 func applyEnvDelta(base, delta []string, unportable func(string) string) []string {
 	vars := map[string]string{}
 	var order []string

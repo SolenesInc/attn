@@ -172,7 +172,6 @@ func statusCommand(args []string) error {
 	return nil
 }
 
-// fixtureRecordings reads each recorded fixture: the CLI's answers to control requests the reference never sends.
 func fixtureRecordings() (map[string]sdkparity.Recording, error) {
 	root := filepath.Join(corpusDir(), "fixtures")
 	metas, err := filepath.Glob(filepath.Join(root, "*", "*", "meta.json"))
