@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Copy-back rewrites untouched images in an edited block: [![badge](b.svg)](url) becomes [badge](b.svg)",
+  "at": "2026-12-19T05:58:40.058Z",
+  "detail": "Copy-back rewrites untouched images inside an edited block: editing one list item turns \"[![badge](b.svg)](url)\" in another list item into \"[badge](b.svg)\", dropping the image syntax and the link.\n\nWhere: internal/attndoc/slices.go:235. Trigger: a Linked Copy with a list whose item holds a linked badge image, edit a different item, copy back. Behind attn_docs_enabled. Confirmed by a fresh verifier subagent; reproduction in the reviewer's report seed file review-18c584085-engine.md.\n\nFix: the edited block is re-serialized as a whole; keep per-item or per-line source text for the parts the edit did not touch (extend the kept-source approach of a321a24f5 to nested list items), or refuse copy-back when the re-serialization of the edited block loses image or link syntax. Regression test: linked badge image in a list, edit another item, copy back, compare bytes.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/slices.go",
+    "line": 235
+  },
+  "culprit": "18c5840853e595136cb3d9390998dcf8f371837f"
+}
