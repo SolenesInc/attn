@@ -1,0 +1,69 @@
+{
+  "files": {
+    "work/.claude/commands/greet.md": "Greet $ARGUMENTS politely.\n",
+    "work/.claude/skills/shout/SKILL.md": "---\nname: shout\ndescription: Shout a word\n---\nShout this: !`echo loud`\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits",
+        "settingSources": [
+          "project"
+        ],
+        "allowedTools": [
+          "Bash"
+        ]
+      },
+      "steps": [
+        {
+          "send": "/greet world"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": "/shout"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PreSkillShellCommand": [
+        {
+          "answer": {}
+        }
+      ],
+      "UserPromptExpansion": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "Greet world"
+      },
+      "reply": {
+        "text": "Hello, world."
+      }
+    },
+    {
+      "when": {
+        "prompt": "Shout this"
+      },
+      "reply": {
+        "text": "LOUD"
+      }
+    }
+  ]
+}

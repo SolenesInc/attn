@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/compact-events",
+  "scenario_sha256": "d48cb6ebafa19ad764b2578e7e0aa17b67ceca0908da77942b11f99a84e122e8",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 727,
+  "identical_runs": 10
+}

@@ -1,0 +1,51 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "Stop": [
+        {
+          "answer": {
+            "decision": "block",
+            "reason": "Say goodbye before stopping."
+          }
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    },
+    {
+      "when": {
+        "prompt": "Say goodbye before stopping"
+      },
+      "reply": {
+        "text": "Goodbye."
+      }
+    }
+  ]
+}

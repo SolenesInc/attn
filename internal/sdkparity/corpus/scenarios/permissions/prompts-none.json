@@ -1,0 +1,60 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default",
+        "permissionPrompts": "none"
+      },
+      "steps": [
+        {
+          "send": "touch the marker file"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input"
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "touch the marker file"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch marker",
+              "description": "Run a command"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "marker"
+      },
+      "reply": {
+        "text": "Done."
+      }
+    }
+  ]
+}

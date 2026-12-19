@@ -1,0 +1,69 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits"
+      },
+      "steps": [
+        {
+          "send": "ask a subagent"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "await": "message:system/task_notification"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "SubagentStart": [
+        {
+          "answer": {}
+        }
+      ],
+      "SubagentStop": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "ask a subagent"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Say hello",
+              "prompt": "say hello for the scripted subagent",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "say hello for the scripted subagent"
+      },
+      "reply": {
+        "text": "Hello from the subagent."
+      }
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "setMaxThinkingTokens",
+          "args": [
+            1024
+          ]
+        },
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "setMaxThinkingTokens",
+          "args": [
+            null
+          ]
+        },
+        {
+          "call": "setMaxThinkingTokens",
+          "args": [
+            0,
+            "omitted"
+          ]
+        },
+        {
+          "send": "say hello again"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    }
+  ]
+}

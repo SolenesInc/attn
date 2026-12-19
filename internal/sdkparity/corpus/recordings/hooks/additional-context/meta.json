@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/additional-context",
+  "scenario_sha256": "e715b075dac7f31b3acaefc208dbd9df6bdb20678da80ca9b5d3d8a6a2c7944b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1542,
+  "identical_runs": 10
+}

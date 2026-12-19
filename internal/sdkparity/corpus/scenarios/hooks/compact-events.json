@@ -1,0 +1,56 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": "/compact"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PostCompact": [
+        {
+          "answer": {}
+        }
+      ],
+      "PreCompact": [
+        {
+          "answer": {}
+        }
+      ],
+      "SessionStart": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/pre-tool-use-ask-updated-input",
+  "scenario_sha256": "a639254b2503928b9414b310e591c6f35902e5d39c3c749066a2b1a4afb47f8c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 517,
+  "identical_runs": 10
+}

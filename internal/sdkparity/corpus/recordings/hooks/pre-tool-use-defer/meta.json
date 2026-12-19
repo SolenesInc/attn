@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/pre-tool-use-defer",
+  "scenario_sha256": "d27892d778dd0a2682e21f1017cf17d11aa23efab583510cd1b5cc3161ced44c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 324,
+  "identical_runs": 10
+}

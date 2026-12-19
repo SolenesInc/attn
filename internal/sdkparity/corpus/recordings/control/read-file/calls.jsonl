@@ -1,0 +1,5 @@
+{"call":"readFile","result":{"absPath":"<root>/work/notes.txt","contents":"line one\nline two\n","lossy":false,"requested_path":"notes.txt"}}
+{"call":"readFile","result":{"absPath":"<root>/work/notes.txt","contents":"line","lossy":false,"requested_path":"notes.txt","truncated":true}}
+{"call":"readFile","result":{"absPath":"<root>/work/notes.txt","contents":"bGluZSBvbmUKbGluZSB0d28K","encoding":"base64","requested_path":"notes.txt"}}
+{"call":"readFile","result":null}
+{"call":"readFile","result":null}

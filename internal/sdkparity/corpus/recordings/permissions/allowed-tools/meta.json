@@ -1,0 +1,9 @@
+{
+  "scenario": "permissions/allowed-tools",
+  "scenario_sha256": "66b071f613b99bcfe765dd168e504d2c29d5c415ff3372d8aed2e9b7c12278a8",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 405,
+  "identical_runs": 10
+}

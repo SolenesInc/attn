@@ -1,0 +1,9 @@
+{
+  "scenario": "permissions/two-asks-reverse-order",
+  "scenario_sha256": "755fde73675b11bd9c703ecd4052831fab3db3725b3426ec8b8b7936b094b26f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 484,
+  "identical_runs": 10
+}

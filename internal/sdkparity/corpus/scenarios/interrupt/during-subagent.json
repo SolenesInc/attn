@@ -1,0 +1,101 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits"
+      },
+      "steps": [
+        {
+          "send": "ask a subagent"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "await": "message:assistant"
+        },
+        {
+          "call": "interrupt"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "subagent"
+        },
+        {
+          "release": "main"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PostToolUse": [
+        {
+          "matcher": "Agent",
+          "answer": {
+            "hookSpecificOutput": {
+              "hookEventName": "PostToolUse",
+              "additionalContext": "The main thread goes on while the subagent works."
+            }
+          }
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "ask a subagent"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Agent",
+            "input": {
+              "description": "Say hello",
+              "prompt": "say hello for the scripted subagent",
+              "subagent_type": "general-purpose"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "say hello for the scripted subagent"
+      },
+      "reply": {
+        "text": "Hello from the subagent.",
+        "hold": {
+          "name": "subagent",
+          "after": "content_block_stop:0"
+        }
+      }
+    },
+    {
+      "when": {
+        "prompt": "The main thread goes on while the subagent works"
+      },
+      "reply": {
+        "text": "The main thread is still talking.",
+        "hold": {
+          "name": "main",
+          "after": "content_block_stop:0"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET",
+          "args": [
+            {
+              "skipBehaviors": true
+            }
+          ]
+        },
+        {
+          "call": "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    }
+  ]
+}

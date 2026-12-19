@@ -1,0 +1,9 @@
+{
+  "scenario": "permissions/mode-bypass",
+  "scenario_sha256": "83baa09f553f7f4478be2a1965e532813d0b254c935c7ad56004003c5ab6913c",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 676,
+  "identical_runs": 10
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "control/reinitialize-pending-ask",
+  "scenario_sha256": "c1f9ca4bd8cbd86d290b63dc7ccc3d8c7fa95b0d2fe4f1d61be52bb018f16916",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 661,
+  "identical_runs": 10
+}

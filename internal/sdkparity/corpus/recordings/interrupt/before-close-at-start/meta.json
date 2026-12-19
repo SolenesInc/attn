@@ -1,0 +1,9 @@
+{
+  "scenario": "interrupt/before-close-at-start",
+  "scenario_sha256": "cd025c75031d800ad1c5f4a026a730176a2cc82182958a204e23afc0fef64b39",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 864,
+  "identical_runs": 10
+}

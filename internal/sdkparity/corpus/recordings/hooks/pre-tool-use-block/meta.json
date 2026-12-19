@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/pre-tool-use-block",
+  "scenario_sha256": "02e391f825da105f563f98cc84667c17bd993813ebc218b3f62acf85a4c47f7f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 387,
+  "identical_runs": 10
+}

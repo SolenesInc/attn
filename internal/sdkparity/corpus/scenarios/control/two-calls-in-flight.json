@@ -1,0 +1,37 @@
+{
+  "files": {
+    "work/notes.txt": "line one\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "readFile",
+          "args": [
+            "notes.txt"
+          ],
+          "as": "file"
+        },
+        {
+          "call": "usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET",
+          "args": [
+            {
+              "skipBehaviors": true
+            }
+          ],
+          "as": "usage"
+        },
+        {
+          "await": "call:usage"
+        },
+        {
+          "await": "call:file"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

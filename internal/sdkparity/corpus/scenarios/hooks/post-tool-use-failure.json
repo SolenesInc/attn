@@ -1,0 +1,65 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits",
+        "allowedTools": [
+          "Bash"
+        ]
+      },
+      "steps": [
+        {
+          "send": "run the failing command"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PostToolUse": [
+        {
+          "answer": {}
+        }
+      ],
+      "PostToolUseFailure": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "run the failing command"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "exit 3",
+              "description": "Run a command"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Exit code 3"
+      },
+      "reply": {
+        "text": "It failed."
+      }
+    }
+  ]
+}

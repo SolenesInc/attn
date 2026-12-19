@@ -1,0 +1,53 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "say a long sentence"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "call": "interrupt"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "release": "mid-text"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "Interrupt": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "say a long sentence"
+      },
+      "reply": {
+        "text": "This sentence stops in the middle.",
+        "hold": {
+          "name": "mid-text",
+          "after": "content_block_delta:0"
+        }
+      }
+    }
+  ]
+}

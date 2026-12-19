@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/async-answer",
+  "scenario_sha256": "dff19f61267e6d385b28c9903f89c4cc5948eb4f4e2ecb0156328b61f5d7e08b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 479,
+  "identical_runs": 10
+}

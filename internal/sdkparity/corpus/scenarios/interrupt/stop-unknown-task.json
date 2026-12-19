@@ -1,0 +1,34 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "stopTask",
+          "args": [
+            "no-such-task"
+          ]
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello."
+      }
+    }
+  ]
+}

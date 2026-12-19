@@ -1,0 +1,27 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "initializationResult"
+        },
+        {
+          "call": "accountInfo"
+        },
+        {
+          "call": "supportedCommands"
+        },
+        {
+          "call": "supportedModels"
+        },
+        {
+          "call": "supportedAgents"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

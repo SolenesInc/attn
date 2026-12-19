@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/shell-hook-events",
+  "scenario_sha256": "9bc937eee3a4d75742a5e062acd3fe76a73d444fa25303207362e7c4030fcd69",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1942,
+  "identical_runs": 10
+}

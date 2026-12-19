@@ -1,0 +1,49 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits",
+        "allowedTools": [
+          "Bash"
+        ]
+      },
+      "steps": [
+        {
+          "send": "sleep for a while"
+        },
+        {
+          "await": "message:system/task_started"
+        },
+        {
+          "call": "interrupt"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "sleep for a while"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "sleep 30",
+              "description": "Run a command"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

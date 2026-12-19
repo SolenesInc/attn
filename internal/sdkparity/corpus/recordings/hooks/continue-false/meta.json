@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/continue-false",
+  "scenario_sha256": "f84a96d5f551585a6bbd37929f0e53977cee6e29c0c30b166595c094044eafbf",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 567,
+  "identical_runs": 10
+}

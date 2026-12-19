@@ -1,0 +1,9 @@
+{
+  "scenario": "interrupt/during-text",
+  "scenario_sha256": "fe74909f0156d650b795adff3415ba2488dfec64cee7fa29bde9ccc18b496580",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 473,
+  "identical_runs": 10
+}

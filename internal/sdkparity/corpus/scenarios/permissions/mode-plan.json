@@ -1,0 +1,19 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "plan",
+        "planModeInstructions": "Plan the change in one line."
+      },
+      "steps": [
+        {
+          "call": "initializationResult"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

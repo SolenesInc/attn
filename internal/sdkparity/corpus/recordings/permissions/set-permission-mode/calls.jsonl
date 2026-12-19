@@ -1,0 +1,3 @@
+{"call":"setPermissionMode","result":{"mode":"acceptEdits"}}
+{"call":"setPermissionMode","result":{"mode":"plan"}}
+{"call":"setPermissionMode","result":{"mode":"default"}}

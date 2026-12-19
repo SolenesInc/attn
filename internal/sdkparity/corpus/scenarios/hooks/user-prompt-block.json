@@ -1,0 +1,43 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "say something forbidden"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "UserPromptSubmit": [
+        {
+          "answer": {
+            "decision": "block",
+            "reason": "The prompt hook blocks this prompt."
+          }
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "forbidden"
+      },
+      "reply": {
+        "text": "Said."
+      }
+    }
+  ]
+}

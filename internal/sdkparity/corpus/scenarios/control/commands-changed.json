@@ -1,0 +1,71 @@
+{
+  "files": {
+    "work/sub/notes.txt": "sub notes\n",
+    "work/sub/.claude/skills/deep/SKILL.md": "---\nname: deep\ndescription: A skill found in a subfolder\n---\nDo the deep thing.\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits",
+        "settingSources": [
+          "project"
+        ]
+      },
+      "steps": [
+        {
+          "send": "read the sub notes"
+        },
+        {
+          "await": "message:system/commands_changed"
+        },
+        {
+          "resolve": "read"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PostToolUse": [
+        {
+          "matcher": "Read",
+          "answer": {},
+          "wait": "read"
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "read the sub notes"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "sub/notes.txt"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "sub notes"
+      },
+      "reply": {
+        "text": "Read."
+      }
+    }
+  ]
+}

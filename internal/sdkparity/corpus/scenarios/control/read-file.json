@@ -1,0 +1,51 @@
+{
+  "files": {
+    "work/notes.txt": "line one\nline two\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "steps": [
+        {
+          "call": "readFile",
+          "args": [
+            "notes.txt"
+          ]
+        },
+        {
+          "call": "readFile",
+          "args": [
+            "notes.txt",
+            {
+              "maxBytes": 4
+            }
+          ]
+        },
+        {
+          "call": "readFile",
+          "args": [
+            "notes.txt",
+            {
+              "encoding": "base64"
+            }
+          ]
+        },
+        {
+          "call": "readFile",
+          "args": [
+            "missing.txt"
+          ]
+        },
+        {
+          "call": "readFile",
+          "args": [
+            "/etc/hostname"
+          ]
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ]
+}

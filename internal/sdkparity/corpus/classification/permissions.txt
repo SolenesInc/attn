@@ -30,6 +30,10 @@ wire.stdout:system/permission_denied                           planned
 # messages
 message:SDKPermissionDeniedMessage                             planned
 
+# captures
+capture.argv:--allow-dangerously-skip-permissions              planned
+capture.argv:--permission-prompts=                             planned
+
 # types
 decl:SDKControlPermissionRequest                               planned
 decl:SDKControlSetPermissionModeRequest                        planned

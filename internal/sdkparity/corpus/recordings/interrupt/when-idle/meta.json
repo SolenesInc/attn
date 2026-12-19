@@ -1,0 +1,9 @@
+{
+  "scenario": "interrupt/when-idle",
+  "scenario_sha256": "2913d666ccd5f12decb30db1d7ac67e6dbea96a43f39899d21d148374cfd0ced",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1298,
+  "identical_runs": 10
+}

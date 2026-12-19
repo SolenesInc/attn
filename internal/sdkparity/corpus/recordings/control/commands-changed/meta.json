@@ -1,0 +1,9 @@
+{
+  "scenario": "control/commands-changed",
+  "scenario_sha256": "b504a0ae32dc3e5e901a673cd1016c2731378ee8ebe801a47e312a2d279185a0",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 554,
+  "identical_runs": 10
+}

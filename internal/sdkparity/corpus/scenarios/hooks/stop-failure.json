@@ -1,0 +1,54 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "fail the request"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "Stop": [
+        {
+          "answer": {}
+        }
+      ],
+      "StopFailure": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "fail the request"
+      },
+      "reply": {
+        "error": {
+          "status": 400,
+          "body": {
+            "type": "error",
+            "error": {
+              "type": "invalid_request_error",
+              "message": "The scripted request is invalid."
+            }
+          }
+        }
+      }
+    }
+  ]
+}

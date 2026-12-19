@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/post-tool-use-failure",
+  "scenario_sha256": "7f759fadfe5ee40526b0c2b28c67baea132b96770738efba80362b1f88cfd79e",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 833,
+  "identical_runs": 10
+}

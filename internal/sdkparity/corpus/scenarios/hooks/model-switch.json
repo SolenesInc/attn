@@ -1,0 +1,65 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default",
+        "includePartialMessages": true
+      },
+      "steps": [
+        {
+          "send": "say hello"
+        },
+        {
+          "await": "message:stream_event"
+        },
+        {
+          "call": "setModel",
+          "args": [
+            "claude-sonnet-5-5"
+          ]
+        },
+        {
+          "await": "callback:PostModelSwitch"
+        },
+        {
+          "release": "hello"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "hooks": {
+      "PostModelSwitch": [
+        {
+          "answer": {}
+        }
+      ],
+      "PreModelSwitch": [
+        {
+          "answer": {}
+        }
+      ]
+    }
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "say hello"
+      },
+      "reply": {
+        "text": "Hello.",
+        "hold": {
+          "name": "hello",
+          "after": "message_start"
+        }
+      }
+    }
+  ]
+}

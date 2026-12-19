@@ -1,0 +1,85 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "read two outside files"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "await": "callback:canUseTool"
+        },
+        {
+          "resolve": "second"
+        },
+        {
+          "resolve": "first"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Read",
+        "wait": "first",
+        "answer": {
+          "behavior": "deny",
+          "message": "The caller refuses the first read."
+        }
+      },
+      {
+        "tool": "Read",
+        "wait": "second",
+        "answer": {
+          "behavior": "deny",
+          "message": "The caller refuses the second read."
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "read two outside files"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "/etc/hostname"
+            }
+          },
+          {
+            "name": "Read",
+            "input": {
+              "file_path": "/etc/passwd"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "The caller refuses"
+      },
+      "reply": {
+        "text": "Both reads were refused."
+      }
+    }
+  ]
+}

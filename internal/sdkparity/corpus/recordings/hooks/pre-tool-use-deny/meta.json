@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/pre-tool-use-deny",
+  "scenario_sha256": "fda3676abf6a3c7833bcb16a96d69e488371add54442321e885d2d78aaf4c2dd",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 345,
+  "identical_runs": 10
+}

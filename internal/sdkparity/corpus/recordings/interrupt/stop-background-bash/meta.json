@@ -1,0 +1,9 @@
+{
+  "scenario": "interrupt/stop-background-bash",
+  "scenario_sha256": "4158bf8d0948088e6a31ab402f31e1d148db8df681f0df3b8f388d1e4044316f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 512,
+  "identical_runs": 10
+}

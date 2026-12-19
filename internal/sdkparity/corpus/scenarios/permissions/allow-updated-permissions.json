@@ -1,0 +1,95 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "default"
+      },
+      "steps": [
+        {
+          "send": "touch the marker file"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "send": "touch the marker file again"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "callbacks": {
+    "canUseTool": [
+      {
+        "tool": "Bash",
+        "answer": {
+          "behavior": "allow",
+          "updatedInput": "$input",
+          "updatedPermissions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash",
+                  "ruleContent": "touch:*"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "model": [
+    {
+      "when": {
+        "prompt": "touch the marker file again"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch marker",
+              "description": "Run a command"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "touch the marker file"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Bash",
+            "input": {
+              "command": "touch marker",
+              "description": "Run a command"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "Bash completed"
+      },
+      "reply": {
+        "text": "Touched."
+      }
+    }
+  ]
+}

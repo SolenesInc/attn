@@ -1,0 +1,59 @@
+{
+  "files": {
+    "work/notes.txt": "line one\n"
+  },
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "permissionMode": "acceptEdits"
+      },
+      "steps": [
+        {
+          "call": "seedReadState",
+          "args": [
+            "notes.txt",
+            0
+          ]
+        },
+        {
+          "send": "edit the notes"
+        },
+        {
+          "await": "result"
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "edit the notes"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Edit",
+            "input": {
+              "file_path": "notes.txt",
+              "old_string": "one",
+              "new_string": "two"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "when": {
+        "prompt": "notes.txt"
+      },
+      "reply": {
+        "text": "Edited."
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "control/set-max-thinking-tokens",
+  "scenario_sha256": "1449507257b0ab532be485a6f8552109ceed405cfd6f1436df30b2e1710367fa",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1211,
+  "identical_runs": 10
+}

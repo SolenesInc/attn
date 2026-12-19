@@ -1,0 +1,9 @@
+{
+  "scenario": "control/read-methods",
+  "scenario_sha256": "2aa904e703d4b5d9a3b55af2b0040878a0aaf8235cd39006f05d1882c062c9c5",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 376,
+  "identical_runs": 10
+}
