@@ -1,0 +1,110 @@
+-- The data a module screen reads and the functions it calls. A field marked ? may be absent.
+-- Session, and the types it uses, follow below from attn's protocol.
+
+-- attn's own data, each a keyed list read with read.item(list, key):
+--   attn.sessions    key: session id    Session: every agent of the profile
+--   attn.placements  key: session id    Placement: absent for an agent on no desktop
+--   attn.desktops    key: desktop id    Desktop
+--   attn.machines    key: host id       Machine: "local" for this machine; a session's host names another
+--   attn.asks        key: session id    Asks: absent while the agent has no open ask
+--   attn.seeds       key: seed id       Seed: each seed an agent's seed_id names, the seed it tends
+--   attn.beds        key: bed id        Bed: every bed of the profile
+--   attn.settings    key: setting name  string: "true" or "false" for a switch, read with
+--                                       read.value("attn", "settings", name)
+
+export type Placement = {
+	desktop: string, -- the id of the desktop the agent is on
+	order: number, -- the agent's place among that desktop's agents, from 1
+}
+
+export type Desktop = {
+	name: string, -- the title attn's sidebar shows
+	order_key: string, -- sorts desktops in the order attn's sidebar uses
+	slot: number, -- the desktop's number key, 0 when it has none
+}
+
+export type Machine = {
+	reachable: boolean, -- false while attn cannot reach the machine
+}
+
+export type Asks = {
+	open: number, -- how many of the agent's asks wait for an answer
+}
+
+export type Seed = {
+	id: string,
+	title: string,
+	step_slug: string, -- the seed's name within its plot
+	status: string, -- planted, growing, harvested, withered or parked
+	bed_id: string?, -- the bed the seed is in, its plot's bed for a child; absent when in none
+	pulse: string?, -- the one-line status its agent keeps current
+}
+
+export type Bed = {
+	id: string,
+	name: string,
+	slug: string,
+}
+
+-- What read gives an order function and a row function. Each read is recorded: attn runs the
+-- function again for an item when something it read changes, and only then.
+export type Read = {
+	item: (list: string, key: string) -> any?, -- an item of a keyed list, read-only
+	value: (...string) -> any?, -- the value at a path, such as read.value("attn", "settings", "x")
+	passed: (at: string) -> boolean, -- whether an RFC 3339 time has passed; runs again when it does
+	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row runs again each minute
+	clock: (at: string) -> string, -- a time as attn's sidebar writes it, such as "14:05" or "Mon 09:00"
+}
+
+-- A position is a list compared part by part. Its first part names the item's section.
+export type Position = { string | number }
+
+export type At = {
+	selected: boolean, -- the list's cursor is on this row
+}
+
+export type List = {
+	count: (self: List, section: string) -> number, -- items placed in that section
+	len: (self: List) -> number, -- items placed
+	sections: (self: List) -> { string }, -- the sections that hold an item, in the list's order
+}
+
+export type Outcome = {
+	outcome: "ok" | "refused" | "unknown",
+	reason: string?, -- why, when not ok
+}
+
+-- local kept = require("@attn/kept")
+declare kept: {
+	-- A keyed list held in the order its order function gives. order returns nil to leave an
+	-- item out. With head, ui.list draws each section's head before its first item, in the
+	-- list's one scroll. Items and what read returns are read-only.
+	list: (path: string, spec: {
+		order: (item: any, read: Read) -> Position?,
+		row: (item: any, read: Read, at: At) -> any,
+		head: ((section: string) -> any)?,
+	}) -> List,
+	read: Read,
+}
+
+-- local attn = require("@attn/attn")
+declare attn: {
+	-- Runs one of attn's commands on an agent, only from the person's own press or key:
+	--   open      { id }           shows the agent
+	--   settle    { id }           settles the agent's owed turn
+	--   snooze    { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday,
+	--                              monday; without until, opens attn's snooze menu
+	--   unsnooze  { id }           wakes a snoozed agent
+	run: (command: string, args: { id: string, ["until"]: string? }) -> Outcome,
+}
+
+-- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.
+declare ui: {
+	list: (props: {
+		from: List,
+		key: string?, -- keep it across versions, so the list keeps its scroll
+		sections: { string }?, -- only the items of these sections; every item when absent
+		rowHeight: number?, -- 28 when absent
+		onOpen: ((event: { key: string }) -> ())?, -- the person pressed a row or pressed Return on it
+	}) -> any,
+}

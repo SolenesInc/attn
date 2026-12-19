@@ -27,6 +27,7 @@ const moduleCheckerEnv = "ATTN_MODULE_CHECK_BIN"
 
 func (d *Daemon) moduleCommands() map[string]command.Handler {
 	return map[string]command.Handler{
+		"module guide":       command.Typed(d.runModuleGuide),
 		"module ls":          command.Typed(d.runModuleLs),
 		"module show":        command.Typed(d.runModuleShow),
 		"module new":         command.Typed(d.runModuleNew),
@@ -58,6 +59,20 @@ func refusedModule(err error) error {
 		return command.Refuse(refusal.Code, "%s", refusal.Message)
 	}
 	return err
+}
+
+func (d *Daemon) runModuleGuide(_ context.Context, _ command.Caller, a command.ModuleGuideArgs) (any, error) {
+	if !d.on(setting.ModulesEnabled) {
+		return nil, setting.ModulesEnabled.Refusal()
+	}
+	switch a.Part {
+	case "":
+		return command.Teaching(modules.Guide()), nil
+	case "types":
+		return command.Teaching(modules.Types()), nil
+	default:
+		return nil, command.Refuse(modules.CodeNotFound, "the module guide has no part %s, only types", a.Part)
+	}
 }
 
 func (d *Daemon) runModuleLs(_ context.Context, c command.Caller, _ command.ModuleLsArgs) (any, error) {

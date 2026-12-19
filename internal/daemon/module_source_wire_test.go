@@ -74,6 +74,7 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		for name, args := range map[string]any{
+			"module guide":    command.ModuleGuideArgs{},
 			"module ls":       command.ModuleLsArgs{},
 			"module new":      command.ModuleNewArgs{Module: "notes"},
 			"module apply":    command.ModuleApplyArgs{Module: "sessions"},
@@ -88,6 +89,29 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 		mark := len(app.Log())
 		setSetting(t, app, "modules_enabled", "true")
 		awaitModuleSource(app, mark, "sessions", 0)
+	})
+}
+
+func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		guide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{})
+		for _, want := range []string{"attn module apply", "kept.list(path, { order, row })", "## Draw with @rune/ui", "attn module guide types"} {
+			if !strings.Contains(guide, want) {
+				t.Errorf("the module guide lacks %q", want)
+			}
+		}
+		types := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "types"})
+		for _, want := range []string{"export type Session = {", "\tseed_id: string?,", "\tturn_owed: boolean?,", "export type Seed = {", "export type Bed = {", "export type Desktop = {"} {
+			if !strings.Contains(types, want) {
+				t.Errorf("the module guide's types lack %q", want)
+			}
+		}
+		if code, _ := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "colors"}); code != "not_found" {
+			t.Errorf("an unknown part was refused with %q, want not_found", code)
+		}
 	})
 }
 

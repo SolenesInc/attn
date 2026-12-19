@@ -1,0 +1,87 @@
+# Write or change a module
+
+A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile, or the title bar. attn feeds every screen its own data, such as the profile's agents, desktops and seeds, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
+
+Change a module only when the person asks for a change to what attn shows. A module runs in every app that shows the profile.
+
+## Change a module
+
+1. Run `attn module ls` to find the module, and `attn module show <module>` to see its screens and places.
+2. Run `attn module edit <module>`. It prints the module's folder. The first edit of a built-in module copies it into your profile.
+3. Read the screen's script in that folder. Run `attn module guide types` for every field of the data a screen reads.
+4. Edit the script. Keep each `kept.list` path and each `ui.list` key as they are, so the person's cursor and scroll position stay where they were.
+5. Run `attn module apply <module>`. attn checks the folder, starts each screen once against empty data, and refuses a folder with a problem, naming it. The running version stays until an apply succeeds.
+6. Tell the person what changed and how to go back.
+
+Each app that shows the profile starts the new version within a frame. Each list keeps its cursor and scroll, and its items move to their new places as the new order function places them. Values the script keeps in its own variables, such as whether a section is open, start again from the script's first values.
+
+To go back, run `attn module undo <module>`: the version before runs again, and the folder keeps your edits. To drop your profile's copy of a built-in module, run `attn module restore <module>`.
+
+To show a screen, the person runs **Show Sessions in the sidebar** or **Show Sessions in a tile** from the palette, or sets `sidebar.screen` to `<module>/<screen>`. Empty `sidebar.screen` shows attn's own sidebar.
+
+## How a screen draws
+
+A screen's script returns a table with `render`, which attn calls to draw the screen and again after each change the screen reads.
+
+```luau
+--!strict
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+
+local agents = kept.list("attn.sessions", {
+	order = function(s, read)
+		if not s.turn_owed then
+			return nil
+		end
+		return { "waiting", s.turn_opened_at or "", s.id }
+	end,
+	row = function(s, read, at)
+		return ui.row({ key = s.id, h = 28, px = 8, fill = if at.selected then "selected" else nil,
+			role = "listitem", label = "Open " .. (s.label or s.id),
+			onPress = function() attn.run("open", { id = s.id }) end }, {
+			ui.text(s.label or s.id, { size = 13, truncate = true }),
+		})
+	end,
+})
+
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(agents:count("waiting") .. " waiting", { size = 13, weight = "semibold" }),
+			ui.list({ key = "agents", from = agents, onOpen = function(e) attn.run("open", { id = e.key }) end }),
+		})
+	end,
+}
+```
+
+- `kept.list(path, { order, row })` keeps a list over one of attn's keyed lists, such as `attn.sessions`. Call it at the top level of the script.
+- `order(item, read)` sees one item and returns its position: a list that attn compares part by part. The first part names the item's section. Return `nil` to leave the item out. attn places items a few milliseconds at a time, so a change to many items shows over a few frames.
+- `head(section)`, when the spec has it, builds the head of a section. `ui.list` draws it before the section's first item, in the same scroll, and draws it again when the list changes. Group items under heads this way, in one list, not with one `ui.list` for each group.
+- `row(item, read, at)` builds one row. attn builds rows only while they are on screen, and builds a row again only when its item, what it read, or `at.selected` changes.
+- `read.item(list, key)` and `read.value(...)` read other data. attn records each read and runs the function again for an item only when something it read changes. Read the narrowest value you need: an order function that reads a setting places every item again when that setting changes.
+- `read.passed(time)` is false until an RFC 3339 time, and places the item again at that time. In a row, `read.since(time)` and `read.clock(time)` draw the row again each minute.
+- Items, and every value `read` returns, are read-only. A write stops the function with an error.
+- `ui.list({ from, key, sections, onOpen, rowHeight })` shows a list. `sections` shows only the items of the sections it names, still in the list's order. The list scrolls on its own, so keep it the last child of a column that has `grow = 1` and `minH = 0`. ↑ and ↓ move its cursor over items, and ↩ calls `onOpen`.
+- `list:sections()` names the sections that hold an item, in the list's order. `list:count(section)` and `list:len()` count placed items. None of them builds rows.
+- `attn.run(command, args)` runs one of attn's commands on an agent and returns its outcome: `open`, `settle`, `snooze` or `unsnooze`. It runs only from the person's own press or key.
+- With the attention queue flow on, attn's next and previous agent (⌘↓ and ⌘↑) follow the first list of the sidebar's screen.
+
+## module.toml
+
+| Key | Takes |
+|---|---|
+| `name` | The module's name, the same as its folder. Required. |
+| `title` | The name people see. Required. |
+| `[screen.<name>]` | `script`: a `.luau` file in the folder. `place`: `sidebar`, `tile` or `title-bar`. |
+| `[data.<name>]` | Values the module keeps at the home, read and changed with `attn module data`. `keep = true` saves them across restarts. `by`: who may change them, `["person"]` when absent. |
+| `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start = "always"`, or `every = "1m"`. |
+| `[command.<name>]` | A command that `attn module run` hands to a program. `effect`: `read`, `record` or `act`. `by`: `["person"]`, `["agent"]` or both. `program`: the program that runs it. |
+
+## When it goes wrong
+
+- A refused apply names the file and the problem. Fix it and apply again.
+- A script that fails while it draws shows an error card in place of the screen, with a button to start it again.
+- An order function that fails leaves its item out, and the screen reports the error once.
+- A script runs inside time and memory limits. Keep work out of `render`, and keep each order and row function to reading and comparing.
+

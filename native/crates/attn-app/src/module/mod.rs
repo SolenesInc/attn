@@ -434,7 +434,7 @@ fn seeds_and_beds(
             let fields = [
                 ("id", Some(Data::from(seed.id.as_str()))),
                 ("title", Some(Data::from(seed.title.as_str()))),
-                ("slug", Some(Data::from(seed.step_slug.as_str()))),
+                ("step_slug", Some(Data::from(seed.step_slug.as_str()))),
                 ("status", Some(Data::from(seed.status.as_str()))),
                 ("bed_id", text(&seed.bed_id)),
                 ("pulse", text(&seed.pulse)),
