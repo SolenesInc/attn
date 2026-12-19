@@ -49,6 +49,7 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/logging"
 	"github.com/victorarias/attn/internal/machinevitals"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pathutil"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -282,6 +283,7 @@ type Daemon struct {
 	folderWatch         func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
+	modules             *modules.Store
 	processes           *machinevitals.Processes
 	rootWatchers        map[fsWatchKey]*notebook.Watcher
 	fsMu                sync.Mutex
@@ -554,6 +556,7 @@ func New(socketPath string) *Daemon {
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
+		modules:             modules.NewStore(filepath.Join(config.DataDir(), "modules")),
 		processes:           machinevitals.NewProcesses(stepclock.Process()),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),

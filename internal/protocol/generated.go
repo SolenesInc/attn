@@ -10772,6 +10772,172 @@ const ModelTierSourceOverride ModelTierSource = "override"
 const ModelTierSourceShipped ModelTierSource = "shipped"
 const ModelTierStandard ModelTier = "standard"
 
+type ModuleApplyResult struct {
+	// Applied corresponds to the JSON schema field "applied".
+	Applied bool `json:"applied"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module ModuleListing `json:"module"`
+}
+
+type ModuleCaller string
+
+const ModuleCallerAgent ModuleCaller = "agent"
+const ModuleCallerPerson ModuleCaller = "person"
+
+type ModuleCommand struct {
+	// By corresponds to the JSON schema field "by".
+	By []ModuleCaller `json:"by"`
+
+	// Effect corresponds to the JSON schema field "effect".
+	Effect ModuleEffect `json:"effect"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Program corresponds to the JSON schema field "program".
+	Program *string `json:"program,omitempty,omitzero"`
+}
+
+type ModuleData struct {
+	// Keep corresponds to the JSON schema field "keep".
+	Keep bool `json:"keep"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
+type ModuleEffect string
+
+const ModuleEffectAct ModuleEffect = "act"
+const ModuleEffectRead ModuleEffect = "read"
+const ModuleEffectRecord ModuleEffect = "record"
+
+type ModuleListResult struct {
+	// Modules corresponds to the JSON schema field "modules".
+	Modules []ModuleListing `json:"modules"`
+}
+
+type ModuleListing struct {
+	// BuiltIn corresponds to the JSON schema field "built_in".
+	BuiltIn bool `json:"built_in"`
+
+	// Changed corresponds to the JSON schema field "changed".
+	Changed bool `json:"changed"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder *string `json:"folder,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Running corresponds to the JSON schema field "running".
+	Running int `json:"running"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+
+	// Versions corresponds to the JSON schema field "versions".
+	Versions []ModuleVersion `json:"versions"`
+}
+
+type ModulePlace string
+
+const ModulePlaceSidebar ModulePlace = "sidebar"
+const ModulePlaceTile ModulePlace = "tile"
+const ModulePlaceTitleBar ModulePlace = "title-bar"
+
+type ModuleProgram struct {
+	// Always corresponds to the JSON schema field "always".
+	Always bool `json:"always"`
+
+	// Every corresponds to the JSON schema field "every".
+	Every *string `json:"every,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Run corresponds to the JSON schema field "run".
+	Run []string `json:"run"`
+}
+
+type ModuleRemoveResult struct {
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+}
+
+type ModuleRemovedEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
+type ModuleResult struct {
+	// Module corresponds to the JSON schema field "module".
+	Module ModuleListing `json:"module"`
+}
+
+type ModuleScreen struct {
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place ModulePlace `json:"place"`
+
+	// Script corresponds to the JSON schema field "script".
+	Script string `json:"script"`
+}
+
+type ModuleShowResult struct {
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []ModuleCommand `json:"commands"`
+
+	// Data corresponds to the JSON schema field "data".
+	Data []ModuleData `json:"data"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module ModuleListing `json:"module"`
+
+	// Programs corresponds to the JSON schema field "programs".
+	Programs []ModuleProgram `json:"programs"`
+
+	// Screens corresponds to the JSON schema field "screens".
+	Screens []ModuleScreen `json:"screens"`
+}
+
+type ModuleSourceEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Files corresponds to the JSON schema field "files".
+	Files RecordString `json:"files"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type ModuleVersion struct {
+	// AppliedAt corresponds to the JSON schema field "applied_at".
+	AppliedAt string `json:"applied_at"`
+
+	// Previous corresponds to the JSON schema field "previous".
+	Previous int `json:"previous"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
 type MonitorAssistantWindowMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

@@ -1,0 +1,306 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/modules"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
+)
+
+// The checker compiles a module's scripts and starts each screen once, each start fenced at
+// 150 ms by attn-tile. Sessions checks in 0.1 s on ai-sandbox (2026-12-19); this is a tripwire
+// for a checker that hangs.
+const moduleCheckWithin = 60 * time.Second
+
+const moduleCheckerEnv = "ATTN_MODULE_CHECK_BIN"
+
+func (d *Daemon) moduleCommands() map[string]command.Handler {
+	return map[string]command.Handler{
+		"module ls":      command.Typed(d.runModuleLs),
+		"module show":    command.Typed(d.runModuleShow),
+		"module new":     command.Typed(d.runModuleNew),
+		"module edit":    command.Typed(d.runModuleEdit),
+		"module apply":   command.Typed(d.runModuleApply),
+		"module undo":    command.Typed(d.runModuleUndo),
+		"module restore": command.Typed(d.runModuleRestore),
+		"module remove":  command.Typed(d.runModuleRemove),
+	}
+}
+
+func (d *Daemon) modulesProfile(c command.Caller) (string, error) {
+	if !d.on(setting.ModulesEnabled) {
+		return "", setting.ModulesEnabled.Refusal()
+	}
+	profile, err := d.resolveGardenProfile(c.Session, c.Profile, "")
+	return profile.ID, err
+}
+
+func refusedModule(err error) error {
+	if refusal, ok := modules.AsRefusal(err); ok {
+		return command.Refuse(refusal.Code, "%s", refusal.Message)
+	}
+	return err
+}
+
+func (d *Daemon) runModuleLs(_ context.Context, c command.Caller, _ command.ModuleLsArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	listed, err := d.modules.List(profile)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	result := protocol.ModuleListResult{Modules: []protocol.ModuleListing{}}
+	for _, m := range listed {
+		result.Modules = append(result.Modules, d.moduleListing(profile, m))
+	}
+	return result, nil
+}
+
+func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.ModuleShowArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, err := d.modules.Get(profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	result := protocol.ModuleShowResult{
+		Module:   d.moduleListing(profile, m),
+		Screens:  []protocol.ModuleScreen{},
+		Data:     []protocol.ModuleData{},
+		Programs: []protocol.ModuleProgram{},
+		Commands: []protocol.ModuleCommand{},
+	}
+	if !m.Runs() {
+		return result, nil
+	}
+	source, err := d.modules.Running(profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	for _, screen := range source.Manifest.Screens {
+		result.Screens = append(result.Screens, protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)})
+	}
+	for _, data := range source.Manifest.Data {
+		result.Data = append(result.Data, protocol.ModuleData{Name: data.Name, Keep: data.Keep})
+	}
+	for _, program := range source.Manifest.Programs {
+		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.Always}
+		if program.Every > 0 {
+			shown.Every = protocol.Ptr(program.Every.String())
+		}
+		result.Programs = append(result.Programs, shown)
+	}
+	for _, cmd := range source.Manifest.Commands {
+		shown := protocol.ModuleCommand{Name: cmd.Name, Effect: protocol.ModuleEffect(cmd.Effect), By: []protocol.ModuleCaller{}}
+		for _, by := range cmd.By {
+			shown.By = append(shown.By, protocol.ModuleCaller(by))
+		}
+		if cmd.Program != "" {
+			shown.Program = protocol.Ptr(cmd.Program)
+		}
+		result.Commands = append(result.Commands, shown)
+	}
+	return result, nil
+}
+
+func (d *Daemon) runModuleNew(_ context.Context, c command.Caller, a command.ModuleNewArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, err := d.modules.New(profile, a.Module, starterModule(a.Module))
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+}
+
+func starterModule(name string) modules.Files {
+	script := name + ".luau"
+	return modules.Files{
+		modules.ManifestName: fmt.Appendf(nil, "name  = %q\ntitle = %q\n\n[screen.%s]\nscript = %q\nplace  = \"tile\"\n", name, name, name, script),
+		script:               fmt.Appendf(nil, "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(%q)\n\tend,\n}\n", name),
+	}
+}
+
+func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.ModuleEditArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, err := d.modules.Edit(profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+}
+
+func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command.ModuleApplyArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, applied, err := d.modules.Apply(profile, a.Module, d.checkModuleScripts(ctx), time.Now())
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	if applied {
+		d.sendModuleSource(profile, a.Module)
+	}
+	return protocol.ModuleApplyResult{Module: d.moduleListing(profile, m), Applied: applied}, nil
+}
+
+func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.ModuleUndoArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, err := d.modules.Undo(profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	d.sendModuleSource(profile, a.Module)
+	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+}
+
+func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command.ModuleRestoreArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	m, err := d.modules.Restore(profile, a.Module)
+	if err != nil {
+		return nil, refusedModule(err)
+	}
+	d.sendModuleSource(profile, a.Module)
+	return protocol.ModuleResult{Module: d.moduleListing(profile, m)}, nil
+}
+
+func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.ModuleRemoveArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.modules.Remove(profile, a.Module); err != nil {
+		return nil, refusedModule(err)
+	}
+	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
+	return protocol.ModuleRemoveResult{Module: a.Module}, nil
+}
+
+func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.ModuleListing {
+	listing := protocol.ModuleListing{Name: m.Name, BuiltIn: m.BuiltIn, Running: m.Running, Changed: m.Changed, Versions: []protocol.ModuleVersion{}}
+	if m.Folder != "" {
+		listing.Folder = protocol.Ptr(m.Folder)
+	}
+	if m.Runs() {
+		if source, err := d.modules.Running(profile, m.Name); err == nil {
+			listing.Title = protocol.Ptr(source.Manifest.Title)
+		}
+	}
+	for _, v := range m.Versions {
+		listing.Versions = append(listing.Versions, protocol.ModuleVersion{Version: v.Number, Previous: v.Previous, AppliedAt: v.AppliedAt.Format(time.RFC3339)})
+	}
+	return listing
+}
+
+func (d *Daemon) checkModuleScripts(ctx context.Context) modules.Check {
+	return func(dir string, manifest modules.Manifest) error {
+		checker, err := moduleChecker()
+		if err != nil {
+			return command.Refuse(modules.CodeNoChecker, "attn cannot check the module's scripts, so it applied nothing: %v", err)
+		}
+		ctx, cancel := context.WithTimeout(ctx, moduleCheckWithin)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, checker, append([]string{dir}, manifest.Scripts()...)...).CombinedOutput()
+		var exit *exec.ExitError
+		switch {
+		case err == nil:
+			return nil
+		case errors.As(err, &exit) && exit.ExitCode() == 1:
+			return command.Refuse(modules.CodeBadScript, "a script failed its check, so the running version stays:\n%s", strings.TrimSpace(string(out)))
+		default:
+			return fmt.Errorf("checking the module's scripts: %w: %s", err, strings.TrimSpace(string(out)))
+		}
+	}
+}
+
+func moduleChecker() (string, error) {
+	if explicit := strings.TrimSpace(os.Getenv(moduleCheckerEnv)); explicit != "" {
+		if !isExecutable(explicit) {
+			return "", fmt.Errorf("%s names %s, which is not an executable file", moduleCheckerEnv, explicit)
+		}
+		return explicit, nil
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	beside := filepath.Join(filepath.Dir(executable), modules.CheckerName)
+	if !isExecutable(beside) {
+		return "", fmt.Errorf("%s is not installed beside %s", modules.CheckerName, filepath.Base(executable))
+	}
+	return beside, nil
+}
+
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
+}
+
+func (d *Daemon) sendModuleSource(profile, name string) {
+	source, err := d.modules.Running(profile, name)
+	if err != nil {
+		d.logf("module %s: reading the version that runs: %v", name, err)
+		return
+	}
+	d.toProfileClients(profile, moduleSourceEvent(profile, source))
+}
+
+func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSourceEvent {
+	files := protocol.RecordString{}
+	for name, content := range source.Files.Wire() {
+		files[name] = content
+	}
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Version: source.Version, Files: files}
+}
+
+func (d *Daemon) sendModuleSources(client *wsClient) {
+	profile := client.selectedProfile()
+	if profile == "" || !d.on(setting.ModulesEnabled) {
+		return
+	}
+	sources, err := d.modules.Sources(profile)
+	if err != nil {
+		d.logf("modules of profile %s: %v", profile, err)
+		return
+	}
+	for _, source := range sources {
+		d.sendToClient(client, moduleSourceEvent(profile, source))
+	}
+}
+
+func (d *Daemon) modulesTurnedOn() {
+	d.wsHub.ForEachClient(d.sendModuleSources)
+}
+
+func (d *Daemon) toProfileClients(profile string, message any) {
+	d.wsHub.ForEachClient(func(client *wsClient) {
+		if client.selectedProfile() == profile {
+			d.sendToClient(client, message)
+		}
+	})
+}

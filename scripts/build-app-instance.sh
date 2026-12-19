@@ -65,7 +65,7 @@ else
   cargo_profile="release"
 fi
 echo ">>> Cargo profile: $cargo_profile"
-packages=(-p attn-app)
+packages=(-p attn-app -p attn-tile)
 [ "$(uname -s)" = Darwin ] && packages+=(-p attn-cef-helper)
 (
   cd native
@@ -82,6 +82,7 @@ packages=(-p attn-app)
 cargo_profile_dir="$cargo_profile"
 [ "$cargo_profile" = dev ] && cargo_profile_dir=debug
 app_bin="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-app"
+module_check="${CARGO_TARGET_DIR:-native/target}/${cargo_profile_dir}/attn-module-check"
 staged_dir="native/target/staged"
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -92,6 +93,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   cp "$attnd" "${tree_dir}/bin/attnd"
   cp "$attn" "${tree_dir}/bin/attn"
   cp "$pty_host" "${tree_dir}/bin/attn-pty-host"
+  cp "$module_check" "${tree_dir}/bin/attn-module-check"
   write_build_identity "${tree_dir}/resources/build-identity.json"
   echo ">>> Built $tree_dir"
   exit 0
@@ -104,6 +106,7 @@ cp "$app_bin" "${bundle_dir}/Contents/MacOS/attn-app"
 cp "$attnd" "${bundle_dir}/Contents/MacOS/attnd"
 cp "$attn" "${bundle_dir}/Contents/MacOS/attn"
 cp "$pty_host" "${bundle_dir}/Contents/MacOS/attn-pty-host"
+cp "$module_check" "${bundle_dir}/Contents/MacOS/attn-module-check"
 cp native/crates/attn-app/macos/icon.icns "${bundle_dir}/Contents/Resources/icon.icns"
 write_build_identity "${bundle_dir}/Contents/Resources/build-identity.json"
 cat > "${bundle_dir}/Contents/Info.plist" <<PLIST
@@ -192,5 +195,6 @@ done
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attnd"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn"
 codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-pty-host"
+codesign "${sign_args[@]}" "${bundle_dir}/Contents/MacOS/attn-module-check"
 codesign "${sign_args[@]}" --entitlements "${entitlements}/Entitlements.plist" "${bundle_dir}"
 echo ">>> Built $bundle_dir"

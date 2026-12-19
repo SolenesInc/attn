@@ -190,8 +190,9 @@ store_test_binary() {
   export "${env_var?}"
 }
 
-native_app_tests_selected() {
-  local arg list_args=() run=. run_value_next="" listed
+tests_selected() {
+  local prefix="$1" arg list_args=() run=. run_value_next="" listed
+  shift
   for arg in "$@"; do
     if [ -n "$run_value_next" ]; then
       run="$arg" run_value_next=""
@@ -205,17 +206,24 @@ native_app_tests_selected() {
     esac
   done
   listed="$("$go_bin" test -vet=off -list "${run%%/*}" ${list_args[@]+"${list_args[@]}"} 2>/dev/null)" || {
-    echo "test-go: could not list the run's tests, so attn-app is not provided" >&2
+    echo "test-go: could not list the run's tests, so $prefix tests get no Rust binary" >&2
     return 1
   }
-  grep -q '^TestTheNativeApp' <<<"$listed"
+  grep -q "^$prefix" <<<"$listed"
 }
 
 start_native_app_provide() {
   case "${ATTN_E2E_BIN:-}" in "$e2e_store"/*) return 0 ;; esac
   [ -z "${ATTN_NATIVE_APP_BIN:-}" ] && [ -z "${CI:-}" ] || return 0
-  native_app_tests_selected "$@" || return 0
+  tests_selected TestTheNativeApp "$@" || return 0
   bash "$root/scripts/lib/rust-build-store.sh" provide attn-app >"$test_root/attn-app-path" &
+  test_binary_builds+=("$!")
+}
+
+start_module_checker_provide() {
+  [ -z "${ATTN_MODULE_CHECK_BIN:-}" ] && [ -z "${CI:-}" ] || return 0
+  tests_selected TestModules "$@" || return 0
+  bash "$root/scripts/lib/rust-build-store.sh" provide attn-module-check >"$test_root/module-check-path" &
   test_binary_builds+=("$!")
 }
 
@@ -240,6 +248,7 @@ provide_test_binaries() {
     "$go_bin" list -test -deps -export "${compile_ahead[@]}" >/dev/null 2>&1 || true
   fi
   start_native_app_provide "$@"
+  start_module_checker_provide "$@"
   for build_pid in ${test_binary_builds[@]+"${test_binary_builds[@]}"}; do
     wait "$build_pid" || {
       for build_log in "$test_root/pty-host-build.log" "$test_root/pty-host-variants-build.log"; do
@@ -261,6 +270,11 @@ provide_test_binaries() {
     export ATTN_NATIVE_APP_BIN
     echo "test-go: attn-app $ATTN_NATIVE_APP_BIN" >&2
   fi
+  if [ -f "$test_root/module-check-path" ]; then
+    ATTN_MODULE_CHECK_BIN="$(cat "$test_root/module-check-path")"
+    export ATTN_MODULE_CHECK_BIN
+    echo "test-go: attn-module-check $ATTN_MODULE_CHECK_BIN" >&2
+  fi
 }
 
 if [ "${1:-}" = "--provide-test-binaries" ]; then
@@ -269,7 +283,7 @@ if [ "${1:-}" = "--provide-test-binaries" ]; then
   unset GOMAXPROCS
   ! selects_pty_host_variant_packages "$@" || pty_host_variants_wanted=1
   provide_test_binaries "$@"
-  printf '%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" >"$test_binaries_out"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$ATTN_E2E_BIN" "$ATTN_FAKEAGENT_BIN" "$ATTN_TEST_PTY_HOST" "${ATTN_NATIVE_APP_BIN:-}" "${ATTN_TEST_PTY_HOST_VARIANTS:-}" "${ATTN_MODULE_CHECK_BIN:-}" >"$test_binaries_out"
   exit 0
 fi
 

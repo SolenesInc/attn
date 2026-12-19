@@ -21,6 +21,7 @@ pub mod journal;
 pub mod list;
 pub mod machine;
 pub mod model;
+pub mod module;
 pub mod nav;
 pub mod onboarding;
 pub mod open;

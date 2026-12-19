@@ -67,6 +67,13 @@ jobs:
           ATTN_TEST_PTY_HOST_VARIANTS="$RUNNER_TEMP/no-pty-host-variants" \
             ./scripts/test-go.sh --packages -run '^TestTheNativeApp' -v ./cmd/attnd
 
+      - name: Module script check tests
+        if: runner.os == 'Linux'
+        run: |
+          app_name="$(./attn instance resolve --instance "${{ env.ATTN_INSTANCE }}" --field appName)"
+          ATTN_MODULE_CHECK_BIN="$PWD/native/target/staged/linux-tree/${app_name}/bin/attn-module-check" \
+            ./scripts/test-go.sh --packages -run '^TestModules' -v ./internal/daemon
+
       - name: Upload native app stack receipts
         if: always() && runner.os == 'Linux'
         uses: ./.github/actions/upload-test-receipts

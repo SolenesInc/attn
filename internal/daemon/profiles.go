@@ -889,6 +889,7 @@ func (d *Daemon) sendProfileSnapshots(client *wsClient) {
 	d.sendToClient(client, d.sendersSnapshot(d.profileForClient(client)))
 	d.sendToClient(client, d.ventsSnapshot(profileID))
 	d.sendToClient(client, d.notificationsUpdated(profileID))
+	d.sendModuleSources(client)
 	if profileID != "" {
 		for _, snap := range d.profileSnapshots {
 			d.sendToClient(client, snap.Changed(profileID))

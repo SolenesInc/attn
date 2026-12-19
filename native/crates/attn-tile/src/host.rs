@@ -707,15 +707,26 @@ fn line_of(problem: &str) -> Option<u32> {
 }
 
 fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> Script {
-    let (bind, around, read, logged) = (doors.clone(), doors.clone(), doors.clone(), doors.clone());
-    let file = part.file.clone();
+    let bind = doors.clone();
+    let options =
+        options::<S>(&part.file, doors).setup(move |host| doors::bind(host, bind.clone()));
+    let sources = Sources::new()
+        .with(&part.file, part.source.as_str())
+        .entry(&part.file);
+    Script::with_options(key, sources, options)
+}
+
+/// A tile script's options, all but its setup: the fences, the palette, attn's nodes, and the
+/// check that the script returns a render function.
+pub(crate) fn options<S: 'static>(file: &str, doors: &SharedDoors) -> ScriptOptions {
+    let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
+    let file = file.to_owned();
     let mut options = ScriptOptions::new()
         .time_limit(fences::ENTRY)
         .start_limit(fences::START)
         .node_limit(fences::NODES)
         .memory_limit(fences::MEMORY)
         .palette(nodes::palette())
-        .setup(move |host| doors::bind(host, bind.clone()))
         .start(
             move |_, module, _| match module.raw_get::<mlua::Value>("render")? {
                 mlua::Value::Function(_) => Ok(()),
@@ -758,10 +769,7 @@ fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> S
     for node in nodes::nodes::<S>(doors) {
         options = options.node(node);
     }
-    let sources = Sources::new()
-        .with(&part.file, part.source.as_str())
-        .entry(&part.file);
-    Script::with_options(key, sources, options)
+    options
 }
 
 fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> El {

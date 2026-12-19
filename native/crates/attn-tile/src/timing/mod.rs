@@ -4,7 +4,7 @@
 mod clock;
 pub mod fixture;
 mod gc;
-mod luau;
+pub(crate) mod luau;
 mod whole;
 
 use std::collections::BTreeSet;
@@ -347,7 +347,11 @@ struct Sessions {
 
 impl Sessions {
     fn new() -> Sessions {
-        let vm = Vm::new("sessions", include_str!("sessions.luau"), fixture::NOW);
+        let vm = Vm::new(
+            "sessions",
+            include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau"),
+            fixture::NOW,
+        );
         let mut ordered = Ordered::new(fixture::sessions_list());
         step(&vm, &mut [&mut ordered], fixture::sessions_load(), &top);
         vm.script.collect_garbage();

@@ -172,6 +172,9 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	if key == setting.ViewsEnabled.Key {
 		d.homeDesktopsListingChanged()
 	}
+	if key == setting.ModulesEnabled.Key && setting.ParseBool(value) {
+		d.modulesTurnedOn()
+	}
 	if spec, ok := setting.Lookup(key); ok && spec.Stage != setting.NotAFeature && spec.Group == setting.Agents {
 		d.ensurePluginSkills()
 	}

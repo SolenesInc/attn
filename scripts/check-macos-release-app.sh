@@ -92,7 +92,7 @@ executable="$(plist CFBundleExecutable)"
 if [[ "$executable" == attn ]]; then
   fail "the main executable is named attn, which is the CLI's name"
 fi
-for binary in "$executable" attnd attn attn-pty-host; do
+for binary in "$executable" attnd attn attn-pty-host attn-module-check; do
   if [[ ! -x "$macos/$binary" ]]; then
     fail "$macos/$binary is missing or not executable"
     continue

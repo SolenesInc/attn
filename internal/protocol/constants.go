@@ -556,6 +556,8 @@ const (
 	EventKeptConversationKeepResult      = "kept_conversation_keep_result"
 	EventKeptConversationForgetResult    = "kept_conversation_forget_result"
 	EventKeptConversationsChanged        = "kept_conversations_changed"
+	EventModuleSource                    = "module_source"
+	EventModuleRemoved                   = "module_removed"
 	EventWorktreeListResult              = "worktree_list_result"
 	EventWorktreeKeepResult              = "worktree_keep_result"
 	EventWorktreeSweepLogResult          = "worktree_sweep_log_result"

@@ -136,6 +136,15 @@ var (
 		Since:   "2026-12-18",
 		Search:  "attn docs attndoc block editor seeds launcher notes tables columns callouts",
 	})
+	ModulesEnabled = feature("modules_enabled", "Let a profile's modules run: folders declared by module.toml that add screens, data, commands and programs, made and changed with attn module: true or false. Experimental and in progress; off by default.", Info{
+		Name:    "Modules",
+		Summary: "Make and change modules, folders in your profile that add screens, data, commands and programs to attn, with attn module. In progress: attn checks, applies, undoes and sends a module's source to the app, and no app draws a module's screens yet.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-19",
+		Search:  "modules module.toml screens sessions sidebar apply undo restore luau",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

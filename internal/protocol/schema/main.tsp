@@ -4889,6 +4889,94 @@ model MachineProcesses {
   cpu_window_ms: int32; // The span cpu_cores averages over
 }
 
+enum ModulePlace { tile, sidebar, title_bar: "title-bar" }
+enum ModuleEffect { read, record, act }
+enum ModuleCaller { person, agent }
+
+// A profile's module as the home keeps it, while modules_enabled is on.
+model ModuleListing {
+  name: string;
+  title?: string; // From the running version's module.toml; absent for a module never applied
+  built_in: boolean;
+  running: int32; // The version that runs; 0 for a built-in as it ships, and for a module never applied
+  changed: boolean; // The folder holds changes not yet applied
+  folder?: string; // The folder to edit, on the home's machine; absent while a built-in has no copy in the profile
+  versions: ModuleVersion[]; // Oldest first
+}
+
+model ModuleVersion {
+  version: int32;
+  previous: int32; // The version that ran when this one was applied; 0 for none
+  applied_at: string; // RFC3339
+}
+
+model ModuleListResult {
+  modules: ModuleListing[]; // By name
+}
+
+model ModuleResult {
+  module: ModuleListing;
+}
+
+model ModuleApplyResult {
+  module: ModuleListing;
+  applied: boolean; // False when the folder matched the running version, so nothing changed
+}
+
+model ModuleRemoveResult {
+  module: string;
+}
+
+model ModuleShowResult {
+  module: ModuleListing;
+  screens: ModuleScreen[];
+  data: ModuleData[];
+  programs: ModuleProgram[];
+  commands: ModuleCommand[];
+}
+
+model ModuleScreen {
+  name: string;
+  script: string; // Its path in the module's folder
+  place: ModulePlace;
+}
+
+model ModuleData {
+  name: string;
+  keep: boolean; // Saved to files and read back when the home restarts
+}
+
+model ModuleProgram {
+  name: string;
+  run: string[];
+  always: boolean; // Started with the home and kept running
+  every?: string; // Run this often, as a Go duration such as 1m0s
+}
+
+model ModuleCommand {
+  name: string;
+  effect: ModuleEffect;
+  by: ModuleCaller[];
+  program?: string; // The program that carries it out
+}
+
+// The version of a module that runs for a profile, sent to its apps on connect, when they switch to the profile, and
+// at each apply, undo and restore, while modules_enabled is on.
+model ModuleSourceEvent {
+  event: "module_source";
+  profile_id: string;
+  module: string;
+  version: int32; // 0: a built-in as it ships
+  files: Record<string>; // module.toml and the scripts, by path in the module's folder
+}
+
+// A profile's own module was removed.
+model ModuleRemovedEvent {
+  event: "module_removed";
+  profile_id: string;
+  module: string;
+}
+
 enum MachineSignal {
   term,
   kill,
@@ -11986,6 +12074,8 @@ alias DaemonEvent =
   | KeptConversationKeepResultEvent
   | KeptConversationForgetResultEvent
   | KeptConversationsChangedEvent
+  | ModuleSourceEvent
+  | ModuleRemovedEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent

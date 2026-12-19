@@ -1,0 +1,266 @@
+package modules
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+const ManifestName = "module.toml"
+
+type Place string
+
+const (
+	PlaceTile     Place = "tile"
+	PlaceSidebar  Place = "sidebar"
+	PlaceTitleBar Place = "title-bar"
+)
+
+type Effect string
+
+const (
+	EffectRead   Effect = "read"
+	EffectRecord Effect = "record"
+	EffectAct    Effect = "act"
+)
+
+type Caller string
+
+const (
+	CallerPerson Caller = "person"
+	CallerAgent  Caller = "agent"
+)
+
+type Manifest struct {
+	Name     string
+	Title    string
+	Screens  []Screen
+	Data     []Data
+	Programs []Program
+	Commands []Command
+}
+
+type Screen struct {
+	Name   string
+	Script string
+	Place  Place
+}
+
+type Data struct {
+	Name string
+	Keep bool
+}
+
+type Program struct {
+	Name   string
+	Run    []string
+	Always bool
+	Every  time.Duration
+}
+
+type Command struct {
+	Name    string
+	Effect  Effect
+	By      []Caller
+	Program string
+}
+
+func (m Manifest) Scripts() []string {
+	scripts := make([]string, 0, len(m.Screens))
+	for _, screen := range m.Screens {
+		scripts = append(scripts, screen.Script)
+	}
+	return scripts
+}
+
+type rawManifest struct {
+	Name    string                `toml:"name"`
+	Title   string                `toml:"title"`
+	Screen  map[string]rawScreen  `toml:"screen"`
+	Data    map[string]rawData    `toml:"data"`
+	Program map[string]rawProgram `toml:"program"`
+	Command map[string]rawCommand `toml:"command"`
+}
+
+type rawScreen struct {
+	Script string `toml:"script"`
+	Place  string `toml:"place"`
+}
+
+type rawData struct {
+	Keep bool `toml:"keep"`
+}
+
+type rawProgram struct {
+	Run   []string `toml:"run"`
+	Start string   `toml:"start"`
+	Every string   `toml:"every"`
+}
+
+type rawCommand struct {
+	Effect  string   `toml:"effect"`
+	By      []string `toml:"by"`
+	Program string   `toml:"program"`
+}
+
+var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`) })
+
+func ValidName(name string) bool { return namePattern().MatchString(name) }
+
+// ParseManifest reads module.toml for the module named name, whose folder holds files.
+func ParseManifest(name string, files Files) (Manifest, error) {
+	content, ok := files[ManifestName]
+	if !ok {
+		return Manifest{}, refused(CodeBadManifest, "the module's folder has no %s", ManifestName)
+	}
+	var raw rawManifest
+	meta, err := toml.Decode(string(content), &raw)
+	if err != nil {
+		return Manifest{}, refused(CodeBadManifest, "%s: %v", ManifestName, err)
+	}
+	var problems []string
+	for _, key := range meta.Undecoded() {
+		problems = append(problems, fmt.Sprintf("%s is not a key module.toml takes", key))
+	}
+	m := Manifest{Name: strings.TrimSpace(raw.Name), Title: strings.TrimSpace(raw.Title)}
+	switch {
+	case m.Name == "":
+		problems = append(problems, "name is required")
+	case m.Name != name:
+		problems = append(problems, fmt.Sprintf("name is %q, but the folder is %q", m.Name, name))
+	}
+	if m.Title == "" {
+		problems = append(problems, "title is required")
+	}
+	for _, key := range sortedKeys(raw.Screen) {
+		screen, at := raw.Screen[key], "screen."+key
+		problems = append(problems, badKey(at, key)...)
+		parsed := Screen{Name: key, Script: path.Clean(strings.TrimSpace(screen.Script)), Place: Place(strings.TrimSpace(screen.Place))}
+		switch {
+		case strings.TrimSpace(screen.Script) == "":
+			problems = append(problems, at+": script is required")
+		case !strings.HasSuffix(parsed.Script, ".luau"):
+			problems = append(problems, fmt.Sprintf("%s: script %q is not a .luau file", at, screen.Script))
+		case !files.Has(parsed.Script):
+			problems = append(problems, fmt.Sprintf("%s: script %q is not in the module's folder", at, screen.Script))
+		}
+		switch parsed.Place {
+		case PlaceTile, PlaceSidebar, PlaceTitleBar:
+		default:
+			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar or title-bar", at, screen.Place))
+		}
+		m.Screens = append(m.Screens, parsed)
+	}
+	for _, key := range sortedKeys(raw.Data) {
+		problems = append(problems, badKey("data."+key, key)...)
+		m.Data = append(m.Data, Data{Name: key, Keep: raw.Data[key].Keep})
+	}
+	for _, key := range sortedKeys(raw.Program) {
+		program, at := raw.Program[key], "program."+key
+		problems = append(problems, badKey(at, key)...)
+		parsed := Program{Name: key, Run: program.Run}
+		if len(program.Run) == 0 || strings.TrimSpace(program.Run[0]) == "" {
+			problems = append(problems, at+": run is required, as the command and its arguments")
+		}
+		start, every := strings.TrimSpace(program.Start), strings.TrimSpace(program.Every)
+		switch {
+		case start != "" && every != "":
+			problems = append(problems, at+": give start or every, not both")
+		case start == "always":
+			parsed.Always = true
+		case start != "":
+			problems = append(problems, fmt.Sprintf("%s: start %q is not always", at, program.Start))
+		case every == "":
+			problems = append(problems, at+": give start = \"always\" or every, such as every = \"1m\"")
+		default:
+			interval, err := time.ParseDuration(every)
+			if err != nil || interval <= 0 {
+				problems = append(problems, fmt.Sprintf("%s: every %q is not a duration such as 1m", at, program.Every))
+			}
+			parsed.Every = interval
+		}
+		m.Programs = append(m.Programs, parsed)
+	}
+	for _, key := range sortedKeys(raw.Command) {
+		command, at := raw.Command[key], "command."+key
+		problems = append(problems, badKey(at, key)...)
+		parsed := Command{Name: key, Effect: Effect(strings.TrimSpace(command.Effect)), Program: strings.TrimSpace(command.Program)}
+		switch parsed.Effect {
+		case EffectRead, EffectRecord, EffectAct:
+		default:
+			problems = append(problems, fmt.Sprintf("%s: effect %q is not read, record or act", at, command.Effect))
+		}
+		if len(command.By) == 0 {
+			problems = append(problems, at+": by is required, such as by = [\"person\"]")
+		}
+		for _, by := range command.By {
+			switch caller := Caller(strings.TrimSpace(by)); caller {
+			case CallerPerson, CallerAgent:
+				parsed.By = append(parsed.By, caller)
+			default:
+				problems = append(problems, fmt.Sprintf("%s: by %q is not person or agent", at, by))
+			}
+		}
+		if parsed.Program != "" && raw.Program[parsed.Program].Run == nil {
+			problems = append(problems, fmt.Sprintf("%s: program %q is not declared", at, parsed.Program))
+		}
+		m.Commands = append(m.Commands, parsed)
+	}
+	if len(problems) > 0 {
+		return Manifest{}, refused(CodeBadManifest, "%s: %s", ManifestName, strings.Join(problems, "; "))
+	}
+	return m, nil
+}
+
+func badKey(at, key string) []string {
+	if ValidName(key) {
+		return nil
+	}
+	return []string{fmt.Sprintf("%s: %q is not a name of lowercase letters, digits and dashes", at, key)}
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+const (
+	CodeNotFound      = "not_found"
+	CodeBadName       = "bad_name"
+	CodeBadManifest   = "bad_manifest"
+	CodeBadScript     = "bad_script"
+	CodeBadFolder     = "bad_folder"
+	CodeExists        = "exists"
+	CodeNothingToUndo = "nothing_to_undo"
+	CodeNotBuiltIn    = "not_built_in"
+	CodeBuiltIn       = "built_in"
+	CodeNoChecker     = "no_checker"
+)
+
+type Refusal struct {
+	Code    string
+	Message string
+}
+
+func (r *Refusal) Error() string { return r.Message }
+
+func refused(code, format string, args ...any) *Refusal {
+	return &Refusal{Code: code, Message: fmt.Sprintf(format, args...)}
+}
+
+func AsRefusal(err error) (*Refusal, bool) {
+	var r *Refusal
+	ok := errors.As(err, &r)
+	return r, ok
+}

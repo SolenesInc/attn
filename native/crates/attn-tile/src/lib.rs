@@ -6,6 +6,7 @@ mod doors;
 mod fences;
 mod host;
 pub mod kept;
+pub mod module;
 mod nodes;
 pub mod order;
 pub mod timing;

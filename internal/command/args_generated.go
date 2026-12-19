@@ -17,9 +17,12 @@ const (
 	CodeAsUserWithSteer             = "as_user_with_steer"
 	CodeBadBookmark                 = "bad_bookmark"
 	CodeBadCapture                  = "bad_capture"
+	CodeBadFolder                   = "bad_folder"
 	CodeBadItem                     = "bad_item"
+	CodeBadManifest                 = "bad_manifest"
 	CodeBadMode                     = "bad_mode"
 	CodeBadName                     = "bad_name"
+	CodeBadScript                   = "bad_script"
 	CodeBadUntil                    = "bad_until"
 	CodeBadWindow                   = "bad_window"
 	CodeBedAndClear                 = "bed_and_clear"
@@ -65,6 +68,7 @@ const (
 	CodeNeedsScript                 = "needs_script"
 	CodeNeedsStatement              = "needs_statement"
 	CodeNoAlternative               = "no_alternative"
+	CodeNoChecker                   = "no_checker"
 	CodeNoDocument                  = "no_document"
 	CodeNoQuestion                  = "no_question"
 	CodeNoRole                      = "no_role"
@@ -92,6 +96,7 @@ const (
 	CodeNoteAndClear                = "note_and_clear"
 	CodeNothingToChange             = "nothing_to_change"
 	CodeNothingToSet                = "nothing_to_set"
+	CodeNothingToUndo               = "nothing_to_undo"
 	CodeOtherSeed                   = "other_seed"
 	CodeOtherView                   = "other_view"
 	CodePassageNotFound             = "passage_not_found"
@@ -222,6 +227,14 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"machine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"machine ps":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"module ls":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"module show":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
+		"module new":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits and dashes, starting with a letter.", "exists": "Pick another {module}, or change the module with module_edit."}},
+		"module edit":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
+		"module apply":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls; to change a built-in module, call module_edit first.", "bad_manifest": "Fix each problem the message names in module.toml, then apply again. The running version stays.", "bad_script": "Fix the script the message names, then apply again. The running version stays.", "bad_folder": "Keep only regular files and folders in the module's folder.", "no_checker": "This attn has no attn-module-check beside attnd, so nothing was applied. Install the attn app, which carries it."}},
+		"module undo":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "nothing_to_undo": "The running version is the first applied. Restore a built-in module with module_restore."}},
+		"module restore":          {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_built_in": "Only a built-in module has a shipped version to restore. Remove your own module with module_remove."}},
+		"module remove":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "built_in": "A built-in module cannot be removed: drop this profile's copy with module_restore."}},
 		"nav status":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav check":               {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"nav link":                {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -818,6 +831,37 @@ type MachinePsArgs struct {
 	Filter  string `json:"filter,omitempty"`
 	Sort    string `json:"sort,omitempty"`
 	Limit   *int64 `json:"limit,omitempty"`
+}
+
+type ModuleLsArgs struct {
+}
+
+type ModuleShowArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleNewArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleEditArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleApplyArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleUndoArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleRestoreArgs struct {
+	Module string `json:"module,omitempty"`
+}
+
+type ModuleRemoveArgs struct {
+	Module string `json:"module,omitempty"`
 }
 
 type NavStatusArgs struct {

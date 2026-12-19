@@ -630,6 +630,7 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 	pausepoint.At(pausepoint.DaemonInitialStateBuilt)
 	stages.finish("build_initial_state")
 	d.sendInitialArrangement(client, event, stages)
+	d.sendModuleSources(client)
 	d.sendToClient(client, catalog)
 	if current := d.harnessCatalogMessage(); !wireEqual(catalog, current) {
 		d.sendToClient(client, current)

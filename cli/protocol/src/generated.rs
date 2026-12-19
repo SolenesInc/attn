@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "28b4b843b40a";
+pub const PROTOCOL_VERSION: &str = "0353239293a9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -12614,6 +12614,138 @@ impl ModelCostsResultEvent {
 }
 pub type ModelTier = String;
 pub type ModelTierSource = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleApplyResult {
+    pub applied: bool,
+    pub module: ModuleListing,
+}
+pub type ModuleCaller = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleCommand {
+    #[serde(deserialize_with = "null_as_default")]
+    pub by: Vec<ModuleCaller>,
+    pub effect: ModuleEffect,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleData {
+    pub keep: bool,
+    pub name: String,
+}
+pub type ModuleEffect = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub modules: Vec<ModuleListing>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleListing {
+    pub built_in: bool,
+    pub changed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub name: String,
+    pub running: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub versions: Vec<ModuleVersion>,
+}
+pub type ModulePlace = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleProgram {
+    pub always: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+    pub name: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub run: Vec<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleRemoveResult {
+    pub module: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleRemovedEvent {
+    pub event: String,
+    pub module: String,
+    pub profile_id: String,
+}
+
+impl Default for ModuleRemovedEvent {
+    fn default() -> Self {
+        Self {
+            event: "module_removed".to_string(),
+            module: Default::default(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
+impl ModuleRemovedEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleResult {
+    pub module: ModuleListing,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleScreen {
+    pub name: String,
+    pub place: ModulePlace,
+    pub script: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleShowResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub commands: Vec<ModuleCommand>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub data: Vec<ModuleData>,
+    pub module: ModuleListing,
+    #[serde(deserialize_with = "null_as_default")]
+    pub programs: Vec<ModuleProgram>,
+    #[serde(deserialize_with = "null_as_default")]
+    pub screens: Vec<ModuleScreen>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleSourceEvent {
+    pub event: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub files: BTreeMap<String, String>,
+    pub module: String,
+    pub profile_id: String,
+    pub version: i64,
+}
+
+impl Default for ModuleSourceEvent {
+    fn default() -> Self {
+        Self {
+            event: "module_source".to_string(),
+            files: Default::default(),
+            module: Default::default(),
+            profile_id: Default::default(),
+            version: Default::default(),
+        }
+    }
+}
+
+impl ModuleSourceEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleVersion {
+    pub applied_at: String,
+    pub previous: i64,
+    pub version: i64,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MonitorAssistantWindowMessage {
     pub cmd: String,

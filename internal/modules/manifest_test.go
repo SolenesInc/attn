@@ -1,0 +1,79 @@
+package modules_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/modules"
+)
+
+func TestManifestsAreReadOrRefusedWithEveryProblem(t *testing.T) {
+	const head = "name = \"board\"\ntitle = \"Board\"\n"
+	cases := []struct {
+		name     string
+		manifest string
+		problems []string
+	}{
+		{"a full manifest", head + `
+[screen.board]
+script = "board.luau"
+place = "tile"
+
+[data.cards]
+keep = true
+
+[program.sync]
+run = ["./sync.sh"]
+start = "always"
+
+[program.poll]
+run = ["./poll.sh", "--quiet"]
+every = "5m"
+
+[command.archive]
+effect = "act"
+by = ["person", "agent"]
+program = "sync"
+`, nil},
+		{"the folder's name differs", "name = \"other\"\ntitle = \"Board\"\n", []string{`name is "other", but the folder is "board"`}},
+		{"no title", "name = \"board\"\n", []string{"title is required"}},
+		{"an unknown key", head + "colour = \"red\"\n", []string{"colour is not a key module.toml takes"}},
+		{"a screen without a script or a known place", head + "[screen.board]\nplace = \"window\"\n", []string{
+			"screen.board: script is required", `screen.board: place "window" is not tile, sidebar or title-bar`}},
+		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{
+			`screen.a: script "gone.luau" is not in the module's folder`, `screen.b: script "b.lua" is not a .luau file`}},
+		{"a name that is not lowercase", head + "[data.Cards]\n", []string{`data.Cards: "Cards" is not a name of lowercase letters, digits and dashes`}},
+		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nstart = \"always\"\nevery = \"1m\"\n", []string{"program.sync: give start or every, not both"}},
+		{"a program with neither start nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give start = \"always\" or every"}},
+		{"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
+			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
+		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nby = [\"robot\"]\nprogram = \"none\"\n", []string{
+			`command.go: effect "write" is not read, record or act`, `command.go: by "robot" is not person or agent`, `command.go: program "none" is not declared`}},
+		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: by is required"}},
+	}
+	files := modules.Files{"board.luau": []byte("return {}"), "b.lua": []byte("")}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			with := modules.Files{"module.toml": []byte(c.manifest)}
+			for name, content := range files {
+				with[name] = content
+			}
+			_, err := modules.ParseManifest("board", with)
+			if c.problems == nil {
+				if err != nil {
+					t.Fatalf("refused a valid manifest: %v", err)
+				}
+				return
+			}
+			refusal, ok := modules.AsRefusal(err)
+			if !ok || refusal.Code != modules.CodeBadManifest {
+				t.Fatalf("got %v, want a bad_manifest refusal", err)
+			}
+			for _, problem := range c.problems {
+				if !strings.Contains(refusal.Message, problem) {
+					t.Errorf("refusal %q does not name %q", refusal.Message, problem)
+				}
+			}
+		})
+	}
+}

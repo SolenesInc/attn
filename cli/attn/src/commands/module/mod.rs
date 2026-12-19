@@ -1,0 +1,227 @@
+mod help_generated;
+mod table_generated;
+
+use super::{Run, Stop, print_stdout};
+use crate::client::Reply;
+use crate::command::{self, Command, Family, Parsed};
+use std::fmt::Write as _;
+
+use attn_protocol::{
+    ModuleApplyResult, ModuleListResult, ModuleListing, ModuleRemoveResult, ModuleResult,
+    ModuleShowResult,
+};
+
+struct Module;
+
+pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    command::run_group(run, &Module, args)
+}
+
+impl Family for Module {
+    fn group(&self) -> &'static str {
+        "module"
+    }
+
+    fn flags(&self) -> &'static [&'static str] {
+        table_generated::FLAGS
+    }
+
+    fn commands(&self) -> &'static [Command] {
+        table_generated::COMMANDS
+    }
+
+    fn group_help(&self) -> &'static str {
+        help_generated::GROUP_HELP
+    }
+
+    fn help(&self, verb: &str) -> &'static str {
+        help_generated::help(verb)
+    }
+
+    fn usage(&self, verb: &str) -> &'static str {
+        help_generated::usage(verb)
+    }
+
+    fn present(
+        &self,
+        run: &mut Run<'_>,
+        cmd: &Command,
+        _parsed: &Parsed,
+        reply: &Reply,
+    ) -> Result<(), Stop> {
+        let result = command::result(reply);
+        let out = match cmd.name {
+            "ls" => {
+                let listed: ModuleListResult = command::decode(run, self, cmd, &result)?;
+                table(&listed.modules)
+            }
+            "show" => {
+                let shown: ModuleShowResult = command::decode(run, self, cmd, &result)?;
+                shown_module(&shown)
+            }
+            "apply" => {
+                let applied: ModuleApplyResult = command::decode(run, self, cmd, &result)?;
+                let module = &applied.module;
+                if applied.applied {
+                    format!("{}: version {} runs now\n", module.name, module.running)
+                } else {
+                    format!(
+                        "{}: the folder is the same as version {}, which runs\n",
+                        module.name, module.running
+                    )
+                }
+            }
+            "remove" => {
+                let removed: ModuleRemoveResult = command::decode(run, self, cmd, &result)?;
+                format!("{}: removed\n", removed.module)
+            }
+            _ => {
+                let changed: ModuleResult = command::decode(run, self, cmd, &result)?;
+                summary(&changed.module)
+            }
+        };
+        print_stdout(&out);
+        Ok(())
+    }
+}
+
+fn runs(module: &ModuleListing) -> String {
+    match (module.running, module.built_in) {
+        (0, true) => "built in".to_string(),
+        (0, false) => "not applied".to_string(),
+        (version, _) => format!("version {version}"),
+    }
+}
+
+fn summary(module: &ModuleListing) -> String {
+    let mut out = if module.running == 0 && !module.built_in {
+        format!(
+            "{}: nothing applied yet; apply the folder to run it",
+            module.name
+        )
+    } else {
+        format!("{}: {} runs", module.name, runs(module))
+    };
+    if module.changed && module.running > 0 {
+        out.push_str("; the folder has changes not applied");
+    }
+    out.push('\n');
+    if let Some(folder) = &module.folder {
+        let _ = writeln!(out, "folder: {folder}");
+    }
+    out
+}
+
+const HEADER: [&str; 5] = ["MODULE", "TITLE", "RUNS", "CHANGED", "FOLDER"];
+
+fn table(modules: &[ModuleListing]) -> String {
+    let rows = modules
+        .iter()
+        .map(|module| {
+            [
+                module.name.clone(),
+                module.title.clone().unwrap_or_default(),
+                runs(module),
+                if module.changed { "yes" } else { "" }.to_string(),
+                module.folder.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    aligned(HEADER, rows)
+}
+
+fn shown_module(shown: &ModuleShowResult) -> String {
+    let module = &shown.module;
+    let mut out = String::new();
+    let title = module.title.as_deref().unwrap_or(&module.name);
+    let _ = writeln!(out, "{title} ({})", module.name);
+    out.push_str(&summary(module));
+    if !shown.screens.is_empty() {
+        out.push_str("\nscreens:\n");
+        for screen in &shown.screens {
+            let _ = writeln!(
+                out,
+                "  {}: {} in the {}",
+                screen.name, screen.script, screen.place
+            );
+        }
+    }
+    if !shown.data.is_empty() {
+        out.push_str("\ndata:\n");
+        for data in &shown.data {
+            let kept = if data.keep { "kept" } else { "in memory" };
+            let _ = writeln!(out, "  {}: {kept}", data.name);
+        }
+    }
+    if !shown.programs.is_empty() {
+        out.push_str("\nprograms:\n");
+        for program in &shown.programs {
+            let when = match (&program.every, program.always) {
+                (Some(every), _) => format!("every {every}"),
+                (None, true) => "always".to_string(),
+                (None, false) => String::new(),
+            };
+            let _ = writeln!(
+                out,
+                "  {}: {} ({when})",
+                program.name,
+                program.run.join(" ")
+            );
+        }
+    }
+    if !shown.commands.is_empty() {
+        out.push_str("\ncommands:\n");
+        for command in &shown.commands {
+            let by = command.by.join(", ");
+            let program = command
+                .program
+                .as_ref()
+                .map_or_default(|program| format!(", by program {program}"));
+            let _ = writeln!(
+                out,
+                "  {}: {}, called by {by}{program}",
+                command.name, command.effect
+            );
+        }
+    }
+    if !module.versions.is_empty() {
+        out.push_str("\nversions:\n");
+        for version in &module.versions {
+            let mark = if version.version == module.running {
+                "  (runs)"
+            } else {
+                ""
+            };
+            let before = match version.previous {
+                0 => String::new(),
+                previous => format!(", after version {previous}"),
+            };
+            let _ = writeln!(
+                out,
+                "  {}: applied {}{before}{mark}",
+                version.version, version.applied_at
+            );
+        }
+    }
+    out
+}
+
+fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
+    let mut widths = header.map(str::len);
+    for row in &rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let mut out = String::new();
+    for cells in std::iter::once(header.map(String::from)).chain(rows) {
+        let line: Vec<String> = cells
+            .iter()
+            .zip(widths)
+            .map(|(cell, width)| format!("{cell:<width$}"))
+            .collect();
+        out.push_str(line.join("   ").trim_end());
+        out.push('\n');
+    }
+    out
+}

@@ -639,6 +639,7 @@ sign-app: ensure-codesign-identity
 		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attnd; \
 		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn; \
 		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-pty-host; \
+		codesign --force --sign "$$identity" ~/Applications/attn.app/Contents/MacOS/attn-module-check; \
 		codesign --force --sign "$$identity" ~/Applications/attn.app; \
 		echo "Signed ~/Applications/attn.app with identity $$identity"; \
 	else \

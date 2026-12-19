@@ -1,0 +1,567 @@
+package modules
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const CheckerName = "attn-module-check"
+
+type Files map[string][]byte
+
+func (f Files) Has(name string) bool {
+	_, ok := f[name]
+	return ok
+}
+
+func (f Files) HasScripts() bool {
+	for name := range f {
+		if strings.HasSuffix(name, ".luau") {
+			return true
+		}
+	}
+	return false
+}
+
+// Wire holds the files an app needs to run the module's screens: the manifest and the scripts.
+func (f Files) Wire() map[string]string {
+	wire := map[string]string{}
+	for name, content := range f {
+		base := path.Base(name)
+		if name == ManifestName || strings.HasSuffix(base, ".luau") || base == ".luaurc" {
+			wire[name] = string(content)
+		}
+	}
+	return wire
+}
+
+//go:embed builtin
+var builtInFiles embed.FS
+
+func BuiltIns() []string {
+	entries, _ := fs.ReadDir(builtInFiles, "builtin")
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
+func BuiltIn(name string) bool { return slices.Contains(BuiltIns(), name) }
+
+func Shipped(name string) (Files, bool) {
+	if !BuiltIn(name) {
+		return nil, false
+	}
+	root := path.Join("builtin", name)
+	files := Files{}
+	err := fs.WalkDir(builtInFiles, root, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := builtInFiles.ReadFile(at)
+		files[strings.TrimPrefix(at, root+"/")] = content
+		return err
+	})
+	return files, err == nil
+}
+
+type Version struct {
+	Number    int       `json:"version"`
+	Previous  int       `json:"previous"`
+	AppliedAt time.Time `json:"applied_at"`
+}
+
+type history struct {
+	Running  int       `json:"running"`
+	Versions []Version `json:"versions"`
+}
+
+func (h history) version(number int) (Version, bool) {
+	for _, v := range h.Versions {
+		if v.Number == number {
+			return v, true
+		}
+	}
+	return Version{}, false
+}
+
+func (h history) newest() int {
+	newest := 0
+	for _, v := range h.Versions {
+		newest = max(newest, v.Number)
+	}
+	return newest
+}
+
+type Module struct {
+	Name     string
+	BuiltIn  bool
+	Folder   string
+	Running  int
+	Versions []Version
+	Changed  bool
+}
+
+func (m Module) Runs() bool { return m.Running > 0 || m.BuiltIn }
+
+type Source struct {
+	Name     string
+	Version  int
+	Manifest Manifest
+	Files    Files
+}
+
+// Check runs the script checker over a module's folder and refuses it with the reason.
+type Check func(dir string, manifest Manifest) error
+
+// Store keeps each profile's modules: the folder a person or agent edits at
+// <root>/<profile>/<name>/, and a numbered copy of each applied version at
+// <root>/<profile>/.versions/<name>/<n>/, beside versions.json naming the one that runs.
+type Store struct {
+	root string
+	mu   sync.Mutex
+}
+
+func NewStore(root string) *Store { return &Store{root: root} }
+
+func (s *Store) Folder(profile, name string) string { return filepath.Join(s.root, profile, name) }
+
+func (s *Store) versions(profile, name string) string {
+	return filepath.Join(s.root, profile, ".versions", name)
+}
+
+func (s *Store) List(profile string) ([]Module, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := BuiltIns()
+	for _, dir := range []string{filepath.Join(s.root, profile), filepath.Join(s.root, profile, ".versions")} {
+		entries, err := os.ReadDir(dir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() && ValidName(entry.Name()) && !slices.Contains(names, entry.Name()) {
+				names = append(names, entry.Name())
+			}
+		}
+	}
+	sort.Strings(names)
+	modules := make([]Module, 0, len(names))
+	for _, name := range names {
+		module, err := s.module(profile, name)
+		if refusal, ok := AsRefusal(err); ok && refusal.Code == CodeNotFound {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		modules = append(modules, module)
+	}
+	return modules, nil
+}
+
+func (s *Store) Get(profile, name string) (Module, error) {
+	if err := knownName(name); err != nil {
+		return Module{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.module(profile, name)
+}
+
+func (s *Store) module(profile, name string) (Module, error) {
+	h, err := s.history(profile, name)
+	if err != nil {
+		return Module{}, err
+	}
+	m := Module{Name: name, BuiltIn: BuiltIn(name), Running: h.Running, Versions: h.Versions}
+	folder := s.Folder(profile, name)
+	if info, err := os.Stat(folder); err == nil && info.IsDir() {
+		m.Folder = folder
+	}
+	if m.Folder == "" && !m.Runs() && len(h.Versions) == 0 {
+		return Module{}, notFound(name)
+	}
+	if m.Folder != "" {
+		running, err := s.runningFiles(profile, name, h.Running)
+		if err != nil {
+			return Module{}, err
+		}
+		edited, err := readFolder(m.Folder)
+		m.Changed = err != nil || !same(edited, running)
+	}
+	return m, nil
+}
+
+func knownName(name string) error {
+	if !ValidName(name) {
+		return notFound(name)
+	}
+	return nil
+}
+
+func notFound(name string) *Refusal {
+	return refused(CodeNotFound, "this profile has no module %s", name)
+}
+
+// Running is the version of the module that runs, with its files.
+func (s *Store) Running(profile, name string) (Source, error) {
+	if err := knownName(name); err != nil {
+		return Source{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running(profile, name)
+}
+
+func (s *Store) running(profile, name string) (Source, error) {
+	h, err := s.history(profile, name)
+	if err != nil {
+		return Source{}, err
+	}
+	if h.Running == 0 && !BuiltIn(name) {
+		return Source{}, notFound(name)
+	}
+	files, err := s.runningFiles(profile, name, h.Running)
+	if err != nil {
+		return Source{}, err
+	}
+	manifest, err := ParseManifest(name, files)
+	if err != nil {
+		return Source{}, err
+	}
+	return Source{Name: name, Version: h.Running, Manifest: manifest, Files: files}, nil
+}
+
+// Sources is every module of the profile that runs, as it runs.
+func (s *Store) Sources(profile string) ([]Source, error) {
+	modules, err := s.List(profile)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var sources []Source
+	for _, m := range modules {
+		if !m.Runs() {
+			continue
+		}
+		source, err := s.running(profile, m.Name)
+		if err != nil {
+			return nil, err
+		}
+		sources = append(sources, source)
+	}
+	return sources, nil
+}
+
+func (s *Store) runningFiles(profile, name string, running int) (Files, error) {
+	if running == 0 {
+		files, _ := Shipped(name)
+		return files, nil
+	}
+	return readFolder(filepath.Join(s.versions(profile, name), strconv.Itoa(running)))
+}
+
+// Apply checks the module's folder and makes it the version that runs. A folder the same as an
+// applied version makes no version: that version runs, and applied says whether it ran before.
+// The checker runs only over a folder that holds scripts.
+func (s *Store) Apply(profile, name string, check Check, now time.Time) (module Module, applied bool, err error) {
+	if err := knownName(name); err != nil {
+		return Module{}, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	folder := s.Folder(profile, name)
+	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+		if BuiltIn(name) {
+			return Module{}, false, refused(CodeNotFound, "this profile has no folder for the built-in module %s: edit it first", name)
+		}
+		return Module{}, false, notFound(name)
+	}
+	h, err := s.history(profile, name)
+	if err != nil {
+		return Module{}, false, err
+	}
+	number := h.newest() + 1
+	versions := s.versions(profile, name)
+	staging := filepath.Join(s.root, profile, ".versions", ".staging-"+name)
+	if err := os.RemoveAll(staging); err != nil {
+		return Module{}, false, err
+	}
+	defer os.RemoveAll(staging)
+	files, err := readFolder(folder)
+	if err != nil {
+		return Module{}, false, err
+	}
+	if err := writeFolder(staging, files); err != nil {
+		return Module{}, false, err
+	}
+	manifest, err := ParseManifest(name, files)
+	if err != nil {
+		return Module{}, false, err
+	}
+	if h.Running == 0 && BuiltIn(name) {
+		shipped, err := s.runningFiles(profile, name, 0)
+		if err != nil {
+			return Module{}, false, err
+		}
+		if same(files, shipped) {
+			module, err := s.module(profile, name)
+			return module, false, err
+		}
+	}
+	for _, earlier := range slices.Backward(h.Versions) {
+		applied, err := s.runningFiles(profile, name, earlier.Number)
+		if err != nil {
+			return Module{}, false, err
+		}
+		if !same(files, applied) {
+			continue
+		}
+		runs := earlier.Number != h.Running
+		if runs {
+			h.Running = earlier.Number
+			if err := s.writeHistory(profile, name, h); err != nil {
+				return Module{}, false, err
+			}
+		}
+		module, err := s.module(profile, name)
+		return module, runs, err
+	}
+	if files.HasScripts() {
+		if err := check(staging, manifest); err != nil {
+			return Module{}, false, err
+		}
+	}
+	final := filepath.Join(versions, strconv.Itoa(number))
+	if err := os.MkdirAll(versions, 0o755); err != nil {
+		return Module{}, false, err
+	}
+	if err := os.RemoveAll(final); err != nil {
+		return Module{}, false, err
+	}
+	if err := os.Rename(staging, final); err != nil {
+		return Module{}, false, err
+	}
+	h.Versions = append(h.Versions, Version{Number: number, Previous: h.Running, AppliedAt: now.UTC()})
+	h.Running = number
+	if err := s.writeHistory(profile, name, h); err != nil {
+		return Module{}, false, err
+	}
+	module, err = s.module(profile, name)
+	return module, true, err
+}
+
+// Undo makes the version that ran before the running one run again. The folder keeps its files.
+func (s *Store) Undo(profile, name string) (Module, error) {
+	if err := knownName(name); err != nil {
+		return Module{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, err := s.history(profile, name)
+	if err != nil {
+		return Module{}, err
+	}
+	if h.Running == 0 {
+		if BuiltIn(name) {
+			return Module{}, refused(CodeNothingToUndo, "the built-in %s runs: this profile applied no version of it", name)
+		}
+		if _, err := s.module(profile, name); err != nil {
+			return Module{}, err
+		}
+		return Module{}, refused(CodeNothingToUndo, "no version of %s runs: apply it first", name)
+	}
+	current, _ := h.version(h.Running)
+	if current.Previous == 0 {
+		if BuiltIn(name) {
+			return Module{}, refused(CodeNothingToUndo, "version %d is the first this profile applied of %s: restore it to run the built-in", current.Number, name)
+		}
+		return Module{}, refused(CodeNothingToUndo, "version %d is the first applied version of %s", current.Number, name)
+	}
+	h.Running = current.Previous
+	if err := s.writeHistory(profile, name, h); err != nil {
+		return Module{}, err
+	}
+	return s.module(profile, name)
+}
+
+// Restore removes the profile's copy of a built-in module, its folder and its versions, so the
+// built-in runs.
+func (s *Store) Restore(profile, name string) (Module, error) {
+	if err := knownName(name); err != nil {
+		return Module{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !BuiltIn(name) {
+		if _, err := s.module(profile, name); err != nil {
+			return Module{}, err
+		}
+		return Module{}, refused(CodeNotBuiltIn, "%s is not a built-in module: there is nothing to restore", name)
+	}
+	if err := os.RemoveAll(s.Folder(profile, name)); err != nil {
+		return Module{}, err
+	}
+	if err := os.RemoveAll(s.versions(profile, name)); err != nil {
+		return Module{}, err
+	}
+	return s.module(profile, name)
+}
+
+// Remove deletes one of the profile's own modules, its folder and its versions.
+func (s *Store) Remove(profile, name string) error {
+	if err := knownName(name); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if BuiltIn(name) {
+		return refused(CodeBuiltIn, "%s is a built-in module: restore it to drop this profile's copy", name)
+	}
+	if _, err := s.module(profile, name); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(s.Folder(profile, name)); err != nil {
+		return err
+	}
+	return os.RemoveAll(s.versions(profile, name))
+}
+
+// New writes a new module's folder. Nothing runs until it is applied.
+func (s *Store) New(profile, name string, files Files) (Module, error) {
+	if !ValidName(name) {
+		return Module{}, refused(CodeBadName, "%q is not a module name: use lowercase letters, digits and dashes, starting with a letter", name)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if BuiltIn(name) {
+		return Module{}, refused(CodeExists, "%s is a built-in module: edit it to change it", name)
+	}
+	if _, err := s.module(profile, name); err == nil {
+		return Module{}, refused(CodeExists, "this profile already has a module %s", name)
+	}
+	if err := writeFolder(s.Folder(profile, name), files); err != nil {
+		return Module{}, err
+	}
+	return s.module(profile, name)
+}
+
+// Edit gives the folder to edit: a built-in module's shipped files the first time, or the
+// running version's files when the folder is gone.
+func (s *Store) Edit(profile, name string) (Module, error) {
+	if err := knownName(name); err != nil {
+		return Module{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	module, err := s.module(profile, name)
+	if err != nil || module.Folder != "" {
+		return module, err
+	}
+	files, err := s.runningFiles(profile, name, module.Running)
+	if err != nil {
+		return Module{}, err
+	}
+	if err := writeFolder(s.Folder(profile, name), files); err != nil {
+		return Module{}, err
+	}
+	return s.module(profile, name)
+}
+
+func (s *Store) history(profile, name string) (history, error) {
+	var h history
+	content, err := os.ReadFile(filepath.Join(s.versions(profile, name), "versions.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return h, nil
+	}
+	if err != nil {
+		return h, err
+	}
+	if err := json.Unmarshal(content, &h); err != nil {
+		return h, fmt.Errorf("module %s: versions.json: %w", name, err)
+	}
+	return h, nil
+}
+
+func (s *Store) writeHistory(profile, name string, h history) error {
+	content, err := json.MarshalIndent(h, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := s.versions(profile, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, ".versions.json.tmp")
+	if err := os.WriteFile(tmp, content, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, "versions.json"))
+}
+
+func readFolder(dir string) (Files, error) {
+	files := Files{}
+	err := filepath.WalkDir(dir, func(at string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, at)
+		if err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() {
+			return refused(CodeBadFolder, "%s is not a regular file: a module's folder holds files and folders only", filepath.ToSlash(rel))
+		}
+		content, err := os.ReadFile(at)
+		files[filepath.ToSlash(rel)] = content
+		return err
+	})
+	return files, err
+}
+
+func writeFolder(dir string, files Files) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, content := range files {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, content, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func same(a, b Files) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, content := range a {
+		other, ok := b[name]
+		if !ok || !bytes.Equal(content, other) {
+			return false
+		}
+	}
+	return true
+}

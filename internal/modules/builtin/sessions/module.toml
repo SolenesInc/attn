@@ -1,0 +1,6 @@
+name  = "sessions"
+title = "Sessions"
+
+[screen.sessions]
+script = "sessions.luau"
+place  = "sidebar"

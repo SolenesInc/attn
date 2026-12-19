@@ -247,7 +247,7 @@ fn position_of(out: &Value) -> Option<Position> {
     )
 }
 
-fn bind(lua: &Lua, reader: &Rc<Reader>) -> mlua::Result<Table> {
+pub(crate) fn bind(lua: &Lua, reader: &Rc<Reader>) -> mlua::Result<Table> {
     let read = lua.create_table()?;
     let r = reader.clone();
     read.raw_set(

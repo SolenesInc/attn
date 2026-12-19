@@ -21,6 +21,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			{"list": command.Typed(d.runList)},
 			{"activity": command.Typed(d.runActivity), "activity clear": command.Typed(d.runActivityClear)},
 			d.machineCommands(),
+			d.moduleCommands(),
 			d.calloutCommands(),
 			d.delegateCommands(),
 			d.delegateRolesCommands(),

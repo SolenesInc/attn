@@ -8,7 +8,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
        rust-build-store.sh ensure-toolchain <recipe>
-recipes: attn attn-pty-host attn-app"
+recipes: attn attn-pty-host attn-app attn-module-check"
 readonly idle_minutes=$((7 * 24 * 60))
 readonly repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
@@ -72,8 +72,13 @@ load_recipe() {
     attn-app)
       workspace=native binary=attn-app profile=debug
       cargo_args=(-p attn-app)
-      roots=(native cli/protocol
+      roots=(native cli/protocol internal/modules/builtin
         internal/colors/schemes ghostty-vt-native.lock ghostty-vt-wasm.lock scripts/snapshot-format.sh "$vt/lib" "$vt/include")
+      ;;
+    attn-module-check)
+      workspace=native binary=attn-module-check profile=debug
+      cargo_args=(-p attn-tile --bin attn-module-check)
+      roots=(native cli/protocol internal/modules/builtin internal/colors/schemes)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac
