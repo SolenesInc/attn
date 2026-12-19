@@ -2,39 +2,47 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.hooks                             planned
-member:Options.includeHookEvents                 planned
+member:Options.hooks                             planned         claudesdk.Options.Hooks: its code is in place; it flips once a hooks scenario comes into force
+member:Options.includeHookEvents                 planned         claudesdk.Options.IncludeHookEvents: its code is in place; it flips once a hooks scenario comes into force
 
 # initialize
-member:SDKControlInitializeRequest.hooks         planned
+member:SDKControlInitializeRequest.hooks         ported          claudesdk.initHooks
 
 # control requests
-wire.control_request:hook_callback               planned
+wire.control_request:hook_callback               planned         claudesdk.decodeHookCallback: its code is in place; it flips once a hooks scenario comes into force
 
 # stdout kinds
-wire.stdout:system/hook_progress                 planned
-wire.stdout:system/hook_response                 planned
-wire.stdout:system/hook_started                  planned
+wire.stdout:system/hook_progress                 planned         claudesdk.onSystemHookProgress: its code is in place; it flips once a hooks scenario comes into force
+wire.stdout:system/hook_response                 planned         claudesdk.onSystemHookResponse: its code is in place; it flips once a hooks scenario comes into force
+wire.stdout:system/hook_started                  planned         claudesdk.onSystemHookStarted: its code is in place; it flips once a hooks scenario comes into force
 
 # messages
-message:SDKHookProgressMessage                   planned
-message:SDKHookResponseMessage                   planned
-message:SDKHookStartedMessage                    planned
+message:SDKHookProgressMessage                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+message:SDKHookResponseMessage                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+message:SDKHookStartedMessage                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 
 # types
-decl:SDKHookCallbackMatcher                      planned
-decl:SDKHookCallbackRequest                      planned
+decl:SDKHookCallbackMatcher                      ported          claudesdk.sdkHookCallbackMatcher
+decl:SDKHookCallbackRequest                      ported          claudesdk.HookCallbackRequest
 enum:ConfigChangeHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:DirectoryAddedHookInput.*                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationHookSpecificOutput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationResultHookInput.*                passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:ElicitationResultHookSpecificOutput.*       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:ExitReason=*                                planned
+enum:ExitReason=clear                            ported          claudesdk.ExitClear
+enum:ExitReason=logout                           ported          claudesdk.ExitLogout
+enum:ExitReason=other                            ported          claudesdk.ExitOther
+enum:ExitReason=prompt_input_exit                ported          claudesdk.ExitPromptInputExit
+enum:ExitReason=resume                           ported          claudesdk.ExitResume
 enum:FileChangedHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:HookCallbackMatcher.*                       planned
-enum:HookEvent=*                                 planned
-enum:HookPermissionDecision=*                    planned
+enum:HookCallbackMatcher.onFailure=block         planned         the startup check and the held first prompt wait on a scenario
+enum:HookCallbackMatcher.onFailure=continue      ported          claudesdk.HookCallbackMatcher.OnFailure
+enum:HookEvent=*                                 planned         claudesdk.HookEvents: its code is in place; it flips once a hooks scenario comes into force
+enum:HookPermissionDecision=allow                ported          claudesdk.HookAllow
+enum:HookPermissionDecision=ask                  ported          claudesdk.HookAsk
+enum:HookPermissionDecision=defer                ported          claudesdk.HookDefer
+enum:HookPermissionDecision=deny                 ported          claudesdk.HookDeny
 enum:InstructionsLoadedHookInput.*               passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:InterruptHookInput.*                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PostCompactHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -43,88 +51,89 @@ enum:PreCompactHookInput.*                       passthrough     hook inputs rea
 enum:PreModelSwitchHookInput.*                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PreModelSwitchHookSpecificOutput.*          passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:PreSkillShellCommandHookInput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:SDKHookCallbackMatcher.*                    planned
+enum:SDKHookCallbackMatcher.onFailure=block      ported          claudesdk.sdkHookCallbackMatcher.OnFailure
+enum:SDKHookCallbackMatcher.onFailure=continue   ported          claudesdk.sdkHookCallbackMatcher.OnFailure
 enum:SDKHookResponseMessage.*                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 enum:SessionStartHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:SetupHookInput.*                            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:SyncHookJSONOutput.*                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:UserPromptExpansionHookInput.*              passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 enum:UserPromptSubmitHookInput.*                 passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-export:AsyncHookJSONOutput                       planned
-export:BaseHookInput                             planned
-export:ConfigChangeHookInput                     planned
-export:CwdChangedHookInput                       planned
-export:CwdChangedHookSpecificOutput              planned
-export:DirectoryAddedHookInput                   planned
-export:EXIT_REASONS                              planned
-export:ElicitationHookInput                      planned
-export:ElicitationHookSpecificOutput             planned
-export:ElicitationResultHookInput                planned
-export:ElicitationResultHookSpecificOutput       planned
-export:ExitReason                                planned
-export:FileChangedHookInput                      planned
-export:FileChangedHookSpecificOutput             planned
-export:HOOK_EVENTS                               planned
-export:HookCallback                              planned
-export:HookCallbackMatcher                       planned
-export:HookEvent                                 planned
-export:HookInput                                 planned
-export:HookJSONOutput                            planned
-export:HookPermissionDecision                    planned
-export:InstructionsLoadedHookInput               planned
-export:InterruptHookInput                        planned
-export:MessageDisplayHookInput                   planned
-export:MessageDisplayHookSpecificOutput          planned
-export:NotificationHookInput                     planned
-export:NotificationHookSpecificOutput            planned
-export:PermissionDeniedHookInput                 planned
-export:PermissionDeniedHookSpecificOutput        planned
-export:PermissionRequestHookInput                planned
-export:PermissionRequestHookSpecificOutput       planned
-export:PostCompactHookInput                      planned
-export:PostModelSwitchHookInput                  planned
-export:PostModelSwitchHookSpecificOutput         planned
-export:PostToolBatchHookInput                    planned
-export:PostToolBatchHookSpecificOutput           planned
-export:PostToolBatchToolCall                     planned
-export:PostToolUseFailureHookInput               planned
-export:PostToolUseFailureHookSpecificOutput      planned
-export:PostToolUseHookInput                      planned
-export:PostToolUseHookSpecificOutput             planned
-export:PreCompactHookInput                       planned
-export:PreModelSwitchHookInput                   planned
-export:PreModelSwitchHookSpecificOutput          planned
-export:PreSkillShellCommandHookInput             planned
-export:PreSkillShellCommandHookSpecificOutput    planned
-export:PreToolUseHookInput                       planned
-export:PreToolUseHookSpecificOutput              planned
-export:SDKDeferredToolUse                        planned
-export:SDKHookProgressMessage                    planned
-export:SDKHookResponseMessage                    planned
-export:SDKHookStartedMessage                     planned
-export:SessionEndHookInput                       planned
-export:SessionStartHookInput                     planned
-export:SessionStartHookSpecificOutput            planned
-export:SetupHookInput                            planned
-export:SetupHookSpecificOutput                   planned
-export:StopFailureHookInput                      planned
-export:StopHookInput                             planned
-export:StopHookSpecificOutput                    planned
-export:SubagentStartHookInput                    planned
-export:SubagentStartHookSpecificOutput           planned
-export:SubagentStopHookInput                     planned
-export:SubagentStopHookSpecificOutput            planned
-export:SyncHookJSONOutput                        planned
-export:TaskCompletedHookInput                    planned
-export:TaskCreatedHookInput                      planned
-export:TeammateIdleHookInput                     planned
-export:UserPromptExpansionHookInput              planned
-export:UserPromptExpansionHookSpecificOutput     planned
-export:UserPromptSubmitHookInput                 planned
-export:UserPromptSubmitHookSpecificOutput        planned
-export:WorktreeCreateHookInput                   planned
-export:WorktreeCreateHookSpecificOutput          planned
-export:WorktreeRemoveHookInput                   planned
+export:AsyncHookJSONOutput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:BaseHookInput                             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:ConfigChangeHookInput                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:CwdChangedHookInput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:CwdChangedHookSpecificOutput              passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:DirectoryAddedHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:EXIT_REASONS                              ported          claudesdk.ExitReasons
+export:ElicitationHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:ElicitationHookSpecificOutput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:ElicitationResultHookInput                passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:ElicitationResultHookSpecificOutput       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:ExitReason                                ported          claudesdk.ExitReason
+export:FileChangedHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:FileChangedHookSpecificOutput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:HOOK_EVENTS                               ported          claudesdk.HookEvents
+export:HookCallback                              ported          claudesdk.HookCallback
+export:HookCallbackMatcher                       ported          claudesdk.HookCallbackMatcher
+export:HookEvent                                 ported          claudesdk.HookEvent
+export:HookInput                                 ported          claudesdk.HookInput
+export:HookJSONOutput                            ported          claudesdk.HookJSONOutput
+export:HookPermissionDecision                    ported          claudesdk.HookPermissionDecision
+export:InstructionsLoadedHookInput               passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:InterruptHookInput                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:MessageDisplayHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:MessageDisplayHookSpecificOutput          passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:NotificationHookInput                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:NotificationHookSpecificOutput            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PermissionDeniedHookInput                 passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PermissionDeniedHookSpecificOutput        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PermissionRequestHookInput                passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PermissionRequestHookSpecificOutput       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostCompactHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostModelSwitchHookInput                  passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostModelSwitchHookSpecificOutput         passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolBatchHookInput                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolBatchHookSpecificOutput           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolBatchToolCall                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolUseFailureHookInput               passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolUseFailureHookSpecificOutput      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolUseHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PostToolUseHookSpecificOutput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreCompactHookInput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreModelSwitchHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreModelSwitchHookSpecificOutput          passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreSkillShellCommandHookInput             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreSkillShellCommandHookSpecificOutput    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreToolUseHookInput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:PreToolUseHookSpecificOutput              passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SDKDeferredToolUse                        passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKHookProgressMessage                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKHookResponseMessage                    passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SDKHookStartedMessage                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
+export:SessionEndHookInput                       passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SessionStartHookInput                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SessionStartHookSpecificOutput            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SetupHookInput                            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SetupHookSpecificOutput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:StopFailureHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:StopHookInput                             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:StopHookSpecificOutput                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SubagentStartHookInput                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SubagentStartHookSpecificOutput           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SubagentStopHookInput                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SubagentStopHookSpecificOutput            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:SyncHookJSONOutput                        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:TaskCompletedHookInput                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:TaskCreatedHookInput                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:TeammateIdleHookInput                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:UserPromptExpansionHookInput              passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:UserPromptExpansionHookSpecificOutput     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:UserPromptSubmitHookInput                 passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:UserPromptSubmitHookSpecificOutput        passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:WorktreeCreateHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:WorktreeCreateHookSpecificOutput          passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
+export:WorktreeRemoveHookInput                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:AsyncHookJSONOutput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:BaseHookInput.*                           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:ConfigChangeHookInput.*                   passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -137,7 +146,10 @@ member:ElicitationResultHookInput.*              passthrough     hook inputs rea
 member:ElicitationResultHookSpecificOutput.*     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:FileChangedHookInput.*                    passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:FileChangedHookSpecificOutput.*           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-member:HookCallbackMatcher.*                     planned
+member:HookCallbackMatcher.hooks                 ported          claudesdk.HookCallbackMatcher.Hooks
+member:HookCallbackMatcher.matcher               ported          claudesdk.HookCallbackMatcher.Matcher
+member:HookCallbackMatcher.onFailure             planned         'block' waits on a scenario; 'continue' is ported
+member:HookCallbackMatcher.timeout               ported          claudesdk.HookCallbackMatcher.Timeout
 member:InstructionsLoadedHookInput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:InterruptHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:MessageDisplayHookInput.*                 passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
@@ -166,8 +178,14 @@ member:PreSkillShellCommandHookSpecificOutput.*  passthrough     hook inputs rea
 member:PreToolUseHookInput.*                     passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:PreToolUseHookSpecificOutput.*            passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:SDKDeferredToolUse.*                      passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SDKHookCallbackMatcher.*                  planned
-member:SDKHookCallbackRequest.*                  planned
+member:SDKHookCallbackMatcher.hookCallbackIds    ported          claudesdk.sdkHookCallbackMatcher.HookCallbackIDs
+member:SDKHookCallbackMatcher.matcher            ported          claudesdk.sdkHookCallbackMatcher.Matcher
+member:SDKHookCallbackMatcher.onFailure          ported          claudesdk.sdkHookCallbackMatcher.OnFailure
+member:SDKHookCallbackMatcher.timeout            ported          claudesdk.sdkHookCallbackMatcher.Timeout
+member:SDKHookCallbackRequest.callback_id        ported          claudesdk.HookCallbackRequest.CallbackID
+member:SDKHookCallbackRequest.input              ported          claudesdk.HookCallbackRequest.HookInput
+member:SDKHookCallbackRequest.subtype            ported          claudesdk.HookCallbackRequest.Subtype
+member:SDKHookCallbackRequest.tool_use_id        ported          claudesdk.HookCallbackRequest.ToolUseID
 member:SDKHookProgressMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKHookResponseMessage.*                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKHookStartedMessage.*                   passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
