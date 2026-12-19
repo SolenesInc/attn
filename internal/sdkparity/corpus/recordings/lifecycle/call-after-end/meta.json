@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/call-after-end",
+  "scenario_sha256": "5d68c266f7e2a5c80f93efb9357823efaf96a288755eaaf7ab5fcb8aa465be74",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 308,
+  "identical_runs": 10
+}

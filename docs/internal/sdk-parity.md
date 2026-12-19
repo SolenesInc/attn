@@ -121,7 +121,7 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
 | `{"end": "input" \| "throw" \| "close" \| "abort" \| "return"}` | ends the input stream, makes it throw, calls `close()`, aborts the controller, or breaks the message loop |
 
-Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits.
+Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits and calls methods.
 
 ### Model rules
 

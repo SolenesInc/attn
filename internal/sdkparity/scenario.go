@@ -936,8 +936,8 @@ func (p *parser) checkSteps(at string, q QuerySpec, cb Callbacks, waits, resolve
 	paused, ended := false, false
 	for i, s := range steps {
 		sat := fmt.Sprintf("%s.steps[%d]", at, i+offset)
-		if ended && s.Await == "" {
-			p.fail(sat, "after an end step a query only awaits")
+		if ended && s.Await == "" && s.Call == "" {
+			p.fail(sat, "after an end step a query only awaits and calls methods")
 		}
 		switch {
 		case s.Send != nil:

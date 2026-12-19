@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/close-after-stdin-ended",
+  "scenario_sha256": "48a08a2a7e5e5de6babda0a6fd50b8d1af0e6917a654e8dc2fec955cc7b84b9f",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 7440,
+  "identical_runs": 10
+}

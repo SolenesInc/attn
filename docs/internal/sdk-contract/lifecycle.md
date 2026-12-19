@@ -13,6 +13,8 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI pro
 - An input stream that throws ends stdin at once, and the query fails with an `AbortError` whose `errorClass` is `aborted`. (`lifecycle/input-stream-throws`)
 - `close()` while a `canUseTool` callback is still running aborts the callback's signal, and the answer the callback returns afterwards is never written. The real CLI finishes its turn after stdin ends and exits 0. Nothing it writes after stdin ends is yielded. (`lifecycle/close-mid-turn`)
 - Breaking out of the loop right after a callback answers still writes that answer before stdin ends. The real CLI finishes its turn and exits 0, and nothing it writes after stdin ends is yielded. (`lifecycle/return-mid-turn`)
+- A `close()` after the SDK already ended stdin, as it does at a string prompt's `result`, still waits the grace: SIGTERM comes 2,000 ms after stdin ended, and SIGKILL 5,000 ms after that. (`lifecycle/close-after-stdin-ended`)
+- After `close()` or a broken message loop ended the query, `setModel()` rejects with `transportError` `query_closed` and writes nothing to stdin, while `initializationResult()` still resolves with the CLI's `initialize` answer. (`lifecycle/call-after-end`)
 
 | Delay | Scenario | Runs | Measured | Spread | Window |
 | --- | --- | --- | --- | --- | --- |
@@ -30,10 +32,13 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) starts, refuses and ends a CLI pro
 | `initialize` to stdin end | `lifecycle/abort-at-start` | 80 in 4 batches | 0.21 to 8.91 ms | 8.70 ms | -4.14 to 13.3 ms |
 | stdin end to the first SIGTERM | `lifecycle/abort-at-start` | 80 in 4 batches | 1,995.3 to 2,011.8 ms | 16.5 ms | 1,987.1 to 2,020.1 ms |
 | the first SIGTERM to death | `lifecycle/abort-at-start` | 80 in 4 batches | 5,004.0 to 5,043.0 ms | 39.0 ms | 4,984.5 to 5,062.5 ms |
+| `result` to stdin end | `lifecycle/close-after-stdin-ended` | 60 in 3 batches | 2.53 to 24.0 ms | 21.5 ms | -8.20 to 34.7 ms |
+| stdin end to SIGTERM | `lifecycle/close-after-stdin-ended` | 60 in 3 batches | 1,995.2 to 2,007.7 ms | 12.5 ms | 1,989.0 to 2,014.0 ms |
+| SIGTERM to death | `lifecycle/close-after-stdin-ended` | 60 in 3 batches | 4,999.7 to 5,017.3 ms | 17.6 ms | 4,990.8 to 5,026.1 ms |
 | `initialize` to stdin end | `lifecycle/initialize-never-answers-startup` | 80 in 4 batches | 995.2 to 1,009.6 ms | 14.4 ms | 988.0 to 1,016.8 ms |
 | stdin end to exit | `lifecycle/initialize-never-answers-startup` | 80 in 4 batches | 0.06 to 0.33 ms | 0.27 ms | -0.07 to 0.46 ms |
 
-Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbox (Linux, 22 cores), 2026-12-19, batches of 20 taken from 02:02 to 05:03 at load averages between 6 and 26: each scenario alone, all seven in parallel twice, and four of them one after another. The first `close-stubborn-cli` and `abort-stubborn-cli` batches are on seed s-7amjzt; the others are on seed s-wsxfg8.
+Receipt: `go run ./scripts/sdk-parity timings --runs 20 <scenario>` on ai-sandbox (Linux, 22 cores), 2026-12-19, batches of 20 taken from 02:02 to 05:03 at load averages between 6 and 26: each scenario alone, all seven in parallel twice, and four of them one after another. The first `close-stubborn-cli` and `abort-stubborn-cli` batches are on seed s-7amjzt; the others are on seed s-wsxfg8. The `close-after-stdin-ended` batches were taken from 08:06 to 08:14 at load averages between 15 and 28, two alone and one beside other recordings, and are on seed s-5b7xc8.
 
 ## Start fails on an exit, a timeout or a refusal
 
