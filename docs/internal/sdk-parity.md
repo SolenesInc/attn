@@ -5,8 +5,8 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Part | Home |
 | --- | --- |
 | Vocabulary, recording format, scrub, normalizer, diff, manifest, classification | `internal/sdkparity` |
-| Scenarios, recordings, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
-| Fetch, tap, orchestrator, record, compare, manifest, status | `scripts/sdk-parity` |
+| Scenarios, recordings, attn additions' fixtures, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
+| Fetch, tap, orchestrator, record, fixture, compare, manifest, status | `scripts/sdk-parity` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
 | Options sweep: generators, runner, its stand-in CLI, the reader of the literals `Options` can carry | `scripts/sdk-parity/sweep*.go`, `scripts/sdk-parity/node/sweep.mjs`, `scripts/sdk-parity/node/options-literals.mjs`, `corpus/sweep.jsonl` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
@@ -77,7 +77,7 @@ Stdin, argv, env and the `initialize` request stay exact. When a recording is wr
 
 No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
 
-- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes, any `content`, `text`, `message`, `result`, `advice`, `tool_use_result` or `compact_summary` string longer than `ScrubThreshold`, such as a refusal's explanation, a compaction summary or a hook's notice in a `system` frame, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
+- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, and each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes. There the scrub also replaces any `content`, `text`, `message`, `result`, `advice`, `tool_use_result` or `compact_summary` string longer than `ScrubThreshold`, where the CLI writes refusal, denial, hook and compaction prose, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
 - In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
 
 Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
@@ -243,7 +243,7 @@ Go-only API the TypeScript SDK does not have:
 | --- | --- |
 | `Settings` on the port's `Query` | sends `get_settings`, which `sdk.d.ts` declares but no public method sends, for model discovery (F18); its fixture is `control/get-settings` |
 
-An addition's contract is the pinned CLI's answer, kept as a fixture because no reference recording can show it. `corpus/fixtures/<family>/<name>.json` names a base recording and the control requests to send; `fixture` starts the CLI with the base's argv and environment, writes the base's `initialize` line and then each request once the one before it is answered, and writes the recording beside the spec. `status` counts the rows a fixture exercises, and `TestEveryFixtureIsRecordedAndScrubbed` fails when a spec changed after its recording or the recording holds unscrubbed prose.
+An addition's contract is the pinned CLI's answer, kept as a fixture because no reference recording can show it. `corpus/fixtures/<family>/<name>.json` names a base recording and the control requests to send; `fixture` starts the CLI with the base's argv and environment, writes the base's `initialize` line and then each request once the one before it is answered, and writes the recording to `corpus/fixtures/<family>/<name>/`. `status` counts the rows a fixture exercises, and `TestEveryFixtureIsRecordedAndScrubbed` fails when a fixture file changed after its recording or the recording holds unscrubbed prose.
 
 ## Commands
 
