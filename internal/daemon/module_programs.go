@@ -343,6 +343,7 @@ func (d *Daemon) everyRun(key programKey, e *everyProgram, source modules.Source
 	defer ps.mu.Unlock()
 	e.timer = nil
 	if err != nil {
+		d.logf("module %s program %s: %v", key.module, key.program, err)
 		e.lastExit = &supervise.Exit{At: d.clock.Now(), Error: err.Error()}
 		d.scheduleEveryLocked(key, e, source, program)
 		return

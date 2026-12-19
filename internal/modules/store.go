@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -172,7 +173,10 @@ func (s *Store) RunFolder(profile, name, program string, version int, files File
 	if err := os.RemoveAll(dir); err != nil {
 		return "", err
 	}
-	if err := writeFolder(dir, files); err != nil {
+	syscall.ForkLock.RLock()
+	err := writeFolder(dir, files)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		return "", err
 	}
 	return dir, copyExecutable(s.VersionFolder(profile, name, version), dir, files)
