@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1769cb9e0a04e450e219f22f7c8003be258eb6f4",
+  "head": "980ab9ff74d6f8ecd6d73094b5c6c8b7f0ea982c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 88.075,
+    "ranOn": "980ab9ff74d6f8ecd6d73094b5c6c8b7f0ea982c"
+  },
+  "noMediaReason": "Go test harness and docs only; no visible surface",
+  "recordings": []
+}
