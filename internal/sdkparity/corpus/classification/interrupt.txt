@@ -2,20 +2,22 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Query
-member:Query.interrupt                planned
-member:Query.stopTask                 planned
+member:Query.interrupt                ported          query.Query.Interrupt
+member:Query.stopTask                 ported          query.Query.StopTask
 
 # control requests
-wire.control_request:interrupt        planned
-wire.control_request:stop_task        planned
+wire.control_request:interrupt        ported          claudesdk.InterruptRequest
+wire.control_request:stop_task        ported          claudesdk.StopTaskRequest
 
 # types
-decl:SDKControlInterruptRequest       planned
-decl:SDKControlStopTaskRequest        planned
-export:SDKControlInterruptResponse    planned
-member:SDKControlInterruptRequest.*   planned
-member:SDKControlInterruptResponse.*  passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlStopTaskRequest.*    planned
+decl:SDKControlInterruptRequest                  ported          claudesdk.InterruptRequest
+decl:SDKControlStopTaskRequest                   ported          claudesdk.StopTaskRequest
+export:SDKControlInterruptResponse               passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlInterruptRequest.subtype        ported          claudesdk.InterruptRequest.Subtype
+member:SDKControlInterruptRequest.cancel_queued  not-ported      interrupt() takes no argument, so the SDK never sends it
+member:SDKControlInterruptResponse.*             passthrough     the method hands back the CLI's answer as decoded JSON
+member:SDKControlStopTaskRequest.subtype         ported          claudesdk.StopTaskRequest.Subtype
+member:SDKControlStopTaskRequest.task_id         ported          claudesdk.StopTaskRequest.TaskID
 
 # CHANGELOG
 changelog:0.3.353#10                  not-applicable  a CLI fix to what interrupt stops; the interrupt request is unchanged
