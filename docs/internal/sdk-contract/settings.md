@@ -15,7 +15,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) hands the CLI its setting layers, 
 - When the settings object holds its own `sandbox`, a settings `filesystem.allowRead` entry at or inside a path of the option's `filesystem.denyRead` is dropped and the other entries stay. An `allowRead` in the option replaces the settings list. A settings `filesystem.disabled: true` is dropped when the option lists `credentials.files`, which leaves `filesystem` empty. `filesystem.denyRead`, `filesystem.denyWrite`, `network.deniedDomains` and `credentials.files` from both are combined, the settings entries first (changelog 0.3.345#8, 0.3.346#10). (scenario `settings/sandbox-merge-exceptions`)
 - `sandbox` with `enabled: true` and no `failIfUnavailable` is sent with `failIfUnavailable: true`. (sweep `sandbox#0`)
 - A `settings` file path stays on the command line as `--settings <path>`, also under `settingsDelivery: 'initialize'`, and the turn runs on the file's model. (scenario `settings/settings-by-initialize`)
-- `query()` refuses a `settings` file path beside `sandbox` with an `Error` that has no `errorClass`, and starts no CLI. (scenario `spawn/refused-options`)
+- The refusal of a `settings` file path beside `sandbox` ([spawn](spawn.md#some-options-are-refused-before-a-cli-starts)) is an `Error` with no `errorClass`. (scenario `spawn/refused-options`)
 - `managedSettings` goes on the command line as `--managed-settings` with the JSON as the next argument, also when `settings` go by initialize. (scenario `settings/managed-settings`)
 
 ## Plugins go by flag or by initialize
