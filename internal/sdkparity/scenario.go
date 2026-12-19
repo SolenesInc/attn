@@ -61,6 +61,7 @@ type Scenario struct {
 	Callbacks Callbacks
 	Model     json.RawMessage
 	MCP       map[string]MCPServer
+	CLI       *CLIScript
 }
 
 type MCPTransport string
@@ -89,6 +90,45 @@ type MCPResource struct {
 	Name     string `json:"name"`
 	MimeType string `json:"mimeType,omitempty"`
 	Text     string `json:"text"`
+}
+
+// CLIScript is what the scripted CLI does in place of claude, one step after another. After the last step it reads
+// stdin to its end and exits 0, or with ignore_eof keeps running until a signal ends it.
+type CLIScript struct {
+	Steps []CLIStep
+}
+
+// CLIStep is one step of a CLI script; exactly one of its actions is set. Declared cites the sdk.d.ts declaration
+// row of a frame no real-CLI recording shows.
+type CLIStep struct {
+	Expect        string
+	Answer        json.RawMessage
+	Emit          json.RawMessage
+	EmitRaw       *string
+	Ask           json.RawMessage
+	Cancel        bool
+	IgnoreEOF     bool
+	IgnoreSigterm bool
+	Stderr        *string
+	Exit          *int
+	Declared      string
+}
+
+// Frame is the frame a step writes to stdout, nil for a step that writes none or only raw text.
+func (s CLIStep) Frame() json.RawMessage {
+	switch {
+	case s.Answer != nil:
+		return s.Answer
+	case s.Emit != nil:
+		return s.Emit
+	case s.Ask != nil:
+		return s.Ask
+	}
+	return nil
+}
+
+func (s Scenario) Has(tag Tag) bool {
+	return slices.Contains(s.Tags, tag)
 }
 
 func (s Scenario) Family() string {
@@ -163,6 +203,8 @@ var (
 	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	mcpName        = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end"}
+	cliActionKeys  = []string{"expect", "answer", "emit", "emit_raw", "ask", "cancel", "ignore_eof", "ignore_sigterm", "stderr", "exit"}
+	frameKind      = regexp.MustCompile(`^[a-z_]+(/[a-z_]+)?$`)
 )
 
 func ParseScenario(file string, data []byte, m Manifest) (Scenario, error) {
@@ -234,7 +276,7 @@ func (p *parser) scenario(data []byte) Scenario {
 		p.fail("", "%s is not a family; the families are %s", family, strings.Join(Families, ", "))
 	}
 	sc.Name = family + "/" + name
-	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp")
+	top := p.object("$", data, "tags", "files", "queries", "callbacks", "model", "mcp", "cli")
 	if top == nil {
 		return sc
 	}
@@ -260,6 +302,12 @@ func (p *parser) scenario(data []byte) Scenario {
 		sc.Model = raw
 	}
 	sc.MCP = p.mcpServers(top["mcp"])
+	if raw, ok := top["cli"]; ok {
+		if sc.Model != nil {
+			p.fail("$.cli", "the scripted CLI sends the model nothing; a scenario has a model or a cli, not both")
+		}
+		sc.CLI = p.cli(raw)
+	}
 	sc.Callbacks = p.callbacks(top["callbacks"])
 	raw, ok := top["queries"]
 	var queries []json.RawMessage
@@ -338,6 +386,109 @@ func (p *parser) mcpServers(raw json.RawMessage) map[string]MCPServer {
 func isJSONObject(raw json.RawMessage) bool {
 	var v map[string]any
 	return json.Unmarshal(raw, &v) == nil && v != nil
+}
+
+func (p *parser) cli(raw json.RawMessage) *CLIScript {
+	var entries []json.RawMessage
+	if !p.decode("$.cli", raw, &entries) || len(entries) == 0 {
+		p.fail("$.cli", "a cli script is a list of steps")
+		return nil
+	}
+	script := &CLIScript{}
+	expected, asked := "", false
+	for i, e := range entries {
+		at := fmt.Sprintf("$.cli[%d]", i)
+		f := p.object(at, e, append(slices.Clone(cliActionKeys), "declared")...)
+		if f == nil {
+			continue
+		}
+		var actions []string
+		for _, key := range cliActionKeys {
+			if _, ok := f[key]; ok {
+				actions = append(actions, key)
+			}
+		}
+		if len(actions) != 1 {
+			p.fail(at, "a cli step has exactly one of %s", strings.Join(cliActionKeys, ", "))
+			continue
+		}
+		if n := len(script.Steps); n > 0 && script.Steps[n-1].Exit != nil {
+			p.fail(at, "nothing follows an exit step")
+		}
+		var s CLIStep
+		value := f[actions[0]]
+		vat := at + "." + actions[0]
+		switch actions[0] {
+		case "expect":
+			if p.decode(vat, value, &s.Expect) && !frameKind.MatchString(s.Expect) {
+				p.fail(vat, "expect a kind: <type> or <type>/<subtype>, as control_request/initialize")
+			}
+			expected = s.Expect
+		case "answer":
+			s.Answer = p.frame(vat, value, "control_response")
+			if !strings.HasPrefix(expected, "control_request/") {
+				p.fail(vat, "an answer follows an expect of a control_request")
+			}
+		case "emit":
+			s.Emit = p.frame(vat, value, "")
+		case "emit_raw":
+			p.decode(vat, value, &s.EmitRaw)
+		case "ask":
+			s.Ask = p.frame(vat, value, "control_request")
+			asked = true
+		case "cancel":
+			s.Cancel = p.flag(vat, value)
+			if !asked {
+				p.fail(vat, "a cancel follows an ask")
+			}
+		case "ignore_eof":
+			s.IgnoreEOF = p.flag(vat, value)
+		case "ignore_sigterm":
+			s.IgnoreSigterm = p.flag(vat, value)
+		case "stderr":
+			p.decode(vat, value, &s.Stderr)
+		case "exit":
+			var code int
+			if p.decode(vat, value, &code) {
+				if code < 0 || code > 255 {
+					p.fail(vat, "an exit code is 0 to 255")
+				}
+				s.Exit = &code
+			}
+		}
+		if d, ok := f["declared"]; ok {
+			switch {
+			case s.Frame() == nil:
+				p.fail(at+".declared", "only a step that writes a frame cites a declaration")
+			case p.decode(at+".declared", d, &s.Declared) && len(p.manifest.Rows) > 0 && !p.manifest.Declares(s.Declared):
+				p.fail(at+".declared", "%s is not a row of the manifest for SDK %s", s.Declared, p.manifest.SDK)
+			}
+		}
+		script.Steps = append(script.Steps, s)
+	}
+	return script
+}
+
+func (p *parser) frame(at string, raw json.RawMessage, want string) json.RawMessage {
+	var frame struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &frame) != nil || frame.Type == "" {
+		p.fail(at, "a frame is a JSON object with a type")
+		return nil
+	}
+	if want != "" && frame.Type != want {
+		p.fail(at, "this step writes a %s, not a %s", want, frame.Type)
+	}
+	return raw
+}
+
+func (p *parser) flag(at string, raw json.RawMessage) bool {
+	var on bool
+	if !p.decode(at, raw, &on) || !on {
+		p.fail(at, "write true")
+	}
+	return on
 }
 
 func scenarioName(file string) (family, name string, ok bool) {
