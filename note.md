@@ -1,0 +1,1 @@
+Editing a Notebook attn doc while the file changes underneath it (Syncthing, git pull, an agent writing it) no longer corrupts the text. The daemon now treats a changed-on-disk reload as a new revision, refuses edits made against the old one and tells the open editor to resync, instead of applying a stale keystroke at the old position and writing the result to disk.
