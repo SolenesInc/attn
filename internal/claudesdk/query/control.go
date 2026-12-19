@@ -7,24 +7,26 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
+// InitializationResult, AccountInfo, SupportedCommands, SupportedModels and SupportedAgents read the CLI's initialize
+// answer, waiting for it if it has not come; they still answer from it after the query ended.
 func (q *Query) InitializationResult() (claudesdk.InitializeResult, error) {
-	return callAs[claudesdk.InitializeResult](q, "initializationResult")
+	return readAs[claudesdk.InitializeResult](q, "initializationResult")
 }
 
 func (q *Query) AccountInfo() (claudesdk.AccountInfo, error) {
-	return callAs[claudesdk.AccountInfo](q, "accountInfo")
+	return readAs[claudesdk.AccountInfo](q, "accountInfo")
 }
 
 func (q *Query) SupportedCommands() ([]claudesdk.SlashCommand, error) {
-	return callAs[[]claudesdk.SlashCommand](q, "supportedCommands")
+	return readAs[[]claudesdk.SlashCommand](q, "supportedCommands")
 }
 
 func (q *Query) SupportedModels() ([]claudesdk.ModelInfo, error) {
-	return callAs[[]claudesdk.ModelInfo](q, "supportedModels")
+	return readAs[[]claudesdk.ModelInfo](q, "supportedModels")
 }
 
 func (q *Query) SupportedAgents() ([]claudesdk.AgentInfo, error) {
-	return callAs[[]claudesdk.AgentInfo](q, "supportedAgents")
+	return readAs[[]claudesdk.AgentInfo](q, "supportedAgents")
 }
 
 // ReadFile reads a file through the CLI, which resolves path against its cwd and applies the Read tool's permission
@@ -70,22 +72,54 @@ func (q *Query) SeedReadState(path string, mtime int64) error {
 // Settings asks the CLI which model and effort are in force. It is an attn addition: the CLI answers get_settings,
 // but no TypeScript Query method sends it.
 func (q *Query) Settings() (claudesdk.AppliedSettings, error) {
-	answer := make(chan claudesdk.Resolve, 1)
-	q.mu.Lock()
-	if q.ended {
-		q.mu.Unlock()
-		return claudesdk.AppliedSettings{}, claudesdk.ErrClosed
-	}
-	q.refs++
-	ref := strconv.FormatUint(q.refs, 10)
-	q.waiting[ref] = answer
-	q.state = claudesdk.Step(q.state, claudesdk.Call{At: now(), Ref: ref, Request: claudesdk.GetSettingsRequest{}}, effects{q})
-	q.mu.Unlock()
-	r := <-answer
+	r := q.settle(func(ref string) error {
+		if q.ended {
+			return claudesdk.ErrClosed
+		}
+		q.state = claudesdk.Step(q.state, claudesdk.Call{At: now(), Ref: ref, Request: claudesdk.GetSettingsRequest{}}, effects{q})
+		return nil
+	})
 	if r.Err != nil {
 		return claudesdk.AppliedSettings{}, r.Err
 	}
 	return claudesdk.ReadAppliedSettings(r.Value)
+}
+
+// readAs runs a method that reads the initialize answer on the core even after the query ended, where Call refuses,
+// because the core answers it at once from the answer it keeps (lifecycle/call-after-end).
+func readAs[T any](q *Query, method string) (T, error) {
+	var v T
+	m, _ := claudesdk.Method(method)
+	r := q.settle(func(ref string) error {
+		s, err := claudesdk.CallMethod(q.state, m, ref, nil, effects{q})
+		q.state = s
+		return err
+	})
+	if r.Err != nil {
+		return v, r.Err
+	}
+	raw, err := m.Result(r.Value)
+	if err != nil || raw == nil {
+		return v, err
+	}
+	err = json.Unmarshal(raw, &v)
+	return v, err
+}
+
+// settle issues a call on the core with the query locked and waits for the Resolve that answers its ref.
+func (q *Query) settle(issue func(ref string) error) claudesdk.Resolve {
+	answer := make(chan claudesdk.Resolve, 1)
+	q.mu.Lock()
+	q.refs++
+	ref := strconv.FormatUint(q.refs, 10)
+	q.waiting[ref] = answer
+	if err := issue(ref); err != nil {
+		delete(q.waiting, ref)
+		q.mu.Unlock()
+		return claudesdk.Resolve{Ref: ref, Err: err}
+	}
+	q.mu.Unlock()
+	return <-answer
 }
 
 func callAs[T any](q *Query, method string, args ...any) (T, error) {
