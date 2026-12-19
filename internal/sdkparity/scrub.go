@@ -106,6 +106,10 @@ func scrubListed(v any, inList bool, changed *bool) any {
 				out[k] = scrubLongText(blocks, changed)
 				continue
 			}
+			if texts, ok := e.([]any); ok && k == "errors" {
+				out[k] = scrubLongStrings(texts, changed)
+				continue
+			}
 			out[k] = scrubListed(e, false, changed)
 		}
 		return out
@@ -129,6 +133,19 @@ func scrubLongText(blocks []any, changed *bool) []any {
 		scrubbedBlock["text"] = scrubbed(text)
 		*changed = true
 		out[i] = scrubbedBlock
+	}
+	return out
+}
+
+func scrubLongStrings(texts []any, changed *bool) []any {
+	out := make([]any, len(texts))
+	for i, e := range texts {
+		if s, ok := e.(string); ok && len(s) > ScrubThreshold {
+			out[i] = scrubbed(s)
+			*changed = true
+			continue
+		}
+		out[i] = scrubListed(e, true, changed)
 	}
 	return out
 }
