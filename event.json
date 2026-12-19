@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestAToolCallDoesTheCallersWorkInTheFolderTheSessionStartedIn expected the old not_stamped wording",
+  "at": "2026-12-19T06:19:13.496Z",
+  "fixesBug": "68437dea1ae21f1a055569c7646c46de2721af83"
+}
