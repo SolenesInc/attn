@@ -77,7 +77,9 @@ func statusCommand(args []string) error {
 		}
 		inForce := true
 		for _, id := range m.Exercised(sc, r) {
-			exercisedBy[id]++
+			if !sdkparity.IsProbe(name) {
+				exercisedBy[id]++
+			}
 			if !m.Declares(id) {
 				problems = append(problems, fmt.Sprintf("recordings/%s exercises %s, which the manifest lacks; run sdk-parity manifest %s", name, id, m.SDK))
 			}

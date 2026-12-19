@@ -9,6 +9,7 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Fetch, tap, orchestrator, record, compare, manifest, status | `scripts/sdk-parity` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
+| Rule probes: generator and declared examples | `internal/sdkparity/probes.go`, `scripts/sdk-parity/node/examples.mjs` |
 | Fake model, its script and its request recorder | `internal/fakeclaudeapi` |
 | Fake MCP servers a scenario declares | `internal/fakeagent/mcp.go` |
 | Stand-ins for `claude`: the player and the scripted CLI | `internal/fakeagent/claude_recorded.go`, `claude_scripted.go` |
@@ -56,7 +57,7 @@ A recording is a folder `corpus/recordings/<family>/<name>/`, one file per chann
 | `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source`, `name` and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
 | `api.jsonl` | `api` | one summary per request the CLI sent the fake API, with its lane (`answered_by`) | per lane, as a sorted list |
 
-JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout minus `control_*`, `keep_alive` and `sdk_host_only` frames, in order, process after process. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
+JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout lines that hold a JSON object or array, minus `control_*`, `keep_alive` and `sdk_host_only` frames, in order, process after process, each number read as the double JavaScript makes of it. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
 
 ## Normalization
 
@@ -145,9 +146,9 @@ A `cli` script is a list of steps, each with one action. After the last step the
 
 | Step | Does |
 | --- | --- |
-| `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind ends the CLI with exit 1. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
+| `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind, or stdin ending first, ends the CLI with exit 1. A kind without a subtype matches every subtype. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
 | `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
-| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line that is not one |
+| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does |
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
 | `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
 | `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |
@@ -194,6 +195,21 @@ Every manifest row is classified in `corpus/classification/<family>.txt` as `<ro
 
 A scenario is in force when every row its recording exercises is `ported`, `passthrough` or `not-applicable`. Only scenarios in force run against the port.
 
+## Rule probes
+
+A rule probe is a scenario named `probe-<row>.json` that `go run ./scripts/sdk-parity probes` writes from the manifest, so a row a bump adds gets its probe without anyone writing one. Each frame or request it writes for a row is the smallest value the row's `sdk.d.ts` declaration admits, which `examples.mjs` reads with the pinned TypeScript compiler, and cites the row with `declared`; a capture row gets a frame of its kind alone. Every probe runs the scripted CLI under a string prompt with a `canUseTool` callback, so the SDK ends stdin where its run ends, and starts the turn with `session_state_changed` `running`, as the CLI does.
+
+| Probe | Rows | Family | The CLI |
+| --- | --- | --- | --- |
+| run end | each `wire.stdout` and `capture.stdout` row, and each `enum:SDKSessionStateChangedMessage.state` literal | `frames` | writes `result`, the frame, a permission ask, `idle` and a second ask. Stdin ending before the first answer shows the frame ended the run; before the second, that the run kept its `result`; both answered, that the frame opened a new run |
+| answer | each `wire.control_request` and `capture.control_inbound` row | the family whose classification line holds the row | asks the subtype, asks permission, reads one answer and ends the run; an answer written before stdin ends is recorded, and an ask still open then is silent |
+| by hand | `probe-run-end-self-started-turn`, `probe-run-end-error-result-exit` | `frames` | starts a turn after the run ended; exits after an error `result` with no `idle` |
+| JSON | `probe-json-<case>` | `frames` | writes one line with `emit_raw`: text that is not JSON, JSON that is not an object, or numbers, keys and strings a decoder may read differently |
+
+Where stdin ends before an answer a probe expects, the scripted CLI exits 1; that exit is the observation. `TestEveryRuleProbeIsGenerated` fails while the committed probes differ from the ones the manifest calls for.
+
+A probe pins a rule, not a row: an answer probe has the CLI ask for subtypes only the SDK sends, and a run-end probe writes the smallest frame of each kind. So no row counts as exercised by a probe, in `status` or in any check that a row is exercised; each row still needs a scenario written for it. A probe is in force by the rows its recording exercises, as any scenario is.
+
 ## Deviations
 
 A deviation is a place where the port differs from the reference on purpose. `corpus/deviations.txt` holds one per line: `<name> <scenario glob> <channel> <what differs> <recording | -> <reason>`. The glob is a `path.Match` pattern over the scenario's `<family>/<name>`, so `*` stops at `/` and `*/*` names every scenario. `what differs` names one of the mechanisms in `sdkparity`, and `Diff` applies it only to the scenarios the glob matches, on that channel, to each CLI process on its own.
@@ -222,7 +238,8 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity timings [--runs N] [--env K=V] <family/name | path.json>` runs the reference N times, 20 by default, and prints each lifecycle event's delay after the event before it, run by run, with the window: the spread doubled, from the fastest run minus half the spread to the slowest plus half. `--env` adds a variable to the base environment, which the driver and the CLI both get.
 - `go run ./scripts/sdk-parity compare [--tier replay|chat-replay|live] <want> <got>` prints each difference between two recordings.
 - `go run ./scripts/sdk-parity manifest <version>` fetches that release if needed, writes `corpus/manifest.json` and prints the rows added, removed and changed since the committed one.
-- `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
+- `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for and prints both. Run it after `manifest`, then `record` the probes it names, delete the deleted probes' recordings and run `manifest` again.
+- `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording exercises that the manifest lacks.
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
 Each run gets its own root under the system temp folder (`/tmp/attn-sdk-parity/runs/` on Linux), never under `HOME`, because the CLI reads every `.claude` folder above its cwd. The root holds a scratch `HOME` with the CLI's config, `work/` as the cwd, and the logs. The node driver and the CLI get a fixed base environment: `PATH`, the scratch `HOME`, `USER=sdk-parity`, both config folders, the fake API's URL and key, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`, `CLAUDE_CODE_ENTRYPOINT=attn` (attn's identity, D5, so the env channel compares it exactly), and proxy variables that point at a proxy refusing every host. The node driver exits once the SDK holds no timer and no child, so a close's SIGKILL lands inside the run. A run fails when `refused-hosts.log` is not empty, when it passes its tripwire (ten times the recorded duration, 15 minutes for a first recording), or when a process group it recorded at spawn outlives it.

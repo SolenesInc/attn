@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -178,23 +179,17 @@ func Compare(t testing.TB, want, got Recording, tier Tier) {
 
 var consumedTypes = []string{"control_request", "control_response", "control_cancel_request", "keep_alive"}
 
-// CheckYielded checks one run: what the caller was yielded is each CLI process's stdout minus the
-// frames the SDK consumes, in order, process after process. A process's frames may stop short, because
-// a caller that ends a query with close or return is yielded nothing more while the CLI keeps writing;
-// the yielded channel's comparison with the reference catches a tail cut short anywhere else. The
-// consumed frames were measured on the first three recordings.
+// CheckYielded checks one run: what the caller was yielded is each CLI process's stdout lines that hold a JSON
+// object or array, minus the frames the SDK consumes, in order, process after process, each read as JavaScript
+// reads it. A process's frames may stop short, because a caller that ends a query with close or return is yielded
+// nothing more while the CLI keeps writing; the yielded channel's comparison with the reference catches a tail cut
+// short anywhere else. The consumed frames were measured on the first three recordings, the rest on the
+// frames/probe-json-* probes.
 func CheckYielded(r Recording) []Difference {
 	var procs []int
 	passed := map[int][]json.RawMessage{}
 	for _, e := range r.Wire {
-		if e.Dir != DirOut || e.Line == nil {
-			continue
-		}
-		var frame struct {
-			Type        string `json:"type"`
-			SDKHostOnly bool   `json:"sdk_host_only"`
-		}
-		if json.Unmarshal(e.Line, &frame) != nil || frame.SDKHostOnly || slices.Contains(consumedTypes, frame.Type) {
+		if e.Dir != DirOut || e.Line == nil || !passesToCaller(e.Line) {
 			continue
 		}
 		if _, seen := passed[e.Proc]; !seen {
@@ -226,12 +221,53 @@ func CheckYielded(r Recording) []Difference {
 	return []Difference{{Channel: ChannelYielded, Thread: thread, Index: next, Want: firstUnyielded, Got: got, Detail: firstDifference(firstUnyielded, got)}}
 }
 
+func passesToCaller(line json.RawMessage) bool {
+	v, err := decodeJSON(line)
+	if err != nil {
+		return false
+	}
+	switch v := v.(type) {
+	case []any:
+		return true
+	case map[string]any:
+		typ, _ := v["type"].(string)
+		hostOnly, _ := v["sdk_host_only"].(bool)
+		return !hostOnly && !slices.Contains(consumedTypes, typ)
+	}
+	return false
+}
+
+// canonicalLine is a line as the caller of the SDK holds it, encoded canonically: each number becomes the double
+// JavaScript reads, with -0 as 0 and one out of range as null, as the driver's JSON.stringify writes them.
 func canonicalLine(line json.RawMessage) json.RawMessage {
 	v, err := decodeJSON(line)
 	if err != nil {
 		return line
 	}
-	return canonical(v)
+	return canonical(asJavaScriptNumbers(v))
+}
+
+func asJavaScriptNumbers(v any) any {
+	switch v := v.(type) {
+	case json.Number:
+		f, err := strconv.ParseFloat(string(v), 64)
+		switch {
+		case err != nil:
+			return nil
+		case f == 0:
+			return float64(0)
+		}
+		return f
+	case []any:
+		for i := range v {
+			v[i] = asJavaScriptNumbers(v[i])
+		}
+	case map[string]any:
+		for k := range v {
+			v[k] = asJavaScriptNumbers(v[k])
+		}
+	}
+	return v
 }
 
 func diffSequence(c Channel, thread string, want, got []Item) []Difference {

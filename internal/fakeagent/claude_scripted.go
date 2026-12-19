@@ -5,13 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
 // ScriptClaude is the scripted CLI: each process it starts runs the scenario's cli script, for the failures and
-// frames the real CLI rarely shows. expect reads one stdin line and stops with exit 1 when its kind differs; answer
+// frames the real CLI rarely shows. expect reads one stdin line and stops with exit 1 when its kind differs, a kind
+// without a subtype matching every subtype; emit_raw writes a line as given and logs it as the tap would; answer
 // writes a control_response to the last control request read, with that request's id; ask writes a CLI-to-SDK
 // control request, whose answer a later expect of a control_response reads; cancel cancels the last ask. ignore_eof
 // keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. After the last step it
@@ -51,7 +53,7 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 			case line == nil:
 				return s.diverge("stdin ended where step %d expects %s", i+1, step.Expect)
 			}
-			if got := sdkparity.FrameKind(line); got != step.Expect {
+			if got := sdkparity.FrameKind(line); got != step.Expect && !strings.HasPrefix(got, step.Expect+"/") {
 				return s.diverge("step %d expects %s, got %s", i+1, step.Expect, got)
 			}
 			if id := requestID(line); id != "" {
@@ -68,8 +70,7 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 		case step.Emit != nil:
 			err = s.emit(step.Emit)
 		case step.EmitRaw != nil:
-			raw := *step.EmitRaw
-			err = s.p.write(sdkparity.WireEvent{Raw: &raw})
+			err = s.p.write(sdkparity.LineEvent(sdkparity.DirOut, []byte(*step.EmitRaw)))
 		case step.Ask != nil:
 			s.asked++
 			id := requestID(step.Ask)
