@@ -6,9 +6,9 @@ enum:Options.executable=bun                                ported          claud
 enum:Options.executable=deno                               ported          claudesdk.Options.Executable
 enum:Options.executable=node                               ported          claudesdk.Options.Executable
 export:Options                                             ported          claudesdk.Options
-member:Options.additionalDirectories                       planned         built in claudesdk.argvAddDir; in force with spawn/cwd-and-directories once the port driver resolves a relative cwd and the query driver reports a missing cwd as executable_launch_failed
-member:Options.betas                                       planned         built in claudesdk.argvBetas; in force with spawn/model-and-limits once errors ports --fallback-model=
-member:Options.cwd                                         planned         built in claudesdk.Launch.Dir; in force with spawn/cwd-and-directories once the port driver resolves a relative cwd and the query driver reports a missing cwd as executable_launch_failed
+member:Options.additionalDirectories                       planned         built in claudesdk.argvAddDir; in force with spawn/cwd-and-directories once the port driver joins a relative cwd onto Host.Cwd, the out-of-process replay writes the scenario's files, and the query driver reports a missing cwd as executable_launch_failed (sweep cwd#2)
+member:Options.betas                                       planned         built in claudesdk.argvBetas; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
+member:Options.cwd                                         planned         built in claudesdk.Launch.Dir; in force with spawn/cwd-and-directories once the port driver joins a relative cwd onto Host.Cwd, the out-of-process replay writes the scenario's files, and the query driver reports a missing cwd as executable_launch_failed (sweep cwd#2)
 member:Options.debug                                       planned         built in claudesdk.argvDebug; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.debugFile                                   planned         built in claudesdk.argvDebugFile; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.effort                                      ported          claudesdk.argvEffort
@@ -17,13 +17,13 @@ member:Options.env.[index]                                 ported          claud
 member:Options.executable                                  planned         built in claudesdk.Options.Executable; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.executableArgs                              planned         built in claudesdk.argvExecutableArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 member:Options.extraArgs                                   planned         built in claudesdk.argvExtraArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
-member:Options.fallbackModel                               planned         refused beside an equal model in claudesdk.refuseSpawn; in force with spawn/model-and-limits once errors ports --fallback-model=
+member:Options.fallbackModel                               planned         claudesdk.refuseSpawn; flips together with errors' --fallback-model=, which waits on this row: neither alone brings spawn/model-and-limits in force
 member:Options.forwardSubagentText                         planned         built in claudesdk.initForwardSubagentText; in force with spawn/stream-options once turns ports stream_event and context system/status
 member:Options.includePartialMessages                      planned         built in claudesdk.argvIncludePartialMessages; in force with spawn/stream-options once turns ports stream_event and context system/status
-member:Options.maxBudgetUsd                                planned         built in claudesdk.argvMaxBudgetUsd; in force with spawn/model-and-limits once errors ports --fallback-model=
+member:Options.maxBudgetUsd                                planned         built in claudesdk.argvMaxBudgetUsd; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 member:Options.maxThinkingTokens                           ported          claudesdk.argvMaxThinkingTokens
-member:Options.maxTurns                                    planned         built in claudesdk.argvMaxTurns; in force with spawn/model-and-limits once errors ports --fallback-model=
-member:Options.model                                       planned         built in claudesdk.argvModel; in force with spawn/model-and-limits once errors ports --fallback-model=
+member:Options.maxTurns                                    planned         built in claudesdk.argvMaxTurns; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
+member:Options.model                                       planned         built in claudesdk.argvModel; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 member:Options.outputFormat                                planned         built in claudesdk.argvJsonSchema; in force with spawn/tools-and-output once turns ports the stdout user line
 member:Options.pathToClaudeCodeExecutable                  ported          claudesdk.Options.PathToClaudeCodeExecutable
 member:Options.projectConfigRoot                           ported          claudesdk.argvProjectConfigRoot
@@ -36,7 +36,7 @@ member:Options.systemPrompt.preset                         ported          claud
 member:Options.systemPrompt.prompt                         ported          claudesdk.SystemPrompt.Prompt
 member:Options.systemPrompt.snapshot                       ported          claudesdk.SystemPrompt.Snapshot
 member:Options.systemPrompt.type                           ported          claudesdk.SystemPrompt.Type
-member:Options.taskBudget                                  planned         built in claudesdk.argvTaskBudget; in force with spawn/model-and-limits once errors ports --fallback-model=
+member:Options.taskBudget                                  planned         built in claudesdk.argvTaskBudget; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 member:Options.taskBudget.total                            ported          claudesdk.TaskBudget.Total
 member:Options.thinking                                    ported          claudesdk.argvThinking
 member:Options.toolAliases                                 planned         built in claudesdk.initToolAliases; in force with spawn/tools-and-output once turns ports the stdout user line
@@ -54,9 +54,9 @@ member:SDKControlInitializeRequest.systemPrompt            ported          claud
 member:SDKControlInitializeRequest.systemPromptSnapshot    ported          claudesdk.initSystemPromptSnapshot
 member:SDKControlInitializeRequest.toolAliases             ported          claudesdk.initToolAliases
 # captures
-capture.argv:--add-dir=                                    planned         built in claudesdk.argvAddDir; in force with spawn/cwd-and-directories once the port driver resolves a relative cwd and the query driver reports a missing cwd as executable_launch_failed
+capture.argv:--add-dir=                                    planned         built in claudesdk.argvAddDir; in force with spawn/cwd-and-directories once the port driver joins a relative cwd onto Host.Cwd, the out-of-process replay writes the scenario's files, and the query driver reports a missing cwd as executable_launch_failed (sweep cwd#2)
 capture.argv:--await-claim                                 not-ported      @alpha prewarm and claim (D6); the warm spare waits on Q5
-capture.argv:--betas=                                      planned         built in claudesdk.argvBetas; in force with spawn/model-and-limits once errors ports --fallback-model=
+capture.argv:--betas=                                      planned         built in claudesdk.argvBetas; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 capture.argv:--debug                                       planned         built in claudesdk.argvDebug; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 capture.argv:--debug-file=                                 planned         built in claudesdk.argvDebugFile; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 capture.argv:--disallowedTools=                            planned         built in claudesdk.argvDisallowedTools; in force once the permissions family ports the options that give it
@@ -65,17 +65,17 @@ capture.argv:--include-hook-events                         planned         built
 capture.argv:--include-partial-messages                    planned         built in claudesdk.argvIncludePartialMessages; in force with spawn/stream-options once turns ports stream_event and context system/status
 capture.argv:--input-format+                               ported          claudesdk.argvInputFormat
 capture.argv:--json-schema=                                planned         built in claudesdk.argvJsonSchema; in force with spawn/tools-and-output once turns ports the stdout user line
-capture.argv:--max-budget-usd=                             planned         built in claudesdk.argvMaxBudgetUsd; in force with spawn/model-and-limits once errors ports --fallback-model=
+capture.argv:--max-budget-usd=                             planned         built in claudesdk.argvMaxBudgetUsd; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 capture.argv:--max-thinking-tokens=                        ported          claudesdk.argvMaxThinkingTokens
-capture.argv:--max-turns=                                  planned         built in claudesdk.argvMaxTurns; in force with spawn/model-and-limits once errors ports --fallback-model=
-capture.argv:--model=                                      planned         built in claudesdk.argvModel; in force with spawn/model-and-limits once errors ports --fallback-model=
+capture.argv:--max-turns=                                  planned         built in claudesdk.argvMaxTurns; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
+capture.argv:--model=                                      planned         built in claudesdk.argvModel; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 capture.argv:--name+                                       planned         built in claudesdk.argvExtraArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
 capture.argv:--output-format+                              ported          claudesdk.argvOutputFormat
 capture.argv:--permission-mode=                            planned         built in claudesdk.argvPermissionMode; in force once the permissions family ports the options that give it
 capture.argv:--permission-prompt-tool=                     planned         built in claudesdk.argvPermissionPromptTool; in force once the permissions family ports the options that give it
 capture.argv:--project-config-root=                        ported          claudesdk.argvProjectConfigRoot
 capture.argv:--replay-user-messages                        planned         built in claudesdk.argvExtraArgs; in force with spawn/debug-and-extra-args once sessions ports session_title_changed and turns the stdout user line
-capture.argv:--task-budget=                                planned         built in claudesdk.argvTaskBudget; in force with spawn/model-and-limits once errors ports --fallback-model=
+capture.argv:--task-budget=                                planned         built in claudesdk.argvTaskBudget; in force with spawn/model-and-limits once errors' --fallback-model= and member:Options.fallbackModel flip together
 capture.argv:--thinking-display=                           ported          claudesdk.argvThinkingDisplay
 capture.argv:--thinking=                                   ported          claudesdk.argvThinking
 capture.argv:--tools=                                      planned         built in claudesdk.argvTools; in force with spawn/tools-and-output once turns ports the stdout user line
