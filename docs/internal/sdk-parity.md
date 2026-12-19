@@ -130,7 +130,7 @@ Every reply gets a fresh message id and fresh `tool_use` ids. `fakeclaudeapi.Sce
 
 Release a hold only after an `await` on a message the held stream already sent. A hold is not neutral: the CLI can resend a request it waited on, so only the ten identical runs prove a held scenario stable. A hold also orders a background task against the main thread. For example, `background/bash-in-background` holds the main thread's reply until the step that awaits `task_notification`.
 
-On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. It reads no rate-limit headers, so a 429 yields `api_retry` and never `rate_limit_event`. An `Agent` call starts its subagent in the background.
+On CLI 2.1.353 with an API key, the CLI retries a 401 ten times with backoff, about three minutes, unless the reply carries `x-should-retry: false`. A 429 carrying the `anthropic-ratelimit-unified-*` headers yields `api_retry` and no `rate_limit_event`. An `Agent` call starts its subagent in the background.
 
 The orchestrator starts a scenario's `http` MCP servers before the CLI spawns, so the first request's tool list does not depend on a connection race. For a `stdio` server it links `scripts/sdk-parity` as `fake-mcp` for the CLI to spawn. Both serve `initialize`, `tools/list`, `tools/call`, `resources/list` and `resources/read` from `internal/fakeagent/mcp.go`.
 
