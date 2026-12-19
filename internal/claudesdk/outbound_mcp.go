@@ -3,6 +3,7 @@ package claudesdk
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 type McpReadResourceRequest struct {
@@ -125,6 +126,12 @@ func callSetMcpServers(s *State, ref string, args []json.RawMessage, to Effects)
 	}
 	if r.Servers == nil {
 		r.Servers = Record[McpServerConfig]{}
+	}
+	for _, f := range r.Servers {
+		if f.Value.InProcess() && !slices.Contains(s.d.Mcp.SdkServers, f.Key) {
+			s.d.Mcp.SdkServers = append(s.d.Mcp.SdkServers, f.Key)
+			s.touch()
+		}
 	}
 	s.call(Call{Ref: ref, Request: r}, to)
 	return nil

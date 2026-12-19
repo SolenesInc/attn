@@ -94,7 +94,7 @@ changelog:0.3.348#3   not-applicable  a CLI fix to stream_event order; the port 
 changelog:0.3.347#15  not-applicable  a new field in result, carried raw
 changelog:0.3.347#16  not-applicable  a change to a CLI slash command's output; the pipe is unchanged
 changelog:0.3.346#5   not-applicable  a CLI fix to a skill's result text; no new frame or field
-changelog:0.3.346#9   planned         a control message in a prompt stream ends the query with a TypeError; needs a scenario
+changelog:0.3.346#9   ported          claudesdk.CheckStreamItem
 changelog:0.3.345#10  not-applicable  a Node process warning no channel shows; the message still goes to the CLI as given
 changelog:0.3.341#6   not-applicable  a CLI change to the init frame, carried raw
 changelog:0.3.339#2   not-applicable  a CLI change; the assistant frame is carried raw

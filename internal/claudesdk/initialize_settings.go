@@ -3,6 +3,7 @@ package claudesdk
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -43,6 +44,24 @@ type settingsLayer struct {
 	text   string
 }
 
+// SettingsNotAppliedError refuses a session whose CLI answered initialize without settings_applied: true for the
+// settings it carried; the SDK throws a plain Error (settings/initialize-settings-unconfirmed,
+// settings/initialize-settings-refused).
+type SettingsNotAppliedError struct{}
+
+func (*SettingsNotAppliedError) Error() string {
+	return "claudesdk: Claude Code did not confirm it applied the settings sent in initialize"
+}
+
+func (*SettingsNotAppliedError) Kind() ErrorKind { return ErrorKind{Name: "Error"} }
+
+func settingsApplied(answer json.RawMessage) bool {
+	var a struct {
+		Applied bool `json:"settings_applied"`
+	}
+	return json.Unmarshal(answer, &a) == nil && a.Applied
+}
+
 func settingsByInitialize(o *Options) bool {
 	return o.SettingsDelivery.Or(DeliveryArgv) == DeliveryInitialize && flagSettings(o).inline != nil
 }
@@ -74,7 +93,13 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 			object = json.RawMessage(text)
 		}
 		if err := json.Unmarshal(object, &layer.inline); err != nil {
-			return settingsLayer{}, &OptionError{Option: "settings", Reason: "settings do not parse as a JSON object: " + err.Error()}
+			if text == "" {
+				return settingsLayer{}, &OptionError{Option: "settings", Reason: "settings do not parse as a JSON object: " + err.Error()}
+			}
+			if hasSandbox {
+				return settingsLayer{}, &OptionError{Option: "sandbox", Reason: "a settings file path cannot be combined with the sandbox option"}
+			}
+			return settingsLayer{path: text}, nil
 		}
 		layer.text = settingsJSON(object)
 		if text != "" && !hasSandbox {
@@ -90,7 +115,8 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 			layer.inline = Record[json.RawMessage]{}
 		}
 		base, _ := layer.inline.Get("sandbox")
-		layer.inline = sandboxSet(layer.inline, "sandbox", sandboxEncode(mergeSandbox(sandboxObject(base), withFailIfUnavailable(option, sandboxObject(base)), "")))
+		merged := mergeSandbox(sandboxObject(base), withFailIfUnavailable(option, sandboxObject(base)), "")
+		layer.inline = sandboxSet(layer.inline, "sandbox", sandboxEncode(sandboxExceptions(merged, option)))
 		layer.text = settingsJSON(sandboxEncode(layer.inline))
 	}
 	return layer, nil
@@ -147,6 +173,57 @@ func mergeSandbox(base, option Record[json.RawMessage], path string) Record[json
 		merged = sandboxSet(merged, f.Key, value)
 	}
 	return merged
+}
+
+// sandboxExceptions applies what the merge does beyond replacing and combining (settings/sandbox-merge-exceptions):
+// without an allowRead of the option's own, a settings allowRead entry at or inside a path of the option's denyRead
+// is dropped, and a settings filesystem.disabled is dropped when the option lists credentials.files.
+func sandboxExceptions(merged, option Record[json.RawMessage]) Record[json.RawMessage] {
+	raw, ok := merged.Get("filesystem")
+	filesystem := sandboxObject(raw)
+	if !ok || filesystem == nil {
+		return merged
+	}
+	optionFS := sandboxObject(sandboxField(option, "filesystem"))
+	if _, own := optionFS.Get("allowRead"); !own {
+		denied := sandboxStrings(sandboxField(optionFS, "denyRead"))
+		if allow, ok := filesystem.Get("allowRead"); ok && len(denied) > 0 {
+			var kept []json.RawMessage
+			var entries []json.RawMessage
+			_ = json.Unmarshal(allow, &entries)
+			for _, e := range entries {
+				var p string
+				if json.Unmarshal(e, &p) == nil && slices.ContainsFunc(denied, func(d string) bool { return p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") }) {
+					continue
+				}
+				kept = append(kept, e)
+			}
+			filesystem = sandboxSet(filesystem, "allowRead", sandboxList(kept))
+		}
+	}
+	if files := sandboxField(sandboxObject(sandboxField(option, "credentials")), "files"); sandboxIsList(files) {
+		filesystem = slices.DeleteFunc(filesystem, func(f Field[json.RawMessage]) bool { return f.Key == "disabled" })
+	}
+	return sandboxSet(merged, "filesystem", sandboxEncode(filesystem))
+}
+
+func sandboxField(r Record[json.RawMessage], key string) json.RawMessage {
+	v, _ := r.Get(key)
+	return v
+}
+
+func sandboxStrings(raw json.RawMessage) []string {
+	var s []string
+	_ = json.Unmarshal(raw, &s)
+	return s
+}
+
+func sandboxList(entries []json.RawMessage) json.RawMessage {
+	if entries == nil {
+		entries = []json.RawMessage{}
+	}
+	out, _ := json.Marshal(entries)
+	return out
 }
 
 func sandboxSet(r Record[json.RawMessage], key string, value json.RawMessage) Record[json.RawMessage] {

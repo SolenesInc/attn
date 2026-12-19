@@ -44,9 +44,11 @@ type stateData struct {
 	Lifecycle   lifecycleState   `json:"lifecycle,omitzero"`
 }
 
+// A pendingCall with Redeliver is reinitialize(): its answer's pending_permission_requests carry asks to deliver.
 type pendingCall struct {
-	ID  string `json:"id"`
-	Ref string `json:"ref"`
+	ID        string `json:"id"`
+	Ref       string `json:"ref"`
+	Redeliver bool   `json:"redeliver,omitzero"`
 }
 
 type pendingAsk struct {
@@ -102,7 +104,15 @@ func (s State) Ready() bool { return s.d.Control.Answered }
 func (s State) RunOpen() bool { return s.d.Frames.Open }
 
 // Due is the time of the next deadline, zero when there is none; the driver steps a Tick at or after it.
-func (s State) Due() int64 { return s.d.Frames.Due }
+func (s State) Due() int64 {
+	due := s.d.Frames.Due
+	for _, c := range []int64{s.d.Lifecycle.Startup.Due, s.d.Interrupt.Due} {
+		if c != 0 && (due == 0 || c < due) {
+			due = c
+		}
+	}
+	return due
+}
 
 func (s State) Tasks() []Task { return nil }
 

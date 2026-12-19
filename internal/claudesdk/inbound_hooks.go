@@ -9,6 +9,9 @@ import (
 // hooksState holds the ids the initialize request announced, so a hook_callback for any other id is refused at once.
 type hooksState struct {
 	CallbackIDs []string `json:"callback_ids,omitzero"`
+	// Block says a matcher group has onFailure: 'block', so the first user line waits for the initialize answer,
+	// which must confirm the CLI applies it (hooks/on-failure-block).
+	Block bool `json:"block,omitzero"`
 }
 
 // HookCallbackRequest is the CLI's hook_callback request: run the callback the initialize request announced as

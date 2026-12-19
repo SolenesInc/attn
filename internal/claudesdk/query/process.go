@@ -132,6 +132,7 @@ func (q *Query) read() {
 	q.mu.Lock()
 	q.exited = true
 	q.mu.Unlock()
+	close(q.gone)
 	q.step(claudesdk.Exited{At: now(), Code: code, Signal: signal})
 }
 
@@ -156,10 +157,12 @@ type lineWriter struct {
 	lines   [][]byte
 	closing bool
 	gone    bool
+	// closed closes once the writer stopped: stdin ended, or the CLI is gone.
+	closed chan struct{}
 }
 
 func newLineWriter(w io.WriteCloser) *lineWriter {
-	return &lineWriter{w: w, wake: make(chan struct{}, 1)}
+	return &lineWriter{w: w, wake: make(chan struct{}, 1), closed: make(chan struct{})}
 }
 
 func (lw *lineWriter) write(line []byte) {
@@ -193,6 +196,7 @@ func (lw *lineWriter) signal() {
 }
 
 func (lw *lineWriter) run() {
+	defer close(lw.closed)
 	for range lw.wake {
 		lw.mu.Lock()
 		lines, closing, gone := lw.lines, lw.closing, lw.gone

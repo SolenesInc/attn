@@ -15,7 +15,13 @@ func callStreamInput(s *State, ref string, args []json.RawMessage, to Effects) e
 			return fmt.Errorf("claudesdk: streamInput takes a list of user messages: %w", err)
 		}
 		for _, m := range messages {
-			s.send(Send{Message: UserMessage{Raw: m}}, to)
+			switch write, err := CheckStreamItem(UserMessage{Raw: m}); {
+			case err != nil:
+				to.Resolve(Resolve{Ref: ref, Err: err})
+				return nil
+			case write:
+				s.send(Send{Message: UserMessage{Raw: m}}, to)
+			}
 		}
 	}
 	s.endInput(to)

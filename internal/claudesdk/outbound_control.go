@@ -173,19 +173,33 @@ func callReadFile(s *State, ref string, raw []json.RawMessage, to Effects) error
 func resultReadFile(response json.RawMessage) (json.RawMessage, error) { return response, nil }
 
 // callReinitialize sends the initialize request again as Begin wrote it; the CLI's answer leaves the first one, which
-// initializationResult reads, in place.
+// initializationResult reads, in place. An ask its answer lists that the caller never got is delivered then
+// (control/reinitialize-redelivers-unseen-ask).
 func callReinitialize(s *State, ref string, raw []json.RawMessage, to Effects) error {
 	if err := args("reinitialize", raw); err != nil {
 		return err
 	}
 	id := s.mint()
-	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: ref})
+	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: ref, Redeliver: true})
 	s.touch()
 	s.write(to, controlRequest(id, s.d.Control.Request))
 	return nil
 }
 
 func resultReinitialize(response json.RawMessage) (json.RawMessage, error) { return response, nil }
+
+// redeliver asks the caller every request a reinitialize answer lists in pending_permission_requests that is not
+// pending already; one
+// still pending keeps its first callback, whose answer settles it (control/reinitialize-pending-ask).
+func (s *State) redeliver(frame json.RawMessage, to Effects) {
+	var r struct {
+		Pending []json.RawMessage `json:"pending_permission_requests"`
+	}
+	_ = json.Unmarshal(frame, &r)
+	for _, request := range r.Pending {
+		s.inbound(Message{Raw: request}, to)
+	}
+}
 
 func callSeedReadState(s *State, ref string, raw []json.RawMessage, to Effects) error {
 	var req SeedReadStateRequest

@@ -1,12 +1,16 @@
 package portdriver
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"unicode"
 
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
@@ -37,6 +41,10 @@ func (r *run) call(s sdkparity.StepSpec) error {
 		if at >= t.NumIn() {
 			return fmt.Errorf("%s takes %d arguments, the step gives %d", s.Call, t.NumIn(), len(s.Args))
 		}
+		if IsThrows(raw) && t.In(at) == reflect.TypeFor[query.Prompt]() {
+			args = append(args, reflect.ValueOf(query.Stream(throwsAtFirstRead)))
+			continue
+		}
 		raw, err := markers.Resolve(raw)
 		if err != nil {
 			return fmt.Errorf("argument %d of %s: %w", i, s.Call, err)
@@ -44,6 +52,11 @@ func (r *run) call(s sdkparity.StepSpec) error {
 		v := reflect.New(t.In(at))
 		if err := json.Unmarshal(raw, v.Interface()); err != nil {
 			return fmt.Errorf("argument %d of %s: %w", i, s.Call, err)
+		}
+		if servers, ok := v.Interface().(*claudesdk.Record[claudesdk.McpServerConfig]); ok {
+			for j, f := range *servers {
+				(*servers)[j].Value = r.d.inProcess(f.Key, f.Value)
+			}
 		}
 		args = append(args, v.Elem())
 	}
@@ -107,6 +120,13 @@ func (r *run) call(s sdkparity.StepSpec) error {
 	case <-returned:
 	}
 	return nil
+}
+
+// IsThrows says a call argument is the marker `$throws`: an iterable whose first read throws.
+func IsThrows(arg json.RawMessage) bool { return string(bytes.TrimSpace(arg)) == `"$throws"` }
+
+func throwsAtFirstRead(yield func(claudesdk.UserMessage, error) bool) {
+	yield(claudesdk.UserMessage{}, errors.New("the scenario's iterable threw at its first read"))
 }
 
 func goName(method string) string {

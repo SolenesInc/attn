@@ -73,7 +73,13 @@ func (q *Query) StreamInput(p Prompt) error {
 		if err != nil {
 			return err
 		}
-		q.step(claudesdk.Send{At: now(), Message: m})
+		write, err := claudesdk.CheckStreamItem(m)
+		if err != nil {
+			return err
+		}
+		if write {
+			q.step(claudesdk.Send{At: now(), Message: m})
+		}
 	}
 	_, err := q.Call("streamInput")
 	return err

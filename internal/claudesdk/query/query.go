@@ -49,8 +49,10 @@ type Query struct {
 	refs    uint64
 	waiting map[string]chan<- claudesdk.Resolve
 	asks    map[string]context.CancelFunc
-	issued  chan struct{}
-	asked   int
+	// instances are the in-process MCP servers by name, from Options.McpServers and setMcpServers.
+	instances map[string]claudesdk.McpServerInstance
+	issued    chan struct{}
+	asked     int
 	// yielded and taken count the messages the core yielded and the caller took; reading says the caller waits in
 	// Messages for the next.
 	yielded int
@@ -62,8 +64,10 @@ type Query struct {
 	exited    bool
 	due       int64
 	tick      *time.Timer
-	// callbacks counts the caller's callbacks still running; settled closes once the query ended and they returned.
+	// callbacks counts the caller's callbacks still running; settled closes once the query ended, they returned and
+	// the CLI is gone, which gone says.
 	callbacks sync.WaitGroup
+	gone      chan struct{}
 	settled   chan struct{}
 	ended     bool
 	err       error
@@ -94,34 +98,27 @@ func Start(ctx context.Context, p Params) (*Query, error) {
 // the CLI is gone.
 func Startup(ctx context.Context, p StartupParams) (*Warm, error) {
 	initialized := make(chan claudesdk.Resolve, 1)
-	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, claudesdk.Beginning{Startup: true}, initialized)
+	b := claudesdk.Beginning{Startup: true}
+	if p.InitializeTimeout != 0 {
+		b.InitializeTimeout = claudesdk.Value(int64(p.InitializeTimeout))
+	}
+	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, b, initialized)
 	if err != nil {
 		return nil, err
 	}
-	budget := p.InitializeTimeout
-	if budget == 0 {
-		budget = claudesdk.InitializeBudget
+	r := <-initialized
+	if r.Err == nil {
+		return &Warm{q: q}, nil
 	}
-	timer := time.NewTimer(budget)
-	defer timer.Stop()
-	select {
-	case r := <-initialized:
-		if r.Err == nil {
-			return &Warm{q: q}, nil
-		}
-		if !errors.Is(r.Err, claudesdk.ErrClosed) {
-			_ = q.Close()
-			return nil, r.Err
-		}
-		<-q.done
-		if err := q.Err(); err != nil {
-			return nil, err
-		}
-		return nil, r.Err
-	case <-timer.C:
+	if !errors.Is(r.Err, claudesdk.ErrClosed) {
 		_ = q.Close()
-		return nil, &claudesdk.InitializeTimeoutError{}
+		return nil, r.Err
 	}
+	<-q.done
+	if err := q.Err(); err != nil {
+		return nil, err
+	}
+	return nil, r.Err
 }
 
 // Warm is a CLI that answered initialize and waits for its prompt, as the SDK's WarmQuery.
@@ -158,6 +155,8 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 		return nil, err
 	}
 	q := newQuery(ctx, o)
+	servers, _ := o.McpServers.Get()
+	q.addInstances(servers)
 	q.endSignal = endSignal
 	q.proc, q.stdin = proc, newLineWriter(proc.Stdin())
 	if initialized != nil {
@@ -166,6 +165,7 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 	b.At, b.Seed = now(), rand.Uint64()
 	q.mu.Lock()
 	q.state = claudesdk.Begin(l, b, effects{q})
+	q.tickAt(q.state.Due())
 	q.mu.Unlock()
 	go q.stdin.run()
 	go q.read()
@@ -179,8 +179,9 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 
 func newQuery(ctx context.Context, o claudesdk.Options) *Query {
 	return &Query{
-		ctx: ctx, options: o, changed: make(chan struct{}), done: make(chan struct{}), settled: make(chan struct{}),
+		ctx: ctx, options: o, changed: make(chan struct{}), done: make(chan struct{}), settled: make(chan struct{}), gone: make(chan struct{}),
 		waiting: map[string]chan<- claudesdk.Resolve{}, issued: make(chan struct{}), asks: map[string]context.CancelFunc{},
+		instances: map[string]claudesdk.McpServerInstance{},
 	}
 }
 
@@ -188,6 +189,7 @@ func newQuery(ctx context.Context, o claudesdk.Options) *Query {
 // fails with an AbortError, and the stream read to its end and dropped, as a running query reads it.
 func abortedBeforeStart(ctx context.Context, p Prompt) *Query {
 	q := newQuery(ctx, claudesdk.Options{})
+	close(q.gone)
 	q.end(&claudesdk.AbortError{})
 	go func() {
 		for range p.stream {
@@ -233,7 +235,7 @@ func (q *Query) Messages() iter.Seq2[claudesdk.Message, error] {
 	}
 }
 
-// Done is closed once the query ended and every callback it ran returned.
+// Done is closed once the query ended, every callback it ran returned and the CLI is gone.
 func (q *Query) Done() <-chan struct{} { return q.settled }
 
 // Err is the error that ended the query, nil before it ended and after a clean end.
@@ -378,17 +380,28 @@ func (fx effects) CloseInput() { fx.q.stdin.close() }
 
 func (fx effects) Refused(r claudesdk.Refused) { fx.q.end(r.Err) }
 
-// Ended ends the query; a CLI still running then is one the core refused at its first initialize, which the SDK
-// aborts at once, without the grace a close gives.
 func (fx effects) Ended(e claudesdk.Ended) {
-	if !fx.q.exited {
-		fx.q.stdin.close()
-		if fx.q.endSignal != nil {
-			fx.q.endSignal()
-		}
-		_ = fx.q.proc.Signal(syscall.SIGTERM)
+	if e.Stop {
+		go fx.q.stopRefused()
 	}
 	fx.q.end(e.Err)
+}
+
+// stopRefused sends SIGTERM once stdin ended and SIGKILL claudesdk.KillAfter later if the CLI still runs, as the SDK
+// stops a CLI it refused (lifecycle/mcp-servers-unconfirmed-stubborn-cli).
+func (q *Query) stopRefused() {
+	<-q.stdin.closed
+	if q.endSignal != nil {
+		q.endSignal()
+	}
+	_ = q.proc.Signal(syscall.SIGTERM)
+	timer := time.NewTimer(claudesdk.KillAfter)
+	defer timer.Stop()
+	select {
+	case <-q.gone:
+	case <-timer.C:
+		_ = q.proc.Signal(syscall.SIGKILL)
+	}
 }
 
 func (q *Query) end(err error) {
@@ -403,6 +416,7 @@ func (q *Query) end(err error) {
 	close(q.done)
 	go func() {
 		q.callbacks.Wait()
+		<-q.gone
 		close(q.settled)
 	}()
 }

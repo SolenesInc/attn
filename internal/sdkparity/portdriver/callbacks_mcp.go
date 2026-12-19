@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 
 	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
@@ -28,11 +30,31 @@ func mcpCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 		return
 	}
 	for i, f := range servers {
-		spec, declared := d.sc.MCP[f.Key]
-		if declared && spec.Transport == sdkparity.MCPSDK && f.Value.InProcess() {
-			servers[i].Value.Instance = fakeMCPServer{fakeagent.MCPHandler(f.Key, spec)}
-		}
+		servers[i].Value = d.inProcess(f.Key, f.Value)
 	}
+}
+
+// inProcess gives an in-process server the scenario declares its instance: the SDK's own server built with
+// query.CreateSdkMcpServer when the scenario asks for createSdkMcpServer, else its fake server.
+func (d *driver) inProcess(name string, c claudesdk.McpServerConfig) claudesdk.McpServerConfig {
+	spec, declared := d.sc.MCP[name]
+	if !declared || spec.Transport != sdkparity.MCPSDK || !c.InProcess() {
+		return c
+	}
+	if !spec.CreateSdkMcpServer {
+		c.Instance = fakeMCPServer{fakeagent.MCPHandler(name, spec)}
+		return c
+	}
+	tools := make([]query.SdkMcpToolDefinition, len(spec.Tools))
+	for i, t := range spec.Tools {
+		tools[i] = query.Tool(t.Name, t.Description, t.InputSchema, func(context.Context, json.RawMessage) (json.RawMessage, error) {
+			if t.Throw != "" {
+				return nil, errors.New(t.Throw)
+			}
+			return t.Result, nil
+		})
+	}
+	return query.CreateSdkMcpServer(query.CreateSdkMcpServerOptions{Name: name, Tools: tools})
 }
 
 // inOrder answers the n-th call with the n-th answer and records each call's input beside it.

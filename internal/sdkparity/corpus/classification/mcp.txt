@@ -54,7 +54,7 @@ capture.argv:--strict-mcp-config                                           porte
 capture.control_request:set_mcp_permission_mode_override                   ported          claudesdk.SetMcpPermissionModeOverrideRequest
 
 # types
-decl:CreateSdkMcpServerOptions                                             planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+decl:CreateSdkMcpServerOptions                                             ported          query.CreateSdkMcpServerOptions
 decl:SDKControlElicitationRequest                                          ported          claudesdk.ElicitationControlRequest
 decl:SDKControlMcpMessageRequest                                           ported          claudesdk.McpMessageRequest
 decl:SDKControlMcpReadResourceRequest                                      ported          claudesdk.McpReadResourceRequest
@@ -93,12 +93,17 @@ export:OnUserDialog                                                        porte
 export:SDKControlMcpReadResourceResponse                                   passthrough     the method hands back the CLI's answer as decoded JSON
 export:SDKElicitationCompleteMessage                                       ported          claudesdk.ElicitationCompleteMessage
 export:SDKMcpResourceLink                                                  passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-export:SdkMcpToolDefinition                                                planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+export:SdkMcpToolDefinition                                                ported          query.SdkMcpToolDefinition
 export:UserDialogRequest                                                   ported          claudesdk.UserDialogRequest
 export:UserDialogResult                                                    passthrough     the callback's answer goes to the CLI as JSON
-export:createSdkMcpServer                                                  planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
-export:tool                                                                planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
-member:CreateSdkMcpServerOptions.*                                         planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+export:createSdkMcpServer                                                  ported          query.CreateSdkMcpServer
+export:tool                                                                ported          query.Tool
+member:CreateSdkMcpServerOptions.alwaysLoad                                ported          query.CreateSdkMcpServerOptions.AlwaysLoad
+member:CreateSdkMcpServerOptions.instructions                              ported          query.CreateSdkMcpServerOptions.Instructions
+member:CreateSdkMcpServerOptions.name                                      ported          query.CreateSdkMcpServerOptions.Name
+member:CreateSdkMcpServerOptions.timeout                                   ported          query.CreateSdkMcpServerOptions.Timeout
+member:CreateSdkMcpServerOptions.tools                                     ported          query.CreateSdkMcpServerOptions.Tools
+member:CreateSdkMcpServerOptions.version                                   ported          query.CreateSdkMcpServerOptions.Version
 member:ElicitationRequest.*                                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:McpClaudeAIProxyServerConfig.*                                      passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
 member:McpHttpServerConfig.*                                               passthrough     the caller's entry reaches the CLI as written: McpServerConfig.JSON
@@ -147,7 +152,12 @@ member:SDKControlRequestUserDialogRequest.subtype                          porte
 member:SDKControlRequestUserDialogRequest.tool_use_id                      ported          claudesdk.UserDialogControlRequest.ToolUseID
 member:SDKElicitationCompleteMessage.*                                     passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:SDKMcpResourceLink.*                                                passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
-member:SdkMcpToolDefinition.*                                              planned         createSdkMcpServer's answers are unrecorded: the corpus stands in a fake server for it, so a scenario decides
+member:SdkMcpToolDefinition._meta                                          ported          query.SdkMcpToolDefinition.Meta
+member:SdkMcpToolDefinition.annotations                                    ported          query.SdkMcpToolDefinition.Annotations
+member:SdkMcpToolDefinition.description                                    ported          query.SdkMcpToolDefinition.Description
+member:SdkMcpToolDefinition.handler                                        ported          query.SdkMcpToolDefinition.Handler
+member:SdkMcpToolDefinition.inputSchema                                    ported          query.SdkMcpToolDefinition.InputSchema
+member:SdkMcpToolDefinition.name                                           ported          query.SdkMcpToolDefinition.Name
 member:UserDialogRequest.*                                                 passthrough     decoded raw: Message.Raw keeps each line as the CLI wrote it
 member:UserDialogResult.*                                                  passthrough     the callback's answer goes to the CLI as JSON
 
@@ -156,7 +166,7 @@ changelog:0.3.353#5                                             not-applicable  
 changelog:0.3.353#6                                             not-applicable  a CLI fix behind mcp_set_servers; the request and answer are unchanged
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
-changelog:0.3.352#10  planned         mcp/set-servers-empty-type: the SDK sends the server as given and the CLI lists it in errors
+changelog:0.3.352#10  ported          claudesdk.callSetMcpServers
 changelog:0.3.349#1   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
 changelog:0.3.349#2   not-applicable  a CLI fix behind mcp_set_servers; the request and answer keep their shape
 changelog:0.3.349#7   not-applicable  a CLI fix to the read_mcp_resource answer, carried raw

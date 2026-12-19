@@ -33,7 +33,43 @@ func StringPrompt(text string) UserMessage {
 	return UserMessage{Raw: line}
 }
 
+// StreamItemError is the TypeError the SDK throws for a control_request item in a prompt stream, which ends the
+// query, or in streamInput, which rejects only that call (turns/control-item-in-prompt-stream,
+// turns/control-item-in-stream-input).
+type StreamItemError struct{}
+
+func (*StreamItemError) Error() string {
+	return "claudesdk: a control_request cannot be sent as a prompt stream item"
+}
+
+func (*StreamItemError) Kind() ErrorKind { return ErrorKind{Name: typeErrorName} }
+
+// CheckStreamItem says how the SDK takes an item of a prompt stream or of streamInput: a control_request item is
+// refused with a StreamItemError, an update_environment_variables item is skipped
+// (turns/update-environment-variables-item), and any other item is written as it is, an assistant or a
+// system/compact_boundary item too (turns/assistant-items-in-prompt-stream).
+func CheckStreamItem(m UserMessage) (write bool, err error) {
+	var item struct {
+		Type string `json:"type"`
+	}
+	_ = json.Unmarshal(m.Raw, &item)
+	switch item.Type {
+	case "control_request":
+		return false, &StreamItemError{}
+	case "update_environment_variables":
+		return false, nil
+	}
+	return true, nil
+}
+
 func (s *State) send(ev Send, to Effects) {
+	switch write, err := CheckStreamItem(ev.Message); {
+	case err != nil:
+		s.refuse(err, false, nil, to)
+		return
+	case !write:
+		return
+	}
 	s.d.Frames.Prompted = true
 	s.touch()
 	line := oneLine(ev.Message.Raw)

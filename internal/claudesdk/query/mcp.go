@@ -30,14 +30,21 @@ func (q *Query) ReconnectMcpServer(serverName string) error {
 }
 
 // SetMcpServers is setMcpServers(): it replaces the servers earlier calls set, and returns {added, removed, errors}.
-// It takes servers the CLI runs or dials; what the SDK sends for an in-process one is not recorded yet.
+// An in-process server goes as {type: "sdk", name}, and the query answers the CLI's messages for it from its instance
+// (mcp/set-servers-in-process).
 func (q *Query) SetMcpServers(servers claudesdk.Record[claudesdk.McpServerConfig]) (json.RawMessage, error) {
+	q.mu.Lock()
+	q.addInstances(servers)
+	q.mu.Unlock()
+	return q.mcpCall("setMcpServers", servers)
+}
+
+func (q *Query) addInstances(servers claudesdk.Record[claudesdk.McpServerConfig]) {
 	for _, f := range servers {
-		if f.Value.InProcess() {
-			return nil, fmt.Errorf("claudesdk: setMcpServers: the in-process server %s is not ported", f.Key)
+		if f.Value.InProcess() && f.Value.Instance != nil {
+			q.instances[f.Key] = f.Value.Instance
 		}
 	}
-	return q.mcpCall("setMcpServers", servers)
 }
 
 // SetMcpPermissionModeOverride is setMcpPermissionModeOverride(): mode "default" or "auto" pins a server's
@@ -74,8 +81,9 @@ func (q *Query) onElicitation() callback {
 }
 
 // mcpAck is what the SDK answers a message its in-process server answers with nothing, a notification or a
-// response: an empty JSON-RPC result, as the MIT Python SDK answers (_internal/query.py).
-var mcpAck = json.RawMessage(`{"jsonrpc":"2.0","result":{}}`)
+// response: an empty JSON-RPC result with id 0, as recordings/mcp/set-servers-in-process answers
+// notifications/initialized.
+var mcpAck = json.RawMessage(`{"jsonrpc":"2.0","result":{},"id":0}`)
 
 // mcpMessage hands a message from the CLI to the in-process server it names, and answers with the server's reply.
 // The core refuses a message for a server the query has no instance of.
@@ -88,18 +96,17 @@ func (q *Query) mcpMessage() callback {
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil, err
 		}
-		servers, _ := q.options.McpServers.Get()
-		for _, f := range servers {
-			if f.Key != in.ServerName || !f.Value.InProcess() {
-				continue
-			}
-			reply, err := f.Value.Instance.Answer(ctx, in.Message)
-			if err != nil || reply != nil {
-				return reply, err
-			}
-			return mcpAck, nil
+		q.mu.Lock()
+		server, ok := q.instances[in.ServerName]
+		q.mu.Unlock()
+		if !ok {
+			return nil, fmt.Errorf("SDK MCP server not found: %s", in.ServerName)
 		}
-		return nil, fmt.Errorf("SDK MCP server not found: %s", in.ServerName)
+		reply, err := server.Answer(ctx, in.Message)
+		if err != nil || reply != nil {
+			return reply, err
+		}
+		return mcpAck, nil
 	}
 }
 

@@ -40,6 +40,7 @@ func (q *Query) Call(method string, args ...any) (json.RawMessage, error) {
 		return nil, err
 	}
 	q.state = state
+	q.tickAt(q.state.Due())
 	q.issuedCall()
 	q.mu.Unlock()
 	r := <-answer

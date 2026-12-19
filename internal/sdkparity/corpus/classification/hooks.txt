@@ -36,7 +36,7 @@ enum:ExitReason=other                            ported          claudesdk.ExitO
 enum:ExitReason=prompt_input_exit                ported          claudesdk.ExitPromptInputExit
 enum:ExitReason=resume                           ported          claudesdk.ExitResume
 enum:FileChangedHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
-enum:HookCallbackMatcher.onFailure=block         planned         the startup check and the held first prompt wait on a scenario
+enum:HookCallbackMatcher.onFailure=block         ported          claudesdk.HookOnFailureBlock
 enum:HookCallbackMatcher.onFailure=continue      ported          claudesdk.HookCallbackMatcher.OnFailure
 enum:HookEvent=ConfigChange                      ported          claudesdk.HookConfigChange
 enum:HookEvent=CwdChanged                        ported          claudesdk.HookCwdChanged
@@ -182,7 +182,7 @@ member:FileChangedHookInput.*                    passthrough     hook inputs rea
 member:FileChangedHookSpecificOutput.*           passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:HookCallbackMatcher.hooks                 ported          claudesdk.HookCallbackMatcher.Hooks
 member:HookCallbackMatcher.matcher               ported          claudesdk.HookCallbackMatcher.Matcher
-member:HookCallbackMatcher.onFailure             planned         'block' waits on a scenario; 'continue' is ported
+member:HookCallbackMatcher.onFailure             ported          claudesdk.HookCallbackMatcher.OnFailure
 member:HookCallbackMatcher.timeout               ported          claudesdk.HookCallbackMatcher.Timeout
 member:InstructionsLoadedHookInput.*             passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON
 member:InterruptHookInput.*                      passthrough     hook inputs reach the callback, and its answers reach the CLI, as JSON

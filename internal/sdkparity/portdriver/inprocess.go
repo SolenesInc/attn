@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -25,7 +27,7 @@ func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparit
 			if err != nil {
 				return nil, err
 			}
-			return process{p}, nil
+			return process{p, new(atomic.Bool)}, nil
 		},
 	})
 	if err != nil {
@@ -66,10 +68,43 @@ func HostEnv(sc sdkparity.Scenario) []string {
 	return env
 }
 
-type process struct{ p sdkparity.Process }
+type process struct {
+	p     sdkparity.Process
+	wrote *atomic.Bool
+}
 
-func (p process) Stdin() io.WriteCloser           { return p.p.Stdin() }
-func (p process) Stdout() io.ReadCloser           { return p.p.Stdout() }
+// settled hands the port the stand-in's first output after the port wrote to it only once the bubble settled, as
+// the reference's CLI takes real time to answer what it reads: what the port does meanwhile without waiting on the
+// CLI, such as taking the next item of its prompt stream, comes first (turns/control-item-in-prompt-stream). Output
+// the port did not write before, such as a second line of the same answer, comes at once (lifecycle/duplicate-request-id).
+type settled struct {
+	io.ReadCloser
+	wrote *atomic.Bool
+}
+
+// settleStep is the least the bubble's clock moves.
+const settleStep = time.Nanosecond
+
+func (s settled) Read(b []byte) (int, error) {
+	n, err := s.ReadCloser.Read(b)
+	if s.wrote.Swap(false) {
+		time.Sleep(settleStep)
+	}
+	return n, err
+}
+
+type written struct {
+	io.WriteCloser
+	wrote *atomic.Bool
+}
+
+func (w written) Write(b []byte) (int, error) {
+	w.wrote.Store(true)
+	return w.WriteCloser.Write(b)
+}
+
+func (p process) Stdin() io.WriteCloser           { return written{p.p.Stdin(), p.wrote} }
+func (p process) Stdout() io.ReadCloser           { return settled{p.p.Stdout(), p.wrote} }
 func (p process) Stderr() io.ReadCloser           { return p.p.Stderr() }
 func (p process) Signal(sig syscall.Signal) error { return p.p.Signal(sig) }
 

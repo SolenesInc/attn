@@ -25,6 +25,9 @@ func hooksCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *driver) {
 			if h.Matcher != "" {
 				g.Matcher = claudesdk.Value(h.Matcher)
 			}
+			if h.OnFailure != "" {
+				g.OnFailure = claudesdk.Value(h.OnFailure)
+			}
 			if h.Timeout != nil {
 				g.Timeout = claudesdk.Value(float64(*h.Timeout))
 			}

@@ -708,9 +708,13 @@ func (r *run) resolve(label string) error {
 	return nil
 }
 
-// UserMessage builds the stream message a send step gives, as the reference's driver builds it: a user message
-// whose content is the step's text or content, with the step's other keys, such as uuid and priority, beside it.
+// UserMessage builds the stream message a send step gives, as the reference's driver builds it: the step's item as it
+// is, or a user message whose content is the step's text or content, with the step's other keys, such as uuid and
+// priority, beside it.
 func UserMessage(s sdkparity.Send) claudesdk.UserMessage {
+	if len(s.Item) > 0 {
+		return claudesdk.UserMessage{Raw: s.Item}
+	}
 	content, _ := json.Marshal(s.Text)
 	var rest claudesdk.Record[json.RawMessage]
 	if len(s.Message) > 0 {

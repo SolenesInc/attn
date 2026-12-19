@@ -2,6 +2,7 @@ package claudesdk_test
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -89,6 +90,8 @@ type kernel struct {
 	// the core yield.
 	reading    bool
 	yieldedNow bool
+	// initErr is the error that answered initialize: startup() rejects with it and the driver closes the CLI.
+	initErr error
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
@@ -130,6 +133,9 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 		proc++
 		startup := spec.Entry == sdkparity.EntryStartup
 		begin := claudesdk.Beginning{Seed: uint64(k.proc), StringPrompt: spec.Prompt == sdkparity.PromptString, Startup: startup}
+		if spec.StartupTimeout != nil {
+			begin.InitializeTimeout = claudesdk.Value(int64(*spec.StartupTimeout))
+		}
 		k.state = claudesdk.Begin(l, begin, k)
 		k.drain()
 		if startup && !k.started(spec) {
@@ -202,15 +208,6 @@ func (k *kernel) until(name string, n int) {
 	}
 }
 
-// startupBudget is query.Startup's own timer, the driver's as signals are: the budget the scenario gives, or the
-// port's default.
-func startupBudget(spec sdkparity.QuerySpec) int64 {
-	if spec.StartupTimeout != nil {
-		return int64(*spec.StartupTimeout)
-	}
-	return int64(claudesdk.InitializeBudget)
-}
-
 // started runs startup() until the CLI answers initialize, as query.Startup does: when the CLI ends first, or its
 // budget passes and the driver closes it, the error is startup()'s and the caller never gets a query, so what the core
 // yielded meanwhile reaches no one.
@@ -218,27 +215,28 @@ func (k *kernel) started(spec sdkparity.QuerySpec) bool {
 	k.source = "startup"
 	k.holding = true
 	defer func() { k.source, k.holding = "query", false }()
-	budget := k.at + startupBudget(spec)
-	for !k.state.Ready() && k.seen["end"] == 0 && len(k.pending) > 0 {
-		if int64(k.pending[0].T*1e6) >= budget {
-			line, _ := json.Marshal(portdriver.ErrorLine("startup", &claudesdk.InitializeTimeoutError{}))
-			k.got.Errors = append(k.got.Errors, line)
-			k.step(claudesdk.Close{At: budget})
-			k.held = nil
-			for k.feed() {
-			}
-			return false
-		}
+	k.initErr = nil
+	for !k.state.Ready() && k.initErr == nil && k.seen["end"] == 0 && len(k.pending) > 0 {
 		k.feed()
+	}
+	if k.initErr != nil {
+		line, _ := json.Marshal(portdriver.ErrorLine("startup", k.initErr))
+		k.got.Errors = append(k.got.Errors, line)
+		k.step(claudesdk.Close{At: k.at})
+		k.held = nil
+		for k.feed() {
+		}
+		return false
 	}
 	if !k.state.Ready() {
 		k.held = nil
 		return false
 	}
-	for _, y := range k.held {
+	held := k.held
+	k.holding, k.held = false, nil
+	for _, y := range held {
 		k.Yield(y)
 	}
-	k.held = nil
 	return true
 }
 
@@ -293,6 +291,10 @@ func (k *kernel) call(s sdkparity.StepSpec, ref string, markers portdriver.Marke
 		k.t.Fatalf("the core has no method %s", s.Call)
 	}
 	markers.Tasks = k.tasks
+	if slices.ContainsFunc(s.Args, portdriver.IsThrows) {
+		k.event("call:" + ref)
+		return
+	}
 	args := make([]json.RawMessage, len(s.Args))
 	for i, raw := range s.Args {
 		resolved, err := markers.Resolve(raw)
@@ -562,7 +564,12 @@ func (k *kernel) Cancel(c claudesdk.Cancel) {
 	k.takeAbort(callbackName(a))
 }
 
-func (k *kernel) Resolve(r claudesdk.Resolve)   { k.event("call:" + r.Ref) }
+func (k *kernel) Resolve(r claudesdk.Resolve) {
+	if r.Ref == claudesdk.InitializeRef && r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed) {
+		k.initErr = r.Err
+	}
+	k.event("call:" + r.Ref)
+}
 func (k *kernel) RunOpened(claudesdk.RunOpened) {}
 func (k *kernel) RunEnded(claudesdk.RunEnded)   {}
 
@@ -570,9 +577,27 @@ func (k *kernel) CloseInput() {
 	k.got.Wire = append(k.got.Wire, sdkparity.WireEvent{Proc: k.proc, Dir: sdkparity.DirStdinEnd})
 }
 
+func (k *kernel) exitsBeforeStdinEnd() bool {
+	for _, ev := range k.pending {
+		switch ev.Dir {
+		case sdkparity.DirStdinEnd:
+			return false
+		case sdkparity.DirExit, sdkparity.DirDeath:
+			return true
+		}
+	}
+	return false
+}
+
 func (k *kernel) Refused(r claudesdk.Refused) { k.t.Fatalf("the core refused a step: %v", r.Err) }
 
+// Ended keeps the stdin end of a refusal only where the recorded CLI did not exit first: the SDK ends stdin a few
+// milliseconds after it refuses, so a CLI that exits right after its answer sees no stdin end
+// (lifecycle/mcp-servers-unconfirmed beside lifecycle/mcp-servers-unconfirmed-stubborn-cli).
 func (k *kernel) Ended(e claudesdk.Ended) {
+	if last := len(k.got.Wire) - 1; e.Err != nil && last >= 0 && k.got.Wire[last].Dir == sdkparity.DirStdinEnd && k.exitsBeforeStdinEnd() {
+		k.got.Wire = k.got.Wire[:last]
+	}
 	if e.Err != nil {
 		line, _ := json.Marshal(portdriver.ErrorLine(k.source, e.Err))
 		k.got.Errors = append(k.got.Errors, line)

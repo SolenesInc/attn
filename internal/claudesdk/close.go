@@ -1,10 +1,104 @@
 package claudesdk
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+	"time"
+)
 
 type lifecycleState struct {
-	Closing bool `json:"closing,omitzero"`
-	Aborted bool `json:"aborted,omitzero"`
+	Closing bool         `json:"closing,omitzero"`
+	Aborted bool         `json:"aborted,omitzero"`
+	Startup startupClock `json:"startup,omitzero"`
+}
+
+// startupClock is startup()'s wait for the initialize answer. Due is when it gives up; while a SessionStart hook runs
+// under the default budget, which does not count hook time (lifecycle/startup-hook-time-uncounted), Due is zero and
+// Left holds what remains. Hooks are the SessionStart hooks running, and Mark the last startup mark the CLI reported,
+// at MarkAt, which the timeout error carries (lifecycle/startup-hook-open-at-expiry).
+type startupClock struct {
+	Due      int64    `json:"due,omitzero"`
+	Left     int64    `json:"left,omitzero"`
+	HookTime bool     `json:"hook_time,omitzero"`
+	Hooks    []string `json:"hooks,omitzero"`
+	Mark     string   `json:"mark,omitzero"`
+	MarkAt   int64    `json:"mark_at,omitzero"`
+}
+
+func newStartupClock(b Beginning) startupClock {
+	if !b.Startup {
+		return startupClock{}
+	}
+	if budget, ok := b.InitializeTimeout.Get(); ok {
+		return startupClock{Due: b.At + budget, HookTime: true}
+	}
+	return startupClock{Due: b.At + int64(InitializeBudget)}
+}
+
+func (c startupClock) waiting() bool { return c.Due != 0 || c.Left != 0 }
+
+// observeStartup follows the startup marks and SessionStart hooks the CLI reports while startup() waits.
+func (s *State) observeStartup(m Message, at int64) {
+	c := &s.d.Lifecycle.Startup
+	if !c.waiting() {
+		return
+	}
+	var f struct {
+		StartupMark string `json:"startup_mark"`
+		HookEvent   string `json:"hook_event"`
+		HookID      string `json:"hook_id"`
+	}
+	_ = json.Unmarshal(m.Raw, &f)
+	switch m.Kind() {
+	case "keep_alive":
+		if f.StartupMark == "" {
+			return
+		}
+		c.Mark, c.MarkAt = f.StartupMark, at
+	case "system/hook_started":
+		if f.HookEvent != "SessionStart" {
+			return
+		}
+		if len(c.Hooks) == 0 && !c.HookTime {
+			c.Left, c.Due = c.Due-at, 0
+		}
+		c.Hooks = append(c.Hooks, f.HookID)
+	case "system/hook_response":
+		i := slices.Index(c.Hooks, f.HookID)
+		if i < 0 {
+			return
+		}
+		c.Hooks = slices.Delete(c.Hooks, i, i+1)
+		if len(c.Hooks) == 0 && !c.HookTime {
+			c.Due, c.Left = at+c.Left, 0
+		}
+	default:
+		return
+	}
+	s.touch()
+}
+
+// expireStartup fails startup() once its budget passed without an answer; the driver then closes the CLI as close()
+// does.
+func (s *State) expireStartup(at int64, to Effects) {
+	c := s.d.Lifecycle.Startup
+	if c.Due == 0 || at < c.Due {
+		return
+	}
+	err := &InitializeTimeoutError{HooksOpen: len(c.Hooks), Mark: c.Mark}
+	if c.Mark != "" {
+		err.MarkAge = Value((c.Due - c.MarkAt) / int64(time.Millisecond))
+	}
+	s.stopStartupClock()
+	s.d.Calls = slices.DeleteFunc(s.d.Calls, func(p pendingCall) bool { return p.Ref == InitializeRef })
+	to.Resolve(Resolve{Ref: InitializeRef, Err: err})
+}
+
+func (s *State) stopStartupClock() {
+	if s.d.Lifecycle.Startup.waiting() {
+		s.d.Lifecycle.Startup = startupClock{}
+		s.touch()
+	}
 }
 
 // AbortController is the SDK's abort controller option. A Go caller aborts by cancelling the context it gives the
@@ -31,20 +125,32 @@ func (*AbortError) Kind() ErrorKind {
 	return ErrorKind{Name: "Error", InstanceOf: "AbortError", Fields: Record[any]{{Key: "errorClass", Value: "aborted"}}}
 }
 
-// InitializeTimeoutError fails a startup whose CLI did not answer initialize within its budget. The port reads no
-// startup marks and no startup hooks, so it reports none open and no mark.
-type InitializeTimeoutError struct{}
+// InitializeTimeoutError fails a startup whose CLI did not answer initialize within its budget: the SessionStart hooks
+// still running, the last startup mark, none when there was none, and the milliseconds since that mark.
+type InitializeTimeoutError struct {
+	HooksOpen int
+	Mark      string
+	MarkAge   Opt[int64]
+}
 
 func (*InitializeTimeoutError) Error() string {
 	return "claudesdk: Claude Code did not answer initialize within the startup budget"
 }
 
-func (*InitializeTimeoutError) Kind() ErrorKind {
-	return ErrorKind{Name: "Error", Fields: Record[any]{
+func (e *InitializeTimeoutError) Kind() ErrorKind {
+	mark := e.Mark
+	if mark == "" {
+		mark = "none"
+	}
+	fields := Record[any]{
 		{Key: "errorClass", Value: "initialize_timeout"},
-		{Key: "startupHooksOpen", Value: 0},
-		{Key: "startupMark", Value: "none"},
-	}}
+		{Key: "startupHooksOpen", Value: e.HooksOpen},
+		{Key: "startupMark", Value: mark},
+	}
+	if age, ok := e.MarkAge.Get(); ok {
+		fields = append(fields, Field[any]{Key: "startupMarkAgeMs", Value: age})
+	}
+	return ErrorKind{Name: "Error", Fields: fields}
 }
 
 func (s *State) close(to Effects) {

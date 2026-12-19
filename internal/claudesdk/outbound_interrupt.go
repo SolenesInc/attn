@@ -3,9 +3,24 @@ package claudesdk
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
-type interruptState struct{}
+// interruptState is an interrupt made before the initialize answer while nothing holds the CLI's input: the SDK
+// writes it a moment later, so a close() right after it drops it (interrupt/before-close-at-start), while one left
+// alone goes out before the answer (interrupt/before-answer). Line waits until Due or the next event that is not a
+// close or an abort. Start is when the initialize request went out, which the delay counts from.
+type interruptState struct {
+	Start int64           `json:"start,omitzero"`
+	Line  json.RawMessage `json:"line,omitzero"`
+	Due   int64           `json:"due,omitzero"`
+}
+
+// InterruptWriteDelay is how long an interrupt made before the initialize answer waits before it is written. The
+// reference wrote it 0.74 ms after initialize in interrupt/before-answer, and its close() in the same JavaScript turn
+// dropped it in interrupt/before-close-at-start; the CLI answered initialize 89 to 161 ms after it started in the
+// interrupt recordings, so 10 ms still lands before the answer and leaves a driver's close() room to come first.
+const InterruptWriteDelay = 10 * time.Millisecond
 
 // InterruptRequest is the request interrupt() sends. The SDK never sets cancel_queued, because interrupt() takes no
 // argument.
@@ -34,9 +49,34 @@ func callInterrupt(s *State, ref string, args []json.RawMessage, to Effects) err
 	}
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: ref})
-	s.d.Held = append(s.d.Held, controlRequest(id, body))
+	if s.waitsForInitialize() || s.d.Interrupt.Line != nil {
+		s.d.Held = append(s.d.Held, controlRequest(id, body))
+	} else {
+		s.d.Interrupt.Line, s.d.Interrupt.Due = controlRequest(id, body), s.d.Interrupt.Start+int64(InterruptWriteDelay)
+	}
 	s.touch()
 	return nil
+}
+
+// writeInterrupt writes an interrupt waiting to go out once its delay passed or another event came, and drops it on
+// a close or an abort; its call then rejects with ErrClosed when the CLI exits.
+func (s *State) writeInterrupt(ev Event, to Effects) {
+	line := s.d.Interrupt.Line
+	if line == nil {
+		return
+	}
+	switch ev.(type) {
+	case Close, Abort:
+	case Tick:
+		if ev.when() < s.d.Interrupt.Due {
+			return
+		}
+		s.write(to, line)
+	default:
+		s.write(to, line)
+	}
+	s.d.Interrupt.Line, s.d.Interrupt.Due = nil, 0
+	s.touch()
 }
 
 // resultInterrupt hands back the CLI's receipt as it wrote it, such as {"still_queued": []}.

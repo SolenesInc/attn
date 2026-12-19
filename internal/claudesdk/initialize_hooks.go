@@ -140,6 +140,40 @@ func registerHooks(o Options) (Record[[]sdkHookCallbackMatcher], map[string]Hook
 	return request, byID
 }
 
+// HooksNotAppliedError refuses a session with an onFailure: 'block' hook whose CLI answered initialize without
+// hook_on_failure_supported, or with hooks_applied: false; the SDK throws a plain Error
+// (hooks/on-failure-block-unsupported, hooks/on-failure-block-not-applied).
+type HooksNotAppliedError struct{}
+
+func (*HooksNotAppliedError) Error() string {
+	return "claudesdk: Claude Code did not confirm it applies the onFailure: 'block' hooks sent in initialize"
+}
+
+func (*HooksNotAppliedError) Kind() ErrorKind { return ErrorKind{Name: "Error"} }
+
+// HookOnFailureBlock is onFailure: 'block': a callback that throws blocks the tool use.
+const HookOnFailureBlock = "block"
+
+func hooksBlock(o *Options) bool {
+	hooks, _ := o.Hooks.Get()
+	for _, event := range hooks {
+		for _, m := range event.Value {
+			if m.OnFailure.Or("") == HookOnFailureBlock {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hooksApplied(answer json.RawMessage) bool {
+	var a struct {
+		Supported bool  `json:"hook_on_failure_supported"`
+		Applied   *bool `json:"hooks_applied"`
+	}
+	return json.Unmarshal(answer, &a) == nil && a.Supported && (a.Applied == nil || *a.Applied)
+}
+
 func initHooks(o *Options) (any, bool) {
 	request, _ := registerHooks(*o)
 	return request, !o.Hooks.IsZero()

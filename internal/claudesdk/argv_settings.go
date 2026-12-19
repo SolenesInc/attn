@@ -9,7 +9,10 @@ import (
 	"unicode/utf8"
 )
 
-type settingsState struct{}
+// settingsState says the initialize request carried settings, which the CLI must confirm it applied.
+type settingsState struct {
+	SentSettings bool `json:"sent_settings,omitzero"`
+}
 
 type (
 	SdkPluginConfig = json.RawMessage
@@ -44,15 +47,21 @@ func argvAgent(o *Options) []string {
 	return nil
 }
 
-// argvAllowedTools writes allowedTools, then a Skill rule for each enabled skill, as one flag.
+// argvAllowedTools writes allowedTools, then a Skill rule for each enabled skill the caller did not already allow,
+// as one flag (settings/allowed-tools-and-skills).
 func argvAllowedTools(o *Options) []string {
 	tools := slices.Clone(o.AllowedTools.Or(nil))
+	add := func(rule string) {
+		if !slices.Contains(tools, rule) {
+			tools = append(tools, rule)
+		}
+	}
 	if all, names, ok := skillsOf(o); ok {
 		if all {
-			tools = append(tools, "Skill")
+			add("Skill")
 		}
 		for _, name := range names {
-			tools = append(tools, "Skill("+name+")")
+			add("Skill(" + name + ")")
 		}
 	}
 	if len(tools) == 0 {
@@ -83,22 +92,25 @@ func argvInitializeFields(o *Options) []string {
 	return args
 }
 
-func argvPluginDir(o *Options) []string { return pluginFlags(o, "--plugin-dir=", false) }
-
-func argvPluginDirNoMcp(o *Options) []string { return pluginFlags(o, "--plugin-dir-no-mcp=", true) }
-
-func pluginFlags(o *Options, flag string, skipMcp bool) []string {
+// argvPluginDir writes every plugin in the option's order, each with its own flag, so --plugin-dir= and
+// --plugin-dir-no-mcp= interleave (settings/plugins-mixed-mcp-discovery).
+func argvPluginDir(o *Options) []string {
 	if pluginsByInitialize(o) {
 		return nil
 	}
 	var args []string
 	for _, p := range pluginDirEntries(o) {
-		if p.SkipMcpDiscovery == skipMcp {
-			args = append(args, flag+p.Path)
+		if p.SkipMcpDiscovery {
+			args = append(args, "--plugin-dir-no-mcp="+p.Path)
+		} else {
+			args = append(args, "--plugin-dir="+p.Path)
 		}
 	}
 	return args
 }
+
+// argvPluginDirNoMcp writes nothing: argvPluginDir writes --plugin-dir-no-mcp= among the plugins in their order.
+func argvPluginDirNoMcp(o *Options) []string { return nil }
 
 func argvManagedSettings(o *Options) []string {
 	managed, ok := o.ManagedSettings.Get()

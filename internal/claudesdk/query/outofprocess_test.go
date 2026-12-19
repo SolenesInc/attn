@@ -22,7 +22,9 @@ func TestMain(m *testing.M) {
 
 // TestInForceScenariosReplayOutOfProcess is the process replay with real processes: the query driver starts the
 // stand-in executable through os/exec, ends stdin and sends signals on its real timers, and every replay channel, the
-// lifecycle's signals and deaths among them, must match the reference's recording.
+// lifecycle's signals and deaths among them, must match the reference's recording. A slow scenario waits on real
+// timers for minutes, such as the 600 s run ceiling in frames/result-without-idle, so only the in-process tier
+// replays it, on the bubble's clock.
 func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
@@ -34,6 +36,9 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 	}
 	for _, e := range corpus.InForce(t) {
 		t.Run(e.Name, func(t *testing.T) {
+			if e.Scenario.Has(sdkparity.TagSlow) {
+				t.Skip("a slow scenario replays in process only")
+			}
 			t.Parallel()
 			root := t.TempDir()
 			bin, tap, work := filepath.Join(root, "bin"), filepath.Join(root, "tap"), filepath.Join(root, "work")

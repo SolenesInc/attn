@@ -32,6 +32,7 @@ func (e *TooOldError) Error() string {
 }
 
 func (s *State) initialized(res Resolve, to Effects) {
+	s.stopStartupClock()
 	reads := s.takeReads()
 	if res.Err != nil {
 		for _, ref := range reads {
@@ -40,7 +41,15 @@ func (s *State) initialized(res Resolve, to Effects) {
 		return
 	}
 	if s.d.Mcp.SentServers && !serversApplied(res.Value) {
-		s.refuseUnapplied(reads, to)
+		s.refuse(&McpServersNotAppliedError{}, true, reads, to)
+		return
+	}
+	if s.d.Settings.SentSettings && !settingsApplied(res.Value) {
+		s.refuse(&SettingsNotAppliedError{}, false, reads, to)
+		return
+	}
+	if s.d.Hooks.Block && !hooksApplied(res.Value) {
+		s.refuse(&HooksNotAppliedError{}, false, reads, to)
 		return
 	}
 	s.d.Control.Answered = true
@@ -74,11 +83,10 @@ func serversApplied(answer json.RawMessage) bool {
 	return json.Unmarshal(answer, &a) == nil && a.Applied
 }
 
-// refuseUnapplied ends the query at once with nothing held written: the caller's lines never reach a CLI that runs
-// without the servers. The driver stops the CLI, as the SDK aborts it with no grace when it refuses a session at its
-// first initialize (sdk.d.ts on SpawnOptions.signal).
-func (s *State) refuseUnapplied(reads []string, to Effects) {
-	err := &McpServersNotAppliedError{}
+// refuse ends the query at once with nothing held written, so the caller's lines never reach a CLI that runs without
+// what initialize carried, and ends stdin. With stop the driver also stops the CLI at once, as the SDK does when the
+// CLI did not apply the mcpServers (lifecycle/mcp-servers-unconfirmed-stubborn-cli).
+func (s *State) refuse(err error, stop bool, reads []string, to Effects) {
 	calls := s.d.Calls
 	s.d.Calls, s.d.Held, s.d.Ended = nil, nil, true
 	s.touch()
@@ -88,7 +96,8 @@ func (s *State) refuseUnapplied(reads []string, to Effects) {
 	for _, c := range calls {
 		to.Resolve(Resolve{Ref: c.Ref, Err: err})
 	}
-	to.Ended(Ended{Err: err})
+	s.closeInput(to)
+	to.Ended(Ended{Err: err, Stop: stop})
 }
 
 // readAnswer answers a method that reads the initialize answer: at once once the CLI answered, else when it does.

@@ -97,6 +97,8 @@ var ErrNotPorted = errors.New("claudesdk: not ported yet")
 // Begin starts a query on a prepared CLI: it writes the initialize request, the first line any CLI receives.
 func Begin(l Launch, b Beginning, to Effects) State {
 	s := State{d: stateData{Schema: StateSchema, Begun: true, Seed: b.Seed, Startup: b.Startup, StringPrompt: b.StringPrompt}}
+	s.d.Lifecycle.Startup = newStartupClock(b)
+	s.d.Interrupt.Start = b.At
 	s.d.WaitsForIdle = l.options.CanUseTool != nil
 	s.d.Turns.Verbatim = l.options.VerbatimPrompts.Or(false)
 	s.d.Hooks.CallbackIDs = slices.Sorted(maps.Keys(HookCallbacks(l.options)))
@@ -106,14 +108,17 @@ func Begin(l Launch, b Beginning, to Effects) State {
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: InitializeRef})
 	s.d.Control.Request = l.initialize
 	_, settings := initSettings(&l.options)
-	s.d.Control.Holds = s.d.Mcp.SentServers || settings
+	s.d.Settings.SentSettings = settings
+	s.d.Hooks.Block = hooksBlock(&l.options)
+	s.d.Control.Holds = s.d.Mcp.SentServers || settings || s.d.Hooks.Block
 	s.write(to, controlRequest(id, l.initialize))
 	s.touch()
 	return s
 }
 
 // Beginning is what a driver knows when it starts the CLI: the time, a seed for request ids, whether the caller
-// used startup(), and whether its prompt is a string.
+// used startup(), whether its prompt is a string, and startup()'s initializeTimeoutMs in nanoseconds, which unset
+// leaves at InitializeBudget.
 type Beginning struct {
 	At                int64
 	Seed              uint64
@@ -132,6 +137,8 @@ func Step(s State, ev Event, to Effects) State {
 		return s
 	}
 	s.expire(ev.when(), to)
+	s.expireStartup(ev.when(), to)
+	s.writeInterrupt(ev, to)
 	switch ev := ev.(type) {
 	case Line:
 		s.line(ev, to)
@@ -168,6 +175,7 @@ func (s *State) line(ev Line, to Effects) {
 	if s.d.Errors.Failed != "" {
 		return
 	}
+	s.observeStartup(m, ev.At)
 	if row, ok := stdoutKinds[m.Kind()]; ok {
 		row.on(s, m, to)
 	} else {
@@ -287,6 +295,9 @@ func (s *State) matchResponse(m Message, to Effects) {
 			s.initialized(res, to)
 		}
 		to.Resolve(res)
+		if c.Redeliver && r.Subtype == "success" {
+			s.redeliver(frame.Response, to)
+		}
 		return
 	}
 }
