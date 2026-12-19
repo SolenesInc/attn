@@ -1,0 +1,9 @@
+{
+  "scenario": "mcp/create-sdk-server",
+  "scenario_sha256": "558c50fa5857c529f8166f5b89a5656e893a00d8171c8b97856a4709ca6cc515",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 433,
+  "identical_runs": 10
+}

@@ -1,0 +1,137 @@
+{
+  "mcp": {
+    "notes": {
+      "transport": "sdk",
+      "createSdkMcpServer": true,
+      "tools": [
+        {
+          "name": "lookup",
+          "description": "Look up a word in the fake index",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "word"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "lookup found 3 entries"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "queries": [
+    {
+      "prompt": "string",
+      "options": {
+        "mcpServers": {
+          "notes": "$mcp:notes"
+        }
+      },
+      "steps": [
+        {
+          "send": "call a tool the server lacks"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ],
+  "cli": [
+    {
+      "expect": "control_request/initialize"
+    },
+    {
+      "answer": {
+        "response": {
+          "request_id": "",
+          "response": {},
+          "subtype": "success"
+        },
+        "type": "control_response"
+      }
+    },
+    {
+      "expect": "user"
+    },
+    {
+      "emit": {
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "state": "running",
+        "subtype": "session_state_changed",
+        "type": "system",
+        "uuid": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    {
+      "ask": {
+        "type": "control_request",
+        "flush": true,
+        "request": {
+          "subtype": "mcp_message",
+          "server_name": "notes",
+          "message": {
+            "method": "tools/call",
+            "params": {
+              "name": "missing",
+              "arguments": {
+                "word": "parity"
+              },
+              "_meta": {
+                "claudecode/toolUseId": "toolu_01",
+                "progressToken": 2
+              }
+            },
+            "jsonrpc": "2.0",
+            "id": 2
+          }
+        }
+      }
+    },
+    {
+      "expect": "control_response"
+    },
+    {
+      "emit": {
+        "duration_api_ms": 1,
+        "duration_ms": 1,
+        "is_error": false,
+        "num_turns": 1,
+        "permission_denials": [],
+        "result": "Noted.",
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "stop_reason": "end_turn",
+        "subtype": "success",
+        "total_cost_usd": 0,
+        "type": "result",
+        "usage": {
+          "input_tokens": 1,
+          "output_tokens": 1
+        },
+        "uuid": "00000000-0000-4000-8000-000000000003"
+      }
+    },
+    {
+      "emit": {
+        "sdk_host_only": true,
+        "session_id": "00000000-0000-4000-8000-000000000001",
+        "state": "idle",
+        "subtype": "session_state_changed",
+        "type": "system",
+        "uuid": "00000000-0000-4000-8000-000000000004"
+      }
+    }
+  ]
+}
