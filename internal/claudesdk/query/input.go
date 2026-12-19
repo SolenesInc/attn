@@ -1,6 +1,7 @@
 package query
 
 import (
+	"encoding/json"
 	"iter"
 
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -29,13 +30,32 @@ func Messages(ch <-chan claudesdk.UserMessage) Prompt {
 // stream that throws does.
 func Stream(seq iter.Seq2[claudesdk.UserMessage, error]) Prompt { return Prompt{stream: seq} }
 
-func (q *Query) feed(p Prompt) {
-	if p.text != nil {
-		q.step(claudesdk.Send{At: now(), Message: claudesdk.StringPrompt(*p.text)})
-		q.step(claudesdk.EndInput{At: now()})
-		return
+// UnmarshalJSON reads a JSON array of user messages as a stream that yields each in turn.
+func (p *Prompt) UnmarshalJSON(b []byte) error {
+	var messages []json.RawMessage
+	if err := json.Unmarshal(b, &messages); err != nil {
+		return err
 	}
-	for m, err := range p.stream {
+	*p = Stream(func(yield func(claudesdk.UserMessage, error) bool) {
+		for _, m := range messages {
+			if !yield(claudesdk.UserMessage{Raw: m}, nil) {
+				return
+			}
+		}
+	})
+	return nil
+}
+
+// messages is the prompt as the user lines it sends: a string prompt is one.
+func (p Prompt) messages() iter.Seq2[claudesdk.UserMessage, error] {
+	if p.text != nil {
+		return func(yield func(claudesdk.UserMessage, error) bool) { yield(claudesdk.StringPrompt(*p.text), nil) }
+	}
+	return p.stream
+}
+
+func (q *Query) feed(p Prompt) {
+	for m, err := range p.messages() {
 		if err != nil {
 			q.abort()
 			return
@@ -43,4 +63,18 @@ func (q *Query) feed(p Prompt) {
 		q.step(claudesdk.Send{At: now(), Message: m})
 	}
 	q.step(claudesdk.EndInput{At: now()})
+}
+
+// StreamInput writes each message of p to the CLI as it comes, then ends the CLI's input, as streamInput does once
+// its iterable ends, even while the query's own prompt stream is still open. It returns the error p yields, if any,
+// without ending the input.
+func (q *Query) StreamInput(p Prompt) error {
+	for m, err := range p.messages() {
+		if err != nil {
+			return err
+		}
+		q.step(claudesdk.Send{At: now(), Message: m})
+	}
+	_, err := q.Call("streamInput")
+	return err
 }

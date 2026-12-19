@@ -2,11 +2,9 @@
 # <row or glob>  <status>  <Go identifier | reason>
 
 # Options
-member:Options.verbatimPrompts                          planned
-
+member:Options.verbatimPrompts                          planned         Begin does not copy the option into the turns state yet; the port sets client_composed in claudesdk.State.send
 # Query
-member:Query.streamInput                                planned
-
+member:Query.streamInput                                planned         kernel replay has no call step yet; the port is query.Query.StreamInput
 # stdout kinds
 wire.stdout:assistant                                   ported          claudesdk.onAssistant
 wire.stdout:result/error_during_execution               planned
