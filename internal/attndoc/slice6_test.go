@@ -55,7 +55,7 @@ func TestImportAndExportWithSlicesByteIdenticalAndEdgeCases(t *testing.T) {
 				t.Fatalf("slice concatenation diverged:\ngot:  %q\nwant: %q", reconstructed.String(), tc.src)
 			}
 
-			out, nextSlices := ExportWithSlices(doc, base, slices)
+			out, nextSlices, _ := ExportWithSlices(doc, base, slices)
 			if !bytes.Equal(out, base) {
 				t.Fatalf("zero-edit export not byte-identical:\ngot:  %q\nwant: %q", string(out), tc.src)
 			}
@@ -89,7 +89,7 @@ func TestExportWithSlicesPartialEditZeroLineNodesAndNilFallback(t *testing.T) {
 	}
 	edited := CloneDoc(doc)
 	edited.Blocks = kept
-	out, nextSlices := ExportWithSlices(edited, base, slices)
+	out, nextSlices, _ := ExportWithSlices(edited, base, slices)
 	if !SlicesValid(out, nextSlices) {
 		t.Fatalf("nextSlices invalid after deleting divider")
 	}
@@ -100,7 +100,7 @@ func TestExportWithSlicesPartialEditZeroLineNodesAndNilFallback(t *testing.T) {
 		t.Fatalf("deleted divider remained in output:\n%s", string(out))
 	}
 
-	fallbackOut, fallbackSlices := ExportWithSlices(edited, nil, nil)
+	fallbackOut, fallbackSlices, _ := ExportWithSlices(edited, nil, nil)
 	if !SlicesValid(fallbackOut, fallbackSlices) {
 		t.Fatalf("nil-base fallback slices invalid")
 	}
@@ -129,7 +129,7 @@ func TestExportWithSlicesChainedCopyBack(t *testing.T) {
 	}
 
 	doc.Blocks[2].C = []Run{{Text: "Second paragraph UPDATED."}}
-	out1, slices1 := ExportWithSlices(doc, base, slices)
+	out1, slices1, _ := ExportWithSlices(doc, base, slices)
 	want1 := "Setext Title\n============\n\n" +
 		"First paragraph with [ref][1].\n\n" +
 		"Second paragraph UPDATED.\n\n" +
@@ -141,7 +141,7 @@ func TestExportWithSlicesChainedCopyBack(t *testing.T) {
 	}
 
 	doc.Blocks[4].C = []Run{{Text: "Third paragraph ALSO UPDATED."}}
-	out2, slices2 := ExportWithSlices(doc, out1, slices1)
+	out2, slices2, _ := ExportWithSlices(doc, out1, slices1)
 	want2 := "Setext Title\n============\n\n" +
 		"First paragraph with [ref][1].\n\n" +
 		"Second paragraph UPDATED.\n\n" +
@@ -152,7 +152,7 @@ func TestExportWithSlicesChainedCopyBack(t *testing.T) {
 		t.Fatalf("second chained export mismatch:\ngot:\n%s\nwant:\n%s", string(out2), want2)
 	}
 
-	out3, _ := ExportWithSlices(doc, out2, slices2)
+	out3, _, _ := ExportWithSlices(doc, out2, slices2)
 	if !bytes.Equal(out3, out2) {
 		t.Fatalf("no-op third export not byte-identical")
 	}
@@ -180,9 +180,82 @@ func TestExportWithSlicesEditedBlockLeavesNeighbouringLines(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, slices := ImportMarkdownWithSlices([]byte(tc.src))
 			setCell(&doc)
-			out, _ := ExportWithSlices(doc, []byte(tc.src), slices)
+			out, _, _ := ExportWithSlices(doc, []byte(tc.src), slices)
 			if string(out) != tc.want {
 				t.Fatalf("copy back:\ngot:  %q\nwant: %q", out, tc.want)
+			}
+		})
+	}
+}
+
+func TestExportWithSlicesRefusesToWriteInlineImagesAsLinks(t *testing.T) {
+	appendTo := func(runs *[]Run) { *runs = append(*runs, Run{Text: " edited"}) }
+	cases := []struct {
+		name    string
+		src     string
+		edit    func(d *Doc)
+		refused string
+		want    string
+	}{
+		{
+			name:    "edited_paragraph_with_an_image",
+			src:     "See ![diagram](x.png) here.\n",
+			edit:    func(d *Doc) { appendTo(&d.Blocks[0].C) },
+			refused: "x.png",
+		},
+		{
+			name:    "edited_list_with_a_linked_reference_badge",
+			src:     "- [![badge][b]](https://ci.example.com) build status\n- second item\n\n[b]: b.svg\n",
+			edit:    func(d *Doc) { appendTo(&d.Blocks[0].Kids[1].C) },
+			refused: "b.svg",
+		},
+		{
+			name:    "edited_table_with_an_image_cell",
+			src:     "| a | b |\n|---|---|\n| ![i](i.png) | 2 |\n",
+			edit:    func(d *Doc) { d.Blocks[0].Kids[1].Kids[1].C = []Run{{Text: "9"}} },
+			refused: "i.png",
+		},
+		{
+			name: "image_moved_into_a_new_block",
+			src:  "See ![diagram](x.png) here.\n",
+			edit: func(d *Doc) {
+				d.Blocks = append(d.Blocks, Block{ID: "b_new", T: BlockParagraph, C: d.Blocks[0].C})
+				d.Blocks[0].C = []Run{{Text: "Moved."}}
+			},
+			refused: "x.png",
+		},
+		{
+			name: "another_block_edited",
+			src:  "See ![diagram](x.png) here.\n\ntail\n",
+			edit: func(d *Doc) { appendTo(&d.Blocks[1].C) },
+			want: "See ![diagram](x.png) here.\n\ntail edited\n",
+		},
+		{
+			name: "image_removed_from_the_edited_block",
+			src:  "See ![diagram](x.png) here.\n",
+			edit: func(d *Doc) { d.Blocks[0].C = []Run{{Text: "See here."}} },
+			want: "See here.\n",
+		},
+		{
+			name: "edited_standalone_image",
+			src:  "![diagram](x.png)\n",
+			edit: func(d *Doc) { d.Blocks[0].Attrs["alt"] = mustRawJSON("chart") },
+			want: "![chart](x.png)\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, slices := ImportMarkdownWithSlices([]byte(tc.src))
+			tc.edit(&doc)
+			out, _, err := ExportWithSlices(doc, []byte(tc.src), slices)
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refused) || out != nil {
+					t.Fatalf("want a refusal naming %q, got %q, %v", tc.refused, out, err)
+				}
+				return
+			}
+			if err != nil || string(out) != tc.want {
+				t.Fatalf("copy back: got %q, %v; want %q", out, err, tc.want)
 			}
 		})
 	}
@@ -667,7 +740,7 @@ func TestMarkdownFrontmatterAndAdjacentMarkExport(t *testing.T) {
 		}
 
 		slicedDoc, slices := ImportMarkdownWithSlices([]byte(src))
-		exported, _ := ExportWithSlices(slicedDoc, []byte(src), slices)
+		exported, _, _ := ExportWithSlices(slicedDoc, []byte(src), slices)
 		if string(exported) != src {
 			t.Fatalf("sliced frontmatter export mismatch:\ngot:\n%q\nwant:\n%q", string(exported), src)
 		}

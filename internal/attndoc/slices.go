@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -168,9 +169,10 @@ func SlicesValid(base []byte, slices []SourceSlice) bool {
 	return pos == len(base)
 }
 
-func ExportWithSlices(doc Doc, base []byte, slices []SourceSlice) ([]byte, []SourceSlice) {
+func ExportWithSlices(doc Doc, base []byte, slices []SourceSlice) ([]byte, []SourceSlice, error) {
 	if !SlicesValid(base, slices) {
-		return exportDocWithFreshSlices(doc, "\n", true)
+		out, fresh := exportDocWithFreshSlices(doc, "\n", true)
+		return out, fresh, nil
 	}
 
 	origBlocks := make([]SourceSlice, 0, len(slices))
@@ -195,9 +197,11 @@ func ExportWithSlices(doc Doc, base []byte, slices []SourceSlice) ([]byte, []Sou
 			copy(outBytes, base)
 			outSlices := make([]SourceSlice, len(slices))
 			copy(outSlices, slices)
-			return outBytes, outSlices
+			return outBytes, outSlices, nil
 		}
 	}
+
+	images := imageDestinations(base)
 
 	eol := "\n"
 	if bytes.Contains(base, []byte("\r\n")) {
@@ -263,6 +267,9 @@ func ExportWithSlices(doc Doc, base []byte, slices []SourceSlice) ([]byte, []Sou
 		if hadOrig && BlockCanonicalHash(blk) == slices[curOrigIdx].BlockHash {
 			blkBytes = base[slices[curOrigIdx].Start:slices[curOrigIdx].End]
 		} else {
+			if dest, ok := linkTo(blk, images); ok {
+				return nil, nil, fmt.Errorf("block %q holds the image %q inside text, which Markdown export would rewrite as a plain link; nothing was written", blk.ID, dest)
+			}
 			rendered := exportBlock(blk, 0)
 			if eol == "\r\n" {
 				rendered = strings.ReplaceAll(rendered, "\n", "\r\n")
@@ -295,7 +302,35 @@ func ExportWithSlices(doc Doc, base []byte, slices []SourceSlice) ([]byte, []Sou
 	if len(nextSlices) == 0 {
 		nextSlices = []SourceSlice{{Kind: SliceKindSep, Start: 0, End: buf.Len()}}
 	}
-	return buf.Bytes(), nextSlices
+	return buf.Bytes(), nextSlices, nil
+}
+
+func imageDestinations(src []byte) map[string]bool {
+	dests := map[string]bool{}
+	_ = ast.Walk(gfmParser().Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if img, ok := n.(*ast.Image); ok && entering {
+			dests[string(img.Destination)] = true
+		}
+		return ast.WalkContinue, nil
+	})
+	return dests
+}
+
+func linkTo(blk Block, dests map[string]bool) (string, bool) {
+	for _, r := range blk.C {
+		for _, m := range r.Marks {
+			var href string
+			if m.Tag == MarkLink && len(m.Args) > 0 && json.Unmarshal(m.Args[0], &href) == nil && dests[href] {
+				return href, true
+			}
+		}
+	}
+	for _, kid := range blk.Kids {
+		if href, ok := linkTo(kid, dests); ok {
+			return href, true
+		}
+	}
+	return "", false
 }
 
 func chooseSeparator(

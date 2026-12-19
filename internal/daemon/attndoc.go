@@ -518,7 +518,11 @@ func (d *Daemon) handleDocCopyBack(client *wsClient, msg *protocol.DocCopyBackMe
 			nextSlices []attndoc.SourceSlice
 		)
 		if !hasValidSlices {
-			mdBytes, nextSlices = attndoc.ExportWithSlices(parsed.Doc, nil, nil)
+			mdBytes, nextSlices, err = attndoc.ExportWithSlices(parsed.Doc, nil, nil)
+			if err != nil {
+				fail(err)
+				return
+			}
 			if !confirmFull {
 				diff := attndoc.UnifiedDiff(curRepoContent, string(mdBytes), filepath.Base(prov.SourceMachinePath))
 				res := protocol.DocCopyBackResultMessage{
@@ -537,7 +541,11 @@ func (d *Daemon) handleDocCopyBack(client *wsClient, msg *protocol.DocCopyBackMe
 				return
 			}
 		} else {
-			mdBytes, nextSlices = attndoc.ExportWithSlices(parsed.Doc, []byte(prov.BaseContent), storedSlices)
+			mdBytes, nextSlices, err = attndoc.ExportWithSlices(parsed.Doc, []byte(prov.BaseContent), storedSlices)
+			if err != nil {
+				fail(fmt.Errorf("cannot copy back %s: %w", notebookRel, err))
+				return
+			}
 		}
 
 		mdText := string(mdBytes)
