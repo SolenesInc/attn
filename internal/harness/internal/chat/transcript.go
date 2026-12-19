@@ -134,7 +134,7 @@ func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) 
 	case chatlog.User:
 		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindUser, Role: "user", Text: d.Text})
 	case chatlog.Assistant:
-		if open = newest; !open {
+		if open = newest && !d.Posted; !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindAssistant, Role: "assistant", Text: d.Text})
 		}
 	case chatlog.Reasoning:

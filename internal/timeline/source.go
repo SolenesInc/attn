@@ -123,7 +123,7 @@ func (v *view) learn(e chatlog.Entry) {
 			v.model = d.Model
 		}
 	default:
-		if v.runStart == 0 {
+		if v.runStart == 0 && !chatlog.Posted(e.Data) {
 			v.runStart, v.runStartedAt = e.Seq, startedAt(e.Data)
 		}
 	}

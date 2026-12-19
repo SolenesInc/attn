@@ -3088,6 +3088,20 @@ type ChatNoticeRow struct {
 	Withdrawn []ChatWithdrawnInput `json:"withdrawn,omitempty,omitzero"`
 }
 
+type ChatPostMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type ChatProvider struct {
 	// Account corresponds to the JSON schema field "account".
 	Account *string `json:"account,omitempty,omitzero"`

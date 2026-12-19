@@ -30,6 +30,7 @@ type ChatPart interface {
 	Rows(ctx context.Context, s SessionID, q RowsQuery) (json.RawMessage, error)
 	Interrupt(ctx context.Context, s SessionID, request string) error
 	Continue(ctx context.Context, s SessionID) error
+	Post(ctx context.Context, s SessionID, request, text string) error
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
 	Leave(ctx context.Context, s SessionID, to Choice) error
 }

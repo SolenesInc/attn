@@ -150,6 +150,38 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 	return header + "\n\n" + strings.Join(kept, "\n\n"), nil
 }
 
+func Posted(ctx context.Context, log *chatlog.Chat) (string, error) {
+	var posts []string
+	for before := int64(0); ; {
+		page, err := log.Page(ctx, before, PageSize)
+		if err != nil {
+			return "", err
+		}
+		for i := len(page.Entries) - 1; i >= 0; i-- {
+			switch d := page.Entries[i].Data.(type) {
+			case chatlog.User:
+				return tellPosts(posts), nil
+			case chatlog.Assistant:
+				if d.Posted {
+					posts = append(posts, told(d))
+				}
+			}
+		}
+		if len(page.Entries) < PageSize {
+			return tellPosts(posts), nil
+		}
+		before = page.Entries[0].Seq
+	}
+}
+
+func tellPosts(posts []string) string {
+	if len(posts) == 0 {
+		return ""
+	}
+	slices.Reverse(posts)
+	return "Since your last turn, attn posted these messages in this chat as yours, and the user saw them as yours. They are context, not a request.\n\n" + strings.Join(posts, "\n\n")
+}
+
 func told(d chatlog.Data) string {
 	switch d := d.(type) {
 	case chatlog.User:

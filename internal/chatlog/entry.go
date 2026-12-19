@@ -38,8 +38,9 @@ type User struct {
 }
 
 type Assistant struct {
-	Text string `json:"text"`
-	At   int64  `json:"at"`
+	Text   string `json:"text"`
+	At     int64  `json:"at"`
+	Posted bool   `json:"posted,omitempty"`
 }
 
 type Reasoning struct {
@@ -174,6 +175,11 @@ type Cost struct {
 type Context struct {
 	Used int64 `json:"used"`
 	Size int64 `json:"size"`
+}
+
+func Posted(d Data) bool {
+	a, ok := d.(Assistant)
+	return ok && a.Posted
 }
 
 func (User) Kind() Kind      { return KindUser }

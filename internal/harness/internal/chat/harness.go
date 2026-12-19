@@ -239,6 +239,16 @@ func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 	return c.resume(ctx)
 }
 
+func (h *Harness) Post(ctx context.Context, s harness.SessionID, request, text string) error {
+	c, err := h.heldChat(s)
+	if err != nil {
+		return err
+	}
+	post := chatlog.Add{ID: "post/" + request, Data: chatlog.Assistant{Text: text, At: c.Now(), Posted: true}}
+	_, err = c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{post}})
+	return err
+}
+
 func deref(n *int) int {
 	if n == nil {
 		return 0

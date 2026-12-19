@@ -552,7 +552,7 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got recei
 	default:
 		return
 	}
-	if h.newest.Data != nil && h.newest.Data.Kind() == data.Kind() && (u.MessageID == "" || u.MessageID == h.message) {
+	if h.newest.Data != nil && h.newest.Data.Kind() == data.Kind() && !chatlog.Posted(h.newest.Data) && (u.MessageID == "" || u.MessageID == h.message) {
 		s.Change(chatlog.Append{ID: h.newest.ID, Text: u.Content.Text})
 		return
 	}
@@ -676,6 +676,14 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 			prompt = append(prompt, acpconn.TextBlock(told))
 		}
 		s.SetCaughtUp()
+	} else {
+		posts, err := chat.Posted(h.harness.host.Life().Context(), h.c.Log())
+		if err != nil {
+			return err
+		}
+		if posts != "" {
+			prompt = append(prompt, acpconn.TextBlock(posts))
+		}
 	}
 	prompt = append(prompt, acpconn.TextBlock(in.Text))
 	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
@@ -833,12 +841,11 @@ func (h *handler) observe(e chatlog.Entry) {
 			h.model = d.Model
 		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
-		if h.run == nil {
+		if h.run == nil && !chatlog.Posted(d) {
 			h.run = &openRun{own: true}
 		}
 	}
 }
-
 func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	if u.Kind != nil {
 		c.Tool = toolKind(*u.Kind)

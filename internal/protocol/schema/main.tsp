@@ -13085,6 +13085,15 @@ model ChatStopMessage {
   session_id: SessionID;
 }
 
+// Spike only: puts text into a chat as the agent's own message, with no turn.
+@extension("x-on", #{ session: "session_id" })
+model ChatPostMessage {
+  cmd: "chat_post";
+  request_id: string;
+  session_id: SessionID;
+  text: string;
+}
+
 // Runs a chat again from where its last run ended without an answer.
 @extension("x-on", #{ session: "session_id" })
 model ChatContinueMessage {

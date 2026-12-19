@@ -15,6 +15,7 @@ type chatAnswer struct{}
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.continueChat)
+	runs(parts, false, d.postChat)
 	runs(parts, false, d.chooseChatModel)
 	runs(parts, false, d.saveSessionAgent)
 }
@@ -70,6 +71,14 @@ func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMess
 		return chatAnswer{}, err
 	}
 	return chatAnswer{}, chat.Continue(ctx, msg.SessionID)
+}
+
+func (d *Daemon) postChat(ctx context.Context, msg protocol.ChatPostMessage) (chatAnswer, error) {
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	return chatAnswer{}, chat.Post(ctx, msg.SessionID, msg.RequestID, msg.Text)
 }
 
 func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMessage) (chatAnswer, error) {

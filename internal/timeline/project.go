@@ -51,7 +51,7 @@ func place(entries []chatlog.Entry, o Options) []placed {
 	items := make([]placed, 0, len(entries))
 	for i, e := range entries {
 		runOver := o.Over || i < lastEnd
-		streaming := o.Live && i == len(entries)-1 && !runOver
+		streaming := o.Live && i == len(entries)-1 && !runOver && !chatlog.Posted(e.Data)
 		p := placed{id: e.ID, seq: e.Seq}
 		switch d := e.Data.(type) {
 		case chatlog.User:
