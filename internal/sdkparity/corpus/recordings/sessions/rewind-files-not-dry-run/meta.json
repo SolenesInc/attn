@@ -1,0 +1,9 @@
+{
+  "scenario": "sessions/rewind-files-not-dry-run",
+  "scenario_sha256": "a598db04cf5180d3f369b93d6c580cd8c7179d5d38cb45e50ad73e73f4c0f217",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 310,
+  "identical_runs": 10
+}

@@ -12,6 +12,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) shows compaction, context usage an
 ## getContextUsage
 
 - `Query.getContextUsage()` writes `{"request_id":"…","type":"control_request","request":{"subtype":"get_context_usage"}}` and resolves to the answer's `response` object. The SDK writes the request at once, even before the `initialize` answer, and the CLI answers it after that answer. (`context/get-context-usage`)
+- `getContextUsage({detail: 'summary'})` adds `"detail":"summary"` to the request. The CLI's answer holds the same fields as without it, and the call resolves to its `response`. (`context/get-context-usage-summary`)
 - The answer holds `categories`, `totalTokens`, `maxTokens`, `rawMaxTokens`, `percentage`, `model`, `autoCompactThreshold`, `isAutoCompactEnabled`, `autocompactSource` and breakdowns by memory files, MCP tools, agents, skills, slash commands and messages. For `claude-opus-5-5` on this CLI, `maxTokens` is 1,000,000 and `autoCompactThreshold` 967,000, before and after a turn. (`context/get-context-usage`)
 
 ## Usage fields

@@ -1,0 +1,53 @@
+{
+  "queries": [
+    {
+      "prompt": "stream",
+      "options": {
+        "enableFileCheckpointing": true,
+        "permissionMode": "acceptEdits"
+      },
+      "steps": [
+        {
+          "send": {
+            "text": "write the notes file",
+            "uuid": "c0000000-0000-4000-8000-00000000000c"
+          }
+        },
+        {
+          "await": "result"
+        },
+        {
+          "call": "rewindFiles",
+          "args": [
+            "c0000000-0000-4000-8000-00000000000c",
+            {
+              "dryRun": false
+            }
+          ]
+        },
+        {
+          "end": "input"
+        }
+      ]
+    }
+  ],
+  "model": [
+    {
+      "when": {
+        "prompt": "write the notes file"
+      },
+      "times": 1,
+      "reply": {
+        "tool_use": [
+          {
+            "name": "Write",
+            "input": {
+              "file_path": "notes.txt",
+              "content": "scripted notes\n"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

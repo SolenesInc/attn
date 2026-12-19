@@ -27,6 +27,7 @@ How the SDK at the pin (0.3.353, CLI 2.1.353) asks the CLI to resume, continue, 
 ## rewindFiles needs file checkpointing
 
 - `rewindFiles(userMessageId, {dryRun: true})` sends `rewind_files` with `user_message_id` and `dry_run: true`, and resolves to `canRewind`, `filesChanged`, `insertions` and `deletions` without changing a file. Without `dryRun` it sends no `dry_run` and resolves to `canRewind` and `skippedLinks`. (scenario `sessions/rewind-files`)
+- `{dryRun: false}` sends `dry_run: false` and resolves to `canRewind` and `skippedLinks`, as a call without `dryRun` does. (scenario `sessions/rewind-files-not-dry-run`)
 - `rewindFiles` with a message that has no checkpoint, or on a query without `enableFileCheckpointing`, throws `control_request_failed`. (scenario `sessions/rewind-files`)
 
 ## Answers to requests from the CLI
