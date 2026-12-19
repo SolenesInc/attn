@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints fails on main: seed_patch is never called",
+  "at": "2026-12-19T04:29:50.963Z",
+  "detail": "The commit adds seed_patch to the agent tool catalog but the test that guards the catalog never calls it, so it fails deterministically at head.\n\nWhere: internal/daemon/agent_tools_results_wire_test.go:101 (TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints): \"offered commands this test never called: [seed_patch]\". Measured by the reviewer: ./scripts/test-go.sh --packages -run TestEverySeedCommandReturnsToAScriptWhatItsCLIPrints ./internal/daemon fails at head, three runs.\n\nWhy it matters: a red test in ./internal/daemon on main blocks every landing that runs it and hides other failures.\n\nFix: add one call(\"seed_patch\", ...) to the test next to seed_edit (~line 86).",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/agent_tools_results_wire_test.go",
+    "line": 101
+  },
+  "culprit": "9284568e851848801c7ec237ea8d5c6b9aa7608e"
+}
