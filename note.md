@@ -1,0 +1,14 @@
+## Summary
+Implements Slice 6 (`s-bva4p7`) of `s-vyq4pd` behind the experimental `attn_docs_enabled` flag:
+- **Launcher native `.attndoc` creation** (`native/crates/attn-app/src/launcher/{note,view}.rs`): creates `<folder>/<slug>.attndoc` with canonical attn doc JSON when `attn_docs_enabled` is on while keeping existing `.md` notes listed and untouched.
+- **Notebook in-place conversion & 32 MiB per-profile LRU** (`internal/attndoc/restore.go`, `internal/store/migrations/1797655530953724_attndoc_convert_and_links.sql`, `internal/store/attndoc.go`, `internal/daemon/attndoc.go`, `native/crates/attn-app/src/notebook/{convert,view,io}.rs`): adds `doc_convert` and `doc_export_markdown` backed by `attndoc_conversion_lru` (32 MiB per-profile budget, 2 MiB max entry, 30-day TTL, exact path + exported-md SHA-256 rename fallback, covering indexes). Markdown edits win conflicts, deleted content is never resurrected, LRU write failure aborts destructive conversion, and pinned tiles update in place with absolute paths after flushing dirty/OT edits.
+- **Syncthing non-destructive 2-way conflict merge** (`internal/attndoc/merge.go`, `internal/daemon/{attndoc,notebook,notebook_sync}.go`): auto-merges `*.sync-conflict-*.attndoc` files on Home by block ID without dropping content, keeping one-sided blocks and flagging differing same-ID copies (`sync_conflict: true`) with `notebook_sync_conflict` notification and a `Mark resolved` banner action.
+- **Team repo Linked Copies** (`internal/attndoc/slices.go`, `internal/daemon/attndoc.go`, `native/crates/attn-app/src/{notebook,attndoc}/`): adds `doc_copy_to_notebook` and `doc_copy_back` storing `source_machine_path`, `base_sha256`, and full block+separator source slices exclusively in daemon SQLite (zero local path leaked into synced `.attndoc`), emitting whole-file byte-identical Markdown on zero edits, re-serializing only edited blocks, advancing `base_sha256` and slices for repeated copy-backs, refusing drifted repo files with unified diff, requiring confirmation + diff when slices are missing, and resolving relative links and images against `source_machine_path`.
+
+## Verification
+- `./scripts/test-go.sh --packages -race ./internal/attndoc`
+- `./scripts/test-go.sh --packages -race -run "TestAttnDoc|TestDeleteProfileClearsAttnDoc|TestEverySchemaTableIsClassifiedForHomeMove" ./internal/store`
+- `./scripts/test-go.sh --packages -race -run "TestAttnDocConvert|TestAttnDocLinkedCopy|TestAttnDocSyncConflict" ./internal/daemon`
+- `cd native && cargo test -p attn-app --test wire -- notebook::new_note notebook::attndoc && cargo test -p attn-app --test glyphs`
+- `make check-types && make check-schema && make check-migrations && make lint-go && make check-native && make check-cli`
+- Adversarial code review + `verify-tests` + `verify-perf` pre-landing audits completed and all P0/P1 findings fixed and re-verified.
