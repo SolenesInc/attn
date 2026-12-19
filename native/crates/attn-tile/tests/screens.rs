@@ -1,0 +1,382 @@
+#[allow(dead_code)]
+mod world;
+
+use attn_tile::kept::{Change, path};
+use attn_tile::{Data, Report};
+use world::Window;
+
+const ITEMS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+
+local said = "nothing"
+local items = kept.list("t.items", {
+	order = function(it, read)
+		if it.hidden then
+			return nil
+		end
+		if read.value("t", "by") == "name" then
+			return { "shown", it.name, it.id }
+		end
+		return { "shown", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text((if at.selected then "at " else "") .. "item " .. it.name, {})
+	end,
+})
+
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("said " .. said, {}),
+			ui.text(items:count("shown") .. " shown", {}),
+			ui.list({ key = "items", from = items, onOpen = function(event)
+				local done = attn.run("session show", { id = event.key })
+				said = done.outcome .. " " .. event.key .. " " .. (done.reason or "")
+			end }),
+		})
+	end,
+}
+"#;
+
+fn item(name: &str, rank: i64) -> Change {
+    Change::put(
+        vec!["t".into(), "items".into(), format!("id-{name}")],
+        Data::Map(
+            [
+                ("id".to_owned(), Data::from(format!("id-{name}"))),
+                ("name".to_owned(), Data::from(name)),
+                ("rank".to_owned(), Data::Integer(rank)),
+            ]
+            .into(),
+        ),
+    )
+}
+
+fn said(window: &Window) -> String {
+    window.rt.accessibility_json().to_string()
+}
+
+fn order(window: &Window) -> Vec<String> {
+    let text = said(window);
+    let mut at: Vec<(usize, String)> = ["ash", "birch", "cedar", "dogwood"]
+        .iter()
+        .filter_map(|name| Some((text.find(&format!("item {name}"))?, (*name).to_owned())))
+        .collect();
+    at.sort();
+    at.into_iter().map(|(_, name)| name).collect()
+}
+
+fn loaded() -> Window {
+    let mut window = Window::screen("items", ITEMS);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 1),
+            item("cedar", 2),
+            Change::put(path(&["t", "by"]), Data::from("rank")),
+        ])
+    });
+    window.frames(3);
+    window
+}
+
+#[test]
+fn a_screen_lists_kept_items_in_its_order_and_moves_one_that_changes() {
+    let mut window = loaded();
+    assert_eq!(order(&window), ["birch", "cedar", "ash"]);
+    assert!(said(&window).contains("3 shown"), "{}", said(&window));
+
+    window.update(|world| world.scripts.apply(vec![item("ash", 0)]));
+    window.frames(2);
+    assert_eq!(order(&window), ["ash", "birch", "cedar"]);
+
+    window.update(|world| {
+        world.scripts.apply(vec![Change::remove(vec![
+            "t".into(),
+            "items".into(),
+            "id-birch".into(),
+        ])])
+    });
+    window.frames(2);
+    assert_eq!(order(&window), ["ash", "cedar"]);
+    assert!(said(&window).contains("2 shown"), "{}", said(&window));
+}
+
+#[test]
+fn a_value_every_item_reads_places_every_item_again_and_the_order_follows_it() {
+    let mut window = loaded();
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "by"]), Data::from("name"))])
+    });
+    window.frames(2);
+    assert_eq!(order(&window), ["ash", "birch", "cedar"]);
+    let keys = window.world().scripts.order(&"items".to_owned());
+    assert_eq!(
+        keys.as_deref(),
+        Some(&["id-ash".to_owned(), "id-birch".into(), "id-cedar".into()][..])
+    );
+}
+
+#[test]
+fn a_failing_order_function_leaves_its_item_out_and_places_the_rest() {
+    let source = ITEMS.replace(
+        "\t\tif it.hidden then",
+        "\t\tif it.name == \"birch\" then\n\t\t\terror(\"no rank\")\n\t\tend\n\t\tif it.hidden then",
+    );
+    let mut window = Window::screen("items", &source);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![item("ash", 3), item("birch", 1), item("cedar", 2)])
+    });
+    window.frames(3);
+    assert_eq!(order(&window), ["cedar", "ash"]);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { problem: Some(problem), line: Some(10), .. }] if problem.contains("no rank")
+        ),
+        "{reports:?}"
+    );
+}
+
+#[test]
+fn a_hidden_screen_keeps_its_order_current_without_drawing_rows() {
+    let mut window = loaded();
+    window.update(|world| {
+        world.shown.clear();
+        world.scripts.apply(vec![item("cedar", 0)]);
+    });
+    window.frames(2);
+    let keys = window.world().scripts.order(&"items".to_owned());
+    assert_eq!(
+        keys.as_deref(),
+        Some(&["id-cedar".to_owned(), "id-birch".into(), "id-ash".into()][..])
+    );
+    assert!(!said(&window).contains("item cedar"), "{}", said(&window));
+}
+
+#[test]
+fn a_command_runs_from_the_persons_key_and_the_screen_shows_its_outcome() {
+    let mut window = loaded();
+    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    for key in [rune::Key::Down, rune::Key::Enter] {
+        window.rt.key(rune::KeyEvent {
+            key,
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+    let called = std::mem::take(&mut window.world_mut().called);
+    let [call] = <[_; 1]>::try_from(called).expect("one command ran");
+    assert_eq!(call.command, "session show");
+    assert_eq!(
+        call.args,
+        Data::Map([("id".to_owned(), Data::from("id-birch"))].into())
+    );
+    call.outcome
+        .refused("the agent is on a machine that is off");
+    window.frames(2);
+    assert!(
+        said(&window).contains("said refused id-birch the agent is on a machine that is off"),
+        "{}",
+        said(&window)
+    );
+}
+
+#[test]
+fn a_command_run_outside_a_press_is_refused_with_the_modules_line() {
+    let source = ITEMS.replace(
+        "\treturn ui.col({ grow = 1 }, {",
+        "\ttask.spawn(function() attn.run(\"session show\", { id = \"id-ash\" }) end)\n\t\treturn ui.col({ grow = 1 }, {",
+    );
+    let mut window = Window::screen("items", &source);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { problem: Some(problem), line: Some(_), .. }]
+                if problem.contains("from the person's own press or key")
+        ),
+        "{reports:?}"
+    );
+    assert!(window.world().called.is_empty());
+}
+
+#[test]
+fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
+    let source = ITEMS.replace(
+        "\t\tif it.hidden then",
+        "\t\tit.rank = 0\n\t\tif it.hidden then",
+    );
+    let mut window = Window::screen("items", &source);
+    window.update(|world| world.scripts.apply(vec![item("ash", 3)]));
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { problem: Some(problem), line: Some(9), .. }]
+                if problem.contains("readonly")
+        ),
+        "{reports:?}"
+    );
+}
+
+const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
+
+fn session(id: &str, hidden: bool) -> Change {
+    Change::put(
+        vec!["attn".into(), "sessions".into(), id.into()],
+        Data::Map(
+            [
+                ("id".to_owned(), Data::from(id)),
+                ("label".to_owned(), Data::from(id)),
+                ("agent".to_owned(), Data::from("claude")),
+                ("state".to_owned(), Data::from("idle")),
+                ("hidden".to_owned(), Data::Bool(hidden)),
+            ]
+            .into(),
+        ),
+    )
+}
+
+#[test]
+fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hidden_shown() {
+    let setting = |key: &str, on: bool| {
+        Change::put(path(&["attn", "settings", key]), Data::from(on.to_string()))
+    };
+    let mut window = Window::screen("sessions", SESSIONS);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            session("placed", false),
+            session("hidden", true),
+            Change::put(
+                path(&["attn", "placements", "placed"]),
+                Data::Map(
+                    [
+                        ("desktop".to_owned(), Data::from("d1")),
+                        ("order".to_owned(), Data::Integer(0)),
+                    ]
+                    .into(),
+                ),
+            ),
+            Change::put(
+                path(&["attn", "desktops", "d1"]),
+                Data::Map(
+                    [
+                        ("order_key".to_owned(), Data::from("a0")),
+                        ("slot".to_owned(), Data::Integer(1)),
+                    ]
+                    .into(),
+                ),
+            ),
+            setting("queue_mode_enabled", false),
+            setting("queue_show_hidden_sessions", true),
+        ])
+    });
+    window.frames(3);
+    let keys = |window: &Window| window.world().scripts.order(&"sessions".to_owned());
+    assert_eq!(keys(&window).as_deref(), Some(&["placed".to_owned()][..]));
+
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![setting("queue_mode_enabled", true)])
+    });
+    window.frames(3);
+    assert_eq!(
+        keys(&window).as_deref(),
+        Some(&["placed".to_owned(), "hidden".into()][..])
+    );
+}
+
+const AGES: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local items = kept.list("t.items", {
+	order = function(it, read)
+		return { "all", it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text(it.id .. " " .. math.floor(read.since(it.at) / 60) .. "m ago", {})
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "items", from = items })
+	end,
+}
+"#;
+
+#[test]
+fn a_row_that_shows_an_age_draws_it_again_when_the_minute_turns() {
+    let mut window = Window::screen("ages", AGES);
+    window.update(|world| {
+        world.scripts.set_now("2026-12-19T10:05:00Z");
+        world.scripts.apply(vec![Change::put(
+            vec!["t".into(), "items".into(), "a".into()],
+            Data::Map(
+                [
+                    ("id".to_owned(), Data::from("a")),
+                    ("at".to_owned(), Data::from("2026-12-19T10:00:00Z")),
+                ]
+                .into(),
+            ),
+        )])
+    });
+    window.frames(3);
+    assert!(said(&window).contains("a 5m ago"), "{}", said(&window));
+
+    window.update(|world| world.scripts.set_now("2026-12-19T10:06:00Z"));
+    window.frames(3);
+    assert!(said(&window).contains("a 6m ago"), "{}", said(&window));
+}
+
+const ROW_RUNS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+local items = kept.list("t.items", {
+	order = function(it, read)
+		return { "all", it.id }
+	end,
+	row = function(it, read, at)
+		task.spawn(function()
+			attn.run("session show", { id = it.id })
+		end)
+		return ui.text(it.id, {})
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "items", from = items })
+	end,
+}
+"#;
+
+#[test]
+fn a_command_run_while_a_row_is_built_is_refused_with_the_modules_line() {
+    let mut window = Window::screen("rows", ROW_RUNS);
+    window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
+    window.frames(3);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { problem: Some(problem), line: Some(_), .. }]
+                if problem.contains("from the person's own press or key")
+        ),
+        "{reports:?}"
+    );
+    assert!(window.world().called.is_empty());
+}

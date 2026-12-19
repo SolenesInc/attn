@@ -275,7 +275,11 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 	for name, content := range source.Files.Wire() {
 		files[name] = content
 	}
-	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Version: source.Version, Files: files}
+	screens := []protocol.ModuleScreen{}
+	for _, screen := range source.Manifest.Screens {
+		screens = append(screens, protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)})
+	}
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Version: source.Version, Files: files, Screens: screens}
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {

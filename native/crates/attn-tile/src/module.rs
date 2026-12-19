@@ -1,15 +1,14 @@
 //! The home's check of a module's folder before it applies it: every script compiles, and each
 //! screen starts once, as a tile starts it, against empty data.
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
 use rune_luau::{Script, Sources};
 
-use crate::doors::{self, Doors};
+use crate::doors::SharedDoors;
 use crate::host;
-use crate::timing::luau::{Reader, bind};
+use crate::screen::Screen;
 
 /// The problems in the module at `folder` whose screens start from `screens`, paths relative
 /// to the folder: none when every script compiles and every screen starts.
@@ -35,13 +34,9 @@ pub fn check(folder: &Path, screens: &[String]) -> Vec<String> {
 }
 
 fn start(sources: &Sources, screen: &str) -> Result<(), String> {
-    let doors = Rc::new(RefCell::new(Doors::default()));
-    let reader = Rc::new(Reader::default());
-    let bound = doors.clone();
-    let options = host::options::<()>(screen, &doors).setup(move |host| {
-        doors::bind(host, bound.clone())?;
-        host.register_module("@attn/kept", bind(host.lua(), &reader)?)
-    });
+    let doors = SharedDoors::default();
+    let kept = Screen::new(Rc::default(), doors.clone());
+    let options = host::options::<()>(screen, &doors, Some(&kept));
     let script = Script::with_options(screen, sources.clone().entry(screen), options);
     match script.error() {
         Some(error) => Err(format!("{screen}: {}", error.summary())),

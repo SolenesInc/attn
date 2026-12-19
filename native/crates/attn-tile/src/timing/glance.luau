@@ -65,4 +65,14 @@ local messages = {
 	end,
 }
 
-return kept.use({ chats = chats, messages = messages })
+local chat_list = kept.list("glance.chats", chats)
+local open_chat = kept.list("glance.chats.chat-0000.messages", messages)
+
+return {
+	render = function()
+		return ui.row({ grow = 1 }, {
+			ui.list({ key = "chats", from = chat_list }),
+			ui.list({ key = "messages", from = open_chat }),
+		})
+	end,
+}

@@ -285,8 +285,13 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 		if restored.Module.Running != 0 || restored.Module.Folder != nil {
 			t.Fatalf("restore = %+v, want the built-in running with no folder", restored.Module)
 		}
-		if got := awaitModuleSource(app, mark, "sessions", 0).Files["sessions.luau"]; got != string(shipped) {
+		builtIn := awaitModuleSource(app, mark, "sessions", 0)
+		if got := builtIn.Files["sessions.luau"]; got != string(shipped) {
 			t.Fatal("after restore the app did not receive sessions.luau as it ships")
+		}
+		want := protocol.ModuleScreen{Name: "sessions", Script: "sessions.luau", Place: protocol.ModulePlaceSidebar}
+		if len(builtIn.Screens) != 1 || builtIn.Screens[0] != want {
+			t.Fatalf("the app received the screens %+v, want %+v so it draws them without reading module.toml", builtIn.Screens, want)
 		}
 	})
 }

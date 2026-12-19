@@ -67,11 +67,56 @@ struct Placed {
     wake_at: Option<String>,
 }
 
+/// Which keys read each path, so a change finds the keys whose reads it touched.
+#[derive(Default)]
+pub struct Readers {
+    by_path: BTreeMap<Path, BTreeSet<String>>,
+}
+
+impl Readers {
+    pub fn add(&mut self, key: &str, reads: &[Path]) {
+        for read in reads {
+            self.by_path
+                .entry(read.clone())
+                .or_default()
+                .insert(key.to_owned());
+        }
+    }
+
+    pub fn remove(&mut self, key: &str, reads: &[Path]) {
+        for read in reads {
+            if let Some(readers) = self.by_path.get_mut(read) {
+                readers.remove(key);
+                if readers.is_empty() {
+                    self.by_path.remove(read);
+                }
+            }
+        }
+    }
+
+    /// The keys that read a path `touched` moved, a path under it or a path above it.
+    pub fn of(&self, touched: &Touched, keys: &mut BTreeSet<String>) {
+        for path in &touched.paths {
+            for end in 1..=path.len() {
+                if let Some(readers) = self.by_path.get(&path[..end]) {
+                    keys.extend(readers.iter().cloned());
+                }
+            }
+            for (read, readers) in self.by_path.range(path.clone()..) {
+                if !read.starts_with(path) {
+                    break;
+                }
+                keys.extend(readers.iter().cloned());
+            }
+        }
+    }
+}
+
 pub struct Ordered {
     list: Path,
     placed: HashMap<String, Placed>,
     order: BTreeSet<(Position, String)>,
-    readers: BTreeMap<Path, BTreeSet<String>>,
+    readers: Readers,
     wakes: BTreeMap<String, BTreeSet<String>>,
     sections: HashMap<String, usize>,
 }
@@ -82,7 +127,7 @@ impl Ordered {
             list,
             placed: HashMap::new(),
             order: BTreeSet::new(),
-            readers: BTreeMap::new(),
+            readers: Readers::default(),
             wakes: BTreeMap::new(),
             sections: HashMap::new(),
         }
@@ -103,18 +148,8 @@ impl Ordered {
                 keys.extend(self.placed.keys().cloned());
                 keys.extend(kept.keys(&self.list));
             }
-            for end in 1..=path.len() {
-                if let Some(readers) = self.readers.get(&path[..end]) {
-                    keys.extend(readers.iter().cloned());
-                }
-            }
-            for (read, readers) in self.readers.range(path.clone()..) {
-                if !read.starts_with(path) {
-                    break;
-                }
-                keys.extend(readers.iter().cloned());
-            }
         }
+        self.readers.of(touched, &mut keys);
         keys
     }
 
@@ -126,18 +161,21 @@ impl Ordered {
             .collect()
     }
 
+    /// The earliest time an order asked about that is still to come.
+    pub fn next_wake(&self, now: &str) -> Option<&str> {
+        self.wakes
+            .range::<str, _>((std::ops::Bound::Excluded(now), std::ops::Bound::Unbounded))
+            .next()
+            .map(|(at, _)| at.as_str())
+    }
+
     /// Takes the order function's run for `key`, or the item's removal.
     pub fn place(&mut self, key: &str, run: Option<Run>) {
         if let Some(old) = self.placed.remove(key) {
             self.unplace(key, old);
         }
         let Some(run) = run else { return };
-        for read in &run.reads {
-            self.readers
-                .entry(read.clone())
-                .or_default()
-                .insert(key.to_owned());
-        }
+        self.readers.add(key, &run.reads);
         if let Some(at) = &run.wake_at {
             self.wakes
                 .entry(at.clone())
@@ -161,14 +199,7 @@ impl Ordered {
     }
 
     fn unplace(&mut self, key: &str, old: Placed) {
-        for read in old.reads {
-            if let Some(readers) = self.readers.get_mut(&read) {
-                readers.remove(key);
-                if readers.is_empty() {
-                    self.readers.remove(&read);
-                }
-            }
-        }
+        self.readers.remove(key, &old.reads);
         if let Some(at) = old.wake_at
             && let Some(keys) = self.wakes.get_mut(&at)
         {

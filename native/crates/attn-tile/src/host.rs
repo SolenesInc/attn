@@ -2,17 +2,20 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use attn_protocol::ViewPartScript;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
-use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
+use rune_luau::{Completer, Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::doors::{self, Doors, SharedDoors};
 use crate::fences::{self, Account};
+use crate::kept::Change;
 use crate::nodes::{self, Dragged};
+use crate::screen::{self, Screen, Shared};
 
 /// What a script asked of attn, which the app carries out as its other parts' doors do.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +54,7 @@ pub struct Report<K = String> {
 pub struct Follow<K = String> {
     pub changed: bool,
     pub asked: Vec<Asked<K>>,
+    pub called: Vec<Called<K>>,
 }
 
 impl<K> Default for Follow<K> {
@@ -58,6 +62,104 @@ impl<K> Default for Follow<K> {
         Follow {
             changed: false,
             asked: Vec::new(),
+            called: Vec::new(),
+        }
+    }
+}
+
+/// One of attn's own commands a screen ran with `attn.run`: the app carries it out and gives
+/// the outcome, which the handler that ran it gets back.
+#[derive(Debug)]
+pub struct Called<K = String> {
+    pub tile: K,
+    pub command: String,
+    pub args: Data,
+    pub outcome: Outcome,
+}
+
+/// How a command a screen ran ended. Dropped without an answer, it ended unknown.
+pub struct Outcome(Option<Completer>);
+
+impl Outcome {
+    pub fn ok(mut self) {
+        self.give("ok", None);
+    }
+
+    pub fn refused(mut self, reason: impl Into<String>) {
+        self.give("refused", Some(reason.into()));
+    }
+
+    fn give(&mut self, outcome: &str, reason: Option<String>) {
+        if let Some(done) = self.0.take() {
+            let mut fields = BTreeMap::from([("outcome".to_owned(), Data::from(outcome))]);
+            if let Some(reason) = reason {
+                fields.insert("reason".to_owned(), Data::from(reason));
+            }
+            done.complete(Data::Map(fields));
+        }
+    }
+}
+
+impl Drop for Outcome {
+    fn drop(&mut self) {
+        self.give("unknown", None);
+    }
+}
+
+impl std::fmt::Debug for Outcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() {
+            "Outcome(waiting)"
+        } else {
+            "Outcome(given)"
+        })
+    }
+}
+
+/// A tile's script: a view's one file, or a module's files and the screen that starts them.
+#[derive(Clone)]
+enum Source {
+    View(ViewPartScript),
+    Module {
+        entry: String,
+        files: Arc<BTreeMap<String, String>>,
+    },
+}
+
+impl Source {
+    fn file(&self) -> &str {
+        match self {
+            Source::View(part) => &part.file,
+            Source::Module { entry, .. } => entry,
+        }
+    }
+
+    fn sources(&self) -> Sources {
+        match self {
+            Source::View(part) => Sources::new().with(&part.file, part.source.as_str()),
+            Source::Module { files, .. } => {
+                files.iter().fold(Sources::new(), |sources, (path, text)| {
+                    sources.with(path, text.as_str())
+                })
+            }
+        }
+        .entry(self.file())
+    }
+
+    fn same(&self, other: &Source) -> bool {
+        match (self, other) {
+            (Source::View(a), Source::View(b)) => a.source == b.source && a.file == b.file,
+            (
+                Source::Module {
+                    entry: a,
+                    files: fa,
+                },
+                Source::Module {
+                    entry: b,
+                    files: fb,
+                },
+            ) => a == b && (Arc::ptr_eq(fa, fb) || fa == fb),
+            _ => false,
         }
     }
 }
@@ -90,8 +192,9 @@ struct Tile<K> {
     key: RefCell<K>,
     name: RefCell<String>,
     script: RefCell<Rc<Script>>,
-    source: RefCell<ViewPartScript>,
+    source: RefCell<Source>,
     doors: SharedDoors,
+    screen: Rc<Screen>,
     account: RefCell<Account>,
     life: RefCell<Life>,
     render_error: RefCell<Option<String>>,
@@ -180,6 +283,7 @@ impl<K> Tile<K> {
 /// The scripted tiles of one window, by where each is drawn: one VM each.
 pub struct Scripts<S, K = String> {
     tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
+    shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
     started: Cell<u64>,
@@ -191,6 +295,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
     fn default() -> Scripts<S, K> {
         Scripts {
             tiles: RefCell::default(),
+            shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
             started: Cell::new(0),
@@ -215,7 +320,34 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         version: u64,
         given: impl FnOnce() -> Given,
     ) -> El {
-        let tile = self.tile(key, name, script, version, given);
+        self.draw_source(key, name, Source::View(script.clone()), version, given)
+    }
+
+    /// The body of a module's screen drawn at `key`, its script `entry` among `files`, as
+    /// [`Scripts::draw`] draws a view's tile.
+    pub fn draw_screen(
+        &self,
+        key: &K,
+        name: &str,
+        entry: &str,
+        files: &Arc<BTreeMap<String, String>>,
+    ) -> El {
+        let source = Source::Module {
+            entry: entry.to_owned(),
+            files: files.clone(),
+        };
+        self.draw_source(key, name, source, 0, Given::default)
+    }
+
+    fn draw_source(
+        &self,
+        key: &K,
+        name: &str,
+        source: Source,
+        version: u64,
+        given: impl FnOnce() -> Given,
+    ) -> El {
+        let tile = self.tile(key, name, source, version, given);
         let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
         tile.script.borrow().set_reduced_motion(reduced_motion);
         let body = match tile.life.borrow().clone() {
@@ -247,7 +379,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         &self,
         key: &K,
         name: &str,
-        script: &ViewPartScript,
+        script: Source,
         version: u64,
         given: impl FnOnce() -> Given,
     ) -> Rc<Tile<K>> {
@@ -255,15 +387,12 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             if *tile.name.borrow() != name {
                 name.clone_into(&mut tile.name.borrow_mut());
             }
-            let changed = {
-                let had = tile.source.borrow();
-                had.source != script.source || had.file != script.file
-            };
+            let changed = !tile.source.borrow().same(&script);
             if tile.given_version.replace(version) != version {
                 tile.take(&given());
             }
             if changed {
-                *tile.source.borrow_mut() = script.clone();
+                *tile.source.borrow_mut() = script;
                 self.start(&tile);
             }
             return tile;
@@ -276,13 +405,16 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             dark: given.dark,
             ..Doors::default()
         }));
-        let first = start::<S>(&self.vm_name(name), script, &doors);
+        let screen = Screen::new(self.shared.clone(), doors.clone());
+        let first = Rc::new(start::<S>(&self.vm_name(name), &script, &doors, &screen));
+        screen.attach(&first);
         let tile = Rc::new(Tile {
             key: RefCell::new(key.clone()),
             name: RefCell::new(name.to_owned()),
-            script: RefCell::new(Rc::new(first)),
-            source: RefCell::new(script.clone()),
+            script: RefCell::new(first),
+            source: RefCell::new(script),
             doors,
+            screen,
             account: RefCell::default(),
             life: RefCell::new(Life::Running),
             render_error: RefCell::default(),
@@ -311,12 +443,15 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
-        let script = start::<S>(
+        tile.screen.restart();
+        let script = Rc::new(start::<S>(
             &self.vm_name(&tile.name.borrow()),
             &tile.source.borrow(),
             &tile.doors,
-        );
-        *tile.script.borrow_mut() = Rc::new(script);
+            &tile.screen,
+        ));
+        tile.screen.attach(&script);
+        *tile.script.borrow_mut() = script;
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
         *tile.render_error.borrow_mut() = None;
@@ -423,6 +558,9 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 .last_cost_ms
                 .total_cmp(&b.account.borrow().last_cost_ms)
         });
+        for tile in &tiles {
+            tile.screen.due();
+        }
         let mut waiting = false;
         let mut planned_ms = 0.0;
         for tile in cheapest_first {
@@ -510,6 +648,16 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 waiting = true;
             }
         }
+        waiting |= self.place(&tiles, shown, tx);
+        for tile in &tiles {
+            let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
+            follow.called.extend(calls.into_iter().map(|call| Called {
+                tile: tile.key.borrow().clone(),
+                command: call.command,
+                args: call.args,
+                outcome: Outcome(Some(call.done)),
+            }));
+        }
         for tile in &tiles {
             let asks = std::mem::take(&mut tile.doors.borrow_mut().asks);
             follow.asked.extend(asks.into_iter().map(|ask| Asked {
@@ -524,6 +672,60 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             self.changes = self.changes.wrapping_add(1);
         }
         follow
+    }
+
+    /// Takes changes to the kept data every screen reads: the items they affect wait to be placed
+    /// again on the screens' next turns.
+    pub fn apply(&self, changes: Vec<Change>) {
+        let touched = self.shared.apply(changes);
+        let tiles = self.tiles.borrow();
+        for tile in tiles.values() {
+            tile.screen.touched(&touched);
+        }
+        if tiles.values().any(|tile| tile.screen.waiting())
+            && let Some(waker) = self.waker.borrow().clone()
+        {
+            waker();
+        }
+    }
+
+    /// The time screens read, as RFC 3339 in UTC.
+    pub fn set_now(&self, now: &str) {
+        self.shared.set_now(now);
+    }
+
+    /// The keys of the first list the screen at `key` declared, in its order.
+    pub fn order(&self, key: &K) -> Option<Rc<[String]>> {
+        self.tiles.borrow().get(key)?.screen.order_keys()
+    }
+
+    /// Places each screen's waiting items within a share of [`fences::PLACE_MS`], shown or
+    /// not, since attn's own actions follow a screen's order while it is hidden, and asks for
+    /// the frame its next placing or its next time needs. Whether items still wait.
+    fn place(&self, tiles: &[Rc<Tile<K>>], shown: &HashSet<K>, tx: &mut Tx) -> bool {
+        let placing: Vec<&Rc<Tile<K>>> = (tiles.iter())
+            .filter(|tile| tile.running() && tile.screen.waiting())
+            .collect();
+        let budget_ms = fences::PLACE_MS / placing.len().max(1) as f64;
+        let mut waiting = false;
+        for tile in placing {
+            let (placed, _) = entered(&tile.doors, || tile.screen.place(budget_ms));
+            waiting |= placed.waiting;
+        }
+        let now_s = self.shared.now_s();
+        let next_s = (tiles.iter())
+            .filter(|tile| tile.running())
+            .flat_map(|tile| {
+                let clock = (shown.contains(&*tile.key.borrow()) && tile.screen.clocked())
+                    .then(|| 60 - now_s.rem_euclid(60));
+                [tile.screen.next_wake_s(), clock]
+            })
+            .flatten()
+            .min();
+        if let Some(s) = next_s {
+            tx.wake_after(Duration::from_secs(s.max(1) as u64));
+        }
+        waiting
     }
 
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.
@@ -550,6 +752,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 tile.starts.get(),
                 tile.givens.get(),
                 tile.problem(),
+                tile.screen.revision(),
             )
                 .hash(&mut h);
         }
@@ -706,20 +909,27 @@ fn line_of(problem: &str) -> Option<u32> {
     rest.split(':').next()?.parse().ok()
 }
 
-fn start<S: 'static>(key: &str, part: &ViewPartScript, doors: &SharedDoors) -> Script {
-    let bind = doors.clone();
-    let options =
-        options::<S>(&part.file, doors).setup(move |host| doors::bind(host, bind.clone()));
-    let sources = Sources::new()
-        .with(&part.file, part.source.as_str())
-        .entry(&part.file);
-    Script::with_options(key, sources, options)
+fn start<S: 'static>(
+    key: &str,
+    source: &Source,
+    doors: &SharedDoors,
+    screen: &Rc<Screen>,
+) -> Script {
+    let screen = matches!(source, Source::Module { .. }).then_some(screen);
+    let options = options::<S>(source.file(), doors, screen);
+    Script::with_options(key, source.sources(), options)
 }
 
-/// A tile script's options, all but its setup: the fences, the palette, attn's nodes, and the
-/// check that the script returns a render function.
-pub(crate) fn options<S: 'static>(file: &str, doors: &SharedDoors) -> ScriptOptions {
+/// A tile script's options: the fences, the palette, attn's nodes and bindings, and the check
+/// that the script returns a render function. A module's screen also gets its kept data,
+/// `ui.list` and attn's commands.
+pub(crate) fn options<S: 'static>(
+    file: &str,
+    doors: &SharedDoors,
+    screen: Option<&Rc<Screen>>,
+) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
+    let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());
     let file = file.to_owned();
     let mut options = ScriptOptions::new()
         .time_limit(fences::ENTRY)
@@ -727,14 +937,28 @@ pub(crate) fn options<S: 'static>(file: &str, doors: &SharedDoors) -> ScriptOpti
         .node_limit(fences::NODES)
         .memory_limit(fences::MEMORY)
         .palette(nodes::palette())
-        .start(
-            move |_, module, _| match module.raw_get::<mlua::Value>("render")? {
-                mlua::Value::Function(_) => Ok(()),
-                _ => Err(mlua::Error::runtime(format!(
+        .setup(move |host| {
+            doors::bind(host, bound.clone())?;
+            if let Some(screen) = &binds {
+                doors::bind_attn(host, bound.clone())?;
+                screen::bind(host, screen)?;
+            }
+            Ok(())
+        })
+        .start(move |lua, module, _| {
+            if !matches!(
+                module.raw_get::<mlua::Value>("render")?,
+                mlua::Value::Function(_)
+            ) {
+                return Err(mlua::Error::runtime(format!(
                     "{file} returns no render function"
-                ))),
-            },
-        )
+                )));
+            }
+            match exported {
+                true => screen::exports(lua, module),
+                false => Ok(()),
+            }
+        })
         .around(move |_, mut tx, run| {
             let (asks, hits) = {
                 let mut d = around.borrow_mut();
@@ -766,7 +990,7 @@ pub(crate) fn options<S: 'static>(file: &str, doors: &SharedDoors) -> ScriptOpti
                 }
             }
         });
-    for node in nodes::nodes::<S>(doors) {
+    for node in nodes::nodes::<S>(doors, screen) {
         options = options.node(node);
     }
     options
@@ -782,6 +1006,7 @@ fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> E
         dark,
         reduced_motion,
         tile.account.borrow().strikes.len(),
+        tile.screen.revision(),
     )
         .hash(&mut h);
     let mut hash = h.finish();
@@ -854,7 +1079,9 @@ return { names = function() return names end, render = function() return ui.col(
         file: "names.luau".into(),
         source: LIST.into(),
     };
-    let script = start::<()>("names", &part, &Rc::default());
+    let doors = SharedDoors::default();
+    let screen = Screen::new(Rc::default(), doors.clone());
+    let script = start::<()>("names", &Source::View(part), &doors, &screen);
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()

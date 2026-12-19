@@ -1,0 +1,804 @@
+//! A module screen's data side: the kept data every screen of a window reads, the keyed lists a
+//! screen declares with `kept.list`, each held in order by its order function and placed a
+//! slice at a time, the rows its row function builds, and the `read` both functions get. Items
+//! and read values reach the script read-only.
+
+use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::{Rc, Weak};
+
+use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Tx, col};
+use rune_luau::mlua::{self, IntoLua, Lua, Table, Value};
+use rune_luau::{Data, Host, Press, Script};
+
+use crate::doors::SharedDoors;
+use crate::fences;
+use crate::kept::{Change, Kept, Path, Touched};
+use crate::order::{Ordered, Part, Position, Readers, Run};
+
+const KEPT: &str = r#"
+local declare, item_of, current, count, len, read, next_item, placed = ...
+local lists = {}
+local List = {}
+List.__index = List
+function List.count(self, section: string): number
+	return count(self.id, section)
+end
+function List.len(self): number
+	return len(self.id)
+end
+local kept = {}
+function kept.list(path: string, spec)
+	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or type(spec.row) ~= "function" then
+		error("kept.list(path, { order = function(item, read), row = function(item, read, at) })", 2)
+	end
+	local id = declare(path)
+	lists[id] = spec
+	return setmetatable({ id = id }, List)
+end
+kept.read = read
+local function place()
+	while true do
+		local id, key = next_item()
+		if id == nil then
+			return
+		end
+		placed(lists[id].order(item_of(id, key), read))
+	end
+end
+local function row()
+	local id, key, at = current()
+	return lists[id].row(item_of(id, key), read, at)
+end
+return table.freeze(kept), place, row
+"#;
+
+/// The names of the functions attn calls in a screen's VM, set on the table its script returns.
+pub(crate) const PLACE: &str = "__place";
+pub(crate) const ROW: &str = "__row";
+
+/// What every screen of a window reads: attn's kept data, and the time as RFC 3339 in UTC.
+#[derive(Default)]
+pub struct Shared {
+    pub(crate) kept: RefCell<Kept>,
+    now: RefCell<String>,
+    now_s: Cell<i64>,
+}
+
+impl Shared {
+    pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
+        self.kept.borrow_mut().apply(changes)
+    }
+
+    pub(crate) fn set_now(&self, now: &str) {
+        if *self.now.borrow() != now {
+            now.clone_into(&mut self.now.borrow_mut());
+            self.now_s.set(epoch(now));
+        }
+    }
+
+    pub(crate) fn now(&self) -> String {
+        self.now.borrow().clone()
+    }
+
+    pub(crate) fn now_s(&self) -> i64 {
+        self.now_s.get()
+    }
+}
+
+struct List {
+    path: Path,
+    ordered: Ordered,
+    waiting: BTreeSet<String>,
+    rows: Readers,
+    row_reads: HashMap<String, Vec<Path>>,
+    versions: HashMap<String, u64>,
+    clocked: HashSet<String>,
+    cursor: Option<String>,
+    keys: Option<Rc<[String]>>,
+    moved: u64,
+}
+
+impl List {
+    fn new(path: Path, kept: &Kept) -> List {
+        List {
+            waiting: kept.keys(&path).into_iter().collect(),
+            ordered: Ordered::new(path.clone()),
+            path,
+            rows: Readers::default(),
+            row_reads: HashMap::new(),
+            versions: HashMap::new(),
+            clocked: HashSet::new(),
+            cursor: None,
+            keys: None,
+            moved: 0,
+        }
+    }
+
+    fn redraw(&mut self, key: &str) {
+        *self.versions.entry(key.to_owned()).or_default() += 1;
+    }
+
+    fn keys(&mut self) -> Rc<[String]> {
+        self.keys
+            .get_or_insert_with(|| self.ordered.keys().map(str::to_owned).collect())
+            .clone()
+    }
+
+    fn under(&self, key: &str) -> Path {
+        let mut path = self.path.clone();
+        path.push(key.to_owned());
+        path
+    }
+}
+
+/// One screen's lists and the reads of the function running now.
+pub(crate) struct Screen {
+    shared: Rc<Shared>,
+    doors: SharedDoors,
+    lists: RefCell<Vec<List>>,
+    reads: RefCell<Vec<Path>>,
+    wake_at: RefCell<Option<String>>,
+    read_clock: Cell<bool>,
+    building: RefCell<Option<(usize, String, bool)>>,
+    placing: RefCell<Option<Placing>>,
+    script: RefCell<Weak<Script>>,
+    revision: Cell<u64>,
+    minute: Cell<i64>,
+}
+
+/// A turn of placing: when it started, what it may spend, what it placed, and the item whose order
+/// function runs now.
+struct Placing {
+    mark: Option<rune::ThreadCpuMark>,
+    started: rune::time::Instant,
+    budget_ms: f64,
+    items: usize,
+    current: Option<(usize, String)>,
+}
+
+impl Placing {
+    fn spent(&self) -> bool {
+        let cpu_ms = (self.mark)
+            .and_then(rune::thread_cpu_since)
+            .map_or(0.0, |ns| ns / 1e6);
+        let wall_ms = self.started.elapsed().as_secs_f64() * 1e3;
+        cpu_ms.max(wall_ms) >= self.budget_ms
+    }
+}
+
+/// What a turn of placing did.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Placed {
+    pub items: usize,
+    pub waiting: bool,
+}
+
+impl Screen {
+    pub(crate) fn new(shared: Rc<Shared>, doors: SharedDoors) -> Rc<Screen> {
+        Rc::new(Screen {
+            shared,
+            doors,
+            lists: RefCell::default(),
+            reads: RefCell::default(),
+            wake_at: RefCell::default(),
+            read_clock: Cell::new(false),
+            building: RefCell::default(),
+            placing: RefCell::default(),
+            script: RefCell::default(),
+            revision: Cell::new(0),
+            minute: Cell::new(0),
+        })
+    }
+
+    /// Forgets the lists of the VM before, for a new VM to declare its own.
+    pub(crate) fn restart(&self) {
+        self.lists.borrow_mut().clear();
+        *self.script.borrow_mut() = Weak::new();
+        self.moved();
+    }
+
+    pub(crate) fn attach(&self, script: &Rc<Script>) {
+        *self.script.borrow_mut() = Rc::downgrade(script);
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision.get()
+    }
+
+    fn moved(&self) {
+        self.revision.set(self.revision.get().wrapping_add(1));
+    }
+
+    /// Takes the paths a change of kept data touched: the items they affect wait to be placed
+    /// again, and the rows that read them are built again.
+    pub(crate) fn touched(&self, touched: &Touched) {
+        if touched.paths.is_empty() {
+            return;
+        }
+        let kept = self.shared.kept.borrow();
+        let mut moved = false;
+        for list in self.lists.borrow_mut().iter_mut() {
+            let affected = list.ordered.affected(&kept, touched);
+            let mut redraw = BTreeSet::new();
+            list.rows.of(touched, &mut redraw);
+            for path in &touched.paths {
+                if path.len() > list.path.len() && path.starts_with(&list.path) {
+                    redraw.insert(path[list.path.len()].clone());
+                } else if list.path.starts_with(path) {
+                    redraw.extend(affected.iter().cloned());
+                }
+            }
+            for key in &redraw {
+                list.redraw(key);
+            }
+            moved |= !affected.is_empty() || !redraw.is_empty();
+            list.waiting.extend(affected);
+        }
+        if moved {
+            self.moved();
+        }
+    }
+
+    /// Makes the items whose order asked about a time that has now passed wait to be placed, and
+    /// draws again the rows that show a time relative to now once the minute turns.
+    pub(crate) fn due(&self) {
+        let now = self.shared.now();
+        for list in self.lists.borrow_mut().iter_mut() {
+            list.waiting.extend(list.ordered.due(&now));
+        }
+        let minute = self.shared.now_s().div_euclid(60);
+        if self.minute.replace(minute) != minute && self.clocked() {
+            self.moved();
+        }
+    }
+
+    /// The earliest time an order asked about that has not come, in seconds from now.
+    pub(crate) fn next_wake_s(&self) -> Option<i64> {
+        let now = self.shared.now();
+        (self.lists.borrow().iter())
+            .filter_map(|list| list.ordered.next_wake(&now).map(epoch))
+            .min()
+            .map(|at| at - self.shared.now_s())
+    }
+
+    /// Whether a row on screen shows a time relative to now.
+    pub(crate) fn clocked(&self) -> bool {
+        self.lists
+            .borrow()
+            .iter()
+            .any(|list| !list.clocked.is_empty())
+    }
+
+    pub(crate) fn waiting(&self) -> bool {
+        self.lists
+            .borrow()
+            .iter()
+            .any(|list| !list.waiting.is_empty())
+    }
+
+    /// Places waiting items until `budget_ms` is spent, at most [`fences::PLACE_MS`] so the one
+    /// entry into the screen's VM stays inside its watchdog; an order function that fails leaves
+    /// its item out and the turn goes on.
+    pub(crate) fn place(&self, budget_ms: f64) -> Placed {
+        let Some(script) = self.script.borrow().upgrade() else {
+            return Placed::default();
+        };
+        *self.placing.borrow_mut() = Some(Placing {
+            mark: rune::thread_cpu_mark(),
+            started: rune::time::now(),
+            budget_ms: budget_ms.min(fences::PLACE_MS),
+            items: 0,
+            current: None,
+        });
+        while let Err(error) = script.query(PLACE, []) {
+            self.doors.borrow_mut().error = Some(error.summary().to_owned());
+            let failed = (self.placing.borrow_mut().as_mut()).and_then(|p| p.current.take());
+            let Some((id, key)) = failed else { break };
+            self.finish(id, &key, true, Run::default());
+        }
+        let items = self.placing.borrow_mut().take().map_or(0, |p| p.items);
+        if items > 0 {
+            self.moved();
+        }
+        Placed {
+            items,
+            waiting: self.waiting(),
+        }
+    }
+
+    /// The next waiting item whose order function runs, after placing at once each item that
+    /// was taken away; none once the turn has spent its budget or nothing waits.
+    fn next_item(&self) -> Option<(usize, String)> {
+        loop {
+            if (self.placing.borrow().as_ref()).is_none_or(Placing::spent) {
+                return None;
+            }
+            let next = (self.lists.borrow_mut().iter_mut().enumerate())
+                .find_map(|(id, list)| list.waiting.pop_first().map(|key| (id, key)));
+            let (id, key) = next?;
+            let exists = {
+                let lists = self.lists.borrow();
+                self.shared
+                    .kept
+                    .borrow()
+                    .get(&lists[id].under(&key))
+                    .is_some()
+            };
+            if !exists {
+                self.finish(id, &key, false, Run::default());
+                continue;
+            }
+            self.reads.borrow_mut().clear();
+            *self.wake_at.borrow_mut() = None;
+            if let Some(placing) = self.placing.borrow_mut().as_mut() {
+                placing.current = Some((id, key.clone()));
+            }
+            return Some((id, key));
+        }
+    }
+
+    fn placed(&self, position: &Data) {
+        let current = (self.placing.borrow_mut().as_mut()).and_then(|p| p.current.take());
+        let Some((id, key)) = current else { return };
+        let run = Run {
+            position: position_of(position),
+            reads: std::mem::take(&mut *self.reads.borrow_mut()),
+            wake_at: self.wake_at.borrow_mut().take(),
+        };
+        self.finish(id, &key, true, run);
+    }
+
+    fn finish(&self, id: usize, key: &str, exists: bool, run: Run) {
+        let mut lists = self.lists.borrow_mut();
+        let list = &mut lists[id];
+        list.ordered.place(key, exists.then_some(run));
+        if !exists {
+            if let Some(reads) = list.row_reads.remove(key) {
+                list.rows.remove(key, &reads);
+            }
+            list.versions.remove(key);
+            list.clocked.remove(key);
+            if list.cursor.as_deref() == Some(key) {
+                list.cursor = None;
+            }
+        }
+        list.keys = None;
+        list.moved += 1;
+        drop(lists);
+        if let Some(placing) = self.placing.borrow_mut().as_mut() {
+            placing.items += 1;
+        }
+    }
+
+    /// The keys of the screen's first list, in order: what attn's own actions follow.
+    pub(crate) fn order_keys(&self) -> Option<Rc<[String]>> {
+        self.lists.borrow_mut().first_mut().map(List::keys)
+    }
+
+    /// The first `n` keys of list `id` in order, each with the version its row is built at.
+    pub(crate) fn top(&self, id: usize, n: usize) -> Vec<(String, u64)> {
+        let lists = self.lists.borrow();
+        let Some(list) = lists.get(id) else {
+            return Vec::new();
+        };
+        (list.ordered.keys().take(n))
+            .map(|key| (key.to_owned(), list.versions.get(key).copied().unwrap_or(0)))
+            .collect()
+    }
+
+    pub(crate) fn lists(&self) -> usize {
+        self.lists.borrow().len()
+    }
+
+    pub(crate) fn sections(&self, id: usize, names: &[&str]) -> Vec<(String, usize)> {
+        names
+            .iter()
+            .map(|n| ((*n).to_owned(), self.count(id, n)))
+            .collect()
+    }
+
+    pub(crate) fn len(&self, id: usize) -> usize {
+        (self.lists.borrow().get(id)).map_or(0, |list| list.ordered.len())
+    }
+
+    pub(crate) fn count(&self, id: usize, section: &str) -> usize {
+        (self.lists.borrow().get(id)).map_or(0, |list| list.ordered.count(section))
+    }
+
+    /// The row of `key` in list `id`, as its row function builds it, recording what it read.
+    pub(crate) fn build_row<S: 'static>(&self, id: usize, key: &str, selected: bool) -> El {
+        let Some(script) = self.script.borrow().upgrade() else {
+            return rune::el();
+        };
+        self.reads.borrow_mut().clear();
+        self.read_clock.set(false);
+        *self.building.borrow_mut() = Some((id, key.to_owned(), selected));
+        let dark = self.doors.borrow().dark;
+        let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(ROW, dark));
+        *self.building.borrow_mut() = None;
+        if let Ok(mut doors) = self.doors.try_borrow_mut() {
+            doors.spent_ms += ms;
+        }
+        let reads = std::mem::take(&mut *self.reads.borrow_mut());
+        let mut lists = self.lists.borrow_mut();
+        if let Some(list) = lists.get_mut(id) {
+            if let Some(old) = list.row_reads.remove(key) {
+                list.rows.remove(key, &old);
+            }
+            list.rows.add(key, &reads);
+            list.row_reads.insert(key.to_owned(), reads);
+            match self.read_clock.get() {
+                true => list.clocked.insert(key.to_owned()),
+                false => list.clocked.remove(key),
+            };
+        }
+        el
+    }
+
+    /// The element of `ui.list` over list `id`: a scrolling viewport whose rows layout asks for as
+    /// they come into view, each built again only when its item, its reads or its cursor moved,
+    /// or, for a row that shows a time relative to now, when the minute did.
+    pub(crate) fn list_el<S: 'static>(
+        self: &Rc<Self>,
+        id: usize,
+        key: String,
+        row_height: f32,
+        open: Option<Press>,
+    ) -> El {
+        let prefix = (self.script.borrow().upgrade())
+            .map(|script| script.memo_prefix().to_owned())
+            .unwrap_or_default();
+        let Some(keys) = self.lists.borrow_mut().get_mut(id).map(List::keys) else {
+            return col().key(key);
+        };
+        let moved = self.lists.borrow()[id].moved;
+        let minute = self.shared.now_s() / 60;
+        let row_keys = keys.clone();
+        let rows = keys.clone();
+        let screen = self.clone();
+        let open_row = open.clone();
+        let list_key = key.clone();
+        let stack = col()
+            .key("rows")
+            .w_full()
+            .growth(GrowthSpec::default())
+            .virtual_rows(
+                keys.len(),
+                row_height,
+                move |_: &S, i| Cow::Owned(row_keys.get(i).cloned().unwrap_or_default()),
+                move |_: &S, i| {
+                    let Some(key) = rows.get(i) else {
+                        return rune::el();
+                    };
+                    let (selected, version) = {
+                        let lists = screen.lists.borrow();
+                        let list = &lists[id];
+                        let selected = list.cursor.as_deref() == Some(key.as_str());
+                        let mut h = DefaultHasher::new();
+                        (list.versions.get(key), selected).hash(&mut h);
+                        if list.clocked.contains(key) {
+                            minute.hash(&mut h);
+                        }
+                        (selected, h.finish())
+                    };
+                    let memo = format!("{prefix}{list_key}/{key}");
+                    rune::memo::memo_with_hash(memo.clone(), version, || {
+                        let row = screen.build_row::<S>(id, key, selected);
+                        let row = match &open_row {
+                            Some(open) => open.attach(row, vec![("key", Data::from(key.as_str()))]),
+                            None => row,
+                        };
+                        row.key(memo)
+                    })
+                },
+            )
+            .virtual_rows_version(moved);
+        let screen = self.clone();
+        let scroll = key.clone();
+        col()
+            .key(key)
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec::default())
+            .focusable(true)
+            .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| {
+                screen.key(s, id, ev, open.as_ref(), &scroll, tx)
+            })
+            .child(stack)
+    }
+
+    fn key<S: 'static>(
+        &self,
+        s: &mut S,
+        id: usize,
+        ev: &KeyEvent,
+        open: Option<&Press>,
+        scroll: &str,
+        tx: &mut Tx,
+    ) -> bool {
+        if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+            return false;
+        }
+        match ev.key {
+            rune::Key::Up | rune::Key::Down => {
+                let mut lists = self.lists.borrow_mut();
+                let Some(list) = lists.get_mut(id) else {
+                    return false;
+                };
+                let keys = list.keys();
+                if keys.is_empty() {
+                    return false;
+                }
+                let at = (list.cursor.as_ref()).and_then(|c| keys.iter().position(|k| k == c));
+                let last = keys.len() - 1;
+                let next = match (at, ev.key == rune::Key::Down) {
+                    (None, true) => 0,
+                    (None, false) => last,
+                    (Some(at), true) if at == last => 0,
+                    (Some(at), true) => at + 1,
+                    (Some(0), false) => last,
+                    (Some(at), false) => at - 1,
+                };
+                let to = keys[next].clone();
+                for key in list.cursor.iter().chain([&to]) {
+                    *list.versions.entry(key.clone()).or_default() += 1;
+                }
+                list.cursor = Some(to.clone());
+                drop(lists);
+                self.moved();
+                tx.scroll_into_view_in(scroll, to);
+                true
+            }
+            rune::Key::Enter => {
+                let cursor = (self.lists.borrow().get(id)).and_then(|list| list.cursor.clone());
+                match (cursor, open) {
+                    (Some(key), Some(open)) => {
+                        open.run(s, tx, vec![("key", Data::from(key))]);
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    fn item(&self, lua: &Lua, id: usize, key: &str) -> mlua::Result<Value> {
+        let lists = self.lists.borrow();
+        let Some(list) = lists.get(id) else {
+            return Ok(Value::Nil);
+        };
+        frozen(lua, self.shared.kept.borrow().get(&list.under(key)))
+    }
+
+    fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
+        let value = frozen(lua, self.shared.kept.borrow().get(&path));
+        self.reads.borrow_mut().push(path);
+        value
+    }
+
+    fn passed(&self, at: &str) -> bool {
+        if at <= self.shared.now.borrow().as_str() {
+            return true;
+        }
+        let mut wake = self.wake_at.borrow_mut();
+        if wake.as_deref().is_none_or(|w| at < w) {
+            *wake = Some(at.to_owned());
+        }
+        false
+    }
+
+    fn since(&self, at: &str) -> i64 {
+        self.read_clock.set(true);
+        self.shared.now_s() - epoch(at)
+    }
+
+    fn declare(&self, path: &str) -> usize {
+        let path: Path = path.split('.').map(str::to_owned).collect();
+        let list = List::new(path, &self.shared.kept.borrow());
+        let mut lists = self.lists.borrow_mut();
+        lists.push(list);
+        lists.len() - 1
+    }
+}
+
+/// A copy of `data` for module code, whose tables refuse writes.
+fn frozen(lua: &Lua, data: Option<&Data>) -> mlua::Result<Value> {
+    match data {
+        None => Ok(Value::Nil),
+        Some(Data::String(s)) => Ok(Value::String(lua.create_string(s)?)),
+        Some(data @ (Data::List(_) | Data::Map(_))) => {
+            // SAFETY: `push_frozen` leaves exactly the one value it builds on the stack.
+            unsafe { lua.exec_raw::<Value>((), |state| push_frozen(state, data, 0)) }
+        }
+        Some(other) => other.clone().into_lua(lua),
+    }
+}
+
+/// Deeper tables than this read as nil, as rune-luau's own copy of data reads them.
+const FROZEN_DEPTH: usize = 64;
+
+/// Pushes `data` with Luau's C API, each table read-only once its entries are set: one protected
+/// call for a whole item instead of one through mlua for each field.
+unsafe fn push_frozen(state: *mut mlua::ffi::lua_State, data: &Data, depth: usize) {
+    use mlua::ffi;
+    // SAFETY: each branch pushes exactly one value; a table's entries are pushed and set in turn.
+    unsafe {
+        match data {
+            Data::Nil => ffi::lua_pushnil(state),
+            Data::Bool(b) => ffi::lua_pushboolean(state, i32::from(*b)),
+            Data::Integer(i) => ffi::lua_pushnumber(state, *i as f64),
+            Data::Number(n) => ffi::lua_pushnumber(state, *n),
+            Data::String(s) => {
+                ffi::lua_pushlstring(state, s.as_ptr().cast(), s.len());
+            }
+            Data::List(_) | Data::Map(_) if depth >= FROZEN_DEPTH => ffi::lua_pushnil(state),
+            Data::List(items) => {
+                ffi::luaL_checkstack(state, 3, std::ptr::null());
+                ffi::lua_createtable(state, items.len().try_into().unwrap_or(0), 0);
+                for (i, item) in items.iter().enumerate() {
+                    push_frozen(state, item, depth + 1);
+                    ffi::lua_rawseti(state, -2, (i + 1) as _);
+                }
+                ffi::lua_setreadonly(state, -1, 1);
+            }
+            Data::Map(fields) => {
+                ffi::luaL_checkstack(state, 4, std::ptr::null());
+                ffi::lua_createtable(state, 0, fields.len().try_into().unwrap_or(0));
+                for (k, v) in fields {
+                    ffi::lua_pushlstring(state, k.as_ptr().cast(), k.len());
+                    push_frozen(state, v, depth + 1);
+                    ffi::lua_rawset(state, -3);
+                }
+                ffi::lua_setreadonly(state, -1, 1);
+            }
+        }
+    }
+}
+
+fn position_of(out: &Data) -> Option<Position> {
+    let Data::List(parts) = out else { return None };
+    Some(
+        parts
+            .iter()
+            .map(|part| match part {
+                Data::Bool(b) => Part::Bool(*b),
+                Data::Integer(i) => Part::Number(*i as f64),
+                Data::Number(n) => Part::Number(*n),
+                Data::String(s) => Part::Text(s.clone()),
+                _ => Part::Text(String::new()),
+            })
+            .collect(),
+    )
+}
+
+fn list_id(id: i64) -> usize {
+    usize::try_from(id - 1).unwrap_or(usize::MAX)
+}
+
+/// Binds `@attn/kept` for the screen and keeps the functions attn calls, which
+/// [`exports`] sets on the table the script returns.
+pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
+    let lua = host.lua();
+    let read = lua.create_table()?;
+    let s = screen.clone();
+    read.raw_set(
+        "item",
+        lua.create_function(move |lua, (list, key): (String, String)| {
+            let mut path: Path = list.split('.').map(str::to_owned).collect();
+            path.push(key);
+            s.read(lua, path)
+        })?,
+    )?;
+    let s = screen.clone();
+    read.raw_set(
+        "value",
+        lua.create_function(move |lua, path: mlua::Variadic<String>| {
+            s.read(lua, path.into_iter().collect())
+        })?,
+    )?;
+    let s = screen.clone();
+    read.raw_set(
+        "passed",
+        lua.create_function(move |_, at: String| Ok(s.passed(&at)))?,
+    )?;
+    let s = screen.clone();
+    read.raw_set(
+        "since",
+        lua.create_function(move |_, at: String| Ok(s.since(&at) as f64))?,
+    )?;
+    read.set_readonly(true);
+    let s = screen.clone();
+    let declare = lua.create_function(move |_, path: String| Ok(s.declare(&path) as i64 + 1))?;
+    let s = screen.clone();
+    let item =
+        lua.create_function(move |lua, (id, key): (i64, String)| s.item(lua, list_id(id), &key))?;
+    let s = screen.clone();
+    let current = lua.create_function(move |lua, ()| {
+        let (id, key, selected) = s
+            .building
+            .borrow()
+            .clone()
+            .ok_or_else(|| mlua::Error::runtime("no row is being built"))?;
+        let at = lua.create_table()?;
+        at.raw_set("selected", selected)?;
+        at.set_readonly(true);
+        Ok((id as i64 + 1, key, at))
+    })?;
+    let s = screen.clone();
+    let count = lua.create_function(move |_, (id, section): (i64, String)| {
+        Ok(s.count(list_id(id), &section) as i64)
+    })?;
+    let s = screen.clone();
+    let len = lua.create_function(move |_, id: i64| Ok(s.len(list_id(id)) as i64))?;
+    let s = screen.clone();
+    let next_item = lua.create_function(move |_, ()| {
+        Ok(match s.next_item() {
+            Some((id, key)) => (Some(id as i64 + 1), Some(key)),
+            None => (None, None),
+        })
+    })?;
+    let s = screen.clone();
+    let placed = lua.create_function(move |_, position: Data| {
+        s.placed(&position);
+        Ok(())
+    })?;
+    let (kept, place, row): (Table, mlua::Function, mlua::Function) = lua
+        .load(KEPT)
+        .set_name("=@attn/kept")
+        .call((declare, item, current, count, len, read, next_item, placed))?;
+    lua.set_named_registry_value(PLACE, place)?;
+    lua.set_named_registry_value(ROW, row)?;
+    host.register_module("@attn/kept", kept)
+}
+
+/// Sets the functions attn calls on `module`, the table the screen's script returned.
+pub(crate) fn exports(lua: &Lua, module: &Table) -> mlua::Result<()> {
+    for name in [PLACE, ROW] {
+        module.raw_set(name, lua.named_registry_value::<mlua::Function>(name)?)?;
+    }
+    Ok(())
+}
+
+/// Seconds since 1970 of an RFC 3339 time in UTC, `2026-12-18T23:00:00.000000Z`.
+pub fn epoch(at: &str) -> i64 {
+    let n = |from: usize, to: usize| {
+        at.get(from..to)
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
+    let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    days * 86_400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19)
+}
+
+/// The RFC 3339 time in UTC, to the second, of `ms` since 1970.
+pub fn instant(ms: i64) -> String {
+    let t = ms.div_euclid(1000);
+    let (days, secs) = (t.div_euclid(86_400), t.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        secs / 3600,
+        secs / 60 % 60,
+        secs % 60
+    )
+}

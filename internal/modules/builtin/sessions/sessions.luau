@@ -1,6 +1,7 @@
 --!strict
 -- The Sessions order rule (sidebar/queue.rs Places::of, bands_of, compare_turn_order) and a row
--- like queue_view.rs queue_row, as module code over attn's kept data.
+-- like queue_view.rs queue_row, as module code over attn's kept data. Each setting is read by its
+-- own path, so a change to one runs again only the order functions that read it.
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 
@@ -12,16 +13,19 @@ local DOT = {
 	launching = "text-2",
 }
 
+local function setting(read, name: string): boolean
+	return read.value("attn", "settings", name) == "true"
+end
+
 local function order(s, read)
-	local settings = read.value("attn", "settings")
 	if s.command_terminal or s.automations_queue then
 		return nil
 	end
 	local here = read.item("attn.placements", s.id)
-	if not here and not (s.hidden and settings.queue_mode_enabled and settings.queue_show_hidden_sessions) then
+	if not here and not (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions")) then
 		return nil
 	end
-	if s.crew_member and not settings.queue_crew_enabled then
+	if s.crew_member and not setting(read, "queue_crew_enabled") then
 		return { "crew", s.crew_member, s.id }
 	end
 	if s.parent_session_id and here then
@@ -85,4 +89,13 @@ local function row(s, read)
 	return ui.row({ key = s.id, h = 28, px = 8, gap = 6, align = "center", radius = 6, fill = if s.priority then "selected" else nil, opacity = if offline then 0.5 else 1 }, parts)
 end
 
-return kept.use({ sessions = { order = order, row = row } })
+local sessions = kept.list("attn.sessions", { order = order, row = row })
+
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text(sessions:count("turns") .. " waiting", { size = 12, color = "text-2" }),
+			ui.list({ key = "queue", from = sessions }),
+		})
+	end,
+}

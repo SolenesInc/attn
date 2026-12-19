@@ -5036,6 +5036,7 @@ model ModuleSourceEvent {
   module: string;
   version: int32; // 0: a built-in as it ships
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
+  screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
 }
 
 // A profile's own module was removed.

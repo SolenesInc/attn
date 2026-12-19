@@ -11188,6 +11188,9 @@ type ModuleSourceEvent struct {
 	// ProfileID corresponds to the JSON schema field "profile_id".
 	ProfileID string `json:"profile_id"`
 
+	// Screens corresponds to the JSON schema field "screens".
+	Screens []ModuleScreen `json:"screens"`
+
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`
 }

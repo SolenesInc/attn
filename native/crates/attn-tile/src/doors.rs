@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 use rune_luau::mlua;
-use rune_luau::{Data, Host};
+use rune_luau::{Completer, Data, Host};
 
 use crate::Ask;
 use crate::canvas::{Canvas, List, Shared};
@@ -22,6 +22,7 @@ pub(crate) struct Doors {
     pub(crate) user_event: bool,
     pub(crate) passive: bool,
     pub(crate) asks: Vec<Ask>,
+    pub(crate) calls: Vec<Call>,
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
@@ -33,6 +34,13 @@ pub(crate) struct Doors {
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
+
+/// An attn command a screen ran with `attn.run`, whose outcome resumes the handler that ran it.
+pub(crate) struct Call {
+    pub(crate) command: String,
+    pub(crate) args: Data,
+    pub(crate) done: Completer,
+}
 
 impl Doors {
     pub(crate) fn canvas(&mut self, name: &str) -> Option<Shared> {
@@ -196,6 +204,43 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
     )?;
 
     host.register_module("@attn/tile", m)
+}
+
+/// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
+/// press or key, and returns its outcome once attn carried it out.
+pub(crate) fn bind_attn(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
+    let m = host.lua().create_table()?;
+    let run = host.async_function("attn.run", move |lua, args, done| {
+        let mut args = args.into_iter();
+        let command = match args.next() {
+            Some(mlua::Value::String(name)) => name.to_string_lossy(),
+            _ => {
+                return Err(mlua::Error::runtime(
+                    "attn.run(command, args): command is a name",
+                ));
+            }
+        };
+        let args = match args.next() {
+            Some(table @ mlua::Value::Table(_)) => mlua::FromLua::from_lua(table, lua)?,
+            _ => Data::Nil,
+        };
+        let mut d = doors.borrow_mut();
+        if !d.user_event {
+            return Err(mlua::Error::runtime(format!(
+                "attn.run(\"{command}\"): a command runs once, from the person's own press or key"
+            )));
+        }
+        d.user_event = false;
+        d.calls.push(Call {
+            command,
+            args,
+            done,
+        });
+        Ok(())
+    })?;
+    m.raw_set("run", run)?;
+    m.set_readonly(true);
+    host.register_module("@attn/attn", m)
 }
 
 fn weight(value: &Data) -> usize {

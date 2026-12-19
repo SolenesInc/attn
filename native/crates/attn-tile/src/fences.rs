@@ -12,6 +12,10 @@ pub(crate) const START: Duration = Duration::from_millis(150);
 /// the tiles that take turns. 20 tiles of 4,000 moving circles cause 12.9 ms uncharged and 8.1 ms
 /// charged, at 22 turns a second each. Board while dragging causes 1.4 ms (8.8 ms in the prototype).
 pub(crate) const TILE_SLICE_MS: f64 = 8.0;
+/// The drawing thread's time a turn spends placing a screen's waiting items, the rest of the
+/// slice left to the rows it moves and a collector step: 40 rows in view cost 0.7 ms and the worst
+/// collector step after first load 2.9 ms on an M5 (the timing child's report, s-4bszvg).
+pub(crate) const PLACE_MS: f64 = 4.0;
 /// Honest tiles build at most 383 nodes a frame (Board); 4,000 boxes a frame cost 12 ms of update
 /// in the prototype. Building 20,000 took 7.4 of an entry's 8 ms; at 4,000 the cut lands at 1.4 ms.
 pub(crate) const NODES: usize = 4_000;

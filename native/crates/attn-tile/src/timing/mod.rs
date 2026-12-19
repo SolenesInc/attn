@@ -7,13 +7,11 @@ mod gc;
 pub(crate) mod luau;
 mod whole;
 
-use std::collections::BTreeSet;
-
 use rune_luau::Data;
 
-use crate::kept::{Change, Path};
-use crate::order::Ordered;
-use luau::{Spent, Vm};
+use crate::fences;
+use crate::kept::Change;
+use luau::Vm;
 use whole::{Whole, Worker};
 
 /// Rows a sidebar shows at once: 1,100 points of 28-point rows on the Mac.
@@ -39,6 +37,9 @@ impl Case {
         Case::Nested,
     ];
 
+    /// The cases a change touches every item in, which attn places a slice at a time.
+    pub const SLICED: [Case; 2] = [Case::EveryItemReads, Case::FirstLoad];
+
     pub fn title(self) -> &'static str {
         match self {
             Case::OneChanges => "1. One session changes",
@@ -47,6 +48,22 @@ impl Case {
             Case::Scrolling => "4. Scrolling, 3 rows a frame",
             Case::Nested => "5. Nested: one message arrives",
         }
+    }
+}
+
+/// Where the time of one step went, in milliseconds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spent {
+    pub order: f64,
+    pub row: f64,
+    pub native: f64,
+}
+
+impl std::ops::AddAssign for Spent {
+    fn add_assign(&mut self, other: Spent) {
+        self.order += other.order;
+        self.row += other.row;
+        self.native += other.native;
     }
 }
 
@@ -66,7 +83,6 @@ pub struct Line {
     pub median: f64,
     pub p99: f64,
     pub worst: f64,
-    pub copy: f64,
     pub order: f64,
     pub row: f64,
     pub native: f64,
@@ -85,12 +101,24 @@ pub struct WorkerLine {
     pub gc_worst_step: f64,
 }
 
+/// One sliced case: every turn of placing a change that touches every item, each turn placing
+/// until it spent the tile's slice and building the rows in view that moved.
+#[derive(Clone, Debug)]
+pub struct Turns {
+    pub case: Case,
+    pub changes: usize,
+    pub turns: usize,
+    pub median: f64,
+    pub p99: f64,
+    pub worst: f64,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Report {
     pub lines: Vec<Line>,
+    pub turns: Vec<Turns>,
     pub memory: Vec<(String, usize)>,
     pub sections: Vec<(String, usize)>,
-    pub copy_probe: Option<(f64, f64)>,
     pub seconds: f64,
 }
 
@@ -112,13 +140,12 @@ pub fn run(cases: &[Case], reps: usize, progress: &mut dyn FnMut(&str)) -> Repor
         report
             .memory
             .push(("Order VM after first load".into(), s.vm.memory()));
-        report.sections = ["turns", "snoozed", "settled", "crew"]
-            .map(|n| (n.to_owned(), s.ordered.count(n)))
-            .to_vec();
+        report.sections =
+            s.vm.screen
+                .sections(0, &["turns", "snoozed", "settled", "crew"]);
         report
             .sections
-            .push(("left out".into(), fixture::SESSIONS - s.ordered.len()));
-        report.copy_probe = Some(s.vm.copy_probe(&fixture::sessions_list()));
+            .push(("left out".into(), fixture::SESSIONS - s.vm.screen.len(0)));
         for case in session_cases {
             progress(case.title());
             report
@@ -128,6 +155,9 @@ pub fn run(cases: &[Case], reps: usize, progress: &mut dyn FnMut(&str)) -> Repor
                 report
                     .lines
                     .push(line(case, "whole list in a worker", &s.whole(case, reps)));
+            }
+            if Case::SLICED.contains(&case) {
+                report.turns.push(s.sliced(case, reps.div_ceil(10)));
             }
         }
         report.memory.push((
@@ -178,7 +208,6 @@ fn line(case: Case, mechanism: &'static str, samples: &[Sample]) -> Line {
         median: quantile(&totals, 0.5),
         p99: quantile(&totals, 0.99),
         worst: quantile(&totals, 1.0),
-        copy: share(|s| s.spent.copy),
         order: share(|s| s.spent.order),
         row: share(|s| s.spent.row),
         native: share(|s| s.spent.native),
@@ -207,23 +236,7 @@ fn cpu_ms<T>(f: impl FnOnce() -> T) -> (T, f64) {
     )
 }
 
-/// Seconds since 1970 of an RFC 3339 time in UTC, `2026-12-18T23:00:00.000000Z`.
-pub fn epoch(at: &str) -> i64 {
-    let n = |from: usize, to: usize| {
-        at.get(from..to)
-            .and_then(|s| s.parse::<i64>().ok())
-            .unwrap_or(0)
-    };
-    let (y, m, d) = (n(0, 4), n(5, 7), n(8, 10));
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    days * 86_400 + n(11, 13) * 3600 + n(14, 16) * 60 + n(17, 19)
-}
+pub use crate::screen::epoch;
 
 fn json_len_all(changes: &[Change]) -> usize {
     changes
@@ -250,50 +263,45 @@ fn json_len(data: &Data) -> usize {
     }
 }
 
-fn under(list: &Path, key: &str) -> Path {
-    let mut path = list.clone();
-    path.push(key.to_owned());
-    path
+/// The rows a list in view builds after a change: those in its first `VIEW` whose key or row
+/// version is new, as memoized rows of a virtual list are.
+fn fresh(now: &[(String, u64)], before: &[(String, u64)]) -> Vec<String> {
+    now.iter()
+        .filter(|row| !before.contains(row))
+        .map(|(key, _)| key.clone())
+        .collect()
 }
 
-type PickRows = dyn Fn(&Ordered, &[String], &BTreeSet<String>) -> Vec<String>;
+fn in_view(vm: &Vm) -> Vec<Vec<(String, u64)>> {
+    (0..vm.screen.lists())
+        .map(|id| vm.screen.top(id, VIEW))
+        .collect()
+}
 
-type PickSessionRows = dyn Fn(&[String], &[String], &[String]) -> Vec<String>;
+fn build_fresh(vm: &Vm, before: &[Vec<(String, u64)>], spent: &mut Spent) {
+    for (id, before) in before.iter().enumerate() {
+        for key in fresh(&vm.screen.top(id, VIEW), before) {
+            let at = clock::now();
+            vm.row(id, &key);
+            spent.row += luau::ms(at.elapsed());
+        }
+    }
+}
 
-/// Applies `changes`, runs the order function for each item they affect, and builds the rows
-/// `rows` picks from the list as it was and as it is: what one change costs the drawing thread.
-fn step(vm: &Vm, ordered: &mut [&mut Ordered], changes: Vec<Change>, rows: &PickRows) -> Sample {
+/// Applies `changes`, places every item they affect, and builds the rows in view that moved or
+/// changed: what one change costs the drawing thread.
+fn step(vm: &Vm, changes: Vec<Change>) -> Sample {
     gc::take();
-    let before: Vec<Vec<String>> = ordered
-        .iter()
-        .map(|o| o.keys().take(VIEW).map(str::to_owned).collect())
-        .collect();
+    let before = in_view(vm);
     let mut spent = Spent::default();
     let ((), total) = cpu_ms(|| {
         let at = clock::now();
-        let touched = vm.reader.kept.borrow_mut().apply(changes);
+        vm.apply(changes);
         spent.native += luau::ms(at.elapsed());
-        for (o, before) in ordered.iter_mut().zip(&before) {
-            let list_name = list_name(o.list());
-            let at = clock::now();
-            let keys = o.affected(&vm.reader.kept.borrow(), &touched);
-            spent.native += luau::ms(at.elapsed());
-            for key in &keys {
-                let path = under(o.list(), key);
-                let exists = vm.reader.kept.borrow().get(&path).is_some();
-                let run = exists.then(|| {
-                    let (run, s) = vm.order(list_name, &path);
-                    spent += s;
-                    run
-                });
-                let at = clock::now();
-                o.place(key, run);
-                spent.native += luau::ms(at.elapsed());
-            }
-            for key in rows(o, before, &keys) {
-                spent += vm.row(list_name, under(o.list(), &key));
-            }
-        }
+        let at = clock::now();
+        vm.place_all();
+        spent.order += luau::ms(at.elapsed());
+        build_fresh(vm, &before, &mut spent);
         vm.gc_step();
     });
     Sample {
@@ -304,60 +312,57 @@ fn step(vm: &Vm, ordered: &mut [&mut Ordered], changes: Vec<Change>, rows: &Pick
     }
 }
 
-fn list_name(list: &Path) -> &'static str {
-    match list.get(1).map(String::as_str) {
-        Some("sessions") => "sessions",
-        _ if list.last().is_some_and(|l| l == "messages") => "messages",
-        _ => "chats",
+/// The turns that place `changes` as a tile's turns do, each within the tile's slice: the
+/// drawing thread's time of each turn, with the rows in view it moved.
+fn turns(vm: &Vm, changes: Vec<Change>) -> Vec<f64> {
+    vm.apply(changes);
+    let mut turns = Vec::new();
+    while vm.screen.waiting() {
+        let before = in_view(vm);
+        let ((), ms) = cpu_ms(|| {
+            vm.screen.place(fences::PLACE_MS);
+            build_fresh(vm, &before, &mut Spent::default());
+            vm.gc_step();
+        });
+        turns.push(ms);
     }
+    turns
 }
 
-fn changed_rows(o: &Ordered, before: &[String], keys: &BTreeSet<String>) -> Vec<String> {
-    let now: Vec<String> = o.keys().take(VIEW).map(str::to_owned).collect();
-    let touched: Vec<String> = keys.iter().cloned().collect();
-    view_rows(&now, before, &touched)
-}
-
-fn view_rows(now: &[String], before: &[String], touched: &[String]) -> Vec<String> {
-    now.iter()
-        .take(VIEW)
-        .filter(|k| touched.contains(k) || !before.iter().take(VIEW).any(|b| b == *k))
-        .cloned()
+fn keys_of(keys: Vec<Data>) -> Vec<String> {
+    keys.into_iter()
+        .filter_map(|k| k.as_str().map(str::to_owned))
         .collect()
 }
 
-fn moved_in_view(o: &Ordered, before: &[String], _: &BTreeSet<String>) -> Vec<String> {
-    o.keys()
-        .take(VIEW)
-        .enumerate()
-        .filter(|(i, k)| before.get(*i).is_none_or(|b| b != k))
-        .map(|(_, k)| k.to_owned())
-        .collect()
-}
-
-fn top(o: &Ordered, _: &[String], _: &BTreeSet<String>) -> Vec<String> {
-    o.keys().take(VIEW).map(str::to_owned).collect()
+/// The tracked order and the whole-list order are two programs of one rule over one copy of the
+/// data: if they differ, a number measures a wrong program.
+fn same_order(tracked: &[String], whole: &[String], when: &str) {
+    if tracked.len() != whole.len() || tracked.iter().zip(whole).any(|(a, b)| a != b) {
+        let at = tracked.iter().zip(whole).position(|(a, b)| a != b);
+        let i = at.unwrap_or(0);
+        panic!(
+            "the tracked and whole-list orders differ {when}: {} and {} items, first difference at {at:?}: {:?} against {:?}",
+            tracked.len(),
+            whole.len(),
+            &tracked[i.saturating_sub(2)..(i + 3).min(tracked.len())],
+            &whole[i.saturating_sub(2)..(i + 3).min(whole.len())]
+        );
+    }
 }
 
 struct Sessions {
     vm: Vm,
-    ordered: Ordered,
     worker_memory: usize,
 }
 
 impl Sessions {
     fn new() -> Sessions {
-        let vm = Vm::new(
-            "sessions",
-            include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau"),
-            fixture::NOW,
-        );
-        let mut ordered = Ordered::new(fixture::sessions_list());
-        step(&vm, &mut [&mut ordered], fixture::sessions_load(), &top);
+        let vm = Vm::new("sessions", include_str!("sessions.luau"), fixture::NOW);
+        step(&vm, fixture::sessions_load());
         vm.script.collect_garbage();
         Sessions {
             vm,
-            ordered,
             worker_memory: 0,
         }
     }
@@ -366,32 +371,19 @@ impl Sessions {
         let vm = &self.vm;
         match case {
             Case::OneChanges => (0..reps)
-                .map(|r| {
-                    let (_, change) = fixture::session_change(r);
-                    step(vm, &mut [&mut self.ordered], vec![change], &changed_rows)
-                })
+                .map(|r| step(vm, vec![fixture::session_change(r).1]))
                 .collect(),
             Case::EveryItemReads => (0..reps)
-                .map(|r| {
-                    step(
-                        vm,
-                        &mut [&mut self.ordered],
-                        vec![fixture::every_item_reads(r)],
-                        &moved_in_view,
-                    )
-                })
+                .map(|r| step(vm, vec![fixture::every_item_reads(r)]))
                 .collect(),
             Case::FirstLoad => (0..reps)
                 .map(|_| {
-                    let load = fixture::sessions_load();
-                    *vm.reader.kept.borrow_mut() = Default::default();
-                    self.ordered = Ordered::new(fixture::sessions_list());
-                    step(vm, &mut [&mut self.ordered], load, &top)
+                    vm.empty(&["attn"]);
+                    step(vm, fixture::sessions_load())
                 })
                 .collect(),
             Case::Scrolling => {
-                let keys: Vec<String> = self.ordered.keys().map(str::to_owned).collect();
-                let list = fixture::sessions_list();
+                let keys = vm.keys(0);
                 (0..reps)
                     .map(|frame| {
                         gc::take();
@@ -399,7 +391,9 @@ impl Sessions {
                         let mut spent = Spent::default();
                         let ((), total) = cpu_ms(|| {
                             for key in &keys[first..first + SCROLL_ROWS] {
-                                spent += vm.row("sessions", under(&list, key));
+                                let at = clock::now();
+                                vm.row(0, key);
+                                spent.row += luau::ms(at.elapsed());
                             }
                             vm.gc_step();
                         });
@@ -416,21 +410,40 @@ impl Sessions {
         }
     }
 
+    fn sliced(&mut self, case: Case, changes: usize) -> Turns {
+        let vm = &self.vm;
+        let mut all = Vec::new();
+        for r in 0..changes {
+            let change = match case {
+                Case::FirstLoad => {
+                    vm.empty(&["attn"]);
+                    fixture::sessions_load()
+                }
+                _ => vec![fixture::every_item_reads(r)],
+            };
+            all.extend(turns(vm, change));
+        }
+        Turns {
+            case,
+            changes,
+            turns: all.len(),
+            median: quantile(&all, 0.5),
+            p99: quantile(&all, 0.99),
+            worst: quantile(&all, 1.0),
+        }
+    }
+
     fn whole(&mut self, case: Case, reps: usize) -> Vec<Sample> {
         let worker = Worker::start(fixture::NOW);
         worker.send(fixture::sessions_load(), Whole::Sessions);
         let first = worker.answer();
         self.worker_memory = first.memory;
         let mut order: Vec<String> = keys_of(first.keys);
-        let list = fixture::sessions_list();
-        *self.vm.reader.kept.borrow_mut() = Default::default();
-        self.vm
-            .reader
-            .kept
-            .borrow_mut()
-            .apply(fixture::sessions_load());
-        self.reorder();
-        same_order(&self.ordered, &order, "after first load");
+        let vm = &self.vm;
+        vm.empty(&["attn"]);
+        vm.apply(fixture::sessions_load());
+        vm.place_all();
+        same_order(&vm.keys(0), &order, "after first load");
         let samples = (0..reps)
             .map(|r| {
                 let (changes, rows): (Vec<Change>, &PickSessionRows) = match case {
@@ -450,7 +463,7 @@ impl Sessions {
                     }),
                 };
                 if case == Case::FirstLoad {
-                    *self.vm.reader.kept.borrow_mut() = Default::default();
+                    vm.empty(&["attn"]);
                 }
                 let touched: Vec<String> = changes
                     .iter()
@@ -458,7 +471,7 @@ impl Sessions {
                     .collect();
                 gc::take();
                 let ((), send_ms) = cpu_ms(|| {
-                    self.vm.reader.kept.borrow_mut().apply(changes.clone());
+                    vm.apply(changes.clone());
                     worker.send(changes, Whole::Sessions);
                 });
                 let wall = clock::now();
@@ -468,9 +481,11 @@ impl Sessions {
                 let ((), take_ms) = cpu_ms(|| {
                     let before = std::mem::replace(&mut order, keys_of(answer.keys));
                     for key in rows(&order, &before, &touched) {
-                        spent += self.vm.row("sessions", under(&list, &key));
+                        let at = clock::now();
+                        vm.row(0, &key);
+                        spent.row += luau::ms(at.elapsed());
                     }
-                    self.vm.gc_step();
+                    vm.gc_step();
                 });
                 spent.native += send_ms;
                 Sample {
@@ -481,81 +496,39 @@ impl Sessions {
                 }
             })
             .collect();
-        self.reorder();
-        same_order(&self.ordered, &order, case.title());
+        vm.place_all();
+        same_order(&vm.keys(0), &order, case.title());
         samples
     }
-
-    /// Orders every kept session again from scratch.
-    fn reorder(&mut self) {
-        let list = fixture::sessions_list();
-        self.ordered = Ordered::new(list.clone());
-        let keys = self.vm.reader.kept.borrow().keys(&list);
-        for key in keys {
-            let (run, _) = self.vm.order("sessions", &under(&list, &key));
-            self.ordered.place(&key, Some(run));
-        }
-    }
 }
 
-/// The tracked order and the whole-list order are two programs of one rule over one copy of the
-/// data: if they differ, a number measures a wrong program.
-fn same_order(tracked: &Ordered, whole: &[String], when: &str) {
-    let tracked: Vec<&str> = tracked.keys().collect();
-    if tracked.len() != whole.len() || tracked.iter().zip(whole).any(|(a, b)| a != b) {
-        let at = tracked.iter().zip(whole).position(|(a, b)| a != b);
-        let i = at.unwrap_or(0);
-        panic!(
-            "the tracked and whole-list orders differ {when}: {} and {} items, first difference at {at:?}: {:?} against {:?}",
-            tracked.len(),
-            whole.len(),
-            &tracked[i.saturating_sub(2)..(i + 3).min(tracked.len())],
-            &whole[i.saturating_sub(2)..(i + 3).min(whole.len())]
-        );
-    }
-}
+type PickSessionRows = dyn Fn(&[String], &[String], &[String]) -> Vec<String>;
 
-fn keys_of(keys: Vec<Data>) -> Vec<String> {
-    keys.into_iter()
-        .filter_map(|k| k.as_str().map(str::to_owned))
+fn view_rows(now: &[String], before: &[String], touched: &[String]) -> Vec<String> {
+    now.iter()
+        .take(VIEW)
+        .filter(|k| touched.contains(k) || !before.iter().take(VIEW).any(|b| b == *k))
+        .cloned()
         .collect()
 }
 
 struct Nested {
     vm: Vm,
-    chats: Ordered,
-    messages: Ordered,
 }
 
 impl Nested {
     fn new() -> Nested {
         let vm = Vm::new("glance", include_str!("glance.luau"), fixture::NOW);
-        let mut chats = Ordered::new(fixture::chats_list());
-        let mut messages = Ordered::new(fixture::messages_list(fixture::OPEN_CHAT));
-        step(
-            &vm,
-            &mut [&mut chats, &mut messages],
-            fixture::chats_load(),
-            &top,
-        );
+        step(&vm, fixture::chats_load());
         vm.script.collect_garbage();
-        Nested {
-            vm,
-            chats,
-            messages,
-        }
+        Nested { vm }
     }
 
     fn tracked(&mut self, reps: usize) -> Vec<Sample> {
         (0..reps)
             .map(|r| {
                 let (_, _, changes) = fixture::message_arrives(r);
-                step(
-                    &self.vm,
-                    &mut [&mut self.chats, &mut self.messages],
-                    changes,
-                    &changed_rows,
-                )
+                step(&self.vm, changes)
             })
             .collect()
     }
@@ -566,33 +539,24 @@ impl Nested {
             open: fixture::OPEN_CHAT,
         };
         worker.send(fixture::chats_load(), open);
-        *self.vm.reader.kept.borrow_mut() = Default::default();
-        self.chats = Ordered::new(fixture::chats_list());
-        self.messages = Ordered::new(fixture::messages_list(fixture::OPEN_CHAT));
-        step(
-            &self.vm,
-            &mut [&mut self.chats, &mut self.messages],
-            fixture::chats_load(),
-            &top,
-        );
+        let vm = &self.vm;
+        vm.empty(&["glance"]);
+        vm.apply(fixture::chats_load());
+        vm.place_all();
         let mut lists = worker.answer().keys.into_iter().map(|l| match l {
             Data::List(keys) => keys_of(keys),
             _ => Vec::new(),
         });
         let mut chat_order = lists.next().unwrap_or_default();
         let mut message_order = lists.next().unwrap_or_default();
-        same_order(&self.chats, &chat_order, "for chats after first load");
-        same_order(
-            &self.messages,
-            &message_order,
-            "for messages after first load",
-        );
+        same_order(&vm.keys(0), &chat_order, "for chats after first load");
+        same_order(&vm.keys(1), &message_order, "for messages after first load");
         (0..reps)
             .map(|r| {
                 let (chat, message, changes) = fixture::message_arrives(r);
                 gc::take();
                 let ((), send_ms) = cpu_ms(|| {
-                    self.vm.reader.kept.borrow_mut().apply(changes.clone());
+                    vm.apply(changes.clone());
                     worker.send(changes, open);
                 });
                 let wall = clock::now();
@@ -608,18 +572,19 @@ impl Nested {
                     let messages = lists.next().unwrap_or_default();
                     let chat_id = fixture::chat_path(chat).pop().unwrap_or_default();
                     for key in view_rows(&chats, &chat_order, &[chat_id]) {
-                        spent += self.vm.row("chats", under(&fixture::chats_list(), &key));
+                        let at = clock::now();
+                        vm.row(0, &key);
+                        spent.row += luau::ms(at.elapsed());
                     }
                     for key in view_rows(&messages, &message_order, std::slice::from_ref(&message))
                     {
-                        spent += self.vm.row(
-                            "messages",
-                            under(&fixture::messages_list(fixture::OPEN_CHAT), &key),
-                        );
+                        let at = clock::now();
+                        vm.row(1, &key);
+                        spent.row += luau::ms(at.elapsed());
                     }
                     chat_order = chats;
                     message_order = messages;
-                    self.vm.gc_step();
+                    vm.gc_step();
                 });
                 spent.native += send_ms;
                 Sample {
@@ -641,15 +606,38 @@ impl Report {
             self.seconds
         );
         out.push_str(&format!(
-            "Sessions in each section after first load: {}.\n\nCopy in, order fn, row fn and native (applying changes, finding affected items, keeping the order) are shares of the drawing thread's time, timed by the monotonic clock inside each sample. GC is the time inside collector steps, timed by the same clock from the VM's interrupt, which Luau calls as each step starts and ends; steps also run inside the copies and the functions as allocation assists, so GC overlaps them. The interrupt that times them is itself not measured.\n\n",
+            "Sessions in each section after first load: {}.\n\nPlacing (the order functions with the copies of what they read), row fn and native (applying changes and finding affected items) are shares of the drawing thread's time, timed by the monotonic clock inside each sample. GC is the time inside collector steps, timed by the same clock from the VM's interrupt, which Luau calls as each step starts and ends; steps also run inside the copies and the functions as allocation assists, so GC overlaps them. The interrupt that times them is itself not measured.\n\n",
             self.sections.iter().map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(", ")
         ));
-        out.push_str("| Case | Mechanism | Median | p99 | Worst | Copy in | Order fn | Row fn | Native | GC | Worst GC step |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+        out.push_str("| Case | Mechanism | Median | p99 | Worst | Placing | Row fn | Native | GC | Worst GC step |\n|---|---|---|---|---|---|---|---|---|---|\n");
         for l in &self.lines {
             out.push_str(&format!(
-                "| {} | {} | {:.3} | {:.3} | {:.3} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.3} |\n",
-                l.case.title(), l.mechanism, l.median, l.p99, l.worst, l.copy, l.order, l.row, l.native, l.gc, l.gc_worst_step
+                "| {} | {} | {:.3} | {:.3} | {:.3} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {:.3} |\n",
+                l.case.title(),
+                l.mechanism,
+                l.median,
+                l.p99,
+                l.worst,
+                l.order,
+                l.row,
+                l.native,
+                l.gc,
+                l.gc_worst_step
             ));
+        }
+        if !self.turns.is_empty() {
+            out.push_str(&format!("\n### Placed in turns, as a tile's turns place them\n\nEach turn places waiting items until it has spent {} ms, then builds the rows in view that moved and takes one collector step. A turn may not pass the tile's slice of {} ms.\n\n| Case | Changes | Turns | Median turn | p99 turn | Worst turn |\n|---|---|---|---|---|---|\n", fences::PLACE_MS, fences::TILE_SLICE_MS));
+            for t in &self.turns {
+                out.push_str(&format!(
+                    "| {} | {} | {} | {:.3} | {:.3} | {:.3} |\n",
+                    t.case.title(),
+                    t.changes,
+                    t.turns,
+                    t.median,
+                    t.p99,
+                    t.worst
+                ));
+            }
         }
         out.push_str("\n### Whole list in a worker: the worker's side\n\n| Case | Worker median | p99 | Worst | Taking changes in | Change to order p99 (wall) | Worst GC step |\n|---|---|---|---|---|---|---|\n");
         for l in &self.lines {
@@ -665,9 +653,6 @@ impl Report {
                     w.gc_worst_step
                 ));
             }
-        }
-        if let Some((clone, pushed)) = self.copy_probe {
-            out.push_str(&format!("\nCopying one kept session into the VM: {pushed:.1} µs, of which {clone:.1} µs is the Rust clone of its data.\n"));
         }
         out.push_str("\n### Memory\n\n| What | KB |\n|---|---|\n");
         for (what, bytes) in &self.memory {

@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 mod world;
 
 use std::collections::HashSet;

@@ -6,6 +6,7 @@ use rune::{Drag, El, KeyEvent, Phase, PointerEvent, Tx, canvas_with, col, el};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
+use crate::screen::Screen;
 
 pub(crate) fn tokens(dark: bool) -> Tokens {
     attn_ui::colors::scheme_for(None).colors(dark).ui
@@ -87,14 +88,37 @@ fn number(v: f32) -> Data {
     Data::Number(f64::from(v))
 }
 
-pub(crate) fn nodes<S: 'static>(doors: &SharedDoors) -> Vec<HostNode> {
-    vec![
+pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: Option<&Rc<Screen>>) -> Vec<HostNode> {
+    let mut nodes = vec![
         keys::<S>(doors.clone()),
         drag::<S>(),
         canvas::<S>(doors.clone()),
         button::<S>(),
         toggle::<S>(),
-    ]
+    ];
+    nodes.extend(screen.map(|screen| list::<S>(screen.clone())));
+    nodes
+}
+
+/// A script's `ui.list({ from = kept.list(...), onOpen = function(event), rowHeight = 28 })`: the
+/// list's items in the order its order function gives, a row each as its row function builds it.
+fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
+    HostNode::new("list", move |args| {
+        let id = match args.data("from") {
+            Some(Data::Map(fields)) => match fields.get("id") {
+                Some(Data::Integer(id)) => *id,
+                Some(Data::Number(id)) => *id as i64,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        let id = usize::try_from(id - 1)
+            .map_err(|_| "ui.list needs from = a list kept.list made".to_owned())?;
+        let key = args.string("key").unwrap_or("list").to_owned();
+        let height = args.number("rowHeight").unwrap_or(28.0) as f32;
+        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen")))
+    })
+    .props(|name| matches!(name, "from" | "onOpen" | "rowHeight"))
 }
 
 /// A script's `ui.keys`: the keys it binds and the function it runs on them, the function

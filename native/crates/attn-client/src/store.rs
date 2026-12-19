@@ -1,14 +1,15 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, Weak};
 
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
-    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage, OutpostInfo,
-    PR, PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
-    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
-    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleScreen,
+    ModuleSourceEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
+    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
+    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
+    WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -140,7 +141,11 @@ pub struct Facts {
     /// over.
     pub daemon_instance: String,
     pub sessions: Arc<Vec<Session>>,
+    /// Each session's revision, by id: it rises whenever the daemon sends that session again.
+    pub session_revisions: Arc<SessionRevisions>,
     pub profiles: Arc<Profiles>,
+    /// The modules that run for the selected profile, by name, as the daemon last sent them.
+    pub modules: Arc<BTreeMap<String, Arc<ModuleSource>>>,
     pub desktops: Arc<Vec<Desktop>>,
     /// The tiles the last arrangement moved between the selected profile's desktops, each from
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
@@ -222,6 +227,38 @@ pub struct Facts {
     pub plugins: Arc<Plugins>,
     /// The chats this app has shown since it started, by session, as their couriers left them.
     pub chats: Arc<BTreeMap<String, Arc<Chat>>>,
+}
+
+/// The revision of every session, so a reader that keeps its own copy of sessions learns which
+/// changed without comparing them.
+#[derive(Clone, Debug, Default)]
+pub struct SessionRevisions {
+    pub of: HashMap<String, u64>,
+    last: u64,
+}
+
+impl SessionRevisions {
+    fn all(sessions: &[Session], last: u64) -> SessionRevisions {
+        let last = last + 1;
+        SessionRevisions {
+            of: sessions.iter().map(|s| (s.id.clone(), last)).collect(),
+            last,
+        }
+    }
+
+    fn bump(&mut self, id: &str) {
+        self.last += 1;
+        self.of.insert(id.to_owned(), self.last);
+    }
+}
+
+/// One module's files as they run for the selected profile, and the screens its manifest
+/// declares.
+#[derive(Clone, Debug)]
+pub struct ModuleSource {
+    pub version: i64,
+    pub files: Arc<BTreeMap<String, String>>,
+    pub screens: Vec<ModuleScreen>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -667,7 +704,7 @@ impl AppMachine {
 
 /// Which slices of `Facts` a change touched, and which a window reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct Slices(u32);
+pub struct Slices(u64);
 
 impl Slices {
     pub const NONE: Slices = Slices(0);
@@ -703,7 +740,8 @@ impl Slices {
     pub const MACHINE: Slices = Slices(1 << 29);
     pub const HOME_PATHS: Slices = Slices(1 << 30);
     pub const CHATS: Slices = Slices(1 << 31);
-    pub const ALL: Slices = Slices(u32::MAX);
+    pub const MODULES: Slices = Slices(1 << 32);
+    pub const ALL: Slices = Slices(u64::MAX);
 
     pub const fn union(self, other: Slices) -> Slices {
         Slices(self.0 | other.0)
@@ -926,6 +964,11 @@ impl Store {
                 .filter(|run| run.install_kind != "home");
             facts.daemon_instance = state.daemon_instance_id.unwrap_or_default();
             facts.sessions = Arc::new(state.sessions.unwrap_or_default());
+            facts.session_revisions = Arc::new(SessionRevisions::all(
+                &facts.sessions,
+                facts.session_revisions.last,
+            ));
+            facts.modules = Arc::default();
             facts.shared_codex = Arc::new(Some(SharedCodex {
                 profile_id: state.selected_profile_id.clone().unwrap_or_default(),
                 state: state.shared_codex,
@@ -1259,6 +1302,38 @@ impl Store {
         });
     }
 
+    /// A module's files for a profile; only the selected profile's are kept.
+    pub(crate) fn set_module(&self, event: ModuleSourceEvent) {
+        self.change(|facts| {
+            if event.profile_id != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            let source = ModuleSource {
+                version: event.version,
+                files: Arc::new(event.files),
+                screens: event.screens,
+            };
+            let same = |had: &Arc<ModuleSource>| {
+                had.version == source.version && had.files == source.files
+            };
+            if facts.modules.get(&event.module).is_some_and(same) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.modules).insert(event.module, Arc::new(source));
+            Slices::MODULES
+        });
+    }
+
+    pub(crate) fn remove_module(&self, profile: &str, module: &str) {
+        self.change(|facts| {
+            if profile != facts.profiles.selected || !facts.modules.contains_key(module) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.modules).remove(module);
+            Slices::MODULES
+        });
+    }
+
     pub(crate) fn set_crew(&self, crew: Vec<CrewMember>) {
         self.change(|facts| {
             facts.crew = Arc::new(crew);
@@ -1428,7 +1503,12 @@ impl Store {
                 facts.held_terminals = Arc::default();
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();
-                changed |= Slices::SETTINGS | Slices::ASKS | Slices::VENTS | Slices::HOME_PATHS;
+                facts.modules = Arc::default();
+                changed |= Slices::SETTINGS
+                    | Slices::ASKS
+                    | Slices::VENTS
+                    | Slices::HOME_PATHS
+                    | Slices::MODULES;
                 if facts
                     .tile_contents
                     .tiles
@@ -1490,6 +1570,7 @@ impl Store {
     pub(crate) fn upsert_session(&self, session: Session) {
         self.change(|facts| {
             let mut sessions = (*facts.sessions).clone();
+            Arc::make_mut(&mut facts.session_revisions).bump(&session.id);
             match sessions.iter_mut().find(|s| s.id == session.id) {
                 Some(known) => *known = session,
                 None => sessions.push(session),
@@ -1512,6 +1593,7 @@ impl Store {
                     .cloned()
                     .collect(),
             );
+            Arc::make_mut(&mut facts.session_revisions).of.remove(id);
             Slices::SESSIONS
         });
     }
@@ -1525,6 +1607,10 @@ impl Store {
                 .filter(|s| seen.insert(s.id.clone()))
                 .collect();
             facts.sessions = Arc::new(sessions);
+            facts.session_revisions = Arc::new(SessionRevisions::all(
+                &facts.sessions,
+                facts.session_revisions.last,
+            ));
             Slices::SESSIONS
         });
     }

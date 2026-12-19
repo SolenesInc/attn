@@ -10,15 +10,16 @@ use attn_protocol::{
     GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
     GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage,
     HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    KittyImageResultMessage, KittyPlacementsMessage, NotificationListResultMessage,
-    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
-    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
-    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
-    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
-    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
-    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
-    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
+    KittyImageResultMessage, KittyPlacementsMessage, ModuleRemovedEvent, ModuleSourceEvent,
+    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
+    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
+    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
+    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
+    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
+    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
+    go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1113,6 +1114,17 @@ impl Task {
             }
             "phones_updated" => {
                 self.store.set_phones(parse(&header.event, text)?);
+                None
+            }
+            "module_source" => {
+                self.store
+                    .set_module(parse::<ModuleSourceEvent>(&header.event, text)?);
+                None
+            }
+            "module_removed" => {
+                let message: ModuleRemovedEvent = parse(&header.event, text)?;
+                self.store
+                    .remove_module(&message.profile_id, &message.module);
                 None
             }
             "crew_updated" => {

@@ -1,24 +1,27 @@
 //! A window of scripted tiles on a windowless Rune runtime, for the tests and the measuring
 //! example: the test moves the frame clock and says what the last frame's update cost.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
 use attn_protocol::ViewPartScript;
-use attn_tile::{Asked, Data, Given, Scripts, Stats};
+use attn_tile::{Asked, Called, Data, Given, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
 pub const CELL: (f32, f32) = (300.0, 200.0);
 pub const COLUMNS: usize = 5;
 pub const FRAME: f64 = 1.0 / 60.0;
+pub const SCREEN: &str = "screen.luau";
 
 pub struct World {
     pub scripts: Scripts<World>,
     pub tiles: Vec<(String, ViewPartScript)>,
+    pub screens: Vec<(String, Arc<BTreeMap<String, String>>)>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     pub asked: Vec<Asked>,
+    pub called: Vec<Called>,
     pub wakes: Arc<AtomicU32>,
     pub given: Given,
     pub givens_taken: std::cell::Cell<u32>,
@@ -98,6 +101,15 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
         .filter(|(key, _)| world.shown.contains(key))
         .collect();
     let mut grid = col().key("root");
+    for (key, files) in &world.screens {
+        if world.shown.contains(key) {
+            grid = grid.child(
+                el().key(format!("cell.{key}"))
+                    .size(world.cell.0, world.cell.1)
+                    .child(world.scripts.draw_screen(key, key, SCREEN, files)),
+            );
+        }
+    }
     for line in shown.chunks(COLUMNS) {
         let mut cells = row();
         for (key, part) in line {
@@ -127,6 +139,7 @@ fn poll(world: &mut World, now: f64, tx: &mut Tx) -> bool {
     let (follow, ms) = cpu_ms(|| world.scripts.follow(&world.shown, now, world.update_ms, tx));
     world.poll_ms.set(world.poll_ms.get() + ms);
     world.asked.extend(follow.asked);
+    world.called.extend(follow.called);
     follow.changed
 }
 
@@ -159,8 +172,10 @@ impl Window {
             scripts: Scripts::default(),
             shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
             tiles,
+            screens: Vec::new(),
             update_ms: 0.0,
             asked: Vec::new(),
+            called: Vec::new(),
             wakes: Arc::default(),
             cell,
             givens_taken: std::cell::Cell::new(0),
@@ -180,6 +195,17 @@ impl Window {
             .init(move || world)
             .headless_runtime(size, Env::new(true, 1.0));
         Window { rt }
+    }
+
+    /// A module's screen `key`, its script `source`, alone in the window and shown.
+    pub fn screen(key: &str, source: &str) -> Window {
+        let mut window = Window::new(Vec::new());
+        let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), source.to_owned())]));
+        window.update(|world| {
+            world.screens.push((key.to_owned(), files));
+            world.shown.insert(key.to_owned());
+        });
+        window
     }
 
     pub fn frames(&mut self, n: usize) {
