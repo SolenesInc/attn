@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "dec1e9cc58b7524431686dfc245a36e26fc564a2",
+  "head": "fd9080fbaebd14044969d9f0f91925ca70caa9cb",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 359.065,
+    "ranOn": "2dd2c9746aa3053da9c4402aff2271b4ee81509b"
+  },
+  "noMediaReason": "Behaviour-preserving Go refactor of the chat engine; no visible surface changed",
+  "recordings": []
+}

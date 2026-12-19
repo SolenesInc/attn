@@ -1,0 +1,1 @@
+Chats now run on a protocol-neutral engine in `internal/chat`: the journal reader, Conn and turn loop moved out of the ACP code, and ACP became one `chat.Mapper` whose Step can Wake, mark Stopping and SetState. Behaviour is unchanged (no test expectation moved); this is the base the Claude Agent SDK port (s-q7pqgq) plugs its own mapper into.
