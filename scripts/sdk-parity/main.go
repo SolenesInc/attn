@@ -17,6 +17,7 @@ const usage = `usage: sdk-parity <command>
   timings [--runs N] [--env K=V] family/name  run the reference N times and print each lifecycle event's time and the window it derives
   probes [--manifest path] [--out dir]     write the rule probes the manifest calls for into the scenario folders; delete those it no longer does
   sweep                                    run every Options value and every pair of fields through the reference, forward and reversed, into corpus/sweep.jsonl
+  fixture family/name ...                  record the pinned CLI's answers to control requests the reference never sends, ten identical runs
 
 Linked as "claude", the binary is the tap: it reads tap.json beside the link.
 Linked as "fake-mcp", it serves a scenario's stdio MCP server: fake-mcp <name> <server.json>.
@@ -54,6 +55,8 @@ func main() {
 		err = probesCommand(os.Args[2:])
 	case "sweep":
 		err = sweepCommand(os.Args[2:])
+	case "fixture":
+		err = fixtureCommand(os.Args[2:])
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return

@@ -90,6 +90,18 @@ func statusCommand(args []string) error {
 			fc.inForce++
 		}
 	}
+	fixtures, err := fixtureRecordings()
+	if err != nil {
+		return err
+	}
+	for name, r := range fixtures {
+		for _, id := range m.RowsOf(sdkparity.Observe(r)) {
+			exercisedBy[id]++
+			if !m.Declares(id) {
+				problems = append(problems, fmt.Sprintf("fixtures/%s exercises %s, which the manifest lacks; run sdk-parity manifest %s", name, id, m.SDK))
+			}
+		}
+	}
 	ids := make([]string, 0, len(c.Rows))
 	for id, l := range c.Rows {
 		fc := count(l.Family)
@@ -158,6 +170,26 @@ func statusCommand(args []string) error {
 		return fmt.Errorf("%d problems", len(problems))
 	}
 	return nil
+}
+
+// fixtureRecordings reads each recorded fixture: the CLI's answers to control requests the reference never sends.
+func fixtureRecordings() (map[string]sdkparity.Recording, error) {
+	root := filepath.Join(corpusDir(), "fixtures")
+	metas, err := filepath.Glob(filepath.Join(root, "*", "*", "meta.json"))
+	if err != nil {
+		return nil, err
+	}
+	fixtures := map[string]sdkparity.Recording{}
+	for _, meta := range metas {
+		dir := filepath.Dir(meta)
+		r, err := sdkparity.ReadRecording(os.DirFS(dir), ".")
+		if err != nil {
+			return nil, err
+		}
+		rel, _ := filepath.Rel(root, dir)
+		fixtures[filepath.ToSlash(rel)] = r
+	}
+	return fixtures, nil
 }
 
 func classificationFiles() (map[string][]byte, error) {

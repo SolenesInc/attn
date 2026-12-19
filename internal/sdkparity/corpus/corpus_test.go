@@ -71,6 +71,31 @@ func TestEveryScenarioHasItsRecording(t *testing.T) {
 	}
 }
 
+func TestEveryFixtureIsRecordedAndScrubbed(t *testing.T) {
+	names, err := corpus.FixtureNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		spec, err := corpus.FS.ReadFile("fixtures/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := sdkparity.ReadRecording(corpus.FS, "fixtures/"+name)
+		if err != nil {
+			t.Errorf("fixtures/%s has no recording; run go run ./scripts/sdk-parity fixture %s: %v", name, name, err)
+			continue
+		}
+		sum := sha256.Sum256(spec)
+		if got := hex.EncodeToString(sum[:]); rec.Meta.ScenarioSHA256 != got || rec.Meta.Scenario != name {
+			t.Errorf("fixtures/%s changed after it was recorded; run go run ./scripts/sdk-parity fixture %s", name, name)
+		}
+		for _, long := range sdkparity.LongStrings(rec, scenarioText(t, spec)) {
+			t.Errorf("fixtures/%s/%s %s holds a %d-byte string the scrub missed: %.80q", name, long.File, long.Path, len(long.Value), long.Value)
+		}
+	}
+}
+
 func TestEveryManifestRowIsClassified(t *testing.T) {
 	m, err := corpus.Manifest()
 	if err != nil {

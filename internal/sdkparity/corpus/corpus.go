@@ -13,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
-//go:embed pin.json deviations.txt manifest.json classification scenarios recordings
+//go:embed pin.json deviations.txt manifest.json classification scenarios recordings fixtures
 var FS embed.FS
 
 type Entry struct {
@@ -47,6 +47,17 @@ func RecordingNames() ([]string, error) {
 		return nil
 	})
 	sort.Strings(names)
+	return names, err
+}
+
+// FixtureNames lists each fixture spec, fixtures/<family>/<name>.json: control requests the reference never sends,
+// whose answers from the real CLI sit beside it in fixtures/<family>/<name>/.
+func FixtureNames() ([]string, error) {
+	paths, err := fs.Glob(FS, "fixtures/*/*.json")
+	var names []string
+	for _, p := range paths {
+		names = append(names, strings.TrimSuffix(strings.TrimPrefix(p, "fixtures/"), ".json"))
+	}
 	return names, err
 }
 

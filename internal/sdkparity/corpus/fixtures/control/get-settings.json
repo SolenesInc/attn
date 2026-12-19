@@ -1,0 +1,12 @@
+{
+  "base": "control/read-methods",
+  "send": [
+    {
+      "type": "control_request",
+      "request_id": "get-settings-1",
+      "request": {
+        "subtype": "get_settings"
+      }
+    }
+  ]
+}
