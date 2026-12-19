@@ -1,0 +1,1 @@
+attn doc patch now refuses unknown keys in --ops (and data after the array) instead of ignoring them, and its help names the keys the code reads: insert_after takes `after`, format takes `mode` add or remove. Before, the documented `after_id`/`id`/`on` were dropped silently, so a block landed at the top of the document and a mark was never removed.
