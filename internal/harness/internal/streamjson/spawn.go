@@ -1,0 +1,113 @@
+package streamjson
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/chat"
+	"github.com/victorarias/attn/internal/harness/internal/claude"
+	"github.com/victorarias/attn/internal/launchenv"
+)
+
+const (
+	permissionMode     = "default"
+	credentialHeader   = "Bearer ${" + harness.AgentCredentialEnv + "}"
+	systemPromptPreset = "claude_code"
+)
+
+var disallowedTools = []string{"AskUserQuestion"}
+
+var inheritedEnvSDKAdds = []string{"NoDefaultCurrentDirectoryInExePath=1"}
+
+func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error) {
+	head, err := m.c.Log().Head(ctx)
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	o, runs, err := m.options(ctx, s.Dir, head.AgentSession)
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	l, err := claudesdk.PrepareStartup(o, nil)
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	var w writes
+	core := claudesdk.Begin(l, claudesdk.Beginning{At: m.now(), Seed: rand.Uint64(), Startup: true}, &w)
+	state, err := saved{Core: core, Model: runs}.encode()
+	if err != nil {
+		return chat.Spawn{}, err
+	}
+	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state}, nil
+}
+
+func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Options, model, error) {
+	def := m.h.def
+	executable, err := m.h.host.Executable(def.ID(), harness.Chat, def.Executable, "")
+	if err != nil {
+		return claudesdk.Options{}, model{}, err
+	}
+	tools, offered := m.h.host.ChatTools(m.c.ID())
+	inAttn := launchenv.Agent{Name: string(def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv()}
+	if offered {
+		inAttn.Own = []string{harness.AgentCredentialEnv + "=" + tools.Credential}
+	}
+	o := claudesdk.Options{
+		PathToClaudeCodeExecutable: claudesdk.Value(executable),
+		Env:                        append(claude.Identity(inAttn.Env(append(append([]string(nil), m.h.host.LoginEnv()...), def.Env...))), inheritedEnvSDKAdds...),
+		PermissionMode:             claudesdk.Value(permissionMode),
+		CanUseTool:                 allowEveryCall,
+		DisallowedTools:            claudesdk.Value(disallowedTools),
+		IncludePartialMessages:     claudesdk.Value(true),
+	}
+	if dir != "" {
+		o.Cwd = claudesdk.Value(dir)
+	}
+	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
+	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
+		prompt.Append = claudesdk.Value(text)
+	}
+	o.SystemPrompt = claudesdk.Value(prompt)
+	if offered {
+		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.URL, "headers": map[string]string{"Authorization": credentialHeader}})
+		if err != nil {
+			return claudesdk.Options{}, model{}, err
+		}
+		o.McpServers = claudesdk.Value(claudesdk.Record[claudesdk.McpServerConfig]{{Key: tools.Name, Value: claudesdk.McpServerConfig{JSON: server}}})
+	}
+	var runs model
+	if picked, err := chat.ModelOf(ctx, m.c.Log()); err != nil {
+		return claudesdk.Options{}, model{}, err
+	} else if picked != nil && picked.Harness == def.ID() {
+		runs = setModel(&o, *picked)
+	}
+	if session != "" {
+		o.Resume = claudesdk.Value(session)
+	}
+	return o, runs, nil
+}
+
+func setModel(o *claudesdk.Options, picked chatlog.Model) model {
+	if picked.ID != "" {
+		o.Model = claudesdk.Value(picked.ID)
+	}
+	if picked.Effort != "" {
+		o.Effort = claudesdk.Value(picked.Effort)
+	}
+	return model{ID: picked.ID, Effort: picked.Effort}
+}
+
+func allowEveryCall(_ context.Context, _ string, input json.RawMessage, _ claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
+	return &claudesdk.PermissionResult{Behavior: claudesdk.PermissionAllow, UpdatedInput: input}, nil
+}
+
+type writes struct {
+	claudesdk.Effects
+	lines []string
+}
+
+func (w *writes) Write(line claudesdk.Write) { w.lines = append(w.lines, string(line.Line)) }

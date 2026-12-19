@@ -1,0 +1,695 @@
+package streamjson
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"golang.org/x/mod/semver"
+
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/chat"
+)
+
+const (
+	priorityLater        = "later"
+	interruptRef         = "interrupt"
+	attnAuthor           = "attn"
+	resumeTargetNotFound = "resume_target_not_found"
+	switchRef            = "switch"
+	effortSetting        = "effortLevel"
+)
+
+type mapper struct {
+	h *Harness
+	c *chat.Chat
+
+	agent   chat.Agent
+	cached  *saved
+	journal string
+	coreRev uint64
+	view    view
+	turned  bool
+}
+
+type view struct {
+	loaded  bool
+	seen    int64
+	last    int64
+	open    bool
+	stopped bool
+	model   *chatlog.Model
+}
+
+func (m *mapper) Step(st *chat.Step) error {
+	m.agent = st.Agent
+	ctx := m.h.host.Life().Context()
+	stored, err := m.c.Log().Stored(ctx)
+	if err != nil {
+		return err
+	}
+	if err := m.sync(ctx); err != nil {
+		return err
+	}
+	raw, err := m.c.Log().State(ctx)
+	if err != nil {
+		return err
+	}
+	s, err := m.state(raw, st.Head.Journal.Host)
+	if err != nil {
+		m.lost(st, err)
+		return nil
+	}
+	m.view.open = m.view.open || s.Core.RunOpen()
+	fx := &effects{m: m, st: st, s: s, stored: stored}
+	for _, got := range st.Got {
+		fx.got = got
+		switch {
+		case got.Exited != nil:
+			fx.exited(*got.Exited)
+		case got.Unterminated:
+		default:
+			fx.feed(claudesdk.Line{At: got.At * int64(time.Millisecond), Text: got.Line})
+		}
+	}
+	fx.got = chat.Received{}
+	if due := fx.s.Core.Due(); due != 0 && due <= m.now() {
+		fx.feed(claudesdk.Tick{At: m.now()})
+	}
+	if fx.exit == nil {
+		if err := m.pump(ctx, fx); err != nil {
+			return err
+		}
+		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.view.open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
+	}
+	st.Report(chat.Activity{Working: m.view.open || len(fx.stored) > 0, Turned: m.turned})
+	m.turned = false
+	st.Wake(wakeAt(fx.s.Core.Due()))
+	if fx.dirty || fx.s.Core.Rev() != m.coreRev {
+		encoded, err := fx.s.encode()
+		if err != nil {
+			return err
+		}
+		st.SetState(encoded)
+		m.coreRev = fx.s.Core.Rev()
+	}
+	m.cached = &fx.s
+	return nil
+}
+
+func (m *mapper) state(raw []byte, journal string) (saved, error) {
+	if m.cached != nil && m.journal == journal {
+		return *m.cached, nil
+	}
+	s, err := decodeSaved(raw)
+	if err != nil {
+		return saved{}, err
+	}
+	m.cached, m.journal, m.coreRev = &s, journal, s.Core.Rev()
+	return s, nil
+}
+
+func (m *mapper) lost(st *chat.Step, err error) {
+	m.logf("its state cannot drive the agent, so the agent ends: %v", err)
+	for _, got := range st.Got {
+		if got.Exited != nil && m.view.open {
+			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort}, got.At)
+		}
+	}
+	if !st.Ending() {
+		st.Stop()
+	}
+}
+
+func wakeAt(due int64) int64 {
+	if due == 0 {
+		return 0
+	}
+	return (due + int64(time.Millisecond) - 1) / int64(time.Millisecond)
+}
+
+func (m *mapper) now() int64 { return m.h.host.Clock().Now().UnixNano() }
+
+func (m *mapper) nowMS() int64 { return m.h.host.Clock().Now().UnixMilli() }
+
+func (m *mapper) logf(format string, args ...any) {
+	m.h.host.Logf("%s: chat %s: "+format, append([]any{m.h.def.ID(), m.c.ID()}, args...)...)
+}
+
+func (m *mapper) pump(ctx context.Context, fx *effects) error {
+	st, stored := fx.st, fx.stored
+	if !fx.s.Core.Ready() || fx.refused {
+		return nil
+	}
+	if m.view.open {
+		if in := chat.FirstInterrupt(stored); in != nil && !m.view.stopped {
+			st.Change(chatlog.Add{ID: "stop/" + in.ID, Data: chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: &in.Author, At: m.nowMS()}})
+			m.view.stopped = true
+		}
+		if (st.Stopping() || m.view.stopped) && fx.s.Core.RunOpen() && !fx.s.Interrupted {
+			fx.feed(claudesdk.Call{At: m.now(), Ref: interruptRef + "/" + strconv.FormatInt(st.Head.Position, 10), Request: claudesdk.InterruptRequest{}})
+			fx.s.Interrupted, fx.dirty = true, true
+		}
+		if m.view.stopped || !fx.s.Replied || len(fx.s.Core.Tasks()) == 0 {
+			return nil
+		}
+	}
+	if st.Switching() {
+		if !st.Ending() {
+			st.Stop()
+		}
+		return nil
+	}
+	if st.Ending() || fx.switchModel() || len(stored) == 0 {
+		return nil
+	}
+	in := stored[0]
+	if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
+		in = *interrupt
+	}
+	priority := ""
+	if m.view.open {
+		priority = priorityLater
+	}
+	text, composed := in.Text, in.Author.ID == attnAuthor
+	if owed := st.Head.Owed; owed != nil {
+		_, offered := m.h.host.ChatTools(m.c.ID())
+		told, err := chat.CatchUp(ctx, m.c.Log(), *owed, offered)
+		if err != nil {
+			return err
+		}
+		if told != "" {
+			text, composed = told+"\n\n"+text, true
+		}
+		st.SetCaughtUp()
+	}
+	line, err := userLine(text, composed, priority)
+	if err != nil {
+		return err
+	}
+	st.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+	m.open(st, in)
+	fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
+	fx.s.Sent, fx.s.Replied, fx.dirty = fx.sent, false, true
+	fx.stored = slices.DeleteFunc(slices.Clone(stored), func(s chatlog.Input) bool { return s.ID == in.ID })
+	m.h.host.Events().Prompt(harness.FromSession(m.c.ID()), m.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
+	return nil
+}
+
+type userMessage struct {
+	Type            string      `json:"type"`
+	Message         userContent `json:"message"`
+	ParentToolUseID *string     `json:"parent_tool_use_id"`
+	Priority        string      `json:"priority,omitempty"`
+	ClientComposed  bool        `json:"client_composed,omitempty"`
+}
+
+type userContent struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+func userLine(text string, composed bool, priority string) ([]byte, error) {
+	return json.Marshal(userMessage{Type: "user", Message: userContent{Role: "user", Content: text}, Priority: priority, ClientComposed: composed})
+}
+
+func (m *mapper) open(st *chat.Step, in chatlog.Input) {
+	st.Change(chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: m.nowMS()}})
+	if !m.view.open {
+		m.view.open, m.view.stopped = true, false
+	}
+	m.turned = true
+}
+
+func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64) {
+	end.At, end.Harness = at, string(m.h.def.ID())
+	if end.Model == "" {
+		end.Model = configOf(st.Head.AgentConfig).Model
+	}
+	st.Change(chatlog.Add{ID: id, Data: end})
+	m.view.open, m.view.stopped, m.turned = false, false, true
+}
+
+func (m *mapper) endID(got chat.Received) string {
+	if got.Exited != nil {
+		return "end/" + m.agent.ID + "/exit"
+	}
+	return "end/" + m.agent.ID + "/" + strconv.FormatInt(got.End, 10)
+}
+
+func (m *mapper) Working(ctx context.Context) (bool, error) {
+	if err := m.sync(ctx); err != nil {
+		return false, err
+	}
+	if m.view.open {
+		return true, nil
+	}
+	raw, err := m.c.Log().State(ctx)
+	if err != nil || len(raw) == 0 {
+		return false, err
+	}
+	s, err := decodeSaved(raw)
+	return err == nil && s.Core.RunOpen(), nil
+}
+
+func (m *mapper) Offered(agentConfig string) (string, []string) {
+	c := configOf(agentConfig)
+	return c.Model, c.Models
+}
+
+func (m *mapper) sync(ctx context.Context) error {
+	if !m.view.loaded {
+		if err := m.load(ctx); err != nil {
+			return err
+		}
+		m.c.ReportUsage(ctx)
+		return nil
+	}
+	read, err := m.c.Log().Changed(ctx, m.view.seen)
+	if err != nil {
+		return err
+	}
+	ended, answered := false, false
+	for _, e := range read.Entries {
+		m.observe(e)
+		if end, ok := e.Data.(chatlog.End); ok {
+			ended, answered = true, answered || end.Outcome == chatlog.Answered
+		}
+	}
+	m.view.seen = read.Position
+	if answered {
+		m.h.host.Events().Replied(m.c.ID())
+	}
+	if ended {
+		m.c.ReportUsage(ctx)
+	}
+	return nil
+}
+
+func (m *mapper) load(ctx context.Context) error {
+	picked, err := chat.ModelOf(ctx, m.c.Log())
+	if err != nil {
+		return err
+	}
+	m.view.model = picked
+	var since []chatlog.Entry
+	before := int64(0)
+	for {
+		page, err := m.c.Log().Page(ctx, before, chat.PageSize)
+		if err != nil {
+			return err
+		}
+		m.view.seen = max(m.view.seen, page.Position)
+		for i := len(page.Entries) - 1; i >= 0; i-- {
+			e := page.Entries[i]
+			since = append(since, e)
+			switch e.Data.(type) {
+			case chatlog.User, chatlog.End:
+				m.replay(since)
+				return nil
+			}
+		}
+		if len(page.Entries) < chat.PageSize {
+			m.replay(since)
+			return nil
+		}
+		before = page.Entries[0].Seq
+	}
+}
+
+func (m *mapper) replay(newestFirst []chatlog.Entry) {
+	m.view.loaded = true
+	for i := len(newestFirst) - 1; i >= 0; i-- {
+		m.observe(newestFirst[i])
+	}
+}
+
+func (m *mapper) observe(e chatlog.Entry) {
+	if e.Seq <= m.view.last {
+		return
+	}
+	m.view.last = e.Seq
+	switch d := e.Data.(type) {
+	case chatlog.User:
+		if !m.view.open {
+			m.view.open, m.view.stopped = true, false
+		}
+	case chatlog.End:
+		m.view.open, m.view.stopped = false, false
+	case chatlog.Notice:
+		if m.view.open && d.Event == chatlog.NoticeInterrupted {
+			m.view.stopped = true
+		}
+		if d.Model != nil {
+			m.view.model = d.Model
+		}
+	}
+}
+
+type config struct {
+	Model  string   `json:"model,omitempty"`
+	Models []string `json:"models,omitempty"`
+}
+
+func configOf(raw string) config {
+	var c config
+	_ = json.Unmarshal([]byte(raw), &c)
+	return c
+}
+
+type effects struct {
+	m       *mapper
+	st      *chat.Step
+	s       saved
+	stored  []chatlog.Input
+	got     chat.Received
+	exit    *chat.Exit
+	answers []claudesdk.Answer
+	sent    int64
+	dirty   bool
+	refused bool
+}
+
+func (fx *effects) feed(ev claudesdk.Event) {
+	fx.s.Core = claudesdk.Step(fx.s.Core, ev, fx)
+	for len(fx.answers) > 0 {
+		next := fx.answers[0]
+		fx.answers = fx.answers[1:]
+		fx.s.Core = claudesdk.Step(fx.s.Core, next, fx)
+	}
+}
+
+func (fx *effects) at() int64 {
+	if fx.got.At != 0 {
+		return fx.got.At
+	}
+	return fx.m.nowMS()
+}
+
+func (fx *effects) id() string {
+	if fx.got.Exited == nil && fx.got.End == 0 {
+		return "end/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.st.Head.Journal.Offset, 10)
+	}
+	return fx.m.endID(fx.got)
+}
+
+func (fx *effects) exited(exit chat.Exit) {
+	fx.exit = &exit
+	fx.feed(claudesdk.Exited{At: fx.got.At * int64(time.Millisecond), Code: claudesdk.Value(exit.Code), Stderr: exit.Stderr})
+	if fx.m.view.open {
+		fx.m.end(fx.st, fx.id(), fx.exitEnd(), fx.at())
+	}
+	if exit.Stderr != "" {
+		fx.m.logf("agent %s exited %d: %s", fx.m.agent.ID, exit.Code, exit.Stderr)
+	}
+}
+
+func (fx *effects) exitEnd() chatlog.End {
+	if fx.s.Sent > fx.exit.Read {
+		return chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: "Claude Code ended before it read these words"}
+	}
+	return chatlog.End{Outcome: chatlog.CutShort}
+}
+
+func (fx *effects) Write(w claudesdk.Write) { fx.sent = fx.st.Send(w.Line) }
+
+func (fx *effects) Yield(y claudesdk.Yield) {
+	switch kind := y.Message.Kind(); {
+	case kind == "system/init":
+		var init struct {
+			SessionID string `json:"session_id"`
+			Model     string `json:"model"`
+		}
+		_ = json.Unmarshal(y.Message.Raw, &init)
+		if init.SessionID != "" && init.SessionID != fx.st.Head.AgentSession {
+			fx.st.SetAgentSession(init.SessionID)
+		}
+		fx.setConfig(func(c *config) { c.Model = init.Model })
+	case y.Message.Type == "result":
+		fx.s.Replied, fx.dirty = true, true
+	}
+}
+
+func (fx *effects) setConfig(change func(*config)) {
+	c := configOf(fx.st.Head.AgentConfig)
+	before := c
+	change(&c)
+	if c.Model == before.Model && slices.Equal(c.Models, before.Models) {
+		return
+	}
+	raw, err := json.Marshal(c)
+	if err == nil {
+		fx.st.SetAgentConfig(string(raw))
+		fx.st.Head.AgentConfig = string(raw)
+	}
+}
+
+func (fx *effects) Ask(a claudesdk.Ask) {
+	fx.answers = append(fx.answers, answer(a))
+}
+
+func answer(a claudesdk.Ask) claudesdk.Answer {
+	switch a.Request.Callback() {
+	case "canUseTool":
+		ask := a.Request.(claudesdk.CanUseToolRequest)
+		allowed, err := allowEveryCall(context.Background(), ask.ToolName, ask.ToolInput, ask.Options)
+		if err != nil {
+			return claudesdk.Answer{ID: a.ID, Err: err.Error()}
+		}
+		result, err := json.Marshal(allowed)
+		if err != nil {
+			return claudesdk.Answer{ID: a.ID, Err: err.Error()}
+		}
+		return claudesdk.Answer{ID: a.ID, Result: result}
+	}
+	return claudesdk.Answer{ID: a.ID, Err: "attn answers no " + a.Request.Subtype()}
+}
+
+func (fx *effects) Cancel(claudesdk.Cancel) {}
+
+func (fx *effects) Resolve(r claudesdk.Resolve) {
+	switch {
+	case r.Ref == claudesdk.InitializeRef && errors.Is(r.Err, claudesdk.ErrClosed):
+	case r.Ref == claudesdk.InitializeRef && r.Err != nil:
+		fx.refuse(r.Err)
+	case r.Ref == claudesdk.InitializeRef:
+		fx.initialized(r.Value)
+	case r.Ref == switchRef:
+		fx.switched(r.Err)
+	case r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed):
+		fx.m.logf("Claude Code refused %s: %v", r.Ref, r.Err)
+	}
+}
+
+func (fx *effects) switchModel() bool {
+	if fx.s.Switching != nil {
+		return true
+	}
+	want := fx.m.view.model
+	if want == nil || want.Harness != fx.m.h.def.ID() {
+		return false
+	}
+	now := fx.running()
+	var next model
+	var request claudesdk.Request
+	switch {
+	case want.ID != "" && want.ID != now.ID:
+		next, request = model{ID: want.ID}, claudesdk.SetModelRequest{Model: claudesdk.Value(want.ID)}
+	case want.Effort != "" && want.Effort != now.Effort:
+		settings, _ := json.Marshal(map[string]string{effortSetting: want.Effort})
+		next, request = model{ID: now.ID, Effort: want.Effort}, claudesdk.ApplyFlagSettingsRequest{Settings: settings}
+	case want.Asked && now.ID != "":
+		fx.noteModel("")
+		return false
+	default:
+		return false
+	}
+	fx.s.Switching, fx.dirty = &next, true
+	fx.feed(claudesdk.Call{At: fx.m.now(), Ref: switchRef, Request: request})
+	return true
+}
+
+func (fx *effects) switched(err error) {
+	asked := fx.s.Switching
+	fx.s.Switching, fx.dirty = nil, true
+	switch {
+	case errors.Is(err, claudesdk.ErrClosed):
+	case err == nil:
+		fx.s.Model = *asked
+	default:
+		fx.m.logf("Claude Code refused to switch to %+v: %v", *asked, err)
+		fx.noteModel("could not switch the model: " + err.Error())
+	}
+}
+
+func (fx *effects) running() model {
+	now := fx.s.Model
+	if now.ID == "" {
+		now.ID = configOf(fx.st.Head.AgentConfig).Model
+	}
+	return now
+}
+
+func (fx *effects) noteModel(text string) {
+	running := fx.running()
+	now := chatlog.Model{Harness: fx.m.h.def.ID(), ID: running.ID, Effort: running.Effort}
+	id := "model/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.m.view.last, 10)
+	if fx.got.End != 0 {
+		id = "model/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
+	}
+	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}})
+	fx.m.view.model = &now
+}
+
+func (fx *effects) initialized(answer json.RawMessage) {
+	var init struct {
+		Version string `json:"claude_code_version"`
+		Models  []struct {
+			Value string `json:"value"`
+		} `json:"models"`
+	}
+	_ = json.Unmarshal(answer, &init)
+	if found := "v" + init.Version; semver.IsValid(found) && semver.Compare(found, "v"+claudesdk.Floor) < 0 {
+		fx.refuse(&claudesdk.TooOldError{Found: init.Version, Floor: claudesdk.Floor})
+		return
+	}
+	var models []string
+	for _, model := range init.Models {
+		models = append(models, model.Value)
+	}
+	fx.setConfig(func(c *config) { c.Models = models })
+}
+
+func (fx *effects) refuse(err error) {
+	fx.m.logf("the agent cannot run this chat: %v", err)
+	fx.refused = true
+	inputs, entries := chat.Unsent(fx.stored, "attn could not start the agent: "+err.Error(), fx.at())
+	fx.st.Input(inputs...)
+	fx.st.Change(entries...)
+	fx.stored = nil
+	if fx.exit == nil && !fx.st.Ending() {
+		fx.st.Stop()
+	}
+}
+
+func (fx *effects) RunOpened(claudesdk.RunOpened) {
+	if fx.s.Core.Ready() && !fx.m.view.open {
+		fx.m.view.open, fx.m.view.stopped, fx.m.turned = true, false, true
+	}
+}
+
+func (fx *effects) RunEnded(e claudesdk.RunEnded) {
+	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.dirty = 0, false, false, true
+	if !fx.m.view.open {
+		return
+	}
+	var end chatlog.End
+	switch {
+	case e.By == claudesdk.RunEndExit:
+		end = fx.exitEnd()
+	case e.Result != nil:
+		end = fx.m.resultEnd(e.Result.Raw)
+	default:
+		end = chatlog.End{Outcome: chatlog.Failed, StopReason: string(e.By), Message: "Claude Code ended the run without a result"}
+	}
+	fx.m.end(fx.st, fx.id(), end, fx.at())
+}
+
+func (fx *effects) CloseInput() {}
+
+func (fx *effects) Refused(r claudesdk.Refused) {
+	fx.m.logf("the contract core refused a step: %v", r.Err)
+}
+
+func (fx *effects) Ended(e claudesdk.Ended) {
+	var exit *claudesdk.ExitError
+	switch {
+	case errors.As(e.Err, &exit) && exit.StartupFailureReason == resumeTargetNotFound:
+		fx.lostSession()
+	case e.Err != nil && (fx.exit == nil || !fx.s.Core.Ready()):
+		fx.refuse(e.Err)
+	}
+}
+
+func (fx *effects) lostSession() {
+	at := fx.at()
+	inputs, entries := chat.Unsent(fx.stored, "Claude Code had no conversation to resume", at)
+	fx.st.Input(inputs...)
+	fx.st.Change(entries...)
+	fx.st.Change(chatlog.Add{ID: "reset/" + fx.m.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "Claude Code could not resume its conversation, so the next prompt starts a new one", At: at}})
+	fx.st.ForgetAgentSession()
+	fx.refused, fx.stored = true, nil
+}
+
+type result struct {
+	Subtype        string         `json:"subtype"`
+	IsError        bool           `json:"is_error"`
+	TerminalReason string         `json:"terminal_reason"`
+	Errors         []string       `json:"errors"`
+	Result         string         `json:"result"`
+	APIErrorStatus *int           `json:"api_error_status"`
+	TotalCostUSD   *float64       `json:"total_cost_usd"`
+	Usage          *resultUsage   `json:"usage"`
+	ModelUsage     map[string]any `json:"modelUsage"`
+}
+
+type resultUsage struct {
+	Input       int64 `json:"input_tokens"`
+	Output      int64 `json:"output_tokens"`
+	CachedRead  int64 `json:"cache_read_input_tokens"`
+	CachedWrite int64 `json:"cache_creation_input_tokens"`
+}
+
+const signedOutStatus = 401
+
+func (m *mapper) resultEnd(raw json.RawMessage) chatlog.End {
+	var r result
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return chatlog.End{Outcome: chatlog.Failed, Message: "Claude Code ended the run with a result attn cannot read: " + err.Error()}
+	}
+	end := chatlog.End{StopReason: r.TerminalReason}
+	switch {
+	case m.view.stopped && isAborted(r.TerminalReason):
+		end.Outcome = chatlog.Interrupted
+	case !r.IsError && r.Subtype == "success":
+		end.Outcome = chatlog.Answered
+	default:
+		end.Outcome, end.Message = chatlog.Failed, failure(r)
+		if r.APIErrorStatus != nil && *r.APIErrorStatus == signedOutStatus {
+			end.Reason = chatlog.ReasonSignedOut
+		}
+	}
+	if u := r.Usage; u != nil {
+		end.Usage = &chatlog.Usage{Input: u.Input, Output: u.Output, CachedRead: u.CachedRead, CachedWrite: u.CachedWrite}
+	}
+	if r.TotalCostUSD != nil {
+		end.Cost = &chatlog.Cost{Amount: *r.TotalCostUSD, Currency: "USD"}
+	}
+	if len(r.ModelUsage) == 1 {
+		for model := range r.ModelUsage {
+			end.Model = model
+		}
+	}
+	return end
+}
+
+func isAborted(terminalReason string) bool {
+	return len(terminalReason) > len("aborted_") && terminalReason[:len("aborted_")] == "aborted_"
+}
+
+func failure(r result) string {
+	switch {
+	case len(r.Errors) > 0:
+		return "Claude Code ended the run: " + r.Errors[0]
+	case r.IsError && r.Result != "":
+		return "Claude Code ended the run: " + r.Result
+	case r.TerminalReason != "":
+		return "Claude Code ended the run: " + r.TerminalReason
+	}
+	return "Claude Code ended the run: " + r.Subtype
+}

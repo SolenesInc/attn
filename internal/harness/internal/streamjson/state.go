@@ -1,0 +1,56 @@
+package streamjson
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+
+	"github.com/victorarias/attn/internal/claudesdk"
+)
+
+const stateSchema = 1
+
+type saved struct {
+	Core        claudesdk.State
+	Sent        int64
+	Replied     bool
+	Interrupted bool
+	Model       model
+	Switching   *model
+}
+
+type model struct {
+	ID     string `json:"id,omitzero"`
+	Effort string `json:"effort,omitzero"`
+}
+
+type savedJSON struct {
+	Schema      int             `json:"schema"`
+	Core        json.RawMessage `json:"core"`
+	Sent        int64           `json:"sent,omitzero"`
+	Replied     bool            `json:"replied,omitzero"`
+	Interrupted bool            `json:"interrupted,omitzero"`
+	Model       model           `json:"model,omitzero"`
+	Switching   *model          `json:"switching,omitzero"`
+}
+
+func (s saved) encode() ([]byte, error) {
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching})
+}
+
+func decodeSaved(b []byte) (saved, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var j savedJSON
+	if err := dec.Decode(&j); err != nil {
+		return saved{}, fmt.Errorf("streamjson: read the chat's state: %w", err)
+	}
+	if j.Schema != stateSchema {
+		return saved{}, fmt.Errorf("streamjson: the chat's state has schema %d, and this build reads %d", j.Schema, stateSchema)
+	}
+	core, err := claudesdk.DecodeState(j.Core)
+	if err != nil {
+		return saved{}, err
+	}
+	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching}, nil
+}
