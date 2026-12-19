@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,8 +40,8 @@ func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t
 			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize"}) {
 				t.Fatalf("the CLI received %v, want only the initialize request", got)
 			}
-			if accounts := runAccounts(cli.out); len(accounts) != 1 || accounts[0].Refused == "" {
-				t.Fatalf("the tap recorded %+v, want one refused process", accounts)
+			if _, err := accountsOutcome(cli.out, cli.config.Tripwire); !errors.As(err, new(notTestAccount)) {
+				t.Fatalf("the run ended with %v, want it stopped as not the test account", err)
 			}
 		})
 	}
@@ -56,8 +57,8 @@ func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
 	if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
 		t.Fatalf("the CLI received %v, want the initialize request and the prompt", got)
 	}
-	if accounts := runAccounts(cli.out); len(accounts) != 1 || !accounts[0].Tripped || accounts[0].Tokens != 15578 {
-		t.Fatalf("the tap recorded %+v, want one process past the tripwire at 15578 tokens", accounts)
+	if tokens, err := accountsOutcome(cli.out, cli.config.Tripwire); err == nil || tokens != 15578 {
+		t.Fatalf("the run ended with %d tokens and %v, want it failed past the tripwire at 15578 tokens", tokens, err)
 	}
 	if exit := cli.exit(t); exit.Signal != "SIGKILL" {
 		t.Fatalf("the CLI ended with %+v, want SIGKILL", exit)
