@@ -983,3 +983,178 @@ fn attndoc_editor_resyncs_when_the_daemon_says_the_file_changed_and_typing_lands
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
 }
+
+#[derive(Default)]
+struct OpLog {
+    rev: i64,
+    replies: BTreeMap<String, (i64, String)>,
+    applied: Vec<String>,
+    stale_next: bool,
+}
+
+fn block_ot_world(client: &'static str, log: std::sync::Arc<std::sync::Mutex<OpLog>>) -> World {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+    let mut settings = BTreeMap::new();
+    settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/desktop_1".into(),
+            ..Profile::default()
+        }]),
+        settings: Some(settings),
+        sessions: Some(vec![Session {
+            id: "s-a".into(),
+            label: "Agent a".into(),
+            directory: "/work/a".into(),
+            profile_id: "work".into(),
+            ..Session::default()
+        }]),
+        desktops: Some(vec![Desktop {
+            id: "work/desktop_1".into(),
+            profile_id: "work".into(),
+            name: "Desktop 1".into(),
+            shortcut_slot: Some(1),
+            order_key: "1".into(),
+            tree_json: row(vec![pane("a"), editor_tile("n", "live.attndoc")]).to_string(),
+            active_pane_id: "a".into(),
+            panes: vec![DesktopPane {
+                desktop_id: "work/desktop_1".into(),
+                pane_id: "a".into(),
+                runtime_id: "r-a".into(),
+                session_id: "s-a".into(),
+                kind: "agent".into(),
+                ..DesktopPane::default()
+            }],
+            revision: 1,
+            ..Desktop::default()
+        }]),
+        ..InitialStateMessage::new()
+    });
+    let disk = Disk::with(&[("live.attndoc", initial)]);
+    disk.serve(&daemon);
+
+    let initial_copy = initial.to_owned();
+    let open_log = log.clone();
+    daemon.on("doc_block_open", move |req| {
+        json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-live",
+            "path": "live.attndoc",
+            "client": client,
+            "rev": open_log.lock().unwrap().rev,
+            "stamp": "s",
+            "doc_json": initial_copy,
+            "sidecar_json": "{}"
+        })
+    });
+    daemon.on("doc_block_op", move |req| {
+        let mut log = log.lock().unwrap();
+        let op_id = req["op_id"].as_str().unwrap_or_default().to_owned();
+        let (rev, ops) = if log.stale_next {
+            log.stale_next = false;
+            (1, "[]".to_owned())
+        } else if let Some((rev, ops)) = log.replies.get(&op_id) {
+            (*rev, ops.clone())
+        } else {
+            log.rev += 1;
+            let ops = req["ops_json"].as_str().unwrap_or_default().to_owned();
+            let rev = log.rev;
+            log.replies.insert(op_id.clone(), (rev, ops.clone()));
+            log.applied.push(ops.clone());
+            (rev, ops)
+        };
+        json!({
+            "event": "doc_block_ops",
+            "doc": req["doc"],
+            "client": req["client"],
+            "rev": rev,
+            "op_id": op_id,
+            "stamp": format!("s{rev}"),
+            "ops_json": ops,
+            "sidecar_json": "{}"
+        })
+    });
+    daemon.on("fs_watch", |req| {
+        let root = req["root"].as_str().unwrap_or("");
+        json!({ "event": "fs_watch_result", "success": true, "root": format!("/private{root}") })
+    });
+    daemon.on(
+        "fs_unwatch",
+        |req| json!({ "event": "fs_unwatch_result", "success": true, "root": req["root"] }),
+    );
+    daemon.on(
+        "desktop_update_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+    daemon.on(
+        "desktop_dock_tile",
+        |_| json!({ "event": "profile_action_result", "success": true }),
+    );
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    world
+}
+
+fn type_into_first_block(world: &mut World, text: &str) {
+    let key = "notebook.tile.n.editor.block.b_01.input";
+    world.gesture(|d| {
+        d.click(Target::key(key));
+        d.type_text(text);
+    });
+    world.settle();
+}
+
+#[test]
+fn attndoc_edits_after_an_app_restart_reach_the_daemon_despite_the_ops_an_earlier_run_sent() {
+    let log = std::sync::Arc::new(std::sync::Mutex::new(OpLog {
+        rev: 1,
+        ..OpLog::default()
+    }));
+    {
+        let mut first = block_ot_world("c-first", log.clone());
+        type_into_first_block(&mut first, " one");
+    }
+    let applied_before = log.lock().unwrap().applied.len();
+    assert!(
+        applied_before > 0,
+        "the first run's edit must reach the daemon"
+    );
+
+    let mut second = block_ot_world("c-second", log.clone());
+    type_into_first_block(&mut second, " two");
+    type_into_first_block(&mut second, " more");
+    let applied = log.lock().unwrap().applied.clone();
+    assert!(
+        applied.len() >= applied_before + 2,
+        "both gestures of the second run must reach the daemon, got {applied:?}"
+    );
+}
+
+#[test]
+fn attndoc_a_reply_with_no_newer_rev_for_the_op_in_flight_does_not_stop_later_ops() {
+    let log = std::sync::Arc::new(std::sync::Mutex::new(OpLog {
+        rev: 1,
+        stale_next: true,
+        ..OpLog::default()
+    }));
+    let mut world = block_ot_world("c-app", log.clone());
+    type_into_first_block(&mut world, " first");
+    type_into_first_block(&mut world, " second");
+    assert!(
+        world.daemon.sent_of("doc_block_op").len() >= 2,
+        "an op after a stale-rev ack must still be sent"
+    );
+    assert!(
+        !log.lock().unwrap().applied.is_empty(),
+        "the later op must reach the daemon"
+    );
+}

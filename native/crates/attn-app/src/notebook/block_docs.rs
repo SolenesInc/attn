@@ -231,7 +231,7 @@ fn flush_session(state: &mut State, id: &SurfaceId) {
             return;
         }
         bd.next_op += 1;
-        let op_id = format!("app-op-{}", bd.next_op);
+        let op_id = format!("{}-{}", sess.client_id, bd.next_op);
         let ops = std::mem::take(&mut sess.queued);
         let ops_json = ot::encode_ops_json(&ops);
         let msg = DocBlockOpMessage {
@@ -287,7 +287,14 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         .sessions
         .get(&sid)
         .map_or(0, |s| s.rev);
-    if msg.rev <= current_rev {
+    let acks_in_flight = state
+        .notebook
+        .block_docs
+        .sessions
+        .get(&sid)
+        .and_then(|s| s.in_flight.as_ref())
+        .is_some_and(|(id, _)| *id == msg.op_id);
+    if msg.rev <= current_rev && !acks_in_flight {
         return true;
     }
     if msg.rev > current_rev + 1 {
@@ -295,16 +302,21 @@ fn on_ops(state: &mut State, msg: DocBlockOpsMessage, tx: &mut Tx) -> bool {
         return true;
     }
 
-    let Ok(server_ops) = ot::decode_ops_json(&msg.ops_json) else {
-        attach(state, &sid, tx);
-        return true;
+    let server_ops = if acks_in_flight {
+        Vec::new()
+    } else {
+        let Ok(ops) = ot::decode_ops_json(&msg.ops_json) else {
+            attach(state, &sid, tx);
+            return true;
+        };
+        ops
     };
 
     let (is_ack, apply_to_view) = {
         let Some(sess) = state.notebook.block_docs.sessions.get_mut(&sid) else {
             return true;
         };
-        sess.rev = msg.rev;
+        sess.rev = sess.rev.max(msg.rev);
         if sess
             .in_flight
             .as_ref()
