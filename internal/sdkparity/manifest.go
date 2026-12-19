@@ -246,9 +246,17 @@ func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 		for key := range options {
 			rows = append(rows, "member:Options."+key)
 		}
+		if q.Aborted {
+			rows = append(rows, "member:Options.abortController")
+		}
 		for _, s := range q.Steps {
-			if s.Call != "" {
+			switch {
+			case s.Call != "":
 				rows = append(rows, "member:Query."+s.Call)
+			case s.End == EndClose:
+				rows = append(rows, "member:Query.close")
+			case s.End == EndAbort:
+				rows = append(rows, "member:Options.abortController")
 			}
 		}
 		if q.Entry == EntryPrewarm {

@@ -66,11 +66,13 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 				s.asks = slices.DeleteFunc(s.asks, func(a string) bool { return a == id })
 			}
 		case step.Answer != nil:
-			err = s.emit(withID(step.Answer, "response", s.lastRequest))
+			err = s.emit(withID(step.Answer, "response", s.lastRequest), false)
 		case step.Emit != nil:
-			err = s.emit(step.Emit)
+			err = s.emit(step.Emit, step.Unterminated)
 		case step.EmitRaw != nil:
-			err = s.p.write(sdkparity.LineEvent(sdkparity.DirOut, []byte(*step.EmitRaw)))
+			line := sdkparity.LineEvent(sdkparity.DirOut, []byte(*step.EmitRaw))
+			line.Unterminated = step.Unterminated
+			err = s.p.write(line)
 		case step.Ask != nil:
 			s.asked++
 			id := requestID(step.Ask)
@@ -81,9 +83,9 @@ func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 			}
 			s.asks = append(s.asks, id)
 			s.lastAsk = id
-			err = s.emit(ask)
+			err = s.emit(ask, false)
 		case step.Cancel:
-			err = s.emit(encodeLine(map[string]any{"type": "control_cancel_request", "request_id": s.lastAsk}))
+			err = s.emit(encodeLine(map[string]any{"type": "control_cancel_request", "request_id": s.lastAsk}), false)
 		case step.IgnoreEOF:
 			s.ignoreEOF = true
 		case step.IgnoreSigterm:
@@ -126,12 +128,12 @@ func (s *scripted) read() (line []byte, end cliEnd, done bool) {
 	}
 }
 
-func (s *scripted) emit(frame json.RawMessage) error {
+func (s *scripted) emit(frame json.RawMessage, unterminated bool) error {
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, frame); err != nil {
 		return err
 	}
-	return s.p.write(sdkparity.WireEvent{Line: compact.Bytes()})
+	return s.p.write(sdkparity.WireEvent{Line: compact.Bytes(), Unterminated: unterminated})
 }
 
 func (s *scripted) diverge(format string, args ...any) cliEnd {

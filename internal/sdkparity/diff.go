@@ -180,16 +180,16 @@ func Compare(t testing.TB, want, got Recording, tier Tier) {
 var consumedTypes = []string{"control_request", "control_response", "control_cancel_request", "keep_alive"}
 
 // CheckYielded checks one run: what the caller was yielded is each CLI process's stdout lines that hold a JSON
-// object or array, minus the frames the SDK consumes, in order, process after process, each read as JavaScript
-// reads it. A process's frames may stop short, because a caller that ends a query with close or return is yielded
-// nothing more while the CLI keeps writing; the yielded channel's comparison with the reference catches a tail cut
-// short anywhere else. The consumed frames were measured on the first three recordings, the rest on the
-// frames/probe-json-* probes.
+// object or array, minus the frames the SDK consumes and a final line with no newline after it, in order, process
+// after process, each read as JavaScript reads it. A process's frames may stop short, because a caller that ends a
+// query with close or return is yielded nothing more while the CLI keeps writing; the yielded channel's comparison
+// with the reference catches a tail cut short anywhere else. The consumed frames were measured on the first three
+// recordings, the rest on the frames/probe-json-* probes and lifecycle/unterminated-final-line.
 func CheckYielded(r Recording) []Difference {
 	var procs []int
 	passed := map[int][]json.RawMessage{}
 	for _, e := range r.Wire {
-		if e.Dir != DirOut || e.Line == nil || !passesToCaller(e.Line) {
+		if e.Dir != DirOut || e.Line == nil || e.Unterminated || !passesToCaller(e.Line) {
 			continue
 		}
 		if _, seen := passed[e.Proc]; !seen {

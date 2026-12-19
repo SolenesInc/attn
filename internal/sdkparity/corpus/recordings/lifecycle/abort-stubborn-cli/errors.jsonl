@@ -1,1 +1,1 @@
-{"source":"query","name":"Error","errorClass":"aborted"}
+{"source":"query","name":"Error","instanceOf":"AbortError","errorClass":"aborted"}

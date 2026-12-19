@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,16 +95,16 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 		}
 	}()
 	go func() {
-		copyLines(os.Stdin, stdin, func(line []byte) { log.Record(sdkparity.LineEvent(sdkparity.DirIn, line)) })
+		copyLines(os.Stdin, stdin, recordLine(log, sdkparity.DirIn))
 		log.Record(sdkparity.WireEvent{Dir: sdkparity.DirStdinEnd})
 		stdin.Close()
 	}()
 	stderrDone := make(chan struct{})
 	go func() {
-		copyLines(stderr, io.MultiWriter(os.Stderr, stderrLog), func(line []byte) { log.Record(sdkparity.StderrEvent(line)) })
+		copyLines(stderr, io.MultiWriter(os.Stderr, stderrLog), func(line []byte, _ bool) { log.Record(sdkparity.StderrEvent(line)) })
 		close(stderrDone)
 	}()
-	copyLines(stdout, os.Stdout, func(line []byte) { log.Record(sdkparity.LineEvent(sdkparity.DirOut, line)) })
+	copyLines(stdout, os.Stdout, recordLine(log, sdkparity.DirOut))
 	<-stderrDone
 	err = cmd.Wait()
 	exit := sdkparity.WireEvent{Dir: sdkparity.DirExit}
@@ -129,16 +130,20 @@ func runTapped(config tapConfig, log *sdkparity.ProcessLog, args []string) (int,
 	return cmd.ProcessState.ExitCode(), nil
 }
 
-func copyLines(from io.Reader, to io.Writer, seen func([]byte)) {
+func recordLine(log *sdkparity.ProcessLog, dir string) func([]byte, bool) {
+	return func(line []byte, terminated bool) {
+		e := sdkparity.LineEvent(dir, line)
+		e.Unterminated = !terminated
+		log.Record(e)
+	}
+}
+
+func copyLines(from io.Reader, to io.Writer, seen func(line []byte, terminated bool)) {
 	reader := bufio.NewReaderSize(from, 1<<20)
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
-			text := line
-			if text[len(text)-1] == '\n' {
-				text = text[:len(text)-1]
-			}
-			seen(text)
+			seen(bytes.CutSuffix(line, []byte("\n")))
 			_, _ = to.Write(line)
 		}
 		if err != nil {

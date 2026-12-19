@@ -106,6 +106,9 @@ func wireValue(e WireEvent) json.RawMessage {
 	} else if e.Raw != nil {
 		v["raw"] = *e.Raw
 	}
+	if e.Unterminated {
+		v["unterminated"] = true
+	}
 	if e.Proc != 0 {
 		v["proc"] = e.Proc
 	}

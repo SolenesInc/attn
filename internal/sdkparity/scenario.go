@@ -109,7 +109,8 @@ type CLIScript struct {
 }
 
 // CLIStep is one step of a CLI script; exactly one of its actions is set. Declared cites the sdk.d.ts declaration
-// row of a frame no real-CLI recording shows.
+// row of a frame no real-CLI recording shows. Unterminated writes an emit's line with no newline, as the last thing
+// the CLI writes.
 type CLIStep struct {
 	Expect        string
 	Answer        json.RawMessage
@@ -122,6 +123,7 @@ type CLIStep struct {
 	Stderr        *string
 	Exit          *int
 	Declared      string
+	Unterminated  bool
 }
 
 // Frame is the frame a step writes to stdout, nil for a step that writes none or only raw text.
@@ -148,6 +150,7 @@ func (s Scenario) Family() string {
 
 type QuerySpec struct {
 	Entry          Entry
+	Aborted        bool
 	Prompt         PromptKind
 	StartupTimeout *time.Duration
 	Options        json.RawMessage
@@ -435,10 +438,10 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		return nil
 	}
 	script := &CLIScript{}
-	expected, asked := "", false
+	expected, asked, unterminated := "", false, false
 	for i, e := range entries {
 		at := fmt.Sprintf("$.cli[%d]", i)
-		f := p.object(at, e, append(slices.Clone(cliActionKeys), "declared")...)
+		f := p.object(at, e, append(slices.Clone(cliActionKeys), "declared", "unterminated")...)
 		if f == nil {
 			continue
 		}
@@ -454,6 +457,9 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 		}
 		if n := len(script.Steps); n > 0 && script.Steps[n-1].Exit != nil {
 			p.fail(at, "nothing follows an exit step")
+		}
+		if unterminated && slices.Contains([]string{"answer", "emit", "emit_raw", "ask", "cancel"}, actions[0]) {
+			p.fail(at, "nothing writes to stdout after an unterminated line")
 		}
 		var s CLIStep
 		value := f[actions[0]]
@@ -495,6 +501,13 @@ func (p *parser) cli(raw json.RawMessage) *CLIScript {
 				}
 				s.Exit = &code
 			}
+		}
+		if u, ok := f["unterminated"]; ok {
+			s.Unterminated = p.flag(at+".unterminated", u)
+			if actions[0] != "emit" && actions[0] != "emit_raw" {
+				p.fail(at+".unterminated", "only an emit or emit_raw step writes an unterminated line")
+			}
+			unterminated = true
 		}
 		if d, ok := f["declared"]; ok {
 			switch {
@@ -715,7 +728,7 @@ func (cb Callbacks) names() []string {
 
 func (p *parser) query(at string, raw json.RawMessage, index int, cb Callbacks, waits, resolved map[string]bool) QuerySpec {
 	var q QuerySpec
-	f := p.object(at, raw, "entry", "prompt", "startupTimeout", "options", "claim", "steps")
+	f := p.object(at, raw, "entry", "aborted", "prompt", "startupTimeout", "options", "claim", "steps")
 	if f == nil {
 		return q
 	}
@@ -728,6 +741,9 @@ func (p *parser) query(at string, raw json.RawMessage, index int, cb Callbacks, 
 	} else if ok {
 		q.Claim = c
 		p.claim(at+".claim", c)
+	}
+	if a, ok := f["aborted"]; ok {
+		q.Aborted = p.flag(at+".aborted", a)
 	}
 	if pr, ok := f["prompt"]; !ok || !p.decode(at+".prompt", pr, &q.Prompt) || (q.Prompt != PromptString && q.Prompt != PromptStream) {
 		p.fail(at+".prompt", "prompt is string or stream")

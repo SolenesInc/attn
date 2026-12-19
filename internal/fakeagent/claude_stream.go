@@ -190,8 +190,11 @@ func (p *cliProcess) write(e sdkparity.WireEvent) error {
 	case e.Raw != nil:
 		text = []byte(*e.Raw)
 	}
-	p.record(sdkparity.WireEvent{Dir: sdkparity.DirOut, Line: e.Line, Raw: e.Raw})
-	_, err := p.stdout.Write(append(append([]byte(nil), text...), '\n'))
+	p.record(sdkparity.WireEvent{Dir: sdkparity.DirOut, Line: e.Line, Raw: e.Raw, Unterminated: e.Unterminated})
+	if !e.Unterminated {
+		text = append(append([]byte(nil), text...), '\n')
+	}
+	_, err := p.stdout.Write(text)
 	return err
 }
 

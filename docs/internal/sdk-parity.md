@@ -51,14 +51,14 @@ A recording is a folder `corpus/recordings/<family>/<name>/`, one file per chann
 | --- | --- | --- | --- |
 | `meta.json` | — | SDK and CLI versions, platform, the scenario's SHA-256, the longest run's duration, the count of identical runs | never |
 | `spawn.json` | `argv`, `env` | one entry per CLI process: argv after the executable, the env as `+K=V`, `~K=V` and `-K` against the base environment, the cwd | exact |
-| `wire.jsonl` | `stdin`, `stdout`, `lifecycle`, `stderr` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death`, `exit` or `stderr` (a stderr line as `raw` text); `t` in milliseconds since the process started | stdin, lifecycle and stderr in order; stdout in order within each causal thread |
+| `wire.jsonl` | `stdin`, `stdout`, `lifecycle`, `stderr` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death`, `exit` or `stderr` (a stderr line as `raw` text); `t` in milliseconds since the process started; `raw` in place of `line` for a line that is not JSON, and `unterminated` on a line with no newline after it | stdin, lifecycle and stderr in order; stdout in order within each causal thread |
 | `yielded.jsonl` | `yielded` | each message the caller received | in order; per causal thread in the live tier |
 | `callbacks.jsonl` | `callbacks` | each callback's input beside the answer the driver gave, and each `abort` | in order |
 | `calls.jsonl` | `calls` | each `Query` method's result, or `threw`, and a prewarm entry's claim result as `claimed` | in order |
-| `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source` (`options` when `query()` refuses its options before it returns, `query`, `startup`, `prewarm`, `claimed` or `call:<method>`), `name` and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
+| `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source` (`options` when `query()` refuses its options before it returns, `query`, `startup`, `prewarm`, `claimed` or `call:<method>`), `name`, `instanceOf: "AbortError"` for an instance of the SDK's `AbortError`, and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
 | `api.jsonl` | `api` | one summary per request the CLI sent the fake API, with its lane (`answered_by`) | per lane, as a sorted list |
 
-JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout lines that hold a JSON object or array, minus `control_*`, `keep_alive` and `sdk_host_only` frames, in order, process after process, each number read as the double JavaScript makes of it. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
+JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout lines that hold a JSON object or array, minus `control_*`, `keep_alive` and `sdk_host_only` frames and a final line with no newline, in order, process after process, each number read as the double JavaScript makes of it. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
 
 ## Normalization
 
@@ -94,6 +94,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `files` | files written under the run root before the first query; each path starts with `work/` |
 | `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
 | `queries[].entry` | `query` (the default), `startup` or `prewarm`; a prewarm entry claims the spare with the query's prompt |
+| `queries[].aborted` | `true` aborts the query's `abortController` before the driver calls `query()`, `startup()` or `prewarm()` |
 | `queries[].startupTimeout` | milliseconds, given to `startup()` or `prewarm()` as `initializeTimeoutMs` |
 | `queries[].claim` | a prewarm entry's `ClaimOptions` by TypeScript name, without `cwd`: the driver claims for the run's `work/` |
 | `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
@@ -153,7 +154,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | --- | --- |
 | `{"expect": "<type>[/<subtype>]"}` | reads one stdin line; a line of another kind, or stdin ending first, ends the CLI with exit 1. A kind without a subtype matches every subtype. The subtype of a control request or response is its `request.subtype` or `response.subtype` |
 | `{"answer": <control_response>}` | writes the frame as the answer to the last control request read, with that request's `request_id` |
-| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does. `emit_raw` also takes a list of parts joined into one line: a string, `{"hex": "<bytes>"}` for bytes JSON text cannot hold, or `{"repeat": "<text>", "times": <n>}` for a line too long to commit |
+| `{"emit": <frame>}`, `{"emit_raw": "text"}` | writes a frame, or a line as given; the process log records a line that is JSON as a frame, as the tap does. `emit_raw` also takes a list of parts joined into one line: a string, `{"hex": "<bytes>"}` for bytes JSON text cannot hold, or `{"repeat": "<text>", "times": <n>}` for a line too long to commit. With `"unterminated": true` the line gets no newline, and nothing writes to stdout after it |
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
 | `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
 | `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |

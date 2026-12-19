@@ -43,14 +43,15 @@ type Spawn struct {
 }
 
 type WireEvent struct {
-	Seq    int             `json:"seq"`
-	T      float64         `json:"t"`
-	Proc   int             `json:"proc,omitempty"`
-	Dir    string          `json:"dir"`
-	Line   json.RawMessage `json:"line,omitempty"`
-	Raw    *string         `json:"raw,omitempty"`
-	Signal string          `json:"signal,omitempty"`
-	Code   *int            `json:"code,omitempty"`
+	Seq          int             `json:"seq"`
+	T            float64         `json:"t"`
+	Proc         int             `json:"proc,omitempty"`
+	Dir          string          `json:"dir"`
+	Line         json.RawMessage `json:"line,omitempty"`
+	Raw          *string         `json:"raw,omitempty"`
+	Unterminated bool            `json:"unterminated,omitempty"`
+	Signal       string          `json:"signal,omitempty"`
+	Code         *int            `json:"code,omitempty"`
 }
 
 const (

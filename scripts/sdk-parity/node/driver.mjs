@@ -18,6 +18,7 @@ const errorText = ['message', 'telemetryMessage', 'stack'];
 
 function errorData(source, err) {
   const data = { source, name: err?.name ?? typeof err };
+  if (err instanceof sdk.AbortError) data.instanceOf = 'AbortError';
   if (err && typeof err === 'object') {
     for (const [key, value] of Object.entries(err)) {
       if (!errorText.includes(key)) data[key] = value;
@@ -305,7 +306,8 @@ function options(spec) {
   if (callbacks.onElicitation) opts.onElicitation = inOrder('onElicitation', callbacks.onElicitation, (request, options) => ({ request, options }));
   if (callbacks.onUserDialog) opts.onUserDialog = inOrder('onUserDialog', callbacks.onUserDialog, (request, options) => ({ request, options }));
   if (callbacks.stderr) opts.stderr = (data) => write('callbacks', { callback: 'stderr', input: data });
-  if ((spec.steps ?? []).some((s) => s.end === 'abort')) opts.abortController = new AbortController();
+  if (spec.aborted || (spec.steps ?? []).some((s) => s.end === 'abort')) opts.abortController = new AbortController();
+  if (spec.aborted) opts.abortController.abort();
   return opts;
 }
 

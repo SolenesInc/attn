@@ -182,12 +182,17 @@ func driveAsRecorded(t *testing.T, cli *fakeagent.ClaudeCLI, rec sdkparity.Recor
 		t.Fatal(err)
 	}
 	stdout := bufio.NewReader(p.Stdout())
+	unterminated := false
 	for _, ev := range rec.Wire {
 		if ev.Proc != proc {
 			continue
 		}
 		switch ev.Dir {
 		case sdkparity.DirOut:
+			if ev.Unterminated {
+				unterminated = true
+				continue
+			}
 			readLine(t, stdout)
 		case sdkparity.DirIn:
 			if ev.Raw != nil {
@@ -209,6 +214,12 @@ func driveAsRecorded(t *testing.T, cli *fakeagent.ClaudeCLI, rec sdkparity.Recor
 		}
 	}
 	p.Wait()
+	if unterminated {
+		rest, err := io.ReadAll(stdout)
+		if err != nil || len(rest) == 0 || rest[len(rest)-1] == '\n' {
+			t.Errorf("stdout ends with %q (%v), want the recorded line with no newline after it", rest, err)
+		}
+	}
 }
 
 func entry(t *testing.T, name string) corpus.Entry {
