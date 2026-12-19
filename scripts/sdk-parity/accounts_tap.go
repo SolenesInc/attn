@@ -38,22 +38,24 @@ type processAccount struct {
 }
 
 type accountGate struct {
-	config  accountsTap
-	pgid    int
-	dir     string
-	out     string
-	decided chan struct{}
-	refused string
-	once    sync.Once
-	mu      sync.Mutex
-	state   processAccount
+	config    accountsTap
+	pgid      int
+	dir       string
+	out       string
+	decided   chan struct{}
+	refused   string
+	once      sync.Once
+	mu        sync.Mutex
+	state     processAccount
+	settled   int
+	streaming map[string]int
 }
 
 func newAccountGate(config *accountsTap, pgid int, log *sdkparity.ProcessLog, out string) *accountGate {
 	if config == nil {
 		return nil
 	}
-	return &accountGate{config: *config, pgid: pgid, dir: log.Dir, out: out, decided: make(chan struct{})}
+	return &accountGate{config: *config, pgid: pgid, dir: log.Dir, out: out, decided: make(chan struct{}), streaming: map[string]int{}}
 }
 
 // copyStdin forwards the initialize request at once and every other line only once the account passed; it stops at
@@ -79,11 +81,14 @@ func (g *accountGate) copyStdin(from io.Reader, to io.Writer, seen func(line []b
 	}
 }
 
-// sawStdout reads the CLI's first control_response as its initialize answer, and each result's token count.
+// sawStdout reads the CLI's first control_response as its initialize answer, and the tokens of each assistant
+// message and result.
 func (g *accountGate) sawStdout(line []byte) {
 	switch kind := sdkparity.FrameKind(line); {
 	case !g.isDecided() && (kind == "control_response/success" || kind == "control_response/error"):
 		g.decide(initializeAccount(line))
+	case kind == "assistant":
+		g.streamed(line)
 	case kind == "result" || strings.HasPrefix(kind, "result/"):
 		g.counted(line)
 	}
@@ -138,9 +143,31 @@ func initializeAccount(line []byte) (json.RawMessage, string) {
 	return account, ""
 }
 
-// counted takes a result's modelUsage as the process's tokens: it counts every model the process used since it
-// started, each turn added to the last (two one-word turns on Haiku, CLI 2.1.353: 6 tokens, then 55, where the
-// second result's usage alone counts 49).
+// streamed counts an assistant message's usage as it arrives, so a turn that runs on is stopped before its result.
+// The CLI repeats a message's usage on each of its content blocks (CLI 2.1.353), so each message id counts once.
+func (g *accountGate) streamed(line []byte) {
+	var frame struct {
+		Message struct {
+			ID    string `json:"id"`
+			Usage struct {
+				InputTokens              int `json:"input_tokens"`
+				OutputTokens             int `json:"output_tokens"`
+				CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+			} `json:"usage"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &frame) != nil {
+		return
+	}
+	u := frame.Message.Usage
+	g.streaming[frame.Message.ID] = u.InputTokens + u.OutputTokens + u.CacheCreationInputTokens
+	g.tally()
+}
+
+// counted takes a result's modelUsage as the process's tokens up to that result, in place of what streamed before
+// it: it counts every model the process used since it started, each turn added to the last (two one-word turns on
+// Haiku, CLI 2.1.353: 6 tokens, then 55, where the second result's usage alone counts 49), and the side requests no
+// assistant message shows.
 func (g *accountGate) counted(line []byte) {
 	var result struct {
 		ModelUsage map[string]struct {
@@ -152,9 +179,20 @@ func (g *accountGate) counted(line []byte) {
 	if json.Unmarshal(line, &result) != nil {
 		return
 	}
-	tokens := 0
+	g.settled = 0
 	for _, u := range result.ModelUsage {
-		tokens += u.InputTokens + u.OutputTokens + u.CacheCreationInputTokens
+		g.settled += u.InputTokens + u.OutputTokens + u.CacheCreationInputTokens
+	}
+	clear(g.streaming)
+	g.tally()
+}
+
+// tally writes the process's tokens, its last result's and those streamed since, and stops the CLI once the run's
+// processes pass the tripwire.
+func (g *accountGate) tally() {
+	tokens := g.settled
+	for _, t := range g.streaming {
+		tokens += t
 	}
 	g.mu.Lock()
 	g.state.Tokens = tokens

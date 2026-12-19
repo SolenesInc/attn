@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -48,30 +49,57 @@ func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t
 }
 
 func TestAnAccountsRunStopsTheCLIOncePastItsTokenTripwire(t *testing.T) {
-	cli := startSignedInCLI(t, signedInCLIConfig{
-		Initialize: json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`),
-		ModelUsage: json.RawMessage(`{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheCreationInputTokens":15512,"cacheReadInputTokens":90000},"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":20,"cacheCreationInputTokens":30}}`),
-		Tripwire:   15000,
-	})
-	_, _ = cli.query(t, "say ok")
-	if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
-		t.Fatalf("the CLI received %v, want the initialize request and the prompt", got)
-	}
-	if tokens, err := accountsOutcome(cli.out, cli.config.Tripwire); err == nil || tokens != 15578 {
-		t.Fatalf("the run ended with %d tokens and %v, want it failed past the tripwire at 15578 tokens", tokens, err)
-	}
-	if exit := cli.exit(t); exit.Signal != "SIGKILL" {
-		t.Fatalf("the CLI ended with %+v, want SIGKILL", exit)
+	testAccount := json.RawMessage(`{"subtype":"success","response":{"account":{"tokenSource":"CLAUDE_CODE_OAUTH_TOKEN","apiProvider":"firstParty"}}}`)
+	for name, run := range map[string]struct {
+		config signedInCLIConfig
+		tokens int
+	}{
+		"a turn whose result passes it": {
+			config: signedInCLIConfig{
+				Initialize: testAccount,
+				ModelUsage: json.RawMessage(`{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheCreationInputTokens":15512,"cacheReadInputTokens":90000},"claude-sonnet-5-5":{"inputTokens":10,"outputTokens":20,"cacheCreationInputTokens":30}}`),
+				Tripwire:   15000,
+			},
+			tokens: 15578,
+		},
+		"a turn that never ends": {
+			config: signedInCLIConfig{
+				Initialize: testAccount,
+				Streamed: []json.RawMessage{
+					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),
+					json.RawMessage(`{"input_tokens":2,"output_tokens":3,"cache_creation_input_tokens":8681,"cache_read_input_tokens":28258}`),
+				},
+				Tripwire: 15000,
+			},
+			tokens: 17372,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cli := startSignedInCLI(t, run.config)
+			_, _ = cli.query(t, "say ok")
+			if got := cli.received(t); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
+				t.Fatalf("the CLI received %v, want the initialize request and the prompt", got)
+			}
+			if tokens, err := accountsOutcome(cli.out, cli.config.Tripwire); err == nil || tokens != run.tokens {
+				t.Fatalf("the run ended with %d tokens and %v, want it failed past the tripwire at %d tokens", tokens, err, run.tokens)
+			}
+			if exit := cli.exit(t); exit.Signal != "SIGKILL" {
+				t.Fatalf("the CLI ended with %+v, want SIGKILL", exit)
+			}
+		})
 	}
 }
 
-// signedInCLIConfig is the CLI behind the tap: it answers initialize with Initialize and each prompt with a result
-// carrying ModelUsage, and appends the kind of each stdin line it reads to Received.
+// signedInCLIConfig is the CLI behind the tap: it answers initialize with Initialize and each prompt with an
+// assistant message for each usage in Streamed, its usage repeated on two content blocks as the CLI does, then a
+// result carrying ModelUsage, or no result without ModelUsage. It appends the kind of each stdin line it reads to
+// Received.
 type signedInCLIConfig struct {
-	Initialize json.RawMessage `json:"initialize"`
-	ModelUsage json.RawMessage `json:"modelUsage,omitempty"`
-	Received   string          `json:"received"`
-	Tripwire   int             `json:"-"`
+	Initialize json.RawMessage   `json:"initialize"`
+	Streamed   []json.RawMessage `json:"streamed,omitempty"`
+	ModelUsage json.RawMessage   `json:"modelUsage,omitempty"`
+	Received   string            `json:"received"`
+	Tripwire   int               `json:"-"`
 }
 
 type signedInCLIRun struct {
@@ -186,6 +214,16 @@ func signedInCLI() int {
 			response["request_id"] = request.RequestID
 			_ = out.Encode(map[string]any{"type": "control_response", "response": response})
 		case "user":
+			for i, usage := range config.Streamed {
+				message := map[string]any{"id": fmt.Sprintf("msg_%d", i), "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "usage": usage}
+				for _, block := range []map[string]any{{"type": "thinking", "thinking": ""}, {"type": "text", "text": "ok"}} {
+					message["content"] = []any{block}
+					_ = out.Encode(map[string]any{"type": "assistant", "message": message, "parent_tool_use_id": nil, "session_id": "00000000-0000-4000-8000-000000000001"})
+				}
+			}
+			if config.ModelUsage == nil {
+				continue
+			}
 			_ = out.Encode(map[string]any{
 				"type": "result", "subtype": "success", "is_error": false, "num_turns": 1, "result": "ok",
 				"session_id": "00000000-0000-4000-8000-000000000001", "uuid": "00000000-0000-4000-8000-000000000002",
