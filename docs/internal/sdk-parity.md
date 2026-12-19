@@ -7,6 +7,7 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 | Vocabulary, recording format, scrub, normalizer, diff, manifest, classification | `internal/sdkparity` |
 | Scenarios, recordings, attn additions' fixtures, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
 | Fetch, tap, orchestrator, record, fixture, compare, manifest, status | `scripts/sdk-parity` |
+| Mutants of the port and its unreached branches, with their notes | `scripts/sdk-parity/mutate.go`, `corpus/gaps.txt` |
 | Reference driver | `scripts/sdk-parity/node/driver.mjs` |
 | Options sweep: generators, runner, its stand-in CLI, the reader of the literals `Options` can carry | `scripts/sdk-parity/sweep*.go`, `scripts/sdk-parity/node/sweep.mjs`, `scripts/sdk-parity/node/options-literals.mjs`, `corpus/sweep.jsonl` |
 | Declaration reader | `scripts/sdk-parity/node/dts.mjs` |
@@ -283,6 +284,7 @@ Run from the repository root:
 - `go run ./scripts/sdk-parity probes [--manifest path] [--out dir]` writes the rule probes the manifest calls for into the scenario folders, deletes the ones it no longer calls for with their recordings, and prints both. Run it after `manifest`, then `record` the probes it names and run `manifest` again.
 - `go run ./scripts/sdk-parity status [--family f] [--rows]` prints each family's rows by status, its planned rows no fixture and no recording but a probe's exercises, and its scenarios and how many are in force; `--rows` lists each row. It exits non-zero on any gap `TestEveryManifestRowIsClassified` reports and on a row a recording or fixture exercises that the manifest lacks.
 - `go run ./scripts/sdk-parity matrix [--out dir]` runs [the nightly matrix](#the-nightly-matrix) and writes `matrix.txt` and `drift.txt` under `--out`. On Linux it needs a user namespace that keeps its capabilities; on Ubuntu, `sysctl kernel.apparmor_restrict_unprivileged_userns=0`.
+- `go run ./scripts/sdk-parity mutate [--out dir]` runs [the mutants and the branch report](#mutants-and-unreached-branches) and writes `mutate.txt` and the cover profile `cover.out` under `--out`.
 - `go run ./scripts/sdk-parity floor --probe` fetches each paired release below the pin, newest first, and checks its CLI as the matrix checks the newest one: the port against the reference in every scenario in force, and the reference in every recording of the real CLI with no [break](#the-nightly-matrix) its recording lacks. It stops at the first CLI that fails, prints a row per CLI, and writes the oldest that passed to `pin.json`'s `floor`. Move `claudesdk.Floor` with it.
 - `go run ./scripts/fakeclaudeapi serve -script <rules.json>` serves the fake API with a scenario's `model` rules, for trying them by hand against a CLI.
 
@@ -313,6 +315,25 @@ The tier compares argv, env, stdin and what each method call returned exactly, s
 `accounts.txt` prints each run's tokens and the total. The recordings keep every frame, `system/init` included, so each shows the tool list and the model.
 
 Receipt: SDK 0.3.353 on CLI 2.1.353, ai-sandbox, 2026-12-19. The first run, with feature flags off, spent 145,242 tokens over 17 runs, at most 18,243 in one run. The second, with them on and cold caches, spent 318,236 over 20 runs, at most 55,859. The answers `control/sign-in-and-models` records were the same in the reference and the port runs of all three runs that day. The first run's per-scenario totals are on seed s-adx3mz.
+
+## Mutants and unreached branches
+
+`go run ./scripts/sdk-parity mutate` measures how much of the contract core the corpus pins down. Its judge is the part of the in-force replay that reads no real clock: `TestInForceScenariosReplayOnTheKernel`, `TestInForceScenariosReplayInProcess` and `TestSweepCasesSpawnLikeTheSDK`. The out-of-process replay stays out: its stand-in is the test binary, which a cover build makes write a warning to stderr, and its real timers race on a loaded runner.
+
+It runs the judge once on the unchanged core with a cover profile of `internal/claudesdk`, then once per mutant: a whole mutated file of the core given to `go test -overlay`, so the tree never changes. A mutant is killed when a judge test fails.
+
+| Operator | Mutants |
+| --- | --- |
+| `drop-env` | each `envTable` row left out |
+| `drop-argv`, `swap-argv` | each `argvTable` row left out, and each row swapped with the next |
+| `drop-field` | each key of a JSON object the core writes left out: an `initializeTable` row, a json field of an outbound request type or of a struct literal the core marshals, and a `Record` field the core builds or appends |
+| `scale-constant` | each duration constant halved and doubled |
+
+The first mutants are the three differences only the harness found in the prototype stand-in: no `CLAUDE_CODE_SDK_READS_SESSION_STATE`, no `systemPrompt` in `initialize` and no `toolUseID` in the permission answer.
+
+An unreached branch is a block of the cover profile no judge test ran, named by its file, its function and its first line of code. `corpus/gaps.txt` notes every surviving mutant and every unreached branch: a line `mutant <name>` or `branch <key>`, then a tab-indented `request: <the scenario that would reach it>` or `reason: <why none can>`. The report, `mutate.txt`, lists each operator's counts, each survivor and unreached branch with its note and the family that owns its row or file, the requests by family, and each killed mutant with the test that killed it, and lists as stale each note that names neither a survivor nor an unreached branch, as when a new scenario answered its request. The command fails when the judge fails on the unchanged core, a prototype mutant survives, a mutant does not compile, or a survivor or an unreached branch has no note. A stale note leaves it green, since a scenario that kills a survivor lands without this run; delete stale notes when you next edit `gaps.txt`.
+
+The `SDK parity mutation` job in `.github/workflows/ci.yml` runs it in the Sunday nightly run (UTC) and on `workflow_dispatch`, and uploads `mutate.txt` and `cover.out` as the `sdk-parity-mutate-<attempt>` artifact. A red run is a failure on `main` for the `sheriff` skill.
 
 ## The attn-chat environment and production
 

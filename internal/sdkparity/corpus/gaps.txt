@@ -1,0 +1,823 @@
+# What the in-force replay does not reach in internal/claudesdk: each surviving mutant and each unreached branch
+# of go run ./scripts/sdk-parity mutate, with the scenario that would reach it (request) or why none can (reason).
+# The report names the family that owns each one. Delete a note once its mutant is killed or its branch reached.
+
+# Surviving mutants
+
+mutant drop-env capture.env:CLAUDE_AGENT_SDK_CLIENT_APP
+	reason: envClaudeAgentSdkClientApp is empty: the variable passes through as the env option or the parent gives it, so dropping a rule that does nothing changes nothing; the row only names the capture row
+
+mutant drop-env capture.env:Claude_Code_Sdk_Reads_Session_State
+	reason: envReadsSessionStateAnyCase is empty: envClaudeCodeSdkReadsSessionState reads the variable in any case, so dropping this row changes nothing; the row only names the capture row
+
+mutant drop-env capture.env:EMPTY_VALUE
+	reason: envEmptyValue is empty: the variable passes through as the env option or the parent gives it, so dropping a rule that does nothing changes nothing; the row only names the capture row
+
+mutant drop-env capture.env:PARENT_ONLY
+	reason: envParentOnly is empty: the variable passes through as the env option or the parent gives it, so dropping a rule that does nothing changes nothing; the row only names the capture row
+
+mutant drop-env capture.env:USER
+	reason: envUser is empty: the variable passes through as the env option or the parent gives it, so dropping a rule that does nothing changes nothing; the row only names the capture row
+
+mutant drop-argv capture.argv:--plugin-dir-no-mcp=
+	reason: argvPluginDirNoMcp writes nothing: argvPluginDir writes --plugin-dir-no-mcp= in plugin order (sweep case plugins#0), so the row only names the capture row
+
+mutant swap-argv capture.argv:--thinking= capture.argv:--max-thinking-tokens=
+	request: a sweep case with thinking and a maxThinkingTokens that writes --max-thinking-tokens= on its own (such as {type: 'adaptive'} with 1024), to show whether the SDK writes both tokens and in which order; maxThinkingTokens+thinking#0 uses 0, which writes no token of its own
+
+mutant swap-argv capture.argv:--betas= capture.argv:--agent=
+	request: a sweep case with betas and an agent that writes --agent= (sweep agent+betas#0 uses agent '', which writes none), to pin their order
+
+mutant swap-argv capture.argv:--agent= capture.argv:--debug
+	request: a sweep case with an agent and debug: true (sweep agent+debug#0 uses debug false, which writes no token), to pin their order
+
+mutant swap-argv capture.argv:--debug capture.argv:--json-schema=
+	request: a sweep case with debug: true and an outputFormat that writes --json-schema= (sweep debug+outputFormat#0 uses debug false), to pin their order
+
+mutant swap-argv capture.argv:--permission-prompts= capture.argv:--continue
+	request: a sweep case with permissionPrompts and continue: true (sweep continue+permissionPrompts#0 writes no --continue), to pin their order
+
+mutant swap-argv capture.argv:--continue capture.argv:--mcp-config+
+	request: a sweep case or scenario with continue: true and mcpServers the SDK writes as --mcp-config, to pin their order; no case writes both
+
+mutant swap-argv capture.argv:--mcp-config+ capture.argv:--resume=
+	request: a sweep case or scenario with resume and mcpServers the SDK writes as --mcp-config, to pin their order; no case writes both
+
+mutant swap-argv capture.argv:--allowedTools= capture.argv:--disallowedTools=
+	request: a sweep case with allowedTools and disallowedTools that each write their token (sweep allowedTools+disallowedTools#0 shows only --allowedTools=), to pin their order
+
+mutant swap-argv capture.argv:--disallowedTools= capture.argv:--tools=
+	request: a sweep case with disallowedTools and tools that each write their token (sweep disallowedTools+tools#0 shows only --tools=), to pin their order
+
+mutant swap-argv capture.argv:--allow-dangerously-skip-permissions capture.argv:--fallback-model=
+	request: a sweep case with allowDangerouslySkipPermissions: true and a fallbackModel (sweep allowDangerouslySkipPermissions+fallbackModel#0 shows only --fallback-model=), to pin their order
+
+mutant swap-argv capture.argv:--add-dir= capture.argv:--project-config-root=
+	request: a sweep case with additionalDirectories that writes --add-dir= and a projectConfigRoot (sweep additionalDirectories+projectConfigRoot#0 shows only --project-config-root=), to pin their order
+
+mutant swap-argv capture.argv:--initialize-fields= capture.argv:--plugin-dir=
+	request: a sweep case with settings delivered by initialize (settingsDelivery 'initialize') and plugins delivered on argv, to show whether the SDK writes --initialize-fields= and --plugin-dir= together and in which order
+
+mutant swap-argv capture.argv:--fork-session capture.argv:--plugin-dir-no-mcp=
+	reason: argvPluginDirNoMcp writes nothing (argvPluginDir writes the token), so moving its row changes no argv
+
+mutant swap-argv capture.argv:--plugin-dir-no-mcp= capture.argv:--resume-session-at=
+	reason: argvPluginDirNoMcp writes nothing (argvPluginDir writes the token), so moving its row changes no argv
+
+mutant swap-argv capture.argv:--no-session-persistence capture.argv:--session-id=
+	request: a sweep case with persistSession: false and a sessionId (sweep persistSession+sessionId#0 shows only --session-id=), to pin their order
+
+mutant drop-field type ToolsOption.MarshalJSON
+	reason: argvTools writes the preset as --tools=default; this JSON form only feeds refuseUnsendable's check, which keeps no output
+
+mutant drop-field preset ToolsOption.MarshalJSON
+	reason: argvTools writes the preset as --tools=default; this JSON form only feeds refuseUnsendable's check, which keeps no output
+
+mutant drop-field sdkMcpServerConfigs initializeTable
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+mutant drop-field sdkMcpServerManifestsOrigin initializeTable
+	reason: initSdkMcpServerManifestsOrigin never adds the field, so dropping its row changes nothing
+
+mutant drop-field timeout initSdkMcpServerConfigs
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+mutant drop-field tools initSdkMcpServerConfigs
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+mutant drop-field jsonrpc mcpRequest
+	request: record each JSON-RPC message a driver-built sdk server receives in the callbacks channel, so the handshake the SDK writes its in-process server (jsonrpc, id, method, params) is compared; the replay's fake server answers whatever the message holds
+
+mutant drop-field commands callSupportedCommands
+	request: a scenario where the CLI writes system/commands_changed before the caller calls supportedCommands(), which then answers from the pushed list
+
+mutant scale-constant InitializeBudget x2
+	request: a slow scenario where startup() gets no initializeTimeoutMs and the CLI never answers initialize, so the 60 s default budget (InitializeBudget) has a recording in force; lifecycle/initialize-never-answers-startup gives 1,000 ms
+
+mutant scale-constant InitializeBudget /2
+	request: a slow scenario where startup() gets no initializeTimeoutMs and the CLI never answers initialize, so the 60 s default budget (InitializeBudget) has a recording in force; lifecycle/initialize-never-answers-startup gives 1,000 ms
+
+mutant scale-constant InterruptWriteDelay x2
+	request: a timing scenario that calls interrupt() before the initialize answer and lets InterruptWriteDelay (10 ms) pass with no other event, so the delayed interrupt line is written on a tick
+
+mutant scale-constant InterruptWriteDelay /2
+	request: a timing scenario that calls interrupt() before the initialize answer and lets InterruptWriteDelay (10 ms) pass with no other event, so the delayed interrupt line is written on a tick
+
+# Unreached branches
+
+branch argv_mcp.go McpServerConfig.MarshalJSON: return []byte("null"), nil
+	reason: an McpServerConfig with no JSON, which only a Go caller that sets Instance alone builds; every config from a scenario's options carries its JSON
+
+branch argv_mcp.go argvMcpConfig: return nil
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch argv_settings.go argvInitializeFields: args = append(args, "--await-initialize")
+	request: a sweep case with settings or plugins delivered by initialize (settingsDelivery or pluginDelivery 'initialize') and no option that makes argvAwaitInitialize write --await-initialize itself; every recorded case with --initialize-fields= has --await-initialize from the await row
+
+branch argv_settings.go refuseSettings: return &OptionError{Option: "plugins", Reason: err.Error()}
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch argv_settings.go skillsOf: return false, nil, false
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch argv_settings.go refuseSkills: return &OptionError{Option: "skills", Reason: "skills is a list of skill names or 'all'"}
+	reason: skills that are neither a list of names nor 'all'; sdk.d.ts types skills as a string list or the literal 'all', so a TypeScript caller cannot pass one
+
+branch argv_settings.go skillNameFault: return "is empty"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "is not valid UTF-8"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "starts or ends with whitespace, which the Skill tool trims"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "is a wildcard; use 'all' to enable every skill"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "ends in a wildcard; list each skill by its exact name"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "is a slash command; give the skill's name"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "holds consecutive backslashes, which the rule parser collapses"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_settings.go skillNameFault: return "ends with an unpaired backslash"
+	request: sweep cases with skills holding each name form the port refuses and no case shows yet: '' or only spaces, invalid UTF-8, a leading or trailing space, '*', a name ending in ':*' or ' *', a name starting with '/', a double backslash and a trailing backslash, so each refusal has the reference's receipt
+
+branch argv_spawn.go ToolNames: if names == nil {
+	reason: a Go constructor for attn's callers (plot Design: discovery passes Tools: ToolNames()); the replay builds Options from JSON
+
+branch argv_spawn.go ToolNames: names = []string{}
+	reason: a Go constructor for attn's callers (plot Design: discovery passes Tools: ToolNames()); the replay builds Options from JSON
+
+branch argv_spawn.go ToolNames: return ToolsOption{Names: names}
+	reason: a Go constructor for attn's callers (plot Design: discovery passes Tools: ToolNames()); the replay builds Options from JSON
+
+branch argv_spawn.go ToolsOption.UnmarshalJSON: return err
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch argv_spawn.go argvTools: return nil
+	reason: a tools preset other than 'claude_code'; sdk.d.ts (Options.tools) declares 'claude_code' as the only preset
+
+branch argv_spawn.go refuseUnsendable: return &OptionError{Option: name, Reason: "cannot be sent to Claude Code: " + err.Error()}
+	reason: an Options field json.Marshal cannot encode (an invalid json.RawMessage, a NaN); only a Go caller can pass one, as every TypeScript value is encodable
+
+branch close.go State.observeStartup: return
+	request: a startup() scenario where the CLI writes keep_alive with no startup_mark before it answers initialize
+
+branch close.go State.observeStartup: return #2
+	request: a startup() scenario where the CLI writes system/hook_started for a hook event other than SessionStart before it answers initialize, so the startup budget's pause is pinned to SessionStart hooks
+
+branch close.go State.observeStartup: return #3
+	request: a startup() scenario where the CLI writes system/hook_response for a hook id no system/hook_started named before it answers initialize
+
+branch close.go closedError.Error: return "claudesdk: query closed before its answer arrived" }
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch close.go AbortError.Error: return "claudesdk: the query was aborted" }
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch close.go InitializeTimeoutError.Error: return "claudesdk: Claude Code did not answer initialize within the startup budget"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch close.go callClose: return ErrNotPorted }
+	reason: close() runs in the query driver (query/close.go steps the Close event), so no driver calls its methodTable stub
+
+branch close.go resultClose: return nil, ErrNotPorted }
+	reason: close() runs in the query driver (query/close.go steps the Close event), so no driver calls its methodTable stub
+
+branch exit.go ExitError.Error: if code, ok := e.Code.Get(); ok {
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch exit.go ExitError.Error: return fmt.Sprintf("claudesdk: Claude Code exited with code %d", code)
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch exit.go ExitError.Error: return "claudesdk: Claude Code was ended by " + e.Signal
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch frame.go invalidSubpart: need = 1
+	request: a probe-json case whose line holds an ill-formed UTF-8 sequence led by each of C2-DF, E0, F1-F3 and F4 (each lead byte followed by a byte outside its range), so the port's replacement of each ill-formed subpart is pinned against the reference
+
+branch frame.go invalidSubpart: need, lo = 2, 0xA0
+	request: a probe-json case whose line holds an ill-formed UTF-8 sequence led by each of C2-DF, E0, F1-F3 and F4 (each lead byte followed by a byte outside its range), so the port's replacement of each ill-formed subpart is pinned against the reference
+
+branch frame.go invalidSubpart: need = 3
+	request: a probe-json case whose line holds an ill-formed UTF-8 sequence led by each of C2-DF, E0, F1-F3 and F4 (each lead byte followed by a byte outside its range), so the port's replacement of each ill-formed subpart is pinned against the reference
+
+branch frame.go invalidSubpart: need, hi = 3, 0x8F
+	request: a probe-json case whose line holds an ill-formed UTF-8 sequence led by each of C2-DF, E0, F1-F3 and F4 (each lead byte followed by a byte outside its range), so the port's replacement of each ill-formed subpart is pinned against the reference
+
+branch frame.go TypeError.Error: return "claudesdk: Claude Code wrote a JSON line that is not an object"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch frame.go State.failWithTypeError: return
+	request: a probe-json case whose CLI writes two JSON lines that are not objects, so what the port does after the first one failed the run is pinned
+
+branch inbound_hooks.go HookCallbackRequest.Subtype: return "hook_callback" }
+	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
+
+branch inbound_hooks.go HookCallbackRequest.Input: panic("claudesdk: encode a hook call: " + err.Error())
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch inbound_hooks.go decodeHookCallback: return nil, fmt.Errorf("claudesdk: a hook_callback request: %w", err)
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch inbound_mcp.go ElicitationControlRequest.Subtype: return "elicitation" }
+	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
+
+branch inbound_mcp.go McpMessageRequest.Subtype: return "mcp_message" }
+	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
+
+branch inbound_mcp.go UserDialogControlRequest.Subtype: return "request_user_dialog" }
+	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
+
+branch inbound_permissions.go decodeCanUseTool: return nil, fmt.Errorf("claudesdk: a can_use_tool request: %w", err)
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch inbound_permissions.go CanUseToolRequest.Subtype: return "can_use_tool" }
+	reason: Subtype names an inbound request for a driver that reads Ask.Request; the core dispatches inbound requests by the inbound table's own subtype, and neither the query driver nor the replay calls it
+
+branch inbound_permissions.go CanUseToolRequest.Input: panic("claudesdk: encode canUseTool's arguments: " + err.Error())
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch inbound_permissions.go CanUseToolRequest.Response: return nil, fmt.Errorf("claudesdk: canUseTool answers with an object: %w", err)
+	reason: a canUseTool answer that is not an object; sdk.d.ts types it as PermissionResult, an object, so a TypeScript callback cannot return one
+
+branch initialize.go initializeRequest: panic("claudesdk: encode the initialize request: " + err.Error())
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch initialize.go fieldName: return row
+	reason: every initializeTable row is a member: row with a dot, and TestPortContractMatchesCorpus holds the table to the manifest
+
+branch initialize_answer.go TooOldError.Error: return "Claude Code " + e.Found + " is older than " + e.Floor + ", the oldest that attn drives. Run claude update."
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch initialize_answer.go State.initialized: to.Resolve(Resolve{Ref: ref, Err: res.Err})
+	request: a scenario that calls initializationResult() before the initialize answer in a run whose initialize fails (the CLI answers it with an error or exits first)
+
+branch initialize_answer.go McpServersNotAppliedError.Error: return "claudesdk: Claude Code did not confirm it applied the mcpServers sent in initialize"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch initialize_answer.go State.refuse: to.Resolve(Resolve{Ref: ref, Err: err})
+	request: a scenario that calls initializationResult() before the initialize answer in a run whose answer the port refuses (mcpServers, settings or blocking hooks not confirmed)
+
+branch initialize_answer.go State.readAnswer: to.Resolve(Resolve{Ref: ref, Err: ErrClosed})
+	request: a scenario that calls initializationResult() after the query ended with no initialize answer
+
+branch initialize_answer.go State.takeReads: kept = append(kept, c)
+	request: a scenario that calls initializationResult() before the initialize answer while another outbound request is pending
+
+branch initialize_answer.go marshalRaw: return []byte("null"), nil
+	reason: the zero InitializeResult, which the core never hands out: it resolves initializationResult() only with the CLI's answer
+
+branch initialize_hooks.go registerHooks: continue
+	request: a scenario or sweep case with a hook event given an empty matcher list, such as hooks: {PreToolUse: []}, so the initialize request pins whether the SDK sends the event
+
+branch initialize_hooks.go HooksNotAppliedError.Error: return "claudesdk: Claude Code did not confirm it applies the onFailure: 'block' hooks sent in initialize"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch initialize_mcp.go initSdkMcpServerConfigs: config = append(config, Field[json.RawMessage]{Key: "timeout", Value: entry.Timeout})
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+branch initialize_mcp.go initSdkMcpServerConfigs: config = append(config, Field[json.RawMessage]{Key: "tools", Value: entry.Tools})
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+branch initialize_mcp.go initSdkMcpServerConfigs: configs = append(configs, Field[Record[json.RawMessage]]{Key: f.Key, Value: config})
+	request: a scenario with an in-process (sdk) MCP server whose config sets timeout and tools, so the initialize request's sdkMcpServerConfigs is recorded
+
+branch initialize_mcp.go handshake: return McpServerManifest{}, false
+	request: a scenario whose in-process MCP server answers the SDK's initialize with an error
+
+branch initialize_mcp.go handshake: return m, true
+	request: a scenario whose in-process MCP server's initialize result offers no tools capability
+
+branch initialize_mcp.go mcpResult: return nil, false
+	request: a scenario whose in-process MCP server fails a handshake message (its handler throws)
+
+branch initialize_mcp.go mcpResult: return nil, false #2
+	request: a scenario whose in-process MCP server answers a handshake message with no result
+
+branch initialize_settings.go SettingsNotAppliedError.Error: return "claudesdk: Claude Code did not confirm it applied the settings sent in initialize"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch initialize_settings.go readFlagSettings: return settingsLayer{}, &OptionError{Option: "settings", Reason: "settings do not parse as a JSON object: " + err.Error()}
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch initialize_settings.go readFlagSettings: return settingsLayer{}, &OptionError{Option: "sandbox", Reason: "a settings file path cannot be combined with the sandbox option"}
+	request: a sweep case with settings given as a string that starts like inline JSON but does not parse (such as '{not json') together with the sandbox option
+
+branch initialize_settings.go readFlagSettings: return settingsLayer{}, &OptionError{Option: "sandbox", Reason: "sandbox is not a JSON object: " + err.Error()}
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch initialize_settings.go sandboxList: entries = []json.RawMessage{}
+	request: a sweep case whose settings' sandbox.filesystem.allowRead entries are all removed by the sandbox option's filesystem.denyRead, so the list the SDK writes then is pinned
+
+branch initialize_spawn.go SystemPrompt.UnmarshalJSON: return err
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch launch.go ExecutableNotFoundError.Error: return "claudesdk: Claude Code executable not found at " + e.Path
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch launch.go LaunchFailedError.Error: return "claudesdk: cannot start Claude Code in " + e.Cwd + ", which does not exist"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch launch.go OptionError.Error: return "claudesdk: " + e.Option + ": " + e.Reason }
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch message_errors.go Message.APIRetry: return errorsView[APIRetryMessage](m, "system/api_retry")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.AuthStatus: return errorsView[AuthStatusMessage](m, "auth_status")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.RateLimitEvent: return errorsView[RateLimitEvent](m, "rate_limit_event")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.ModelFallback: return errorsView[ModelFallbackMessage](m, "system/model_fallback")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.ModelRefusalFallback: return errorsView[ModelRefusalFallbackMessage](m, "system/model_refusal_fallback")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.ModelRefusalNoFallback: return errorsView[ModelRefusalNoFallbackMessage](m, "system/model_refusal_no_fallback")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go Message.SessionWritesLost: return errorsView[SessionWritesLostMessage](m, "system/session_writes_lost")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go errorsView: var v V
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go errorsView: return v, false
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go errorsView: if err := json.Unmarshal(m.Raw, &v); err != nil {
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go errorsView: return v, false #2
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_errors.go errorsView: return v, true
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go kindsView: if m.Kind() != kind {
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go kindsView: return fmt.Errorf("claudesdk: a %q message is not %q", m.Kind(), kind)
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go kindsView: if err := json.Unmarshal(m.Raw, view); err != nil {
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go kindsView: return fmt.Errorf("claudesdk: read %s: %w", kind, err)
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go kindsView: return nil
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ActiveGoal: var v ActiveGoalMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ConversationReset: var v ConversationResetMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.PromptSuggestion: var v PromptSuggestionMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ControlRequestProgress: var v ControlRequestProgressMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.FilesPersisted: var v FilesPersistedEvent
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.Informational: var v InformationalMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.MemoryRecall: var v MemoryRecallMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.MirrorError: var v MirrorErrorMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.Notification: var v NotificationMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ThinkingTokens: var v ThinkingTokensMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.WorkerShuttingDown: var v WorkerShuttingDownMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ToolProgress: var v ToolProgressMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_kinds.go Message.ToolUseSummary: var v ToolUseSummaryMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_mcp.go Message.ElicitationComplete: var v ElicitationCompleteMessage
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_mcp.go Message.ElicitationComplete: return v, fmt.Errorf("claudesdk: a %q message is not system/elicitation_complete", m.Kind())
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_mcp.go Message.ElicitationComplete: if err := json.Unmarshal(m.Raw, &v); err != nil {
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_mcp.go Message.ElicitationComplete: return v, fmt.Errorf("claudesdk: read system/elicitation_complete: %w", err)
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_mcp.go Message.ElicitationComplete: return v, nil
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.SystemInit: v, ok := view[SystemInit](m, m.Kind() == "system/init")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.Assistant: v, ok := view[Assistant](m, m.Type == "assistant")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.User: v, ok := view[User](m, m.Type == "user")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.PartialAssistant: v, ok := view[PartialAssistant](m, m.Type == "stream_event")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.LocalCommandOutput: v, ok := view[LocalCommandOutput](m, m.Kind() == "system/local_command_output")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go Message.Result: v, ok := view[Result](m, m.Type == "result")
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go view: var v V
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go view: return v, false
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch message_turns.go view: _ = json.Unmarshal(m.Raw, &v)
+	reason: a typed view of a message for attn's own readers (the stream-json mapper); the replay compares the raw lines the port yields, so no judge test reads a view
+
+branch opt.go Some: return Null[T]{value: v, state: nullSet} }
+	reason: a Go constructor for attn's callers; the replay reads Null values from JSON
+
+branch opt.go Null.IsNull: return n.state == nullNull }
+	reason: an accessor for attn's callers; the core reads Null values through Get
+
+branch opt.go Record.MarshalJSON: return nil, err
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch opt.go Record.MarshalJSON: return nil, err #2
+	reason: json.Marshal fails only on a value it cannot encode (a func, a channel, a NaN or an invalid json.RawMessage); this value holds only JSON the core decoded and Options values refuseUnsendable already encoded
+
+branch opt.go Record.UnmarshalJSON: return err
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+
+branch opt.go Record.UnmarshalJSON: return err #2
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+
+branch opt.go Record.UnmarshalJSON: return err #3
+	reason: a keyed object whose value does not fit the Record's value type; sdk.d.ts types every option and argument the core reads as a Record, and every CLI line fits its declaration
+
+branch options.go Options.UnmarshalJSON: return err
+	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
+
+branch outbound_background.go callBackgroundTasks: return fmt.Errorf("claudesdk: backgroundTasks: toolUseId: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_background.go resultBackgroundTasks: return nil, err
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch outbound_context.go callGetContextUsage: return fmt.Errorf("claudesdk: getContextUsage options: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go GetSettingsRequest.Subtype: return "get_settings" }
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: var answer struct {
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: if err := json.Unmarshal(response, &answer); err != nil {
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: return AppliedSettings{}, fmt.Errorf("claudesdk: read the get_settings answer: %w", err)
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: var applied struct {
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: if err := json.Unmarshal(answer.Applied, &applied); err != nil {
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: return AppliedSettings{}, fmt.Errorf("claudesdk: read the get_settings answer's applied settings: %w", err)
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: s := AppliedSettings{Raw: answer.Applied}
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: s.Model = *applied.Model
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: if applied.Effort != nil {
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: s.Effort = *applied.Effort
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go ReadAppliedSettings: return s, nil
+	reason: get_settings is the attn addition Query.Settings, which no reference scenario can send; its fixture control/get-settings runs in TestSettingsReadsTheAppliedModelAndEffort and TestSettingsFailsWithTheRefusalOfACLIWithoutGetSettings, outside the judge
+
+branch outbound_control.go args: return fmt.Errorf("claudesdk: %s takes %d arguments, got %d", method, len(into), len(raw))
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go args: return fmt.Errorf("claudesdk: argument %d of %s: %w", i+1, method, err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go answerPart: return nil, err
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch outbound_control.go callAccountInfo: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callInitializationResult: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callReadFile: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callReinitialize: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSeedReadState: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSetMaxThinkingTokens: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSetModel: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSupportedAgents: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSupportedCommands: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callSupportedCommands: pushed, _ := json.Marshal(Record[json.RawMessage]{{Key: "commands", Value: s.d.Control.Commands}})
+	request: a scenario where the CLI writes system/commands_changed before the caller calls supportedCommands(), which then answers from the pushed list
+
+branch outbound_control.go callSupportedModels: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_control.go callUsageExperimental: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_interrupt.go callInterrupt: return err
+	reason: requestBody of the empty InterruptRequest cannot fail
+
+branch outbound_interrupt.go State.writeInterrupt: return
+	request: a timing scenario that calls interrupt() before the initialize answer and lets InterruptWriteDelay (10 ms) pass with no other event, so the delayed interrupt line is written on a tick
+
+branch outbound_interrupt.go State.writeInterrupt: s.write(to, line)
+	request: a timing scenario that calls interrupt() before the initialize answer and lets InterruptWriteDelay (10 ms) pass with no other event, so the delayed interrupt line is written on a tick
+
+branch outbound_interrupt.go callStopTask: return fmt.Errorf("claudesdk: stopTask takes a task id string: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go methodArgs: return fmt.Errorf("claudesdk: %s takes %d arguments, not %d", method, len(into), len(args))
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go methodArgs: return fmt.Errorf("claudesdk: argument %d of %s: %w", i, method, err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go callMcpServerStatus: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go resultMcpServerStatus: return nil, err
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch outbound_mcp.go callReadMcpResource: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go callReconnectMcpServer: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go callSetMcpPermissionModeOverride: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go resultSetMcpPermissionModeOverride: return response, nil
+	request: a setMcpPermissionModeOverride scenario on a CLI that answers with a body, if one does; every recording's answer has none, so passing a body through has no receipt
+
+branch outbound_mcp.go callSetMcpServers: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_mcp.go callSetMcpServers: r.Servers = Record[McpServerConfig]{}
+	request: a scenario that calls setMcpServers({}) to remove every server
+
+branch outbound_mcp.go callToggleMcpServer: return err
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_permissions.go callSetPermissionMode: return fmt.Errorf("claudesdk: setPermissionMode takes one mode, not %d arguments", len(args))
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_permissions.go callSetPermissionMode: return fmt.Errorf("claudesdk: setPermissionMode takes a mode: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_permissions.go resultSetPermissionMode: return json.RawMessage("null"), nil
+	request: a scenario where the CLI answers set_permission_mode with a mode outside the modes sdk.d.ts lists, if it does
+
+branch outbound_sessions.go callRewindFiles: return fmt.Errorf("claudesdk: rewindFiles takes the user message id")
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_sessions.go callRewindFiles: return fmt.Errorf("claudesdk: rewindFiles: the user message id: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_sessions.go callRewindFiles: return fmt.Errorf("claudesdk: rewindFiles: the options: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_settings.go callApplyFlagSettings: return fmt.Errorf("claudesdk: applyFlagSettings takes a settings object")
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_settings.go callReloadPlugins: return fmt.Errorf("claudesdk: reloadPlugins options: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_settings.go callUpdateSettings: return fmt.Errorf("claudesdk: updateSettings takes a source and a settings object")
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch outbound_turns.go callStreamInput: return fmt.Errorf("claudesdk: streamInput takes a list of user messages: %w", err)
+	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
+
+branch run.go runCeiling: if ms, err := strconv.ParseInt(value, 10, 64); err == nil && ms > 0 {
+	request: a slow scenario whose env sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (1000 measured with timings, run.go's RunCeilingEnv), and one where it is not a positive integer, so the ceiling override has a recording in force
+
+branch run.go runCeiling: return time.Duration(ms) * time.Millisecond
+	request: a slow scenario whose env sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (1000 measured with timings, run.go's RunCeilingEnv), and one where it is not a positive integer, so the ceiling override has a recording in force
+
+branch run.go State.runResult: return nil
+	request: a run-end probe where the CLI writes session_state_changed idle after running with no result frame in the run
+
+branch state.go StateError.Error: return fmt.Sprintf("claudesdk: state schema %d: %s", e.Schema, e.Reason)
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch state.go State.Encode: b, err := json.Marshal(s.d)
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Encode: panic(fmt.Sprintf("claudesdk: encode state: %v", err))
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Encode: return b
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: var head struct {
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: if err := json.Unmarshal(b, &head); err != nil {
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: return State{}, &StateError{Reason: err.Error()}
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: if head.Schema != StateSchema {
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: return State{}, &StateError{Schema: head.Schema, Reason: fmt.Sprintf("this build reads schema %d", StateSchema)}
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: dec := json.NewDecoder(bytes.NewReader(b))
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: return State{}, &StateError{Schema: head.Schema, Reason: err.Error()}
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go DecodeState: return State{d: d}, nil
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Rev: return s.d.Rev }
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.RunOpen: return s.d.Frames.Open }
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Tasks: return nil }
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Init: if !s.d.Control.Answered {
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Init: return InitializeResult{}, false
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch state.go State.Init: return InitializeResult{Raw: s.d.Control.Answer}, true
+	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
+
+branch step.go Call.when: return e.At }
+	reason: the query driver starts every method through CallMethod, so no judge test steps a Call event; the chat mapper will (plot Design: its pump steps Call for an interrupt)
+
+branch step.go Step: to.Refused(Refused{Err: errNotBegun})
+	reason: the zero State, which the query driver never steps because it always calls Begin first; TestTheZeroStateRefusesEveryEvent covers it
+
+branch step.go Step: s.call(ev, to)
+	reason: the query driver starts every method through CallMethod, so no judge test steps a Call event; the chat mapper will (plot Design: its pump steps Call for an interrupt)
+
+branch step.go State.call: to.Resolve(Resolve{Ref: ev.Ref, Err: err})
+	reason: requestBody fails only if a Request does not encode as a JSON object; every Request type is a struct of encodable fields
+
+branch step.go State.call: s.d.Held = append(s.d.Held, controlRequest(id, body))
+	request: a scenario that calls a Query method other than interrupt() before the initialize answer in a query that sends mcpServers, settings or blocking hooks in initialize (s.d.Control.Holds)
+
+branch step.go requestBody: return nil, err
+	reason: requestBody fails only if a Request does not encode as a JSON object; every Request type is a struct of encodable fields
+
+branch step.go requestBody: return nil, fmt.Errorf("claudesdk: a %s request encodes as an object: %w", r.Subtype(), err)
+	reason: requestBody fails only if a Request does not encode as a JSON object; every Request type is a struct of encodable fields
+
+branch step.go ControlError.Error: return "claudesdk: the CLI refused the request: " + e.Message }
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch step.go State.matchResponse: return
+	request: a lifecycle scenario whose CLI writes a control_response line that does not decode as one (its response is not an object), among lifecycle's malformed lines
+
+branch step.go State.inbound: s.write(to, controlError(frame.RequestID, err.Error(), ""))
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch step.go State.answer: s.write(to, controlError(a.ID, err.Error(), ""))
+	reason: the request decoded when it was asked, and the same bytes decode again when it is answered
+
+branch step.go State.answer: s.write(to, controlError(a.ID, err.Error(), "")) #2
+	reason: a callback answer whose Response refuses it: a canUseTool answer that is not an object, which sdk.d.ts's PermissionResult rules out
+
+branch step.go Method: return MethodRow{}, false
+	reason: the query driver calls Method only with the TypeScript names of its own methods, each a methodTable row
+
+branch step.go CallMethod: return s, errNotBegun
+	reason: the zero State, which the query driver never steps because it always calls Begin first; TestTheZeroStateRefusesEveryEvent covers it
+
+branch stringify.go jsNumber: mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(f, 'e', -1, 64), "e")
+	request: a sweep case whose JSON option holds a number of 1e21 or more and one below 1e-6, so the argv token pins the SDK's exponent form
+
+branch stringify.go jsonStringify: return string(raw)
+	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+
+branch stringify.go writeJSValue: return err
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+
+branch stringify.go writeJSValue: return err #2
+	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+
+branch stringify.go writeJSValue: return err #3
+	reason: the bytes already parsed: encoding/json validates the whole input before it calls UnmarshalJSON, and jsonStringify reads only values that decoded or that refuseUnsendable encoded, so the decoder cannot fail here
+
+branch stringify.go writeJSValue: return err #4
+	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+
+branch stringify.go writeJSValue: return err #5
+	request: a sweep case whose JSON option holds a number beyond float64's range (1e400), nested in an object and in a list, so the argv token pins what the SDK writes for it
+
+branch stringify.go writeJSValue: b.WriteString("null")
+	request: a scenario or sweep case whose JSON option (settings or managedSettings) holds a null value, so the argv token pins how the SDK writes it
+
+branch stringify.go writeJSValue: return fmt.Errorf("claudesdk: unexpected JSON token %v", t)
+	reason: json.Decoder's Token yields only delimiters, strings, numbers, booleans and null, so no other token reaches the default case
+
+branch stringify.go hexByte: const digits = "0123456789abcdef"
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\b")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\f")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\n")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\r")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\t")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch stringify.go writeJSString: b.WriteString("\\u00")
+	request: a scenario or sweep case whose JSON option (settings, a jsonSchema or a managedSettings value) holds a string with \b, \f, \n, \r, \t and another control character below 0x20, so the argv token pins how the SDK escapes each
+
+branch tasks.go State.replaceTasks: return
+	reason: a CLI frame or answer whose fields do not fit its sdk.d.ts declaration; every recorded line fits, and a scripted frame must cite a real example or its declaration
+
+branch tasks.go State.replaceTasks: continue
+	request: a background scenario where the CLI's task list frame names a task both in its tasks and in waiting_task_ids
+
+branch tasks.go State.startTask: t.RunID, t.Waiting = f.RunID, false
+	request: a background scenario where a task the port already holds starts again with a later run_id
+
+branch user.go StreamItemError.Error: return "claudesdk: a control_request cannot be sent as a prompt stream item"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch user.go oneLine: return raw
+	reason: a prompt item is a JSON value the driver encoded, so json.Compact cannot fail
+
+branch user.go clientComposed: return line
+	reason: a user line that is not a JSON object; sdk.d.ts types a prompt stream item as an object
+
+branch user.go clientComposed: fields[i].Value, set = json.RawMessage("true"), true
+	request: an attn-chat scenario that sends a user message already carrying client_composed

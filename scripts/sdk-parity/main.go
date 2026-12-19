@@ -22,6 +22,7 @@ const usage = `usage: sdk-parity <command>
   accounts [--out dir] [family/name ...]   run the reference and the Go port on the pinned CLI signed in to the subscription test account ($ATTN_TEST_ACCOUNTS); every scenario tagged live when none is named
   prove [--out dir] [family]               run the port's tests and the live tier, and report each family's planned rows; with a family, fail on its planned rows and scenarios not in force
   matrix [--out dir]                       run the nightly matrix: live on the pinned, newest, floor and rotating CLIs, the player fidelity run and the drift report, with no network
+  mutate [--out dir]                       kill mutants of the port's contract core with the in-force replay and list its unreached branches, each with its note from corpus/gaps.txt
   floor --probe                            probe paired CLIs downward from the pin and write the oldest that passes to pin.json's floor
   port-driver run.json                     drive the Go port through a run as driver.mjs drives the SDK (run by live)
   matrix-run plan.json                     run the matrix's checks with no network (run by matrix)
@@ -73,6 +74,8 @@ func main() {
 		err = proveCommand(os.Args[2:])
 	case "matrix":
 		err = matrixCommand(os.Args[2:])
+	case "mutate":
+		err = mutateCommand(os.Args[2:])
 	case "floor":
 		err = floorCommand(os.Args[2:])
 	case portDriverCommand:
