@@ -16,16 +16,16 @@ member:Options.sessionStoreFlush          not-ported      the @alpha session sto
 member:Options.title                      planned         claudesdk.initTitle; waits for the replay harness fixes on s-4wgq8w
 
 # Query
-member:Query.rewindFiles                  planned
+member:Query.rewindFiles                  planned         query.Query.RewindFiles; sessions/rewind-files waits for spawn, permissions and turns
 
 # initialize
 member:SDKControlInitializeRequest.title  ported          claudesdk.initTitle
 
 # control requests
-wire.control_request:rewind_files         planned
+wire.control_request:rewind_files         planned         claudesdk.RewindFilesRequest; sessions/rewind-files and its probe wait for spawn, permissions, turns and frames
 
 # types
-decl:SDKControlRewindFilesRequest         planned
+decl:SDKControlRewindFilesRequest         ported          claudesdk.RewindFilesRequest
 enum:SessionMessage.*                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 enum:SessionStoreFlush=*                  not-ported      the @alpha session store; attn keeps its own chat log (D6)
 export:ForkSessionOptions                 not-ported      a transcript-file helper; attn keeps its own chat log (D6)
@@ -37,7 +37,7 @@ export:ImportSessionToStoreOptions        not-ported      the @alpha session sto
 export:InMemorySessionStore               not-ported      the @alpha session store; attn keeps its own chat log (D6)
 export:ListSessionsOptions                not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 export:ListSubagentsOptions               not-ported      a transcript-file helper; attn keeps its own chat log (D6)
-export:RewindFilesResult                  planned
+export:RewindFilesResult                  ported          claudesdk.RewindFilesResult
 export:SDKSessionInfo                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 export:SessionKey                         not-ported      the @alpha session store; attn keeps its own chat log (D6)
 export:SessionMessage                     not-ported      a transcript-file helper; attn keeps its own chat log (D6)
@@ -69,7 +69,9 @@ member:InMemorySessionStore.*             not-ported      the @alpha session sto
 member:ListSessionsOptions.*              not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 member:ListSubagentsOptions.*             not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 member:RewindFilesResult.*                passthrough     the method hands back the CLI's answer as decoded JSON
-member:SDKControlRewindFilesRequest.*     planned
+member:SDKControlRewindFilesRequest.dry_run  ported          claudesdk.RewindFilesRequest.DryRun
+member:SDKControlRewindFilesRequest.subtype  ported          claudesdk.RewindFilesRequest.Subtype
+member:SDKControlRewindFilesRequest.user_message_id  ported          claudesdk.RewindFilesRequest.UserMessageID
 member:SDKSessionInfo.*                   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
 member:SessionKey.*                       not-ported      the @alpha session store; attn keeps its own chat log (D6)
 member:SessionMessage.*                   not-ported      a transcript-file helper; attn keeps its own chat log (D6)
