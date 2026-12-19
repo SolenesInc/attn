@@ -66,7 +66,7 @@ member:PermissionResult.decisionClassification                 ported          c
 member:PermissionResult.interrupt                              ported          claudesdk.PermissionResult.Interrupt
 member:PermissionResult.message                                ported          claudesdk.PermissionResult.Message
 member:PermissionResult.toolUseID                              ported          claudesdk.CanUseToolRequest.Response
-member:PermissionResult.updatedInput                           planned         an allow without updatedInput is not recorded (scenario request R2)
+member:PermissionResult.updatedInput                           ported          claudesdk.PermissionResult.UpdatedInput
 member:PermissionResult.updatedPermissions                     ported          claudesdk.PermissionResult.UpdatedPermissions
 member:PermissionRuleValue.ruleContent                         ported          claudesdk.PermissionRuleValue.RuleContent
 member:PermissionRuleValue.toolName                            ported          claudesdk.PermissionRuleValue.ToolName
@@ -76,15 +76,27 @@ member:PermissionUpdate.directories                            ported          c
 member:PermissionUpdate.mode                                   ported          claudesdk.PermissionUpdate.Mode
 member:PermissionUpdate.rules                                  ported          claudesdk.PermissionUpdate.Rules
 member:PermissionUpdate.type                                   ported          claudesdk.PermissionUpdate.Type
-member:SDKControlPermissionRequest.*                           planned         what canUseTool's options carry for this member is not recorded (scenario request R1)
+member:SDKControlPermissionRequest.agent_id                    ported          claudesdk.ToolPermissionOptions.AgentID
+member:SDKControlPermissionRequest.auto_mode_unchecked         ported          claudesdk.ToolPermissionOptions.AutoModeUnchecked
 member:SDKControlPermissionRequest.blocked_path                ported          claudesdk.ToolPermissionOptions.BlockedPath
+member:SDKControlPermissionRequest.classifier_approvable       ported          claudesdk.decodeCanUseTool
 member:SDKControlPermissionRequest.decision_reason             ported          claudesdk.ToolPermissionOptions.DecisionReason
 member:SDKControlPermissionRequest.decision_reason_type        ported          claudesdk.ToolPermissionOptions.DecisionReasonType
+member:SDKControlPermissionRequest.default_to_no               ported          claudesdk.ToolPermissionOptions.DefaultToNo
 member:SDKControlPermissionRequest.description                 ported          claudesdk.ToolPermissionOptions.Description
 member:SDKControlPermissionRequest.display_name                ported          claudesdk.ToolPermissionOptions.DisplayName
 member:SDKControlPermissionRequest.input                       ported          claudesdk.CanUseToolRequest.ToolInput
+member:SDKControlPermissionRequest.matched_ask_rule            ported          claudesdk.ToolPermissionOptions.MatchedAskRule
+member:SDKControlPermissionRequest.matched_ask_rule.rule_content ported          claudesdk.MatchedAskRule.RuleContent
+member:SDKControlPermissionRequest.matched_ask_rule.source     ported          claudesdk.MatchedAskRule.Source
+member:SDKControlPermissionRequest.matched_ask_rule.tool_name  ported          claudesdk.MatchedAskRule.ToolName
+member:SDKControlPermissionRequest.mcp_server                  ported          claudesdk.ToolPermissionOptions.McpServer
+member:SDKControlPermissionRequest.non_blocking                ported          claudesdk.ToolPermissionOptions.NonBlocking
 member:SDKControlPermissionRequest.permission_suggestions      ported          claudesdk.ToolPermissionOptions.Suggestions
+member:SDKControlPermissionRequest.requires_user_interaction   ported          claudesdk.ToolPermissionOptions.RequiresUserInteraction
 member:SDKControlPermissionRequest.subtype                     ported          claudesdk.CanUseToolRequest.Subtype
+member:SDKControlPermissionRequest.suppress_always_allow_rule  ported          claudesdk.ToolPermissionOptions.SuppressAlwaysAllowRule
+member:SDKControlPermissionRequest.title                       ported          claudesdk.ToolPermissionOptions.Title
 member:SDKControlPermissionRequest.tool_name                   ported          claudesdk.CanUseToolRequest.ToolName
 member:SDKControlPermissionRequest.tool_use_id                 ported          claudesdk.ToolPermissionOptions.ToolUseID
 member:SDKControlSetPermissionModeRequest.mode                 ported          claudesdk.SetPermissionModeRequest.Mode

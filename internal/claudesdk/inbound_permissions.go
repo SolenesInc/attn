@@ -24,12 +24,14 @@ type ToolPermissionOptions struct {
 	DisplayName             Opt[string]             `json:"displayName,omitzero"`
 	Description             Opt[string]             `json:"description,omitzero"`
 	DefaultToNo             Opt[bool]               `json:"defaultToNo,omitzero"`
+	NonBlocking             Opt[bool]               `json:"nonBlocking,omitzero"`
 	AutoModeUnchecked       Opt[bool]               `json:"autoModeUnchecked,omitzero"`
 	SuppressAlwaysAllowRule Opt[bool]               `json:"suppressAlwaysAllowRule,omitzero"`
 	ServerPolicyAskOnly     Opt[bool]               `json:"serverPolicyAskOnly,omitzero"`
 	ToolUseID               string                  `json:"toolUseID"`
 	AgentID                 Opt[string]             `json:"agentID,omitzero"`
 	RequestID               string                  `json:"requestId"`
+	RequiresUserInteraction Opt[bool]               `json:"requiresUserInteraction,omitzero"`
 	MatchedAskRule          Opt[MatchedAskRule]     `json:"matchedAskRule,omitzero"`
 }
 
@@ -58,7 +60,9 @@ type canUseToolWire struct {
 	SuppressAlwaysAllowRule Opt[bool]               `json:"suppress_always_allow_rule"`
 	ServerPolicyAskOnly     Opt[bool]               `json:"server_policy_ask_only"`
 	DefaultToNo             Opt[bool]               `json:"default_to_no"`
+	NonBlocking             Opt[bool]               `json:"non_blocking"`
 	AutoModeUnchecked       Opt[bool]               `json:"auto_mode_unchecked"`
+	RequiresUserInteraction Opt[bool]               `json:"requires_user_interaction"`
 	MatchedAskRule          Opt[struct {
 		Source      string      `json:"source"`
 		ToolName    string      `json:"tool_name"`
@@ -86,7 +90,9 @@ func decodeCanUseTool(id string, request json.RawMessage) (InboundRequest, error
 		DisplayName:             w.DisplayName,
 		Description:             w.Description,
 		DefaultToNo:             w.DefaultToNo,
+		NonBlocking:             w.NonBlocking,
 		AutoModeUnchecked:       w.AutoModeUnchecked,
+		RequiresUserInteraction: w.RequiresUserInteraction,
 		SuppressAlwaysAllowRule: w.SuppressAlwaysAllowRule,
 		ServerPolicyAskOnly:     w.ServerPolicyAskOnly,
 		ToolUseID:               w.ToolUseID,
