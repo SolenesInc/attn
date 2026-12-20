@@ -11663,6 +11663,9 @@ type ModuleProgramListing struct {
 	// NextStartAt corresponds to the JSON schema field "next_start_at".
 	NextStartAt *string `json:"next_start_at,omitempty,omitzero"`
 
+	// OnCall corresponds to the JSON schema field "on_call".
+	OnCall bool `json:"on_call"`
+
 	// Pid corresponds to the JSON schema field "pid".
 	Pid *int `json:"pid,omitempty,omitzero"`
 

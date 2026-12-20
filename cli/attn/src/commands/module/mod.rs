@@ -127,9 +127,10 @@ impl Family for Module {
 }
 
 fn schedule(program: &ModuleProgramListing) -> String {
-    match &program.every {
-        Some(every) => format!("every {every}"),
-        None => "always".to_string(),
+    match (&program.every, program.on_call) {
+        (Some(every), _) => format!("every {every}"),
+        (None, true) => "on-call".to_string(),
+        (None, false) => "always".to_string(),
     }
 }
 
@@ -262,10 +263,10 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.programs.is_empty() {
         out.push_str("\nprograms:\n");
         for program in &shown.programs {
-            let when = match (&program.every, program.always) {
+            let when = match (&program.every, program.on_call) {
                 (Some(every), _) => format!("every {every}"),
-                (None, true) => "always".to_string(),
-                (None, false) => String::new(),
+                (None, true) => "on-call".to_string(),
+                (None, false) => "always".to_string(),
             };
             let _ = writeln!(
                 out,

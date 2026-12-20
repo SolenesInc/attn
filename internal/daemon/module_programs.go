@@ -817,7 +817,7 @@ func (d *Daemon) runModulePrograms(_ context.Context, c command.Caller, a comman
 func (d *Daemon) programListing(profile string, source modules.Source, program modules.Program, started string) protocol.ModuleProgramListing {
 	key := programKey{profile, source.Name, program.Name}
 	listing := protocol.ModuleProgramListing{
-		Module: key.module, Program: key.program, Run: program.Run, State: protocol.ModuleProgramStateStopped,
+		Module: key.module, Program: key.program, Run: program.Run, OnCall: program.OnCall, State: protocol.ModuleProgramStateStopped,
 		Log: programLogPath(d.modules, key),
 	}
 	if program.Every > 0 {

@@ -5243,6 +5243,7 @@ model ModuleProgramListing {
   program: string;
   run: string[];
   every?: string; // Run this often, as a Go duration such as 1m0s; absent for a program kept running
+  on_call: boolean; // Runs a process only while a call for one of its commands is open
   state: ModuleProgramState;
   pid?: int32; // While a process of it runs
   started_at?: string; // RFC3339: when the process that runs started

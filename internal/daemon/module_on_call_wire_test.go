@@ -106,7 +106,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 		t.Fatalf("a call before the person started the adapter = %+v, want it refused as not running", unstarted)
 	}
 	started := asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"}).Programs
-	if len(started) != 1 || started[0].State != protocol.ModuleProgramStateWaiting || started[0].Pid != nil {
+	if len(started) != 1 || started[0].State != protocol.ModuleProgramStateWaiting || started[0].Pid != nil || !started[0].OnCall {
 		t.Fatalf("module start desk adapter = %+v, want it waiting for a call with no process", started)
 	}
 	if pids := callPIDs(t, ctl); pids != nil {
