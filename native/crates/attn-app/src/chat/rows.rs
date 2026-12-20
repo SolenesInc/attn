@@ -40,6 +40,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
     let is_anchor = tile.is_anchor(&item.key);
     let card_selected = super::approval::shows_selection(tile, &item.key);
+    let pick = super::approval::pick_of(tile, &item.key);
+    let made = super::approval::made(state, item.row.value());
     let reason = (tile.reason.as_ref())
         .filter(|(key, _)| *key == item.key)
         .map(|(_, edit)| edit.clone());
@@ -53,7 +55,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         user_expanded,
         is_anchor,
         item.within.is_some(),
-        card_selected,
+        (card_selected, pick),
+        made.clone(),
         *t,
     );
     let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
@@ -83,6 +86,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     repeat,
                     combined_ms,
                     card_selected,
+                    pick,
+                    made: made.as_ref(),
                     reason: reason.as_ref(),
                 },
                 t,
@@ -184,6 +189,8 @@ struct RowCtx<'a> {
     repeat: usize,
     combined_ms: Option<f64>,
     card_selected: bool,
+    pick: Option<usize>,
+    made: Option<&'a super::approval::Made>,
     reason: Option<&'a rune::TextEdit>,
 }
 
@@ -224,15 +231,16 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
             (ctx.pane, ctx.session, ctx.key),
             ctx.row,
-            ctx.card_selected,
+            (ctx.card_selected, ctx.pick),
             ctx.reason,
             t,
         ),
         Some(RowKind::Call) => call(
             value,
             opens(ctx.row).then_some(ctx.open),
-            ctx.repeat,
-            ctx.combined_ms,
+            (ctx.repeat, ctx.combined_ms),
+            ctx.made
+                .map(|made| super::approval::kept((ctx.pane, ctx.row.id()), made, t)),
             t,
         ),
         Some(RowKind::Work) => work(value, ctx.open, ctx.reading, t),
@@ -268,8 +276,8 @@ fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
 fn call(
     value: &Value,
     opens: Option<bool>,
-    repeat: usize,
-    combined_ms: Option<f64>,
+    (repeat, combined_ms): (usize, Option<f64>),
+    rules_made: Option<El>,
     t: &Tokens,
 ) -> El {
     let status = text(value, "status");
@@ -300,12 +308,11 @@ fn call(
         opens,
     }
     .build(t);
-    let line = match super::approval::refused_with(value) {
-        Some(words) => col().w_full().child(line).child(chat_notice(
-            format!("You wrote: “{words}”"),
-            t.text_tertiary,
-        )),
-        None => line,
+    let refused = super::approval::refused_with(value)
+        .map(|words| chat_notice(format!("You wrote: “{words}”"), t.text_tertiary));
+    let line = match (refused, rules_made) {
+        (None, None) => line,
+        (refused, made) => col().w_full().child(line).children(refused).children(made),
     };
     if opens != Some(true) {
         return line;

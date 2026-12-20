@@ -78,11 +78,11 @@ pub use cells::Cells;
 pub use chart::Chart;
 pub use chat::{
     CHAT_MEASURE, CallLine, CallMark, DiffSign, Kept, MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT,
-    UserRun, approval_answers, approval_card, call_detail, chat_composer, chat_dock, chat_field,
-    chat_footer, chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer,
-    chat_stash_row, chat_stash_shoulder, chat_state, chat_state_aside, chat_state_part,
-    folded_body, minimap_preview, minimap_tick, person_said, spaced_row, status_lane, thought_row,
-    within_work, work_line, work_rail,
+    UserRun, approval_answers, approval_card, approval_kept, approval_pattern, call_detail,
+    chat_composer, chat_dock, chat_field, chat_footer, chat_notice, chat_queue_tray, chat_row,
+    chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state,
+    chat_state_aside, chat_state_part, folded_body, minimap_preview, minimap_tick, person_said,
+    spaced_row, status_lane, thought_row, within_work, work_line, work_rail,
 };
 pub use checklist::{Checklist, StepMark};
 pub use choices::{Choices, swatches};

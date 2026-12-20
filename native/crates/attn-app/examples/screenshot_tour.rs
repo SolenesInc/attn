@@ -6119,6 +6119,40 @@ fn picker_models(daemon: &Daemon) {
     });
 }
 
+fn settings_approvals(dark: bool) {
+    let mut world = settings_world(
+        dark,
+        "approvals",
+        "approvals",
+        &[
+            ("chat_agents_enabled", "true"),
+            ("chat_approvals_enabled", "true"),
+        ],
+        |state| {
+            state.sessions.get_or_insert_default().push(Session {
+                agent: "opencode".into(),
+                label: "Chat about the parser".into(),
+                ..session("chat", "idle")
+            })
+        },
+        |daemon| {
+            answering_rules(
+                daemon,
+                json!([
+                    approval_rule("rule-1", "git push origin *", "session", "chat"),
+                    approval_rule("rule-2", "cargo test *", "always", "chat-gone"),
+                    {"id": "rule-3", "tool": "WebFetch", "pattern": "forum.zfs-tuning.example",
+                     "scope": "always", "made_in": "chat", "made_at": "2026-12-19T16:40:00Z"},
+                    {"id": "rule-4", "tool": "Edit", "pattern": "", "scope": "session",
+                     "made_in": "chat", "made_at": "2026-12-20T11:02:00Z"},
+                ]),
+            )
+        },
+    );
+    world.settle();
+    snap(&mut world, "settings-approvals", dark);
+}
+
 fn settings_page_states(dark: bool) {
     settings_refused(
         dark,
@@ -9619,6 +9653,101 @@ fn chat_approval_typing(dark: bool) {
     );
 }
 
+fn chat_approval_lasting(dark: bool) {
+    let mut fetch = chat_asking(
+        "c3",
+        3,
+        ("fetch", "WebFetch"),
+        "https://forum.zfs-tuning.example/t/arc-max-on-a-32-gb-nas/2231",
+        "Read a page on forum.zfs-tuning.example?",
+        "A site this chat has not used before, and Claude Code's check could not decide on it.",
+    );
+    fetch["approval"]["commands"] = json!([["forum.zfs-tuning.example"]]);
+    fetch["approval"]["choices"] = json!([[0]]);
+    fetch["approval"]["pick"] = json!(0);
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "ZFS on truenas is eating all the RAM again. Find a sane ARC limit and set it in victor-cloud."},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Reading up on ARC limits for a 32 GB box, and checking the truenas role."},
+        fetch,
+    ]);
+    chat_approval(dark, "chat-approval-lasting", rows, None);
+}
+
+fn chat_approval_pattern(dark: bool) {
+    let mut push = chat_asking(
+        "c3",
+        3,
+        ("execute", "Bash"),
+        "git push origin oma-ssh-agent",
+        "Run git push origin oma-ssh-agent?",
+        "",
+    );
+    push["approval"] = json!({"state": "waiting", "command": "git push origin oma-ssh-agent",
+        "commands": [["git", "push", "origin", "oma-ssh-agent"]],
+        "choices": [[0], [4], [3], [2], [1]], "pick": 3});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Note in my CLAUDE.md that oma's ssh-agent is empty after a reboot, and push the branch."},
+        chat_call("c2", "edit", "Edit", "claude/CLAUDE.md", "done"),
+        push,
+    ]);
+    let mut world = chat_beside(dark, chat_timeline(rows, chat_state("working")), json!([]));
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
+            key: rune::Key::Left,
+            mods: rune::Mods::default(),
+        })
+    });
+    world.settle();
+    snap(&mut world, "chat-approval-pattern", dark);
+}
+
+fn approval_rule(id: &str, pattern: &str, scope: &str, made_in: &str) -> Value {
+    json!({"id": id, "tool": "Bash", "pattern": pattern, "scope": scope,
+           "made_in": made_in, "made_at": "2026-12-20T10:14:00Z"})
+}
+
+fn answering_rules(daemon: &Daemon, rules: Value) {
+    daemon.on("approval_rules", move |r: &Request| {
+        json!({"event": "chat_result", "request_id": r["request_id"], "success": true, "rules": rules})
+    });
+}
+
+fn chat_approval_in_force(dark: bool) {
+    let mut push = chat_call(
+        "c3",
+        "execute",
+        "Bash",
+        "git push origin oma-ssh-agent",
+        "done",
+    );
+    push["approval"] = json!({"state": "allowed", "choice": "session",
+        "rule": approval_rule("rule-1", "git push origin *", "session", "chat")});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Note in my CLAUDE.md that oma's ssh-agent is empty after a reboot, and push the branch."},
+        chat_call("c2", "edit", "Edit", "claude/CLAUDE.md", "done"),
+        push,
+        {"_tag": "assistant", "id": "a1", "entry": 4, "text": "Pushed to oma-ssh-agent. Further pushes to origin in this chat go without asking."},
+    ]);
+    let mut world = chat_beside_answering(
+        dark,
+        chat_timeline(rows, chat_state("idle")),
+        json!([]),
+        |daemon| {
+            answering_rules(
+                daemon,
+                json!([approval_rule(
+                    "rule-1",
+                    "git push origin *",
+                    "session",
+                    "chat"
+                )]),
+            )
+        },
+    );
+    world.settle();
+    snap(&mut world, "chat-approval-in-force", dark);
+}
+
 fn chat_tile_working(dark: bool) {
     let mut state = chat_state("working");
     state["since"] = json!(null);
@@ -11838,6 +11967,10 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("chat_approval_two", || chat_approval_two(dark));
         scene("chat_approval_refused", || chat_approval_refused(dark));
         scene("chat_approval_typing", || chat_approval_typing(dark));
+        scene("chat_approval_lasting", || chat_approval_lasting(dark));
+        scene("chat_approval_pattern", || chat_approval_pattern(dark));
+        scene("chat_approval_in_force", || chat_approval_in_force(dark));
+        scene("settings_approvals", || settings_approvals(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));

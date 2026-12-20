@@ -1,6 +1,7 @@
 mod agents;
 mod analytics;
 pub(crate) mod appearance;
+mod approvals;
 pub(crate) mod autosave;
 mod background;
 mod brout;
@@ -322,6 +323,7 @@ fn arrive(state: &mut State, tx: &mut Tx) {
     phones::arrive(state);
     senders::arrive(state);
     costs::arrive(state, tx);
+    approvals::arrive(state, tx);
     if state.window.settings.section == Section::Experimental {
         extensions::reread(state);
     }
@@ -433,6 +435,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: 
     tasks::follow(state, tx);
     machines::follow(state, changed, home_closed, tx);
     chat::follow(state, tx);
+    approvals::follow(state, tx);
     phones::follow(state, changed);
 }
 

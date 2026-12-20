@@ -17,6 +17,7 @@ use crate::settings::route::{ChipSaid, ChipWords};
 mod approval;
 mod minimap;
 mod rows;
+pub(crate) mod rules;
 mod state_line;
 mod talk;
 
@@ -92,6 +93,7 @@ pub(crate) struct Tiles {
     stash_menu: Option<talk::StashMenu>,
     detail_menu: Option<(String, String)>,
     history_popover: Option<talk::HistoryPopover>,
+    rules: rules::Rules,
     revision: u64,
 }
 
@@ -206,6 +208,9 @@ struct Tile {
     waiting: Vec<String>,
     selected: Option<String>,
     reason: Option<(String, TextEdit)>,
+    picks: HashMap<String, usize>,
+    holds_answers_that_made_rules: bool,
+    read_rules: bool,
 }
 
 #[derive(Clone)]
@@ -577,6 +582,8 @@ impl Tile {
             .filter(|item| item.row.waits())
             .map(|item| item.key.clone())
             .collect();
+        self.holds_answers_that_made_rules =
+            (raw.iter()).any(|item| approval::made_rules(item.row.value()));
         self.items = raw;
     }
 
@@ -692,6 +699,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let shown: Vec<String> = state.window.desk.chats.tiles.keys().cloned().collect();
     talk::discover(state, &shown, tx);
     crate::accounts::follow(state, &shown, tx);
+    approval::follow(state, tx);
     set_up_new(state, tx);
     state.tick(tx);
 }

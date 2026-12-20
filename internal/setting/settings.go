@@ -63,7 +63,7 @@ var (
 	})
 	ChatApprovalsEnabled = feature("chat_approvals_enabled", "Let a chat hold each permission request its agent sends until the user answers it: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Chat approvals",
-		Summary: "Let a chat hold each permission request its agent sends until you answer it on the call. Off, attn allows every call at once. In progress: attn keeps This session and Always rules and checks them before each card, but the card in the app offers only Now and Refuse.",
+		Summary: "Let a chat hold each permission request its agent sends until you answer it on the call. Off, attn allows every call at once. The card offers Now, This session, Always and Refuse, and Settings → Approvals lists the rules This session and Always made, with Revoke. In progress: the phone's chat card offers no lasting choice yet.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

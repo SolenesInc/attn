@@ -884,7 +884,7 @@ pub(super) fn chord(spec: &str) -> rune::Chord {
     rune::Chord::parse(spec).expect("a chat chord parses")
 }
 
-fn chord_label(spec: &str) -> String {
+pub(super) fn chord_label(spec: &str) -> String {
     chord(spec).label_on(rune::KeyPlatform::current())
 }
 

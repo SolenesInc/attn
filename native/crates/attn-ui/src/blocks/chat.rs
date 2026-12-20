@@ -359,6 +359,51 @@ pub fn approval_answers(buttons: Vec<El>) -> El {
     .children(buttons)
 }
 
+/// The line under an approval card's answers: the patterns its lasting answers would allow, and
+/// the keys that change them when the card offers more than one choice.
+pub fn approval_pattern(patterns: String, changes: bool, t: &Tokens) -> El {
+    door::gap(row().w_full().flex_wrap().items_center(), Space::S8)
+        .child(
+            words(
+                "This session or Always allows",
+                Type::Small,
+                t.text_tertiary,
+            )
+            .single_line(),
+        )
+        .child(words(patterns, Type::Mono, t.text_primary).wrap())
+        .children(
+            changes.then(|| words("← → change it", Type::Small, t.text_tertiary).single_line()),
+        )
+}
+
+/// What became of the rules an answered approval made: the patterns they allow, `place` where
+/// they hold, how they stand, and `revoke` while they are in force.
+pub fn approval_kept(
+    (patterns, place): (String, &'static str),
+    standing: Option<&'static str>,
+    revoke: Option<El>,
+    t: &Tokens,
+) -> El {
+    let dot = || words("·", Type::Small, t.text_tertiary);
+    door::gap(row().w_full().flex_wrap().items_center(), Space::S8)
+        .child(words("Allows", Type::Small, t.text_tertiary).single_line())
+        .child(words(patterns, Type::Mono, t.text_secondary).wrap())
+        .child(words(place, Type::Small, t.text_tertiary).single_line())
+        .children(
+            standing
+                .map(|standing| {
+                    [
+                        dot(),
+                        words(standing, Type::Small, t.text_secondary).single_line(),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
+        )
+        .children(revoke.map(|revoke| [dot(), revoke]).into_iter().flatten())
+}
+
 pub fn work_line(
     open: bool,
     lead: String,

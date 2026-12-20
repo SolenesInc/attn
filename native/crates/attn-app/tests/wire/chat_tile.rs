@@ -744,36 +744,38 @@ fn a_stop_whose_answer_the_dropped_link_lost_gives_back_its_words_from_the_chat_
     assert_eq!(composed(&world), "only the payment step\n\nand the cart");
 }
 
+/// Makes `desktop_id` the profile's current desktop, beside the chat's own desktop and a second one.
+pub(super) fn current(world: &mut World, desktop_id: &str, revision: i64) {
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: desktop_id.into(),
+            ..Profile::default()
+        },
+        desktops: vec![
+            desktop(pane("c"), revision),
+            Desktop {
+                id: "work/desktop_2".into(),
+                profile_id: "work".into(),
+                name: "Desktop 2".into(),
+                shortcut_slot: Some(2),
+                order_key: "2".into(),
+                revision,
+                ..Desktop::default()
+            },
+        ],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+}
+
 #[test]
 fn words_being_written_stay_in_the_composer_while_the_chat_leaves_the_desktop() {
     let mut world = opened(Daemon::scripted());
     world.gesture(|app| app.type_text("half a thought"));
     world.settle();
 
-    let current = |world: &mut World, desktop_id: &str, revision: i64| {
-        world.daemon.emit(ProfileArrangementChangedMessage {
-            profile: Profile {
-                id: "work".into(),
-                name: "Work".into(),
-                current_desktop_id: desktop_id.into(),
-                ..Profile::default()
-            },
-            desktops: vec![
-                desktop(pane("c"), revision),
-                Desktop {
-                    id: "work/desktop_2".into(),
-                    profile_id: "work".into(),
-                    name: "Desktop 2".into(),
-                    shortcut_slot: Some(2),
-                    order_key: "2".into(),
-                    revision,
-                    ..Desktop::default()
-                },
-            ],
-            ..ProfileArrangementChangedMessage::new()
-        });
-        world.settle();
-    };
     current(&mut world, "work/desktop_2", 2);
     assert!(
         world.screen().find(Target::key(COMPOSER)).is_none(),

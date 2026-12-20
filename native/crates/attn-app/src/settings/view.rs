@@ -6,9 +6,9 @@ use rune_kit::{ScrollBar, TextInput};
 
 use super::sections::{self, Section};
 use super::{
-    agents, analytics, appearance, background, brout, bus, chat, controls, costs, delegation,
-    desktop, experimental, github, hygiene, machines, models, phones, plugins, route, senders,
-    skills, tasks, updates,
+    agents, analytics, appearance, approvals, background, brout, bus, chat, controls, costs,
+    delegation, desktop, experimental, github, hygiene, machines, models, phones, plugins, route,
+    senders, skills, tasks, updates,
 };
 use crate::State;
 use crate::setting;
@@ -209,6 +209,7 @@ fn page(state: &State, section: Section, scale: f32, t: &Tokens) -> Vec<Block> {
         Section::Costs => costs::page(state, t),
         Section::Agents => agents::page(state, t),
         Section::Chat => chat::page(state, scale, t),
+        Section::Approvals => approvals::page(state, t),
         Section::Models => models::page(state, t),
         Section::Decision => brout::page(state, t),
         Section::Updates => updates::page(state, t),

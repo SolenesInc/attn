@@ -9,6 +9,7 @@ pub(crate) enum Section {
     Hygiene,
     Agents,
     Chat,
+    Approvals,
     Models,
     Decision,
     BackgroundAgents,
@@ -121,6 +122,15 @@ pub(crate) const GROUPS: &[Group] = &[
                     "Chat",
                     "What new chats start on, and the harnesses on each machine that run in a chat: their sign-in, download and program.",
                     "chat chats new chat start on default harness model effort sign in sign out download update remove account installed program executable",
+                ),
+            ),
+            part_of(
+                "chat_approvals_enabled",
+                item(
+                    Section::Approvals,
+                    "Approvals",
+                    "The rules your This session and Always answers made: what each lets a chat's agent do without asking, and Revoke.",
+                    "approvals approval rules rule allow allowed permission permissions always this session revoke pattern card",
                 ),
             ),
             item(
@@ -250,6 +260,7 @@ impl Section {
             Section::Hygiene => "hygiene",
             Section::Agents => "agents",
             Section::Chat => "chat",
+            Section::Approvals => "approvals",
             Section::Models => "models",
             Section::Decision => "decision",
             Section::BackgroundAgents => "backgroundAgents",

@@ -5,7 +5,7 @@ use rune::Key;
 use serde_json::{Value, json};
 
 use super::chat_tile::{
-    SESSION, change, chat_session, emit, press, press_chord, start_as, timeline,
+    SESSION, change, chat_session, current, emit, press, press_chord, start_as, timeline,
 };
 
 const COMPOSER: &str = "tile.c.chat.composer";
@@ -429,4 +429,265 @@ fn a_chat_whose_call_waits_draws_nothing_while_it_waits_where_a_working_chat_tic
         world.runtime_is_at_rest(),
         "nor does selecting another card"
     );
+}
+
+fn asking_lasting(id: &str, entry: i64, command: &str, lasting: Value) -> Value {
+    let mut call = asking(id, entry, command);
+    let mut approval = lasting;
+    approval["state"] = json!("waiting");
+    approval["command"] = json!(command);
+    call["approval"] = approval;
+    call
+}
+
+fn push_to_main() -> Value {
+    asking_lasting(
+        "c1",
+        2,
+        "git push origin main",
+        json!({"commands": [["git", "push", "origin", "main"]],
+               "choices": [[0], [4], [3], [2], [1]], "pick": 3}),
+    )
+}
+
+fn approve_lasting(call: &str, choice: &str, patterns: &[&str]) -> Value {
+    let mut sent = approve(call, choice, None);
+    sent["patterns"] = json!(patterns);
+    sent
+}
+
+fn pattern_line(world: &World) -> String {
+    world
+        .screen()
+        .find(Target::key("tile.c.chat.card.c1.pattern"))
+        .and_then(|node| node.name)
+        .unwrap_or_default()
+}
+
+fn press_alt(world: &mut World, key: Key) {
+    world.gesture(|app| {
+        app.key(rune::KeyEvent {
+            key,
+            mods: rune::Mods {
+                alt: true,
+                ..rune::Mods::default()
+            },
+        })
+    });
+    world.settle();
+}
+
+#[test]
+fn arrows_move_the_card_s_pattern_and_alt_return_keeps_the_shown_one_for_this_session() {
+    let mut world = waiting_on(&[push_to_main()]);
+    assert!(shows(&world, "tile.c.chat.card.session") && shows(&world, "tile.c.chat.card.always"));
+    assert!(
+        pattern_line(&world).contains("git push *"),
+        "the card starts on the judge's pick:\n{}",
+        world.screen()
+    );
+
+    press(&mut world, Key::Right);
+    assert!(
+        pattern_line(&world).contains("git *"),
+        "→ widens the pattern a word"
+    );
+    press(&mut world, Key::Left);
+    press(&mut world, Key::Left);
+    assert!(pattern_line(&world).contains("git push origin *"));
+    for _ in 0..3 {
+        press(&mut world, Key::Left);
+    }
+    assert!(
+        pattern_line(&world).contains("git push origin main")
+            && !pattern_line(&world).contains('*'),
+        "← stops at the exact command"
+    );
+    press(&mut world, Key::Right);
+    press(&mut world, Key::Right);
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "a moved pattern asks for no frame and sets no wake"
+    );
+    press_alt(&mut world, Key::Enter);
+    assert_eq!(
+        approvals(&world),
+        [approve_lasting("c1", "session", &["git push origin *"])],
+        "Option-Return keeps for this session the pattern the card shows"
+    );
+}
+
+#[test]
+fn clicking_always_keeps_every_shown_pattern_once_for_every_chat() {
+    let compound = asking_lasting(
+        "c1",
+        2,
+        "make a && make b && git push",
+        json!({"commands": [["make", "a"], ["make", "b"], ["git", "push"]],
+               "choices": [[0, 0, 0], [2, 2, 2], [1, 1, 1]], "pick": 2}),
+    );
+    let mut world = waiting_on(&[compound]);
+    assert!(
+        pattern_line(&world).contains("make *, git *"),
+        "{}",
+        pattern_line(&world)
+    );
+    world
+        .automate(
+            "press",
+            json!({"target": {"key": "tile.c.chat.card.always"}}),
+        )
+        .expect("Always is a button");
+    world.settle();
+    assert_eq!(
+        approvals(&world),
+        [approve_lasting("c1", "always", &["make *", "git *"])]
+    );
+}
+
+#[test]
+fn a_call_the_reader_cannot_read_offers_no_pattern_and_no_lasting_choice() {
+    let mut world = waiting_on(&[asking_lasting(
+        "c1",
+        2,
+        "echo $(cat secret)",
+        json!({"commands": [], "choices": []}),
+    )]);
+    assert!(shows(&world, &card("c1")));
+    assert!(!shows(&world, "tile.c.chat.card.session"));
+    assert!(!shows(&world, "tile.c.chat.card.always"));
+    assert!(!shows(&world, "tile.c.chat.card.c1.pattern"));
+    press_alt(&mut world, Key::Enter);
+    press(&mut world, Key::Right);
+    assert!(
+        approvals(&world).is_empty(),
+        "Option-Return keeps nothing it cannot read"
+    );
+}
+
+#[test]
+fn a_tool_wide_choice_reads_as_every_call_of_the_tool() {
+    let mut edit = asking("c1", 2, "src/main.rs");
+    edit["kind"] = json!("edit");
+    edit["name"] = json!("Edit");
+    edit["approval"] = json!({"state": "waiting", "commands": [[]], "choices": [[0]], "pick": 0});
+    let mut world = waiting_on(&[edit]);
+    assert!(pattern_line(&world).contains("every Edit call"));
+    press_alt(&mut world, Key::Enter);
+    assert_eq!(approvals(&world), [approve_lasting("c1", "session", &[""])]);
+}
+
+#[test]
+fn the_card_shows_the_whole_command_beyond_the_row_s_first_line() {
+    let world = waiting_on(&[asking_lasting(
+        "c1",
+        2,
+        "git commit -m done\ngit push --force origin main",
+        json!({}),
+    )]);
+    assert!(
+        says(&world, "git push --force origin main"),
+        "a line past the subject shows before anyone allows it:\n{}",
+        world.screen()
+    );
+}
+
+fn rule(id: &str, pattern: &str) -> Value {
+    json!({"id": id, "tool": "Bash", "pattern": pattern, "scope": "session",
+           "made_in": SESSION, "made_at": "2026-12-20T10:00:00Z"})
+}
+
+fn answered_for_this_session() -> Value {
+    let mut call = asking("c1", 2, "make a && make b");
+    call["status"] = json!("done");
+    call["approval"] =
+        json!({"state": "allowed", "choice": "session", "rule": rule("rule-1", "make a")});
+    call
+}
+
+#[test]
+fn an_answer_that_made_rules_says_they_are_in_force_and_revoke_ends_them_all() {
+    let daemon = Daemon::scripted();
+    let listed = std::sync::Arc::new(std::sync::Mutex::new(vec![
+        rule("rule-1", "make a"),
+        rule("rule-2", "make b"),
+    ]));
+    let read = listed.clone();
+    daemon.on("approval_rules", move |r| {
+        json!({"event": "chat_result", "request_id": r["request_id"], "success": true,
+               "rules": *read.lock().unwrap()})
+    });
+    let revoked = listed.clone();
+    daemon.on("approval_rule_revoke", move |r| {
+        revoked.lock().unwrap().retain(|rule| rule["id"] != r["id"]);
+        json!({"event": "chat_result", "request_id": r["request_id"], "success": true})
+    });
+    let mut world = start_as(daemon, chat_session(None));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(rows_with(&[answered_for_this_session()]), working()),
+    );
+    assert!(says(&world, "you allowed it for this session"));
+    assert!(
+        says(&world, "Allows make a, make b in this session") && says(&world, "In force"),
+        "{}",
+        world.screen()
+    );
+
+    world
+        .automate("press", json!({"target": {"key": "tile.c.chat.revoke.c1"}}))
+        .expect("Revoke is a button");
+    world.settle();
+    let ids: Vec<Value> = (world.daemon.sent_of("approval_rule_revoke").iter())
+        .map(|sent| sent["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("rule-1"), json!("rule-2")]);
+    assert!(says(&world, "No longer in force"), "{}", world.screen());
+    assert!(!shows(&world, "tile.c.chat.revoke.c1"));
+}
+
+#[test]
+fn a_chat_shown_again_reads_the_rules_so_one_kept_elsewhere_is_in_force() {
+    let daemon = Daemon::scripted();
+    let listed = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let read = listed.clone();
+    daemon.on("approval_rules", move |r| {
+        json!({"event": "chat_result", "request_id": r["request_id"], "success": true,
+               "rules": *read.lock().unwrap()})
+    });
+    let mut world = start_as(daemon, chat_session(None));
+    let answered = || timeline(rows_with(&[answered_for_this_session()]), working());
+    emit(&mut world, 1, true, answered());
+    assert!(says(&world, "No longer in force"), "{}", world.screen());
+
+    *listed.lock().unwrap() = vec![rule("rule-1", "make a")];
+    current(&mut world, "work/desktop_2", 2);
+    current(&mut world, "work/desktop_1", 3);
+    emit(&mut world, 1, true, answered());
+    assert!(
+        says(&world, "In force") && shows(&world, "tile.c.chat.revoke.c1"),
+        "a rule kept while the chat was away shows once it is back:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn return_on_a_card_out_of_sight_brings_it_into_sight_and_a_second_return_answers_it() {
+    let mut rows = vec![asking("c1", 2, "git push origin main")];
+    rows.extend((3..80).map(|entry| {
+        json!({"_tag": "assistant", "id": format!("a{entry}"), "entry": entry,
+               "text": format!("Line {entry} of a long answer that keeps the chat scrolled away.")})
+    }));
+    let mut world = waiting_on(&rows);
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "⏎ never allows a call the person cannot see"
+    );
+    press(&mut world, Key::Enter);
+    assert_eq!(approvals(&world), [approve("c1", "now", None)]);
 }

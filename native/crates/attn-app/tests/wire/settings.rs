@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod agents;
 mod analytics;
+mod approvals;
 mod attn_stack;
 mod background;
 mod brout;
@@ -150,7 +151,7 @@ fn click(world: &mut World, key: &str) {
         .unwrap_or_else(|why| panic!("press {key}: {why}"));
 }
 
-fn press_close(world: &mut World) {
+pub(super) fn press_close(world: &mut World) {
     world
         .automate(
             "press",

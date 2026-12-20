@@ -1,13 +1,14 @@
 use attn_client::Row;
-use attn_protocol::ChatApproveMessage;
+use attn_protocol::{ApprovalRule, ChatApproveMessage, ChatCallApproval};
 use attn_ui::Tokens;
-use attn_ui::blocks::{DiffSign, approval_answers, approval_card};
+use attn_ui::blocks::{DiffSign, approval_answers, approval_card, approval_kept, approval_pattern};
 use attn_ui::system::{Button, FieldState, Look, Size, line_box};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 use rune_kit::TextInput;
+use serde::Deserialize;
 use serde_json::Value;
 
-use super::Tile;
+use super::{Tile, rules};
 use crate::State;
 use crate::requests::Answer;
 
@@ -16,6 +17,8 @@ pub(super) const PLACEHOLDER: &str = "Write to refuse with a reason, or answer o
 #[derive(Clone, Copy)]
 enum Choice {
     Now,
+    Session,
+    Always,
     Refuse,
 }
 
@@ -23,9 +26,79 @@ impl Choice {
     fn id(self) -> &'static str {
         match self {
             Choice::Now => "now",
+            Choice::Session => "session",
+            Choice::Always => "always",
             Choice::Refuse => "refuse",
         }
     }
+}
+
+/// The lasting answers a waiting call offers: the words of each command no rule covers yet, and
+/// for each choice how many of them each command keeps, 0 for the command exact.
+struct Lasting {
+    commands: Vec<Vec<String>>,
+    choices: Vec<Vec<usize>>,
+    pick: usize,
+}
+
+impl Lasting {
+    fn of(value: &Value) -> Option<Lasting> {
+        let approval = ChatCallApproval::deserialize(value.get("approval")?).ok()?;
+        let commands = approval.commands.filter(|commands| !commands.is_empty())?;
+        let choices: Vec<Vec<usize>> = (approval.choices?.into_iter())
+            .map(|choice| {
+                if choice.len() != commands.len() {
+                    return None;
+                }
+                (choice.into_iter().zip(&commands))
+                    .map(|(keep, words)| usize::try_from(keep).ok().filter(|&k| k <= words.len()))
+                    .collect()
+            })
+            .collect::<Option<_>>()?;
+        if choices.is_empty() {
+            return None;
+        }
+        let pick = (approval.pick.and_then(|pick| usize::try_from(pick).ok()))
+            .filter(|&pick| pick < choices.len())
+            .unwrap_or(0);
+        Some(Lasting {
+            commands,
+            choices,
+            pick,
+        })
+    }
+
+    fn patterns(&self, choice: usize) -> Vec<String> {
+        let mut patterns: Vec<String> = Vec::new();
+        for (words, &keep) in self.commands.iter().zip(&self.choices[choice]) {
+            let pattern = match keep {
+                0 => words.join(" "),
+                keep => format!("{} *", words[..keep].join(" ")),
+            };
+            if !patterns.contains(&pattern) {
+                patterns.push(pattern);
+            }
+        }
+        patterns
+    }
+
+    fn resolve(&self, moved: Option<usize>) -> usize {
+        moved
+            .filter(|&pick| pick < self.choices.len())
+            .unwrap_or(self.pick)
+    }
+}
+
+fn lasting_of(tile: &Tile, key: &str) -> Option<(Lasting, usize)> {
+    let item = tile.items.iter().find(|item| item.key == key)?;
+    let lasting = Lasting::of(item.row.value())?;
+    let pick = lasting.resolve(pick_of(tile, key));
+    Some((lasting, pick))
+}
+
+/// The choice the person moved the card keyed `key` to, if they moved it.
+pub(super) fn pick_of(tile: &Tile, key: &str) -> Option<usize> {
+    tile.picks.get(key).copied()
 }
 
 pub(super) fn waits(tile: &Tile) -> bool {
@@ -48,12 +121,17 @@ fn reason_key(pane: &str) -> String {
     format!("tile.{pane}.chat.reason")
 }
 
+fn card_key(pane: &str, call: &str) -> String {
+    format!("tile.{pane}.chat.card.{call}")
+}
+
 fn tile_of<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Tile> {
     state.window.desk.chats.tiles.get_mut(session)
 }
 
-/// The keys of a chat with a waiting call, outside text fields: ⏎ allows the selected call now, Esc
-/// refuses it, R opens its reason line, and Tab selects the next waiting call. A card the row keys
+/// The keys of a chat with a waiting call, outside text fields: ⏎ allows the selected call now and
+/// ⌥⏎ for this session, each only once the card is in sight, Esc refuses it, R opens its reason
+/// line, ← and → move its pattern, and Tab selects the next waiting call. A card the row keys
 /// stand on is the one they answer; while they stand on another row, the keys stay that row's.
 pub(super) fn key(
     state: &mut State,
@@ -61,7 +139,7 @@ pub(super) fn key(
     ev: &KeyEvent,
     tx: &mut Tx,
 ) -> bool {
-    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+    if ev.mods.cmd || ev.mods.ctrl {
         return false;
     }
     let Some(tile) = state.window.desk.chats.tiles.get(session) else {
@@ -76,19 +154,89 @@ pub(super) fn key(
     let Some(selected) = on_card.or_else(|| selected(tile)).map(str::to_owned) else {
         return false;
     };
-    match &ev.key {
-        Key::Enter if !ev.mods.shift => answer(state, session, &selected, Choice::Now, None, tx),
-        Key::Escape if !ev.mods.shift => {
+    let lasting = lasting_of(tile, &selected).map(|(lasting, _)| lasting.choices.len());
+    let plain = !ev.mods.shift && !ev.mods.alt;
+    match (&ev.key, ev.mods.alt) {
+        (Key::Enter, false) if plain => {
+            answer_in_sight(state, (pane, session), &selected, Choice::Now, tx)
+        }
+        (Key::Enter, true) if !ev.mods.shift && lasting.is_some() => {
+            answer_in_sight(state, (pane, session), &selected, Choice::Session, tx)
+        }
+        (Key::Escape, false) if plain => {
             answer(state, session, &selected, Choice::Refuse, None, tx)
         }
-        Key::Text(typed) if typed.eq_ignore_ascii_case("r") => {
+        (Key::Text(typed), false) if typed.eq_ignore_ascii_case("r") => {
             open_reason(state, (pane, session), &selected, tx)
         }
-        Key::Tab if !ev.mods.shift => step_selection(state, (pane, session), tx),
+        (Key::Tab, false) if plain => step_selection(state, (pane, session), tx),
+        (Key::Left, false) if plain && lasting.is_some_and(|choices| choices > 1) => {
+            step_pick(state, session, &selected, -1)
+        }
+        (Key::Right, false) if plain && lasting.is_some_and(|choices| choices > 1) => {
+            step_pick(state, session, &selected, 1)
+        }
         _ => return false,
     }
     true
 }
+
+fn step_pick(state: &mut State, session: &str, key: &str, by: isize) {
+    let chats = &mut state.window.desk.chats;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return;
+    };
+    let Some((lasting, pick)) = lasting_of(tile, key) else {
+        return;
+    };
+    let next = pick
+        .saturating_add_signed(by)
+        .min(lasting.choices.len() - 1);
+    tile.picks.insert(key.to_owned(), next);
+    chats.revision += 1;
+}
+
+/// Answers the card keyed `key` when the whole of it is in sight, and otherwise brings it into
+/// sight, so a key never allows a call the person cannot see.
+fn answer_in_sight(
+    state: &mut State,
+    (pane, session): (&str, &str),
+    key: &str,
+    choice: Choice,
+    tx: &mut Tx,
+) {
+    let tile = state.window.desk.chats.tiles.get(session);
+    let Some(call) = tile.and_then(|tile| tile.items.iter().find(|item| item.key == key)) else {
+        return;
+    };
+    let card = card_key(pane, call.row.id());
+    let (pane, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
+    tx.read_layout(
+        card,
+        move |state: &mut State, laid: Option<[f32; 4]>, tx: &mut Tx| {
+            let tile = state.window.desk.chats.tiles.get(&session);
+            if tile
+                .zip(laid)
+                .is_some_and(|(tile, laid)| in_sight(tile, laid))
+            {
+                answer(state, &session, &key, choice, None, tx);
+            } else {
+                tx.scroll_row_into_view_in(super::view_key(&pane), key);
+            }
+        },
+    );
+}
+
+/// Whether a card laid out at `[_, y, _, h]` stands whole inside the chat's view, or, taller than
+/// the view, starts inside it.
+fn in_sight(tile: &Tile, [_, y, _, h]: [f32; 4]) -> bool {
+    let (top, bottom) = (tile.viewport_top_y, tile.viewport_top_y + tile.viewport_h);
+    y >= top - LAYOUT_SLACK
+        && (y + h <= bottom + LAYOUT_SLACK || (h > tile.viewport_h && y < bottom))
+}
+
+/// Rune reports a move only past half a point, so a rect can sit that far from where it is.
+const LAYOUT_SLACK: f32 = 0.5;
 
 fn step_selection(state: &mut State, (pane, session): (&str, &str), tx: &mut Tx) {
     let chats = &mut state.window.desk.chats;
@@ -177,21 +325,35 @@ fn answer(
     words: Option<String>,
     tx: &mut Tx,
 ) {
-    let tile = state.window.desk.chats.tiles.get(session);
-    let Some(call) = tile.and_then(|tile| tile.items.iter().find(|item| item.key == key)) else {
+    let Some(tile) = state.window.desk.chats.tiles.get(session) else {
         return;
     };
+    let Some(call) = tile.items.iter().find(|item| item.key == key) else {
+        return;
+    };
+    let patterns = match choice {
+        Choice::Session | Choice::Always => match lasting_of(tile, key) {
+            Some((lasting, pick)) => Some(lasting.patterns(pick)),
+            None => return,
+        },
+        Choice::Now | Choice::Refuse => None,
+    };
+    let makes_rules = patterns.is_some();
     let message = ChatApproveMessage {
         request_id: state.next_request_id(),
         session_id: session.to_owned(),
         call: call.row.id().to_owned(),
         choice: choice.id().to_owned(),
+        patterns,
         words: words.clone(),
         ..ChatApproveMessage::new()
     };
     let owner = session.to_owned();
     let then = move |state: &mut State, answer: Answer, tx: &mut Tx| {
         let Err(why) = answer.outcome() else {
+            if makes_rules {
+                rules::read(state, tx);
+            }
             return;
         };
         if let Some(words) = words {
@@ -224,11 +386,12 @@ fn text<'a>(value: &'a Value, field: &str) -> &'a str {
 }
 
 /// A waiting call's card, keyed by its row, with the reason line in place of its buttons while
-/// `reason` holds what the person writes there.
+/// `reason` holds what the person writes there, and the lasting answers on `pick`, the choice the
+/// person moved it to, when the call offers them.
 pub(super) fn card(
     (pane, session, key): (&str, &str, &str),
     row: &Row,
-    selected: bool,
+    (selected, pick): (bool, Option<usize>),
     reason: Option<&TextEdit>,
     t: &Tokens,
 ) -> El {
@@ -241,11 +404,12 @@ pub(super) fn card(
         .get("summary")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let shown = value
-        .get("subject")
-        .and_then(Value::as_str)
-        .map(|subject| (DiffSign::Kept, subject.to_owned()))
-        .into_iter()
+    let whole = (value.pointer("/approval/command"))
+        .or_else(|| value.get("subject"))
+        .and_then(Value::as_str);
+    let shown = (whole.into_iter())
+        .flat_map(str::lines)
+        .map(|line| (DiffSign::Kept, line.to_owned()))
         .chain(
             value
                 .pointer("/diff/patch")
@@ -264,32 +428,75 @@ pub(super) fn card(
             .key(format!("tile.{pane}.chat.card.{part}"))
     };
     let (s, k) = (session.to_owned(), key.to_owned());
+    let pressed = |label: &'static str, cap: Option<String>, look: Look, part: &str, choice| {
+        let (s, k) = (s.clone(), k.clone());
+        let built = Button::new(label).look(look).size(Size::Compact);
+        let built = match cap {
+            Some(cap) => built.keycap(cap),
+            None => built,
+        };
+        El::from(built.build(t))
+            .key(format!("tile.{pane}.chat.card.{part}"))
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                answer(state, &s, &k, choice, None, tx)
+            })
+    };
+    let lasting = Lasting::of(value);
     let foot = match reason {
         None => {
-            let (now_s, now_k, refuse_s, refuse_k, why) = (
-                s.clone(),
-                k.clone(),
-                s.clone(),
-                k.clone(),
-                (pane.to_owned(), s.clone(), k.clone()),
-            );
-            vec![approval_answers(vec![
-                El::from(button("Now", "↩", Look::Primary, "now")).on_press_tx(
-                    move |state: &mut State, tx: &mut Tx| {
-                        answer(state, &now_s, &now_k, Choice::Now, None, tx)
-                    },
-                ),
-                El::from(button("Refuse", "Esc", Look::Plain, "refuse")).on_press_tx(
-                    move |state: &mut State, tx: &mut Tx| {
-                        answer(state, &refuse_s, &refuse_k, Choice::Refuse, None, tx)
-                    },
-                ),
+            let why = (pane.to_owned(), s.clone(), k.clone());
+            let mut answers = vec![pressed(
+                "Now",
+                Some("↩".into()),
+                Look::Primary,
+                "now",
+                Choice::Now,
+            )];
+            if lasting.is_some() {
+                answers.push(pressed(
+                    "This session",
+                    Some(super::talk::chord_label("alt+enter")),
+                    Look::Plain,
+                    "session",
+                    Choice::Session,
+                ));
+                answers.push(pressed(
+                    "Always",
+                    None,
+                    Look::Plain,
+                    "always",
+                    Choice::Always,
+                ));
+            }
+            answers.push(pressed(
+                "Refuse",
+                Some("Esc".into()),
+                Look::Plain,
+                "refuse",
+                Choice::Refuse,
+            ));
+            answers.push(
                 El::from(button("Refuse with a reason…", "R", Look::Plain, "reason")).on_press_tx(
                     move |state: &mut State, tx: &mut Tx| {
                         open_reason(state, (&why.0, &why.1), &why.2, tx)
                     },
                 ),
-            ])]
+            );
+            let pattern = lasting.map(|lasting| {
+                let pick = lasting.resolve(pick);
+                let said = (lasting.patterns(pick).iter())
+                    .map(|pattern| rules::pattern_words(text(value, "name"), pattern))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let label = format!("This session or Always allows {said}");
+                approval_pattern(said, lasting.choices.len() > 1, t)
+                    .key(format!("tile.{pane}.chat.card.{}.pattern", row.id()))
+                    .role("group")
+                    .label(label)
+            });
+            std::iter::once(approval_answers(answers))
+                .chain(pattern)
+                .collect()
         }
         Some(edit) => {
             let (edit_s, submit_s, key_s, refuse_s, back_s) =
@@ -336,21 +543,125 @@ pub(super) fn card(
         .filter(|why| !why.is_empty())
         .map(str::to_owned);
     approval_card(head, question, (shown, why), foot, selected, t)
-        .key(format!("tile.{pane}.chat.card.{}", row.id()))
+        .key(card_key(pane, row.id()))
         .role("group")
         .label("Needs your OK")
         .on_press(move |state: &mut State| select(state, &select_s, &select_k))
 }
 
-/// How the person answered a call that asked first, as its row says it.
+/// How the person answered a call that asked first, or the rule that allowed it without asking,
+/// as its row says it.
 pub(super) fn answered(value: &Value) -> Option<&'static str> {
     let approval = value.get("approval")?;
-    Some(match text(approval, "state") {
-        "allowed" => "you allowed it once",
-        "refused" => "you refused it",
-        "cancelled" => "not answered: the run stopped",
+    Some(match (text(approval, "state"), text(approval, "choice")) {
+        ("allowed", "session") => "you allowed it for this session",
+        ("allowed", "always") => "you allowed it always",
+        ("allowed", "") if approval.get("rule").is_some() => "allowed by your rule",
+        ("allowed", _) => "you allowed it once",
+        ("refused", _) => "you refused it",
+        ("cancelled", _) => "not answered: the run stopped",
         _ => return None,
     })
+}
+
+/// The rules a This session or Always answer made: their patterns and scope, and whether they
+/// are still in force once the profile's rules are read.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct Made {
+    patterns: Vec<String>,
+    scope: String,
+    ids: Vec<String>,
+    in_force: Option<bool>,
+}
+
+pub(super) fn made(state: &State, value: &Value) -> Option<Made> {
+    let approval = value.get("approval")?;
+    if !matches!(text(approval, "choice"), "session" | "always") {
+        return None;
+    }
+    let first = ApprovalRule::deserialize(approval.get("rule")?).ok()?;
+    let words = |rule: &ApprovalRule| rules::pattern_words(&rule.tool, &rule.pattern);
+    let (patterns, ids, in_force) = match rules::settled(state) {
+        Some(held) => {
+            let made: Vec<&ApprovalRule> = rules::made_with(held, &first).collect();
+            match made.is_empty() {
+                true => (vec![words(&first)], Vec::new(), Some(false)),
+                false => (
+                    made.iter().map(|rule| words(rule)).collect(),
+                    made.iter().map(|rule| rule.id.clone()).collect(),
+                    Some(true),
+                ),
+            }
+        }
+        None => (vec![words(&first)], vec![first.id.clone()], None),
+    };
+    Some(Made {
+        patterns,
+        scope: first.scope,
+        ids,
+        in_force,
+    })
+}
+
+/// The line under an answered call whose answer made rules: what they allow and where, and
+/// "In force · Revoke" while they hold.
+pub(super) fn kept((pane, call): (&str, &str), made: &Made, t: &Tokens) -> El {
+    let place = match made.scope.as_str() {
+        "always" => "in every chat",
+        _ => "in this session",
+    };
+    let patterns = made.patterns.join(", ");
+    let label = format!("Allows {patterns} {place}");
+    let said = (patterns, place);
+    let (standing, revoke) = match made.in_force {
+        Some(true) => {
+            let ids = made.ids.clone();
+            let revoke = Button::new("Revoke")
+                .look(Look::Quiet)
+                .size(Size::Compact)
+                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                    rules::revoke(state, ids.clone(), tx)
+                })
+                .build(t);
+            (
+                Some("In force"),
+                Some(El::from(revoke).key(format!("tile.{pane}.chat.revoke.{call}"))),
+            )
+        }
+        Some(false) => (Some("No longer in force"), None),
+        None => (None, None),
+    };
+    let label = match standing {
+        Some(standing) => format!("{label} · {standing}"),
+        None => label,
+    };
+    approval_kept(said, standing, revoke, t)
+        .key(format!("tile.{pane}.chat.kept.{call}"))
+        .role("group")
+        .label(label)
+}
+
+/// Whether a call's answer made rules: This session or Always.
+pub(super) fn made_rules(value: &Value) -> bool {
+    matches!(
+        value.pointer("/approval/choice").and_then(Value::as_str),
+        Some("session" | "always")
+    )
+}
+
+/// Reads the profile's rules each time a tile opens on a chat holding an answer that made some,
+/// so rules kept or revoked elsewhere show.
+pub(super) fn follow(state: &mut State, tx: &mut Tx) {
+    let mut opened = false;
+    for tile in state.window.desk.chats.tiles.values_mut() {
+        if tile.holds_answers_that_made_rules && !tile.read_rules {
+            tile.read_rules = true;
+            opened = true;
+        }
+    }
+    if opened {
+        rules::read(state, tx);
+    }
 }
 
 /// What a call that never ran because no one allowed it says it did not do.
