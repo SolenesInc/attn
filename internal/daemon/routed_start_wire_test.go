@@ -642,7 +642,6 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 }
 
 func TestAnAgentStartedByRepositoryIsTitledFromItsFirstPrompt(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.App()
 	projects := resolverOn(t, app)

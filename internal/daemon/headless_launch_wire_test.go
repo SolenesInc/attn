@@ -152,10 +152,10 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 }
 
 func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
-	inProcess(t, needsTrace)
 	t.Run("claude", func(t *testing.T) {
-		w := newTitlingWorld(t, fakeagent.Claude)
+		w := titlingWorld(t, fakeagent.Claude)
 		t.Setenv("ATTN_CLAUDE_CLASSIFIER_MODEL", "judge-haiku")
+		w.start()
 		app := w.App()
 		session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 		agent := w.Launched(session)
@@ -186,9 +186,10 @@ func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
 	})
 
 	t.Run("codex", func(t *testing.T) {
-		w := newTitlingWorld(t, fakeagent.Codex)
+		w := titlingWorld(t, fakeagent.Codex)
 		t.Setenv("ATTN_CODEX_CLASSIFIER_MODEL", "judge-mini")
 		t.Setenv("ATTN_CODEX_CLASSIFIER_REASONING_EFFORT", "minimal")
+		w.start()
 		app := w.App()
 		cwd := w.Path("shop")
 		session := w.Spawn(app, fakeagent.Codex, cwd)
@@ -223,8 +224,7 @@ func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
 }
 
 func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
-	inProcess(t, needsTrace)
-	w := newTitlingWorld(t, fakeagent.Claude)
+	w := titlingWorld(t, fakeagent.Claude)
 	stale := filepath.Join(t.TempDir(), "stale-attn")
 	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatal(err)
@@ -234,6 +234,7 @@ func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
 	}
 	t.Setenv("PATH", stale+string(os.PathListSeparator)+os.Getenv("PATH"))
 	active := filepath.Dir(os.Getenv("ATTN_WRAPPER_PATH"))
+	w.start()
 
 	app := w.App()
 	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
@@ -251,7 +252,6 @@ func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
 }
 
 func TestANameTheCallerChoseIsNeverReplacedByATitleEvenWhenItIsTheFoldersName(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.App()
 	named := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("shop") })

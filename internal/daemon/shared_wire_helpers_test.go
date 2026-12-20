@@ -851,7 +851,16 @@ func seedStatus(t *testing.T, cli *client.Client, seed string) string {
 
 func newTitlingWorld(t *testing.T, agents ...fakeagent.Harness) *world {
 	t.Helper()
-	w := newWorld(t, agents...)
+	w := titlingWorld(t, agents...)
+	w.start()
+	return w
+}
+
+// titlingWorld prepares a world whose daemon runs headless tasks, for a test that sets more of the daemon's
+// environment before it starts it.
+func titlingWorld(t *testing.T, agents ...fakeagent.Harness) *world {
+	t.Helper()
+	w := &world{World: prepareWorld(t, agents...)}
 	t.Setenv("ATTN_HEADLESS_TASKS", "on")
 	return w
 }
