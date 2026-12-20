@@ -31,6 +31,7 @@ type Terminals struct {
 	refuseNext     error
 	modSocket      terminalModSocket
 	nextClaudeLate bool
+	served         bool
 }
 
 type TerminalInput struct {

@@ -245,6 +245,7 @@ provide_test_binaries() {
   bash "$root/scripts/lib/rust-build-store.sh" ensure-toolchain attn
   start_attn_binaries_build
   start_test_binary_build ATTN_FAKEAGENT_BIN fakeagent ./scripts/fakeagent
+  start_test_binary_build ATTN_FAKE_PTY_HOST_BIN fakeptyhost ./scripts/fakeptyhost
   start_pty_host_build
   [ -z "$pty_host_variants_wanted" ] || start_pty_host_variants_build
   if [ "${#test_binary_builds[@]}" -gt 0 ] && [ "${#compile_ahead[@]}" -gt 0 ]; then
@@ -267,6 +268,7 @@ provide_test_binaries() {
   fi
   store_test_binary ATTN_E2E_BIN attn
   store_test_binary ATTN_FAKEAGENT_BIN fakeagent
+  store_test_binary ATTN_FAKE_PTY_HOST_BIN fakeptyhost
   store_test_binary ATTN_TEST_PTY_HOST attn-pty-host
   if [ -f "$test_root/attn-app-path" ]; then
     ATTN_NATIVE_APP_BIN="$(cat "$test_root/attn-app-path")"

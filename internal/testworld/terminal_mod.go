@@ -42,6 +42,33 @@ func (b *Terminals) ListenAgentSocket(string) (net.Listener, error) {
 	return socket.listener, nil
 }
 
+// DaemonListening tells the Claude mods of terminals that serve a daemon program that the program listens on its agent
+// socket again, as ListenAgentSocket does for a daemon in the test's process. A mod that loses the socket polls again then.
+func (b *Terminals) DaemonListening() {
+	socket := &b.modSocket
+	socket.mu.Lock()
+	defer socket.mu.Unlock()
+	close(socket.reopened)
+	socket.reopened = make(chan struct{})
+}
+
+func (s *terminalModSocket) dialPath(ctx context.Context, path string) (net.Conn, error) {
+	for {
+		s.mu.Lock()
+		reopened := s.reopened
+		s.mu.Unlock()
+		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
+		if err == nil || ctx.Err() != nil {
+			return conn, err
+		}
+		select {
+		case <-reopened:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
 func (s *terminalModSocket) dial(ctx context.Context) (net.Conn, error) {
 	for {
 		s.mu.Lock()
@@ -83,6 +110,15 @@ type terminalModMessage struct {
 	Ring      json.RawMessage `json:"ring,omitempty"`
 }
 
+func terminalModSocketOf(opts ptybackend.SpawnOptions) string {
+	for _, pair := range opts.AgentEnv {
+		if socket, ok := strings.CutPrefix(pair, terminalModSocketVar+"="); ok {
+			return socket
+		}
+	}
+	return ""
+}
+
 func launchedWithClaudeMod(opts ptybackend.SpawnOptions) bool {
 	return slices.Contains(opts.AgentArgv, terminalModDirFlag) && slices.ContainsFunc(opts.AgentEnv, func(pair string) bool {
 		return strings.HasPrefix(pair, terminalModSocketVar+"=")
@@ -95,9 +131,12 @@ func (b *Terminals) loadModLocked(term *Terminal) {
 	}
 	ctx, unload := context.WithCancel(context.Background())
 	mod := &terminalMod{ctx: ctx, unload: unload, terminal: string(term.Options.ID), instance: uuid.NewString()}
-	mod.client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(context.Context, string, string) (net.Conn, error) {
-		return b.modSocket.dial(ctx)
-	}}}
+	dial := func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dial(ctx) }
+	if b.served {
+		path := terminalModSocketOf(term.Options)
+		dial = func(context.Context, string, string) (net.Conn, error) { return b.modSocket.dialPath(ctx, path) }
+	}
+	mod.client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: dial}}
 	term.mod = mod
 	go term.pollAsMod(mod)
 }
