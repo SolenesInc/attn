@@ -147,7 +147,7 @@ func TestAnOvertakingUpdateStillWakesDurableConsumersOfAnEarlierCommit(t *testin
 }
 
 func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")

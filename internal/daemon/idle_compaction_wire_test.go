@@ -67,7 +67,6 @@ func settleAgentTurn(t *testing.T, w *world, app *testworld.Peer, id string) {
 }
 
 func TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name        string
 		reply       string

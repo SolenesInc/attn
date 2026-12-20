@@ -523,7 +523,6 @@ func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlives
 }
 
 func TestAWatchedPullRequestTellsTheAppOnlyAboutRealChangesEvenInAnOutage(t *testing.T) {
-	inProcess(t, needsBubble)
 	gh := serveRefreshedPullRequest(t)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

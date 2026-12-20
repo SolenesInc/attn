@@ -269,7 +269,7 @@ func worktreeTender(t *testing.T, w *world, repo, branch string) (worktree strin
 }
 
 func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	t.Run("another_head_is_registered_at_its_path", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -365,7 +365,7 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 }
 
 func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
@@ -421,7 +421,7 @@ func blockAnnouncedOnce(t *testing.T, app *testworld.Peer, cli *client.Client, s
 }
 
 func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)

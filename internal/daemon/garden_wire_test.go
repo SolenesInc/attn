@@ -415,7 +415,6 @@ func editSeedBody(t *testing.T, cli *client.Client, id, body string) (*protocol.
 }
 
 func TestSeedMovesFollowTheChainAndChiefStandingOfAgentCloseAndTellTheDelegate(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		parent := w.bubbleClaude(t, app, "parent").id

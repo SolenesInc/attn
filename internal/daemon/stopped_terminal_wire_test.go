@@ -104,7 +104,6 @@ func TestStoppingAProcessThatExitsCleanlyKeepsItsTile(t *testing.T) {
 }
 
 func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
@@ -226,7 +225,6 @@ func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
 }
 
 func TestASecondFailedResumePublishesItsStoppedOutcome(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "state_reporting": true})

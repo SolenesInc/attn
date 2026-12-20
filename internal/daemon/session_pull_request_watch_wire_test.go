@@ -213,7 +213,6 @@ func TestClosingASeedStopsItsPullRequestWatchesAndWithdrawsTheirUnreadNews(t *te
 }
 
 func TestEachWatchOfOnePullRequestReadsItsOwnReadiness(t *testing.T) {
-	inProcess(t, needsBubble)
 	const reviewer = "alice"
 	approvedByAlice := []map[string]any{{"id": "review-1", "state": "APPROVED", "bodyText": "Ship it", "submittedAt": "2026-11-04T10:00:00Z",
 		"author": map[string]any{"__typename": "User", "id": "u-1", "login": reviewer}}}

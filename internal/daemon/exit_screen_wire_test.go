@@ -15,7 +15,7 @@ import (
 )
 
 func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *testing.T) {
-	inProcess(t, needsTrace)
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		launched := make(chan *testworld.Terminal, 1)

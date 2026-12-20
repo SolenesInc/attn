@@ -125,7 +125,6 @@ func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
 }
 
 func TestAnUnreadablePendingSeedDoesNotBreakInboxResolutionForOtherSessions(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.stop()
 		db, err := store.NewWithDB(config.DBPath())

@@ -51,7 +51,6 @@ func TestARingToAClaudeWhoseModHasNotPolledWaitsAndGoesThroughTheModOnceItPolls(
 }
 
 func TestAnAnnotationToAClaudeWhoseModHasNotPolledIsRefusedNamingTheModAndNeverTyped(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		agent := claudeAtItsPromptBeforeItsModPolls(t, w)
 

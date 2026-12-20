@@ -14,7 +14,6 @@ import (
 )
 
 func TestATaskThatFailedForGoodIsStillListedWithItsCauseAfterARestart(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubbleAnsweringHeadlessTasks(t, []fakeagent.Harness{fakeagent.Claude}, func(t *testing.T, w *world) {
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 			task.Fail("API Error: 529 overloaded")

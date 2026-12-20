@@ -348,7 +348,6 @@ func TestADirectDriversAvailabilityResumesQueuedMailWithoutAnotherStateChange(t 
 }
 
 func TestAPluginCompactWaitsForItsConversationAndResumesWhenItsDriverReturns(t *testing.T) {
-	inProcess(t, needsBubble)
 	for _, availability := range []string{"reconnect", "conversation"} {
 		t.Run(availability, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
