@@ -56,14 +56,14 @@ func runClaude(cfg config) int {
 		fmt.Println(ClaudeVersion + " (Claude Code)")
 		return 0
 	}
+	if slices.Contains(os.Args[1:], "--await-claim") && cfg.ClaudeStream == nil {
+		return claudeSpare(cfg)
+	}
 	if !slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") {
 		if cfg.ClaudeStream != nil {
 			return runClaudeStream(cfg)
 		}
 		return claudeQuery(cfg)
-	}
-	if slices.Contains(os.Args[1:], "--print") && slices.Contains(os.Args[1:], "--input-format") && slices.Contains(os.Args[1:], "--disallowedTools") {
-		return claudeSpare(cfg)
 	}
 	return serve(cfg, claudeComposer, &claude{cfg: cfg})
 }

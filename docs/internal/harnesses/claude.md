@@ -367,25 +367,37 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
 
 ### Model call spare
 
-`[2.1.328–330]`
+`[2.1.353]`
 
-- **Warm spare (`internal/harness/internal/claude/spare.go`):** `--print
-  --input-format stream-json --output-format stream-json --verbose` with no prompt argument
-  waits on stdin (~200–300 MB RSS). Unstopped, it burns idle CPU (~1.6–1.9 s /
-  10 min even with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`).
-- **Ready probe + SIGSTOP:** send `control_request` `subtype: mcp_status`
-  (`get_settings` answers too early, before `session.start`) and SIGSTOP the
-  process group on reply. Stopped spares use 0 CPU, still answer after 2h+
-  idle (~50 ms overhead over model time vs ~1.2–4 s cold), and exit within
-  200 ms if the daemon dies via SIGKILL (orphaned stopped process group gets
-  SIGHUP+SIGCONT).
-- **Late config & single-use:** send `control_request` `initialize` (with
-  `systemPrompt`—required or it answers as Claude Code with tools) then
-  `set_model`. A spare keeps conversation history across messages, so use each
-  spare for one call and exit.
-- **Tools & schemas:** `--disallowedTools '*'` avoids ~19.3k tokens of tool
-  definitions; `jsonSchema` on `initialize` returns `structured_output` only
-  under `--allowedTools`.
+- **Prewarm (`internal/harness/internal/claude/spare.go`):** the spare is
+  `query.Prewarm` with a cold one-shot's options (`claudeHeadlessOptions`,
+  `tools: []`) and a scratch `attn-one-shot-*` folder as `cwd`, with no
+  model or instructions. The CLI spawns with `--await-claim`, answers
+  `initialize` in about 85 ms and waits on stdin. Parked, it holds about
+  122–126 MB RSS and uses 0.33 CPU s in 10 minutes, with no SIGSTOP. A spare
+  parked 10 minutes still answers a claim. When the daemon dies, stdin closes
+  and the CLI exits within 12 ms.
+- **One claim per call:** the call claims it with the same folder, its model
+  and its instructions as `appendSystemPrompt`, then sends the input. The CLI
+  exits after the result, and `Close` removes the folder. If `claimed`
+  rejects, the spare is `ErrSpareUnusable` and the call runs cold. A claim
+  carries no effort, schema, bound or folder, so a call that names one runs
+  cold.
+- **Same request as cold but the identity:** messages, model, tools and every
+  other field but `metadata` match a cold `query.Start` byte for byte. Only
+  the CLI's identity block differs. A claimed spare's is "You are Claude Code,
+  Anthropic's official CLI for Claude, running within the Claude Agent SDK."
+  (94 chars), and a cold one-shot's is "You are a Claude agent, built on
+  Anthropic's Claude Agent SDK." (62 chars). The reference SDK sends the same,
+  so no option changes it (`headless/spare-prewarm-claim` against
+  `headless/spare-cold-query`).
+- **Speed:** against the fake API, claim to answer takes 63 ms median (p90
+  67): 41 ms to the result and 23 ms for the CLI to exit. A cold
+  `query.Start` takes 135 ms. In production a cold call's overhead (took
+  minus model time) is 1.17 s median against 0.13 s on the spare. The
+  difference is mostly start-up network and sign-in work, which the fake API
+  cannot show. The spare should do that work before the claim; this is not
+  measured on the real API.
 - **Model list:** the `initialize` answer's `models` give `supportsEffort` and
   `supportedEffortLevels` per model, and no default effort, per model or for
   the list `[2.1.337]`.

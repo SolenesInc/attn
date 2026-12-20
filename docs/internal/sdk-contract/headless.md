@@ -1,8 +1,8 @@
 # Headless
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) runs the queries attn makes without a chat: model discovery, the one-shots, the vision check and the warm spare. Each statement cites the scenario or test that shows it. These runs keep the parity base environment; production's spare sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` too.
+How the SDK at the pin (0.3.353, CLI 2.1.353) runs the queries attn makes without a chat: model discovery, the one-shots, the vision check and the warm spare. Each statement cites the scenario or test that shows it. These runs keep the parity base environment.
 
-Without that variable, as one-shots and the vision check run, a query with no `title` sends the model a second request that asks for a session title and carries the prompt, and a third when the reply is not a title. `title` skips it, so both pass one and ask the model once. (`TestARealClaudeOneShotAsksTheModelOnce`, `TestVisionCheckOnRealClaudeAsksTheModelOnce`, built with `-tags realclaude`, on CLI 2.1.353; in the land gate, `TestOneShotsAnswerAsTheHeadlessRecordingsShow` and `TestVisionCheckAnswersAsTheHeadlessRecordingShows` check the initialize request carries a `title`)
+Production runs one-shots, the vision check and the spare without `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. Without it, a query with no `title` sends the model a second request that asks for a session title and carries the prompt, and a third when the reply is not a title. `title` skips it, so both pass one and ask the model once. (`TestARealClaudeOneShotAsksTheModelOnce`, `TestVisionCheckOnRealClaudeAsksTheModelOnce`, built with `-tags realclaude`, on CLI 2.1.353; in the land gate, `TestOneShotsAnswerAsTheHeadlessRecordingsShow` and `TestVisionCheckAnswersAsTheHeadlessRecordingShows` check the initialize request carries a `title`)
 
 ## Discovery
 
@@ -24,8 +24,8 @@ Without that variable, as one-shots and the vision check run, a query with no `t
 
 ## The spare
 
-Q5 chose option (b) for attn's warm spare. Each shape is recorded:
+Q5 chose option (b), and attn's model call spare runs it. Each shape is recorded:
 
-- Today's spare maps to `startup()` with the spare options and a fixed system prompt, then `setModel()` before the prompt. The system prompt is fixed at spawn in `initialize`; `set_model` goes to stdin after the `initialize` answer, and the request uses the model it names. (`headless/spare-startup`)
+- The spare before Q5 maps to `startup()` with the spare options and a fixed system prompt, then `setModel()` before the prompt. The system prompt is fixed at spawn in `initialize`; `set_model` goes to stdin after the `initialize` answer, and the request uses the model it names. (`headless/spare-startup`)
 - Option (a), a cold `query()` per use: the model is argv `--model=haiku`, the system prompt is in `initialize`, and the run is a one-shot. (`headless/spare-cold-query`)
 - Option (b), `prewarm()` then `claim()`: the CLI spawns with `--await-claim`, answers `initialize` and writes `system/ui_invalidate`. The claim sends `claim_session` with the work folder and the appended system prompt, then `set_model` for the claim's model, then the prompt; `claimed` resolves to the session id, the work folder, `sdkMcpSettled` and how long the spare was parked. `lifecycle.md` states how prewarm and claim behave. (`headless/spare-prewarm-claim`)

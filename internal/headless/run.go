@@ -283,6 +283,10 @@ func RunOneShot(ctx context.Context, provider TaskProvider, executable string, u
 		OutputSchema:    req.Schema,
 		UserEnv:         user,
 	})
+	return OneShotResult(run), err
+}
+
+func OneShotResult(run TaskResult) harness.OneShotResult {
 	return harness.OneShotResult{
 		Text:          run.Text,
 		Structured:    run.StructuredOutput,
@@ -292,5 +296,5 @@ func RunOneShot(ctx context.Context, provider TaskProvider, executable string, u
 			In: run.InputTokens, Out: run.OutputTokens, CacheRead: run.CacheReadTokens, CacheWrite: run.CacheWriteTokens,
 			CostUSD: run.TotalCostUSD, ModelTime: run.ModelTime, Turns: run.NumTurns,
 		},
-	}, err
+	}
 }

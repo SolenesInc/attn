@@ -60,9 +60,9 @@ func TestAPairedSenderCallsAModelThroughTheSpare(t *testing.T) {
 	s, token := modelCallStack(t)
 
 	spare := s.Spare()
-	if !containsRun(spare.Argv, "--disallowedTools", "*") || !containsRun(spare.Argv, "--input-format", "stream-json") ||
+	if !slices.Contains(spare.Argv, "--await-claim") || !slices.Contains(spare.Argv, "--tools=") ||
 		slices.Contains(spare.Argv, "--model") || slices.Contains(spare.Argv, "--system-prompt") {
-		t.Fatalf("the spare started as %q, want stream-json input, no tools, and no model or instructions yet", spare.Argv)
+		t.Fatalf("the spare started as %q, want it prewarmed with no tools, and no model or instructions yet", spare.Argv)
 	}
 
 	call := callModel(s, token, nil)
@@ -249,15 +249,6 @@ func TestTheSpareEndsWhenModelCallsAreOutOfUse(t *testing.T) {
 	spare = s.Spare()
 	s.Attn("send", "unpair", "Lens")
 	spare.AwaitExited()
-}
-
-func containsRun(args []string, run ...string) bool {
-	for i := range args {
-		if slices.Equal(args[i:min(i+len(run), len(args))], run) {
-			return true
-		}
-	}
-	return false
 }
 
 func lastLine(text string) string {

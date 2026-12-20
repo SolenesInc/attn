@@ -158,6 +158,10 @@ func (claudeCLI) RunHeadlessTask(ctx context.Context, request headless.TaskReque
 	if err != nil {
 		return headless.Failed("", "", stderr.String(), err)
 	}
+	return claudeTaskResult(q, &stderr)
+}
+
+func claudeTaskResult(q *query.Query, stderr *headless.BoundedOutput) (headless.TaskResult, error) {
 	var result *claudesdk.Result
 	var runErr error
 	for message, err := range q.Messages() {
@@ -270,38 +274,6 @@ type claudeUsage struct {
 
 func (u claudeUsage) allInputTokens() int {
 	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
-}
-
-func claudeResultString(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return ""
-	}
-	return strings.TrimSpace(s)
-}
-
-func claudeHeadlessIsolationArgs() []string {
-	if claudeHasBareModeAuthentication() {
-		return []string{"--bare"}
-	}
-	return []string{"--setting-sources", ""}
-}
-
-func claudeHasBareModeAuthentication() bool {
-	for _, name := range []string{
-		"ANTHROPIC_API_KEY",
-		"CLAUDE_CODE_USE_BEDROCK",
-		"CLAUDE_CODE_USE_VERTEX",
-		"CLAUDE_CODE_USE_FOUNDRY",
-	} {
-		if strings.TrimSpace(os.Getenv(name)) != "" {
-			return true
-		}
-	}
-	return false
 }
 
 func prepareLaunch(req harness.LaunchRequest) error {

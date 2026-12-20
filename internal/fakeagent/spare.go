@@ -8,6 +8,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -72,9 +74,8 @@ func (k *Kit) receiveSpare(f *fake, params json.RawMessage) (any, error) {
 	return struct{}{}, nil
 }
 
-// claudeSpare serves a claude started with stream-json input and no prompt:
-// it takes its instructions and model from control requests, then answers the
-// one user message through the test as a headless task.
+// claudeSpare serves claude prewarmed with --await-claim: it answers initialize parked, takes the call's folder,
+// instructions and model from the claim, then answers the one user message through the test as a headless task.
 func claudeSpare(cfg config) int {
 	control, err := dialControl(cfg, nil)
 	if err != nil {
@@ -90,7 +91,7 @@ func claudeSpare(cfg config) int {
 		return 1
 	}
 	asked := headlessTask{Harness: Claude, launchedAs: started}
-	instructed := false
+	claimed := false
 	input := bufio.NewReader(os.Stdin)
 	for {
 		line, err := input.ReadBytes('\n')
@@ -101,14 +102,13 @@ func claudeSpare(cfg config) int {
 			Type      string `json:"type"`
 			RequestID string `json:"request_id"`
 			Request   struct {
-				Subtype      string `json:"subtype"`
-				SystemPrompt string `json:"systemPrompt"`
-				Model        string `json:"model"`
+				Subtype            string `json:"subtype"`
+				Cwd                string `json:"cwd"`
+				AppendSystemPrompt string `json:"append_system_prompt"`
+				Model              string `json:"model"`
 			} `json:"request"`
 			Message struct {
-				Content []struct {
-					Text string `json:"text"`
-				} `json:"content"`
+				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(line, &message); err != nil {
@@ -117,25 +117,28 @@ func claudeSpare(cfg config) int {
 		}
 		switch message.Type {
 		case "control_request":
+			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
-				instructed = true
-				asked.Prompt = message.Request.SystemPrompt
+				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion}
+			case "claim_session":
+				claimed = true
+				asked.Dir = message.Request.Cwd
+				asked.Prompt = message.Request.AppendSystemPrompt
+				answer = map[string]any{"status": "claimed", "cwd": message.Request.Cwd, "session_id": uuid.NewString(), "sdk_mcp_settled": true}
 			case "set_model":
 				asked.Model = message.Request.Model
 			}
 			if err := printJSONLines(map[string]any{"type": "control_response", "response": map[string]any{
-				"subtype": "success", "request_id": message.RequestID,
+				"subtype": "success", "request_id": message.RequestID, "response": answer,
 			}}); err != nil {
 				return 1
 			}
 		case "user":
-			if !instructed {
-				asked.Refusal = "a spare claude got its input before its instructions"
+			if !claimed {
+				asked.Refusal = "a spare claude got its input before its claim"
 			}
-			for _, block := range message.Message.Content {
-				asked.Prompt = joinSystemPrompt(asked.Prompt, block.Text)
-			}
+			asked.Prompt = joinSystemPrompt(asked.Prompt, claudeText(message.Message.Content))
 			var answer headlessAnswer
 			if err := control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
 				fmt.Fprintf(os.Stderr, "fake claude spare: %v\n", err)
@@ -143,10 +146,9 @@ func claudeSpare(cfg config) int {
 			}
 			result := claudeResult(answer.Failure != "", answer.Text+answer.Failure)
 			result["duration_api_ms"] = FakeModelMs
-			if err := printJSONLines(claudeInit(asked.Model), result); err != nil {
+			if err := printJSONLines(claudeInit(asked.Model), result, claudeIdle()); err != nil {
 				return 1
 			}
-			return 0
 		}
 	}
 }
