@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/victorarias/attn/internal/attndoc"
 )
 
 const FoldersDir = "bots"
@@ -105,8 +107,8 @@ func ReserveFolder(parent, name string) (string, error) {
 
 func FirstLine(message string) string {
 	for _, line := range strings.Split(message, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
+		if plain := strings.TrimSpace(attndoc.PlainText(attndoc.ImportMarkdown(line))); plain != "" {
+			return plain
 		}
 	}
 	return ""

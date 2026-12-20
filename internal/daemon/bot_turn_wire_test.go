@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -183,5 +184,25 @@ func TestABotChatThatOwesATurnIsNeverInTheQueue(t *testing.T) {
 	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return len(turns(v)) > 0 })
 	if got := turns(shown.View); !slices.Equal(got, []string{string(ordinary)}) {
 		t.Fatalf("the queue's turns are %v, want only the ordinary agent %s and never the bot chat %s", got, ordinary, session)
+	}
+}
+
+func TestABotsLastLineIsItsReplysFirstLineAsPlainText(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	for i, c := range []struct{ reply, line string }{
+		{"**Done**: ran `round()` on [the plan](https://example.com/plan)\nThe rest.", "Done: ran round() on the plan"},
+		{"\n# Rent paid\n\nThe receipt is in your folder.", "Rent paid"},
+		{"- Paid the rent\n- Paid the water", "Paid the rent"},
+	} {
+		request := "words-" + strconv.Itoa(i)
+		requireTalked(t, request, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: made.SessionID, Text: "what now?"}))
+		w.HeadlessTask().Answer(c.reply)
+		testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+			return len(m.Bots) == 1 && protocol.Deref(m.Bots[0].LastLine) == c.line
+		})
 	}
 }
