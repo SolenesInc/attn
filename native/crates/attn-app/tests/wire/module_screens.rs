@@ -924,3 +924,94 @@ fn a_module_screen_draws_again_for_a_change_to_a_value_its_render_read_and_not_f
         },
     );
 }
+
+const RUNS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "not run"
+return {
+	render = function()
+		return ui.row({ gap = 4 }, {
+			ui.button({ key = "runs.send", label = "Send", onPress = function()
+				local result = attn.run("send", { text = "hello" })
+				said = `{result.outcome} {result.run or "no run"}`
+			end }),
+			ui.text(said, { key = "runs.said" }),
+		})
+	end,
+}
+"#;
+
+fn the_runs_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "runs".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("runs.luau".to_owned(), RUNS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "runs".into(),
+            place: "title-bar".into(),
+            script: "runs.luau".into(),
+            at: Some("end".into()),
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+#[test]
+fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_connection_dropped() {
+    let mut world = World::start(
+        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+    );
+    world.daemon.emit(the_runs_module());
+    world.daemon.on("run_module_command", |request| {
+        message(RunModuleCommandResultEvent {
+            success: true,
+            result: Some(ModuleCommandRunResult {
+                command: request["command"].as_str().unwrap_or_default().into(),
+                module: request["module"].as_str().unwrap_or_default().into(),
+                outcome: "ok".into(),
+                run_id: request["run_id"].as_str().unwrap_or_default().into(),
+                ..ModuleCommandRunResult::default()
+            }),
+            ..RunModuleCommandResultEvent::default()
+        })
+    });
+    world.settle_until("the title bar shows the Send button", |world| {
+        world.screen().find(Target::key("runs.send")).is_some()
+    });
+
+    world.gesture(|app| app.click(Target::key("runs.send")));
+    world.settle_until("the answered run reaches the screen", |world| {
+        says(world, "runs.said").is_some_and(|said| said.starts_with("ok "))
+    });
+    let first = world.daemon.sent_of("run_module_command")[0]["run_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(
+        says(&world, "runs.said"),
+        Some(format!("ok {first}")),
+        "the outcome names the run the home ran"
+    );
+
+    world.daemon.on("run_module_command", |_| Vec::new());
+    world.gesture(|app| app.click(Target::key("runs.send")));
+    world.settle_until("the home hears the second run", |world| {
+        world.daemon.sent_of("run_module_command").len() == 2
+    });
+    world.daemon.disconnect();
+    world.settle_until(
+        "the run the dropped connection never answered reaches the screen",
+        |world| says(world, "runs.said").is_some_and(|said| said.starts_with("unknown ")),
+    );
+    let second = world.daemon.sent_of("run_module_command")[1]["run_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert_ne!(first, second, "each run has its own id");
+    assert_eq!(
+        says(&world, "runs.said"),
+        Some(format!("unknown {second}")),
+        "an unanswered run still names its run"
+    );
+}

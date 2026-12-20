@@ -953,7 +953,7 @@ fn run_own(
     key: &TileKey,
     command: String,
     args: &Data,
-    outcome: attn_tile::Outcome,
+    mut outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
     let Some(module) = module_of(&state.facts, key) else {
@@ -967,6 +967,7 @@ fn run_own(
     };
     let profile_id = state.facts.profiles.selected.clone();
     let run_id = state.next_request_id();
+    outcome.run(&run_id);
     state.ask(
         |request_id| RunModuleCommandMessage {
             args,

@@ -79,10 +79,20 @@ pub struct Called<K = String> {
     pub outcome: Outcome,
 }
 
-/// How a command a screen ran ended. Dropped without an answer, it ended unknown.
-pub struct Outcome(Option<Completer>);
+/// How a command a screen ran ended, and the run on the home it ended when it has one. Dropped
+/// without an answer, it ended unknown.
+pub struct Outcome {
+    done: Option<Completer>,
+    run: Option<String>,
+}
 
 impl Outcome {
+    /// Names the run on the home that this command is, which the handler gets back as `run`
+    /// however the command ends.
+    pub fn run(&mut self, id: &str) {
+        self.run = Some(id.to_owned());
+    }
+
     pub fn ok(mut self) {
         self.give("ok", None);
     }
@@ -96,10 +106,13 @@ impl Outcome {
     }
 
     fn give(&mut self, outcome: &str, reason: Option<String>) {
-        if let Some(done) = self.0.take() {
+        if let Some(done) = self.done.take() {
             let mut fields = BTreeMap::from([("outcome".to_owned(), Data::from(outcome))]);
             if let Some(reason) = reason {
                 fields.insert("reason".to_owned(), Data::from(reason));
+            }
+            if let Some(run) = self.run.take() {
+                fields.insert("run".to_owned(), Data::from(run));
             }
             done.complete(Data::Map(fields));
         }
@@ -114,7 +127,7 @@ impl Drop for Outcome {
 
 impl std::fmt::Debug for Outcome {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_some() {
+        f.write_str(if self.done.is_some() {
             "Outcome(waiting)"
         } else {
             "Outcome(given)"
@@ -720,7 +733,10 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 tile: tile.key.borrow().clone(),
                 command: call.command,
                 args: call.args,
-                outcome: Outcome(Some(call.done)),
+                outcome: Outcome {
+                    done: Some(call.done),
+                    run: None,
+                },
             }));
         }
         for tile in &tiles {

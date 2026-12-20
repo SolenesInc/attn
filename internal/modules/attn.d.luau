@@ -113,6 +113,7 @@ export type List = {
 export type Outcome = {
 	outcome: "ok" | "refused" | "unknown",
 	reason: string?, -- why, when not ok
+	run: string?, -- a module's own command: the run id its program got, also when no answer came
 }
 
 -- local kept = require("@attn/kept")
