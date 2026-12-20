@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "9cd630f2ce3ecf3e441282b6c01a81204cece00e",
+  "head": "da6ef2d708acf17cc8fbeae0540dd10ec97e4298",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 532.407,
+    "ranOn": "da6ef2d708acf17cc8fbeae0540dd10ec97e4298"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue",
+    "owner": "s-080kdr"
+  },
+  "recordings": []
+}
