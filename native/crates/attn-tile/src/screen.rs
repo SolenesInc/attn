@@ -432,6 +432,8 @@ pub(crate) struct Screen {
     before: RefCell<Vec<List>>,
     reads: RefCell<Vec<Path>>,
     render_reads: RefCell<Vec<Path>>,
+    read_box: Cell<bool>,
+    render_read_box: Cell<bool>,
     wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
     building: RefCell<Option<(usize, String, bool)>>,
@@ -479,6 +481,8 @@ impl Screen {
             before: RefCell::default(),
             reads: RefCell::default(),
             render_reads: RefCell::default(),
+            read_box: Cell::new(false),
+            render_read_box: Cell::new(false),
             wake_at: RefCell::default(),
             read_clock: Cell::new(false),
             building: RefCell::default(),
@@ -623,11 +627,24 @@ impl Screen {
             list.drawn.clear();
         }
         self.reads.borrow_mut().clear();
+        self.read_box.set(false);
     }
 
     /// Keeps what the render that just ran read, so a change to it draws the screen again.
     pub(crate) fn rendered(&self) {
         *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
+        self.render_read_box.set(self.read_box.take());
+    }
+
+    pub(crate) fn read_box(&self) {
+        self.read_box.set(true);
+    }
+
+    /// Draws the screen again for its drawing's new size when its last render read the size.
+    pub(crate) fn resized(&self) {
+        if self.render_read_box.get() {
+            self.moved();
+        }
     }
 
     pub(crate) fn waiting(&self) -> bool {

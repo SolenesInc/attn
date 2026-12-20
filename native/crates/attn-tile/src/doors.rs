@@ -8,8 +8,10 @@ use rune_luau::{Completer, Data, Host};
 use crate::Ask;
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
+use crate::screen::Screen;
 
-/// What one tile's script reaches through `require("@attn/tile")`.
+/// What one tile's or module screen's script reaches: `@attn/tile` for a view's tile, `@attn/attn`
+/// for a module screen.
 #[derive(Default)]
 pub(crate) struct Doors {
     pub(crate) values: BTreeMap<String, Data>,
@@ -24,6 +26,7 @@ pub(crate) struct Doors {
     pub(crate) asks: Vec<Ask>,
     pub(crate) calls: Vec<Call>,
     pub(crate) focus: Option<(String, bool)>,
+    pub(crate) reveal: Option<String>,
     pub(crate) menus: BTreeSet<String>,
     pub(crate) menus_were: BTreeSet<String>,
     pub(crate) texts: Vec<(String, String)>,
@@ -232,19 +235,45 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 }
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
-/// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time `now`
-/// gives; `attn.focus(key)` hands the keyboard to the screen's part keyed `key` once the
-/// handler's change is drawn; `attn.setText(key, text)` puts `text` in the screen's `ui.field`
-/// keyed `key`, all of it selected, so typing replaces it, and after the handler waited on
-/// `attn.run` only if the person has not typed in that field since the press; `attn.text(key)`
-/// is the text of that field.
+/// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time as
+/// RFC 3339 to the second; `attn.box()` is the size of the screen's drawing, and a render that read
+/// it draws again when the size changes; `attn.focus(key)` hands the keyboard to the screen's part
+/// keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the screen's own
+/// drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts `text` in the
+/// screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and after the
+/// handler waited on `attn.run` only if the person has not typed in that field since the press;
+/// `attn.text(key)` is the text of that field.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
-    now: impl Fn() -> String + 'static,
+    screen: Rc<Screen>,
 ) -> mlua::Result<()> {
     let m = host.lua().create_table()?;
-    m.raw_set("now", host.lua().create_function(move |_, ()| Ok(now()))?)?;
+    let at = screen.clone();
+    m.raw_set(
+        "now",
+        host.lua().create_function(move |_, ()| Ok(at.now()))?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "box",
+        host.lua().create_function(move |lua, ()| {
+            screen.read_box();
+            let [w, h] = d.borrow().size;
+            let t = lua.create_table()?;
+            t.set("w", w)?;
+            t.set("h", h)?;
+            Ok(t)
+        })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "scrollIntoView",
+        host.lua().create_function(move |_, key: String| {
+            d.borrow_mut().reveal = Some(key);
+            Ok(())
+        })?,
+    )?;
     let d = doors.clone();
     m.raw_set(
         "focus",

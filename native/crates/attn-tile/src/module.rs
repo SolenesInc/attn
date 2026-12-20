@@ -39,7 +39,7 @@ fn start(sources: &Sources, screen: &str) -> Result<(), String> {
     let options = host::options::<()>(screen, &doors, Some(&kept), None, None);
     let script = Script::with_options(screen, sources.clone().entry(screen), options);
     match script.error() {
-        Some(error) => Err(format!("{screen}: {}", error.summary())),
+        Some(error) => Err(format!("{screen}: {}", host::failed_start(error.summary()))),
         None => Ok(()),
     }
 }

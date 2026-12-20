@@ -40,6 +40,8 @@ const ON_A_MEMBER: [&str; 3] = ["crew.start", "crew.close", "crew.details"];
 
 const DESKTOP_GO_TO: &str = "desktop.goTo";
 
+const LINK_OPEN: &str = "link.open";
+
 /// The actions without a target a screen runs as their keys would: those attn's sidebar offers.
 const AS_KEYS: [Action; 11] = [
     Action::OpenCrew,
@@ -93,6 +95,12 @@ pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcom
             Err(why) => outcome.refused(why),
         };
     }
+    if command == LINK_OPEN {
+        return match open_link(state, &args, tx) {
+            Ok(()) => outcome.ok(),
+            Err(why) => outcome.refused(why),
+        };
+    }
     if ON_AN_AGENT.contains(&command) {
         let Some(id) = id else {
             return outcome.refused(format!("attn.run(\"{command}\") needs id, the agent's id"));
@@ -115,6 +123,25 @@ pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcom
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
         None => outcome.refused(format!("a screen cannot run {command}")),
     }
+}
+
+/// Opens `args.url`, an http or https address: in attn's browser tile with `args.where` tile, in
+/// the default browser with default, and without it as a link in a document opens for the keys
+/// held.
+fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> {
+    let Some(url) = args.text("url") else {
+        return Err(format!(
+            "attn.run(\"{LINK_OPEN}\") needs url, an http or https address"
+        ));
+    };
+    let url = crate::browser::validate_web_url(&url).map_err(|why| format!("{why}: {url}"))?;
+    let in_tile = match args.text("where").as_deref() {
+        None => crate::markdown::links::wants_browser_tile(tx),
+        Some("tile") => true,
+        Some("default") => false,
+        Some(other) => return Err(format!("where is tile or default, not {other}")),
+    };
+    crate::markdown::links::hand_over(state, &url, in_tile, tx)
 }
 
 enum Ran {

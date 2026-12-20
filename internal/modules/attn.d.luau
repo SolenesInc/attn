@@ -158,6 +158,10 @@ declare attn: {
 	--   session.phoneNotifications { id, level, until? }  level: all, attention, none, or default
 	--   desktop.moveTo           { id }           asks the person which desktop
 	--   desktop.goTo             { id }           shows the desktop with that id in attn.desktops
+	--   link.open                { url, where? }  opens an http or https address; where: tile for attn's
+	--                                              browser tile, default for the default browser; without
+	--                                              where, as a document's link opens for the keys held; the
+	--                                              default browser where attn shows no web pages
 	-- On the crew member that member names, a key of attn.crew:
 	--   crew.start               { member }       starts the member and shows its agent
 	--   crew.close               { member }       asks the member to close
@@ -173,6 +177,8 @@ declare attn: {
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
+	box: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
+	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the

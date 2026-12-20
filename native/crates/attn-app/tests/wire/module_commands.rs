@@ -317,3 +317,88 @@ fn a_screen_runs_the_commands_of_attns_row_menus_on_an_agent_and_on_a_crew_membe
     });
     assert_eq!(said(&world), "manage: ok");
 }
+
+const LINKS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "nothing run"
+local URL = "https://example.test/glance"
+local RUNS = {
+	{ "tile", { url = URL, where = "tile" } },
+	{ "default", { url = URL, where = "default" } },
+	{ "usual", { url = URL } },
+	{ "script", { url = "javascript:alert(1)" } },
+	{ "nowhere", { url = URL, where = "window" } },
+}
+return {
+	render = function()
+		local children = { ui.text(said, { key = "said" }) }
+		for _, run in RUNS do
+			table.insert(children, ui.row({ key = "run." .. run[1], h = 20, role = "button", label = run[1], onPress = function()
+				local result = attn.run("link.open", run[2])
+				said = run[1] .. ": " .. result.outcome .. (if result.reason then " " .. result.reason else "")
+			end }, { ui.text(run[1]) }))
+		end
+		return ui.col({ grow = 1, minH = 0 }, children)
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_the_keys_held_say() {
+    const URL: &str = "https://example.test/glance";
+    let _engine = super::browser::scripted();
+    let world = World::start(
+        Daemon::scripted().state(with_the_runs_sidebar(queue(one_desktop(vec![turn(
+            "a", 30,
+        )])))),
+    );
+    world.daemon.emit(runs_of(LINKS));
+    let mut world = world;
+    world.settle_until("the links screen draws", |world| {
+        said(world) == "nothing run"
+    });
+    let docked = |world: &World| -> Vec<Value> { world.daemon.sent_of("desktop_dock_tile") };
+
+    assert_eq!(run(&mut world, "tile"), "tile: ok");
+    let tiles = docked(&world);
+    assert_eq!(tiles.len(), 1, "{tiles:?}");
+    assert_eq!(tiles[0]["tile_kind"], "browser");
+    assert_eq!(tiles[0]["tile_params"], URL);
+    assert!(world.opened_links().is_empty());
+
+    assert_eq!(run(&mut world, "default"), "default: ok");
+    assert_eq!(world.opened_links(), [URL]);
+
+    assert_eq!(run(&mut world, "usual"), "usual: ok");
+    assert_eq!(
+        world.opened_links(),
+        [URL],
+        "no keys held opens the default browser"
+    );
+    world.gesture(|app| {
+        app.hold(rune::Mods {
+            cmd: true,
+            logo: crate::wire::mac(),
+            ctrl: !crate::wire::mac(),
+            shift: true,
+            ..rune::Mods::default()
+        })
+    });
+    assert_eq!(run(&mut world, "usual"), "usual: ok");
+    world.gesture(|app| app.hold(rune::Mods::default()));
+    assert!(
+        world.opened_links().is_empty(),
+        "⌘⇧ opens attn's browser tile"
+    );
+    assert_eq!(docked(&world).len(), 2);
+
+    assert_eq!(
+        run(&mut world, "script"),
+        "script: refused only http and https browser URLs are supported: javascript:alert(1)"
+    );
+    assert_eq!(
+        run(&mut world, "nowhere"),
+        "nowhere: refused where is tile or default, not window"
+    );
+}

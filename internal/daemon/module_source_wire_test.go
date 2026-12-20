@@ -317,6 +317,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 			{"local x = = 1\nreturn {}\n", "board.luau:1: Expected identifier"},
 			{"local missing = nil\nreturn { render = function() end, value = missing.field }\n", "board.luau:2: attempt to index nil"},
 			{"return { draw = function() end }\n", "returns no render function"},
+			{"local tile = require(\"@attn/tile\")\nreturn { render = function() end }\n", "@attn/tile is for views: a module screen reads its size with attn.box() and changes something later with task.delay"},
 		} {
 			writeModuleFiles(t, folder, map[string]string{"board.luau": broken.script})
 			code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})

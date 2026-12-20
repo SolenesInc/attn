@@ -266,15 +266,25 @@ pub(crate) fn wants_browser_tile(tx: &Tx) -> bool {
 }
 
 pub(crate) fn open_external(state: &mut State, url: &str, in_tile: bool, tx: &mut Tx) {
+    if let Err(why) = hand_over(state, url, in_tile, tx) {
+        state.window.notify(why, tx);
+    }
+}
+
+/// Hands `url` to attn's browser tile on the current desktop when `in_tile` and attn shows web
+/// pages, and to the default browser otherwise.
+pub(crate) fn hand_over(
+    state: &mut State,
+    url: &str,
+    in_tile: bool,
+    tx: &mut Tx,
+) -> Result<(), String> {
     if in_tile && is_web(url) && crate::browser::open_on_current_desktop(state, url.to_owned(), tx)
     {
-        return;
+        return Ok(());
     }
-    if let Err(why) = tx.open_url(url) {
-        state
-            .window
-            .notify(format!("Could not open {url}: {why}"), tx);
-    }
+    tx.open_url(url)
+        .map_err(|why| format!("Could not open {url}: {why}"))
 }
 
 pub(crate) fn follow(state: &mut State, document: &Document, href: &str, tx: &mut Tx) {

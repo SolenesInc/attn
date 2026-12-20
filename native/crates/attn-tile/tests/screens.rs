@@ -1193,3 +1193,112 @@ fn a_function_given_to_task_delay_runs_once_draws_nothing_while_it_waits_and_its
     );
     assert_eq!(renders(&window), waiting + 1, "{}", said(&window));
 }
+
+const SIZED: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local box = attn.box()
+		return ui.col({ grow = 1 }, { ui.text("box " .. math.floor(box.w) .. "x" .. math.floor(box.h), {}) })
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_that_reads_its_box_in_render_is_drawn_again_when_its_size_changes() {
+    let mut window = Window::screen("sized", SIZED);
+    window.frames(3);
+    assert!(said(&window).contains("box 300x200"), "{}", said(&window));
+    window.update(|world| world.cell = (240.0, 120.0));
+    window.frames(3);
+    assert!(
+        said(&window).contains("box 240x120"),
+        "the screen draws its new size: {}",
+        said(&window)
+    );
+}
+
+const REVEALS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local parts = {}
+		for i = 1, 40 do
+			table.insert(parts, ui.text("part " .. i, { key = "part." .. i, h = 20 }))
+		end
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.row({ key = "reveal", h = 20, role = "button", label = "reveal", onPress = function()
+				attn.scrollIntoView("part.30")
+			end }, { ui.text("reveal") }),
+			ui.col({ key = "parts", grow = 1, minH = 0, scrollY = true }, parts),
+		})
+	end,
+}
+"#;
+
+fn find<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    if node["key"] == key {
+        return Some(node);
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(|n| find(n, key))
+}
+
+fn scroll_of(window: &Window, screen: &str) -> f64 {
+    let tree = window.rt.accessibility_json();
+    let cell = find(&tree, &format!("cell.{screen}")).expect("the screen is drawn");
+    let parts = find(cell, "parts").expect("the scrolling column is drawn");
+    parts["scroll"][1].as_f64().expect("the column scrolls")
+}
+
+#[test]
+fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_drawing_only() {
+    let mut window = Window::screen("a", REVEALS);
+    window.update(|world| {
+        let files = world.screens[0].1.clone();
+        world.screens.push(("b".to_owned(), files));
+        world.shown.insert("b".to_owned());
+    });
+    window.frames(3);
+    assert_eq!(
+        (scroll_of(&window, "a"), scroll_of(&window, "b")),
+        (0.0, 0.0)
+    );
+    let tree = window.rt.accessibility_json();
+    let cell = find(&tree, "cell.b").expect("the second drawing is drawn");
+    let bounds = &find(cell, "reveal").expect("its button is drawn")["bounds"];
+    let at = |i: usize| bounds[i].as_f64().expect("bounds are numbers") as f32;
+    let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(30);
+    let (a, b) = (scroll_of(&window, "a"), scroll_of(&window, "b"));
+    assert!(
+        b > 0.0,
+        "the pressed drawing scrolls part 30 into view: {b}"
+    );
+    assert_eq!(a, 0.0, "the other drawing of the screen stays where it was");
+}
+
+#[test]
+fn a_screen_that_requires_the_view_language_fails_to_start_and_names_what_to_use() {
+    let source = SIZED.replace(
+        "local attn = require(\"@attn/attn\")",
+        "local attn = require(\"@attn/attn\")\nlocal tile = require(\"@attn/tile\")",
+    );
+    let mut window = Window::screen("old", &source);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        matches!(
+            reports.as_slice(),
+            [Report { problem: Some(problem), .. }]
+                if problem.contains("@attn/tile") && problem.contains("attn.box()") && problem.contains("task.delay")
+        ),
+        "{reports:?}"
+    );
+}

@@ -564,7 +564,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                     "It went past a limit while starting: {}",
                     error.summary()
                 )),
-                false => Life::Failed(error.summary().to_owned()),
+                false => Life::Failed(failed_start(error.summary())),
             });
         }
         if let Some(waker) = self.waker.borrow().clone() {
@@ -697,9 +697,14 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             }
             let size = tile.doors.borrow().size;
             if size != tile.told_size.replace(size) {
-                entered(&tile.doors, || {
-                    script.fire("changed", [Data::from("box"), Data::Nil])
-                });
+                match &*tile.source.borrow() {
+                    Source::View(_) => {
+                        entered(&tile.doors, || {
+                            script.fire("changed", [Data::from("box"), Data::Nil])
+                        });
+                    }
+                    Source::Module { .. } => tile.screen.resized(),
+                }
                 follow.changed = true;
             }
             follow.changed |= entered(&tile.doors, || script.poll(now, tx)).0;
@@ -784,6 +789,9 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                     },
                     ring,
                 );
+            }
+            if let Some(key) = tile.doors.borrow_mut().reveal.take() {
+                tx.scroll_into_view_in(rendered(&tile.name.borrow()), key);
             }
         }
         for tile in &tiles {
@@ -1070,6 +1078,17 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     }
 }
 
+/// Why a script failed to start, naming what a module screen uses in place of `@attn/tile`
+/// when it required it.
+pub(crate) fn failed_start(summary: &str) -> String {
+    match summary.contains("requiring module \"@attn/tile\"") {
+        true => format!(
+            "{summary}. @attn/tile is for views: a module screen reads its size with attn.box() and changes something later with task.delay"
+        ),
+        false => summary.to_owned(),
+    }
+}
+
 fn line_of(problem: &str) -> Option<u32> {
     let (_, rest) = problem.split_once(".luau:")?;
     rest.split(':').next()?.parse().ok()
@@ -1107,14 +1126,12 @@ pub(crate) fn options<S: 'static>(
         .node_limit(fences::NODES)
         .memory_limit(fences::MEMORY)
         .palette(nodes::palette())
-        .setup(move |host| {
-            doors::bind(host, bound.clone())?;
-            if let Some(screen) = &binds {
-                let at = screen.clone();
-                doors::bind_attn(host, bound.clone(), move || at.now())?;
-                screen::bind(host, screen)?;
+        .setup(move |host| match &binds {
+            Some(screen) => {
+                doors::bind_attn(host, bound.clone(), screen.clone())?;
+                screen::bind(host, screen)
             }
-            Ok(())
+            None => doors::bind(host, bound.clone()),
         })
         .start(move |lua, module, _| {
             if !matches!(
