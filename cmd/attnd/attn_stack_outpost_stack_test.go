@@ -67,9 +67,10 @@ func requireNoAttnStack(t *testing.T, skills, when string) {
 
 func restartOutpostWithoutAttnStackLeaves(t *testing.T, pair *testworld.OutpostPair, skills string) *testworld.Peer {
 	t.Helper()
-	mark := len(pair.App.Log())
-	pair.Outpost.Stop()
+	mark := pair.App.EventCount()
+	pair.Disconnect()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachUnreachable)
+	pair.Outpost.Stop()
 	for _, root := range []string{".claude", ".agents"} {
 		for _, leaf := range attnStackLeaves {
 			if err := os.RemoveAll(filepath.Join(skills, root, "skills", leaf)); err != nil {
@@ -77,8 +78,9 @@ func restartOutpostWithoutAttnStackLeaves(t *testing.T, pair *testworld.OutpostP
 			}
 		}
 	}
-	mark = pair.App.EventCount()
 	pair.Outpost.Start()
+	mark = pair.App.EventCount()
+	pair.Reconnect()
 	stopRetries := pair.Home.FireTimers(bridge.RetryTimer)
 	defer stopRetries()
 	outpostReachSince(pair.App, mark, "outpost", protocol.OutpostReachReachable)
