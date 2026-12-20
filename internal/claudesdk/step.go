@@ -100,7 +100,7 @@ func Begin(l Launch, b Beginning, to Effects) State {
 	s.d.Hooks.CallbackIDs = slices.Sorted(maps.Keys(HookCallbacks(l.options)))
 	s.d.Mcp = newMcpState(&l.options)
 	s.d.WaitsForIdle = l.options.CanUseTool != nil || len(s.d.Hooks.CallbackIDs) > 0 || len(s.d.Mcp.SdkServers) > 0 || s.d.Mcp.Elicits || s.d.Mcp.Dialogs
-	s.d.Frames.Ceiling = runCeiling(l.Env)
+	s.d.Frames.Ceiling, s.d.Frames.NoCeiling = runCeiling(l.Env)
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: InitializeRef})
 	s.d.Control.Request = l.initialize
@@ -178,7 +178,7 @@ func (s *State) line(ev Line, to Effects) {
 	} else {
 		s.yield(m, to)
 	}
-	s.armCeiling(ev.At)
+	s.moveCeiling(m, ev.At)
 }
 
 func (s *State) yield(m Message, to Effects) {

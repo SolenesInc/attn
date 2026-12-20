@@ -1,6 +1,7 @@
 package claudesdk
 
 import (
+	"cmp"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ type framesState struct {
 	Ended     int             `json:"ended,omitzero"`
 	Result    json.RawMessage `json:"result,omitzero"`
 	Ceiling   time.Duration   `json:"ceiling,omitzero"`
+	NoCeiling bool            `json:"no_ceiling,omitzero"`
 	Due       int64           `json:"due,omitzero"`
 }
 
@@ -23,7 +25,8 @@ type framesState struct {
 const RunCeiling = 600_000 * time.Millisecond
 
 // RunCeilingEnv names the variable whose milliseconds replace RunCeiling: with 1000, stdin ended 1,003.0 to 1,007.9 ms
-// after the result over 20 runs of frames/result-without-idle; with 3000, 3,005.1 to 3,006.1 ms over 3.
+// after the result over 20 runs of frames/result-without-idle; with 3000, 3,005.1 to 3,006.1 ms over 3. With 0 there is
+// no ceiling: frames/ceiling-zero answers an ask 605,000 ms after the result.
 const RunCeilingEnv = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
 
 // RunEnd is what ended a run.
@@ -51,17 +54,22 @@ type SessionStateChanged struct {
 	UUID      string       `json:"uuid"`
 }
 
-func runCeiling(env []string) time.Duration {
+func runCeiling(env []string) (ceiling time.Duration, none bool) {
 	for _, kv := range env {
 		value, ok := strings.CutPrefix(kv, RunCeilingEnv+"=")
 		if !ok {
 			continue
 		}
-		if ms, err := strconv.ParseInt(value, 10, 64); err == nil && ms > 0 {
-			return time.Duration(ms) * time.Millisecond
+		ms, err := strconv.ParseInt(value, 10, 64)
+		switch {
+		case err != nil || ms < 0:
+		case ms == 0:
+			return 0, true
+		default:
+			return time.Duration(ms) * time.Millisecond, false
 		}
 	}
-	return 0
+	return 0, false
 }
 
 func onSystemSessionStateChanged(s *State, m Message, to Effects) {
@@ -121,17 +129,46 @@ func (s *State) runResult() *Message {
 	return &m
 }
 
-func (s *State) armCeiling(at int64) {
+// moveCeiling starts the run-end ceiling again at a result or a running after the run's first result, and clears it
+// at a requires_action or a main-thread assistant or stream_event (frames/ceiling-restarted-by-*,
+// frames/ceiling-cleared-by-*, frames/ceiling-kept-by-subagent-assistant).
+func (s *State) moveCeiling(m Message, at int64) {
 	f := &s.d.Frames
-	if !f.Open || f.Results == 0 || f.Due != 0 {
+	if !f.Open || f.Results == 0 {
 		return
 	}
-	ceiling := f.Ceiling
-	if ceiling == 0 {
-		ceiling = RunCeiling
+	state := sessionState(m)
+	switch {
+	case m.Type == "result" || state == SessionRunning:
+		f.Due = 0
+		if !f.NoCeiling {
+			f.Due = at + int64(cmp.Or(f.Ceiling, RunCeiling))
+		}
+	case state == SessionRequiresAction || mainThreadModelFrame(m):
+		f.Due = 0
+	default:
+		return
 	}
-	f.Due = at + int64(ceiling)
 	s.touch()
+}
+
+func sessionState(m Message) SessionState {
+	if m.Kind() != "system/session_state_changed" {
+		return ""
+	}
+	var frame SessionStateChanged
+	_ = json.Unmarshal(m.Raw, &frame)
+	return frame.State
+}
+
+func mainThreadModelFrame(m Message) bool {
+	if m.Type != "assistant" && m.Type != "stream_event" {
+		return false
+	}
+	var frame struct {
+		ParentToolUseID *string `json:"parent_tool_use_id"`
+	}
+	return json.Unmarshal(m.Raw, &frame) == nil && frame.ParentToolUseID == nil
 }
 
 func (s *State) expire(at int64, to Effects) {
