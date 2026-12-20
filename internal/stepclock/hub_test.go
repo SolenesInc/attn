@@ -159,3 +159,40 @@ func TestAnAdvanceItsCallerGaveUpOnNeitherStallsItsProcessNorAnswersTheNextAdvan
 		t.Fatalf("an answered Advance reported %v", err)
 	}
 }
+
+func TestAwaitIdleWaitsForAProcessWhoseBusyReportTheHubHasNotReadYet(t *testing.T) {
+	hub, socket := listenHub(t)
+	process := connectProcess(t, hub, socket)
+	idle := make(chan bool, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+		defer cancel()
+		_, ok := hub.AwaitIdle(ctx)
+		idle <- ok
+	}()
+	received := make(chan string, 1)
+	go func() {
+		line, _ := process.reader.ReadString('\n')
+		received <- line
+	}()
+	select {
+	case <-idle:
+		t.Fatal("AwaitIdle returned without hearing from the process, which may have reported busy in a line the hub has not read yet")
+	case line := <-received:
+		if line != "now\n" {
+			t.Fatalf("the process received %q, want now", line)
+		}
+	}
+	process.send("busy")
+	process.send("now " + time.Now().Format(time.RFC3339Nano))
+	process.armAndAwait("after-busy")
+	select {
+	case <-idle:
+		t.Fatal("AwaitIdle returned while the process was busy")
+	default:
+	}
+	process.send("idle")
+	if !<-idle {
+		t.Fatal("AwaitIdle gave up on a process that went idle")
+	}
+}
