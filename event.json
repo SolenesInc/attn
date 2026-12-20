@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "internal/daemon tests do not compile: home_gateway marks needsPhoneStream, which 9908e3f46b removed",
+  "at": "2026-12-20T20:43:40.526Z",
+  "severity": "p0",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/home_gateway_wire_test.go",
+    "line": 769
+  },
+  "culprit": "469b4acd02eae75236210e3408948cae963f4c12"
+}
