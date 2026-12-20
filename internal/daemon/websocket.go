@@ -1291,6 +1291,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.life.Go("runModuleCommandWS", func() { d.handleRunModuleCommand(client, msg.(*protocol.RunModuleCommandMessage)) })
 	case protocol.CmdChangeModuleData:
 		d.handleChangeModuleData(client, msg.(*protocol.ChangeModuleDataMessage))
+	case protocol.CmdModulePictureRead:
+		d.handleModulePictureRead(client, msg.(*protocol.ModulePictureReadMessage))
 	case protocol.CmdWorktreeList:
 		d.handleWorktreeListWS(client, msg.(*protocol.WorktreeListMessage))
 	case protocol.CmdWorktreeKeep:

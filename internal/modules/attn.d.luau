@@ -220,6 +220,7 @@ declare ui: {
 	field: (props: Props) -> any, -- { key, label, placeholder, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's one-line text field
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
+	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder
 	list: (props: {
 		from: List,
 		key: string?, -- keep it across versions, so the list keeps its scroll

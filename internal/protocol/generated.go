@@ -11571,6 +11571,40 @@ type ModuleListing struct {
 	Versions []ModuleVersion `json:"versions"`
 }
 
+type ModulePictureReadMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+}
+
+type ModulePictureReadResultEvent struct {
+	// DataUri corresponds to the JSON schema field "data_uri".
+	DataUri *string `json:"data_uri,omitempty,omitzero"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type ModulePlace string
 
 const ModulePlaceSidebar ModulePlace = "sidebar"

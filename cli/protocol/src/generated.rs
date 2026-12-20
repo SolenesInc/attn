@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "3b5e1873c87c";
+pub const PROTOCOL_VERSION: &str = "e6f861fe27d8";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13572,6 +13572,64 @@ pub struct ModuleListing {
     pub title: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub versions: Vec<ModuleVersion>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModulePictureReadMessage {
+    pub cmd: String,
+    pub module: String,
+    pub path: String,
+    pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+}
+
+impl Default for ModulePictureReadMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "module_picture_read".to_string(),
+            module: Default::default(),
+            path: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl ModulePictureReadMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModulePictureReadResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_uri: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl Default for ModulePictureReadResultEvent {
+    fn default() -> Self {
+        Self {
+            data_uri: Default::default(),
+            error: Default::default(),
+            event: "module_picture_read_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl ModulePictureReadResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 pub type ModulePlace = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

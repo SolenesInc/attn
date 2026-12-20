@@ -329,28 +329,37 @@ func (d *Daemon) readTileAsset(_ context.Context, msg protocol.TileAssetReadMess
 		return protocol.TileAssetReadResultMessage{}, err
 	}
 	defer file.Close()
-	info, err := file.Stat()
+	content, err := readAsset(file, msg.Path)
 	if err != nil {
 		return protocol.TileAssetReadResultMessage{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return protocol.TileAssetReadResultMessage{}, fmt.Errorf("not a regular file: %s", msg.Path)
-	}
-	if info.Size() > maxAssetBytes {
-		return protocol.TileAssetReadResultMessage{}, fmt.Errorf("%s is %d bytes; a tile loads files up to %d bytes", msg.Path, info.Size(), maxAssetBytes)
-	}
-	content, err := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
-	if err != nil {
-		return protocol.TileAssetReadResultMessage{}, err
-	}
-	if len(content) > maxAssetBytes {
-		return protocol.TileAssetReadResultMessage{}, fmt.Errorf("%s is over %d bytes; a tile loads files up to %d bytes", msg.Path, maxAssetBytes, maxAssetBytes)
 	}
 	return protocol.TileAssetReadResultMessage{
 		Event:   protocol.EventTileAssetReadResult,
 		Success: true,
 		DataUri: protocol.Ptr("data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(content)),
 	}, nil
+}
+
+// readAsset reads a regular file that one message can carry, named name in what it refuses.
+func readAsset(file *os.File, name string) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("not a regular file: %s", name)
+	}
+	if info.Size() > maxAssetBytes {
+		return nil, fmt.Errorf("%s is %d bytes; attn loads files up to %d bytes", name, info.Size(), maxAssetBytes)
+	}
+	content, err := io.ReadAll(io.LimitReader(file, maxAssetBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(content) > maxAssetBytes {
+		return nil, fmt.Errorf("%s is over %d bytes; attn loads files up to %d bytes", name, maxAssetBytes, maxAssetBytes)
+	}
+	return content, nil
 }
 
 func (d *Daemon) handleTileDocumentReadWS(client *wsClient, msg *protocol.TileDocumentReadMessage) {

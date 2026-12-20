@@ -5180,6 +5180,25 @@ model ChangeModuleDataResultEvent {
   result?: ModuleDataChangeResult;
 }
 
+// An app reads a picture that a module's programs wrote into the module's files folder, for a screen that draws it:
+// path is inside that folder, slash-separated, such as photos/12-345.jpg.
+@extension("x-on", #{ home: true })
+model ModulePictureReadMessage {
+  cmd: "module_picture_read";
+  profile_id: string;
+  module: string;
+  path: string;
+  request_id?: string;
+}
+
+model ModulePictureReadResultEvent {
+  event: "module_picture_read_result";
+  request_id?: string;
+  success: boolean;
+  data_uri?: string;
+  error?: string;
+}
+
 model RunModuleCommandResultEvent {
   event: "run_module_command_result";
   request_id?: string;
@@ -12479,6 +12498,7 @@ alias DaemonEvent =
   | ModuleProgramSetResultEvent
   | RunModuleCommandResultEvent
   | ChangeModuleDataResultEvent
+  | ModulePictureReadResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent

@@ -252,6 +252,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdModuleProgramSet:           decodeInto[ModuleProgramSetMessage],
 	CmdRunModuleCommand:           decodeInto[RunModuleCommandMessage],
 	CmdChangeModuleData:           decodeInto[ChangeModuleDataMessage],
+	CmdModulePictureRead:          decodeInto[ModulePictureReadMessage],
 	CmdWorktreeList:               decodeInto[WorktreeListMessage],
 	CmdWorktreeKeep:               decodeInto[WorktreeKeepMessage],
 	CmdWorktreeSweepLog:           decodeInto[WorktreeSweepLogMessage],
