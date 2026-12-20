@@ -37,6 +37,7 @@ func TestAttnDelegateWithChatStartsTheNamedHarnessInAChat(t *testing.T) {
 	if delegate.Agent != "claude" || delegate.Kind != protocol.SessionKindChat || app.Pane(string(delegate.ID)).Kind != protocol.LayoutPaneKindChat {
 		t.Fatalf("attn delegate --agent claude --chat started %s in a %s session, want claude in a chat", delegate.Agent, delegate.Kind)
 	}
+	w.HeadlessTask().Answer("on it")
 }
 
 func TestAttnDelegateToAClaudeChatTakesOnlyAModelItsClaudeOffers(t *testing.T) {
