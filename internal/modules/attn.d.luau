@@ -165,7 +165,12 @@ declare attn: {
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
-	setText: (key: string, text: string) -> (), -- puts text in the ui.field keyed key, all selected
+	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
+	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
+	-- handler waited on attn.run, only if the person has not typed in that field since the press.
+	-- An error while drawing. To keep a refused command's text, leave clears out and call
+	-- setText(key, "") once the outcome is ok.
+	setText: (key: string, text: string) -> boolean,
 }
 
 -- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.

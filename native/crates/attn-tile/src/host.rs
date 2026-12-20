@@ -1147,7 +1147,7 @@ pub(crate) fn options<S: 'static>(
 
 fn surface<S: 'static, K>(
     tile: &Tile<K>,
-    typed: BTreeMap<String, rune::TextEdit>,
+    typed: BTreeMap<String, crate::fields::Field>,
     dark: bool,
     reduced_motion: bool,
 ) -> El {
@@ -1178,10 +1178,12 @@ fn surface<S: 'static, K>(
             doors.keys.clear();
             doors.popovers.clear();
             doors.menus_were = std::mem::take(&mut doors.menus);
-            doors.typed = typed;
+            doors.fields = typed;
         }
         tile.screen.rendering();
+        tile.doors.borrow_mut().drawing = true;
         let (el, cpu_ms) = entered(&tile.doors, || script.render_uncached::<S>("render", dark));
+        tile.doors.borrow_mut().drawing = false;
         tile.screen.rendered();
         tile.doors.borrow_mut().root = el.key_ref().map(str::to_owned);
         let el = el.key(id);

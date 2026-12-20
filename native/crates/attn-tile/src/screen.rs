@@ -768,7 +768,9 @@ impl Screen {
         self.read_clock.set(false);
         *self.building.borrow_mut() = Some((id, key.to_owned(), selected));
         let dark = self.doors.borrow().dark;
+        self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(ROW, dark));
+        self.doors.borrow_mut().drawing = false;
         *self.building.borrow_mut() = None;
         if let Ok(mut doors) = self.doors.try_borrow_mut() {
             doors.spent_ms += ms;
@@ -799,7 +801,9 @@ impl Screen {
         self.reads.borrow_mut().clear();
         *self.heading.borrow_mut() = Some((id, section.to_owned()));
         let dark = self.doors.borrow().dark;
+        self.doors.borrow_mut().drawing = true;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));
+        self.doors.borrow_mut().drawing = false;
         *self.heading.borrow_mut() = None;
         if let Ok(mut doors) = self.doors.try_borrow_mut() {
             doors.spent_ms += ms;

@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{
+    InitialStateMessage, ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent,
+    RunModuleCommandResultEvent,
+};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
 
@@ -204,4 +207,143 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
         (sent["session_id"].clone(), sent["label"].clone()),
         (json!("a1"), json!("fresh"))
     );
+}
+
+/// A field the screen echoes with `attn.text`, set at once by one button, emptied after a command
+/// by another, and set while drawing once Break is pressed.
+const TEXTS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "nothing"
+local broken = false
+return {
+	render = function()
+		if broken then
+			attn.setText("texts.field", "from render")
+		end
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.field({ key = "texts.field", label = "Reply" }),
+			ui.text(`echo {attn.text("texts.field")}`, { key = "texts.echo" }),
+			ui.text(said, { key = "texts.said" }),
+			ui.button({ key = "texts.now", label = "Set now", onPress = function()
+				said = `now {attn.setText("texts.field", "set now")}`
+			end }),
+			ui.button({ key = "texts.send", label = "Send", onPress = function()
+				local result = attn.run("send", {})
+				said = `sent {result.outcome} {attn.setText("texts.field", "")}`
+			end }),
+			ui.button({ key = "texts.break", label = "Break", onPress = function()
+				broken = true
+			end }),
+		})
+	end,
+}
+"#;
+
+fn texts_field(world: &World) -> String {
+    (world
+        .screen()
+        .descendants(Target::key("texts.field"))
+        .into_iter())
+    .find(|node| node.role == "text-input")
+    .and_then(|node| node.value)
+    .unwrap_or_default()
+}
+
+fn says_texts(world: &World, key: &str) -> String {
+    let node = world.screen().find(Target::key(key));
+    node.and_then(|n| n.name.or(n.value)).unwrap_or_default()
+}
+
+/// Answers the `n`th run of a module command the home holds, as the program would.
+fn answer_run(world: &World, n: usize) {
+    let run = world.daemon.sent_of("run_module_command")[n].clone();
+    world.daemon.emit(RunModuleCommandResultEvent {
+        request_id: run["request_id"].as_str().map(str::to_owned),
+        success: true,
+        result: Some(ModuleCommandRunResult {
+            command: "send".into(),
+            module: "texts".into(),
+            outcome: "ok".into(),
+            run_id: run["run_id"].as_str().unwrap_or_default().into(),
+            ..ModuleCommandRunResult::default()
+        }),
+        ..RunModuleCommandResultEvent::default()
+    });
+}
+
+#[test]
+fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed_nothing_there_since()
+ {
+    let mut message = with_the_menus_sidebar(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "texts/texts".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "texts".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "texts".into(),
+            place: "sidebar".into(),
+            script: "texts.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("run_module_command", |_| Vec::new());
+    world.settle_until("the texts screen draws", |world| {
+        says_texts(world, "texts.said") == "nothing"
+    });
+
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("hello"));
+    world.settle_until(
+        "render's attn.text follows what the person types",
+        |world| says_texts(world, "texts.echo") == "echo hello",
+    );
+
+    world.gesture(|app| app.click(Target::key("texts.now")));
+    world.settle_until("setText in the press's own step applies", |world| {
+        texts_field(world) == "set now" && says_texts(world, "texts.said") == "now true"
+    });
+
+    world.gesture(|app| app.click(Target::key("texts.send")));
+    world.settle_until("the home holds the first run", |world| {
+        world.daemon.sent_of("run_module_command").len() == 1
+    });
+    answer_run(&world, 0);
+    world.settle_until(
+        "after the command, setText applies to a field the person left alone",
+        |world| texts_field(world).is_empty() && says_texts(world, "texts.said") == "sent ok true",
+    );
+
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("abc"));
+    world.gesture(|app| app.click(Target::key("texts.send")));
+    world.settle_until("the home holds the second run", |world| {
+        world.daemon.sent_of("run_module_command").len() == 2
+    });
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("d"));
+    answer_run(&world, 1);
+    world.settle_until(
+        "the second command's outcome reaches the handler",
+        |world| says_texts(world, "texts.said") == "sent ok false",
+    );
+    assert_eq!(
+        texts_field(&world),
+        "abcd",
+        "after the command, setText leaves a field the person typed in since the press"
+    );
+
+    world.gesture(|app| app.click(Target::key("texts.break")));
+    world.settle_until("setText from render is an error the home hears", |world| {
+        (world.daemon.sent_of("module_screen_report").iter()).any(|r| {
+            r["screen"] == "texts"
+                && r["problem"].as_str().is_some_and(|p| {
+                    p.contains("a screen changes a field from a handler, not while it draws")
+                })
+        })
+    });
 }

@@ -38,7 +38,10 @@ pub(crate) struct Doors {
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
     pub(crate) name: String,
-    pub(crate) typed: BTreeMap<String, rune::TextEdit>,
+    /// The screen's fields as its last render got them, and as the person and the script changed
+    /// them since.
+    pub(crate) fields: BTreeMap<String, crate::fields::Field>,
+    pub(crate) drawing: bool,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) error: Option<String>,
     pub(crate) spent_ms: f64,
@@ -222,7 +225,9 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 /// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time `now`
 /// gives; `attn.focus(key)` hands the keyboard to the screen's part keyed `key` once the
 /// handler's change is drawn; `attn.setText(key, text)` puts `text` in the screen's `ui.field`
-/// keyed `key`, all of it selected, so typing replaces it.
+/// keyed `key`, all of it selected, so typing replaces it, and after the handler waited on
+/// `attn.run` only if the person has not typed in that field since the press; `attn.text(key)`
+/// is the text of that field.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -238,14 +243,43 @@ pub(crate) fn bind_attn(
             Ok(())
         })?,
     )?;
+    let at_press = host.lua().create_table()?;
+    let weak = host.lua().create_table()?;
+    weak.raw_set("__mode", "k")?;
+    at_press.set_metatable(Some(weak))?;
     let d = doors.clone();
+    let waited = at_press.clone();
     m.raw_set(
         "setText",
         host.lua()
-            .create_function(move |_, (key, text): (String, String)| {
-                d.borrow_mut().texts.push((key, text));
-                Ok(())
+            .create_function(move |lua, (key, text): (String, String)| {
+                let mut d = d.borrow_mut();
+                if d.drawing {
+                    return Err(mlua::Error::runtime(format!(
+                        "attn.setText(\"{key}\"): a screen changes a field from a handler, not while it draws"
+                    )));
+                }
+                let typed = d.fields.get(&key).map_or(0, |field| field.typed);
+                let typed_then: Option<mlua::Table> = waited.raw_get(lua.current_thread())?;
+                if let Some(then) = typed_then
+                    && then.raw_get::<Option<u64>>(key.as_str())?.unwrap_or(0) != typed
+                {
+                    return Ok(false);
+                }
+                let mut edit = rune::TextEdit::new(text.clone());
+                edit.anchor = 0;
+                d.fields.entry(key.clone()).or_default().edit = edit;
+                d.texts.push((key, text));
+                Ok(true)
             })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "text",
+        host.lua().create_function(move |_, key: String| {
+            let d = d.borrow();
+            Ok((d.fields.get(&key)).map_or_else(String::new, |field| field.edit.text.clone()))
+        })?,
     )?;
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
@@ -268,6 +302,11 @@ pub(crate) fn bind_attn(
             )));
         }
         d.user_event = false;
+        let typed = lua.create_table()?;
+        for (key, field) in &d.fields {
+            typed.raw_set(key.as_str(), field.typed)?;
+        }
+        at_press.raw_set(lua.current_thread(), typed)?;
         d.calls.push(Call {
             command,
             args,

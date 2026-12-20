@@ -12,18 +12,29 @@ pub type FieldsOf<S> = fn(&mut S) -> &mut Fields;
 /// under: the event the field's `onPaste` hears, as a view's `onPaste` does.
 pub type PastesOf<S> = fn(&mut S, &str, &ClipboardImage) -> Vec<(&'static str, Data)>;
 
-/// Each `ui.field`'s text, selection and undo, by the name its screen draws under and the
-/// field's key: a script that starts again, from the same source or a new one, finds its fields
-/// as the person left them.
+/// One field's text, selection and undo, and `typed`, how many times the person changed its
+/// text: the person typed in the field since a moment when `typed` moved past what it was then.
+#[derive(Clone, Default, Hash)]
+pub(crate) struct Field {
+    pub(crate) edit: TextEdit,
+    pub(crate) typed: u64,
+}
+
+/// Each `ui.field`'s [`Field`], by the name its screen draws under and the field's key: a script
+/// that starts again, from the same source or a new one, finds its fields as the person left them.
 #[derive(Default, Hash)]
-pub struct Fields(BTreeMap<(String, String), TextEdit>);
+pub struct Fields(BTreeMap<(String, String), Field>);
 
 impl Fields {
-    pub(crate) fn edit(&mut self, name: &str, key: &str) -> &mut TextEdit {
+    pub(crate) fn field(&mut self, name: &str, key: &str) -> &mut Field {
         self.0.entry((name.to_owned(), key.to_owned())).or_default()
     }
 
-    pub(crate) fn of(&self, name: &str) -> BTreeMap<String, TextEdit> {
+    pub(crate) fn edit(&mut self, name: &str, key: &str) -> &mut TextEdit {
+        &mut self.field(name, key).edit
+    }
+
+    pub(crate) fn of(&self, name: &str) -> BTreeMap<String, Field> {
         (self.0.iter())
             .filter(|((at, _), _)| at == name)
             .map(|((_, key), edit)| (key.clone(), edit.clone()))

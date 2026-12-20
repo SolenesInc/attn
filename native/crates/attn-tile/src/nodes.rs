@@ -414,7 +414,8 @@ fn field<S: 'static>(
         let name = doors.borrow().name.clone();
         let screen = name.clone();
         let focus_of = (name.clone(), key.clone());
-        let edit = doors.borrow().typed.get(&key).cloned().unwrap_or_default();
+        let edit = (doors.borrow().fields.get(&key))
+            .map_or_else(rune::TextEdit::default, |f| f.edit.clone());
         let t = tokens(args.dark());
         let mut input = TextInput::new(&edit)
             .label(args.string("label").unwrap_or(&key).to_owned())
@@ -425,13 +426,18 @@ fn field<S: 'static>(
             let text = move |s: &mut S, name: &str, key: &str| {
                 vec![("text", Data::from(fields(s).edit(name, key).text.clone()))]
             };
-            if let Some(p) = args.press_later("onChange") {
-                let (name, key) = (name.clone(), key.clone());
-                input = input.on_change(move |s: &mut S, tx: &mut Tx| {
-                    let event = text(s, &name, &key);
+            let on_change = args.press_later("onChange");
+            let (named, keyed, d) = (name.clone(), key.clone(), doors.clone());
+            input = input.on_change(move |s: &mut S, tx: &mut Tx| {
+                let field = fields(s).field(&named, &keyed);
+                field.typed += 1;
+                let field = field.clone();
+                let event = vec![("text", Data::from(field.edit.text.clone()))];
+                d.borrow_mut().fields.insert(keyed.clone(), field);
+                if let Some(p) = &on_change {
                     p.run(s, tx, event);
-                });
-            }
+                }
+            });
             let keys = TileKeys {
                 bound: Rc::new(bound(args.data("keys"))),
                 press: args.press_later("onKey"),
@@ -456,10 +462,13 @@ fn field<S: 'static>(
             }
             let clears = args.flag("clears");
             if let Some(p) = args.press_later("onSubmit") {
+                let d = doors.clone();
                 input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
                     let event = text(s, &name, &key);
                     if clears {
-                        fields(s).edit(&name, &key).clear();
+                        let field = fields(s).field(&name, &key);
+                        field.edit.clear();
+                        d.borrow_mut().fields.insert(key.clone(), field.clone());
                     }
                     p.run(s, tx, event);
                 });
