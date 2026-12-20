@@ -1,0 +1,1 @@
+Claude chats now count a claude.ai sign-in as signed in, and offer sign-out for it. Claude Code answers that sign-in with an email and organization but no token source, which attn read as signed out; the fake Claude now answers the shape the real one sends.
