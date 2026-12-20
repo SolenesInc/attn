@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
@@ -116,7 +115,7 @@ func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t
 			t.Fatalf("the refused command ran: %v", err)
 		}
 
-		synctest.Wait()
+		w.settle()
 		machineHearsOfTheStart := w.PauseAt(pausepoint.ViewStartedTaking)
 		mark := len(app.Log())
 		startView(app, opened)

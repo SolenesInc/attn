@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -209,7 +208,7 @@ func installPluginTheTestPlays(t *testing.T, w *world, name string) {
 	if !w.bubbled {
 		t.Fatalf("install plugin %s inside inBubble: attn launches every manifest its discovery finds, so a plugin the test plays must be installed after discovery, and only a bubble can wait for that", name)
 	}
-	synctest.Wait()
+	w.settle()
 	writePluginManifest(t, filepath.Join(w.Dir, "plugins", strings.ReplaceAll(name, "/", "-")), name, "exit 0")
 }
 
@@ -350,7 +349,7 @@ func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
 		poll := func(answer pluginHealth) {
 			t.Helper()
 			plugin.answer(plugin.expect("attn.health", nil), answer)
-			synctest.Wait()
+			w.settle()
 		}
 		poll(pluginHealth{OK: true, Message: "ready"})
 		healthy := awaitPluginShown(app, "health-provider", func(p protocol.PluginInfo) bool {

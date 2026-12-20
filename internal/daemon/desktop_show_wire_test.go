@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -82,7 +81,7 @@ func injectAgent(t *testing.T, w *world, id string) {
 	if err := w.InjectSession(id, id, w.Path(id), "claude"); err != nil {
 		t.Fatalf("inject %s: %v", id, err)
 	}
-	synctest.Wait()
+	w.settle()
 }
 
 type arrangementView struct {
@@ -133,13 +132,14 @@ func arrangementsSeen(p *testworld.Peer) int {
 }
 
 type arrangementCounter struct {
+	w      *world
 	peers  []*testworld.Peer
 	before []int
 }
 
-func countArrangements(peers ...*testworld.Peer) *arrangementCounter {
-	synctest.Wait()
-	c := &arrangementCounter{peers: peers}
+func countArrangements(w *world, peers ...*testworld.Peer) *arrangementCounter {
+	w.settle()
+	c := &arrangementCounter{w: w, peers: peers}
 	for _, p := range peers {
 		c.before = append(c.before, arrangementsSeen(p))
 	}
@@ -148,7 +148,7 @@ func countArrangements(peers ...*testworld.Peer) *arrangementCounter {
 
 func (c *arrangementCounter) want(t *testing.T, what string, counts ...int) {
 	t.Helper()
-	synctest.Wait()
+	c.w.settle()
 	for i, p := range c.peers {
 		if got := arrangementsSeen(p) - c.before[i]; got != counts[i] {
 			t.Fatalf("%s: client %d received %d arrangements, want %d", what, i, got, counts[i])
@@ -203,7 +203,7 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 		before := viewProfile(t, w, profileID)
 		first, paneA := before.paneOf(t, "a")
 		_, paneB := before.paneOf(t, "b")
-		counter := countArrangements(app, watcher, outsider)
+		counter := countArrangements(w, app, watcher, outsider)
 
 		shown := shownIn(t, requestShowSession(app, "a"), first.ID, paneA)
 		if shown.Revision != first.Revision || shown.TreeJson != first.TreeJson {
@@ -228,7 +228,7 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 			t.Fatalf("docking a tile: %s", protocol.Deref(docked.Error))
 		}
 		shownIn(t, requestShowLeaf(app, second.ID, paneB), second.ID, paneB)
-		counter = countArrangements(app, watcher, outsider)
+		counter = countArrangements(w, app, watcher, outsider)
 		shownIn(t, requestShowLeaf(app, first.ID, "tile-notes"), first.ID, "tile-notes")
 		counter.want(t, "showing a tile on another desktop", 1, 1, 0)
 		awaitShown(watcher, profileID, first.ID, "tile-notes")
@@ -294,7 +294,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 				current, anchor := tc.arrange(t, w, app, profileID, paneA)
 				revision := viewProfile(t, w, profileID).desktops[current].Revision
 				watcher := w.AppOn(profileID)
-				counter := countArrangements(app, watcher)
+				counter := countArrangements(w, app, watcher)
 
 				result := requestShowSession(app, "b")
 				placed := protocol.Deref(result.PaneID)
@@ -335,7 +335,7 @@ func TestShowingAnAgentOrLeafOfAnotherProfileIsRefused(t *testing.T) {
 		selectProfile(app, home)
 		destination, stay := w.AppOn(away.ID), w.AppOn(home)
 		desktop, paneX := viewProfile(t, w, away.ID).paneOf(t, "x")
-		counter := countArrangements(app, destination, stay)
+		counter := countArrangements(w, app, destination, stay)
 
 		result := requestShowSession(app, "x")
 		if result.Success || protocol.Deref(result.ErrorCode) != protocol.ProfileErrorCodeCrossProfile {
@@ -374,7 +374,7 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 		before := viewProfile(t, w, home)
 		desktop, paneA := before.paneOf(t, "a")
 		awayDesk, awayPane := viewProfile(t, w, away.ID).paneOf(t, "away-agent")
-		counter := countArrangements(app, watcher)
+		counter := countArrangements(w, app, watcher)
 
 		for _, tc := range []struct {
 			name   string
@@ -427,7 +427,7 @@ func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
 
 		move := func(leafID string) (string, protocol.LeafMoved) {
 			t.Helper()
-			counter := countArrangements(watcher)
+			counter := countArrangements(w, watcher)
 			id := uuid.NewString()
 			moved := mustProfileRequest(app, protocol.DesktopMoveLeafMessage{
 				Cmd: protocol.CmdDesktopMoveLeaf, RequestID: id, SourceDesktopID: source.ID, TargetDesktopID: protocol.Ptr(target.ID), LeafID: leafID,

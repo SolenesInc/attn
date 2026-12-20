@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -234,7 +233,7 @@ func TestTheWorktreeListFollowsGit(t *testing.T) {
 
 		runGit(t, shop, "worktree", "remove", nested)
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 		if listed, err := cli.WorktreeList(shop, 0); err != nil || slices.Contains(worktreeCreatePaths(listed.Worktrees), nested) {
 			t.Errorf("the worktree list after git removed it = %+v, %v; want it gone", listed, err)
 		}
@@ -517,7 +516,7 @@ func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere
 			t.Fatal(err)
 		}
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 
 		if listed, err := cli.WorktreeList(shop, 0); err != nil || len(listed.Worktrees) != 0 {
 			t.Errorf("the missing repository's worktrees are still listed: %+v, %v", listed, err)
@@ -547,7 +546,7 @@ func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere
 			return failed
 		}
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 		if failed := failedGit(); failed != 0 {
 			t.Errorf("the sweep ran git in the missing repository %d times", failed)
 		}
@@ -558,7 +557,7 @@ func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere
 		runGit(t, shop, "worktree", "remove", "--force", replaced)
 		runGit(t, shop, "branch", "-D", "feat-replaced")
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 		if listed, err := cli.WorktreeList(shop, 0); err != nil || len(listed.Worktrees) != 0 {
 			t.Errorf("the forgotten repository was swept before attn made a worktree there: %+v, %v", listed, err)
 		}
@@ -567,7 +566,7 @@ func TestTheSweepForgetsARepositoryWhoseFolderIsGoneUntilAttnMakesAWorktreeThere
 		}
 		again := createWorktree(t, app, shop, "again")
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 		listed, err := cli.WorktreeList(shop, 0)
 		if err != nil {
 			t.Fatal(err)

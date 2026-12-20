@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -149,7 +148,7 @@ func TestAVanishedWorktreeLeavesLiveQueriesAndItsPlaceCanBeReused(t *testing.T) 
 			t.Errorf("the worktree was not recreated: %v", err)
 		}
 		refreshWorktrees(t, cli)
-		synctest.Wait()
+		w.settle()
 		if surface, err := cli.WorktreeList(repo, 0); err != nil || !slices.Equal(worktreeCreatePaths(surface.Worktrees), []string{reused}) {
 			t.Errorf("the worktree surface after recreating = %+v, %v; want only %s", surface, err, reused)
 		}

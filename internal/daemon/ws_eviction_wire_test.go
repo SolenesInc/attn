@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"nhooyr.io/websocket"
@@ -30,7 +29,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBa
 			if _, err := editSeedBody(t, cli, seed, finalBody); err != nil {
 				t.Fatalf("edit the seed while another client is stalled: %v", err)
 			}
-			synctest.Wait()
+			w.settle()
 		}
 		testworld.Await(app, protocol.EventGardenSeedsChanged, func(m protocol.GardenSeedsChangedMessage) bool {
 			return len(m.Seeds) == 1 && m.Seeds[0].ID == seed && m.Seeds[0].Body == finalBody
@@ -77,7 +76,7 @@ func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 				}
 			}
 		}()
-		synctest.Wait()
+		w.settle()
 		w.advance(16 * time.Second)
 
 		evictionDrain(t, stalled)
@@ -99,7 +98,7 @@ func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
 			}
 		}()
 		evictionHello(t, ctx, quiet, "went-quiet")
-		synctest.Wait()
+		w.settle()
 		close(link.frozen)
 
 		w.advance(45 * time.Second)
@@ -163,7 +162,7 @@ func evictionStalledClient(t *testing.T, w *world, clientID string) *websocket.C
 	defer cancel()
 	conn := transportDial(t, ctx, w)
 	evictionHello(t, ctx, conn, clientID)
-	synctest.Wait()
+	w.settle()
 	return conn
 }
 

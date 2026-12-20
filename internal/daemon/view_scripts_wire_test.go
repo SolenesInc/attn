@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -166,14 +165,14 @@ func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 	})
 }
 
-func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, runs bool, problem string, line int) {
+func reportScript(w *world, app *testworld.Peer, tile protocol.DesktopTileContentMessage, runs bool, problem string, line int) {
 	app.T.Helper()
 	report := protocol.ViewScriptReportMessage{Cmd: protocol.CmdViewScriptReport, DesktopID: tile.DesktopID, TileID: tile.TileID, Runs: runs}
 	if problem != "" {
 		report.Problem, report.Line = protocol.Ptr(problem), protocol.Ptr(line)
 	}
 	app.Send(report)
-	synctest.Wait()
+	w.settle()
 }
 
 func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgainOrItsAppLeaves(t *testing.T) {
@@ -201,18 +200,18 @@ func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgain
 		}
 
 		read("before the app started the script", false, nil)
-		reportScript(app, tile, true, "", 0)
+		reportScript(w, app, tile, true, "", 0)
 		read("once the app runs the script", true, nil)
-		reportScript(app, tile, true, failed, 3)
+		reportScript(w, app, tile, true, failed, 3)
 		read("after the script failed", true, want)
-		reportScript(app, tile, true, "", 0)
+		reportScript(w, app, tile, true, "", 0)
 		read("after the script runs again", true, nil)
-		reportScript(app, tile, false, "", 0)
+		reportScript(w, app, tile, false, "", 0)
 		read("after the tile closed", false, nil)
 
-		reportScript(app, tile, true, failed, 3)
+		reportScript(w, app, tile, true, failed, 3)
 		app.Close()
-		synctest.Wait()
+		w.settle()
 		read("after the app that reported left", false, nil)
 	})
 }
@@ -232,7 +231,7 @@ func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *
 		}
 		first := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return scriptOf(v) != nil })
 		failed := "runtime error: board.luau:3: attempt to index nil with 'q'"
-		reportScript(app, first, true, failed, 3)
+		reportScript(w, app, first, true, failed, 3)
 
 		other := createProfile(app, "Other")
 		if err := w.InjectSession("s-other", "s-other", w.Path("other-work"), "claude", other.ID); err != nil {
@@ -247,8 +246,8 @@ func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *
 		if second.TileID != first.TileID || second.DesktopID == first.DesktopID {
 			t.Fatalf("the profiles show the view at %s/%s and %s/%s, want one tile id on two desktops", first.DesktopID, first.TileID, second.DesktopID, second.TileID)
 		}
-		reportScript(app, first, true, failed, 3)
-		reportScript(app, second, true, "", 0)
+		reportScript(w, app, first, true, failed, 3)
+		reportScript(w, app, second, true, "", 0)
 		read := func(when, session string, runs bool, problems int) {
 			t.Helper()
 			var got protocol.ViewReadResult
@@ -262,7 +261,7 @@ func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *
 		read("with both tiles running", "s1", true, 1)
 		read("with both tiles running", "s-other", true, 0)
 
-		reportScript(app, first, false, "", 0)
+		reportScript(w, app, first, false, "", 0)
 		read("once the first profile's tile stopped", "s1", false, 0)
 		read("once the first profile's tile stopped", "s-other", true, 0)
 	})

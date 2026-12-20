@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/google/uuid"
 
@@ -372,7 +371,7 @@ func TestSeedFileChangesMadeWhileTheDaemonWasDownReachTheGardenAtStart(t *testin
 			seedFilesTransfer(t, cli, seeds[name], "copy", seedFilesWrite(t, t.TempDir(), "kept.bin", []byte("kept")), "", "")
 		}
 		folder := func(name string) string { return filepath.Join(root, "seeds", seeds[name]) }
-		synctest.Wait()
+		w.settle()
 		const changed = "garden.seed.file.changed"
 		baseline := producedBy(busStatus(t, w.App()), changed)
 		w.stop()
@@ -394,13 +393,13 @@ func TestSeedFileChangesMadeWhileTheDaemonWasDownReachTheGardenAtStart(t *testin
 		}
 
 		w.start()
-		synctest.Wait()
+		w.settle()
 		announced := producedBy(busStatus(t, w.App()), changed)
 		if announced-baseline != 3 {
 			t.Errorf("a start after one seed's file was rewritten, one gained a file and one lost its file announced %d seed file changes, want 3", announced-baseline)
 		}
 		w.restart()
-		synctest.Wait()
+		w.settle()
 		if again := producedBy(busStatus(t, w.App()), changed); again != announced {
 			t.Errorf("a restart with no seed file changes announced %d seed file changes, want none", again-announced)
 		}
