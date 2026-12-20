@@ -1,0 +1,3 @@
+Daemon world tests that wait for the job runner to settle (`awaitJobsSettled`, `Stack.AwaitJobsSettled`, `tickSchedulesUntil`) could return before a job the daemon had just queued ran. The stepped-clock hub judged "idle" from busy reports that its reader goroutine might not have applied yet.
+
+`Hub.AwaitIdle` now reads each running process's clock first, which is a round trip on that process's own stream, so it has seen every busy report sent before the call. This fixes the flaky `TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack`: 20 of 60 runs failed on the base and 0 of 60 with the fix (ai-sandbox, linux/amd64).
