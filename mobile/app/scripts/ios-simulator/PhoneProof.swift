@@ -117,6 +117,8 @@ final class PhoneProof: XCTestCase {
     let refuse = springboard.buttons["Refuse"]
     XCTAssertTrue(refuse.exists, "the notification offers no Refuse")
     refuse.tap()
+    let tip = springboard.buttons["Continue"]
+    if tip.waitForExistence(timeout: 3) { tip.tap() }
     let field = springboard.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Why (optional)…'")).firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 10), "Refuse opened no text field")
     shot("approval-refuse-empty")
