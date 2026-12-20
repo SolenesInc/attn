@@ -124,8 +124,8 @@ return {
 			trail ..= " +" .. (#owed - 3)
 		end
 		local face = {
-			ui.box({ w = 8, h = 8, radius = 4, fill = if #owed > 0 then "warning" else "muted" }),
-			ui.text(count, { size = 12, color = "text" }),
+			ui.box({ w = 8, h = 8, radius = 4, fill = if waiting > 0 then "waiting" else "text-3" }),
+			ui.text(count, { size = 12, weight = "semibold", color = "text" }),
 		}
 		if trail ~= "" then
 			table.insert(face, ui.text(trail, { size = 12, color = "text-2", shrink = true, truncate = true }))
@@ -138,6 +138,7 @@ return {
 			gap = 6,
 			align = "center",
 			radius = 6,
+			border = "border-subtle",
 			hover = "hover",
 			shrink = true,
 			maxW = 640,
