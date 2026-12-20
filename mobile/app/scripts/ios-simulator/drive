@@ -34,12 +34,13 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             screen. The marker reaches the agent as a prompt, so run it on
             your own session from the background while you are idle; skipped
             without --session
-  approval  launches the app with no pairing, delivers with simctl push the
-            notification a chat's waiting call shows (category ATTN_APPROVAL,
-            then ATTN_APPROVAL_ONCE), long-presses it and checks its actions:
-            Now, Always and Refuse, then Now and Refuse. It opens Refuse,
-            records in approval-refuse-empty.txt whether its button sends
-            with no words, and sends it empty; the unpaired app answers
+  approval  launches the app with no pairing; each test then asks for, by a
+            .push-NAME file, the notification a chat's waiting call shows,
+            which simctl push delivers (category ATTN_APPROVAL, then
+            ATTN_APPROVAL_ONCE, then ATTN_APPROVAL_REFUSE for a command longer
+            than it shows), long-presses its banner and checks its actions:
+            Now, Always and Refuse, then Now and Refuse, then Refuse alone.
+            Refuse sends at once with no text box; the unpaired app answers
             Reply not sent. simctl push never runs the NotificationService
             extension, so the payload carries what it sets; not in the
             default steps
@@ -134,8 +135,13 @@ xcodebuild build-for-testing "${build[@]}" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=
 
 code=${ATTN_PAIR_CODE:-}
 holder=''
-shoot_holds() {
+serve_test() {
   while :; do
+    for ask in "$out"/.push-*; do
+      [ -e "$ask" ] || continue
+      xcrun simctl push "$udid" "$bundle" "$out/${ask##*/.push-}.apns" >/dev/null 2>&1 || true
+      rm -f "$ask"
+    done
     for hold in "$out"/.hold-*; do
       [ -e "$hold" ] || continue
       sleep 1.5
@@ -145,7 +151,8 @@ shoot_holds() {
     sleep 0.2
   done
 }
-shoot_holds &
+bundle=$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")
+serve_test &
 shooter=$!
 trap 'kill "$shooter" 2>/dev/null || true; [ -z "$holder" ] || kill "$holder" 2>/dev/null || true' EXIT
 if [[ " ${steps[*]} " == *' pair '* && -z "$code" ]]; then
@@ -178,15 +185,13 @@ push_tap() {
 
 push_approval() {
   node -e '
-    const [category, subject, patterns] = process.argv.slice(1)
-    const shown = patterns ? JSON.parse(patterns) : []
-    const body = "needs approval: " + subject + (shown.length ? "\nAlways allows: " + shown.join(", ") : "")
+    const [category, text, patterns] = process.argv.slice(1)
+    const body = "needs approval: " + text
     process.stdout.write(JSON.stringify({
       aps: { alert: { title: "Approval proof", body }, sound: "default", category },
       home_id: "proof", profile_id: "proof", session_id: "s-proof", ask_id: "",
       inline_action_kind: "approval", call: "call-proof", ...(patterns ? { patterns } : {}),
-    }))' "$1" "$2" "$3" >"$out/approval.apns"
-  xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/approval.apns" >/dev/null
+    }))' "$2" "$3" "$4" >"$out/$1.apns"
 }
 
 marker=phone-proof-$(date +%s)
@@ -217,11 +222,13 @@ for step in pair relaunch push asks garden terminal type approval notifications 
         { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
       ;;
     approval)
+      push_approval approval ATTN_APPROVAL 'git push origin main' '["git push *"]'
+      push_approval approval-once ATTN_APPROVAL_ONCE 'rm -rf build' ''
+      push_approval approval-partial ATTN_APPROVAL_REFUSE $'git status\nLonger than shown: open attn to read all of it.' ''
       run_test test13ApprovalLaunch
-      [ $status -ne 0 ] || push_approval ATTN_APPROVAL 'git push origin main' '["git push *"]' || status=$?
       [ $status -ne 0 ] || run_test test14ApprovalActions
-      [ $status -ne 0 ] || push_approval ATTN_APPROVAL_ONCE 'rm -rf build' '' || status=$?
       [ $status -ne 0 ] || run_test test15ApprovalOnce
+      [ $status -ne 0 ] || run_test test16ApprovalRefuseOnly
       ;;
     notifications) run_test test11Notifications ;;
     forget) run_test test9Forget ;;

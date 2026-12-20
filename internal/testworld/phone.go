@@ -419,10 +419,11 @@ type PushAskMeta struct {
 	InlineReply   bool            `json:"inline_reply,omitempty"`
 }
 
-// PushApproval names the call a chat's needs_approval push answers, and the patterns its Always action sends.
+// PushApproval names the call a chat's needs_approval push answers, and the patterns its Always action sends; Partial says the text shows only part of the command, so the push offers Refuse alone.
 type PushApproval struct {
 	Call     string   `json:"call"`
 	Patterns []string `json:"patterns,omitempty"`
+	Partial  bool     `json:"partial,omitempty"`
 }
 
 // PushNote is what a phone's Notification Service Extension reads after it opens a push.

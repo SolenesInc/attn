@@ -143,11 +143,11 @@ func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow
 	if d.Ended != 0 && d.Ended >= d.Started {
 		row.Ms = nonzero(d.Ended - d.Started)
 	}
-	row.Approval = presentApproval(d.Approval)
+	row.Approval = presentApproval(d.Approval, d.Subject)
 	return row
 }
 
-func presentApproval(a *chatlog.Approval) *protocol.ChatCallApproval {
+func presentApproval(a *chatlog.Approval, subject string) *protocol.ChatCallApproval {
 	if a == nil {
 		return nil
 	}
@@ -155,6 +155,9 @@ func presentApproval(a *chatlog.Approval) *protocol.ChatCallApproval {
 	switch a.Choice {
 	case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways, chatlog.ChoiceRefuse:
 		shown.Choice = protocol.Ptr(protocol.ChatApprovalChoice(a.Choice))
+	}
+	if a.State == chatlog.ApprovalWaiting {
+		shown.Command = optional(subject)
 	}
 	if a.State == chatlog.ApprovalWaiting && len(a.Choices) > 0 {
 		shown.Commands, shown.Choices, shown.Pick = a.Commands, a.Choices, protocol.Ptr(a.Pick)

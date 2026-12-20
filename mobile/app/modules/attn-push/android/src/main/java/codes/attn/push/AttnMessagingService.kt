@@ -124,8 +124,10 @@ class AttnMessagingService : FirebaseMessagingService() {
         "needs_approval" -> {
           val approval = note.approval ?: return
           if (note.sessionId.isEmpty()) return
-          builder.addAction(approvalAction(context, notificationTag, note, approval, "now", "Now"))
-          if (approval.patterns.isNotEmpty()) {
+          if (!approval.partial) {
+            builder.addAction(approvalAction(context, notificationTag, note, approval, "now", "Now"))
+          }
+          if (!approval.partial && approval.patterns.isNotEmpty()) {
             builder.addAction(approvalAction(context, notificationTag, note, approval, "always", "Always"))
           }
           builder.addAction(approvalAction(context, notificationTag, note, approval, "refuse", "Refuse"))
@@ -429,6 +431,7 @@ class PushAskMeta(
 class PushApproval(
   val call: String,
   val patterns: List<String>,
+  val partial: Boolean,
 ) {
   val patternsJson: String get() = JSONArray(patterns).toString()
 
@@ -442,7 +445,7 @@ class PushApproval(
           (raw.opt(i) as? String)?.let { patterns.add(it) }
         }
       }
-      return PushApproval(call, patterns)
+      return PushApproval(call, patterns, json.optBoolean("partial", false))
     }
   }
 }
@@ -475,10 +478,6 @@ class PushNote(json: JSONObject) {
     if (rawText.isEmpty()) label else "$label: $rawText"
   }
   val expandedBody: String = run {
-    val shownApproval = approval
-    if (kind == "needs_approval" && !truncated && inlineReply && shownApproval != null && shownApproval.patterns.isNotEmpty()) {
-      return@run body + "\nAlways allows: " + shownApproval.patterns.joinToString(", ") { it.ifEmpty { "every call of this tool" } }
-    }
     val meta = ask
     if (kind != "ask" || truncated || !inlineReply || meta == null || !meta.inlineReply) {
       return@run body

@@ -100,45 +100,42 @@ final class PhoneProof: XCTestCase {
 
   func approvalActions(_ subject: String, _ name: String) -> XCUIApplication {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.005))
-      .press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)))
-    let note = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", subject)).firstMatch
-    XCTAssertTrue(note.waitForExistence(timeout: 30), "no notification for \(subject)")
-    shot("\(name)-notification")
-    note.press(forDuration: 1.5)
-    XCTAssertTrue(springboard.buttons["Now"].waitForExistence(timeout: 10), "the notification for \(subject) offers no Now")
+    if let dir = env["ATTN_PROOF_DIR"] {
+      try? Data().write(to: URL(fileURLWithPath: dir).appendingPathComponent(".push-\(name)"))
+    }
+    let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", subject)).firstMatch
+    XCTAssertTrue(banner.waitForExistence(timeout: 30), "no notification for \(subject)")
+    XCTAssertFalse(springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Always allows'")).firstMatch.exists, "the notification for \(subject) still names the patterns Always allows")
+    banner.press(forDuration: 1.5)
+    XCTAssertTrue(springboard.buttons["Refuse"].waitForExistence(timeout: 10), "the notification for \(subject) offers no Refuse")
     shot("\(name)-actions")
     return springboard
   }
 
   func test14ApprovalActions() {
     let springboard = approvalActions("git push origin main", "approval")
+    XCTAssertTrue(springboard.buttons["Now"].exists, "the notification offers no Now")
     XCTAssertTrue(springboard.buttons["Always"].exists, "the notification offers no Always")
-    let refuse = springboard.buttons["Refuse"]
-    XCTAssertTrue(refuse.exists, "the notification offers no Refuse")
-    refuse.tap()
-    let tip = springboard.buttons["Continue"]
-    if tip.waitForExistence(timeout: 3) { tip.tap() }
+    springboard.buttons["Refuse"].tap()
     let field = springboard.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Why (optional)…'")).firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 10), "Refuse opened no text field")
-    shot("approval-refuse-empty")
-    let send = springboard.buttons.matching(NSPredicate(format: "label == 'Refuse'")).firstMatch
-    let sendable = send.exists && send.isEnabled
-    if let dir = env["ATTN_PROOF_DIR"] {
-      try? "empty refuse sendable: \(sendable)\n\(springboard.debugDescription)".write(
-        to: URL(fileURLWithPath: dir).appendingPathComponent("approval-refuse-empty.txt"), atomically: true, encoding: .utf8)
-    }
-    guard sendable else { return }
-    send.tap()
-    let answered = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reply not sent' AND NOT label CONTAINS 'empty'")).firstMatch
-    XCTAssertTrue(answered.waitForExistence(timeout: 30), "an empty Refuse did not reach attn, which answers an unpaired home with Reply not sent")
-    shot("approval-refuse-empty-sent")
+    XCTAssertFalse(field.waitForExistence(timeout: 3), "Refuse opened a text field")
+    let answered = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reply not sent'")).firstMatch
+    XCTAssertTrue(answered.waitForExistence(timeout: 30), "Refuse did not reach attn, which answers an unpaired home with Reply not sent")
+    shot("approval-refuse-sent")
   }
 
   func test15ApprovalOnce() {
     let springboard = approvalActions("rm -rf build", "approval-once")
-    XCTAssertTrue(springboard.buttons["Refuse"].exists, "the notification offers no Refuse")
+    XCTAssertTrue(springboard.buttons["Now"].exists, "the notification offers no Now")
     XCTAssertFalse(springboard.buttons["Always"].exists, "a call with no lasting choice offers Always")
+    XCUIDevice.shared.press(.home)
+  }
+
+  func test16ApprovalRefuseOnly() {
+    let springboard = approvalActions("needs approval: git status", "approval-partial")
+    XCTAssertFalse(springboard.buttons["Now"].exists, "a command longer than it shows offers Now")
+    XCTAssertFalse(springboard.buttons["Always"].exists, "a command longer than it shows offers Always")
+    XCUIDevice.shared.press(.home)
   }
 
   func swipeFromLeftEdge(across fraction: CGFloat) {

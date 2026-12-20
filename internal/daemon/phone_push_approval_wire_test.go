@@ -55,7 +55,7 @@ func requireApprovalPush(t *testing.T, note testworld.PushNote, call chatRow) {
 	if text == "" {
 		text = call.Summary
 	}
-	if !note.InlineReply || note.Truncated || note.Approval == nil || note.Approval.Call != call.ID || note.Text != text {
+	if !note.InlineReply || note.Truncated || note.Approval == nil || note.Approval.Call != call.ID || note.Approval.Partial || note.Text != text {
 		t.Fatalf("the push for the call to %q = %+v approval %+v, want inline_reply naming call %s with %q as text", text, note, note.Approval, call.ID, text)
 	}
 	var want []string
@@ -68,7 +68,6 @@ func requireApprovalPush(t *testing.T, note testworld.PushNote, call chatRow) {
 }
 
 func TestEachActionOnAChatsApprovalPushAnswersItsCallThroughTheHomeGateway(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	for _, fake := range approvalFakes() {
 		t.Run(fake.name, func(t *testing.T) {
 			w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
@@ -128,7 +127,6 @@ func TestEachActionOnAChatsApprovalPushAnswersItsCallThroughTheHomeGateway(t *te
 }
 
 func TestAPhoneCannotAnswerACallOfAnotherProfilesChat(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	fake := approvalFakeOf(fakeagent.Claude)
 	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
 	session, screen := approvingChat(t, w, app, fake)
@@ -145,7 +143,6 @@ func TestAPhoneCannotAnswerACallOfAnotherProfilesChat(t *testing.T) {
 }
 
 func TestWhenThePhoneAnswersOneOfTwoWaitingCallsItGetsAPushForTheOther(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	fake := approvalFakeOf(fakeagent.Codex)
 	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
 	session, screen := approvingChat(t, w, app, fake)
@@ -176,7 +173,6 @@ func TestWhenThePhoneAnswersOneOfTwoWaitingCallsItGetsAPushForTheOther(t *testin
 }
 
 func TestAReleasedApprovalPushIsNotSentAgainWhenAnotherWaitingCallIsAnswered(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	fake := approvalFakeOf(fakeagent.Codex)
 	w, app, cli, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
 	setSetting(t, app, "asks_enabled", "true")
@@ -204,8 +200,34 @@ func TestAReleasedApprovalPushIsNotSentAgainWhenAnotherWaitingCallIsAnswered(t *
 	pushed.expect("ask", "Ship it?")
 }
 
+func TestThePushForACommandLongerThanItShowsOffersRefuseAlone(t *testing.T) {
+	fake := approvalFakeOf(fakeagent.Codex)
+	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
+	session, screen := approvingChat(t, w, app, fake)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+
+	command := "git status\nrm -rf build"
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask " + command}))
+	call := screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting"
+	})
+	if call.Subject != "git status" || call.Approval.Command != command {
+		t.Fatalf("the waiting call shows subject %q and command %q, want the first line and the whole command %q", call.Subject, call.Approval.Command, command)
+	}
+	note := pushed.nextApprovalPush(session)
+	if note.Approval == nil || note.Approval.Call != call.ID || !note.Approval.Partial || len(note.Approval.Patterns) != 0 || note.Text != "git status\nLonger than shown: open attn to read all of it." {
+		t.Fatalf("the push for a command longer than it shows = %q approval %+v, want it partial with no patterns and saying so", note.Text, note.Approval)
+	}
+	if r := approveFromPhone(t, phone, session, note, homegateway.HomeGatewayChatApprovalChoiceRefuse, nil, ""); r.Error != nil {
+		t.Fatalf("refuse from the phone answered %q", *r.Error)
+	}
+	if got := fake.heard(t, w); got.allowed || got.cancelled {
+		t.Fatalf("after refuse from the phone the agent heard %+v, want its call refused", got)
+	}
+}
+
 func TestThePushForACallWithNoCommandShowsItsSummaryAndOffersNoLastingChoice(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	fake := approvalFakeOf(fakeagent.Codex)
 	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
 	session, screen := approvingChat(t, w, app, fake)

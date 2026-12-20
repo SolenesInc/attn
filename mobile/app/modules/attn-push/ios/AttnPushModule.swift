@@ -119,12 +119,10 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       title: "Always",
       options: [.authenticationRequired]
     )
-    let refuseAction = UNTextInputNotificationAction(
+    let refuseAction = UNNotificationAction(
       identifier: PushAction.approveRefuse,
       title: "Refuse",
-      options: [.authenticationRequired],
-      textInputButtonTitle: "Refuse",
-      textInputPlaceholder: "Why (optional)…"
+      options: [.authenticationRequired, .destructive]
     )
     let approvalCategory = UNNotificationCategory(
       identifier: PushCategory.approval,
@@ -138,8 +136,14 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       intentIdentifiers: [],
       options: []
     )
+    let approvalRefuseCategory = UNNotificationCategory(
+      identifier: PushCategory.approvalRefuse,
+      actions: [refuseAction],
+      intentIdentifiers: [],
+      options: []
+    )
     center.setNotificationCategories([
-      textReplyCategory, yesNoCategory, recommendedCategory, approvalCategory, approvalOnceCategory,
+      textReplyCategory, yesNoCategory, recommendedCategory, approvalCategory, approvalOnceCategory, approvalRefuseCategory,
     ])
   }
 
@@ -310,7 +314,6 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       choice = [
         PushAction.approveNow: "now", PushAction.approveAlways: "always", PushAction.approveRefuse: "refuse",
       ][response.actionIdentifier] ?? ""
-      text = (response as? UNTextInputNotificationResponse)?.userText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       guard actionKind == "approval", !sessionId.isEmpty, !call.isEmpty, choice != "always" || !patterns.isEmpty else {
         fail("Could not answer from this notification; open attn to answer.")
         return
@@ -354,6 +357,7 @@ private enum PushCategory {
   static let askRecommended = "ATTN_ASK_RECOMMENDED"
   static let approval = "ATTN_APPROVAL"
   static let approvalOnce = "ATTN_APPROVAL_ONCE"
+  static let approvalRefuse = "ATTN_APPROVAL_REFUSE"
 }
 
 private enum PushAction {

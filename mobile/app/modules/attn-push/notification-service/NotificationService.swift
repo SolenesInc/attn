@@ -21,6 +21,7 @@ struct PushAskMeta: Decodable {
 struct PushApproval: Decodable {
   let call: String
   let patterns: [String]?
+  let partial: Bool?
 }
 
 struct PushNote: Decodable {
@@ -108,6 +109,7 @@ class NotificationService: UNNotificationServiceExtension {
   private static let categoryAskRecommended = "ATTN_ASK_RECOMMENDED"
   private static let categoryApproval = "ATTN_APPROVAL"
   private static let categoryApprovalOnce = "ATTN_APPROVAL_ONCE"
+  private static let categoryApprovalRefuse = "ATTN_APPROVAL_REFUSE"
   private static let maxInlineChoices = 3
 
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
@@ -160,7 +162,7 @@ class NotificationService: UNNotificationServiceExtension {
     case "needs_approval":
       guard !note.session_id.isEmpty, let approval = note.approval, !approval.call.isEmpty else { return }
       let patterns = approval.patterns ?? []
-      content.categoryIdentifier = patterns.isEmpty ? categoryApprovalOnce : categoryApproval
+      content.categoryIdentifier = approval.partial == true ? categoryApprovalRefuse : patterns.isEmpty ? categoryApprovalOnce : categoryApproval
       userInfo["inline_action_kind"] = "approval"
       userInfo["call"] = approval.call
       if !patterns.isEmpty, let encoded = try? JSONEncoder().encode(patterns) {
@@ -233,10 +235,6 @@ class NotificationService: UNNotificationServiceExtension {
     case "ask": label = "asks"
     case "run_failed": label = "run failed"
     default: label = "waiting"
-    }
-    if categoryIdentifier == categoryApproval, let patterns = note.approval?.patterns, !patterns.isEmpty {
-      let shown = note.text.isEmpty ? label : label + ": " + note.text
-      return shown + "\nAlways allows: " + patterns.map { $0.isEmpty ? "every call of this tool" : $0 }.joined(separator: ", ")
     }
     guard note.kind == "ask",
       note.truncated != true,

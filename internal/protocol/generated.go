@@ -3001,6 +3001,9 @@ type ChatCallApproval struct {
 	// Choices corresponds to the JSON schema field "choices".
 	Choices [][]int `json:"choices,omitempty,omitzero"`
 
+	// Command corresponds to the JSON schema field "command".
+	Command *string `json:"command,omitempty,omitzero"`
+
 	// Commands corresponds to the JSON schema field "commands".
 	Commands [][]string `json:"commands,omitempty,omitzero"`
 

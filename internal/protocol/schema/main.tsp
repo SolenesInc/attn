@@ -13124,6 +13124,9 @@ model ChatCallApproval {
   choices?: int32[][];
   // While waiting: the choice the card starts on.
   pick?: int32;
+  // While waiting: the call's whole subject, of which the row's subject may
+  // show only the first line.
+  command?: string;
   choice?: ChatApprovalChoice;
   // The rule that allowed the call, or the first rule the answer made.
   rule?: ApprovalRule;

@@ -38,6 +38,7 @@ type chatRow struct {
 		Commands [][]string             `json:"commands"`
 		Choices  [][]int                `json:"choices"`
 		Pick     *int                   `json:"pick"`
+		Command  string                 `json:"command"`
 		Choice   string                 `json:"choice"`
 		Rule     *protocol.ApprovalRule `json:"rule"`
 		Words    string                 `json:"words"`

@@ -54,6 +54,8 @@ const (
 	phonePushInlineChoiceMaxRunes = 40
 )
 
+const phonePushPartialCommand = "Longer than shown: open attn to read all of it."
+
 // sentPhonePushRetention bounds how long orphaned sent_phone_pushes rows stay on disk when no clear fact runs.
 // Active rows are deleted on clear, pairing revoke, and profile delete; 30 days covers extended absences and matches
 // APNs/FCM's 28-30 day push TTL window.
@@ -96,6 +98,7 @@ type phonePushAskMeta struct {
 type phonePushApproval struct {
 	Call     string   `json:"call"`
 	Patterns []string `json:"patterns,omitempty"`
+	Partial  bool     `json:"partial,omitempty"`
 }
 
 type phonePushNote struct {
@@ -935,10 +938,14 @@ func (d *Daemon) waitingApproval(ctx context.Context, session protocol.SessionID
 			continue
 		}
 		approval = &phonePushApproval{Call: row.ID}
+		text = protocol.Deref(row.Subject)
+		if protocol.Deref(waiting.Command) != text {
+			approval.Partial = true
+			return text + "\n" + phonePushPartialCommand, approval, false
+		}
 		if pick := int(protocol.Deref(waiting.Pick)); pick < len(waiting.Choices) {
 			approval.Patterns = approvaljudge.Patterns(waiting.Commands, waiting.Choices[pick])
 		}
-		text = protocol.Deref(row.Subject)
 		if text == "" {
 			text = protocol.Deref(row.Summary)
 		}
