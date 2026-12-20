@@ -15,7 +15,7 @@ Change a module only when the person asks for a change to what attn shows. A mod
 
 Each app that shows the profile starts the new version within a frame. Each matched list keeps its cursor and scroll, and attn places its items again with the new version's `order` function. Values the script keeps in its own variables, such as whether a section is open, start again from the script's first values.
 
-To go back, run `attn module undo <module>`: the version before runs again, and the folder keeps your edits. To drop your profile's copy of a built-in module, run `attn module restore <module>`.
+To go back, run `attn module undo <module>`: the version before runs again, or the built-in after a built-in module's first version, and the folder keeps your edits. To drop your profile's copy of a built-in module, run `attn module restore <module>`.
 
 To show a screen, the person runs **Show <Screen> in a tile** from the palette. <Screen> is the screen's name with its first letter capitalized and dashes as spaces, such as **Show Sessions in a tile**. A `sidebar` screen also has **Show <Screen> in the sidebar**, which sets `sidebar.screen` to `<module>/<screen>`. While it shows, the same command reads **Show attn's own sidebar** and empties `sidebar.screen`, which brings attn's own sidebar back.
 

@@ -223,6 +223,41 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 	})
 }
 
+func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *testing.T) {
+	requireModuleChecker(t)
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		shipped := awaitModuleSource(app, 0, "sessions", 0).Files
+		folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "sessions"}).Module.Folder)
+		edited := strings.Replace(shipped["sessions.luau"].(string), "Nothing owed", "All clear", 1)
+		writeModuleFiles(t, folder, map[string]string{"sessions.luau": edited})
+		mark := len(app.Log())
+		runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
+		awaitModuleSource(app, mark, "sessions", 1)
+
+		mark = len(app.Log())
+		undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"})
+		if undone.Module.Running != 0 || !undone.Module.Changed {
+			t.Fatalf("module undo = %+v, want the built-in running and the folder's edits kept", undone.Module)
+		}
+		if got := awaitModuleSource(app, mark, "sessions", 0).Files["sessions.luau"]; got != shipped["sessions.luau"] {
+			t.Fatal("after undo the app received a sessions.luau other than the built-in's")
+		}
+		if code, _ := refusedModule(t, cli, "module undo", command.ModuleUndoArgs{Module: "sessions"}); code != "nothing_to_undo" {
+			t.Errorf("a second undo = %s, want nothing_to_undo", code)
+		}
+
+		mark = len(app.Log())
+		again := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "sessions"})
+		if !again.Applied || again.Module.Running != 1 || len(again.Module.Versions) != 1 {
+			t.Fatalf("applying the edits again = %+v, want version 1 running again", again)
+		}
+		awaitModuleSource(app, mark, "sessions", 1)
+	})
+}
+
 func TestABuiltInModuleCannotBeRemovedAndAnOwnModuleCannotBeRestored(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

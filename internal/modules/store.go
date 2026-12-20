@@ -418,7 +418,8 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 	return module, true, err
 }
 
-// Undo makes the version that ran before the running one run again. The folder keeps its files.
+// Undo makes the version that ran before the running one run again, the built-in itself before a
+// built-in module's first version. The folder keeps its files.
 func (s *Store) Undo(profile, name string) (Module, error) {
 	if err := knownName(name); err != nil {
 		return Module{}, err
@@ -431,7 +432,7 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 	}
 	if h.Running == 0 {
 		if BuiltIn(name) {
-			return Module{}, refused(CodeNothingToUndo, "the built-in %s runs: this profile applied no version of it", name)
+			return Module{}, refused(CodeNothingToUndo, "the built-in %s runs: no version ran before it", name)
 		}
 		if _, err := s.module(profile, name); err != nil {
 			return Module{}, err
@@ -439,10 +440,7 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 		return Module{}, refused(CodeNothingToUndo, "no version of %s runs: apply it first", name)
 	}
 	current, _ := h.version(h.Running)
-	if current.Previous == 0 {
-		if BuiltIn(name) {
-			return Module{}, refused(CodeNothingToUndo, "version %d is the first this profile applied of %s: restore it to run the built-in", current.Number, name)
-		}
+	if current.Previous == 0 && !BuiltIn(name) {
 		return Module{}, refused(CodeNothingToUndo, "version %d is the first applied version of %s", current.Number, name)
 	}
 	h.Running = current.Previous
