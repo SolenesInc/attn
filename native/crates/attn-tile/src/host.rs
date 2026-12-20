@@ -708,7 +708,9 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 waiting = true;
             }
         }
-        waiting |= self.place(&tiles, shown, tx);
+        let (still_waiting, placed_any) = self.place(&tiles, shown, tx);
+        waiting |= still_waiting;
+        follow.changed |= placed_any;
         for tile in &tiles {
             let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
             follow.called.extend(calls.into_iter().map(|call| Called {
@@ -785,16 +787,18 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     /// Places each screen's waiting items within a share of [`fences::PLACE_MS`], shown or
     /// not, since attn's own actions follow a screen's order while it is hidden, and asks for
     /// the frame its next placing or its next time needs. Whether items still wait.
-    fn place(&self, tiles: &[Rc<Tile<K>>], shown: &HashSet<K>, tx: &mut Tx) -> bool {
+    fn place(&self, tiles: &[Rc<Tile<K>>], shown: &HashSet<K>, tx: &mut Tx) -> (bool, bool) {
         let placing: Vec<&Rc<Tile<K>>> = (tiles.iter())
             .filter(|tile| tile.running() && tile.screen.waiting())
             .collect();
         let budget_ms = fences::PLACE_MS / placing.len().max(1) as f64;
         let mut waiting = false;
+        let mut placed_any = false;
         let mut spent_ms = 0.0;
         for tile in placing {
             let (placed, ms) = entered(&tile.doors, || tile.screen.place(budget_ms));
             waiting |= placed.waiting;
+            placed_any |= placed.items > 0;
             spent_ms += ms;
         }
         self.times.borrow_mut().placed(spent_ms, waiting);
@@ -811,7 +815,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         if let Some(s) = next_s {
             tx.wake_after(Duration::from_secs(s.max(1) as u64));
         }
-        waiting
+        (waiting, placed_any)
     }
 
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.

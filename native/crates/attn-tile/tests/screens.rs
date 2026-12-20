@@ -669,6 +669,22 @@ fn an_item_taken_away_while_its_list_is_placed_again_leaves_it_across_a_new_vers
 }
 
 #[test]
+fn the_last_item_a_turn_places_is_drawn_though_nothing_else_changed() {
+    let one_item_a_turn = ITEMS.replace(
+        "if it.hidden then",
+        "local t0 = os.clock()\n\t\twhile os.clock() - t0 < 0.006 do end\n\t\tif it.hidden then",
+    );
+    let mut window = Window::screen("items", &one_item_a_turn);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![item("ash", 1), item("birch", 2), item("cedar", 3)])
+    });
+    window.frames(10);
+    assert_eq!(order(&window), ["ash", "birch", "cedar"]);
+}
+
+#[test]
 fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     let named = HEADED.replace(
         "\"head \" .. section .. \" \" .. items:count(section)",
