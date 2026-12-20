@@ -186,10 +186,8 @@ func Download(ctx context.Context, url, output string) error {
 
 func (req Request) build(ctx context.Context, arch, log, staging string, staged Binaries) error {
 	rustTarget := "x86_64-unknown-linux-gnu"
-	zigTarget := "x86_64-linux-gnu"
 	if arch == "arm64" {
 		rustTarget = "aarch64-unknown-linux-gnu"
-		zigTarget = "aarch64-linux-gnu"
 	}
 	if _, err := exec.LookPath("cargo"); err != nil {
 		return fmt.Errorf("building %s for outpost %s needs a Rust toolchain, and cargo is not on PATH; install Rust through rustup and run: rustup target add %s", ptyhost.BinaryName, req.Platform, rustTarget)
@@ -216,15 +214,12 @@ func (req Request) build(ctx context.Context, arch, log, staging string, staged 
 	} else if !strings.HasPrefix(req.Build.SourceFingerprint, "tree:") {
 		return fmt.Errorf("source fingerprint %q names neither a git commit nor a worktree", req.Build.SourceFingerprint)
 	}
-	buildArgs := []string{"build", "GOOS=linux", "GOARCH=" + arch, "CGO_ENABLED=1", "CC=zig cc -target " + zigTarget, "CXX=zig c++ -target " + zigTarget, "OUTPUT=" + staged.Attn, "CLI_TARGET=" + rustTarget, "VERSION=" + req.Build.Version, "CHANNEL=source", "SOURCE_FINGERPRINT=" + req.Build.SourceFingerprint, "REPOSITORY_PATH=" + repo}
+	buildArgs := []string{"build-linux-" + arch, "OUTPUT=" + staged.Attn, "VERSION=" + req.Build.Version, "CHANNEL=source", "SOURCE_FINGERPRINT=" + req.Build.SourceFingerprint, "REPOSITORY_PATH=" + repo}
 	if gitCommit != "" {
 		buildArgs = append(buildArgs, "GIT_COMMIT="+gitCommit)
 	}
 	if _, err := command(ctx, source, log, "make", buildArgs...); err != nil {
 		return fmt.Errorf("build outpost %s: %w", req.Platform, err)
-	}
-	if _, err := command(ctx, source, log, "make", "build-pty-host-linux-"+arch); err != nil {
-		return fmt.Errorf("build %s for outpost %s: %w", ptyhost.BinaryName, req.Platform, err)
 	}
 	built := filepath.Join(source, "dist", "pty-host", "linux_"+arch, ptyhost.BinaryName)
 	if _, err := command(ctx, source, "", "cp", built, staged.Host); err != nil {

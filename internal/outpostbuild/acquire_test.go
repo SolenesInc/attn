@@ -142,10 +142,9 @@ func worktreeBuilding(t *testing.T, fingerprint string) string {
 	files := map[string]string{
 		"fingerprint":                   fingerprint + "\n",
 		"scripts/source-fingerprint.sh": "cat fingerprint\n",
-		"Makefile": "build:\n" +
+		"Makefile": "build-linux-amd64:\n" +
 			"\techo attn > $(OUTPUT)\n" +
 			"\techo \"attnd of $(SOURCE_FINGERPRINT)\" > $(dir $(OUTPUT))attnd\n" +
-			"build-pty-host-linux-amd64:\n" +
 			"\tmkdir -p dist/pty-host/linux_amd64\n" +
 			"\techo host > dist/pty-host/linux_amd64/attn-pty-host\n",
 	}

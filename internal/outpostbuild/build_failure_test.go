@@ -26,7 +26,7 @@ func TestFailedSourceBuildSaysItsCauseAndKeepsItsOutput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			repo, commit := failingRepository(t, string(printed), "build:\n\t@cat printed.txt\n\t@exit 2\n")
+			repo, commit := failingRepository(t, string(printed), "build-linux-amd64:\n\t@cat printed.txt\n\t@exit 2\n")
 			req := outpostbuild.Request{
 				Build:      bridge.Build{Version: "0.15.0", SourceFingerprint: "git:" + commit, ProtocolVersion: "p"},
 				Channel:    "source",
@@ -65,7 +65,7 @@ func TestFailedSourceBuildSaysItsCauseAndKeepsItsOutput(t *testing.T) {
 func TestEachFailedBuildKeepsItsOwnOutput(t *testing.T) {
 	attempt := filepath.Join(t.TempDir(), "attempt.txt")
 	t.Setenv("ATTEMPT", attempt)
-	repo, commit := failingRepository(t, "", "build:\n\t@cat \"$$ATTEMPT\"\n\t@exit 2\n")
+	repo, commit := failingRepository(t, "", "build-linux-amd64:\n\t@cat \"$$ATTEMPT\"\n\t@exit 2\n")
 	req := outpostbuild.Request{
 		Build:      bridge.Build{Version: "0.15.0", SourceFingerprint: "git:" + commit, ProtocolVersion: "p"},
 		Channel:    "source",
