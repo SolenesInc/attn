@@ -373,6 +373,7 @@ const openSocket = (
       case 'seed_error':
       case 'seed_result':
       case 'submit_result':
+      case 'chat_approve_result':
       case 'ask_answer_result':
       case 'ask_seed_mentions_result':
       case 'ask_command_open_result':

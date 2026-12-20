@@ -47,6 +47,8 @@ export type NativeInlineReply = Readonly<
     | 'action_kind'
     | 'question_key'
     | 'choice'
+    | 'call'
+    | 'patterns'
     | 'text'
     | 'title',
     string

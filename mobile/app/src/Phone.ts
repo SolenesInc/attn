@@ -142,6 +142,16 @@ const readStoredPairings = async (
 
 const stringField = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+const patternsField = (value: unknown): ReadonlyArray<string> => {
+  if (typeof value !== 'string' || value === '') return []
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 const parseInlineReplyAction = (
   raw: Partial<native.NativeInlineReply> | null | undefined,
 ): InlineReplyAction | { readonly error: string } => {
@@ -167,6 +177,19 @@ const parseInlineReplyAction = (
         sessionId: stringField(raw?.session_id),
         text: stringField(raw?.text),
       }
+    case 'approval': {
+      const choice = stringField(raw?.choice)
+      if (choice !== 'now' && choice !== 'always' && choice !== 'refuse')
+        return { error: `unsupported approval choice ${choice || '(empty)'}` }
+      return {
+        kind: 'approval',
+        sessionId: stringField(raw?.session_id),
+        call: stringField(raw?.call),
+        choice,
+        patterns: patternsField(raw?.patterns),
+        words: stringField(raw?.text),
+      }
+    }
     default:
       return { error: `unsupported notification reply action ${kind || '(empty)'}` }
   }

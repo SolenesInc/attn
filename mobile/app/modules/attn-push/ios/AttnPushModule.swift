@@ -109,7 +109,38 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       intentIdentifiers: [],
       options: []
     )
-    center.setNotificationCategories([textReplyCategory, yesNoCategory, recommendedCategory])
+    let nowAction = UNNotificationAction(
+      identifier: PushAction.approveNow,
+      title: "Now",
+      options: [.authenticationRequired]
+    )
+    let alwaysAction = UNNotificationAction(
+      identifier: PushAction.approveAlways,
+      title: "Always",
+      options: [.authenticationRequired]
+    )
+    let refuseAction = UNTextInputNotificationAction(
+      identifier: PushAction.approveRefuse,
+      title: "Refuse",
+      options: [.authenticationRequired],
+      textInputButtonTitle: "Refuse",
+      textInputPlaceholder: "Why (optional)…"
+    )
+    let approvalCategory = UNNotificationCategory(
+      identifier: PushCategory.approval,
+      actions: [nowAction, alwaysAction, refuseAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    let approvalOnceCategory = UNNotificationCategory(
+      identifier: PushCategory.approvalOnce,
+      actions: [nowAction, refuseAction],
+      intentIdentifiers: [],
+      options: []
+    )
+    center.setNotificationCategories([
+      textReplyCategory, yesNoCategory, recommendedCategory, approvalCategory, approvalOnceCategory,
+    ])
   }
 
   public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -231,6 +262,8 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
     let askId = tap["ask_id"] ?? ""
     let actionKind = info["inline_action_kind"] as? String ?? ""
     let questionKey = info["question_key"] as? String ?? ""
+    let call = info["call"] as? String ?? ""
+    let patterns = info["patterns"] as? String ?? ""
     guard !homeId.isEmpty, !profileId.isEmpty else {
       fail("Could not send reply from this notification; open attn to reply.")
       return
@@ -273,6 +306,15 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
         fail("Could not send reply from this notification; open attn to reply.")
         return
       }
+    case PushAction.approveNow, PushAction.approveAlways, PushAction.approveRefuse:
+      choice = [
+        PushAction.approveNow: "now", PushAction.approveAlways: "always", PushAction.approveRefuse: "refuse",
+      ][response.actionIdentifier] ?? ""
+      text = (response as? UNTextInputNotificationResponse)?.userText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      guard actionKind == "approval", !sessionId.isEmpty, !call.isEmpty, choice != "always" || !patterns.isEmpty else {
+        fail("Could not answer from this notification; open attn to answer.")
+        return
+      }
     default:
       completionHandler()
       return
@@ -289,6 +331,8 @@ public class AttnPushAppDelegate: ExpoAppDelegateSubscriber, UNUserNotificationC
       "action_kind": actionKind,
       "question_key": questionKey,
       "choice": choice,
+      "call": call,
+      "patterns": patterns,
       "text": text,
       "title": title,
     ]
@@ -308,6 +352,8 @@ private enum PushCategory {
   static let textReply = "ATTN_TEXT_REPLY"
   static let askYesNo = "ATTN_ASK_YES_NO"
   static let askRecommended = "ATTN_ASK_RECOMMENDED"
+  static let approval = "ATTN_APPROVAL"
+  static let approvalOnce = "ATTN_APPROVAL_ONCE"
 }
 
 private enum PushAction {
@@ -315,7 +361,10 @@ private enum PushAction {
   static let askYes = "ATTN_ACTION_ASK_YES"
   static let askNo = "ATTN_ACTION_ASK_NO"
   static let askRecommended = "ATTN_ACTION_ASK_RECOMMENDED"
-  static let all: Set<String> = [textReply, askYes, askNo, askRecommended]
+  static let approveNow = "ATTN_ACTION_APPROVE_NOW"
+  static let approveAlways = "ATTN_ACTION_APPROVE_ALWAYS"
+  static let approveRefuse = "ATTN_ACTION_APPROVE_REFUSE"
+  static let all: Set<String> = [textReply, askYes, askNo, askRecommended, approveNow, approveAlways, approveRefuse]
 }
 
 // Below iOS's 30 s UNUserNotificationCenter background callback window and above JS's 10 s inlineReplyTimeoutMs.

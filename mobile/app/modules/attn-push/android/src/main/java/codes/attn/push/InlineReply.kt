@@ -24,6 +24,8 @@ data class InlineReplyRequest(
   val actionKind: String,
   val questionKey: String,
   val choice: String,
+  val call: String,
+  val patterns: String,
   val text: String,
   val title: String,
 ) {
@@ -37,6 +39,8 @@ data class InlineReplyRequest(
     "action_kind" to actionKind,
     "question_key" to questionKey,
     "choice" to choice,
+    "call" to call,
+    "patterns" to patterns,
     "text" to text,
     "title" to title,
   )
@@ -51,6 +55,8 @@ data class InlineReplyRequest(
     putString("action_kind", actionKind)
     putString("question_key", questionKey)
     putString("choice", choice)
+    putString("call", call)
+    putString("patterns", patterns)
     putString("text", text)
     putString("title", title)
   }
@@ -74,6 +80,8 @@ internal object InlineReply {
   private const val extraActionKind = "codes.attn.push.action_kind"
   private const val extraQuestionKey = "codes.attn.push.question_key"
   private const val extraChoice = "codes.attn.push.choice"
+  private const val extraCall = "codes.attn.push.call"
+  private const val extraPatterns = "codes.attn.push.patterns"
   private const val extraText = "codes.attn.push.text"
   private const val extraTitle = "codes.attn.push.title"
   private const val extraTruncated = "codes.attn.push.truncated"
@@ -160,9 +168,13 @@ internal object InlineReply {
     actionKind: String,
     questionKey: String,
     choice: String,
+    call: String = "",
+    patterns: String = "",
   ) {
     intent.putExtra(marker, true)
     intent.putExtra(extraTruncated, note.truncated)
+    intent.putExtra(extraCall, call)
+    intent.putExtra(extraPatterns, patterns)
     intent.putExtra(extraNotificationId, notificationTag)
     intent.putExtra(extraNoteId, note.id ?: "")
     intent.putExtra(extraHomeId, note.homeId)
@@ -179,7 +191,8 @@ internal object InlineReply {
     if (!intent.getBooleanExtra(marker, false)) return null
     if (intent.getBooleanExtra(extraTruncated, false)) return null
     val actionKind = intent.getStringExtra(extraActionKind) ?: return null
-    val text = if (actionKind == "waiting_text" || actionKind == "ask_text") {
+    val choice = intent.getStringExtra(extraChoice) ?: ""
+    val text = if (takesText(actionKind, choice)) {
       RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputKey)?.toString()?.trim() ?: ""
     } else {
       ""
@@ -197,11 +210,16 @@ internal object InlineReply {
       askId = intent.getStringExtra(extraAskId) ?: "",
       actionKind = actionKind,
       questionKey = intent.getStringExtra(extraQuestionKey) ?: "",
-      choice = intent.getStringExtra(extraChoice) ?: "",
+      choice = choice,
+      call = intent.getStringExtra(extraCall) ?: "",
+      patterns = intent.getStringExtra(extraPatterns) ?: "",
       text = text,
       title = intent.getStringExtra(extraTitle) ?: "",
     )
   }
+
+  fun takesText(actionKind: String, choice: String): Boolean =
+    actionKind == "waiting_text" || actionKind == "ask_text" || (actionKind == "approval" && choice == "refuse")
 
   fun putTaskExtras(intent: Intent, request: InlineReplyRequest) {
     intent.putExtra(marker, true)
@@ -215,6 +233,8 @@ internal object InlineReply {
     intent.putExtra(extraActionKind, request.actionKind)
     intent.putExtra(extraQuestionKey, request.questionKey)
     intent.putExtra(extraChoice, request.choice)
+    intent.putExtra(extraCall, request.call)
+    intent.putExtra(extraPatterns, request.patterns)
     intent.putExtra(extraText, request.text)
     intent.putExtra(extraTitle, request.title)
   }
@@ -237,6 +257,8 @@ internal object InlineReply {
       actionKind = actionKind,
       questionKey = intent.getStringExtra(extraQuestionKey) ?: "",
       choice = intent.getStringExtra(extraChoice) ?: "",
+      call = intent.getStringExtra(extraCall) ?: "",
+      patterns = intent.getStringExtra(extraPatterns) ?: "",
       text = intent.getStringExtra(extraText) ?: "",
       title = intent.getStringExtra(extraTitle) ?: "",
     )
@@ -253,6 +275,10 @@ class InlineReplyReceiver : BroadcastReceiver() {
     }
     if (request.actionKind == "ask_choice" && request.choice.trim().isEmpty()) {
       AttnMessagingService.showInlineReplyError(context, request, "No choice was attached to this notification.")
+      return
+    }
+    if (request.actionKind == "approval" && (request.sessionId.isEmpty() || request.call.isEmpty())) {
+      AttnMessagingService.showInlineReplyError(context, request, "No call was attached to this notification.")
       return
     }
     if (InlineReply.dispatchIfListening(context, request)) {
