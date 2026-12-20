@@ -34,6 +34,15 @@ Steps, always run in this order (default: pair relaunch push asks garden termina
             screen. The marker reaches the agent as a prompt, so run it on
             your own session from the background while you are idle; skipped
             without --session
+  approval  launches the app with no pairing, delivers with simctl push the
+            notification a chat's waiting call shows (category ATTN_APPROVAL,
+            then ATTN_APPROVAL_ONCE), long-presses it and checks its actions:
+            Now, Always and Refuse, then Now and Refuse. It opens Refuse,
+            records in approval-refuse-empty.txt whether its button sends
+            with no words, and sends it empty; the unpaired app answers
+            Reply not sent. simctl push never runs the NotificationService
+            extension, so the payload carries what it sets; not in the
+            default steps
   notifications
             opens Notifications on the pairing, picks Chosen roles, turns
             Builder off, then picks All agents, which leaves the profile
@@ -86,7 +95,7 @@ while [ $# -gt 0 ]; do
     --udid) udid=$2; shift 2 ;;
     --out) out=$2; shift 2 ;;
     -h | --help) usage; exit 0 ;;
-    pair | relaunch | push | asks | garden | terminal | type | notifications | forget | timing | tile) steps+=("$1"); shift ;;
+    pair | relaunch | push | asks | garden | terminal | type | approval | notifications | forget | timing | tile) steps+=("$1"); shift ;;
     *) usage >&2; exit 64 ;;
   esac
 done
@@ -167,9 +176,22 @@ push_tap() {
   xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/tap.apns" >/dev/null
 }
 
+push_approval() {
+  node -e '
+    const [category, subject, patterns] = process.argv.slice(1)
+    const shown = patterns ? JSON.parse(patterns) : []
+    const body = "needs approval: " + subject + (shown.length ? "\nAlways allows: " + shown.join(", ") : "")
+    process.stdout.write(JSON.stringify({
+      aps: { alert: { title: "Approval proof", body }, sound: "default", category },
+      home_id: "proof", profile_id: "proof", session_id: "s-proof", ask_id: "",
+      inline_action_kind: "approval", call: "call-proof", ...(patterns ? { patterns } : {}),
+    }))' "$1" "$2" "$3" >"$out/approval.apns"
+  xcrun simctl push "$udid" "$(node -p "require('$app_dir/app.json').expo.ios.bundleIdentifier")" "$out/approval.apns" >/dev/null
+}
+
 marker=phone-proof-$(date +%s)
 status=0
-for step in pair relaunch push asks garden terminal type notifications forget timing tile; do
+for step in pair relaunch push asks garden terminal type approval notifications forget timing tile; do
   [[ " ${steps[*]} " == *" $step "* ]] || continue
   case $step in
     pair) run_test test1Pair ;;
@@ -193,6 +215,13 @@ for step in pair relaunch push asks garden terminal type notifications forget ti
       run_test test8Type
       [ $status -ne 0 ] || ! cmp -s "$out/type-scrolled.png" "$out/type-bottom.png" ||
         { echo "type: the double tap left the terminal scrolled back" >&2; status=1; }
+      ;;
+    approval)
+      run_test test13ApprovalLaunch
+      [ $status -ne 0 ] || push_approval ATTN_APPROVAL 'git push origin main' '["git push *"]' || status=$?
+      [ $status -ne 0 ] || run_test test14ApprovalActions
+      [ $status -ne 0 ] || push_approval ATTN_APPROVAL_ONCE 'rm -rf build' '' || status=$?
+      [ $status -ne 0 ] || run_test test15ApprovalOnce
       ;;
     notifications) run_test test11Notifications ;;
     forget) run_test test9Forget ;;
