@@ -190,7 +190,7 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	}
 	deadline := m.turn.SnoozedUntil
 	stop := runStop{quiet: m.policy.QuietNotifications && m.notificationStopLocked()}
-	stop.openedTurn = m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
+	stop.openedTurn = !m.botRestsWithoutRunLocked(previous) && m.openTurnLocked(time.Now(), m.evidence.IdleCompaction || stop.quiet)
 	if !deadline.IsZero() && m.turn.SnoozedUntil.IsZero() {
 		*endedSnooze = deadline
 	}

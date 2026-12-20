@@ -332,6 +332,8 @@ func (c *Chat) report(position int64, working, turned, waiting bool) {
 		turn = harness.TurnApproval
 	case working:
 		turn = harness.TurnRunning
+	case turned && lastRunFailed(c.h.host.Life().Context(), c.log):
+		turn = harness.TurnFailed
 	}
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
 	if !working {

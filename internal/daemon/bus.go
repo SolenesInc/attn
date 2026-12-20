@@ -469,6 +469,7 @@ func (d *Daemon) ensureEventBus() {
 	d.subscribeHomeGatewayFacts()
 	d.subscribeInboxFacts()
 	d.subscribeMonitorPolicyFacts()
+	d.subscribeBotTurns()
 	d.subscribeAskTerminalSettling()
 	d.subscribeDataSetFacts()
 	d.subscribeAttentionFacts()
@@ -498,6 +499,7 @@ func (d *Daemon) stopEventBus() {
 		d.inboxUnsubscribe = nil
 	}
 	d.unsubscribeMonitorPolicyFacts()
+	d.unsubscribeBotTurns()
 	d.unsubscribeAskTerminalSettling()
 	d.unsubscribeDataSetFacts()
 	d.unsubscribeAttentionFacts()

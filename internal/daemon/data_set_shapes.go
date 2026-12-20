@@ -190,7 +190,7 @@ func bands(f *dataSetFacts, placed []placedSession, desktopOf map[protocol.Sessi
 	for _, p := range placed {
 		s := p.session
 		b.chief = b.chief || protocol.Deref(s.ChiefOfStaff)
-		if protocol.Deref(s.AutomationsQueue) {
+		if protocol.Deref(s.AutomationsQueue) || s.Bot != nil {
 			continue
 		}
 		if protocol.Deref(s.CrewMember) != "" && !crewQueues {

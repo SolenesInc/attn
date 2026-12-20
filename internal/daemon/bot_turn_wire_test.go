@@ -1,0 +1,147 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func (p *pushedPhone) expectLoud(kind, text string) {
+	p.t.Helper()
+	for {
+		push, note := p.nextFrame()
+		if push.Silent {
+			continue
+		}
+		if note.Kind != kind || note.Text != text {
+			p.t.Fatalf("the next push that sounds is %s %q, want %s %q", note.Kind, note.Text, kind, text)
+		}
+		return
+	}
+}
+
+func showApp(app *testworld.Peer, visible bool) {
+	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible})
+}
+
+func TestABotsReplyMarksItsRowAndRingsThePhoneOnlyWhileTheUserIsElsewhereAndAFailedRunAlwaysMarksIt(t *testing.T) {
+	for _, flow := range phonePushFlows {
+		t.Run(flow.name, func(t *testing.T) {
+			w, app, cli, phone := phonePushWorld(t, flow.queue, flow.quiet)
+			turnBotsOn(t, app)
+			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+			session := string(made.SessionID)
+			last := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			if protocol.Deref(last.TurnOwed) {
+				t.Fatalf("a new bot's chat is marked before anyone wrote in it: %+v", last)
+			}
+			say := func(request, words string, answer func(*fakeagent.HeadlessTask), ended func(protocol.Session) bool) protocol.Session {
+				t.Helper()
+				requireTalked(t, words, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+				answer(w.HeadlessTask())
+				working := testworld.AwaitStateAfter(app, last, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+				last = testworld.AwaitStateAfter(app, working, ended)
+				return last
+			}
+			marked := func(s protocol.Session) bool {
+				return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+			}
+
+			say("words-1", "pay the rent", func(task *fakeagent.HeadlessTask) { task.Answer("Paid the rent.\nThe receipt is in your folder.") }, marked)
+			phone.expect("waiting", "Paid the rent.")
+			testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+				return len(m.Bots) == 1 && protocol.Deref(m.Bots[0].LastLine) == "Paid the rent."
+			})
+
+			showApp(app, true)
+			watchChat(t, app, session, "screen-1", nil)
+			last = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.StateSince == last.StateSince && !protocol.Deref(s.TurnOwed) })
+			phone.expectClear(app.SelectedProfile(), "s:"+session)
+
+			say("words-2", "and the water bill?", func(task *fakeagent.HeadlessTask) { task.Answer("Paid as well.") },
+				func(s protocol.Session) bool {
+					return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
+				})
+			failed := say("words-3", "and the gas?", func(task *fakeagent.HeadlessTask) { task.Fail("the agent stopped") },
+				func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+			if failed.State != protocol.SessionStateWaitingInput || !protocol.Deref(failed.TurnOwed) {
+				t.Fatalf("a failed run in a bot chat on screen left it %s with owed=%v, want it marked", failed.State, protocol.Deref(failed.TurnOwed))
+			}
+
+			last = settleFromApp(app, failed)
+			showApp(app, false)
+			say("words-4", "anything else?", func(task *fakeagent.HeadlessTask) { task.Answer("Nothing else.") }, marked)
+			phone.expectLoud("waiting", "Nothing else.")
+		})
+	}
+}
+
+func TestNoAttentionCheckJudgesABotChatThatRestsWithNoTurn(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	resting := testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if protocol.Deref(resting.TurnOwed) {
+		t.Fatalf("a new bot's chat is marked: %+v", resting)
+	}
+	w.settle()
+	w.advance(attentionStopWait)
+	w.settle()
+	if got := explainedVerdict(t, w, string(made.SessionID)); got != "" {
+		t.Fatalf("an attention check judged the bot chat: %s", got)
+	}
+}
+
+func TestABotChatThatOwesATurnIsNeverInTheQueue(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "queue_mode_enabled", "true")
+	spawned, _, _ := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"))
+	ordinary := spawned.ID
+	if err := cli.UpdateState(protocol.TerminalID(w.Terminal(string(ordinary))), protocol.StateWaitingInput); err != nil {
+		t.Fatalf("the ordinary agent waits for input: %v", err)
+	}
+	testworld.AwaitSession(app, string(ordinary), func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) })
+
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	session := string(made.SessionID)
+	mustProfileRequest(app, protocol.DesktopShowSessionMessage{Cmd: protocol.CmdDesktopShowSession, RequestID: "show-bot", SessionID: made.SessionID}, "show-bot")
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: made.SessionID, Text: "pay the rent"}))
+	w.HeadlessTask().Answer("Paid the rent.")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+	})
+
+	folder := w.Path("turns")
+	view := filepath.Join(folder, "view.md")
+	writeViewFolder(t, folder, map[string]string{"view.md": sessionsView})
+	if _, err := cli.OpenMarkdown(view, ordinary); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	turns := func(v *protocol.ViewDocument) []string {
+		var set struct {
+			Turns []struct {
+				ID string `json:"id"`
+			} `json:"turns"`
+		}
+		_ = json.Unmarshal([]byte(viewValues(v)["sessions"]), &set)
+		var ids []string
+		for _, row := range set.Turns {
+			ids = append(ids, row.ID)
+		}
+		return ids
+	}
+	shown := awaitRunTile(app, view, 0, func(v *protocol.ViewDocument) bool { return len(turns(v)) > 0 })
+	if got := turns(shown.View); !slices.Equal(got, []string{string(ordinary)}) {
+		t.Fatalf("the queue's turns are %v, want only the ordinary agent %s and never the bot chat %s", got, ordinary, session)
+	}
+}

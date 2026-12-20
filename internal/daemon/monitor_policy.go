@@ -13,6 +13,7 @@ import (
 type monitorPolicySources struct {
 	chiefs     map[string]protocol.SessionID
 	crewBound  map[protocol.SessionID]bool
+	bots       map[protocol.SessionID]bool
 	autoSettle sessionmonitor.AutoSettleSettings
 	headless   bool
 	titles     bool
@@ -24,6 +25,7 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 	sources := monitorPolicySources{
 		chiefs:     d.profileChiefs(),
 		crewBound:  map[protocol.SessionID]bool{},
+		bots:       map[protocol.SessionID]bool{},
 		autoSettle: d.autoSettleSettings(),
 		headless:   headless.Enabled(),
 		titles:     sessionAutoTitleEnabled() && d.sessionTitleExec != nil,
@@ -37,11 +39,16 @@ func (d *Daemon) monitorPolicySources() monitorPolicySources {
 			}
 		}
 	}
+	if bots, err := d.store.AllBots(); err == nil {
+		for _, b := range bots {
+			sources.bots[protocol.SessionID(b.SessionID)] = true
+		}
+	}
 	return sources
 }
 
 func (d *Daemon) monitorPolicyFrom(sources monitorPolicySources, sessionID protocol.SessionID) sessionmonitor.Policy {
-	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet, ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID]}
+	policy := sessionmonitor.Policy{AutoSettle: sources.autoSettle, Headless: sources.headless, QuietNotifications: sources.quiet, ReplaysStates: sources.replays, CrewBound: sources.crewBound[sessionID], Bot: sources.bots[sessionID]}
 	session := d.store.Get(sessionID)
 	if session == nil {
 		policy.Signals = d.signalsOf("", harness.Terminal)
@@ -79,7 +86,7 @@ func (d *Daemon) pushMonitorPolicies() {
 }
 
 func (d *Daemon) subscribeMonitorPolicyFacts() {
-	d.monitorPolicyUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactSessionRenamed, FactCrewBound, FactCrewReleased, FactCrewUpdated}, func(bus.Event) {
+	d.monitorPolicyUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactSessionRenamed, FactCrewBound, FactCrewReleased, FactCrewUpdated, FactBotChanged}, func(bus.Event) {
 		d.life.Go("pushMonitorPolicies", d.pushMonitorPolicies)
 	})
 }

@@ -17,6 +17,7 @@ const courierLeftProfile = "the chat is not in the selected profile"
 type heldCourier struct {
 	route   bridge.CourierHold
 	profile string
+	session protocol.SessionID
 }
 
 func (d *Daemon) chatProfile(client *wsClient, id protocol.SessionID) (string, error) {
@@ -108,9 +109,12 @@ func (d *Daemon) watchChat(client *wsClient, msg *protocol.ChatWatchMessage, pro
 	outside := !inProfile()
 	previous := client.couriers[id].route
 	if !gone && !outside {
-		client.couriers[id] = heldCourier{route: route, profile: profile}
+		client.couriers[id] = heldCourier{route: route, profile: profile, session: msg.SessionID}
 	}
 	client.courierMu.Unlock()
+	if !gone && !outside {
+		d.settleSeenBotChats()
+	}
 	switch {
 	case gone:
 		route.Leave()

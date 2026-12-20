@@ -37,6 +37,7 @@ type Policy struct {
 	Headless           bool
 	TitlesAllowed      bool
 	CrewBound          bool
+	Bot                bool
 	QuietNotifications bool
 	ReplaysStates      bool
 	Signals            harness.Signals

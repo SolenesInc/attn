@@ -23,6 +23,7 @@ var fencedTurnStates = map[harness.Turn]string{
 	harness.TurnApproval: protocol.StatePendingApproval,
 	harness.TurnQuestion: protocol.StateWaitingInput,
 	harness.TurnEnded:    protocol.StateIdle,
+	harness.TurnFailed:   protocol.StateIdle,
 }
 
 var programStatusOfTurn = map[harness.Turn]string{
@@ -126,6 +127,9 @@ func (e harnessEvents) fencedTurn(sessionID protocol.SessionID, at time.Time, ev
 func (e harnessEvents) applyFencedTurn(sessionID protocol.SessionID, at time.Time, event harness.TurnEvent) {
 	d := e.daemon
 	state := fencedTurnStates[event.Turn]
+	if event.Turn == harness.TurnFailed && d.monitors().monitor(sessionID).Policy().Bot {
+		state = protocol.StateWaitingInput
+	}
 	if event.Restated {
 		if session := d.store.Get(sessionID); session == nil || session.State != protocol.SessionStateUnknown {
 			return

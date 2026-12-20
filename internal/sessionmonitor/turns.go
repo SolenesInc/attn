@@ -85,6 +85,10 @@ func (m *Monitor) grantTurnRequestLocked() {
 	m.turn.RequestedAt = time.Time{}
 }
 
+func (m *Monitor) botRestsWithoutRunLocked(previous protocol.SessionState) bool {
+	return m.policy.Bot && m.state.State == protocol.SessionStateIdle && previous != protocol.SessionStateWorking
+}
+
 func (m *Monitor) turnOwedLocked() bool {
 	return m.turn.OpenedAt.After(m.turn.SettledAt)
 }

@@ -256,6 +256,7 @@ type Daemon struct {
 	doorbells                   map[protocol.SessionID]*doorbell
 	inboxUnsubscribe            func()
 	monitorPolicyUnsubscribe    func()
+	botTurnsUnsubscribe         func()
 	askTerminalsUnsubscribe     func()
 	dataSetsUnsubscribe         func()
 	askTerminalsUnsettled       atomic.Bool

@@ -65,3 +65,19 @@ func (c *Chat) stopIfBehind(ctx context.Context) {
 	c.stopLocked(*c.agent)
 	c.again = true
 }
+
+func lastRunFailed(ctx context.Context, log *chatlog.Chat) bool {
+	page, err := log.Page(ctx, 0, PageSize)
+	if err != nil {
+		return false
+	}
+	for i := len(page.Entries) - 1; i >= 0; i-- {
+		switch d := page.Entries[i].Data.(type) {
+		case chatlog.End:
+			return d.Outcome == chatlog.Failed
+		case chatlog.User:
+			return false
+		}
+	}
+	return false
+}

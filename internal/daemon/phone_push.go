@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/attention"
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/courier"
@@ -784,12 +785,24 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	}
 	announced := agentTurn != "" && pushes.pushedAgentTurn[sessionID] == agentTurn
 	unannouncedAgentTurn := askedForUser && !announced
+	botChat := d.monitors().monitor(sessionID).Policy().Bot
+	var botLine string
+	if botChat {
+		if d.botChatSeen(sessionID) {
+			return phonePushNote{}, false
+		}
+		if botLine = bot.FirstLine(d.lastAssistantMessage(ctx, sessionID)); botLine == "" && session.State == protocol.SessionStateIdle {
+			return phonePushNote{}, false
+		}
+	}
 	switch {
-	case session.State == protocol.SessionStateWaitingInput && attention.RunFailed(view.State.V.Reason):
+	case session.State == protocol.SessionStateWaitingInput && (botChat || attention.RunFailed(view.State.V.Reason)):
 		kind = phonePushRunFailed
 	case session.State == protocol.SessionStateWaitingInput && !view.NotificationStop.V:
 		kind = phonePushWaiting
 	case (session.State == protocol.SessionStateWaitingInput || session.State == protocol.SessionStateIdle) && unannouncedAgentTurn:
+		kind = phonePushWaiting
+	case session.State == protocol.SessionStateIdle && botChat:
 		kind = phonePushWaiting
 	case session.State == protocol.SessionStatePendingApproval:
 		kind = phonePushNeedsApproval
@@ -803,6 +816,9 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 	note := d.sessionNote(ctx, session, kind, episode)
 	if note.nothingWaits || pushes.pushedEpisode[sessionID] == note.episode {
 		return phonePushNote{}, false
+	}
+	if botChat && kind == phonePushWaiting {
+		note.Text = botLine
 	}
 	note.freshUntil = began.Add(phonePushFreshFor)
 	note.agentTurn = agentTurn

@@ -163,8 +163,11 @@ func (d *Daemon) unsubscribeAttentionFacts() {
 }
 
 func (d *Daemon) attentionWatches(session *protocol.Session) bool {
-	return session != nil && session.Agent != protocol.AgentShellValue && !d.monitors().copied(session.ID) && d.runsHomeRole() &&
-		!d.monitors().monitor(session.ID).Policy().CrewBound
+	if session == nil || session.Agent == protocol.AgentShellValue || d.monitors().copied(session.ID) || !d.runsHomeRole() {
+		return false
+	}
+	policy := d.monitors().monitor(session.ID).Policy()
+	return !policy.CrewBound && !policy.Bot
 }
 
 func stoppedWithNoTurn(view sessionmonitor.View, now time.Time) bool {

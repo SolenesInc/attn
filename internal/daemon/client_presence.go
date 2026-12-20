@@ -95,6 +95,7 @@ func (d *Daemon) handleSetClientPresence(client *wsClient, msg *protocol.SetClie
 	}
 	d.phoneHoldChanged()
 	stages.finish("notify_phone_hold")
+	d.settleSeenBotChats()
 	return stages
 }
 
