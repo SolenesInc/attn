@@ -100,13 +100,14 @@ type cliProcess struct {
 	eof     bool
 	bubble  bool
 	gate    io.Reader
-	// exiting stops the record of what reaches the process from then on.
+	// exiting stops the record of the stdin end and signals that reach the process from then on.
 	exiting func()
 	last    bool
 }
 
-// lastWrite marks the next write as the program's last before it exits: the caller's answer to that write reaches a
-// CLI that has already exited, so it is not recorded, however soon it comes.
+// lastWrite marks the next write as the program's last before it exits: a stdin end or signal the caller sends in
+// answer to that write reaches a CLI that has already exited, so it is not recorded, however soon it comes. A stdin
+// line still is, since the reference wrote none there.
 func (p *cliProcess) lastWrite() { p.last = true }
 
 func (p *cliProcess) beforeWrite() {
@@ -395,10 +396,6 @@ func (w stdinWriter) Write(b []byte) (int, error) {
 		w.c.mu.Unlock()
 		return 0, syscall.EPIPE
 	}
-	if w.c.exiting {
-		w.c.mu.Unlock()
-		return w.c.stdin.write(b)
-	}
 	w.c.partial = append(w.c.partial, b...)
 	var lines [][]byte
 	for {
@@ -418,7 +415,7 @@ func (w stdinWriter) Write(b []byte) (int, error) {
 
 func (w stdinWriter) Close() error {
 	w.c.mu.Lock()
-	closed, partial := w.c.stdinClosed || w.c.ended || w.c.dying || w.c.exiting, w.c.partial
+	closed, exiting, partial := w.c.stdinClosed || w.c.ended || w.c.dying, w.c.exiting, w.c.partial
 	w.c.stdinClosed, w.c.partial = true, nil
 	w.c.mu.Unlock()
 	if closed {
@@ -428,7 +425,9 @@ func (w stdinWriter) Close() error {
 	if len(partial) > 0 {
 		w.c.record(sdkparity.LineEvent(sdkparity.DirIn, partial))
 	}
-	w.c.record(sdkparity.WireEvent{Dir: sdkparity.DirStdinEnd})
+	if !exiting {
+		w.c.record(sdkparity.WireEvent{Dir: sdkparity.DirStdinEnd})
+	}
 	w.c.stdin.closeWrite()
 	return nil
 }
@@ -580,7 +579,7 @@ func runClaudeStream(cfg config) int {
 		p.gate = gate
 	}
 	go readStdin(os.Stdin, func(e sdkparity.WireEvent) {
-		if !exiting.Load() {
+		if e.Dir != sdkparity.DirStdinEnd || !exiting.Load() {
 			log.Record(e)
 		}
 	}, p.lines, nil)

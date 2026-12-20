@@ -160,7 +160,7 @@ A `cli` script is a list of steps, each with one action. After the last step the
 | `{"ask": <control_request>}` | writes a request to the SDK; a later `expect` of a `control_response` reads its answer, and an answer to no open ask ends the CLI with exit 1 |
 | `{"cancel": true}` | writes a `control_cancel_request` for the last ask |
 | `{"ignore_eof": true}`, `{"ignore_sigterm": true}` | keeps running after stdin ends, or after SIGTERM, until SIGKILL |
-| `{"stderr": "text"}`, `{"exit": 0}` | writes a line to stderr, recorded as a `stderr` event, or exits with the code. The CLI exits as it writes the step before an `exit`, so nothing reaching it after that write, such as the stdin end or signal a caller sends in answer, is recorded |
+| `{"stderr": "text"}`, `{"exit": 0}` | writes a line to stderr, recorded as a `stderr` event, or exits with the code. The CLI exits as it writes the step before an `exit`, so a stdin end or signal reaching it after that write, such as one a caller sends in answer, is not recorded. A stdin line still is, so a caller that writes one there fails the replay |
 
 `TestScriptedFramesHaveARealExample` fails on a frame a script writes whose kind, or one of whose key paths, no recording of the real CLI shows. A frame the real CLI never sent here cites its `sdk.d.ts` declaration row with `"declared": "<row>"` on the same step.
 
