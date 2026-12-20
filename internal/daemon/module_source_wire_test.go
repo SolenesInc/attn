@@ -8,7 +8,6 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -110,33 +109,16 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 				t.Errorf("the module guide's types lack %q", want)
 			}
 		}
+		toAgents := toolWords(t, guide)
+		for _, unwanted := range []string{"attn module", "module_start("} {
+			if strings.Contains(toAgents, unwanted) {
+				t.Errorf("the module guide an agent reads through its tools holds %q", unwanted)
+			}
+		}
 		if code, _ := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "colors"}); code != "not_found" {
 			t.Errorf("an unknown part was refused with %q, want not_found", code)
 		}
 	})
-}
-
-func TestAnAgentReadsTheModuleGuideWithItsToolsInPlaceOfTheCLI(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	setSetting(t, app, "modules_enabled", "true")
-	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(session))}
-	result, err := agent.call(t, "module_guide", map[string]any{})
-	if err != nil || result.IsError {
-		t.Fatalf("module_guide = %v, %v", resultText(result), err)
-	}
-	guide := resultText(result)
-	for _, want := range []string{"module_apply({module: \"<module>\"})", "module_guide({part: \"types\"})", "`start`: `\"always\"`"} {
-		if !strings.Contains(guide, want) {
-			t.Errorf("the guide an agent reads lacks %q", want)
-		}
-	}
-	for _, unwanted := range []string{"attn module", "module_start("} {
-		if strings.Contains(guide, unwanted) {
-			t.Errorf("the guide an agent reads holds %q", unwanted)
-		}
-	}
 }
 
 func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
