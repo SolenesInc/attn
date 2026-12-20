@@ -175,6 +175,10 @@ func TestDuringTheHomeRestartOutpostCallsNameTheUpdateAndAnswerStatusLocally(t *
 	if run := finalRun(app); run.Phase != protocol.UpdatePhaseDone {
 		t.Fatalf("run: %+v", run)
 	}
+	outpost := install.remote.App()
+	if outpost.Initial.Settings["outpost_state"] != "bridged" {
+		testworld.Await(outpost, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["outpost_state"] == "bridged" })
+	}
 	after := install.remote.Run(testworld.Invocation{Binary: install.ssh.InstallPath(install.remote), Args: []string{"seed", "ls"}})
 	if after.Code != 0 || strings.Contains(after.Stdout+after.Stderr, "update") {
 		t.Fatalf("call after reconnect: %+v", after)
