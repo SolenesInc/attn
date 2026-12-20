@@ -123,7 +123,7 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | `{"release": "<hold>"}` | releases a model hold with `POST /control {"release": "<hold>"}` |
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
 | `{"end": "input" \| "throw" \| "close" \| "abort" \| "return"}` | ends the input stream, makes it throw, calls `close()`, aborts the controller, or breaks the message loop |
-| `{"spare": "claim" \| "close"}` | in a prewarm entry, calls the spare's `claim()` with the query's prompt and claim options, or its `close()`; the query's other steps that read the query come after a claim step |
+| `{"spare": "claim" \| "close"}` | in a prewarm entry, calls the spare's `claim()` with the query's prompt and claim options, or its `close()`; a step that reads the query, such as a `call`, an `end` or an await on a message, comes after a claim step |
 | `{"kill": "SIGTERM" \| "SIGKILL"}` | sends the signal to the CLI process the tap started last, as another program would; a stand-in plays its recorded end itself |
 
 Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits and calls methods.
