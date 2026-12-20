@@ -12,7 +12,7 @@ var errCrewRosterUnavailable = errors.New("crew roster is unavailable; try again
 
 func (d *Daemon) sessionCloseError(sessionID protocol.SessionID) error {
 	if b, ok := d.botOfSession(sessionID); ok {
-		return fmt.Errorf("%s's chat closes only when the bot is removed: attn bot remove %s", b.Name, b.ID)
+		return protocol.Refuse(protocol.RefusalWrongState, "%s's chat closes only when the bot is removed: {attn bot remove %s}", b.Name, b.ID)
 	}
 	members, _, err := d.readCrewMembers()
 	if docstore.IsUndeclaredCollection(err) {

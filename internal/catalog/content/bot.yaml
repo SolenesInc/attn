@@ -61,7 +61,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. New `instructions` replace the old ones and reach the bot's agent at its next run, with the conversation kept. `model` and `effort` change the bot chat's model, as a pick in the chat does.
+      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. New `instructions` replace the old ones and reach the bot's agent with its next message, in the same conversation. `model` and `effort` change the bot chat's model, as a pick in the chat does.
     args:
       - {name: bot, type: bot, required: true, cli: pos}
       - {name: name, type: text, cli: "--name", doc: "the bot's new name, unique in its profile"}

@@ -208,3 +208,36 @@ func TestABotsInstructionsAreSetFromTheCommandTheToolAndTheApp(t *testing.T) {
 		t.Errorf("after the app made Atlas again, bot ls = %+v", bots)
 	}
 }
+
+func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t *testing.T) {
+	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode} {
+		t.Run(string(h), func(t *testing.T) {
+			w := newWorld(t, h)
+			app, cli := w.App(), w.Client()
+			turnBotsOn(t, app)
+			setSetting(t, app, "new_chat_harness", string(h))
+			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+			session := string(made.SessionID)
+			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			instruct := func(text string) {
+				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
+			}
+
+			instruct("Answer in rhymes.")
+			talkUntilIdle(t, app, session, "words-1", "hello")
+			inSession, first := w.AwaitACPRead("session/new").Instructions, w.AwaitACPRead(acpPrompt).Text
+			if !strings.Contains(inSession+first, "Answer in rhymes.") || !strings.HasSuffix(first, "hello") || strings.Contains(inSession, "Answer in rhymes.") == strings.Contains(first, "Answer in rhymes.") {
+				t.Fatalf("the bot's session took %q and its first prompt is %q, want its instructions once, in the session or in front of the message", inSession, first)
+			}
+			instruct("Answer in one word.")
+			talkUntilIdle(t, app, session, "words-2", "and now?")
+			if second := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(second, "Answer in one word.") || !strings.HasSuffix(second, "and now?") {
+				t.Fatalf("after the change the bot's prompt is %q, want the new instructions in front of the message", second)
+			}
+			talkUntilIdle(t, app, session, "words-3", "still there?")
+			if third := w.AwaitACPRead(acpPrompt).Text; third != "still there?" {
+				t.Fatalf("with no change the bot's prompt is %q, want the message alone", third)
+			}
+		})
+	}
+}

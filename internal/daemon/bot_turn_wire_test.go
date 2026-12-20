@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/command"
@@ -30,56 +31,95 @@ func showApp(app *testworld.Peer, visible bool) {
 	app.Send(protocol.SetClientPresenceMessage{Cmd: protocol.CmdSetClientPresence, Visible: visible})
 }
 
-func TestABotsReplyMarksItsRowAndRingsThePhoneOnlyWhileTheUserIsElsewhereAndAFailedRunAlwaysMarksIt(t *testing.T) {
-	for _, flow := range phonePushFlows {
-		t.Run(flow.name, func(t *testing.T) {
-			w, app, cli, phone := phonePushWorld(t, flow.queue, flow.quiet)
-			turnBotsOn(t, app)
-			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
-			session := string(made.SessionID)
-			last := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			if protocol.Deref(last.TurnOwed) {
-				t.Fatalf("a new bot's chat is marked before anyone wrote in it: %+v", last)
-			}
-			say := func(request, words string, answer func(*fakeagent.HeadlessTask), ended func(protocol.Session) bool) protocol.Session {
-				t.Helper()
-				requireTalked(t, words, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
-				answer(w.HeadlessTask())
-				working := testworld.AwaitStateAfter(app, last, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
-				last = testworld.AwaitStateAfter(app, working, ended)
-				return last
-			}
-			marked := func(s protocol.Session) bool {
-				return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
-			}
+type botAgent struct {
+	harness fakeagent.Harness
+	answer  func(w *world, words, reply string) string
+	failing string
+	fail    func(w *world)
+}
 
-			say("words-1", "pay the rent", func(task *fakeagent.HeadlessTask) { task.Answer("Paid the rent.\nThe receipt is in your folder.") }, marked)
-			phone.expect("waiting", "Paid the rent.")
-			testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
-				return len(m.Bots) == 1 && protocol.Deref(m.Bots[0].LastLine) == "Paid the rent."
-			})
-
-			showApp(app, true)
-			watchChat(t, app, session, "screen-1", nil)
-			last = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.StateSince == last.StateSince && !protocol.Deref(s.TurnOwed) })
-			phone.expectClear(app.SelectedProfile(), "s:"+session)
-
-			say("words-2", "and the water bill?", func(task *fakeagent.HeadlessTask) { task.Answer("Paid as well.") },
-				func(s protocol.Session) bool {
-					return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
-				})
-			failed := say("words-3", "and the gas?", func(task *fakeagent.HeadlessTask) { task.Fail("the agent stopped") },
-				func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
-			if failed.State != protocol.SessionStateWaitingInput || !protocol.Deref(failed.TurnOwed) {
-				t.Fatalf("a failed run in a bot chat on screen left it %s with owed=%v, want it marked", failed.State, protocol.Deref(failed.TurnOwed))
-			}
-
-			last = settleFromApp(app, failed)
-			showApp(app, false)
-			say("words-4", "anything else?", func(task *fakeagent.HeadlessTask) { task.Answer("Nothing else.") }, marked)
-			phone.expectLoud("waiting", "Nothing else.")
-		})
+func botAgents() []botAgent {
+	return []botAgent{
+		{
+			harness: fakeagent.Claude,
+			answer: func(w *world, _, reply string) string {
+				w.HeadlessTask().Answer(reply)
+				first, _, _ := strings.Cut(reply, "\n")
+				return first
+			},
+			failing: "and the gas?",
+			fail:    func(w *world) { w.HeadlessTask().Fail("the agent stopped") },
+		},
+		{
+			harness: fakeagent.Codex,
+			answer:  func(_ *world, words, _ string) string { return "you said: " + words },
+			failing: fakeagent.RecordedPrompt,
+			fail:    func(*world) {},
+		},
 	}
+}
+
+func TestABotsReplyMarksItsRowAndRingsThePhoneOnlyWhileTheUserIsElsewhereAndAFailedRunAlwaysMarksIt(t *testing.T) {
+	for _, agent := range botAgents() {
+		for _, flow := range phonePushFlows {
+			t.Run(string(agent.harness)+"/"+flow.name, func(t *testing.T) {
+				botRepliesMarkAndRing(t, agent, flow.queue, flow.quiet)
+			})
+		}
+	}
+}
+
+func botRepliesMarkAndRing(t *testing.T, agent botAgent, queue, quiet bool) {
+	w, app, cli, phone := phonePushWorldRunning(t, queue, quiet, pairHybrid, agent.harness)
+	turnBotsOn(t, app)
+	setSetting(t, app, "new_chat_harness", string(agent.harness))
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	session := string(made.SessionID)
+	last := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	if protocol.Deref(last.TurnOwed) {
+		t.Fatalf("a new bot's chat is marked before anyone wrote in it: %+v", last)
+	}
+	say := func(request, words string, run func(), ended func(protocol.Session) bool) protocol.Session {
+		t.Helper()
+		requireTalked(t, words, talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+		run()
+		working := testworld.AwaitStateAfter(app, last, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+		last = testworld.AwaitStateAfter(app, working, ended)
+		return last
+	}
+	var reply string
+	replies := func(words, text string) func() {
+		return func() { reply = agent.answer(w, words, text) }
+	}
+	marked := func(s protocol.Session) bool {
+		return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+	}
+
+	say("words-1", "pay the rent", replies("pay the rent", "Paid the rent.\nThe receipt is in your folder."), marked)
+	phone.expect("waiting", reply)
+	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+		return len(m.Bots) == 1 && protocol.Deref(m.Bots[0].LastLine) == reply
+	})
+
+	showApp(app, true)
+	watchChat(t, app, session, "screen-1", nil)
+	last = testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.StateSince == last.StateSince && !protocol.Deref(s.TurnOwed) })
+	phone.expectClear(app.SelectedProfile(), "s:"+session)
+
+	say("words-2", "and the water bill?", replies("and the water bill?", "Paid as well."),
+		func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && !protocol.Deref(s.TurnOwed)
+		})
+	failed := say("words-3", agent.failing, func() { agent.fail(w) },
+		func(s protocol.Session) bool { return s.State != protocol.SessionStateWorking })
+	if failed.State != protocol.SessionStateWaitingInput || !protocol.Deref(failed.TurnOwed) {
+		t.Fatalf("a failed run in a bot chat on screen left it %s with owed=%v, want it marked", failed.State, protocol.Deref(failed.TurnOwed))
+	}
+
+	last = settleFromApp(app, failed)
+	showApp(app, false)
+	say("words-4", "anything else?", replies("anything else?", "Nothing else."), marked)
+	phone.expectLoud("waiting", reply)
 }
 
 func TestNoAttentionCheckJudgesABotChatThatRestsWithNoTurn(t *testing.T) {

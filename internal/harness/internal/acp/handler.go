@@ -282,6 +282,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatl
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
 			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
+				h.gaveInSession(s, got.At)
 				h.started(s, got, loaded.ConfigOptions)
 			}
 			return nil

@@ -37,7 +37,7 @@ types:
   bot:
     json: {type: string, minLength: 1}
     doc: "A bot: its name in your profile, or its id."
-    placeholder: "&lt;bot&gt;"
+    placeholder: "<bot>"
   member:
     json: {type: string, minLength: 1}
     doc: "A crew member: a name in your profile, member:<key> for its permanent key, or chief for the profile's Chief."
