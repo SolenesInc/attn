@@ -13279,16 +13279,20 @@ model ChatQueuedInput {
 // How the chat stands, beside its rows.
 model ChatState {
   status: ChatStatus;
-  // While working: when its run began, ms since the epoch.
+  // While working: when its run began; while compacting: when the compaction
+  // began. ms since the epoch.
   since?: safeint;
   `model`?: ChatModelSelection;
   // Oldest first.
   inbox?: ChatQueuedInput[];
   // The tokens the chat's runs spent.
   tokens?: safeint;
-  // The tokens the context held at the newest run's end, until a compaction.
+  // The tokens the context held at the newest run's end, or right after a
+  // compaction that reported its size after.
   context?: safeint;
+  // The context window the newest run that reported a context ran in.
   contextWindow?: safeint;
+  // The context size at which that run's harness compacts by itself.
   compactThreshold?: safeint;
 }
 

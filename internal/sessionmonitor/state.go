@@ -24,6 +24,9 @@ type LinkTurn struct {
 
 type StartupRecovery struct{}
 
+// LinkCompaction is a compaction that a harness owning the session's state reports while no run is open.
+type LinkCompaction struct{}
+
 type RuntimeLost struct{}
 
 type pluginDriverSilent struct{}
@@ -32,6 +35,7 @@ func (LiveSignal) isSessionStateCause()          {}
 func (pluginDriverSilent) isSessionStateCause()  {}
 func (resolverObservation) isSessionStateCause() {}
 func (LinkTurn) isSessionStateCause()            {}
+func (LinkCompaction) isSessionStateCause()      {}
 func (StartupRecovery) isSessionStateCause()     {}
 func (RuntimeLost) isSessionStateCause()         {}
 
@@ -62,6 +66,8 @@ func EffectsOf(cause Cause) (Effects, bool) {
 		return Effects{Broadcast: true}, true
 	case LinkTurn:
 		return Effects{Touch: true, Broadcast: true}, true
+	case LinkCompaction:
+		return Effects{Broadcast: true}, true
 	case StartupRecovery:
 		return Effects{}, true
 	case RuntimeLost:
@@ -81,6 +87,8 @@ func CauseName(cause Cause) string {
 		return "resolver_observation"
 	case LinkTurn:
 		return "link_turn"
+	case LinkCompaction:
+		return "link_compaction"
 	case StartupRecovery:
 		return "startup_recovery"
 	case RuntimeLost:
@@ -165,6 +173,9 @@ func (m *Monitor) applyStateLocked(change Change, endedSnooze *time.Time, ended 
 	previous := m.state.State
 	if resolver, ok := change.Cause.(resolverObservation); ok {
 		m.reason = resolver.reason
+	}
+	if _, ok := change.Cause.(LinkCompaction); ok {
+		return m.compactionStateLocked(change)
 	}
 	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
 		return false

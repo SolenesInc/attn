@@ -538,6 +538,10 @@ func (m *Monitor) RecordCompaction(active bool, trigger string) {
 	if m == nil {
 		return
 	}
+	if m.linkOwnsState() {
+		m.recordLinkCompaction(active)
+		return
+	}
 	now := time.Now()
 	m.RecordEvidence(now, func(e *Evidence) {
 		if active {
@@ -547,6 +551,52 @@ func (m *Monitor) RecordCompaction(active bool, trigger string) {
 		}
 		m.endCompaction(e, now)
 	})
+}
+
+// recordLinkCompaction shows a session whose harness owns its state working, for the reason compacting, while it
+// compacts. A compaction during a run leaves the state to the run. One while no run is open opens no run and no turn,
+// and puts the session back as it was once it ends, unless a run took the session over meanwhile.
+func (m *Monitor) recordLinkCompaction(active bool) {
+	m.mu.Lock()
+	current := m.state.State
+	var change *Change
+	switch {
+	case active && current != protocol.SessionStateWorking:
+		m.compactedFrom = current
+		change = &Change{State: protocol.StateWorking, Cause: LinkCompaction{}}
+	case !active && m.compactedFrom != "" && current == protocol.SessionStateWorking && m.state.Cause == CauseName(LinkCompaction{}):
+		change = &Change{State: string(m.compactedFrom), Cause: LinkCompaction{}}
+	}
+	if !active {
+		m.compactedFrom = ""
+	}
+	if change != nil {
+		m.mu.Unlock()
+		m.applyStates([]Change{*change})
+		return
+	}
+	m.reason = compactionReason(active)
+	m.state.Reason = m.reason
+	view := m.viewLocked()
+	m.mu.Unlock()
+	m.publish(view)
+}
+
+func compactionReason(active bool) string {
+	if active {
+		return string(sessionstate.ReasonCompacting)
+	}
+	return ""
+}
+
+func (m *Monitor) compactionStateLocked(change Change) bool {
+	m.reason = compactionReason(change.State == protocol.StateWorking)
+	if !m.changeStateLocked(change.State, change.Cause, change.RequestStartedAt, time.Now()) {
+		return false
+	}
+	m.state.Origin = change.Origin
+	m.state.Cause = CauseName(change.Cause)
+	return true
 }
 
 func (m *Monitor) endCompaction(e *Evidence, now time.Time) {

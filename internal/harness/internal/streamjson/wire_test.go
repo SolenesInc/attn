@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
+	timelinepkg "github.com/victorarias/attn/internal/timeline"
 )
 
 const scriptedSession = "00000000-0000-4000-8000-000000000101"
@@ -803,6 +804,127 @@ func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
 			}
 			if ends[1].Reason != "" || ends[1].RateLimit != nil {
 				t.Errorf("the next run's end %s names a limit its own run never reported", jsonOf(t, ends[1]))
+			}
+		})
+	}
+}
+
+func noticeLines(t *testing.T, entries []chatlog.Entry) []string {
+	t.Helper()
+	var lines []string
+	for _, row := range timelinepkg.Rows(entries, timelinepkg.Options{Over: true}) {
+		var notice struct {
+			Tag  string `json:"_tag"`
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(row.JSON, &notice); err != nil {
+			t.Fatal(err)
+		}
+		if notice.Tag == "notice" {
+			lines = append(lines, notice.Text)
+		}
+	}
+	return lines
+}
+
+// TestAClaudeChatThatCompactsByItselfNotesOneCompactionWithItsSizes plays context/automatic-compact to attn's chat:
+// its first reply fills the context to 980,000 tokens, and at the second prompt Claude Code compacts by itself with
+// status compacting, compact_result success and compact_boundary's sizes.
+func TestAClaudeChatThatCompactsByItselfNotesOneCompactionWithItsSizes(t *testing.T) {
+	frames := recorded(t, "context/automatic-compact")
+	second := -1
+	for i, f := range frames {
+		if f["subtype"] == "session_state_changed" && f["state"] == "running" && i > 0 {
+			second = i
+			break
+		}
+	}
+	if second < 0 {
+		t.Fatal("the recording holds no second turn")
+	}
+	steps := append([]step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}, emitted(frames[:second]...)...)
+	steps = append(append(steps, expect("user")), emitted(frames[second:]...)...)
+	w := scripted(t, steps...)
+	w.deliver("first", "fill the context", harness.VoiceUser)
+	w.release(second + 1)
+	w.until("the first turn ends", "", func(j journalRead) bool { return j.written >= second+1 })
+	w.deliver("second", "say the second line", harness.VoiceUser)
+	starts := second + slices.IndexFunc(frames[second:], func(f map[string]any) bool { return f["status"] == "compacting" })
+	w.release(starts - second + 1)
+	if got, want := w.reports.compactingAfter(t, 1), []string{"true"}; !slices.Equal(got, want) {
+		t.Fatalf("once Claude Code said it compacts, the chat told attn %q, want %q", got, want)
+	}
+	w.release(len(frames) - starts - 1)
+	w.until("the second turn ends", "", func(j journalRead) bool { return j.written >= len(frames)+1 })
+
+	var compactions []chatlog.Notice
+	for _, n := range dataOf[chatlog.Notice](w.entries()) {
+		if n.Compaction != nil {
+			compactions = append(compactions, n)
+		}
+	}
+	want := chatlog.Compaction{Trigger: chatlog.CompactFull, Before: 980009, After: 2900}
+	if len(compactions) != 1 || compactions[0].Event != chatlog.NoticeCompacted || *compactions[0].Compaction != want {
+		t.Fatalf("the chat notes the compactions %s, want one compacted with %+v", jsonOf(t, compactions), want)
+	}
+	if got, want := noticeLines(t, w.entries()), []string{"Compacted when full · 980k → 2.9k tokens"}; !slices.Equal(got, want) {
+		t.Fatalf("the timeline's notices read %q, want %q", got, want)
+	}
+	if got, want := w.reports.compactingAfter(t, 2), []string{"true", "false"}; !slices.Equal(got, want) {
+		t.Fatalf("the chat told attn of its compaction as %q, want %q", got, want)
+	}
+}
+
+func compactionStatus(fields map[string]any) step {
+	frame := map[string]any{"type": "system", "subtype": "status", "status": nil}
+	for k, v := range fields {
+		frame[k] = v
+	}
+	return emit(frame)
+}
+
+// A compaction ends failed when Claude Code says so, and when its run ends or its agent exits before Claude Code
+// says how it ended.
+func TestAClaudeCompactionThatFailsOrNeverEndsIsNotedAsFailed(t *testing.T) {
+	compacting := compactionStatus(map[string]any{"status": "compacting"})
+	for _, tc := range []struct {
+		name  string
+		steps []step
+		lines int
+		line  string
+		end   string
+	}{
+		{"failed", []step{state("running"), systemInit(), compacting, compactionStatus(map[string]any{"compact_result": "failed", "compact_error": "prompt is too long"}), assistant("done"), result("done", 0.01), state("idle")}, 7, "Compaction failed: prompt is too long", "end answered completed"},
+		{"its run ended", []step{state("running"), systemInit(), compacting, assistant("done"), result("done", 0.01), state("idle")}, 6, "Compaction failed", "end answered completed"},
+		{"its agent exited", []step{state("running"), systemInit(), compacting, {"exit": 1}}, 3, "Compaction failed", "end cut_short"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := scripted(t, append([]step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}, tc.steps...)...)
+			w.deliver("first", "say hello", harness.VoiceUser)
+			w.release(4)
+			w.reports.compactingAfter(t, 1)
+			w.release(tc.lines - 3)
+			w.until("the run ends", "", func(j journalRead) bool {
+				ends := dataOf[chatlog.End](w.entries())
+				return len(ends) > 0
+			})
+			var compactions []chatlog.Notice
+			for _, n := range dataOf[chatlog.Notice](w.entries()) {
+				if n.Compaction != nil {
+					compactions = append(compactions, n)
+				}
+			}
+			if len(compactions) != 1 || compactions[0].Event != chatlog.NoticeCompactionFailed {
+				t.Fatalf("the chat notes the compactions %s, want one that failed", jsonOf(t, compactions))
+			}
+			if got := noticeLines(t, w.entries()); !slices.Equal(got, []string{tc.line}) {
+				t.Fatalf("the timeline's notices read %q, want %q", got, tc.line)
+			}
+			if got := kinds(w.entries()); got[len(got)-1] != tc.end {
+				t.Fatalf("the chat holds %q, want it to end %q", got, tc.end)
+			}
+			if got, want := w.reports.compactingAfter(t, 2), []string{"true", "false"}; !slices.Equal(got, want) {
+				t.Fatalf("the chat told attn of its compaction as %q, want %q", got, want)
 			}
 		})
 	}

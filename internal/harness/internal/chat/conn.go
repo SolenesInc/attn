@@ -80,12 +80,13 @@ type Step struct {
 	Held    []chatlog.Hold
 	Got     []Received
 
-	chat     *Chat
-	batch    chatlog.Batch
-	answered []int64
-	wake     int64
-	stopping uint64
-	activity *Activity
+	chat       *Chat
+	batch      chatlog.Batch
+	answered   []int64
+	wake       int64
+	stopping   uint64
+	activity   *Activity
+	compacting *bool
 }
 
 func (s *Step) SetState(state []byte) { s.batch.State = append([]byte{}, state...) }
@@ -95,6 +96,11 @@ func (s *Step) Wake(at int64) { s.wake = at }
 func (s *Step) Stopping() bool { return s.stopping != 0 }
 
 func (s *Step) Report(a Activity) { s.activity = &a }
+
+func (s *Step) Compacting(c *Compaction) {
+	open := c.Open()
+	s.compacting = &open
+}
 
 func (s *Step) Idle(idle bool) { s.chat.rest(s.Agent, idle) }
 
@@ -338,6 +344,9 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	pausepoint.At(committed)
 	crashpoint.At(committed)
+	if step.compacting != nil {
+		c.chat.compaction(*step.compacting)
+	}
 	if step.activity != nil {
 		c.chat.report(head.Position, step.activity.Working, step.activity.Turned, step.waiting())
 	}

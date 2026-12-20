@@ -135,24 +135,45 @@ type Output struct {
 type NoticeEvent string
 
 const (
-	NoticeInterrupted NoticeEvent = "interrupted"
-	NoticeContinued   NoticeEvent = "continued"
-	NoticeModel       NoticeEvent = "model"
-	NoticeCompacted   NoticeEvent = "compacted"
-	NoticeReset       NoticeEvent = "reset"
-	NoticeBackground  NoticeEvent = "background"
-	NoticeInfo        NoticeEvent = "info"
+	NoticeInterrupted      NoticeEvent = "interrupted"
+	NoticeContinued        NoticeEvent = "continued"
+	NoticeModel            NoticeEvent = "model"
+	NoticeCompacted        NoticeEvent = "compacted"
+	NoticeReset            NoticeEvent = "reset"
+	NoticeBackground       NoticeEvent = "background"
+	NoticeInfo             NoticeEvent = "info"
+	NoticeCompacting       NoticeEvent = "compacting"
+	NoticeCompactionFailed NoticeEvent = "compaction_failed"
 )
 
-type Notice struct {
-	Event     NoticeEvent `json:"event"`
-	Author    *Author     `json:"author,omitempty"`
-	Text      string      `json:"text"`
-	RequestID string      `json:"request_id,omitempty"`
-	Withdrawn []Withdrawn `json:"withdrawn,omitempty"`
-	Model     *Model      `json:"model,omitempty"`
-	At        int64       `json:"at"`
+type CompactTrigger string
+
+const (
+	CompactIdle    CompactTrigger = "idle"
+	CompactFull    CompactTrigger = "full"
+	CompactRequest CompactTrigger = "request"
+	CompactReturn  CompactTrigger = "return"
+)
+
+type Compaction struct {
+	Trigger CompactTrigger `json:"trigger"`
+	Before  int64          `json:"before,omitempty"`
+	After   int64          `json:"after,omitempty"`
+	Message string         `json:"message,omitempty"`
 }
+
+type Notice struct {
+	Event      NoticeEvent `json:"event"`
+	Author     *Author     `json:"author,omitempty"`
+	Text       string      `json:"text"`
+	RequestID  string      `json:"request_id,omitempty"`
+	Withdrawn  []Withdrawn `json:"withdrawn,omitempty"`
+	Model      *Model      `json:"model,omitempty"`
+	Compaction *Compaction `json:"compaction,omitempty"`
+	At         int64       `json:"at"`
+}
+
+func (n Notice) Compacting() bool { return n.Event == NoticeCompacting && n.Compaction != nil }
 
 type Model struct {
 	Harness string `json:"harness"`

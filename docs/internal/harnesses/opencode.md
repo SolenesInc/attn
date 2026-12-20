@@ -140,6 +140,12 @@ lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: no
   a session call, so attn puts them in front of the first prompt each of its
   sessions takes: a new chat's, and the first after a start-over. A resumed
   session took them already. Whether OpenCode follows them was not measured.
+- **Compaction:** attn declares `clientCapabilities.session.compaction`.
+  OpenCode then sends `compaction_update` `in_progress`, a stream of
+  `compaction_summary_chunk`, and `completed` with the summary. No
+  `usage_update` follows it, so the line reads "from {before} tokens"
+  `[2.4.5]` (probe on 2026-12-20, `probe2-oma-output.txt` on `s-zswk8h`).
+  attn puts its instructions in front of the next prompt again.
 - **No sign-in needed to open:** `initialize` and `session/new` answer
   with no account, and `session/new` offers a config option of category
   `model` and none of `thought_level`, so a chat picks its model alone; a

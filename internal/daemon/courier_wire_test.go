@@ -33,6 +33,7 @@ type chatRow struct {
 	RequestID string `json:"requestId"`
 	Subject   string `json:"subject"`
 	Summary   string `json:"summary"`
+	At        int64  `json:"at"`
 	Approval  *struct {
 		State    string                 `json:"state"`
 		Commands [][]string             `json:"commands"`

@@ -40,7 +40,29 @@ type headlessAnswer struct {
 	Failure string          `json:"failure,omitempty"`
 	Tool    json.RawMessage `json:"tool,omitempty"`
 	Ask     *ToolAsk        `json:"ask,omitempty"`
+	// Used is the tokens the turn's last call holds of ClaudeContextWindow.
+	Used       int64             `json:"used,omitempty"`
+	Compaction *claudeCompaction `json:"compaction,omitempty"`
+	Idle       bool              `json:"idle,omitempty"`
 }
+
+type claudeCompaction struct {
+	Result string `json:"result,omitempty"`
+	Before int64  `json:"before,omitempty"`
+	After  int64  `json:"after,omitempty"`
+}
+
+// ClaudeContextWindow is the context window a stand-in claude chat reports in a result's modelUsage, Claude Code
+// 2.1.353's on a 1M-context model.
+const ClaudeContextWindow = 1_000_000
+
+// CompactingPrompt is the prompt of the headless task a stand-in claude chat runs after it wrote a compaction's
+// frames: the task's answer goes on with the turn.
+const CompactingPrompt = "compacting"
+
+// IdlePrompt is the prompt of the headless task a stand-in claude chat runs after a turn AnswerThenIdle ended, with
+// no turn open.
+const IdlePrompt = "idle"
 
 // ToolAsk is a call a stand-in claude chat asks to make, through can_use_tool, before it answers its turn.
 type ToolAsk struct {
@@ -76,6 +98,28 @@ func (task *HeadlessTask) Answer(text string) {
 // AskToUse makes the turn ask to use a tool before it answers: the next headless task carries attn's answer.
 func (task *HeadlessTask) AskToUse(ask ToolAsk) {
 	task.answer <- headlessAnswer{Ask: &ask}
+}
+
+// AnswerWithContext answers, with the turn's last call holding used tokens of ClaudeContextWindow, as Claude Code
+// reports them in the call's message_start and the result's modelUsage.
+func (task *HeadlessTask) AnswerWithContext(text string, used int64) {
+	task.answer <- headlessAnswer{Text: text, Used: used}
+}
+
+// AnswerThenIdle answers, and once the turn has ended runs one more headless task, IdlePrompt, with no turn open.
+func (task *HeadlessTask) AnswerThenIdle(text string) {
+	task.answer <- headlessAnswer{Text: text, Idle: true}
+}
+
+// StartCompacting writes Claude Code's system/status compacting, then runs the next headless task, CompactingPrompt.
+func (task *HeadlessTask) StartCompacting() {
+	task.answer <- headlessAnswer{Compaction: &claudeCompaction{}}
+}
+
+// Compacted writes the status Claude Code ends a compaction with, compact_result success, and its compact_boundary
+// with trigger auto and the sizes before and after, then runs the next headless task, CompactingPrompt.
+func (task *HeadlessTask) Compacted(before, after int64) {
+	task.answer <- headlessAnswer{Compaction: &claudeCompaction{Result: "success", Before: before, After: after}}
 }
 
 func (task *HeadlessTask) Fail(message string) {

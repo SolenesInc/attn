@@ -390,6 +390,11 @@ on spike seed `s-0f85xz`, and
   `[2.13.0]`. attn sends its MCP server, and its launch instructions with
   `systemPrompt` mode `append`. Whether Codex honors either was not
   measured.
+- **Compaction:** codex-acp sends `compaction_update` (`in_progress`,
+  `completed`, `failed` or `cancelled`, with `error`) only to a client
+  that declares `clientCapabilities.session.compaction`
+  (`src/CodexSessionCompactions.ts`) `[2.13.0]`. attn declares it, and
+  reads the first `usage_update` after `completed` as the size after.
 - **Before its session:** `session/new` sends `_auth/status_update` and
   `auth/status_update` before its answer, and its answer carries `models` and
   `configOptions` (`model`, `reasoning_effort`, `fast-mode`, `mode`,

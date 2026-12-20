@@ -77,10 +77,21 @@ const RecordedPrompt = "recorded"
 //	forget           answers, and from then on every scripted agent refuses to resume or load its session, as after
 //	                 a home move to a machine without the agent's own transcript
 //	model            answers "on <model> at <effort>", the config options it runs the turn on
+//	context <used> <size>
+//	                 answers with a usage_update of used tokens of a size-token window
+//	compact <before> <after> [fifo]
+//	                 compacts as OpenCode 2.4.5 does: a usage_update of before tokens, compaction_update in_progress,
+//	                 compaction_summary_chunks, and once a writer opens fifo, when one is named, compaction_update
+//	                 completed with the summary; then a usage_update of after tokens, unless after is "-", and an
+//	                 answer to the prompt with no usage. after "failed" or "cancelled" ends the compaction so, failed
+//	                 with ACPCompactionError
+//	idle-compact <fifo> <fifo>
+//	                 answers, and once a writer opens the first fifo, with no run open, starts a compaction that
+//	                 completes once a writer opens the second
 //	anything else    answers "you said: <words>"
 //
-// Each turn ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far, ACPTurnCost more
-// than the turn before, and the answer to the prompt carries ACPTurnTokens.
+// Each turn but a compaction's ends as Claude's do: a usage_update names ACPModel and the conversation's cost so far,
+// ACPTurnCost more than the turn before, and the answer to the prompt carries ACPTurnTokens.
 //
 // Its sessions offer the models FakeACPModels and the efforts FakeACPEfforts as config options, and start on the
 // first of each, the stand-ins claude-agent-acp 0.115.1 lists: a model "Default (recommended)" whose description
@@ -91,6 +102,9 @@ const ScriptedACPAgentName = "claude-agent-acp"
 // ACPModelWarning is what the warn script says with no run open, as codex-acp warns after session/load that the
 // session was recorded with another model.
 const ACPModelWarning = "this session was recorded with another model"
+
+// ACPCompactionError is the error of a compaction the compact script fails.
+const ACPCompactionError = "the summary did not fit"
 
 const (
 	ACPModel      = "claude-fake"
@@ -115,8 +129,8 @@ var (
 
 const FakeACPDefaultRuns = "opus"
 
-// ACPRead is a session call a scripted ACP agent read: session/new, resume, load, prompt, cancel, or
-// set_config_option, whose Text is "<config id>=<value>". A session call
+// ACPRead is a call a scripted ACP agent read: initialize, whose Text is its clientCapabilities, session/new,
+// resume, load, prompt, cancel, or set_config_option, whose Text is "<config id>=<value>". A session call
 // carries its MCP servers, the instructions of its system prompt, and the session session/new made or resume and load
 // take back.
 type ACPRead struct {
@@ -357,7 +371,7 @@ func sessionCostPath(session string) string {
 
 // closeUsage sends the usage_update that closes a turn: the session's cost so far, as ACP defines it, also after a
 // resume by another process, ACPTurnCost more than the turn before, with meta as its _meta.
-func (a *scriptedACP) closeUsage(session string, meta map[string]any) {
+func (a *scriptedACP) closeUsage(session string, meta map[string]any, used, size int64) {
 	a.mu.Lock()
 	spent := ACPTurnCost
 	if data, err := os.ReadFile(sessionCostPath(session)); err == nil {
@@ -366,7 +380,7 @@ func (a *scriptedACP) closeUsage(session string, meta map[string]any) {
 	}
 	_ = os.WriteFile(sessionCostPath(session), []byte(strconv.FormatFloat(spent, 'g', -1, 64)), 0o600)
 	a.mu.Unlock()
-	usage := map[string]any{"sessionUpdate": "usage_update", "used": 100, "size": 1000, "cost": map[string]any{"amount": spent, "currency": "USD"}}
+	usage := map[string]any{"sessionUpdate": "usage_update", "used": used, "size": size, "cost": map[string]any{"amount": spent, "currency": "USD"}}
 	if meta != nil {
 		usage["_meta"] = meta
 	}
@@ -389,6 +403,11 @@ func (a *scriptedACP) handle(l acpLine) {
 			answer <- l.Result
 		}
 	case l.Method == "initialize":
+		var p struct {
+			ClientCapabilities json.RawMessage `json:"clientCapabilities"`
+		}
+		_ = json.Unmarshal(l.Params, &p)
+		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities)})
 		if ex, ok := a.recorded[l.Method]; ok {
 			a.replay(l.ID, ex, "")
 			return
@@ -502,8 +521,9 @@ func forgotten(session string) bool {
 }
 
 func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
+	used, size := int64(100), int64(1000)
 	ended := func(reason string) {
-		a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel})
+		a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "human"}, "_claude/model": ACPModel}, used, size)
 		a.reply(id, map[string]any{"stopReason": reason, "usage": map[string]any{"inputTokens": 10, "outputTokens": ACPTurnTokens - 10, "totalTokens": ACPTurnTokens}})
 	}
 	select {
@@ -626,6 +646,26 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		}
 		a.say(session, text)
 		ended("end_turn")
+	case "context":
+		fmt.Sscan(arg, &used, &size)
+		a.say(session, "context "+arg)
+		ended("end_turn")
+	case "compact":
+		var before int64
+		var after, gate string
+		fmt.Sscan(arg, &before, &after, &gate)
+		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": before, "size": int64(1_000_000)})
+		a.compact(session, after, gate)
+		a.reply(id, map[string]any{"stopReason": "end_turn"})
+	case "idle-compact":
+		var start, end string
+		fmt.Sscan(arg, &start, &end)
+		a.say(session, "you said: "+words)
+		ended("end_turn")
+		if f, err := os.Open(start); err == nil {
+			f.Close()
+		}
+		a.compact(session, "-", end)
 	case "model":
 		a.mu.Lock()
 		model, effort := a.model, a.effort
@@ -635,6 +675,32 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 		a.say(session, "you said: "+words)
 		ended("end_turn")
+	}
+}
+
+func (a *scriptedACP) compact(session, after, gate string) {
+	compaction := "compaction-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	summary := []string{"## Objective\n", "- Not yet stated."}
+	a.update(session, map[string]any{"sessionUpdate": "compaction_update", "compactionId": compaction, "status": "in_progress"})
+	for _, chunk := range summary {
+		a.update(session, map[string]any{"sessionUpdate": "compaction_summary_chunk", "compactionId": compaction, "content": map[string]any{"type": "text", "text": chunk}})
+	}
+	if gate != "" {
+		if f, err := os.Open(gate); err == nil {
+			f.Close()
+		}
+	}
+	switch after {
+	case "failed":
+		a.update(session, map[string]any{"sessionUpdate": "compaction_update", "compactionId": compaction, "status": "failed", "error": ACPCompactionError})
+		return
+	case "cancelled":
+		a.update(session, map[string]any{"sessionUpdate": "compaction_update", "compactionId": compaction, "status": "cancelled"})
+		return
+	}
+	a.update(session, map[string]any{"sessionUpdate": "compaction_update", "compactionId": compaction, "status": "completed", "summary": []any{map[string]any{"type": "text", "text": strings.Join(summary, "")}}})
+	if used, err := strconv.ParseInt(after, 10, 64); err == nil {
+		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": used, "size": int64(1_000_000)})
 	}
 }
 

@@ -122,6 +122,7 @@ type Monitor struct {
 	unseenRun            sessionstate.Resolution
 	dwell                dwellPending
 	reason               string
+	compactedFrom        protocol.SessionState
 	trace                *statetrace.Ring
 	classifiedTurn       string
 	classifyingTurn      string

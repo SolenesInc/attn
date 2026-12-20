@@ -667,8 +667,9 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 			}
 		},
 		"attn-chat/compaction": func(t *testing.T, r *replay) {
-			if got, want := noticesOf(r, chatlog.NoticeCompacted), []string{"Claude compacted the context"}; !slices.Equal(got, want) {
-				t.Errorf("the chat notes %q, want %q", got, want)
+			want := []chatlog.Compaction{{Trigger: chatlog.CompactRequest, Before: 1202, After: 2847}}
+			if got := compactionsOf(r, chatlog.NoticeCompacted); !slices.Equal(got, want) {
+				t.Errorf("the chat notes the compactions %+v, want %+v from compact_boundary", got, want)
 			}
 			requireSaid(t, r, "assistant Hello from the scripted model.")
 		},
@@ -691,6 +692,16 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 			check(t, r)
 		})
 	}
+}
+
+func compactionsOf(r *replay, event chatlog.NoticeEvent) []chatlog.Compaction {
+	var out []chatlog.Compaction
+	for _, n := range dataOf[chatlog.Notice](r.w.entries()) {
+		if n.Compaction != nil && n.Event == event {
+			out = append(out, *n.Compaction)
+		}
+	}
+	return out
 }
 
 func jsonOf(t *testing.T, v any) string {

@@ -487,6 +487,11 @@ recording or contract page it names.
   against the `contextWindow` in the `result`'s `modelUsage` `[2.1.353]`.
   A `/compact` run calls no model, so its end shows no context
   (`attn-chat/compaction`).
+- **Compaction:** attn logs one notice per compaction from three frames:
+  `system/status` `compacting`, `status: null` with `compact_result` and
+  `compact_error`, and `compact_boundary`'s `pre_tokens` and
+  `post_tokens` (`context/automatic-compact`) `[2.1.353]`. A compaction
+  still open when its run ends or its agent exits is logged as failed.
 - **Calls:** with `includePartialMessages`, text and thinking arrive as
   `stream_event` deltas. A call opens at its `tool_use`
   `content_block_start`, gets its input from the `assistant` message, and

@@ -166,7 +166,8 @@ func probeSession(stdin io.Writer, stdout io.Reader, dir string, source chatdef.
 		}
 		return acpconn.Message{}, cmp.Or(lines.Err(), io.ErrUnexpectedEOF)
 	}
-	capabilities := acpconn.ClientCapabilities{Auth: &acpconn.AuthCapabilities{Terminal: true}}
+	capabilities := clientCapabilities()
+	capabilities.Auth = &acpconn.AuthCapabilities{Terminal: true}
 	init, err := call(1, acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: capabilities, ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}})
 	if err != nil {
 		return probed{}, err

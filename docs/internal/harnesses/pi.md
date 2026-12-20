@@ -18,6 +18,11 @@ two turns signed in to OpenAI with a ChatGPT account, on 2026-12-16
 - **Instructions:** pi-acp states no `sessionCapabilities.systemPrompt`
   `[0.0.36]`, so attn puts its launch instructions in front of the first
   prompt of each session, worded for the `attn` command.
+- **Compaction:** pi-acp sends no `compaction_update`. Its automatic
+  compaction is only two `agent_message_chunk` texts, and a manual one
+  sends nothing (`dist/index.js`) `[0.0.36]`. So attn logs no notice for
+  Pi's own compactions, and does not put its instructions in front of the
+  next prompt after them.
 - **The `attn` command:** pi-acp runs pi with its own environment, and pi's
   bash tool gets it whole: `ATTN_TERMINAL_ID=chat/<session>`, the instance's
   routing and attn's folder on `PATH`, and no `ATTN_AGENT_CREDENTIAL`

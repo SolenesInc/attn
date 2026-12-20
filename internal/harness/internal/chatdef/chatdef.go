@@ -28,6 +28,7 @@ type Definition struct {
 	SignInUnconfirmed bool
 	Download          *Download
 	UpdatesItself     bool
+	AutoCompact       func(window int64) int64
 }
 
 type Protocol string
@@ -64,12 +65,42 @@ type Terminal struct {
 }
 
 var ClaudeCode = Definition{
-	Protocol:   StreamJSON,
-	Harness:    claude.Harness(),
-	Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
-	HTTPTools:  true,
-	Models:     true,
-	Efforts:    EffortsInDiscovery,
+	Protocol:    StreamJSON,
+	Harness:     claude.Harness(),
+	Executable:  harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
+	HTTPTools:   true,
+	Models:      true,
+	Efforts:     EffortsInDiscovery,
+	AutoCompact: func(window int64) int64 { return window - claudeCompactReserve },
+}
+
+// claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window
+// (sdkparity corpus context/get-context-usage, wire.jsonl line 4).
+const claudeCompactReserve = 33_000
+
+// Codex reports 95% of a model's window as the window and compacts at 90% of the model's window
+// (codex protocol/src/openai_models.rs, effective_context_window_percent).
+const (
+	codexReportedPercent = 95
+	codexCompactPercent  = 90
+)
+
+// OpenCode 2.4.5 keeps the larger of 15% of the window and 16,000 tokens free (core/src/session/compaction.ts).
+const (
+	openCodeReservePercent = 15
+	openCodeReserveFloor   = 16_000
+)
+
+// piCompactReserve: pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
+const piCompactReserve = 16_384
+
+func CompactThreshold(id string, window int64) int64 {
+	for _, def := range Definitions {
+		if string(def.ID()) == id && def.AutoCompact != nil && window > 0 {
+			return def.AutoCompact(window)
+		}
+	}
+	return 0
 }
 
 func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
@@ -86,6 +117,9 @@ var Codex = Definition{
 	Efforts:    EffortsBySwitching,
 	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
 	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
+	AutoCompact: func(window int64) int64 {
+		return window * codexCompactPercent / codexReportedPercent
+	},
 }
 
 var Agy = Definition{
@@ -118,6 +152,9 @@ var OpenCode = Definition{
 	Login:             &Terminal{Args: []string{"auth", "login"}},
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
+	AutoCompact: func(window int64) int64 {
+		return window - max(window*openCodeReservePercent/100, openCodeReserveFloor)
+	},
 }
 
 var Pi = Definition{
@@ -128,6 +165,7 @@ var Pi = Definition{
 	Models:      true,
 	Efforts:     EffortsBySwitching,
 	StartupMeta: []string{"piAcp", "startupInfo"},
+	AutoCompact: func(window int64) int64 { return window - piCompactReserve },
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}

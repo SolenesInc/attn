@@ -28,9 +28,14 @@ type InitializeParams struct {
 }
 
 type ClientCapabilities struct {
-	FS       FileSystemCapability `json:"fs"`
-	Terminal bool                 `json:"terminal"`
-	Auth     *AuthCapabilities    `json:"auth,omitempty"`
+	FS       FileSystemCapability       `json:"fs"`
+	Terminal bool                       `json:"terminal"`
+	Auth     *AuthCapabilities          `json:"auth,omitempty"`
+	Session  *ClientSessionCapabilities `json:"session,omitempty"`
+}
+
+type ClientSessionCapabilities struct {
+	Compaction *struct{} `json:"compaction,omitempty"`
 }
 
 type AuthCapabilities struct {
@@ -275,6 +280,7 @@ const (
 	UpdateConfigOption      = "config_option_update"
 	UpdateSessionInfo       = "session_info_update"
 	UpdateUsage             = "usage_update"
+	UpdateCompaction        = "compaction_update"
 )
 
 type SessionUpdate struct {
@@ -314,6 +320,8 @@ func (u SessionUpdate) Decode() (any, error) {
 		v = &CurrentModeUpdate{}
 	case UpdateAvailableCommands:
 		v = &AvailableCommandsUpdate{}
+	case UpdateCompaction:
+		v = &CompactionUpdate{}
 	default:
 		return nil, nil
 	}
@@ -416,6 +424,20 @@ func (u UsageUpdate) Model() string {
 type Cost struct {
 	Amount   float64 `json:"amount"`
 	Currency string  `json:"currency"`
+}
+
+// Statuses of a compaction_update.
+const (
+	CompactionInProgress = "in_progress"
+	CompactionCompleted  = "completed"
+	CompactionFailed     = "failed"
+	CompactionCancelled  = "cancelled"
+)
+
+type CompactionUpdate struct {
+	CompactionID string `json:"compactionId"`
+	Status       string `json:"status"`
+	Error        string `json:"error,omitempty"`
 }
 
 type SessionInfoUpdate struct {

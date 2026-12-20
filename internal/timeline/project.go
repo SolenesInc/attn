@@ -2,7 +2,9 @@ package timeline
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/protocol"
@@ -174,17 +176,68 @@ var noticeWords = map[chatlog.NoticeEvent]string{
 
 func noticeRow(e chatlog.Entry, d chatlog.Notice) protocol.ChatNoticeRow {
 	text := d.Text
+	if d.Compaction != nil {
+		text = compactionLine(d.Event, *d.Compaction)
+	}
 	if text == "" {
 		text = noticeWords[d.Event]
 		if d.Author != nil && d.Author.Name != "" {
 			text = d.Author.Name + " " + text
 		}
 	}
-	row := protocol.ChatNoticeRow{Tag: "notice", ID: e.ID, Entry: int(e.Seq), Event: protocol.ChatNoticeEvent(d.Event), Author: author(d.Author), Text: text, RequestID: optional(d.RequestID)}
+	row := protocol.ChatNoticeRow{Tag: "notice", ID: e.ID, Entry: int(e.Seq), Event: protocol.ChatNoticeEvent(d.Event), Author: author(d.Author), Text: text, At: nonzero(d.At), RequestID: optional(d.RequestID)}
 	for _, w := range d.Withdrawn {
 		row.Withdrawn = append(row.Withdrawn, protocol.ChatWithdrawnInput{Input: optional(w.Input), Author: protocol.ChatAuthor{ID: w.Author.ID, Name: w.Author.Name}, Text: w.Text})
 	}
 	return row
+}
+
+var compactionCause = map[chatlog.CompactTrigger]string{
+	chatlog.CompactIdle:    "while idle",
+	chatlog.CompactFull:    "when full",
+	chatlog.CompactRequest: "on request",
+	chatlog.CompactReturn:  "before your message",
+}
+
+func compactionLine(event chatlog.NoticeEvent, c chatlog.Compaction) string {
+	cause := compactionCause[c.Trigger]
+	switch event {
+	case chatlog.NoticeCompacting:
+		return "Compacting " + cause + "…"
+	case chatlog.NoticeCompactionFailed:
+		if c.Message == "" {
+			return "Compaction failed"
+		}
+		return "Compaction failed: " + c.Message
+	}
+	line := "Compacted " + cause
+	switch {
+	case c.Before > 0 && c.After > 0:
+		line += " · " + tokenCount(c.Before) + " → " + tokenCount(c.After) + " tokens"
+	case c.Before > 0:
+		line += " · from " + tokenCount(c.Before) + " tokens"
+	}
+	return line
+}
+
+func tokenCount(n int64) string {
+	scaled := func(divisor float64, unit string) string {
+		v := float64(n) / divisor
+		digits := 1
+		if v >= 100 || v == math.Trunc(v) {
+			digits = 0
+		}
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', digits, 64), ".0") + unit
+	}
+	switch {
+	case n >= 1_000_000_000:
+		return scaled(1e9, "b")
+	case n >= 1_000_000:
+		return scaled(1e6, "m")
+	case n >= 1_000:
+		return scaled(1e3, "k")
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 func rateLimit(l *chatlog.RateLimit) *protocol.ChatRateLimit {

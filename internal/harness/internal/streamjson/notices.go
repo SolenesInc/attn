@@ -33,8 +33,10 @@ func (fx *effects) initModel(id string, effort *string) {
 
 func (fx *effects) notice(m claudesdk.Message) bool {
 	switch m.Kind() {
+	case "system/status":
+		fx.compactionStatus(m.Raw)
 	case "system/compact_boundary":
-		fx.note(chatlog.Notice{Event: chatlog.NoticeCompacted, Text: "Claude compacted the context"})
+		fx.compactBoundary(m.Raw)
 	case "system/informational":
 		info, err := m.Informational()
 		if err == nil && info.Level != infoInTranscriptOnly && info.ToolUseID.IsZero() && info.Content != "" {

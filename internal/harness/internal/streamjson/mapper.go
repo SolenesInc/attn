@@ -42,13 +42,15 @@ type mapper struct {
 }
 
 type view struct {
-	loaded  bool
-	seen    int64
-	last    int64
-	open    bool
-	stopped bool
-	model   *chatlog.Model
-	calls   map[string]chatlog.Call
+	loaded       bool
+	seen         int64
+	last         int64
+	open         bool
+	stopped      bool
+	compactAsked bool
+	model        *chatlog.Model
+	calls        map[string]chatlog.Call
+	compaction   *chat.Compaction
 }
 
 func (m *mapper) Step(st *chat.Step) error {
@@ -102,6 +104,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.view.open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
 	}
 	st.Report(chat.Activity{Working: m.view.open || len(fx.stored) > 0, Turned: m.turned})
+	st.Compacting(m.view.compaction)
 	m.turned = false
 	st.Wake(wakeAt(fx.s.Core.Due()))
 	if fx.dirty || fx.s.Core.Rev() != m.coreRev {
@@ -237,6 +240,7 @@ func (m *mapper) open(st *chat.Step, in chatlog.Input) {
 	if !m.view.open {
 		m.view.open, m.view.stopped = true, false
 	}
+	m.view.compactAsked = chat.IsCompactCommand(in.Text)
 	m.turned = true
 }
 
@@ -346,6 +350,9 @@ func (m *mapper) replay(newestFirst []chatlog.Entry) {
 
 func (m *mapper) observe(e chatlog.Entry) {
 	m.observeCall(e)
+	if c, ok := chat.RecoverCompaction(m.agent.ID, e); ok {
+		m.view.compaction = c
+	}
 	if e.Seq <= m.view.last {
 		return
 	}
@@ -355,6 +362,7 @@ func (m *mapper) observe(e chatlog.Entry) {
 		if !m.view.open {
 			m.view.open, m.view.stopped = true, false
 		}
+		m.view.compactAsked = chat.IsCompactCommand(d.Text)
 	case chatlog.End:
 		m.view.open, m.view.stopped = false, false
 	case chatlog.Notice:
@@ -429,6 +437,7 @@ func (fx *effects) id() string {
 func (fx *effects) exited(exit chat.Exit) {
 	fx.exit = &exit
 	fx.feed(claudesdk.Exited{At: fx.got.At * int64(time.Millisecond), Code: claudesdk.Value(exit.Code), Stderr: exit.Stderr})
+	fx.closeCompaction()
 	if fx.m.view.open {
 		fx.m.end(fx.st, fx.id(), fx.exitEnd(), fx.at())
 	}
@@ -725,6 +734,7 @@ func (fx *effects) RunOpened(claudesdk.RunOpened) {
 func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 	lastCall, held := fx.s.Tokens, fx.s.Limit
 	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Tokens, fx.s.Limit, fx.dirty = 0, false, false, tokens{}, nil, true
+	fx.closeCompaction()
 	if !fx.m.view.open {
 		return
 	}

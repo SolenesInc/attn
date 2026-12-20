@@ -94,9 +94,43 @@ type events struct {
 
 // reports is what the chat told attn its runs spent, as the last report, and what its calls did, in order.
 type reports struct {
-	mu    sync.Mutex
-	spent []sessioncost.Observation
-	tools []harness.ToolUse
+	mu         sync.Mutex
+	spent      []sessioncost.Observation
+	tools      []harness.ToolUse
+	compacting []string
+	told       chan struct{}
+}
+
+// compactingAfter is what the chat has told attn of its compactions once it has told it n times.
+func (r *reports) compactingAfter(t *testing.T, n int) []string {
+	t.Helper()
+	for {
+		r.mu.Lock()
+		if len(r.compacting) >= n {
+			defer r.mu.Unlock()
+			return slices.Clone(r.compacting)
+		}
+		if r.told == nil {
+			r.told = make(chan struct{})
+		}
+		told := r.told
+		r.mu.Unlock()
+		select {
+		case <-told:
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("the chat told attn of its compactions %d times within %s, want %d", len(r.compacting), fakeagent.HangGuard, n)
+		}
+	}
+}
+
+func (e events) Compacting(_ harness.Reporter, active bool, trigger string) {
+	e.reports.mu.Lock()
+	defer e.reports.mu.Unlock()
+	e.reports.compacting = append(e.reports.compacting, fmt.Sprint(active))
+	if e.reports.told != nil {
+		close(e.reports.told)
+		e.reports.told = nil
+	}
 }
 
 func (r *reports) spentNow() []sessioncost.Observation {

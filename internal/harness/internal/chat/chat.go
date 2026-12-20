@@ -54,11 +54,14 @@ type Chat struct {
 	stopSent  uint64
 	resting   stepclock.Timer
 
-	reportMu sync.Mutex
-	reported int64
-	working  bool
-	waiting  bool
+	reportMu   sync.Mutex
+	reported   int64
+	working    bool
+	waiting    bool
+	compacting bool
 }
+
+const compactionTrigger = "auto"
 
 func (c *Chat) ID() harness.SessionID { return c.id }
 
@@ -333,6 +336,16 @@ func (c *Chat) report(position int64, working, turned, waiting bool) {
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
 	}
+}
+
+func (c *Chat) compaction(open bool) {
+	c.reportMu.Lock()
+	defer c.reportMu.Unlock()
+	if open == c.compacting {
+		return
+	}
+	c.compacting = open
+	c.h.host.Events().Compacting(harness.FromSession(c.id), open, compactionTrigger)
 }
 
 func (c *Chat) stopping() uint64 {

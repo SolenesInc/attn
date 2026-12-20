@@ -13,8 +13,10 @@ import (
 // readPage is how many entries one read of the log takes when the timeline pages through it.
 const readPage = 256
 
-func Source(chat *chatlog.Chat, conversation string) courier.Source {
-	s := &source{chat: chat, view: view{conversation: conversation}}
+type Threshold func(harness string, window int64) int64
+
+func Source(chat *chatlog.Chat, conversation string, threshold Threshold) courier.Source {
+	s := &source{chat: chat, view: view{conversation: conversation, threshold: threshold}}
 	return s.pull
 }
 
@@ -61,6 +63,7 @@ func (s *source) pull(ctx context.Context) ([]byte, bool, error) {
 
 type view struct {
 	conversation string
+	threshold    Threshold
 	position     int64
 	window       []chatlog.Entry
 	before       int64
@@ -69,9 +72,17 @@ type view struct {
 	context      int64
 	contextAt    int64
 	compactedAt  int64
+	size         int64
+	compactsAt   int64
+	compacting   *compacting
 	runStart     int64
 	runStartedAt int64
 	model        *chatlog.Model
+}
+
+type compacting struct {
+	seq   int64
+	since int64
 }
 
 func (v *view) open(ctx context.Context, chat *chatlog.Chat) error {
@@ -113,12 +124,11 @@ func (v *view) learn(e chatlog.Entry) {
 		v.tokens[e.Seq] = spent(d.Usage)
 		if d.Context != nil && e.Seq >= v.contextAt {
 			v.context, v.contextAt = d.Context.Used, e.Seq
+			v.sized(d)
 		}
 		v.runStart, v.runStartedAt = 0, 0
 	case chatlog.Notice:
-		if d.Event == chatlog.NoticeCompacted {
-			v.compactedAt = max(v.compactedAt, e.Seq)
-		}
+		v.compaction(e.Seq, d)
 		if d.Model != nil {
 			v.model = v.model.Then(*d.Model)
 		}
@@ -129,12 +139,42 @@ func (v *view) learn(e chatlog.Entry) {
 	}
 }
 
+func (v *view) sized(d chatlog.End) {
+	if d.Context.Size <= 0 {
+		return
+	}
+	v.size, v.compactsAt = d.Context.Size, 0
+	if v.threshold != nil {
+		v.compactsAt = v.threshold(d.Harness, d.Context.Size)
+	}
+}
+
+func (v *view) compaction(seq int64, d chatlog.Notice) {
+	switch {
+	case d.Compacting():
+		v.compacting = &compacting{seq: seq, since: d.At}
+		return
+	case v.compacting != nil && v.compacting.seq == seq:
+		v.compacting = nil
+	}
+	if d.Event != chatlog.NoticeCompacted || seq < v.compactedAt {
+		return
+	}
+	v.compactedAt = seq
+	if c := d.Compaction; c != nil && c.After > 0 && seq >= v.contextAt {
+		v.context, v.contextAt = c.After, seq
+	}
+}
+
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
 	for _, e := range read.Entries {
 		if e.Seq <= v.newest {
-			if end, ok := e.Data.(chatlog.End); ok {
-				v.tokens[e.Seq] = spent(end.Usage)
+			switch d := e.Data.(type) {
+			case chatlog.End:
+				v.tokens[e.Seq] = spent(d.Usage)
+			case chatlog.Notice:
+				v.compaction(e.Seq, d)
 			}
 			if i, found := slices.BinarySearchFunc(v.window, e.Seq, func(held chatlog.Entry, seq int64) int { return int(held.Seq - seq) }); found {
 				v.window[i] = e
@@ -162,7 +202,11 @@ func (v *view) timeline(ctx context.Context, chat *chatlog.Chat) (Timeline, erro
 
 func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	state := protocol.ChatState{Status: protocol.ChatStatusIdle}
-	if v.runStart != 0 {
+	switch {
+	case v.compacting != nil:
+		state.Status = protocol.ChatStatusCompacting
+		state.Since = nonzero(v.compacting.since)
+	case v.runStart != 0:
 		state.Status = protocol.ChatStatusWorking
 		state.Since = nonzero(v.runStartedAt)
 	}
@@ -174,9 +218,10 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	if m := v.model; m != nil {
 		state.Model = &protocol.ChatModelSelection{Harness: m.Harness, Model: optional(m.ID), Effort: optional(m.Effort)}
 	}
-	if v.contextAt > v.compactedAt && v.context > 0 {
+	if v.contextAt >= v.compactedAt && v.context > 0 {
 		state.Context = nonzero(v.context)
 	}
+	state.ContextWindow, state.CompactThreshold = nonzero(v.size), nonzero(v.compactsAt)
 	for _, in := range inputs {
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
 	}

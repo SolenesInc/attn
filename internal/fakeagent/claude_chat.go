@@ -153,20 +153,11 @@ func (c *chatClaude) turn(prompt string) {
 		}
 		defer control.close()
 		dir, _ := os.Getwd()
-		var answer headlessAnswer
 		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Instructions: c.instructions, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
-		if err := control.start().call(context.Background(), methodHeadless, asked, &answer); err != nil {
+		answer, err := c.headless(control.start(), asked)
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)
 			return
-		}
-		if answer.Ask != nil {
-			response := c.askToUse(*answer.Ask)
-			asked.Prompt = PermissionPrompt + string(response)
-			answer = headlessAnswer{}
-			if err := control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
-				fmt.Fprintln(os.Stderr, "fake claude:", err)
-				return
-			}
 		}
 		c.mu.Lock()
 		ended := turn.interrupted
@@ -182,8 +173,46 @@ func (c *chatClaude) turn(prompt string) {
 			c.write(c.result(true, answer.Failure), claudeIdle())
 			return
 		}
-		c.answered(turn, model, answer.Text)
+		c.answered(turn, model, answer)
+		if answer.Idle {
+			asked.Prompt = IdlePrompt
+			if _, err := c.headless(control, asked); err != nil {
+				fmt.Fprintln(os.Stderr, "fake claude:", err)
+			}
+		}
 	}()
+}
+
+// headless runs asked and the headless tasks its answers lead to, writing the frames each asks for, and returns the
+// answer that ends them.
+func (c *chatClaude) headless(control *rpcPeer, asked headlessTask) (headlessAnswer, error) {
+	for {
+		var answer headlessAnswer
+		if err := control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
+			return answer, err
+		}
+		switch {
+		case answer.Ask != nil:
+			asked.Prompt = PermissionPrompt + string(c.askToUse(*answer.Ask))
+		case answer.Compaction != nil:
+			c.write(c.compaction(*answer.Compaction)...)
+			asked.Prompt = CompactingPrompt
+		default:
+			return answer, nil
+		}
+	}
+}
+
+// compaction is the frames Claude Code 2.1.353 writes as it compacts (context/automatic-compact).
+func (c *chatClaude) compaction(step claudeCompaction) []any {
+	status := map[string]any{"type": "system", "subtype": "status", "status": nil, "session_id": c.session}
+	if step.Result == "" {
+		status["status"] = "compacting"
+		return []any{status}
+	}
+	status["compact_result"] = "success"
+	boundary := map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": c.session, "compact_metadata": map[string]any{"trigger": "auto", "pre_tokens": step.Before, "post_tokens": step.After}}
+	return []any{status, boundary}
 }
 
 // askToUse asks to make the call as the CLI asks in the default permission mode: the assistant's tool_use, then
@@ -241,10 +270,19 @@ func (c *chatClaude) answeredAsk(line []byte) {
 	}()
 }
 
-func (c *chatClaude) answered(turn *chatTurn, model, text string) {
+func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswer) {
+	id := "msg_fake_" + strconv.Itoa(turn.n)
 	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
-		"message": map[string]any{"id": "msg_fake_" + strconv.Itoa(turn.n), "role": "assistant", "type": "message", "model": model, "content": []any{map[string]any{"type": "text", "text": text}}}}
-	c.write(assistant, c.result(false, text), claudeIdle())
+		"message": map[string]any{"id": id, "role": "assistant", "type": "message", "model": model, "content": []any{map[string]any{"type": "text", "text": answer.Text}}}}
+	result := c.result(false, answer.Text)
+	if answer.Used == 0 {
+		c.write(assistant, result, claudeIdle())
+		return
+	}
+	started := map[string]any{"type": "stream_event", "session_id": c.session, "parent_tool_use_id": nil,
+		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": map[string]any{"input_tokens": answer.Used}}}}
+	result["modelUsage"] = map[string]any{cmp.Or(model, ClaudeDefaultModel): map[string]any{"contextWindow": ClaudeContextWindow}}
+	c.write(started, assistant, result, claudeIdle())
 }
 
 func (c *chatClaude) interrupt() {
