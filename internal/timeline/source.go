@@ -178,7 +178,11 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Context = nonzero(v.context)
 	}
 	for _, in := range inputs {
-		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
+		text := in.Text
+		if label, ok := RoutineNoteLabel(in.ID, in.Text); ok {
+			text = label
+		}
+		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: text, Steer: in.Turn == harness.Steer})
 	}
 	return state
 }
