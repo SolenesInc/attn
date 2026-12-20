@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "e9025851df0503275dfc0421e01fb60e764f4cb0",
+  "head": "2a5f2051412a8af6a8f41c6044c96c8a8e101f70",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 164.581,
+    "ranOn": "cd5a4ded8ce45873a892326c9ee158f8c6165c3b"
+  },
+  "acknowledgedFlake": {
+    "test": "TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack",
+    "owner": "s-6g7tfa"
+  },
+  "recordings": []
+}
