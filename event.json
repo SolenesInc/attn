@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A stepped clock's AwaitIdle reads a busy report the hub has not applied yet, so program-mode worlds settle before queued jobs run",
+  "at": "2026-12-20T20:46:53.191Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/stepclock/hub.go",
+    "line": 285
+  },
+  "culprit": "db8199aefd6b58251f0a1e9f7b0005e93afabc66"
+}
