@@ -5135,6 +5135,26 @@ model RunModuleCommandMessage {
   request_id?: string;
 }
 
+// An app changes a module's data for the person, as attn module data put and remove do: with value, the value is
+// put at path; without, the path is removed. path starts with a name the module declares under [data].
+@extension("x-on", #{ home: true })
+model ChangeModuleDataMessage {
+  cmd: "change_module_data";
+  profile_id: string;
+  module: string;
+  path: string[];
+  value?: unknown;
+  request_id?: string;
+}
+
+model ChangeModuleDataResultEvent {
+  event: "change_module_data_result";
+  request_id?: string;
+  success: boolean;
+  error?: string;
+  result?: ModuleDataChangeResult;
+}
+
 model RunModuleCommandResultEvent {
   event: "run_module_command_result";
   request_id?: string;
@@ -12396,6 +12416,7 @@ alias DaemonEvent =
   | ModuleDataChangedEvent
   | ModuleProgramSetResultEvent
   | RunModuleCommandResultEvent
+  | ChangeModuleDataResultEvent
   | ModelCostsResultEvent
   | WorktreeListResultEvent
   | WorktreeKeepResultEvent

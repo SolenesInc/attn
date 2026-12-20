@@ -211,9 +211,15 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 }
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
-/// press or key, and returns its outcome once attn carried it out.
-pub(crate) fn bind_attn(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
+/// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time `now`
+/// gives.
+pub(crate) fn bind_attn(
+    host: &Host<'_>,
+    doors: SharedDoors,
+    now: impl Fn() -> String + 'static,
+) -> mlua::Result<()> {
     let m = host.lua().create_table()?;
+    m.raw_set("now", host.lua().create_function(move |_, ()| Ok(now()))?)?;
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
         let command = match args.next() {

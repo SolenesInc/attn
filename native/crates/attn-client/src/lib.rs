@@ -26,9 +26,9 @@ pub use pulse::Pulse;
 pub use store::{
     ASKS_DESKTOP, AppMachine, CLOSES_KEPT, Closes, Connection, Desktop, FILE_CHANGE_PATHS_CAP,
     FILE_CHANGES_KEPT, Facts, FileChangeBatch, FileChangeEvents, Garden, GitHub, HomeUnreachable,
-    MigrationMarker, ModuleSource, Notifications, Pane, Plugins, Profiles, PullRequests, Refusal,
-    SWEEPS_KEPT, SessionRevisions, SharedCodex, Shows, Slices, Store, Subscription, TileContent,
-    TileContents, TileKey, WorktreePush, WorktreePushes, view_has_ages,
+    MigrationMarker, ModuleData, ModuleSource, Notifications, Pane, Plugins, Profiles,
+    PullRequests, Refusal, SWEEPS_KEPT, SessionRevisions, SharedCodex, Shows, Slices, Store,
+    Subscription, TileContent, TileContents, TileKey, WorktreePush, WorktreePushes, view_has_ages,
 };
 pub use wall::WallClock;
 

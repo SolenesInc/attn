@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Change the sidebar or another module", tools: [module_guide]}
     doc: |
-      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. `module_guide` says how to write or change one. A program runs at the home only once the person starts it with `module_start`, and a version with any changed file stops it until the person starts it again. `module_run` hands one of the module's commands to its program and returns how the run ended: ok, refused with the program's reason, or unknown, with the program's reason or because the program ended before it answered. A module's data lives at the home, and every app showing the profile receives each change. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
+      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. `module_guide` says how to write or change one. A program runs at the home only once the person starts it with `module_start`, and a version with any changed file stops it until the person starts it again. `module_run` hands one of the module's commands to its program and returns how the run ended: ok, refused with the program's reason, or unknown, with the program's reason or because the program ended before it answered. A module's data lives at the home, every Mac app showing the profile receives each change, and its screens read it as `<module>.<name>`. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -29,7 +29,7 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide: how to change a module and go back, how a screen keeps a list in its own order and draws its rows, `module.toml`, and the `@rune/ui` elements a screen draws with. With `types`, returns the Luau types of the data a screen reads, such as a session, a desktop, a seed and a bed, and of the functions a screen calls. Requires the experimental setting `modules_enabled`.
+      Returns the module guide: how to change a module and go back, how a screen keeps a list in its own order and draws its rows, `module.toml`, a module's own data, and the `@rune/ui` elements a screen draws with. With `types`, returns the Luau types of the data a screen reads, such as a session, a desktop, a seed and a bed, and of the functions a screen calls. Requires the experimental setting `modules_enabled`.
     args:
       - {name: part, type: name, cli: pos, placeholder: "types", doc: "types, for the types of what a screen reads"}
     errors:
@@ -65,10 +65,10 @@ commands:
     doc: |
       Makes the folder of a new module in this profile, with a `module.toml` and one screen, `<module>.luau`, shown in a tile. Nothing runs until you apply it with `module_apply`. Returns the folder on the home's machine.
     args:
-      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits and dashes, starting with a letter"}
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>", doc: "the module's name: lowercase letters, digits and dashes, starting with a letter, and not attn"}
     result: ModuleResult
     errors:
-      - {code: bad_name, fix: "Use lowercase letters, digits and dashes, starting with a letter."}
+      - {code: bad_name, fix: "Use lowercase letters, digits and dashes, starting with a letter, and not attn."}
       - {code: exists, fix: "Pick another {module}, or change the module with module_edit."}
 
   - name: module edit

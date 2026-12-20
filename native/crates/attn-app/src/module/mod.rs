@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use attn_client::{Facts, TileKey};
+use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
-    RunModuleCommandMessage, RunModuleCommandResultEvent, Session, SnoozeTurnMessage,
+    ChangeModuleDataMessage, ChangeModuleDataResultEvent, RunModuleCommandMessage,
+    RunModuleCommandResultEvent, Session, SnoozeTurnMessage,
 };
 use attn_tile::kept::Change;
 use attn_tile::{Called, Data};
@@ -372,7 +373,9 @@ pub(crate) struct Feed {
     garden_at: usize,
     sessions: HashMap<String, u64>,
     slices: HashMap<&'static str, BTreeMap<String, Data>>,
-    second: i64,
+    module_data_at: usize,
+    module_data: BTreeMap<String, Arc<ModuleData>>,
+    second: Option<i64>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -413,6 +416,9 @@ impl Feed {
                 for key in slice.keys() {
                     changes.push(Change::remove(path(&["attn", name, key])));
                 }
+            }
+            for module in self.module_data.keys() {
+                changes.push(Change::remove(path(&[module])));
             }
             *self = Feed {
                 profile: Some(profile.clone()),
@@ -502,8 +508,70 @@ impl Feed {
             self.slice("seeds", seeds, &mut changes);
             self.slice("beds", beds, &mut changes);
         }
+        if at(&facts.module_data) != self.module_data_at {
+            self.module_data_at = at(&facts.module_data);
+            self.own_data(facts, &mut changes);
+        }
         self.sessions_at = at(&facts.sessions);
         changes
+    }
+
+    /// Feeds each module's own data under `[<module>, <name>, ...]`, compared map by map down to
+    /// what differs and skipping every part whose pointer is unchanged, so a put of one message
+    /// inside one chat reaches the screen as that message's change.
+    fn own_data(&mut self, facts: &Facts, changes: &mut Vec<Change>) {
+        let now = &*facts.module_data;
+        for module in self
+            .module_data
+            .keys()
+            .filter(|module| !now.contains_key(*module))
+        {
+            changes.push(Change::remove(path(&[module])));
+        }
+        for (module, data) in now {
+            match self.module_data.get(module) {
+                Some(had) => diff(path(&[module]), had, data, changes),
+                None => changes.push(Change::put(path(&[module]), data_of(data))),
+            }
+        }
+        self.module_data = now.clone();
+    }
+}
+
+fn diff(at: Vec<String>, was: &Arc<ModuleData>, is: &Arc<ModuleData>, changes: &mut Vec<Change>) {
+    if Arc::ptr_eq(was, is) {
+        return;
+    }
+    let (ModuleData::Map(was), ModuleData::Map(is)) = (&**was, &**is) else {
+        if was != is {
+            changes.push(Change::put(at, data_of(is)));
+        }
+        return;
+    };
+    let under = |key: &str| {
+        let mut path = at.clone();
+        path.push(key.to_owned());
+        path
+    };
+    for (key, value) in is {
+        match was.get(key) {
+            Some(had) => diff(under(key), had, value, changes),
+            None => changes.push(Change::put(under(key), data_of(value))),
+        }
+    }
+    for key in was.keys().filter(|key| !is.contains_key(*key)) {
+        changes.push(Change::remove(under(key)));
+    }
+}
+
+fn data_of(data: &ModuleData) -> Data {
+    match data {
+        ModuleData::Map(fields) => Data::Map(
+            (fields.iter())
+                .map(|(key, value)| (key.clone(), data_of(value)))
+                .collect(),
+        ),
+        ModuleData::Value(value) => crate::view::data_of(value),
     }
 }
 
@@ -623,8 +691,8 @@ pub(crate) fn feed(state: &mut State) {
         state.views.scripts.apply(changes);
     }
     let second = state.wall_ms().div_euclid(1000);
-    if second != state.modules.second {
-        state.modules.second = second;
+    if Some(second) != state.modules.second {
+        state.modules.second = Some(second);
         state
             .views
             .scripts
@@ -642,6 +710,9 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
 /// The commands of attn's own a screen runs with `attn.run`; any other is its module's own.
 const ATTN_COMMANDS: [&str; 5] = ["open", "settle", "snooze", "unsnooze", "desktop"];
 
+const DATA_PUT: &str = "data.put";
+const DATA_REMOVE: &str = "data.remove";
+
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
     let Called {
         tile,
@@ -649,6 +720,9 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         args,
         outcome,
     } = called;
+    if command == DATA_PUT || command == DATA_REMOVE {
+        return change_data(state, &tile, &command, &args, outcome, tx);
+    }
     if !ATTN_COMMANDS.contains(&command.as_str()) {
         return run_own(state, &tile, command, &args, outcome, tx);
     }
@@ -692,6 +766,61 @@ fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
     }
     let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
     tile_screen(facts, params).ok().map(|screen| screen.module)
+}
+
+/// Puts a value into the screen's module's data, or removes one, at the home: `args.path` is the
+/// data's name and a key at each level, separated by slashes, as `attn module data put` takes it.
+fn change_data(
+    state: &mut State,
+    key: &TileKey,
+    command: &str,
+    args: &Data,
+    outcome: attn_tile::Outcome,
+    tx: &mut Tx,
+) {
+    let Some(module) = module_of(&state.facts, key) else {
+        return outcome.refused(format!(
+            "attn.run(\"{command}\"): the screen's module is gone"
+        ));
+    };
+    let field = |name: &str| match args {
+        Data::Map(fields) => fields.get(name),
+        _ => None,
+    };
+    let Some(at) = field("path").and_then(Data::as_str) else {
+        return outcome.refused(format!(
+            "attn.run(\"{command}\") needs path, the data's name and a key at each level, such as todo/milk"
+        ));
+    };
+    let value = match (command, field("value")) {
+        (DATA_PUT, Some(value)) => Some(crate::view::value_of(value)),
+        (DATA_PUT, None) => {
+            return outcome.refused(format!(
+                "attn.run(\"{DATA_PUT}\") needs value; to clear a path, run {DATA_REMOVE}"
+            ));
+        }
+        _ => None,
+    };
+    let path = at.trim_matches('/').split('/').map(str::to_owned).collect();
+    let profile_id = state.facts.profiles.selected.clone();
+    state.ask(
+        |request_id| ChangeModuleDataMessage {
+            module,
+            path,
+            profile_id,
+            value,
+            request_id: Some(request_id),
+            ..ChangeModuleDataMessage::new()
+        },
+        move |_, answer, _| match answer.parse::<ChangeModuleDataResultEvent>() {
+            Some(ChangeModuleDataResultEvent { success: true, .. }) => outcome.ok(),
+            Some(ChangeModuleDataResultEvent { error, .. }) => {
+                outcome.refused(error.unwrap_or_default())
+            }
+            None => drop(outcome),
+        },
+        tx,
+    );
 }
 
 /// Runs a command the screen's module declares on the home, which answers with its outcome.
@@ -859,4 +988,102 @@ pub(crate) fn show_tile(state: &mut State, module: &str, name: &str, tx: &mut Tx
         refused: "Could not show the screen",
     };
     crate::desktop::show_or_dock(state, shown, docked, tx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn changed(feed: &mut Feed, data: &BTreeMap<String, Arc<ModuleData>>) -> Vec<Change> {
+        let facts = Facts {
+            module_data: Arc::new(data.clone()),
+            ..Facts::default()
+        };
+        let mut changes = Vec::new();
+        feed.own_data(&facts, &mut changes);
+        changes
+    }
+
+    fn at(path: &str) -> Vec<String> {
+        path.split('/').map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn each_change_to_a_modules_data_reaches_the_screen_as_the_narrowest_path_that_differs() {
+        let mut feed = Feed::default();
+        let mut data = BTreeMap::new();
+        let first = json!({"todo": {"a": {"title": "Buy milk"}}, "done": {}});
+        data.insert("tasks".to_owned(), Arc::new(ModuleData::of(first.clone())));
+        assert_eq!(
+            changed(&mut feed, &data),
+            vec![Change::put(at("tasks"), crate::view::data_of(&first))],
+            "a module's first data arrives whole"
+        );
+
+        let steps: Vec<(&str, &str, Option<serde_json::Value>, Vec<Change>)> = vec![
+            (
+                "a field inside one item",
+                "todo/a/title",
+                Some(json!("Buy oat milk")),
+                vec![Change::put(
+                    at("tasks/todo/a/title"),
+                    Data::String("Buy oat milk".into()),
+                )],
+            ),
+            (
+                "a new item",
+                "todo/b",
+                Some(json!({"title": "Call Ada"})),
+                vec![Change::put(
+                    at("tasks/todo/b"),
+                    crate::view::data_of(&json!({"title": "Call Ada"})),
+                )],
+            ),
+            (
+                "a removed item",
+                "todo/a",
+                None,
+                vec![Change::remove(at("tasks/todo/a"))],
+            ),
+            (
+                "a remove of what is not there",
+                "todo/gone/title",
+                None,
+                vec![],
+            ),
+            (
+                "a map replaced by a value",
+                "done",
+                Some(json!(3)),
+                vec![Change::put(at("tasks/done"), Data::Integer(3))],
+            ),
+            (
+                "a value replaced by a map",
+                "done/b",
+                Some(json!({"at": "now"})),
+                vec![Change::put(
+                    at("tasks/done"),
+                    crate::view::data_of(&json!({"b": {"at": "now"}})),
+                )],
+            ),
+            (
+                "a removed name",
+                "done",
+                None,
+                vec![Change::remove(at("tasks/done"))],
+            ),
+        ];
+        for (what, path, value, want) in steps {
+            Arc::make_mut(data.get_mut("tasks").unwrap()).change(&at(path), value);
+            assert_eq!(changed(&mut feed, &data), want, "{what}");
+        }
+
+        data.remove("tasks");
+        assert_eq!(
+            changed(&mut feed, &data),
+            vec![Change::remove(at("tasks"))],
+            "a removed module"
+        );
+    }
 }

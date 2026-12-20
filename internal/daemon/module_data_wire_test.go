@@ -1,0 +1,76 @@
+package daemon_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func tasksModuleFiles(t *testing.T) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, name := range []string{"module.toml", "tasks.luau"} {
+		content, err := os.ReadFile(filepath.Join("..", "modules", "testdata", "tasks", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = string(content)
+	}
+	return files
+}
+
+func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "tasks")
+	writeModuleFiles(t, folder, tasksModuleFiles(t))
+	mark := len(app.Log())
+	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"}); !applied.Applied {
+		t.Fatalf("apply = %+v, want the tasks module applied", applied)
+	}
+	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
+	change := func(path []string, value any) (protocol.ChangeModuleDataResultEvent, protocol.ModuleDataChangedEvent) {
+		t.Helper()
+		mark := len(app.Log())
+		id := strings.Join(path, "/")
+		app.Send(protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "tasks", Path: path, Value: value, RequestID: &id})
+		result := testworld.AwaitSince(app, mark, protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool {
+			return protocol.Deref(m.RequestID) == id
+		})
+		if !result.Success {
+			return result, protocol.ModuleDataChangedEvent{}
+		}
+		return result, testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+			return m.Module == "tasks" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == id
+		})
+	}
+
+	if done, heard := change([]string{"done", "water"}, map[string]any{"at": "2026-12-20T09:05:00Z"}); !done.Success || done.Result == nil || !done.Result.Changed || fmt.Sprint(heard.Changes[0].Value) != "map[at:2026-12-20T09:05:00Z]" {
+		t.Fatalf("the person completing a task from a screen, where done's by names only the person = %+v (%s), heard %+v; want it changed and sent", done, protocol.Deref(done.Error), heard)
+	}
+	if undone, heard := change([]string{"done", "water"}, nil); !undone.Success || undone.Result == nil || !undone.Result.Changed || heard.Changes[0].Value != nil {
+		t.Fatalf("the person removing what a screen put = %+v (%s), heard %+v; want it removed and sent", undone, protocol.Deref(undone.Error), heard)
+	}
+	if refused, _ := change([]string{"later", "water"}, true); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "declares no data") {
+		t.Fatalf("a screen writing data its module does not declare = %+v, want refused naming it", refused)
+	}
+}
+
+func TestModulesCannotTakeTheNameOfAttnsOwnData(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	if code, message := refusedModule(t, cli, "module new", command.ModuleNewArgs{Module: "attn"}); code != "bad_name" || !strings.Contains(message, "attn's own data") {
+		t.Fatalf("module new attn = %s %q, want bad_name saying screens read attn's own data there", code, message)
+	}
+}

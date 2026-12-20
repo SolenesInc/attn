@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile or the title bar. attn feeds every screen attn's own data, such as the profile's agents, desktops and seeds, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
+A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile or the title bar. attn feeds every screen attn's own data, such as the profile's agents, desktops and seeds, and the module's own data, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
 
 Change a module only when the person asks for a change to what attn shows. A module runs in every app that shows the profile.
 
@@ -55,33 +55,54 @@ return {
 }
 ```
 
-- `kept.list(path, { order, row })` keeps a list over one of attn's keyed lists, such as `attn.sessions`. Call it at the top level of the script.
-- `order(item, read)` sees one item and returns its position: a list that attn compares part by part. The first part names the item's section. Return `nil` to leave the item out. attn places items a few milliseconds at a time, so a change to many items shows over a few frames.
+- `kept.list(path, { order, row })` keeps a list over one of attn's keyed lists, such as `attn.sessions`, or over the module's own data, such as `tasks.todo` (see "A module's own data"). Call it at the top level of the script.
+- `order(item, read, key)` sees one item and its key, and returns its position: a list that attn compares part by part. The first part names the item's section. Return `nil` to leave the item out. attn places items a few milliseconds at a time, so a change to many items shows over a few frames.
 - `head(section)`, when the spec has it, builds the head of a section. `ui.list` draws it before the section's first item, in the same scroll. A head reads other data through `kept.read`, such as `kept.read.item("attn.beds", section)` for a list whose sections are bed ids. attn draws the head again when the list changes or a value it read changes. Group items under heads this way, in one list, not with one `ui.list` for each group.
-- `row(item, read, at)` builds one row. attn builds rows only while they are on screen, and builds a row again only when its item, what it read, or `at.selected` changes.
+- `row(item, read, at)` builds one row; `at.key` is the item's key. attn builds rows only while they are on screen, and builds a row again only when its item, what it read, or `at.selected` changes.
 - `read.item(list, key)` and `read.value(...)` read other data. attn records each read and runs the function again for an item only when something it read changes. Read the narrowest value you need: an order function that reads a setting places every item again when that setting changes.
 - `read.passed(time)` is false until an RFC 3339 time, and places the item again at that time. In a row, `read.since(time)` and `read.clock(time)` draw the row again each minute.
 - Items, and every value `read` returns, are read-only. A write stops the function with an error.
 - `ui.list({ from, key, sections, onOpen, rowHeight })` shows a list. `sections` shows only the items of the sections it names, still in the list's order. The list scrolls on its own, so keep it the last child of a column that has `grow = 1` and `minH = 0`. ↑ and ↓ move its cursor over items, and ↩ calls `onOpen`.
 - `list:sections()` names the sections that hold an item, in the list's order. `list:count(section)` and `list:len()` count placed items. `list:items(section, n)` returns placed items in the list's order, read-only: of one section, or of all when `section` is nil, and the first `n`, or all when `n` is nil. None of them builds rows.
-- `attn.run(command, args)` runs a command and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`. It runs only from the person's own press or key. attn's own commands are `open`, `settle`, `snooze` and `unsnooze` on the agent `args.id` names, and `desktop` on the desktop `args.id` names. Their names will change when attn names its commands by action id. Any other name runs the module's own `[command.<name>]`.
+- `attn.run(command, args)` runs a command and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`. It runs only from the person's own press or key. attn's own commands are `open`, `settle`, `snooze` and `unsnooze` on the agent `args.id` names, and `desktop` on the desktop `args.id` names. Their names will change when attn names its commands by action id. `data.put` and `data.remove` change the module's own data. Any other name runs the module's own `[command.<name>]`.
+- `attn.now()` is the time as RFC 3339, for a handler to stamp what it writes.
 - With the attention queue flow on, attn's next and previous agent (⌘↓ and ⌘↑) follow the first list of the sidebar's screen.
 
 ## attn's elements in a screen
 
 - `ui.popover({ key, anchor, open, side, align, gap, label, onHover }, children)` draws beside the element keyed `anchor`, a part of a list row included. The script owns `open`.
-- `ui.field({ key, label, placeholder, onChange, onSubmit })` is attn's one-line text field. `onChange` and `onSubmit` get an event whose `text` is the field's text. attn keeps the text under the screen and `key`, so it outlasts a new version of the module.
+- `ui.field({ key, label, placeholder, clears, onChange, onSubmit })` is attn's one-line text field. `onChange` and `onSubmit` get an event whose `text` is the field's text. attn keeps the text under the screen and `key`, so it outlasts a new version of the module. With `clears = true`, Return empties the field once `onSubmit` has its text.
 - `ui.button({ label, look, disabled, onPress })` is attn's button, with `look` one of `primary`, `quiet` or `danger`. With `icon` and `key`, it draws attn's icon of that name as an icon button, with `label` as its name.
 - `ui.icon(name, { size, color })` draws one of attn's icons, with `size` `"small"` or regular and `color` one of attn's palette names.
+
+## A module's own data
+
+A module keeps its own values at the home under each name its `module.toml` declares with `[data.<name>]`. The Mac's screens read them under the module's name, then the data's name: the tasks module's `[data.todo]` is `tasks.todo`. The phone is not sent them. A list of things is a keyed list, a map from each item's key to the item, so `kept.list("tasks.todo", spec)` lists the tasks, and a change to one task reaches the screen as that task's change.
+
+A screen writes its own module's data with `attn.run("data.put", { path, value })` and `attn.run("data.remove", { path })`, from the person's press or key, where the data's `by` names the person. The path is the data's name, then a key at each level, separated by slashes, as `attn module data put` takes it. The home is the one writer: the screen shows the change when the home sends it back. `attn.now()` is exact to the second, so a key made from it needs a suffix when the screen already holds that key:
+
+```luau
+local function add(title: string)
+	local added = attn.now()
+	local key, n = added, 1
+	while kept.read.item("tasks.todo", key) ~= nil do
+		n += 1
+		key = added .. "-" .. n
+	end
+	attn.run("data.put", { path = "todo/" .. key, value = { title = title, added = added } })
+end
+```
+
+An agent writes the same data from the command line with `attn module data put <module> <path> '<json>'` where the data's `by` names `agent`, and the module's program with its put and remove lines (see Programs). No screen needs to be open.
 
 ## module.toml
 
 | Key | Takes |
 |---|---|
-| `name` | The module's name, the same as its folder. Required. |
+| `name` | The module's name, the same as its folder, and not `attn`. Required. |
 | `title` | The name people see. Required. |
 | `[screen.<name>]` | `script`: a `.luau` file in the folder. `place`: `sidebar`, `tile` or `title-bar`. A `title-bar` screen takes `at`: `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar, in the queue flow, with the sidebar hidden. |
-| `[data.<name>]` | Values the module keeps at the home, read with `attn module data get` and changed with `attn module data put`. `keep = true` saves them across restarts. `by`: who may change them, `["person"]` when absent. |
+| `[data.<name>]` | Values the module keeps at the home, read by screens as `<module>.<name>` and with `attn module data get`, and changed with `attn module data put` or a screen's `data.put`. `keep = true` saves them across restarts, as one JSON file for each name. `by`: who may change them, `["person"]` when absent. |
 | `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start`: `"always"`, or `every`: `"1m"`. |
 | `[command.<name>]` | A command that `attn module run` hands to a program. `effect`: `read`, `record` or `act`. `by`: `["person"]`, `["agent"]` or both. `program`: the program that runs it. |
 

@@ -1004,7 +1004,8 @@ pub(crate) fn options<S: 'static>(
         .setup(move |host| {
             doors::bind(host, bound.clone())?;
             if let Some(screen) = &binds {
-                doors::bind_attn(host, bound.clone())?;
+                let at = screen.clone();
+                doors::bind_attn(host, bound.clone(), move || at.now())?;
                 screen::bind(host, screen)?;
             }
             Ok(())

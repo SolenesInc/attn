@@ -38,7 +38,7 @@ end
 local kept = {}
 function kept.list(path: string, spec)
 	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or type(spec.row) ~= "function" or (spec.head ~= nil and type(spec.head) ~= "function") then
-		error("kept.list(path, { order = function(item, read), row = function(item, read, at), head = function(section)? })", 2)
+		error("kept.list(path, { order = function(item, read, key), row = function(item, read, at), head = function(section)? })", 2)
 	end
 	local id = declare(path, spec.head ~= nil)
 	lists[id] = spec
@@ -51,7 +51,7 @@ local function place()
 		if id == nil then
 			return
 		end
-		placed(lists[id].order(item_of(id, key), read))
+		placed(lists[id].order(item_of(id, key), read, key))
 	end
 end
 local function row()
@@ -513,6 +513,11 @@ impl Screen {
         }
     }
 
+    /// The time as RFC 3339 in UTC, to the second.
+    pub(crate) fn now(&self) -> String {
+        self.shared.now()
+    }
+
     /// The keys of the screen's first list, in order: what attn's own actions follow.
     pub(crate) fn order_keys(&self) -> Option<Rc<[String]>> {
         self.lists.borrow_mut().first_mut().map(List::keys)
@@ -969,6 +974,7 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
             .ok_or_else(|| mlua::Error::runtime("no row is being built"))?;
         let at = lua.create_table()?;
         at.raw_set("selected", selected)?;
+        at.raw_set("key", key.as_str())?;
         at.set_readonly(true);
         Ok((id as i64 + 1, key, at))
     })?;

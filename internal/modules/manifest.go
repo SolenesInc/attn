@@ -127,6 +127,10 @@ var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompi
 
 func ValidName(name string) bool { return namePattern().MatchString(name) }
 
+// ReservedName is the root of attn's own data in every screen's kept data, beside each module's
+// own data under the module's name, so no module takes it.
+const ReservedName = "attn"
+
 // ParseManifest reads module.toml for the module named name, whose folder holds files.
 func ParseManifest(name string, files Files) (Manifest, error) {
 	content, ok := files[ManifestName]
@@ -146,6 +150,8 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	switch {
 	case m.Name == "":
 		problems = append(problems, "name is required")
+	case m.Name == ReservedName:
+		problems = append(problems, fmt.Sprintf("name %q is where screens read attn's own data; name the module otherwise", ReservedName))
 	case m.Name != name:
 		problems = append(problems, fmt.Sprintf("name is %q, but the folder is %q", m.Name, name))
 	}

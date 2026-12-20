@@ -219,7 +219,8 @@ fn popover(doors: SharedDoors) -> HostNode {
 
 /// A script's `ui.field({ key = "note", placeholder = "Add a note", onSubmit = f })`: a one-line
 /// text field whose text, selection and undo the host keeps under the screen's name and `key`,
-/// outside the script, so they outlast a restart. `onChange` and `onSubmit` hear its `text`.
+/// outside the script, so they outlast a restart. `onChange` and `onSubmit` hear its `text`;
+/// with `clears = true`, a submit empties the field once `onSubmit` has its text.
 fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNode {
     HostNode::new("field", move |args| {
         let key = args
@@ -246,9 +247,13 @@ fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNod
                     p.run(s, tx, event);
                 });
             }
+            let clears = args.flag("clears");
             if let Some(p) = args.press_later("onSubmit") {
                 input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
                     let event = text(s, &name, &key);
+                    if clears {
+                        *fields(s).edit(&name, &key) = rune::TextEdit::default();
+                    }
                     p.run(s, tx, event);
                 });
             }
@@ -256,7 +261,12 @@ fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNod
         let field: El = attn_ui::system::line_box(input, FieldState::Ready, &t).into();
         Ok(field.key(shown_as))
     })
-    .props(|n| matches!(n, "label" | "placeholder" | "onChange" | "onSubmit"))
+    .props(|n| {
+        matches!(
+            n,
+            "label" | "placeholder" | "clears" | "onChange" | "onSubmit"
+        )
+    })
 }
 
 /// A script's `ui.list({ from = kept.list(...), onOpen = function(event), rowHeight = 28 })`: the

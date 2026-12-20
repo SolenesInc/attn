@@ -64,6 +64,7 @@ export type Position = { string | number }
 
 export type At = {
 	selected: boolean, -- the list's cursor is on this row
+	key: string, -- the row's item's key in its keyed list
 }
 
 export type List = {
@@ -82,9 +83,11 @@ export type Outcome = {
 declare kept: {
 	-- A keyed list held in the order its order function gives. order returns nil to leave an
 	-- item out. With head, ui.list draws each section's head before its first item, in the
-	-- list's one scroll. Items and what read returns are read-only.
+	-- list's one scroll. Items and what read returns are read-only. path names attn's own data
+	-- under attn, such as "attn.sessions", and a module's own data under the module's name and
+	-- the name its [data] declares, such as "tasks.todo".
 	list: (path: string, spec: {
-		order: (item: any, read: Read) -> Position?,
+		order: (item: any, read: Read, key: string) -> Position?,
 		row: (item: any, read: Read, at: At) -> any,
 		head: ((section: string) -> any)?,
 	}) -> List,
@@ -101,8 +104,12 @@ declare attn: {
 	--                              monday; without until, opens attn's snooze menu
 	--   unsnooze  { id }           wakes a snoozed agent
 	--   desktop   { id }           shows the desktop with that id in attn.desktops
+	-- The screen's own module's data, as the person, where its [data] by names the person:
+	--   data.put     { path, value }  puts value at path, such as "todo/milk"
+	--   data.remove  { path }         removes what is at path
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
+	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 }
 
 -- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.

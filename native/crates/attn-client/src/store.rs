@@ -5,11 +5,11 @@ use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
-    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage, ModuleScreen,
-    ModuleSourceEvent, OutpostInfo, PR, PairedSender, PhonesUpdatedMessage, PluginInfo,
-    PluginIssue, Profile, RepoState, Seed, SenderPairingRequest, SendersUpdatedMessage, Session,
-    SessionLedgerEntry, SharedCodexState, TerminalBinding, UpdateRun, Vent, Worktree,
-    WorktreeSweepEntry,
+    GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
+    ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent, OutpostInfo, PR, PairedSender,
+    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
+    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
+    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -147,6 +147,9 @@ pub struct Facts {
     pub profiles: Arc<Profiles>,
     /// The modules that run for the selected profile, by name, as the daemon last sent them.
     pub modules: Arc<BTreeMap<String, Arc<ModuleSource>>>,
+    /// Each module's own data for the selected profile, by module: a map by the top-level name the
+    /// module declares.
+    pub module_data: Arc<BTreeMap<String, Arc<ModuleData>>>,
     pub desktops: Arc<Vec<Desktop>>,
     /// The tiles the last arrangement moved between the selected profile's desktops, each from
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
@@ -260,6 +263,60 @@ pub struct ModuleSource {
     pub version: i64,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
+}
+
+/// A module's data as the home's changes left it. Each map holds its entries behind their own
+/// `Arc`, so a change copies only the maps on its path and every other part keeps its pointer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ModuleData {
+    Map(BTreeMap<String, Arc<ModuleData>>),
+    Value(serde_json::Value),
+}
+
+impl Default for ModuleData {
+    fn default() -> Self {
+        ModuleData::Map(BTreeMap::new())
+    }
+}
+
+impl ModuleData {
+    pub fn of(value: serde_json::Value) -> Self {
+        match value {
+            serde_json::Value::Object(fields) => ModuleData::Map(
+                (fields.into_iter())
+                    .map(|(key, value)| (key, Arc::new(ModuleData::of(value))))
+                    .collect(),
+            ),
+            value => ModuleData::Value(value),
+        }
+    }
+
+    /// Puts `value` at `path`, or removes what is there when `value` is none, as the home did.
+    pub fn change(&mut self, path: &[String], value: Option<serde_json::Value>) {
+        let Some((first, rest)) = path.split_first() else {
+            return;
+        };
+        if !matches!(self, ModuleData::Map(_)) {
+            if value.is_none() {
+                return;
+            }
+            *self = ModuleData::default();
+        }
+        let ModuleData::Map(map) = self else {
+            return;
+        };
+        if rest.is_empty() {
+            match value {
+                Some(value) => map.insert(first.clone(), Arc::new(ModuleData::of(value))),
+                None => map.remove(first),
+            };
+            return;
+        }
+        if value.is_none() && !map.contains_key(first) {
+            return;
+        }
+        Arc::make_mut(map.entry(first.clone()).or_default()).change(rest, value);
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -970,6 +1027,7 @@ impl Store {
                 facts.session_revisions.last,
             ));
             facts.modules = Arc::default();
+            facts.module_data = Arc::default();
             facts.shared_codex = Arc::new(Some(SharedCodex {
                 profile_id: state.selected_profile_id.clone().unwrap_or_default(),
                 state: state.shared_codex,
@@ -1331,6 +1389,21 @@ impl Store {
                 return Slices::NONE;
             }
             Arc::make_mut(&mut facts.modules).remove(module);
+            Arc::make_mut(&mut facts.module_data).remove(module);
+            Slices::MODULES
+        });
+    }
+
+    pub(crate) fn change_module_data(&self, event: ModuleDataChangedEvent) {
+        self.change(|facts| {
+            if event.profile_id != facts.profiles.selected || event.changes.is_empty() {
+                return Slices::NONE;
+            }
+            let all = Arc::make_mut(&mut facts.module_data);
+            let data = Arc::make_mut(all.entry(event.module).or_default());
+            for change in event.changes {
+                data.change(&change.path, change.value);
+            }
             Slices::MODULES
         });
     }
@@ -1505,6 +1578,7 @@ impl Store {
                 facts.vents = Arc::default();
                 facts.home_paths = Arc::default();
                 facts.modules = Arc::default();
+                facts.module_data = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
                     | Slices::VENTS

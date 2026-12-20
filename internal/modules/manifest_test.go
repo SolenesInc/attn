@@ -39,6 +39,7 @@ program = "sync"
 `, nil},
 		{"the folder's name differs", "name = \"other\"\ntitle = \"Board\"\n", []string{`name is "other", but the folder is "board"`}},
 		{"no title", "name = \"board\"\n", []string{"title is required"}},
+		{"the name of attn's own data", "name = \"attn\"\ntitle = \"Board\"\n", []string{`name "attn" is where screens read attn's own data`}},
 		{"an unknown key", head + "colour = \"red\"\n", []string{"colour is not a key module.toml takes"}},
 		{"a screen without a script or a known place", head + "[screen.board]\nplace = \"window\"\n", []string{
 			"screen.board: script is required", `screen.board: place "window" is not tile, sidebar or title-bar`}},

@@ -1,0 +1,183 @@
+use std::collections::BTreeMap;
+
+use attn_app::Action;
+use attn_protocol::{
+    ModuleDataChange, ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent, Profile,
+    ProfileArrangementChangedMessage,
+};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Target, World, message};
+use serde_json::{Value, json};
+
+use super::palette::chord;
+use super::queue::{one_desktop, plain};
+use super::sidebar::session;
+
+const MANIFEST: &str = include_str!("../../../../../internal/modules/testdata/tasks/module.toml");
+const SCREEN: &str = include_str!("../../../../../internal/modules/testdata/tasks/tasks.luau");
+
+fn the_tasks_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "tasks".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([
+            ("module.toml".to_owned(), MANIFEST.to_owned()),
+            ("tasks.luau".to_owned(), SCREEN.to_owned()),
+        ]),
+        screens: vec![ModuleScreen {
+            name: "tasks".into(),
+            place: "tile".into(),
+            script: "tasks.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn changed(path: &[&str], value: Option<Value>) -> ModuleDataChangedEvent {
+    ModuleDataChangedEvent {
+        module: "tasks".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: path.iter().map(|part| (*part).to_owned()).collect(),
+            value,
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
+}
+
+fn open_tasks(world: &World) -> Vec<String> {
+    let screen = world.screen();
+    if screen.find(Target::key("todo")).is_none() {
+        return Vec::new();
+    }
+    (screen.descendants(Target::key("todo")).into_iter())
+        .filter(|node| node.role == "list-item")
+        .filter_map(|node| node.name)
+        .collect()
+}
+
+#[test]
+fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_show_from_its_data()
+{
+    let mut initial = one_desktop(vec![session("a1", "working")]);
+    (initial.settings.get_or_insert_with(BTreeMap::new))
+        .insert("modules_enabled".into(), "true".into());
+    let desktop = initial
+        .desktops
+        .as_ref()
+        .and_then(|d| d.first())
+        .cloned()
+        .expect("one desktop");
+    let mut world = World::start(super::palette::daemon(initial, vec![]));
+    world.open_desktop();
+    world.daemon.emit(the_tasks_module());
+    world.daemon.emit(changed(
+        &["todo"],
+        Some(json!({"milk": {"title": "Buy milk", "added": "2026-11-01T09:00:00Z"}})),
+    ));
+    world.daemon.on("desktop_dock_tile", move |request| {
+        let mut docked = desktop.clone();
+        let leaf = json!({"type": "tile", "tile_id": request["tile_id"], "tile_kind": request["tile_kind"],
+            "tile_params": request["tile_params"]});
+        docked.tree_json = row([pane("p0"), leaf]).to_string();
+        docked.revision += 1;
+        docked.active_pane_id = request["tile_id"].as_str().unwrap_or_default().to_owned();
+        message(ProfileArrangementChangedMessage {
+            profile: Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: docked.id.clone(),
+                ..Profile::default()
+            },
+            desktops: vec![docked],
+            ..ProfileArrangementChangedMessage::new()
+        })
+    });
+    world.daemon.on("change_module_data", |request| {
+        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap_or_default();
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        vec![
+            json!({"event": "change_module_data_result", "request_id": request["request_id"], "success": true,
+                "result": {"module": "tasks", "path": path, "changed": true}}),
+            message(changed(&path, request.get("value").cloned())),
+        ]
+    });
+
+    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
+    world.gesture(|app| app.type_text("Show Tasks in a tile"));
+    world.gesture(|app| app.key(plain(rune::Key::Enter)));
+    world.settle_until("the Tasks tile lists the saved task", |world| {
+        open_tasks(world) == ["Buy milk"]
+    });
+
+    world.gesture(|app| app.click(Target::key("new-task")));
+    world.gesture(|app| app.type_text("Call Ada"));
+    world.gesture(|app| app.key(plain(rune::Key::Enter)));
+    world.settle_until("the typed task comes back from the home", |world| {
+        open_tasks(world) == ["Buy milk", "Call Ada"]
+    });
+    let added = world.daemon.sent_of("change_module_data");
+    assert_eq!(added.len(), 1, "one submit sends one change");
+    assert_eq!(
+        (
+            &added[0]["module"],
+            &added[0]["path"][0],
+            &added[0]["value"]["title"]
+        ),
+        (&json!("tasks"), &json!("todo"), &json!("Call Ada")),
+        "the field's text is put into the module's todo"
+    );
+    let field = (world
+        .screen()
+        .descendants(Target::key("new-task"))
+        .into_iter())
+    .find(|node| node.role == "text-input")
+    .expect("the field holds a text input");
+    assert_eq!(
+        field.value.as_deref().unwrap_or_default(),
+        "",
+        "the field empties once it submits"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Complete Buy milk")));
+    world.settle_until("the completed task leaves the list", |world| {
+        open_tasks(world) == ["Call Ada"]
+    });
+    let completed = world.daemon.sent_of("change_module_data");
+    assert_eq!(
+        (
+            completed.len(),
+            &completed[1]["path"],
+            completed[1]["value"]["at"].is_string()
+        ),
+        (2, &json!(["done", "milk"]), true),
+        "completing puts the task's key into done, with the time"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .find(Target::key("open-count"))
+            .and_then(|n| n.name),
+        Some("1 open".to_owned())
+    );
+    let ada = completed[0]["path"][1]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    world.daemon.emit(changed(
+        &["todo", &ada, "title"],
+        Some(json!("Call Ada back")),
+    ));
+    world.settle_until("a change to one field of a task redraws its row", |world| {
+        open_tasks(world) == ["Call Ada back"]
+    });
+
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "once the new tile's arrival has shown, the Tasks screen draws nothing more"
+    );
+}

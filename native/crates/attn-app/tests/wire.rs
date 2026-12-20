@@ -94,6 +94,7 @@ mod wire {
     mod markdown_annotations;
     mod markdown_ids;
     mod migration_failure;
+    mod module_data;
     mod module_screens;
     mod modules;
     mod new_agent;

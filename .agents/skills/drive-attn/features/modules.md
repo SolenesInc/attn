@@ -2,7 +2,7 @@
 
 A module is a folder of Luau scripts and a `module.toml` that changes what attn
 shows: each screen it declares draws in a place, the sidebar, the title bar or
-a tile, over attn's own data kept as keyed lists. People pick a sidebar screen
+a tile, over attn's own data and the module's own data, kept as keyed lists. People pick a sidebar screen
 and open screens in tiles; agents write, check, apply and undo modules with
 `attn module`. The built-in Sessions module lists the profile's agents in the
 order attn's own sidebar uses. Behind the experimental `modules_enabled`
@@ -21,10 +21,11 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 - `list-heads`: a kept list's `head` draws each section's head before its first item, in the same scroll; `list:sections()` names the sections that hold an item.
 - `list-carry`: a new version of a screen keeps each list's cursor and scroll when it declares the list over the same path and `ui.list` key.
 - `screen-commands`: `attn.run(command, args)` from a press or key runs `open`, `settle`, `snooze` (`until`: RFC 3339 or 30m–8h, tomorrow, saturday, monday; none opens the menu), `unsnooze` or `desktop` (`id` from `attn.desktops`), and answers `{outcome, reason?}`.
-- `module-commands`: `attn.run` with any other name runs the screen's own module command on the home (`run_module_command`) and answers with its outcome.
+- `module-commands`: `attn.run` with a name other than those above and `data.put` or `data.remove` runs the screen's own module command on the home (`run_module_command`) and answers with its outcome.
 - `module-programs`: `attn module start|stop|programs|run`; a program writes put, remove and done lines and reads call lines (`internal/daemon/module_programs.go`). It answers a call `ok`, `refused` or `unknown` with its reason; a call it never answers ends `unknown` when it ends. A stdout line over 16 MiB (`moduleProgramLineMax`) ends it, and its log says why.
 - `screen-popover`: `ui.popover({key, anchor, open, side, align, gap, label, onHover}, children)` draws beside the element keyed `anchor`, a part in a `ui.list` row included; the script owns `open`, and its hover area spans the gap so the pointer can cross.
-- `screen-field`: `ui.field({key, label, placeholder, onChange, onSubmit})` is attn's text field; its text, selection and undo outlast the module's source applied again.
+- `screen-field`: `ui.field({key, label, placeholder, clears, onChange, onSubmit})` is attn's text field; its text, selection and undo outlast the module's source applied again, and `clears = true` empties it on Return once `onSubmit` has its text.
+- `module-data`: a module's `[data.<name>]` reaches each Mac screen as `<module>.<name>`, each change at the narrowest path that differs; a screen writes it as the person with `attn.run("data.put"|"data.remove")` (`change_module_data`), an agent with `attn module data put`. `order(item, read, key)` and `at.key` give an item's key; `attn.now()` stamps a write. No module is named `attn`.
 - `screen-icons`: `ui.icon(name)` and `ui.button({icon, key, label})` draw attn's icons by name; `list:items(section, n)` reads a kept list's first items.
 - `phone-screen`: an iPhone paired at Home Gateway api 27 runs the profile's sidebar screen (`sidebar.screen`, or else the first `sidebar` screen) from `module_sources` and `attn_data`; a press opens the agent through the phone's navigation, other commands are refused, and "Share timing" exports module-code time per change from real use.
 - `agent-steps`: with the attention queue flow on, next and previous agent follow the sidebar screen's first list while it fills the sidebar place, shown or hidden; with it off they step desktops, as without modules.
@@ -47,7 +48,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 ### Triggers
 
-- None. A change to attn's data reaches each screen as a keyed change the next frame; on the phone, the home sends it on the next state push (`homeGatewaySendModules`, `internal/daemon/home_gateway_modules.go`).
+- None. A change to attn's data or a module's data reaches each screen as a keyed change the next frame; on the phone, the home sends it on the next state push (`homeGatewaySendModules`, `internal/daemon/home_gateway_modules.go`).
 
 ## Driving it
 
@@ -63,19 +64,20 @@ Preconditions:
 - **Title bar.** With the Sessions sidebar, hide the sidebar: `sessions-bar.pill` replaces `queue-bar.pill`. Hover it: `sessions-bar.peek` opens 6 pt below, stays open as the pointer moves into it, and closes when the pointer leaves both. A row opens its agent; a desktop chip goes to its desktop.
 - **An agent changes the sidebar.** Ask a fresh agent in the instance, in one sentence, for a change to the sidebar, such as grouping agents by bed. The agent reads `attn module guide`, runs `attn module edit sessions`, edits the screen, and runs `attn module apply sessions`. The sidebar redraws with the cursor and scroll where they were. `attn module undo sessions` brings back the version that ran before.
 - **Tile.** Palette "Show Sessions in a tile": a `MOD` tile docks right with the same list; running the palette again goes to it.
+- **A module's own data.** Copy `internal/modules/testdata/tasks/` into `attn module new tasks`'s folder and `./attn module apply tasks`, then palette "Show Tasks in a tile": type a task in `new-task` and press Return; the row appears once the home sends it back, and the field empties. Press "Complete <task>": the row leaves. `./attn module data get tasks todo` and the folder's `../.data/tasks/todo.json` and `done.json` hold them. From an agent session, `./attn module data put tasks todo/<key> '{"title": "…"}'` adds a row with every screen closed; `./attn module data put tasks done/<key> …` is refused `not_allowed`.
 - **iPhone.** Pair the simulator (`scripts/ios-simulator/drive`) with the instance, then Queue → the home's **Module screens** row: the rows match the Mac's `module.sidebar` at the same moment; pressing one opens its agent. **Share timing** opens the share sheet with the timing table.
 - **Idle.** Record frames for 60 s with the sidebar idle; nothing draws after the first frame, and an owed turn's age redraws once a minute.
 
 ## Contexts
 
-- **Profiles**: `sidebar.screen` is per profile, and the app's kept data holds only the selected profile's sessions; a switch removes them all and feeds the new profile's.
-- **Phone**: the home sends only the paired profile's items; turning `modules_enabled` off sends no module and removes every item. A reconnect starts the screen over from what the home sends.
+- **Profiles**: `sidebar.screen` is per profile, and the app's kept data holds only the selected profile's sessions and module data; a switch removes them all and feeds the new profile's.
+- **Phone**: the home sends only the paired profile's items under attn, and no module's own data; turning `modules_enabled` off sends no module and removes every item. A reconnect starts the screen over from what the home sends.
 - **Outposts**: an agent on an unreachable machine stays in its band, dimmed, without buttons, and next agent skips it.
 - **Performance and idle cost**: placing runs at most 4 ms a turn, shown or not; rows build only while shown; nothing runs while no data changes. Receipts: `cargo run -p attn-tile --release --example measure` (`native/crates/attn-tile/src/timing`).
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/modules.rs` (includes the check that `attn.d.luau` names every field the app feeds), `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/module_data.rs` (the Tasks module from `internal/modules/testdata/tasks/` in a tile), `internal/daemon/module_data_wire_test.go`, `native/crates/attn-app/tests/wire/modules.rs` (includes the check that `attn.d.luau` names every field the app feeds), `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
 - Phone: `mobile/app/src/Modules.play.test.ts`.
 - Screens: `native/crates/attn-tile/tests/screens.rs`.
 

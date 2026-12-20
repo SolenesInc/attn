@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "1382c6786db5";
+pub const PROTOCOL_VERSION: &str = "20604bffc127";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3055,6 +3055,68 @@ impl Default for CancelCountdownMessage {
 }
 
 impl CancelCountdownMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangeModuleDataMessage {
+    pub cmd: String,
+    pub module: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub path: Vec<String>,
+    pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<serde_json::Value>,
+}
+
+impl Default for ChangeModuleDataMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "change_module_data".to_string(),
+            module: Default::default(),
+            path: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            value: Default::default(),
+        }
+    }
+}
+
+impl ChangeModuleDataMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangeModuleDataResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<ModuleDataChangeResult>,
+    pub success: bool,
+}
+
+impl Default for ChangeModuleDataResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "change_module_data_result".to_string(),
+            request_id: Default::default(),
+            result: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl ChangeModuleDataResultEvent {
     #[must_use]
     pub fn new() -> Self {
         Self::default()

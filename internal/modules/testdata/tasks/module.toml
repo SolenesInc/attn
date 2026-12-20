@@ -1,0 +1,13 @@
+name  = "tasks"
+title = "Tasks"
+
+[screen.tasks]
+script = "tasks.luau"
+place  = "tile"
+
+[data.todo]
+keep = true
+by   = ["person", "agent"]
+
+[data.done]
+keep = true

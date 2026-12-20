@@ -123,7 +123,7 @@ func dataPath(path string) []string {
 	return strings.Split(strings.Trim(path, "/"), "/")
 }
 
-func (d *Daemon) moduleDataTarget(c command.Caller, module, path string) (string, modules.Manifest, modules.Change, modules.Data, error) {
+func (d *Daemon) moduleDataTarget(c command.Caller, module string, path []string) (string, modules.Manifest, modules.Change, modules.Data, error) {
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return "", modules.Manifest{}, modules.Change{}, modules.Data{}, err
@@ -132,7 +132,7 @@ func (d *Daemon) moduleDataTarget(c command.Caller, module, path string) (string
 	if err != nil {
 		return "", modules.Manifest{}, modules.Change{}, modules.Data{}, refusedModule(err)
 	}
-	change := modules.Change{Path: dataPath(path)}
+	change := modules.Change{Path: path}
 	declared, err := source.Manifest.CheckChange(change)
 	if err != nil {
 		return "", modules.Manifest{}, modules.Change{}, modules.Data{}, refusedModule(err)
@@ -141,7 +141,7 @@ func (d *Daemon) moduleDataTarget(c command.Caller, module, path string) (string
 }
 
 func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command.ModuleDataGetArgs) (any, error) {
-	profile, manifest, change, _, err := d.moduleDataTarget(c, a.Module, a.Path)
+	profile, manifest, change, _, err := d.moduleDataTarget(c, a.Module, dataPath(a.Path))
 	if err != nil {
 		return nil, err
 	}
@@ -167,14 +167,43 @@ func (d *Daemon) runModuleDataPut(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, refusedModule(err)
 	}
-	return d.writeModuleData(c, a.Module, a.Path, value)
+	return d.writeModuleData(c, a.Module, dataPath(a.Path), value)
 }
 
 func (d *Daemon) runModuleDataRemove(_ context.Context, c command.Caller, a command.ModuleDataRemoveArgs) (any, error) {
-	return d.writeModuleData(c, a.Module, a.Path, nil)
+	return d.writeModuleData(c, a.Module, dataPath(a.Path), nil)
 }
 
-func (d *Daemon) writeModuleData(c command.Caller, module, path string, value any) (any, error) {
+// handleChangeModuleData changes a module's data for the person pressing in an app, under the same
+// check as the CLI's put and remove.
+func (d *Daemon) handleChangeModuleData(client *wsClient, msg *protocol.ChangeModuleDataMessage) {
+	event := protocol.ChangeModuleDataResultEvent{Event: protocol.EventChangeModuleDataResult, RequestID: msg.RequestID}
+	var value any
+	if msg.Value != nil {
+		encoded, err := json.Marshal(msg.Value)
+		decoded := any(nil)
+		if err == nil {
+			decoded, err = modules.DecodeValue(encoded)
+		}
+		if err != nil {
+			event.Error = protocol.Ptr(err.Error())
+			d.sendToClient(client, event)
+			return
+		}
+		value = decoded
+	}
+	result, err := d.writeModuleData(command.Caller{Profile: msg.ProfileID}, msg.Module, msg.Path, value)
+	event.Success = err == nil
+	if err != nil {
+		event.Error = protocol.Ptr(err.Error())
+	} else {
+		changed := result.(protocol.ModuleDataChangeResult)
+		event.Result = &changed
+	}
+	d.sendToClient(client, event)
+}
+
+func (d *Daemon) writeModuleData(c command.Caller, module string, path []string, value any) (any, error) {
 	profile, manifest, change, declared, err := d.moduleDataTarget(c, module, path)
 	if err != nil {
 		return nil, err

@@ -499,6 +499,9 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 	if !ValidName(name) {
 		return Module{}, refused(CodeBadName, "%q is not a module name: use lowercase letters, digits and dashes, starting with a letter", name)
 	}
+	if name == ReservedName {
+		return Module{}, refused(CodeBadName, "%q is where screens read attn's own data; name the module otherwise", name)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if BuiltIn(name) {
