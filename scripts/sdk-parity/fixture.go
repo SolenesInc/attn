@@ -44,9 +44,9 @@ func fixtureCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	batch := filepath.Join(runsDir(), "fixture-"+time.Now().Format("20060102-150405"))
+	batch := fixtureBatch()
 	for _, name := range flags.Args() {
-		if err := recordFixture(name, f, versionDir, batch); err != nil {
+		if err := recordFixture(name, f, versionDir, batch, filepath.Join(corpusDir(), "fixtures")); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
@@ -95,7 +95,13 @@ func requestID(frame json.RawMessage) string {
 	return f.Response.RequestID
 }
 
-func recordFixture(name string, f fetched, versionDir, batch string) error {
+// fixtureBatch is where every fixture is recorded, as recordBatch is for scenarios.
+func fixtureBatch() string {
+	return filepath.Join(runsDir(), "fixture-"+time.Now().Format("20060102-150405"))
+}
+
+// recordFixture records the fixture name into out/<name>.
+func recordFixture(name string, f fetched, versionDir, batch, out string) error {
 	spec, data, err := readFixtureSpec(filepath.Join(corpusDir(), "fixtures", filepath.FromSlash(name)+".json"))
 	if err != nil {
 		return err
@@ -116,7 +122,7 @@ func recordFixture(name string, f fetched, versionDir, batch string) error {
 	var longest time.Duration
 	for i := range recordRuns {
 		root := filepath.Join(batch, filepath.FromSlash(name), fmt.Sprintf("fixture-%d", i))
-		rec, duration, refused, err := runFixture(spec, base.Spawns[0], stdin[0], f, versionDir, root)
+		rec, duration, refused, err := runFixture(spec, base.Spawns[0], stdin[0], f, versionDir, "", root)
 		if err != nil {
 			return fmt.Errorf("run %d: %w", i, err)
 		}
@@ -142,18 +148,19 @@ func recordFixture(name string, f fetched, versionDir, batch string) error {
 		Scenario: name, ScenarioSHA256: hex.EncodeToString(sum[:]), SDK: f.SDK, CLI: f.CLI, Platform: runtime.GOOS + "-" + runtime.GOARCH,
 		DurationMS: float64(longest.Milliseconds()), IdenticalRuns: recordRuns,
 	}
-	out := filepath.Join(corpusDir(), "fixtures", filepath.FromSlash(name))
-	if err := os.RemoveAll(out); err != nil {
+	dir := filepath.Join(out, filepath.FromSlash(name))
+	if err := os.RemoveAll(dir); err != nil {
 		return err
 	}
-	if err := first.Write(out); err != nil {
+	if err := first.Write(dir); err != nil {
 		return err
 	}
-	fmt.Printf("%s: %d identical runs; recorded to %s\n", name, recordRuns, out)
+	fmt.Printf("%s: %d identical runs; recorded to %s\n", name, recordRuns, dir)
 	return nil
 }
 
-func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMessage, f fetched, versionDir, root string) (sdkparity.Recording, time.Duration, []string, error) {
+// runFixture runs cli, or the pinned CLI in versionDir when cli is empty, through the tap and sends it the fixture's frames.
+func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMessage, f fetched, versionDir, cli, root string) (sdkparity.Recording, time.Duration, []string, error) {
 	for _, dir := range []string{"home/.claude", "home/.anthropic", "work", "bin", "tap"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			return sdkparity.Recording{}, 0, nil, err
@@ -173,7 +180,7 @@ func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMess
 		return sdkparity.Recording{}, 0, nil, err
 	}
 	defer proxy.Close()
-	claude, err := linkClaude(runSpec{root: root, versionDir: versionDir})
+	claude, err := linkClaude(runSpec{root: root, versionDir: versionDir, cli: cli})
 	if err != nil {
 		return sdkparity.Recording{}, 0, nil, err
 	}

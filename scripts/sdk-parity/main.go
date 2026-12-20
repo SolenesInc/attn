@@ -25,6 +25,9 @@ const usage = `usage: sdk-parity <command>
   matrix [--out dir]                       run the nightly matrix: live on the pinned, newest, floor and rotating CLIs, the player fidelity run and the drift report, with no network
   mutate [--out dir]                       kill mutants of the port's contract core with the in-force replay and list its unreached branches, each with its note from corpus/gaps.txt
   floor --probe                            probe paired CLIs downward from the pin and write the oldest that passes to pin.json's floor
+  bump <sdk-version> | bump --verify       move the pin to a release and record the corpus at it, then verify the port there; --verify only verifies
+  guard                                    print the newest SDK on npm and the version and path of the CLI claude_chat_executable resolves to
+  oldest-sdk [--cli path]                  print the oldest SDK the pinned CLI, or this claude, serves; fail when the pin is below it
   port-driver run.json                     drive the Go port through a run as driver.mjs drives the SDK (run by live)
   matrix-run plan.json                     run the matrix's checks with no network (run by matrix)
   loopback-only command [args ...]         bring loopback up in the matrix's network namespace and become the command (run by matrix on Linux)
@@ -81,6 +84,12 @@ func main() {
 		err = mutateCommand(os.Args[2:])
 	case "floor":
 		err = floorCommand(os.Args[2:])
+	case "bump":
+		err = bumpCommand(os.Args[2:])
+	case "guard":
+		err = guardCommand(os.Args[2:])
+	case "oldest-sdk":
+		err = oldestSDKCommand(os.Args[2:])
 	case portDriverCommand:
 		err = portDriver(os.Args[2:])
 	case matrixRunCommand:

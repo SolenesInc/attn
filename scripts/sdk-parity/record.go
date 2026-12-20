@@ -50,7 +50,7 @@ func recordCommand(args []string) error {
 			return err
 		}
 	}
-	batch := filepath.Join(runsDir(), time.Now().Format("20060102-150405"))
+	batch := recordBatch()
 	standIns := &standIns{dir: batch}
 	failed := 0
 	for _, name := range names {
@@ -164,6 +164,12 @@ type recordTo struct {
 	sdkEntrypoint bool
 }
 
+// recordBatch is where every scenario is recorded. The CLI counts the tokens of text that holds a run's root, so a
+// recording made elsewhere would differ in its token counts.
+func recordBatch() string {
+	return filepath.Join(runsDir(), time.Now().Format("20060102-150405"))
+}
+
 func recordScenario(name string, f fetched, versionDir, batch string, standIns *standIns, to recordTo) error {
 	sc, path, err := loadScenario(name)
 	if err != nil {
@@ -175,7 +181,7 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 	}
 	out := filepath.Join(to.dir, filepath.FromSlash(sc.Name))
 	tripwire := firstRecordingTripwire
-	if prior, err := sdkparity.ReadRecording(os.DirFS(out), "."); err == nil && prior.Meta.DurationMS > 0 {
+	if prior, err := committedRecording(sc.Name); err == nil && prior.Meta.DurationMS > 0 {
 		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
 	}
 	var first runResult
