@@ -10,7 +10,6 @@
       "--model=opus",
       "--permission-prompt-tool=stdio",
       "--disallowedTools=AskUserQuestion",
-      "--permission-mode=default",
       "--include-partial-messages",
       "--await-initialize"
     ],

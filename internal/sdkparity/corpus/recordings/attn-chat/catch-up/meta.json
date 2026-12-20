@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/catch-up",
-  "scenario_sha256": "1c28bd0f706758e6609dcbedaf90c50e8855be4cb93fc58ff3bd60051685e709",
+  "scenario_sha256": "e933ac37cb4040e3bb436d07a8e3c242fa8835ba6aee2bf6030e29a2bbcf49f8",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 441,
+  "duration_ms": 358,
   "identical_runs": 10
 }

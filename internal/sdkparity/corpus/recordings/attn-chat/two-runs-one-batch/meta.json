@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/two-runs-one-batch",
-  "scenario_sha256": "5681feb9a49c54310cc9d7b5d7c1ab545ad78e4181dd57e873fbd25389ee32f1",
+  "scenario_sha256": "8e70dd5031a940861c729578af1c477e9b9ea7081c61cfab3e31c78092d614c9",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 409,
+  "duration_ms": 468,
   "identical_runs": 10
 }

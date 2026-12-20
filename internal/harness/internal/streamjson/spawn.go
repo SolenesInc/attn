@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	permissionMode     = "default"
 	credentialHeader   = "Bearer ${" + harness.AgentCredentialEnv + "}"
 	systemPromptPreset = "claude_code"
 	chatTitle          = "attn chat"
@@ -60,7 +59,6 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	o := claudesdk.Options{
 		PathToClaudeCodeExecutable: claudesdk.Value(executable),
 		Env:                        append(claude.Identity(inAttn.Env(append(append([]string(nil), m.h.host.LoginEnv()...), def.Env...))), inheritedEnvSDKAdds...),
-		PermissionMode:             claudesdk.Value(permissionMode),
 		CanUseTool:                 allowEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),

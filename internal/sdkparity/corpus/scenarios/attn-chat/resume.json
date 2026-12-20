@@ -6,7 +6,6 @@
       "options": {
         "model": "opus",
         "effort": "high",
-        "permissionMode": "default",
         "disallowedTools": [
           "AskUserQuestion"
         ],
@@ -39,7 +38,6 @@
       "options": {
         "model": "opus",
         "effort": "high",
-        "permissionMode": "default",
         "disallowedTools": [
           "AskUserQuestion"
         ],

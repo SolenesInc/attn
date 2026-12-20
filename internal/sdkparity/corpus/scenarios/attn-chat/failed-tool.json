@@ -6,7 +6,6 @@
       "options": {
         "model": "opus",
         "effort": "high",
-        "permissionMode": "default",
         "disallowedTools": [
           "AskUserQuestion"
         ],
