@@ -166,7 +166,6 @@ func (h *Hub) read(p *peer, now time.Time) bool {
 
 // Now asks the process pid for its clock reading: when it started, moved by every step since.
 func (h *Hub) Now(ctx context.Context, pid int) (time.Time, error) {
-	reading := make(chan time.Time, 1)
 	h.mu.Lock()
 	var asked *peer
 	for p := range h.peers {
@@ -174,13 +173,19 @@ func (h *Hub) Now(ctx context.Context, pid int) (time.Time, error) {
 			asked = p
 		}
 	}
-	if asked != nil {
-		asked.readings = append(asked.readings, reading)
-	}
 	h.mu.Unlock()
 	if asked == nil {
 		return time.Time{}, fmt.Errorf("process %d is not on the stepped clock", pid)
 	}
+	return h.readClock(ctx, asked)
+}
+
+func (h *Hub) readClock(ctx context.Context, asked *peer) (time.Time, error) {
+	pid := asked.pid
+	reading := make(chan time.Time, 1)
+	h.mu.Lock()
+	asked.readings = append(asked.readings, reading)
+	h.mu.Unlock()
 	if _, err := fmt.Fprintln(asked.conn, "now"); err != nil {
 		return time.Time{}, fmt.Errorf("ask process %d for its time: %w", pid, err)
 	}
@@ -282,7 +287,20 @@ func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	return h.pending.await(ctx, &h.mu, name)
 }
 
+// AwaitIdle waits until no process has jobs in hand. It first reads each running process's clock, so it has read
+// every busy report a process sent before the call.
 func (h *Hub) AwaitIdle(ctx context.Context) ([]int, bool) {
+	h.mu.Lock()
+	var running []*peer
+	for p := range h.peers {
+		if p.ready && !h.stopped[p.pid] {
+			running = append(running, p)
+		}
+	}
+	h.mu.Unlock()
+	for _, p := range running {
+		_, _ = h.readClock(ctx, p)
+	}
 	for {
 		h.mu.Lock()
 		var busy []int
