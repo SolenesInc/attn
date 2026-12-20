@@ -1,0 +1,3 @@
+Chats can now hold an agent's permission request until the user answers it, behind the experimental, off-by-default `chat_approvals_enabled`. On both chat paths (Claude over stream-json, ACP agents), a held call shows as waiting on its row and the session reads `pending_approval`. The new `chat_approve` command answers `now` or `refuse` (the refusal's words reach the agent), and `chat_stop` cancels every waiting call.
+
+The held request lives in a new `held` table in the chat log. The reply to the agent and the release of the held row commit together, so a request held across a daemon restart gets exactly one answer. With the flag on, a chat's Claude starts with no `--permission-mode`, in the person's own mode. App and phone cards come in later slices.

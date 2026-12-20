@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "95116dbfaeb60f78f308884c052b845493923121",
+  "head": "dd50a1261a83d4d437e2cb780a6255f9e5809b45",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 75.847,
+    "ranOn": "dd50a1261a83d4d437e2cb780a6255f9e5809b45"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts",
+    "owner": "s-xk27ay"
+  },
+  "recordings": []
+}
