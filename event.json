@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: closing home raced program exit and recorded hanging module run as program ended",
+  "at": "2026-12-20T16:56:48.923Z",
+  "fixesBug": "9909d6a323697f00b55dfc3f47b8d393b18a97ce"
+}
