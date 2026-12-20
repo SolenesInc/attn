@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/delegationprefs"
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/machinename"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
@@ -319,13 +320,22 @@ func (d *Daemon) routedRepository(ctx context.Context, msg *protocol.DelegateMes
 }
 
 func (d *Daemon) delegationOffer(msg *protocol.DelegateMessage) func(ctx context.Context, host string) error {
-	agent := protocol.Deref(msg.Agent)
+	var agent string
+	var kind harness.Kind
 	if usesDelegationPreferences(msg) {
-		if resolved, err := d.delegationSelection(msg); err == nil {
-			agent = resolved
+		selection, err := d.delegationSelection(msg)
+		if err != nil {
+			return nil
 		}
+		agent, kind = selection.Harness, cmp.Or(protocol.Deref(selection.Kind), harness.Terminal)
+	} else {
+		var source *protocol.Session
+		if id := protocol.TrimID(protocol.Deref(msg.SourceSessionID)); id != "" {
+			source = d.store.Get(id)
+		}
+		agent, kind = delegationHarness(source, msg.Agent, msg.Kind)
 	}
-	return d.agentOffer(&protocol.SpawnSessionMessage{Agent: agent})
+	return d.agentOffer(&protocol.SpawnSessionMessage{Agent: agent, Kind: protocol.Ptr(kind)})
 }
 
 func (d *Daemon) startsInFlightLocked() map[string]int {
@@ -382,16 +392,16 @@ func (d *Daemon) launcherPool() []string {
 	return value.hosts
 }
 
-func (d *Daemon) delegationSelection(msg *protocol.DelegateMessage) (string, error) {
+func (d *Daemon) delegationSelection(msg *protocol.DelegateMessage) (delegationprefs.Selection, error) {
 	cfg, err := d.store.GetDelegationPreferences()
 	if err != nil {
-		return "", err
+		return delegationprefs.Selection{}, err
 	}
 	resolved, err := delegationprefs.Resolve(prompts.ExpandDelegationPreferences(cfg), delegationprefs.Request{Role: protocol.Deref(msg.Role), Choice: protocol.Deref(msg.Choice), Fallback: protocol.Deref(msg.Fallback), Harness: msg.Agent, Kind: msg.Kind, Model: msg.Model, Effort: msg.Effort})
 	if err != nil {
-		return "", err
+		return delegationprefs.Selection{}, err
 	}
-	return resolved.Selection.Harness, nil
+	return resolved.Selection, nil
 }
 
 var groupName = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`) })

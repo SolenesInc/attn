@@ -35,6 +35,7 @@ type routedOutpost struct {
 	scanHeld  atomic.Pointer[scanHold]
 	scans     atomic.Int32
 	hasClaude atomic.Bool
+	harnesses atomic.Pointer[[]protocol.Harness]
 	clones    atomic.Pointer[[]protocol.RepositoryCheckout]
 	catalogs  chan protocol.AgentCatalogMessage
 }
@@ -77,6 +78,9 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 					default:
 					}
 					harnesses := []protocol.Harness{}
+					if custom := o.harnesses.Load(); custom != nil {
+						harnesses = append(harnesses, *custom...)
+					}
 					if o.hasClaude.Load() {
 						harnesses = append(harnesses, protocol.Harness{ID: "claude", Name: "Claude Code", Terminal: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled}})
 					}
@@ -158,6 +162,11 @@ func routedAnswers(w *world, o *routedOutpost, farVitals bool) func() {
 
 func (o *routedOutpost) holds(path string) {
 	o.clones.Store(&[]protocol.RepositoryCheckout{{Path: path, Origin: "git@forge.test:acme/shop.git", Branch: "main"}})
+}
+
+func (o *routedOutpost) offers(harnesses ...protocol.Harness) {
+	copied := append([]protocol.Harness(nil), harnesses...)
+	o.harnesses.Store(&copied)
 }
 
 func routedStart(app *testworld.Peer, repository string, host string) protocol.SpawnSessionMessage {

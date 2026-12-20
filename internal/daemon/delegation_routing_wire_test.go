@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -165,5 +166,132 @@ func TestAMachinesGroupsAreShownAndNameARoutingUntilCleared(t *testing.T) {
 	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.HomeGroups) == 0 })
 	if result := trySetSetting(app, "delegation.routing", "gpu"); protocol.Deref(result.Success) || !strings.Contains(protocol.Deref(result.Error), "no machine or group") {
 		t.Errorf("routing to a group no machine holds answered %+v; want a refusal naming the machines and groups", result)
+	}
+}
+
+func TestDelegationRoutingChecksTheResolvedSessionKindOnEachCandidateMachine(t *testing.T) {
+	w := newWorld(t, fakeagent.Agy, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	routingOn(t, app)
+	setSetting(t, app, "chat_agents_enabled", "true")
+	setSetting(t, app, "delegation.routing", "auto")
+	projects := projectsFolder(t, app)
+	shop := cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+	runGit(t, shop, "update-ref", "refs/remotes/origin/main", "HEAD")
+	o := startRoutedOutpost(t, w, app, true)
+	o.holds("/far/projects/shop")
+
+	roles := buildRole()
+	roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(fakeagent.Agy), Kind: protocol.Ptr(protocol.SessionKindChat)}
+	if saved := savePreferences(app, roles); !saved.Success {
+		t.Fatalf("saving a chat-kind role for agy: %s", protocol.Deref(saved.Error))
+	}
+
+	assertOnHome := func(what string, result *protocol.DelegateResult, wantPane protocol.LayoutPaneKind) {
+		t.Helper()
+		route := protocol.Deref(result.Routing)
+		if route.Routing != "auto" || route.From != protocol.DelegationRouteSourceSetting || route.Machine == "" || route.Machine == "far" {
+			t.Errorf("%s: routed by %+v; want auto on the home", what, route)
+		}
+		if pane := app.Pane(string(result.SessionID)); pane.Kind != wantPane {
+			t.Errorf("%s: opened in pane %+v; want %s", what, pane, wantPane)
+		}
+	}
+
+	o.offers(protocol.Harness{
+		ID:   string(fakeagent.Agy),
+		Name: "agy",
+		Chat: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled},
+	})
+	roleReq := brief(shop, "Implement auto-routed chat role")
+	roleReq.Role = protocol.Ptr("build")
+	roleReq.Checkout = delegateNewWorktree("feat/role-chat", "origin/main")
+	roleDelegated, err := cli.Delegate(roleReq)
+	if err != nil {
+		t.Fatalf("auto-routed delegation with a chat-kind agy role: %v", err)
+	}
+	assertOnHome("chat-kind role", roleDelegated, protocol.LayoutPaneKindChat)
+
+	o.offers()
+	roleFilteredReq := delegateRepository(routedRepository, delegateNewWorktree("feat/role-chat-home-only", "main"))
+	roleFilteredReq.Agent = nil
+	roleFilteredReq.Role = protocol.Ptr("build")
+	roleFiltered, err := cli.Delegate(roleFilteredReq)
+	if err != nil {
+		t.Fatalf("auto-routed chat-kind role delegation when far lacks agy: %v", err)
+	}
+	assertOnHome("chat-kind role with far lacking agy", roleFiltered, protocol.LayoutPaneKindChat)
+
+	chatReq := delegateRepository(routedRepository, delegateNewWorktree("feat/flag-chat", "main"))
+	chatReq.Agent = protocol.Ptr(string(fakeagent.Agy))
+	chatReq.Kind = protocol.Ptr(protocol.SessionKindChat)
+	chatReq.Effort = protocol.Ptr("")
+	chatDelegated, err := cli.Delegate(chatReq)
+	if err != nil {
+		t.Fatalf("auto-routed delegation with --agent agy --chat: %v", err)
+	}
+	assertOnHome("--chat agy", chatDelegated, protocol.LayoutPaneKindChat)
+
+	inheritedReq := delegateRepository(routedRepository, delegateNewWorktree("feat/inherited-chat", "main"))
+	inheritedReq.Agent = nil
+	inheritedReq.Kind = nil
+	inheritedReq.Effort = protocol.Ptr("")
+	inheritedReq.SourceSessionID = protocol.Ptr(roleDelegated.SessionID)
+	inheritedDelegated, err := cli.Delegate(inheritedReq)
+	if err != nil {
+		t.Fatalf("auto-routed delegation inheriting agy chat from caller: %v", err)
+	}
+	assertOnHome("inherited agy chat", inheritedDelegated, protocol.LayoutPaneKindChat)
+
+	o.offers(protocol.Harness{
+		ID:   string(fakeagent.Claude),
+		Name: "Claude Code",
+		Chat: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled},
+	})
+	terminalReq := delegateRepository(routedRepository, delegateNewWorktree("feat/terminal-claude", "main"))
+	terminalReq.Agent = protocol.Ptr(string(fakeagent.Claude))
+	terminalReq.Kind = nil
+	terminalDelegated, err := cli.Delegate(terminalReq)
+	if err != nil {
+		t.Fatalf("auto-routed terminal delegation for claude: %v", err)
+	}
+	assertOnHome("terminal claude", terminalDelegated, protocol.LayoutPaneKindAgent)
+
+	if err := os.Remove(filepath.Join(w.Dir, "bin", string(fakeagent.Codex))); err != nil {
+		t.Fatal(err)
+	}
+	o.offers(protocol.Harness{
+		ID:   string(fakeagent.Codex),
+		Name: "Codex",
+		Chat: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled},
+	})
+	missingTerminalReq := delegateRepository(routedRepository, delegateNewWorktree("feat/terminal-codex", "main"))
+	missingTerminalReq.Agent = protocol.Ptr(string(fakeagent.Codex))
+	missingTerminalReq.Kind = nil
+	if op, err := cli.StartDelegation(missingTerminalReq); err == nil {
+		t.Errorf("terminal codex delegation when no machine offers codex terminal = op %+v, <nil>; want refusal", op)
+	}
+
+	if err := os.Remove(filepath.Join(w.Dir, "bin", string(fakeagent.Agy))); err != nil {
+		t.Fatal(err)
+	}
+	o.offers()
+	missingChatRoleReq := delegateRepository(routedRepository, delegateNewWorktree("feat/role-chat-missing", "main"))
+	missingChatRoleReq.Agent = nil
+	missingChatRoleReq.Role = protocol.Ptr("build")
+	if op, err := cli.StartDelegation(missingChatRoleReq); err == nil {
+		t.Errorf("chat-kind agy role when no machine offers agy chat = op %+v, <nil>; want refusal", op)
+	}
+
+	o.offers(protocol.Harness{
+		ID:   string(fakeagent.Agy),
+		Name: "agy",
+		Chat: &protocol.HarnessAdapter{Offered: true, Installation: protocol.HarnessInstallationInstalled},
+	})
+	farChatRoleReq := delegateRepository(routedRepository, delegateNewWorktree("feat/role-chat-far", "main"))
+	farChatRoleReq.Agent = nil
+	farChatRoleReq.Role = protocol.Ptr("build")
+	if _, err := cli.StartDelegation(farChatRoleReq); err != nil {
+		t.Errorf("chat-kind agy role when only far offers agy chat: %v", err)
 	}
 }
