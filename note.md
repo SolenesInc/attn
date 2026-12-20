@@ -1,0 +1,1 @@
+A Wire test that restarts the daemon once per row now lets each row's worktree refresh finish before the restart. A program-mode stop does not drain running jobs, so the refresh used to be orphaned and replayed before the test's app connected, which left the test waiting for a minute (4 in 80 runs under load, 0 in 160 after).

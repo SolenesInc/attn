@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "8a38e6f4945a16cca7d5cb3878c50cade0cdd79f",
+  "head": "425c3f390dc7f1071b305ac8717eb2b46c43286e",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 274.568,
+    "ranOn": "080bb00bbcc41bd8c9bff8cfdd92d8b67017ee85"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue",
+    "owner": "s-080kdr"
+  },
+  "fixesBugs": [
+    "e0a9d5b"
+  ],
+  "noMediaReason": "test-only change",
+  "recordings": []
+}
