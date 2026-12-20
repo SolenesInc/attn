@@ -108,13 +108,16 @@ fn age(at: Option<&str>, now_ms: i64) -> String {
 }
 
 pub(crate) fn workers_needing(facts: &Facts, bot: &str, now_ms: i64) -> Option<String> {
-    facts
+    let mut needs: Vec<Needs> = facts
         .sessions
         .iter()
         .filter(|s| {
             s.dispatcher_session_id.as_deref() == Some(bot) && tile_of(facts, &s.id).is_none()
         })
-        .find_map(|s| Needs::of(s, facts, now_ms).map(|n| format!("worker {}", n.said())))
+        .filter_map(|s| Needs::of(s, facts, now_ms))
+        .collect();
+    needs.sort_by_key(|n| !matches!(n, Needs::Approval));
+    needs.first().map(|n| format!("worker {}", n.said()))
 }
 
 pub(crate) fn is_bot_worker(facts: &Facts, session: &Session) -> bool {

@@ -38,10 +38,10 @@ func (d *Daemon) giveTerminalATile(client *wsClient, sessionID protocol.SessionI
 	if _, placed, err := d.store.SessionPlacement(sessionID); err != nil || placed {
 		return err
 	}
-	terminal, ok := d.terminals().Primary(sessionID)
+	terminal := d.primaryTerminal(sessionID)
 	session := d.store.Get(sessionID)
-	if !ok || session == nil {
-		return nil
+	if terminal == "" || session == nil {
+		return fmt.Errorf("session %s has no terminal to show", sessionID)
 	}
 	placement := *beside
 	placement.terminal, placement.focus = terminal, true
