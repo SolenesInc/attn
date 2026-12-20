@@ -55,8 +55,8 @@ A recording is a folder `corpus/recordings/<family>/<name>/`, one file per chann
 | `wire.jsonl` | `stdin`, `stdout`, `lifecycle`, `stderr` | `{seq, t, proc, dir, line}` with `dir` `in`, `out`, `stdin_end`, `signal`, `death`, `exit` or `stderr` (a stderr line as `raw` text); `t` in milliseconds since the process started; `raw` in place of `line` for a line that is not JSON, and `unterminated` on a line with no newline after it | stdin, lifecycle and stderr in order; stdout in order within each causal thread |
 | `yielded.jsonl` | `yielded` | each message the caller received | in order; per causal thread in the live tier |
 | `callbacks.jsonl` | `callbacks` | each callback's input beside the answer the driver gave, and each `abort` | in order |
-| `calls.jsonl` | `calls` | each `Query` method's result, or `threw`, and a prewarm entry's claim result as `claimed` | in order |
-| `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source` (`options` when `query()` refuses its options before it returns, `query`, `startup`, `prewarm`, `claimed` or `call:<method>`), `name`, `instanceOf: "AbortError"` for an instance of the SDK's `AbortError`, and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
+| `calls.jsonl` | `calls` | each `Query` method's result, or `threw`, a prewarm entry's claim result as `claimed`, and a claim that throws as `claim` | in order |
+| `errors.jsonl` | `errors` | the error that ended the query, startup or a call: its `source` (`options` when `query()` refuses its options before it returns, `query`, `startup`, `prewarm`, `claim`, `claimed` or `call:<method>`), `name`, `instanceOf: "AbortError"` for an instance of the SDK's `AbortError`, `reason` for a `claimed` rejection (the code its message starts with, such as `spare_closed`, which `sdk.d.ts` tells hosts to branch on), and data fields; the driver leaves out the text fields `message`, `telemetryMessage` and `stack` | exact, without the port's `message` (`error-text`) |
 | `api.jsonl` | `api` | one summary per request the CLI sent the fake API, with its lane (`answered_by`) | per lane, as a sorted list |
 
 JSON compares by meaning: key order is ignored, array order kept. A causal thread is the main thread, the control frames, each `parent_tool_use_id` or each `task_id`. In the live tier, `sdkparity.CheckYielded` also checks each run on its own: the yielded messages are each CLI process's stdout lines that hold a JSON object or array, minus `control_*`, `keep_alive`, `transcript_mirror` and `sdk_host_only` frames and a final line with no newline, in order, process after process, each number read as the double JavaScript makes of it. A process's frames may stop short, because a caller that ends a query with `close` or `return` is yielded nothing more while the CLI keeps writing.
@@ -95,10 +95,10 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `changelog` | the changelog entries the scenario shows, such as `0.3.346#9`; each `changelog:` row counts as exercised |
 | `files` | files written under the run root before the first query; each path starts with `work/` |
 | `queries` | one entry per `query()`, `startup()` or `prewarm()`, run in order |
-| `queries[].entry` | `query` (the default), `startup` or `prewarm`; a prewarm entry claims the spare with the query's prompt |
+| `queries[].entry` | `query` (the default), `startup` or `prewarm`; a prewarm entry claims the spare with the query's prompt right after `prewarm()`, or, when a step names the spare, only at each `spare` `claim` step |
 | `queries[].aborted` | `true` aborts the query's `abortController` before the driver calls `query()`, `startup()` or `prewarm()` |
 | `queries[].startupTimeout` | milliseconds, given to `startup()` or `prewarm()` as `initializeTimeoutMs` |
-| `queries[].claim` | a prewarm entry's `ClaimOptions` by TypeScript name, without `cwd`: the driver claims for the run's `work/` |
+| `queries[].claim` | a prewarm entry's `ClaimOptions` by TypeScript name; `cwd` is a folder under `work/`, such as `work/sub`, and without it the driver claims for `work/` |
 | `queries[].prompt` | `string` (the first step sends it) or `stream` (the steps feed it) |
 | `queries[].options` | `Options` by TypeScript name. A string `$session:N` becomes query N's session id, `$mcp:<name>` the `mcpServers` entry of the scenario's MCP server `<name>`, and `$parent:<NAME>` the driver's own variable `NAME`, here and in a `call` step's `args`. `env`, `cwd`, `executable`, `executableArgs` and `spawnClaudeCodeProcess` belong to `spawn` scenarios; the driver sets the executable and the callbacks. An `env` keeps every isolation variable of the base environment (all but `CLAUDE_CODE_ENTRYPOINT` and `USER`) as `$parent:<NAME>`, or the driver stops. `spawnClaudeCodeProcess: true` gives the SDK a hook that records `{command, args, cwd, env keys, signal}` in the callbacks channel and spawns the CLI with them. |
 | `queries[].steps` | the steps below, in order |
@@ -117,12 +117,14 @@ An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "
 | --- | --- |
 | `{"send": "text"}` or `{"send": {text or content, priority, uuid, shouldQuery, …}}` | writes a user message to the prompt stream |
 | `{"send": {"item": {…}}}` | yields the item to the prompt stream as it is, whatever its `type` |
-| `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error`, `call:<handle>` or `mcp:<server>/<method>`, a JSON-RPC message the scenario's `sdk` server `<server>` has handled, once any answer it gives is handed to the SDK; the n-th await of an event waits for its n-th occurrence. `mcp:` names a server the driver builds itself, not with `createSdkMcpServer` |
+| `{"await": "<event>"}` | waits for the next `result`, `message:<type>[/<subtype>]`, `callback:<name>`, `abort:<name>`, `end`, `error`, `call:<handle>`, `mcp:<server>/<method>`, a JSON-RPC message the scenario's `sdk` server `<server>` has handled, once any answer it gives is handed to the SDK, or, in a prewarm entry, `spare:exited`, the spare's `exited` settling; the n-th await of an event waits for its n-th occurrence. `mcp:` names a server the driver builds itself, not with `createSdkMcpServer` |
 | `{"call": "<method>", "args": […], "as": "<handle>"}` | calls a `Query` method; without `as` the step waits for its result. A string `$task:N` in `args` becomes the `task_id` of the N-th `system/task_started` message the query yielded, and `$throws` an iterable whose first read throws |
 | `{"resolve": "<label>"}` | releases the oldest callback or MCP server answer waiting on the label |
 | `{"release": "<hold>"}` | releases a model hold with `POST /control {"release": "<hold>"}` |
 | `{"pause": true}`, `{"resume": true}` | stop and restart reading the message stream; callbacks keep running |
 | `{"end": "input" \| "throw" \| "close" \| "abort" \| "return"}` | ends the input stream, makes it throw, calls `close()`, aborts the controller, or breaks the message loop |
+| `{"spare": "claim" \| "close"}` | in a prewarm entry, calls the spare's `claim()` with the query's prompt and claim options, or its `close()`; the query's other steps that read the query come after a claim step |
+| `{"kill": "SIGTERM" \| "SIGKILL"}` | sends the signal to the CLI process the tap started last, as another program would; a stand-in plays its recorded end itself |
 
 Every step waits only on what a caller can see. A stream prompt has one `end` step, and after it a query only awaits and calls methods.
 

@@ -39,6 +39,37 @@ func TestAScenarioDeclaresEachMCPServerItsQueriesUse(t *testing.T) {
 	}
 }
 
+func TestSpareStepsActOnlyOnAPrewarmEntrysSpare(t *testing.T) {
+	prewarm := func(prompt, claim, steps string) string {
+		return `{"queries": [{"entry": "prewarm", "prompt": "` + prompt + `", "options": {}, "claim": ` + claim + `, "steps": [` + steps + `]}]}`
+	}
+	cases := []struct{ scenario, want string }{
+		{prewarm("string", `{}`, `{"send": "go"}, {"await": "result"}`), ""},
+		{prewarm("string", `{"cwd": "work/sub"}`, `{"send": "go"}, {"await": "result"}`), ""},
+		{prewarm("string", `{"cwd": "/tmp"}`, `{"send": "go"}, {"await": "result"}`), "a claim's cwd is a folder under work/"},
+		{prewarm("string", `{"cwd": "work/../home"}`, `{"send": "go"}, {"await": "result"}`), "a claim's cwd is a folder under work/"},
+		{prewarm("stream", `{}`, `{"spare": "close"}, {"await": "spare:exited"}`), ""},
+		{prewarm("string", `{}`, `{"send": "go"}, {"kill": "SIGKILL"}, {"await": "spare:exited"}, {"spare": "claim"}`), ""},
+		{prewarm("string", `{}`, `{"send": "go"}, {"spare": "claim"}, {"spare": "claim"}, {"await": "result"}`), ""},
+		{prewarm("string", `{}`, `{"send": "go"}, {"await": "result"}, {"spare": "claim"}`), "has a query only after its spare claim step"},
+		{prewarm("stream", `{}`, `{"spare": "close"}, {"end": "input"}`), "has a query only after its spare claim step"},
+		{prewarm("stream", `{}`, `{"spare": "claim"}, {"send": "go"}`), "a stream prompt ends with an end step"},
+		{prewarm("string", `{}`, `{"send": "go"}, {"spare": "park"}`), "spare is claim or close"},
+		{prewarm("string", `{}`, `{"send": "go"}, {"kill": "SIGINT"}, {"await": "result"}`), "kill is SIGTERM or SIGKILL"},
+		{`{"queries": [{"prompt": "string", "steps": [{"send": "go"}, {"spare": "close"}]}]}`, "only a prewarm entry has a spare"},
+		{`{"queries": [{"prompt": "string", "steps": [{"send": "go"}, {"await": "spare:exited"}]}]}`, "only a prewarm entry has a spare"},
+	}
+	for _, c := range cases {
+		_, err := sdkparity.ParseScenario("scenarios/lifecycle/case.json", []byte(c.scenario), sdkparity.Manifest{})
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("ParseScenario(%s) = %v, want it valid", c.scenario, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("ParseScenario(%s) = %v, want an error naming %q", c.scenario, err, c.want)
+		}
+	}
+}
+
 func TestOnlyAnSdkServerTheDriverBuildsIsAwaitedOrHeld(t *testing.T) {
 	tools := `"tools": [{"name": "lookup", "inputSchema": {"type": "object"}, "result": {"content": []}}]`
 	scenario := func(server, steps string) string {

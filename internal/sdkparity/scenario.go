@@ -176,7 +176,18 @@ type StepSpec struct {
 	Pause   bool
 	Resume  bool
 	End     EndKind
+	Spare   SpareAction
+	Kill    string
 }
+
+// SpareAction is what a spare step does to a prewarm entry's spare: claim it with the query's prompt and claim
+// options, or close it.
+type SpareAction string
+
+const (
+	SpareClaim SpareAction = "claim"
+	SpareClose SpareAction = "close"
+)
 
 // Send is what a send step writes to the prompt stream: Text or Message builds a user message, and Item is a value the
 // stream yields as it is, whatever its type.
@@ -236,7 +247,7 @@ var (
 	mcpRef         = regexp.MustCompile(`^\$mcp:(.*)$`)
 	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 	mcpName        = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end"}
+	stepActionKeys = []string{"send", "await", "call", "resolve", "release", "pause", "resume", "end", "spare", "kill"}
 	cliActionKeys  = []string{"expect", "answer", "emit", "emit_raw", "ask", "cancel", "ignore_eof", "ignore_sigterm", "stderr", "exit"}
 	frameKind      = regexp.MustCompile(`^[a-z_]+(/[a-z_]+)?$`)
 )
@@ -875,7 +886,10 @@ func (p *parser) claim(at string, raw json.RawMessage) {
 	for key := range opts {
 		switch {
 		case key == "cwd":
-			p.fail(at+".cwd", "the driver claims the spare for the run's work folder")
+			var cwd string
+			if !p.decode(at+".cwd", opts[key], &cwd) || !strings.HasPrefix(cwd, "work/") || path.Clean(cwd) != cwd {
+				p.fail(at+".cwd", "a claim's cwd is a folder under work/, such as work/sub; without one the driver claims for work/")
+			}
 		case len(p.manifest.Rows) > 0 && !p.manifest.Declares("member:ClaimOptions."+key):
 			p.fail(at+"."+key, "%s is not a member of ClaimOptions in SDK %s%s", key, p.manifest.SDK, suggest(key, p.manifest.members("ClaimOptions")))
 		}
@@ -971,6 +985,14 @@ func (p *parser) step(at string, raw json.RawMessage, index int) StepSpec {
 		if p.decode(at+".end", value, &s.End) && !slices.Contains([]EndKind{EndInput, EndClose, EndAbort, EndReturn, EndThrow}, s.End) {
 			p.fail(at+".end", "end is input, close, abort, return or throw")
 		}
+	case "spare":
+		if p.decode(at+".spare", value, &s.Spare) && s.Spare != SpareClaim && s.Spare != SpareClose {
+			p.fail(at+".spare", "spare is claim or close")
+		}
+	case "kill":
+		if p.decode(at+".kill", value, &s.Kill) && s.Kill != "SIGTERM" && s.Kill != "SIGKILL" {
+			p.fail(at+".kill", "kill is SIGTERM or SIGKILL")
+		}
 	}
 	return s
 }
@@ -1013,12 +1035,27 @@ func (p *parser) checkSteps(at string, q QuerySpec, cb Callbacks, waits, resolve
 	offset := len(q.Steps) - len(steps)
 	handles := map[string]bool{}
 	paused, ended := false, false
+	claimsAtAStep := q.Entry == EntryPrewarm && slices.ContainsFunc(steps, func(s StepSpec) bool { return s.Spare != "" })
+	queried := !claimsAtAStep
 	for i, s := range steps {
 		sat := fmt.Sprintf("%s.steps[%d]", at, i+offset)
-		if ended && s.Await == "" && s.Call == "" {
-			p.fail(sat, "after an end step a query only awaits and calls methods")
+		if ended && s.Await == "" && s.Call == "" && s.Spare == "" && s.Kill == "" {
+			p.fail(sat, "after an end step a query only awaits, calls methods, acts on its spare or kills the CLI")
+		}
+		readsQuery := s.Call != "" || s.End != "" || s.Pause || s.Resume || (s.Await != "" && !strings.HasPrefix(s.Await, "spare:"))
+		if readsQuery && !queried {
+			p.fail(sat, "a prewarm entry with spare steps has a query only after its spare claim step")
 		}
 		switch {
+		case s.Spare != "":
+			if q.Entry != EntryPrewarm {
+				p.fail(sat+".spare", "only a prewarm entry has a spare")
+			}
+			queried = queried || s.Spare == SpareClaim
+		case s.Await == "spare:exited":
+			if q.Entry != EntryPrewarm {
+				p.fail(sat+".await", "only a prewarm entry has a spare")
+			}
 		case s.Send != nil:
 			if q.Prompt == PromptString {
 				p.fail(sat, "a string prompt sends nothing after its prompt; use prompt stream")
@@ -1062,7 +1099,7 @@ func (p *parser) checkSteps(at string, q QuerySpec, cb Callbacks, waits, resolve
 			ended = true
 		}
 	}
-	if q.Prompt == PromptStream && !ended {
+	if q.Prompt == PromptStream && !ended && queried {
 		p.fail(at+".steps", "a stream prompt ends with an end step, or the query never finishes")
 	}
 }
@@ -1089,7 +1126,7 @@ func (p *parser) checkAwait(at, kind string, cb Callbacks, handles map[string]bo
 			p.fail(at, "%s: await mcp:<server>/<method> on an sdk server the driver builds, not one built with createSdkMcpServer", kind)
 		}
 	default:
-		p.fail(at, "await %q: await result, end, error, message:<type>[/<subtype>], callback:<name>, abort:<name>, call:<handle> or mcp:<server>/<method>", kind)
+		p.fail(at, "await %q: await result, end, error, message:<type>[/<subtype>], callback:<name>, abort:<name>, call:<handle>, mcp:<server>/<method> or, in a prewarm entry, spare:exited", kind)
 	}
 }
 

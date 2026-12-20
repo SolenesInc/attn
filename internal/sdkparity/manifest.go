@@ -265,9 +265,22 @@ func (m Manifest) Exercised(sc Scenario, r Recording) []string {
 		if q.Entry == EntryPrewarm {
 			var claim map[string]json.RawMessage
 			_ = json.Unmarshal(q.Claim, &claim)
-			rows = append(rows, "export:prewarm", "member:ClaimOptions.cwd")
+			rows = append(rows, "export:prewarm", "member:ClaimOptions.cwd", "member:SpareProcess.claimed")
 			for key := range claim {
 				rows = append(rows, "member:ClaimOptions."+key)
+			}
+			claimsAtAStep := false
+			for _, s := range q.Steps {
+				switch {
+				case s.Spare != "":
+					claimsAtAStep = true
+					rows = append(rows, "member:SpareProcess."+string(s.Spare))
+				case s.Await == "spare:exited":
+					rows = append(rows, "member:SpareProcess.exited")
+				}
+			}
+			if !claimsAtAStep {
+				rows = append(rows, "member:SpareProcess.claim")
 			}
 		}
 	}

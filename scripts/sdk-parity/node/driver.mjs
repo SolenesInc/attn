@@ -2,8 +2,8 @@
 // writes the raw driver channels. It never normalizes; internal/sdkparity does.
 // Usage: node driver.mjs <run.json>
 import { spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const run = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -19,6 +19,8 @@ const errorText = ['message', 'telemetryMessage', 'stack'];
 
 function errorData(source, err) {
   const data = { source, name: err?.name ?? typeof err };
+  const reason = source === 'claimed' ? /^([a-z_]+):/.exec(err?.message ?? '') : null;
+  if (reason) data.reason = reason[1];
   if (err instanceof sdk.AbortError) data.instanceOf = 'AbortError';
   if (err && typeof err === 'object') {
     for (const [key, value] of Object.entries(err)) {
@@ -331,6 +333,13 @@ function options(spec) {
   return opts;
 }
 
+function killCLI(signal) {
+  const started = readdirSync(run.processes).filter((name) => /^\d+$/.test(name) && existsSync(join(run.processes, name, 'pids')));
+  if (started.length === 0) return;
+  const last = started.map(Number).sort((a, b) => a - b).at(-1);
+  process.kill(Number(readFileSync(join(run.processes, String(last), 'pids'), 'utf8').trim()), signal);
+}
+
 async function readMessages(q, state) {
   try {
     for (;;) {
@@ -369,10 +378,18 @@ async function runQuery(spec, index) {
   const prompt = spec.prompt === 'string' ? steps[0].send : input;
   if (spec.prompt === 'string') rest = steps.slice(1);
   let claimed = null;
+  let warm;
+  const claimSpare = () => {
+    try {
+      q = warm.claim({ prompt, options: { ...spec.claim, cwd: spec.claim.cwd === undefined ? run.cwd : join(dirname(run.cwd), spec.claim.cwd) } });
+    } catch (err) {
+      write('calls', { call: 'claim', threw: true });
+      write('errors', errorData('claim', err));
+    }
+  };
   if (spec.entry === 'startup' || spec.entry === 'prewarm') {
     const params = { options: opts };
     if (spec.startupTimeout !== undefined) params.initializeTimeoutMs = spec.startupTimeout;
-    let warm;
     try {
       warm = await runner.settle(spec.entry === 'startup' ? sdk.startup(params) : sdk.prewarm(params));
     } catch (err) {
@@ -382,7 +399,7 @@ async function runQuery(spec, index) {
     if (spec.entry === 'startup') {
       q = warm.query(prompt);
     } else {
-      q = warm.claim({ prompt, options: { ...spec.claim, cwd: run.cwd } });
+      warm.exited.then(() => runner.emit('spare:exited'));
       claimed = warm.claimed.then(
         (result) => write('calls', { call: 'claimed', result }),
         (err) => {
@@ -390,6 +407,7 @@ async function runQuery(spec, index) {
           write('errors', errorData('claimed', err));
         },
       );
+      if (!steps.some((s) => 'spare' in s)) claimSpare();
     }
   } else {
     try {
@@ -400,7 +418,7 @@ async function runQuery(spec, index) {
     }
   }
   const state = { paused: false, returning: false, resume: null, session: undefined, tasks: [] };
-  const reading = readMessages(q, state);
+  let reading = q === undefined ? null : readMessages(q, state);
   const calls = new Map();
   for (const step of rest) {
     if ('send' in step) {
@@ -434,6 +452,16 @@ async function runQuery(spec, index) {
     } else if ('resume' in step) {
       state.paused = false;
       state.resume?.();
+    } else if ('spare' in step) {
+      if (step.spare === 'close') {
+        warm.close();
+      } else {
+        const before = q;
+        claimSpare();
+        if (before === undefined && q !== undefined) reading = readMessages(q, state);
+      }
+    } else if ('kill' in step) {
+      killCLI(step.kill);
     } else if ('end' in step) {
       switch (step.end) {
         case 'input': input.end(); break;

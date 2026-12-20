@@ -66,6 +66,7 @@ type driverRun struct {
 	Executable string         `json:"executable"`
 	Cwd        string         `json:"cwd"`
 	Out        string         `json:"out"`
+	Processes  string         `json:"processes"`
 	API        string         `json:"api"`
 	MCPServers map[string]any `json:"mcpServers"`
 	Isolation  []string       `json:"isolation"`
@@ -138,7 +139,7 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	}
 	run := driverRun{
 		Scenario: spec.scenarioPath, SDK: filepath.Join(spec.versionDir, "sdk", "sdk.mjs"), Executable: claudePath,
-		Cwd: work, Out: filepath.Join(root, "driver"), API: api.URL, MCPServers: mcpServers, Isolation: isolationKeys(), Zod: zod,
+		Cwd: work, Out: filepath.Join(root, "driver"), Processes: filepath.Join(root, "tap"), API: api.URL, MCPServers: mcpServers, Isolation: isolationKeys(), Zod: zod,
 	}
 	runFile := filepath.Join(root, "run.json")
 	if err := writeJSON(runFile, run); err != nil {
