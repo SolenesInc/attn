@@ -171,3 +171,243 @@ fn a_proof_made_with_another_key_is_refused() {
     );
     assert!(client.is_handshaking());
 }
+
+fn shuttle(from: &mut Transport, to: &mut Transport) -> usize {
+    let mut buf = vec![0; 1 << 16];
+    let n = from.wire(&mut buf);
+    to.receive(&buf[..n]);
+    n
+}
+
+fn events(transport: &mut Transport) -> Vec<Event> {
+    std::iter::from_fn(|| transport.take_event()).collect()
+}
+
+fn transports() -> (Transport, Transport) {
+    let dialing = Transport::dialing(dialing(&[KeyKind::MlDsa65]).unwrap(), WINDOWS).unwrap();
+    let answering = Transport::answering(answering(&[key(MLDSA65)]).unwrap(), WINDOWS).unwrap();
+    (dialing, answering)
+}
+
+fn until_the_key_is_shown(dialing: &mut Transport, answering: &mut Transport) -> Vec<u8> {
+    loop {
+        let moved = shuttle(dialing, answering) + shuttle(answering, dialing);
+        if let Some(Event::PeerKey(key)) = dialing.take_event() {
+            return key;
+        }
+        assert!(moved > 0, "the handshake stalled");
+    }
+}
+
+#[test]
+fn no_channel_byte_leaves_before_the_key_is_admitted() {
+    let (mut dialing, mut answering) = transports();
+    assert_eq!(
+        until_the_key_is_shown(&mut dialing, &mut answering),
+        public_key(MLDSA65)
+    );
+    assert!(!dialing.wants_wire());
+    assert_eq!(
+        shuttle(&mut dialing, &mut answering),
+        0,
+        "the dialing side sent its finish before the key was admitted"
+    );
+
+    dialing.apply(Command::Open {
+        id: 0,
+        kind: "attn-control".into(),
+        header: b"hello".to_vec(),
+    });
+    assert!(
+        matches!(&events(&mut dialing)[..], [Event::Failed(why)] if why.contains("before the peer's key was admitted"))
+    );
+    while shuttle(&mut dialing, &mut answering) + shuttle(&mut answering, &mut dialing) > 0 {}
+    assert_eq!(events(&mut answering), vec![]);
+
+    let (mut dialing, mut answering) = transports();
+    until_the_key_is_shown(&mut dialing, &mut answering);
+    dialing.apply(Command::Admit);
+    dialing.apply(Command::Open {
+        id: 0,
+        kind: "attn-control".into(),
+        header: b"hello".to_vec(),
+    });
+    dialing.apply(Command::Write {
+        id: 0,
+        data: b"the home's hello".to_vec(),
+    });
+    assert!(shuttle(&mut dialing, &mut answering) > 0);
+    assert_eq!(
+        events(&mut answering),
+        vec![
+            Event::Opened {
+                id: 0,
+                kind: "attn-control".into(),
+                header: b"hello".to_vec()
+            },
+            Event::Data {
+                id: 0,
+                data: b"the home's hello".to_vec()
+            },
+        ]
+    );
+}
+
+fn connected() -> (Transport, Transport) {
+    let (mut dialing, mut answering) = transports();
+    until_the_key_is_shown(&mut dialing, &mut answering);
+    dialing.apply(Command::Admit);
+    dialing.apply(Command::Open {
+        id: 0,
+        kind: "k".into(),
+        header: vec![],
+    });
+    shuttle(&mut dialing, &mut answering);
+    answering.apply(Command::Accept { id: 0 });
+    shuttle(&mut answering, &mut dialing);
+    assert!(
+        events(&mut answering)
+            .iter()
+            .all(|event| !matches!(event, Event::Failed(_)))
+    );
+    assert_eq!(events(&mut dialing), vec![Event::Accepted { id: 0 }]);
+    (dialing, answering)
+}
+
+fn raw_frame(tag: u8, id: u64, body: &[u8]) -> Vec<u8> {
+    let mut out = ((body.len() + 9) as u32).to_le_bytes().to_vec();
+    out.push(tag);
+    out.extend_from_slice(&id.to_le_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+fn with_len(bytes: &[u8]) -> Vec<u8> {
+    let mut out = (bytes.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(bytes);
+    out
+}
+
+#[test]
+fn garbage_frames_end_the_connection_without_a_panic() {
+    let overrun = with_len(&vec![0; (WINDOWS.window + 1) as usize]);
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "a frame longer than a frame may be",
+            (MAX_FRAME as u32 + 1).to_le_bytes().to_vec(),
+        ),
+        ("an unknown kind", raw_frame(99, 0, &[])),
+        ("a body cut short", raw_frame(4, 0, &[200, 0, 0, 0, 1])),
+        ("bytes after the frame", raw_frame(2, 0, &[0])),
+        ("a frame too short for its id", vec![3, 0, 0, 0, 2, 0, 0]),
+        (
+            "data for a channel that never opened",
+            raw_frame(4, 6, &with_len(b"x")),
+        ),
+        ("data past the window", raw_frame(4, 0, &overrun)),
+        (
+            "an open out of turn",
+            raw_frame(1, 4, &[with_len(b"k"), with_len(b"")].concat()),
+        ),
+        (
+            "a kind that is not UTF-8",
+            raw_frame(1, 0, &[with_len(&[0xff]), with_len(b"")].concat()),
+        ),
+        ("a flag that is neither", raw_frame(9, 0, &[7])),
+        ("an accept of the peer's own open", raw_frame(2, 0, &[])),
+        (
+            "a window opened past its size",
+            raw_frame(5, 0, &1u32.to_le_bytes()),
+        ),
+    ];
+    for (what, garbage) in cases {
+        let (mut dialing, mut answering) = connected();
+        dialing.send_plaintext(&garbage);
+        shuttle(&mut dialing, &mut answering);
+        let seen = events(&mut answering);
+        assert!(
+            matches!(seen.last(), Some(Event::Failed(_))),
+            "{what}: {seen:?}"
+        );
+    }
+
+    let mut seed = 1u64;
+    for _ in 0..2000 {
+        let (mut dialing, mut answerer) = connected();
+        let mut garbage = Vec::new();
+        for _ in 0..(seed % 64) {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            garbage.push(seed as u8);
+        }
+        if seed.is_multiple_of(2) {
+            garbage.splice(0..0, raw_frame((seed % 10) as u8, seed % 4, &[]));
+        }
+        dialing.send_plaintext(&garbage);
+        shuttle(&mut dialing, &mut answerer);
+        events(&mut answerer);
+
+        let mut transport =
+            Transport::answering(answering(&[key(MLDSA65)]).unwrap(), WINDOWS).unwrap();
+        transport.receive(&garbage);
+        let mut buf = vec![0; 1 << 16];
+        transport.wire(&mut buf);
+    }
+}
+
+#[test]
+fn traffic_keys_are_refreshed_unasked_when_a_key_reaches_its_limit() {
+    let base = rustls::crypto::aws_lc_rs::cipher_suite::TLS13_AES_256_GCM_SHA384;
+    let rustls::SupportedCipherSuite::Tls13(suite) = base;
+    let limited: &'static rustls::Tls13CipherSuite =
+        Box::leak(Box::new(rustls::Tls13CipherSuite {
+            common: rustls::crypto::CipherSuiteCommon {
+                suite: suite.common.suite,
+                hash_provider: suite.common.hash_provider,
+                confidentiality_limit: 16,
+            },
+            hkdf_provider: suite.hkdf_provider,
+            aead_alg: suite.aead_alg,
+            quic: suite.quic,
+        }));
+    let provider = Arc::new(CryptoProvider {
+        cipher_suites: vec![rustls::SupportedCipherSuite::Tls13(limited)],
+        ..(*provider()).clone()
+    });
+    let mut config = dialing_with(provider, &[KeyKind::MlDsa65]).unwrap();
+    config.enable_secret_extraction = true;
+    let mut dialing = Transport::dialing(Arc::new(config), WINDOWS).unwrap();
+    let mut answering = Transport::answering(answering(&[key(MLDSA65)]).unwrap(), WINDOWS).unwrap();
+    until_the_key_is_shown(&mut dialing, &mut answering);
+    dialing.apply(Command::Admit);
+    dialing.apply(Command::Open {
+        id: 0,
+        kind: "k".into(),
+        header: vec![],
+    });
+    let mut sent = Vec::new();
+    for record in 0..100u32 {
+        let data = record.to_le_bytes().repeat(8);
+        sent.extend_from_slice(&data);
+        dialing.apply(Command::Write { id: 0, data });
+        shuttle(&mut dialing, &mut answering);
+        shuttle(&mut answering, &mut dialing);
+    }
+    let received: Vec<u8> = events(&mut answering)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Data { data, .. } => Some(data),
+            Event::Failed(why) => panic!("{why}"),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(received, sent);
+    let secrets = dialing.into_tls().dangerous_extract_secrets().unwrap();
+    assert!(
+        secrets.tx.0 < 16,
+        "100 records went out under one key: sequence {}",
+        secrets.tx.0
+    );
+}
