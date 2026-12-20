@@ -699,7 +699,7 @@ branch state.go State.Rev: return s.d.Rev }
 branch state.go State.RunOpen: return s.d.Frames.Open }
 	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
 
-branch state.go State.Tasks: return nil }
+branch state.go State.Tasks: return slices.Clone(s.d.Background.Tasks) }
 	reason: the chat mapper's API for a State stored across daemon restarts (plot Design: the mapper encodes the State and reads Rev, RunOpen, Tasks and Init); the query driver keeps its State in memory, so the judge never calls it; TestADecodedStateStepsAsTheStateOverEveryRecording runs Encode and DecodeState
 
 branch state.go State.Init: if !s.d.Control.Answered {
