@@ -463,9 +463,10 @@ func (d *Daemon) runSeedHarvest(_ context.Context, c command.Caller, args comman
 		}
 		msg.WhenMerged = &protocol.SeedHarvestWhenMerged{PullRequestURL: optionalText(args.PR)}
 	}
+	done := d.workerAboutToHarvest(c)
 	result, err := d.moveFor(c, &msg)
-	if err == nil && !args.WhenMerged {
-		d.workerHarvested(c, args.Seed, args.Reason)
+	if err == nil && !args.WhenMerged && done != nil {
+		done(args.Reason)
 	}
 	return result, err
 }

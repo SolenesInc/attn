@@ -15,8 +15,9 @@ const ASK_POST: &str = "post/wask/";
 const STOP_POST: &str = "post/wstop/";
 const DONE: &str = "\n\ndone · ";
 
-pub(super) fn ask_of(row_id: &str) -> Option<&str> {
-    row_id.strip_prefix(ASK_POST)
+pub(super) fn ask_of(row_id: &str) -> Option<(&str, &str)> {
+    let rest = row_id.strip_prefix(ASK_POST)?;
+    Some(rest.split_once('/').unwrap_or((rest, "")))
 }
 
 pub(super) fn stop_of(row_id: &str) -> Option<&str> {
@@ -285,7 +286,17 @@ pub(super) struct AskCard {
     picked: Option<String>,
 }
 
-pub(super) fn ask_card(facts: &Facts, bot: &str, ask_id: &str, said: &str) -> AskCard {
+pub(super) fn ask_card(
+    facts: &Facts,
+    bot: &str,
+    ask_id: &str,
+    worker: &str,
+    said: &str,
+) -> AskCard {
+    let (said, picked_said) = match said.split_once("\n\npicked · ") {
+        Some((said, picked)) => (said, Some(picked.to_owned())),
+        None => (said, None),
+    };
     let ask = facts.asks.iter().find(|a| a.id == ask_id);
     let questions: Vec<_> = ask
         .map(|a| a.parts.iter().filter_map(|p| p.question.clone()).collect())
@@ -307,7 +318,7 @@ pub(super) fn ask_card(facts: &Facts, bot: &str, ask_id: &str, said: &str) -> As
     });
     AskCard {
         ask: ask_id.to_owned(),
-        worker: ask.map(|a| a.session_id.to_string()).unwrap_or_default(),
+        worker: worker.to_owned(),
         bot: bot.to_owned(),
         prompt: first
             .as_ref()
@@ -317,7 +328,7 @@ pub(super) fn ask_card(facts: &Facts, bot: &str, ask_id: &str, said: &str) -> As
         choices: first
             .map(|q| q.choices.into_iter().map(|c| c.label).collect())
             .unwrap_or_default(),
-        picked: picked.or_else(|| ask.is_none().then(|| "answered".to_owned())),
+        picked: picked_said.or(picked),
     }
 }
 

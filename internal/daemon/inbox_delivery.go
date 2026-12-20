@@ -481,7 +481,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			return receipt, nil
 		}
 	}
-	if !sessionReadsInboxDoorbells(holder) {
+	if !sessionReadsInboxDoorbells(holder) || d.speaksForWorkers() && d.botOfWorker(holder) != "" {
 		receipt.Detail = agentMessageQueuedDetail(errInboxNoPromptReader)
 		return receipt, nil
 	}

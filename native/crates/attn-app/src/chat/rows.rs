@@ -57,8 +57,14 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let ask_card = (item.row.kind() == Some(RowKind::Assistant))
         .then(|| super::worker_card::ask_of(item.row.id()))
         .flatten()
-        .map(|ask| {
-            super::worker_card::ask_card(&state.facts, session, ask, text(item.row.value(), "text"))
+        .map(|(ask, worker)| {
+            super::worker_card::ask_card(
+                &state.facts,
+                session,
+                ask,
+                worker,
+                text(item.row.value(), "text"),
+            )
         });
     let stop = (item.row.kind() == Some(RowKind::Assistant))
         .then(|| super::worker_card::stop_of(item.row.id()).map(str::to_owned))

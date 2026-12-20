@@ -49,7 +49,11 @@ func (d *Daemon) workerBot(worker *protocol.Session) protocol.SessionID {
 	if worker == nil || !d.speaksForWorkers() {
 		return ""
 	}
-	bot := protocol.TrimID(protocol.Deref(worker.DispatcherSessionID))
+	decorated := d.sessionForBroadcast(worker)
+	if decorated == nil {
+		return ""
+	}
+	bot := protocol.TrimID(protocol.Deref(decorated.DispatcherSessionID))
 	if bot == "" {
 		return ""
 	}
@@ -168,13 +172,29 @@ func (d *Daemon) postWorkerAsk(bot protocol.SessionID, askID, subject string) {
 		d.logf("worker ask %s: %v", askID, err)
 		return
 	}
-	if err := chat.Post(context.Background(), bot, workerAskPost+askID, subject); err != nil {
+	spikeWorkers.Lock()
+	worker := protocol.SessionID("")
+	if a := spikeWorkers.asks[askID]; a != nil {
+		worker = a.worker
+	}
+	spikeWorkers.Unlock()
+	if err := chat.Post(context.Background(), bot, workerAskPost+askID+"/"+string(worker), subject); err != nil {
 		d.logf("worker ask %s: post: %v", askID, err)
 	}
 }
 
 func (d *Daemon) workerAskOf(caller protocol.SessionID, askID string) (*workerAsk, store.Ask, error) {
 	askID = strings.TrimSpace(askID)
+	spikeWorkers.Lock()
+	a := spikeWorkers.asks[askID]
+	spikeWorkers.Unlock()
+	if a != nil && a.bot == caller {
+		stored, err := d.store.GetOpenAsk(askID)
+		if err != nil {
+			return nil, store.Ask{}, fmt.Errorf("%s is no longer open", askID)
+		}
+		return a, stored, nil
+	}
 	shown, reach, err := d.reachableOpenAsk(caller, askID)
 	if err != nil {
 		return nil, store.Ask{}, err
@@ -182,9 +202,6 @@ func (d *Daemon) workerAskOf(caller protocol.SessionID, askID string) (*workerAs
 	if reach != askOverseen {
 		return nil, store.Ask{}, command.Usage("%s is your own ask; only an ask of an agent you oversee can be answered or passed", askID)
 	}
-	spikeWorkers.Lock()
-	a := spikeWorkers.asks[askID]
-	spikeWorkers.Unlock()
 	if a == nil {
 		a = &workerAsk{bot: caller, worker: shown.stored.SessionID, subject: shown.stored.Subject, opened: time.Now()}
 		if worker := d.store.Get(shown.stored.SessionID); worker != nil {
@@ -278,6 +295,7 @@ func (d *Daemon) workerAskAnswered(askID string, msg *protocol.AskAnswerMessage)
 			picked = append(picked, other)
 		}
 	}
+	d.setPost(a.bot, "post/"+workerAskPost+askID+"/"+string(a.worker), a.subject+"\n\npicked · "+strings.Join(picked, ", "))
 	text := fmt.Sprintf("The user answered your worker %q's question %q in this chat: %s. The worker has the answer and goes on with it.", a.title, a.subject, strings.Join(picked, "; "))
 	chat, err := d.chatOf(a.bot)
 	if err != nil {
@@ -359,30 +377,42 @@ func workerStopNote(title, agent, screen string) string {
 	return b.String()
 }
 
-func (d *Daemon) workerHarvested(c command.Caller, seedID, reason string) {
+func (d *Daemon) workerAboutToHarvest(c command.Caller) func(reason string) {
 	worker := d.store.Get(c.Session)
 	bot := d.workerBot(worker)
 	if bot == "" || protocol.Deref(worker.SeedID) == "" {
-		return
+		return nil
 	}
-	seedID = protocol.Deref(worker.SeedID)
+	seedID := protocol.Deref(worker.SeedID)
 	title := d.workerTitle(worker)
-	first, _, _ := strings.Cut(strings.TrimSpace(reason), "\n")
-	d.markWorkerCardDone(bot, worker, first)
-	note := workerDoneNote(title, reason)
-	d.life.Go("workerDoneNote", func() {
-		if _, err := d.tellBotAboutWorker(d.life.Context(), bot, "done/"+seedID, note); err != nil {
-			d.logf("worker done %s: %v", seedID, err)
-		}
-	})
+	return func(reason string) {
+		first, _, _ := strings.Cut(strings.TrimSpace(reason), "\n")
+		d.markWorkerCardDone(bot, worker, first)
+		note := workerDoneNote(title, reason)
+		d.life.Go("workerDoneNote", func() {
+			if _, err := d.tellBotAboutWorker(d.life.Context(), bot, "done/"+seedID, note); err != nil {
+				d.logf("worker done %s: %v", seedID, err)
+			}
+		})
+	}
 }
 
 func (d *Daemon) markWorkerCardDone(bot protocol.SessionID, worker *protocol.Session, line string) {
+	d.editPost(bot, "post/"+workerCardPrefix+string(worker.ID), func(text string) string {
+		said, _, _ := strings.Cut(text, "\n\ndone · ")
+		return said + "\n\ndone · " + line
+	})
+}
+
+func (d *Daemon) setPost(bot protocol.SessionID, id, text string) {
+	d.editPost(bot, id, func(string) string { return text })
+}
+
+func (d *Daemon) editPost(bot protocol.SessionID, id string, change func(string) string) {
 	log, err := d.chatLog()
 	if err != nil {
 		return
 	}
-	id := "post/" + workerCardPrefix + string(worker.ID)
 	ctx := context.Background()
 	chat := log.Chat(string(bot))
 	var card *chatlog.Assistant
@@ -399,13 +429,12 @@ func (d *Daemon) markWorkerCardDone(bot protocol.SessionID, worker *protocol.Ses
 		before = page.Entries[0].Seq
 	}
 	if card == nil {
-		d.logf("worker done: no card %s in %s", id, bot)
+		d.logf("edit post: no %s in %s", id, bot)
 		return
 	}
-	said, _, _ := strings.Cut(card.Text, "\n\ndone · ")
-	card.Text = said + "\n\ndone · " + line
+	card.Text = change(card.Text)
 	if _, err := chat.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Set{ID: id, Data: *card}}}); err != nil {
-		d.logf("worker done: set card %s: %v", id, err)
+		d.logf("edit post %s: %v", id, err)
 	}
 }
 
