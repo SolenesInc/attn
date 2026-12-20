@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1bec11ef5bc34e6f1f7e3d4bd201186a0e2f08ea",
+  "head": "24be29e3ea249021e9b1283a6165d9080de640cd",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 223.582,
+    "ranOn": "8cc43549dd0a815ba705a70bd128a43b5341145d"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart",
+    "owner": "s-c1tvgy"
+  },
+  "recordings": []
+}

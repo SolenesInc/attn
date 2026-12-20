@@ -1,0 +1,3 @@
+Fixes a flake in `TestAnOutpostFollowsTheAttnStackSettingOfItsHome` that blocked landings: the test stopped its outpost while the home was still connected, so the home's immediate redial started the outpost's daemon first and the test's own restart lost the PID lock. The helper now cuts the home's route before Stop and restores it after Start, as the sibling restart tests do. Test only; no product change.
+
+The first gate failed on two flakes outside this change: TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue (owner s-080kdr, acked) and TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart (owner s-c1tvgy; 7/20 on origin/main 9cd630f2ce).
