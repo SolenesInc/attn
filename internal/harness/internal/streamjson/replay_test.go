@@ -80,12 +80,10 @@ type replay struct {
 	released int
 }
 
-func newReplay(t *testing.T, e corpus.Entry, cut bool) *replay {
+func newReplay(t *testing.T, e corpus.Entry, s stand) *replay {
 	t.Helper()
 	first := optionsOf(t, e.Scenario.Queries[0])
-	s := standFor(t, e)
-	s.gated = cut
-	r := &replay{w: newWorld(t, s, first.SystemPrompt.Append), e: e, catchUps: map[string]string{}, cut: cut}
+	r := &replay{w: newWorld(t, s, first.SystemPrompt.Append), e: e, catchUps: map[string]string{}, cut: s.gated}
 	ctx := context.Background()
 	if first.Resume != "" && !strings.HasPrefix(first.Resume, "$") {
 		if _, err := r.w.chat().Commit(ctx, chatlog.Batch{AgentSession: first.Resume}); err != nil {
@@ -319,7 +317,7 @@ func (r *replay) runs() []string {
 func TestEveryAttnChatRecordingRunsThroughTheMapper(t *testing.T) {
 	for _, e := range attnChatRecordings(t) {
 		t.Run(e.Name, func(t *testing.T) {
-			r := newReplay(t, e, false)
+			r := newReplay(t, e, standFor(t, e))
 			r.run()
 			got := r.worldText(r.w.played(e.Recording.Meta))
 			sdkparity.Compare(t, *e.Recording, got, sdkparity.ChatReplay)
@@ -370,21 +368,94 @@ func timeline(t *testing.T, entries []chatlog.Entry) []string {
 }
 
 // TestEveryAttnChatRecordingCutAtEveryLineRunsAsUncut restarts attn's chat after each line the CLI writes, from what
-// it committed, and holds the run to the uncut one: the same stdin to the CLI and the same timeline.
+// it committed, and holds the run to the uncut one: the same stdin to the CLI and the same timeline. The CLI writes the
+// idle frame after a result without reading stdin, so the tap catches the SDK's next line on either side of it: in 37
+// of 80 reference runs of attn-chat/compaction on SDK 0.3.353 (2026-12-20) the /compact prompt came before the idle.
+// attn's chat sends only once the CLI is idle, and a recording with such a line runs again with it on the other side.
 func TestEveryAttnChatRecordingCutAtEveryLineRunsAsUncut(t *testing.T) {
+	flipped := 0
 	for _, e := range attnChatRecordings(t) {
+		other, moved := otherSideOfEachIdle(*e.Recording)
+		if moved > 0 {
+			flipped++
+		}
 		t.Run(e.Name, func(t *testing.T) {
-			whole := newReplay(t, e, false)
-			whole.run()
-			want := timeline(t, whole.w.entries())
-			cut := newReplay(t, e, true)
-			cut.run()
-			sdkparity.Compare(t, *e.Recording, cut.worldText(cut.w.played(e.Recording.Meta)), sdkparity.ChatReplay)
-			if got := timeline(t, cut.w.entries()); !slices.Equal(got, want) {
-				t.Errorf("cut at every line, the timeline is\n%s\nuncut it is\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			requireCutRunsAsUncut(t, e, standFor(t, e))
+			if moved == 0 {
+				return
 			}
+			t.Run("stdin on the other side of the idle", func(t *testing.T) {
+				s := standFor(t, e)
+				s.recording = t.TempDir()
+				if err := other.Write(s.recording); err != nil {
+					t.Fatal(err)
+				}
+				e.Recording = &other
+				requireCutRunsAsUncut(t, e, s)
+			})
 		})
 	}
+	if flipped == 0 {
+		t.Error("no attn-chat recording has a stdin line beside the idle after a result")
+	}
+}
+
+func requireCutRunsAsUncut(t *testing.T, e corpus.Entry, s stand) {
+	t.Helper()
+	whole := newReplay(t, e, s)
+	whole.run()
+	want := timeline(t, whole.w.entries())
+	s.gated = true
+	cut := newReplay(t, e, s)
+	cut.run()
+	sdkparity.Compare(t, *e.Recording, cut.worldText(cut.w.played(e.Recording.Meta)), sdkparity.ChatReplay)
+	if got := timeline(t, cut.w.entries()); !slices.Equal(got, want) {
+		t.Errorf("cut at every line, the timeline is\n%s\nuncut it is\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// otherSideOfEachIdle is rec as the tap would have caught it had each run of stdin lines next to the idle frame after a
+// result come on that idle's other side, and how many runs it moved.
+func otherSideOfEachIdle(rec sdkparity.Recording) (sdkparity.Recording, int) {
+	wire := slices.Clone(rec.Wire)
+	moved := 0
+	for i := range wire {
+		if !isResultLine(wire[i]) {
+			continue
+		}
+		end := i + 1
+		for end < len(wire) && wire[end].Proc == wire[i].Proc && (wire[end].Dir == sdkparity.DirIn || isIdleLine(wire[end])) {
+			end++
+		}
+		block := wire[i+1 : end]
+		switch {
+		case len(block) < 2:
+		case isIdleLine(block[0]) && !slices.ContainsFunc(block[1:], isIdleLine):
+			idle := block[0]
+			copy(block, block[1:])
+			block[len(block)-1] = idle
+			moved++
+		case isIdleLine(block[len(block)-1]) && !slices.ContainsFunc(block[:len(block)-1], isIdleLine):
+			idle := block[len(block)-1]
+			copy(block[1:], block[:len(block)-1])
+			block[0] = idle
+			moved++
+		}
+	}
+	rec.Wire = wire
+	return rec, moved
+}
+
+func isResultLine(e sdkparity.WireEvent) bool {
+	return e.Dir == sdkparity.DirOut && kindMatches("result", sdkparity.FrameKind(e.Line))
+}
+
+func isIdleLine(e sdkparity.WireEvent) bool {
+	var frame struct {
+		Subtype string `json:"subtype"`
+		State   string `json:"state"`
+	}
+	return e.Dir == sdkparity.DirOut && json.Unmarshal(e.Line, &frame) == nil && frame.Subtype == "session_state_changed" && frame.State == "idle"
 }
 
 func dataOf[T chatlog.Data](entries []chatlog.Entry) []T {
@@ -550,7 +621,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 			continue
 		}
 		t.Run(e.Name, func(t *testing.T) {
-			r := newReplay(t, e, false)
+			r := newReplay(t, e, standFor(t, e))
 			r.run()
 			check(t, r)
 		})

@@ -3,6 +3,7 @@ package fakeagent
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"syscall"
 	"time"
 
@@ -11,7 +12,8 @@ import (
 
 // PlayClaude is the player: each process it starts plays that process of rec back by the positional rule. It writes
 // the recorded stdout lines up to the next recorded stdin line, then reads one stdin line, and stops with exit 1 when
-// that line's kind differs from the recorded one. In process it first lets the caller's synctest bubble settle by
+// that line's kind differs from the recorded one. The idle frame that follows a result counts as recorded before any
+// stdin event the tap caught between them. In process it first lets the caller's synctest bubble settle by
 // sleeping settleStep, so a stdin line already waiting before a run of output lines, written before the caller read
 // what the reference read first, stops it too, and writes each later line of the run at its recorded gap after the line
 // before it, on the bubble's clock, so the caller handles each line as far as the reference had before the next.
@@ -27,6 +29,7 @@ func PlayClaude(sc sdkparity.Scenario, rec sdkparity.Recording) *ClaudeCLI {
 				events = append(events, e)
 			}
 		}
+		events = idleBeforeStdin(events)
 		return func(p *cliProcess) cliEnd {
 			pl := &player{p: p, events: events, timed: timed, ids: map[string]string{}}
 			if len(events) == 0 {
@@ -114,6 +117,43 @@ func (pl *player) play() cliEnd {
 		}
 	}
 	return pl.diverge("the recording ends without an exit")
+}
+
+// idleBeforeStdin moves each idle frame the CLI wrote right after a result ahead of the stdin events the tap caught
+// between the two. The CLI writes that idle without reading stdin, and the SDK writes its next line or ends stdin once
+// it has read the result, so where the tap catches that stdin event is a race: in 37 of 80 reference runs of
+// attn-chat/compaction on SDK 0.3.353 (2026-12-20) the /compact prompt came between the result and the idle. A caller that
+// sends only once the CLI is idle, as attn's chat does, would otherwise wait on a player that waits on it.
+func idleBeforeStdin(events []sdkparity.WireEvent) []sdkparity.WireEvent {
+	for i, e := range events {
+		if !isIdleFrame(e) {
+			continue
+		}
+		first := i
+		for first > 0 && (events[first-1].Dir == sdkparity.DirIn || events[first-1].Dir == sdkparity.DirStdinEnd) {
+			first--
+		}
+		if first == i || first == 0 || !isResult(events[first-1]) {
+			continue
+		}
+		copy(events[first+1:i+1], events[first:i])
+		events[first] = e
+	}
+	return events
+}
+
+func isResult(e sdkparity.WireEvent) bool {
+	return e.Dir == sdkparity.DirOut && strings.HasPrefix(sdkparity.FrameKind(e.Line), "result/")
+}
+
+func isIdleFrame(e sdkparity.WireEvent) bool {
+	if e.Dir != sdkparity.DirOut || sdkparity.FrameKind(e.Line) != "system/session_state_changed" {
+		return false
+	}
+	var frame struct {
+		State string `json:"state"`
+	}
+	return json.Unmarshal(e.Line, &frame) == nil && frame.State == "idle"
 }
 
 // gap is how long after the line before it the CLI wrote a line.
