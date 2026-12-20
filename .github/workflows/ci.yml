@@ -215,6 +215,11 @@ jobs:
           go: 'true'
           node: 'true'
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:

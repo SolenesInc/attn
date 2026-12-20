@@ -543,7 +543,7 @@ ensure-go-jsonschema:
 # ~1200-line diff that says nothing. Generating under C makes the output depend
 # only on the schemas.
 generate-types: export LC_ALL = C
-generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES)
+generate-types: ensure-go-jsonschema $(SCHEMA_NODE_MODULES) $(ATTND_LINKED_DEP)
 	go run ./cmd/viewgen internal/viewlang/testdata/v1 internal/protocol/schema/view.tsp internal/viewlang/reference.md cli/protocol/src/view_parts.rs
 	rm -rf internal/protocol/schema/tsp-output/json-schema
 	cd internal/protocol/schema && pnpm exec tsp compile .
