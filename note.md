@@ -1,0 +1,1 @@
+Fixes a 60 s hang in the shared Codex session daemon test: it now awaits the session's idle state from frames after the agent's reply, so a stale idle frame from before the turn can no longer let it run ahead. Test-only change.
