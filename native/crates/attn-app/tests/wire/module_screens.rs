@@ -127,30 +127,34 @@ const REPLY: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 local chat = 1
+local replying = false
 local mode = "browsing"
 return {
 	render = function()
+		local children = { ui.text(`chat {chat}, {mode}`, { key = "reply.said" }) }
+		if replying then
+			table.insert(children, ui.field({ key = `reply.field.{chat}`, label = "Reply", keys = { { "Down", "next chat" }, { "Backspace", "back to chats" } }, whenEmpty = { "Backspace" },
+				onKey = function(e)
+					if e.name == "Down" then
+						chat += 1
+						attn.focus(`reply.field.{chat}`)
+					else
+						replying = false
+						attn.focus("reply.chats")
+					end
+				end,
+				onFocus = function(e)
+					mode = if e.focused then "replying" else "browsing"
+				end }))
+		end
 		return ui.keys({ key = "reply.chats", keys = { { "Enter", "reply" }, { "Down", "next chat" } }, onKey = function(e)
 			if e.name == "Enter" then
-				attn.focus("reply.field")
+				replying = true
+				attn.focus(`reply.field.{chat}`)
 			else
 				chat += 1
 			end
-		end }, {
-			ui.col({ grow = 1, minH = 0 }, {
-				ui.text(`chat {chat}, {mode}`, { key = "reply.said" }),
-				ui.field({ key = "reply.field", label = "Reply", keys = { { "Down", "next chat" }, { "Backspace", "back to chats" } }, whenEmpty = { "Backspace" },
-					onKey = function(e)
-						if e.name == "Down" then
-							chat += 1
-						end
-						attn.focus("reply.chats")
-					end,
-					onFocus = function(e)
-						mode = if e.focused then "replying" else "browsing"
-					end }),
-			}),
-		})
+		end }, { ui.col({ grow = 1, minH = 0 }, children) })
 	end,
 }
 "#;
@@ -170,17 +174,19 @@ fn the_reply_module() -> ModuleSourceEvent {
     }
 }
 
-fn reply_field(world: &World) -> Node {
-    (world
-        .screen()
-        .descendants(Target::key("reply.field"))
-        .into_iter())
-    .find(|node| node.role == "text-input")
-    .expect("the reply field holds a text input")
+fn reply_field(world: &World, chat: u32) -> Option<Node> {
+    let screen = world.screen();
+    let key = format!("reply.field.{chat}");
+    screen.find(Target::key(key.clone()))?;
+    (screen.descendants(Target::key(key)).into_iter()).find(|node| node.role == "text-input")
+}
+
+fn replying_in(world: &World, chat: u32) -> bool {
+    reply_field(world, chat).is_some_and(|field| field.is("focused"))
 }
 
 #[test]
-fn a_screen_hands_the_keyboard_between_its_keys_and_its_field_and_the_field_binds_keys_of_its_own()
+fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_binds_keys_of_its_own()
 {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings"))
@@ -198,9 +204,10 @@ fn a_screen_hands_the_keyboard_between_its_keys_and_its_field_and_the_field_bind
     );
 
     world.gesture(|app| app.press("enter"));
-    world.settle_until("Enter hands the keyboard to the field", |world| {
-        reply_field(world).is("focused")
-    });
+    world.settle_until(
+        "Enter reveals the field and hands it the keyboard",
+        |world| replying_in(world, 2),
+    );
     assert_eq!(
         says(&world, "reply.said").as_deref(),
         Some("chat 2, replying")
@@ -209,44 +216,36 @@ fn a_screen_hands_the_keyboard_between_its_keys_and_its_field_and_the_field_bind
     world.gesture(|app| app.type_text("hi"));
     world.gesture(|app| app.press("backspace"));
     assert_eq!(
-        (
-            reply_field(&world).value.as_deref(),
-            reply_field(&world).is("focused")
-        ),
-        (Some("h"), true),
+        reply_field(&world, 2).and_then(|field| field.value),
+        Some("h".to_owned()),
         "Backspace edits a field that holds text"
     );
-    world.gesture(|app| app.press("backspace"));
+    assert!(replying_in(&world, 2), "and the field keeps the keyboard");
+
+    world.gesture(|app| app.press("down"));
+    world.settle_until(
+        "Down reveals the next chat's field and hands it the keyboard",
+        |world| replying_in(world, 3),
+    );
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 3, replying")
+    );
+
     world.gesture(|app| app.press("backspace"));
     world.settle_until(
         "Backspace on the empty field hands the keyboard back",
-        |world| !reply_field(world).is("focused"),
+        |world| reply_field(world, 3).is_none(),
     );
     assert_eq!(
         says(&world, "reply.said").as_deref(),
-        Some("chat 2, browsing")
+        Some("chat 3, browsing")
     );
     world.gesture(|app| app.press("down"));
     assert_eq!(
         says(&world, "reply.said").as_deref(),
-        Some("chat 3, browsing"),
+        Some("chat 4, browsing"),
         "the screen's keys have the keyboard again"
-    );
-
-    world.gesture(|app| app.press("enter"));
-    world.settle_until("the field takes the keyboard again", |world| {
-        reply_field(world).is("focused")
-    });
-    world.gesture(|app| app.type_text("draft"));
-    world.gesture(|app| app.press("down"));
-    world.settle_until(
-        "Down in the field moves on and hands the keyboard back",
-        |world| says(world, "reply.said").as_deref() == Some("chat 4, browsing"),
-    );
-    assert_eq!(
-        reply_field(&world).value.as_deref(),
-        Some("draft"),
-        "the field keeps the text a bound key left"
     );
 }
 
