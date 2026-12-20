@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"iter"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"sync"
@@ -61,6 +62,7 @@ type Query struct {
 	callbacks sync.WaitGroup
 	gone      chan struct{}
 	settled   chan struct{}
+	parking   string
 	ended     bool
 	err       error
 	done      chan struct{}
@@ -74,7 +76,7 @@ func Start(ctx context.Context, p Params) (*Query, error) {
 		}
 		return abortedBeforeStart(ctx, p.Prompt), nil
 	}
-	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, claudesdk.Beginning{StringPrompt: p.Prompt.text != nil}, nil)
+	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, claudesdk.Beginning{StringPrompt: p.Prompt.text != nil}, entryQuery, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -88,23 +90,32 @@ func Startup(ctx context.Context, p StartupParams) (*Warm, error) {
 	if p.InitializeTimeout != 0 {
 		b.InitializeTimeout = claudesdk.Value(int64(p.InitializeTimeout))
 	}
-	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, b, initialized)
+	q, err := launch(ctx, p.Options, p.HostEnv, p.Spawn, b, entryStartup, map[string]chan<- claudesdk.Resolve{claudesdk.InitializeRef: initialized})
 	if err != nil {
 		return nil, err
 	}
+	if err := q.awaitInitialize(initialized); err != nil {
+		return nil, err
+	}
+	return &Warm{q: q}, nil
+}
+
+// awaitInitialize waits for the initialize answer of a startup() or prewarm() process; on an error the process is
+// closed or already gone, as startup() leaves it.
+func (q *Query) awaitInitialize(initialized <-chan claudesdk.Resolve) error {
 	r := <-initialized
 	if r.Err == nil {
-		return &Warm{q: q}, nil
+		return nil
 	}
 	if !errors.Is(r.Err, claudesdk.ErrClosed) {
 		_ = q.Close()
-		return nil, r.Err
+		return r.Err
 	}
 	<-q.done
 	if err := q.Err(); err != nil {
-		return nil, err
+		return err
 	}
-	return nil, r.Err
+	return r.Err
 }
 
 type Warm struct {
@@ -119,22 +130,37 @@ func (w *Warm) Query(p Prompt) *Query {
 
 func (w *Warm) Close() { _ = w.q.Close() }
 
-func launch(ctx context.Context, o claudesdk.Options, host []string, start claudesdk.SpawnClaudeCodeProcess, b claudesdk.Beginning, initialized chan<- claudesdk.Resolve) (*Query, error) {
+type entry int
+
+const (
+	entryQuery entry = iota
+	entryStartup
+	entryPrewarm
+)
+
+func launch(ctx context.Context, o claudesdk.Options, host []string, start claudesdk.SpawnClaudeCodeProcess, b claudesdk.Beginning, e entry, waits map[string]chan<- claudesdk.Resolve) (*Query, error) {
 	if host == nil {
 		host = os.Environ()
 	}
-	prepare := claudesdk.Prepare
-	if b.Startup {
-		prepare = claudesdk.PrepareStartup
-	}
+	prepare := map[entry]func(claudesdk.Options, []string) (claudesdk.Launch, error){
+		entryQuery: claudesdk.Prepare, entryStartup: claudesdk.PrepareStartup, entryPrewarm: claudesdk.PreparePrewarm,
+	}[e]
 	l, err := prepare(o, host)
 	if err != nil {
 		return nil, err
+	}
+	var parking string
+	if e == entryPrewarm && l.Dir == "" {
+		if parking, err = makeParkingFolder(l.Env); err != nil {
+			return nil, err
+		}
+		l.Dir = parking
 	}
 	signal, endSignal := context.WithCancel(context.Background())
 	proc, err := spawn(l, o, start, signal)
 	if err != nil {
 		endSignal()
+		removeParkingFolder(parking)
 		return nil, err
 	}
 	q := newQuery(ctx, o)
@@ -142,9 +168,8 @@ func launch(ctx context.Context, o claudesdk.Options, host []string, start claud
 	q.addInstances(servers)
 	q.endSignal = endSignal
 	q.proc, q.stdin = proc, newLineWriter(proc.Stdin())
-	if initialized != nil {
-		q.waiting[claudesdk.InitializeRef] = initialized
-	}
+	maps.Copy(q.waiting, waits)
+	q.parking = parking
 	b.At, b.Seed = now(), rand.Uint64()
 	q.mu.Lock()
 	q.state = claudesdk.Begin(l, b, effects{q})

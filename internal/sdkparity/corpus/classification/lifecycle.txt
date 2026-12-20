@@ -22,16 +22,32 @@ member:SDKControlCancelRequest.request_id  ported        claudesdk.onControlCanc
 member:SDKControlCancelRequest.type      ported          claudesdk.onControlCancelRequest
 
 # prewarm and claim
-capture.argv:--await-claim               planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-capture.control_request:claim_session    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-export:ClaimOptions                      planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-export:SpareProcess                      planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-export:prewarm                           planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-member:ClaimOptions.*                    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-member:SpareProcess.*                    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-changelog:0.3.347#13  planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-changelog:0.3.346#8   planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
-changelog:0.3.329#3   planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+capture.argv:--await-claim               ported          claudesdk.PreparePrewarm
+capture.control_request:claim_session    ported          claudesdk.ClaimSessionRequest
+export:ClaimOptions                      ported          claudesdk.ClaimOptions
+export:SpareProcess                      ported          query.Spare
+export:prewarm                           ported          query.Prewarm
+member:ClaimOptions.additionalDirectories  ported          claudesdk.ClaimOptions.AdditionalDirectories
+member:ClaimOptions.agents               ported          claudesdk.ClaimOptions.Agents
+member:ClaimOptions.appendSystemPrompt   ported          claudesdk.ClaimOptions.AppendSystemPrompt
+member:ClaimOptions.cwd                  ported          claudesdk.ClaimOptions.Cwd
+member:ClaimOptions.env                  ported          claudesdk.ClaimOptions.Env
+member:ClaimOptions.maxThinkingTokens    ported          claudesdk.ClaimOptions.MaxThinkingTokens
+member:ClaimOptions.model                ported          claudesdk.ClaimOptions.Model
+member:ClaimOptions.permissionMode       ported          claudesdk.ClaimOptions.PermissionMode
+member:ClaimOptions.settings             ported          claudesdk.ClaimOptions.Settings
+member:ClaimOptions.title                ported          claudesdk.ClaimOptions.Title
+member:SpareProcess.claim                ported          query.Spare.Claim
+member:SpareProcess.claimed              ported          query.Spare.Claimed
+member:SpareProcess.claimed.cwd          ported          claudesdk.Claimed.Cwd
+member:SpareProcess.claimed.parkedMs     ported          claudesdk.Claimed.ParkedMs
+member:SpareProcess.claimed.sdkMcpSettled  ported        claudesdk.Claimed.SdkMcpSettled
+member:SpareProcess.claimed.sessionId    ported          claudesdk.Claimed.SessionID
+member:SpareProcess.close                ported          query.Spare.Close
+member:SpareProcess.exited               ported          query.Spare.Exited
+changelog:0.3.347#13  not-applicable  the CLI orders other sessions' messages, which reach it over its messaging socket (system/init messaging_socket_path), not the SDK's pipe
+changelog:0.3.346#8   not-applicable  a CLI fix: other sessions' messages reach it over its messaging socket (system/init messaging_socket_path), not the SDK's pipe; claim_session is unchanged
+changelog:0.3.329#3   passthrough     the claim's settings reach the CLI unchanged as apply_flag_settings (lifecycle/spare-claim-settings); the window is the CLI's to apply
 
 # package
 meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and claudesdk.Pinned hold it and the bump moves both

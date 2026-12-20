@@ -46,7 +46,7 @@ func withoutCallResults(r sdkparity.Recording) sdkparity.Recording {
 		var e struct {
 			Source string `json:"source"`
 		}
-		return json.Unmarshal(line, &e) == nil && strings.HasPrefix(e.Source, "call:")
+		return json.Unmarshal(line, &e) == nil && (strings.HasPrefix(e.Source, "call:") || e.Source == "claim" || e.Source == "claimed")
 	})
 	return r
 }
@@ -92,6 +92,9 @@ type kernel struct {
 	yieldedNow bool
 	// initErr is the error that answered initialize: startup() rejects with it and the driver closes the CLI.
 	initErr error
+	// parked says a prewarmed spare has no claim yet: it has no query, so its yields wait in held and its end fails
+	// no one.
+	parked bool
 }
 
 func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) sdkparity.Recording {
@@ -107,8 +110,11 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			t.Fatal(err)
 		}
 		prepare := claudesdk.Prepare
-		if spec.Entry == sdkparity.EntryStartup {
+		switch spec.Entry {
+		case sdkparity.EntryStartup:
 			prepare = claudesdk.PrepareStartup
+		case sdkparity.EntryPrewarm:
+			prepare = claudesdk.PreparePrewarm
 		}
 		l, err := prepare(o, host.Env)
 		if err != nil {
@@ -131,23 +137,39 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			}
 		}
 		proc++
-		startup := spec.Entry == sdkparity.EntryStartup
+		startup := spec.Entry == sdkparity.EntryStartup || spec.Entry == sdkparity.EntryPrewarm
 		begin := claudesdk.Beginning{Seed: uint64(k.proc), StringPrompt: spec.Prompt == sdkparity.PromptString, Startup: startup}
 		if spec.StartupTimeout != nil {
 			begin.InitializeTimeout = claudesdk.Value(int64(*spec.StartupTimeout))
 		}
 		k.state = claudesdk.Begin(l, begin, k)
 		k.drain()
-		if startup && !k.started(spec) {
+		k.parked = spec.Entry == sdkparity.EntryPrewarm
+		if startup && !k.started(spec, string(spec.Entry)) {
 			k.answerTheRest()
 			sessions = append(sessions, k.session)
 			continue
 		}
 		steps := spec.Steps
+		var prompt []claudesdk.Event
 		if spec.Prompt == sdkparity.PromptString {
-			k.step(claudesdk.Send{Message: claudesdk.StringPrompt(steps[0].Send.Text)})
-			k.step(claudesdk.EndInput{})
+			prompt = []claudesdk.Event{claudesdk.Send{Message: claudesdk.StringPrompt(steps[0].Send.Text)}, claudesdk.EndInput{}}
 			steps = steps[1:]
+		}
+		var spare *kernelSpare
+		if spec.Entry == sdkparity.EntryPrewarm {
+			claim, err := portdriver.ClaimOptions(sc, spec, host, sessions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spare = &kernelSpare{claim: claim, prompt: prompt}
+			if !slices.ContainsFunc(steps, func(s sdkparity.StepSpec) bool { return s.Spare != "" }) {
+				spare.take(k)
+			}
+		} else {
+			for _, ev := range prompt {
+				k.step(ev)
+			}
 		}
 		awaited := map[string]int{}
 		for i, s := range steps {
@@ -166,7 +188,11 @@ func kernelReplay(t *testing.T, sc sdkparity.Scenario, rec sdkparity.Recording) 
 			case s.Await != "":
 				awaited[s.Await]++
 				k.until(s.Await, awaited[s.Await])
-			case s.Resolve != "", s.Release != "", s.Pause, s.Resume:
+			case s.Spare == sdkparity.SpareClaim:
+				spare.take(k)
+			case s.Spare == sdkparity.SpareClose:
+				k.step(claudesdk.Close{At: k.at})
+			case s.Resolve != "", s.Release != "", s.Pause, s.Resume, s.Kill != "":
 			case s.End == sdkparity.EndInput:
 				k.step(claudesdk.EndInput{})
 			case s.End == sdkparity.EndThrow || s.End == sdkparity.EndAbort:
@@ -211,8 +237,8 @@ func (k *kernel) until(name string, n int) {
 // started runs startup() until the CLI answers initialize, as query.Startup does: when the CLI ends first, or its
 // budget passes and the driver closes it, the error is startup()'s and the caller never gets a query, so what the core
 // yielded meanwhile reaches no one.
-func (k *kernel) started(spec sdkparity.QuerySpec) bool {
-	k.source = "startup"
+func (k *kernel) started(spec sdkparity.QuerySpec, source string) bool {
+	k.source = source
 	k.holding = true
 	defer func() { k.source, k.holding = "query", false }()
 	k.initErr = nil
@@ -220,7 +246,7 @@ func (k *kernel) started(spec sdkparity.QuerySpec) bool {
 		k.feed()
 	}
 	if k.initErr != nil {
-		line, _ := json.Marshal(portdriver.ErrorLine("startup", k.initErr))
+		line, _ := json.Marshal(portdriver.ErrorLine(source, k.initErr))
 		k.got.Errors = append(k.got.Errors, line)
 		k.step(claudesdk.Close{At: k.at})
 		k.held = nil
@@ -345,9 +371,11 @@ func (k *kernel) feed() bool {
 			exit.Code = claudesdk.Value(*ev.Code)
 		}
 		k.step(exit)
+		k.event("spare:exited")
 	case sdkparity.DirDeath:
 		k.got.Wire = append(k.got.Wire, ev)
 		k.step(claudesdk.Exited{At: k.at, Signal: "SIGKILL"})
+		k.event("spare:exited")
 	}
 	return true
 }
@@ -534,7 +562,7 @@ func (k *kernel) Write(w claudesdk.Write) {
 }
 
 func (k *kernel) Yield(y claudesdk.Yield) {
-	if k.holding {
+	if k.holding || k.parked {
 		k.held = append(k.held, y)
 		return
 	}
@@ -616,10 +644,35 @@ func (k *kernel) Ended(e claudesdk.Ended) {
 	if last := len(k.got.Wire) - 1; e.Err != nil && last >= 0 && k.got.Wire[last].Dir == sdkparity.DirStdinEnd && k.exitsBeforeStdinEnd() {
 		k.got.Wire = k.got.Wire[:last]
 	}
-	if e.Err != nil {
+	if e.Err != nil && !(k.parked && k.state.Ready()) {
 		line, _ := json.Marshal(portdriver.ErrorLine(k.source, e.Err))
 		k.got.Errors = append(k.got.Errors, line)
 		k.event("error")
 	}
 	k.event("end")
+}
+
+// kernelSpare is a prewarm entry's spare: the first claim it takes binds the core and sends the prompt; a claim()
+// that throws, a second one or one after the exit, writes nothing, as query.Spare.Claim refuses it.
+type kernelSpare struct {
+	claim   claudesdk.ClaimOptions
+	prompt  []claudesdk.Event
+	claimed bool
+}
+
+func (s *kernelSpare) take(k *kernel) {
+	if s.claimed || k.seen["spare:exited"] > 0 || claudesdk.CheckClaim(s.claim) != nil {
+		return
+	}
+	s.claimed = true
+	k.parked = false
+	held := k.held
+	k.held = nil
+	for _, y := range held {
+		k.Yield(y)
+	}
+	k.step(claudesdk.Claim{At: k.at, Options: s.claim})
+	for _, ev := range s.prompt {
+		k.step(ev)
+	}
 }

@@ -18,7 +18,7 @@ import (
 // what the stand-in saw and the caller got, each spawn's env as its delta against the driver's own environment.
 func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparity.Recording {
 	t.Helper()
-	env := HostEnv(sc)
+	env := append(HostEnv(sc), "CLAUDE_CONFIG_DIR="+t.TempDir())
 	out, err := Drive(sc, Host{
 		Env:        env,
 		MCPServers: ReplayMCPServers(sc),

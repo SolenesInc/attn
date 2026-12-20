@@ -65,6 +65,7 @@ internal/claudesdk/query/process.go lifecycle
 internal/claudesdk/query/query.go lifecycle
 internal/claudesdk/query/sessions.go sessions
 internal/claudesdk/query/settings.go settings
+internal/claudesdk/query/spare.go lifecycle
 internal/claudesdk/run.go frames
 internal/claudesdk/spare.go lifecycle
 internal/claudesdk/state.go frames
@@ -82,3 +83,4 @@ internal/sdkparity/portdriver/callbacks_permissions.go permissions
 internal/sdkparity/portdriver/driver.go frames
 internal/sdkparity/portdriver/inprocess.go frames
 internal/sdkparity/portdriver/markers.go spawn
+internal/sdkparity/portdriver/spare.go lifecycle

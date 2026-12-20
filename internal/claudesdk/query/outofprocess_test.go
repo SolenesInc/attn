@@ -67,10 +67,13 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 			if err := fakeagent.WriteClaudeStream(bin, stream); err != nil {
 				t.Fatal(err)
 			}
-			env := portdriver.HostEnv(e.Scenario)
+			env := append(portdriver.HostEnv(e.Scenario), "CLAUDE_CONFIG_DIR="+filepath.Join(root, "home", ".claude"))
 			out, err := portdriver.Drive(e.Scenario, portdriver.Host{Executable: claude, Cwd: work, Env: env, MCPServers: portdriver.ReplayMCPServers(e.Scenario)})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if left, _ := os.ReadDir(filepath.Join(root, "home", ".claude", "spares")); len(left) > 0 {
+				t.Errorf("%d spare folders outlive the run, the first %s", len(left), left[0].Name())
 			}
 			spawns, wires, err := sdkparity.ReadProcessLogs(tap)
 			if err != nil {

@@ -30,6 +30,8 @@ type Host struct {
 	Spawn      claudesdk.SpawnClaudeCodeProcess
 	API        string
 	MCPServers map[string]json.RawMessage
+	// Processes is the tap's folder of process logs, where a kill step finds the CLI's pid; empty for a stand-in.
+	Processes string
 }
 
 // Channels is what the driver saw, one JSON value per line of each channel file.
@@ -190,7 +192,7 @@ func (d *driver) spawnHook(o claudesdk.SpawnOptions) (claudesdk.SpawnedProcess, 
 
 func (d *driver) query(spec sdkparity.QuerySpec) error {
 	if spec.Entry == sdkparity.EntryPrewarm {
-		return fmt.Errorf("entry %s is not ported", spec.Entry)
+		return d.prewarm(spec)
 	}
 	o, err := d.options(spec)
 	if err != nil {

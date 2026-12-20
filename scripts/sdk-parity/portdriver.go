@@ -45,7 +45,7 @@ func portDriver(args []string) error {
 			return err
 		}
 	}
-	out, err := portdriver.Drive(sc, portdriver.Host{Executable: run.Executable, Cwd: run.Cwd, Env: os.Environ(), API: run.API, MCPServers: mcp})
+	out, err := portdriver.Drive(sc, portdriver.Host{Executable: run.Executable, Cwd: run.Cwd, Env: os.Environ(), API: run.API, MCPServers: mcp, Processes: run.Processes})
 	if werr := portdriver.WriteChannels(run.Out, out); werr != nil {
 		return werr
 	}

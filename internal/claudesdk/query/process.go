@@ -124,6 +124,7 @@ func (q *Query) read() {
 	stderr.Wait()
 	code, signal := q.proc.Wait()
 	q.stdin.abandon()
+	removeParkingFolder(q.parking)
 	q.mu.Lock()
 	q.exited = true
 	q.mu.Unlock()

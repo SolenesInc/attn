@@ -95,7 +95,7 @@ var ErrNotPorted = errors.New("claudesdk: not ported yet")
 // Begin starts a query on a prepared CLI: it writes the initialize request, the first line any CLI receives.
 func Begin(l Launch, b Beginning, to Effects) State {
 	s := State{d: stateData{Schema: StateSchema, Begun: true, Seed: b.Seed, Startup: b.Startup, StringPrompt: b.StringPrompt}}
-	s.d.Lifecycle.Startup = newStartupClock(b)
+	s.d.Lifecycle = newLifecycle(l, b)
 	s.d.Interrupt.Start = b.At
 	s.d.WaitsForIdle = l.options.CanUseTool != nil
 	s.d.Turns.Verbatim = l.options.VerbatimPrompts.Or(false)
@@ -138,6 +138,7 @@ func Step(s State, ev Event, to Effects) State {
 	case Line:
 		s.line(ev, to)
 	case Exited:
+		s.spareExited(to)
 		s.exited(ev, to)
 	case Send:
 		s.send(ev, to)
@@ -154,6 +155,8 @@ func Step(s State, ev Event, to Effects) State {
 		s.close(to)
 	case Abort:
 		s.abort(to)
+	case Claim:
+		s.claim(ev, to)
 	}
 	return s
 }
@@ -283,6 +286,10 @@ func (s *State) matchResponse(m Message, to Effects) {
 			var refused ControlErrorResponse
 			_ = json.Unmarshal(frame.Response, &refused)
 			res = Resolve{Ref: c.Ref, Err: &ControlError{Message: refused.Error, Code: refused.Code}}
+		}
+		if isClaimRef(c.Ref) {
+			s.claimAnswered(c.Ref, res, to)
+			return
 		}
 		if c.Ref == InitializeRef {
 			s.initialized(res, to)

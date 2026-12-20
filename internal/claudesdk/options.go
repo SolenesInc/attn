@@ -80,6 +80,8 @@ type Options struct {
 	SystemPrompt                    Opt[SystemPrompt]                  `json:"systemPrompt,omitzero"`
 	Title                           Opt[string]                        `json:"title,omitzero"`
 	SpawnClaudeCodeProcess          SpawnClaudeCodeProcess             `json:"-"`
+
+	awaitClaim bool
 }
 
 func (o *Options) UnmarshalJSON(b []byte) error {

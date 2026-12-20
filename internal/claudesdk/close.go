@@ -10,6 +10,17 @@ type lifecycleState struct {
 	Closing bool         `json:"closing,omitzero"`
 	Aborted bool         `json:"aborted,omitzero"`
 	Startup startupClock `json:"startup,omitzero"`
+	Spare   spareState   `json:"spare,omitzero"`
+}
+
+// newLifecycle starts the startup clock, and parks a prewarmed spare. A spare's budget counts throughout, hook time
+// included (sdk.d.ts 0.3.353, prewarm's initializeTimeoutMs).
+func newLifecycle(l Launch, b Beginning) lifecycleState {
+	c := newStartupClock(b)
+	if l.options.awaitClaim && c.Due != 0 {
+		c.HookTime = true
+	}
+	return lifecycleState{Startup: c, Spare: spareState{Parked: l.options.awaitClaim}}
 }
 
 type startupClock struct {
@@ -147,6 +158,7 @@ func (e *InitializeTimeoutError) Kind() ErrorKind {
 func (s *State) close(to Effects) {
 	s.d.Lifecycle.Closing = true
 	s.touch()
+	s.spareClosed(to)
 	s.closeInput(to)
 }
 

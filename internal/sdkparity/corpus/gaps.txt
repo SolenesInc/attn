@@ -22,11 +22,8 @@ mutant drop-env capture.env:USER
 mutant drop-argv capture.argv:--plugin-dir-no-mcp=
 	reason: argvPluginDirNoMcp writes nothing: argvPluginDir writes --plugin-dir-no-mcp= in plugin order (sweep case plugins#0), so the row only names the capture row
 
-mutant drop-argv capture.argv:--await-claim
-	reason: argvAwaitClaim is the lifecycle family's planned stub for prewarm() (s-4hq103) and writes nothing until that family ports it
-
 mutant swap-argv capture.argv:--settings+ capture.argv:--await-claim
-	reason: argvAwaitClaim is the lifecycle family's planned stub for prewarm() (s-4hq103) and writes nothing until that family ports it
+	request: a prewarm scenario whose Options.settings the SDK writes as --settings (a settings path, or inline settings initialize does not deliver), to pin --await-claim after it; every lifecycle/spare-* prewarm spawns with no --settings
 
 branch spare.go ClaimSessionRequest.Subtype: return "claim_session" }
 	reason: ClaimSessionRequest is the lifecycle family's planned stub for prewarm()'s claim (s-4hq103); no judge scenario sends claim_session until that family ports it
@@ -660,6 +657,36 @@ branch outbound_turns.go callStreamInput: return fmt.Errorf("claudesdk: streamIn
 branch run.go State.runResult: return nil
 	request: a run-end probe where the CLI writes session_state_changed idle after running with no result frame in the run
 
+branch spare.go ClaimError.Error: if e.Message != "" {
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch spare.go ClaimError.Error: return e.Message
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch spare.go ClaimError.Error: return e.Reason
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch spare.go ClaimHookSettingsError.Error: return "claudesdk: a claim's settings cannot carry " + e.Key + "; give it to prewarm() in Options.settings"
+	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
+
+branch spare.go State.claim: return
+	request: a prewarm scenario with a spare close step and then a spare claim step, to show whether claim() after close() throws or writes claim_session; lifecycle/spare-close-unclaimed never claims, and query.Spare.Claim and the kernel replay already refuse a second claim (lifecycle/spare-second-claim) before they step it
+
+branch spare.go State.claimAnswered: sp.Holds, s.d.Held = nil, nil
+	request: a prewarm scenario whose claim carries settings and a claim_session the CLI refuses (an env key it does not take, as lifecycle/spare-claim-env-refused, or a missing cwd, as spare-claim-cwd-missing), with the prompt sent before claimed settles, to show the prompt held behind the overlay is never written; the recorded refusals carry no settings, so no prompt is held
+
+branch spare.go claimRefusal: return &ClaimError{Reason: "settings_not_applied", Message: err.Error()}
+	request: a prewarm scenario whose claim's settings the CLI refuses in apply_flag_settings, to pin claimed's reason and whether claim_session still goes; lifecycle/spare-claim-settings is the only recorded overlay and the CLI took it
+
+branch spare.go claimRefusal: return &ClaimError{Reason: "option_not_applied", Message: err.Error()}
+	request: a prewarm scenario whose claim's set_model or set_max_thinking_tokens the CLI refuses, to pin claimed's reason; lifecycle/spare-claim-model-unknown shows set_model taking a model the CLI does not know
+
+branch spare.go State.spareExited: return isClaimRef(c.Ref) })
+	request: a prewarm scenario that kills or terminates the spare after claim() and before the CLI answers claim_session, to pin claimed's reason claim_failed; lifecycle/spare-killed-before-claim and spare-terminated-before-claim exit before any claim
+
+branch spare.go State.spareExited: sp.Refusal = &ClaimError{Reason: "claim_failed"}
+	request: a prewarm scenario that kills or terminates the spare after claim() and before the CLI answers claim_session, to pin claimed's reason claim_failed; lifecycle/spare-killed-before-claim and spare-terminated-before-claim exit before any claim
+
 branch state.go StateError.Error: return fmt.Sprintf("claudesdk: state schema %d: %s", e.Schema, e.Reason)
 	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
@@ -734,9 +761,6 @@ branch step.go requestBody: return nil, err
 
 branch step.go requestBody: return nil, fmt.Errorf("claudesdk: a %s request encodes as an object: %w", r.Subtype(), err)
 	reason: requestBody fails only if a Request does not encode as a JSON object; every Request type is a struct of encodable fields
-
-branch step.go ControlError.Error: return "claudesdk: the CLI refused the request: " + e.Message }
-	reason: error text is attn's own and no tier compares it (deviation error-text): the judge reads an error's kind and data, never its Error()
 
 branch step.go State.matchResponse: return
 	request: a lifecycle scenario whose CLI writes a control_response line that does not decode as one (its response is not an object), among lifecycle's malformed lines

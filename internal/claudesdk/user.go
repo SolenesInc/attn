@@ -73,7 +73,7 @@ func (s *State) send(ev Send, to Effects) {
 }
 
 func (s *State) waitsForInitialize() bool {
-	return (s.d.Startup || s.d.Control.Holds) && !s.d.Control.Answered
+	return (s.d.Startup || s.d.Control.Holds) && !s.d.Control.Answered || s.d.Lifecycle.Spare.holdsPrompt()
 }
 
 func oneLine(raw json.RawMessage) json.RawMessage {
