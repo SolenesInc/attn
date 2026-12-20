@@ -1,0 +1,1 @@
+A module screen can hand the keyboard between its parts (attn.focus, and a ui.field's own keys and onFocus), and what a module program writes as it stops still counts until it exits, so Glance's reply box gets today's keyboard flow and a reply cut off by a reload shows unknown (behind modules_enabled).
