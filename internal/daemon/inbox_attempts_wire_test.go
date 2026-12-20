@@ -17,6 +17,7 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 		if err := recipient.cli.UpdateState(protocol.TerminalID(recipient.self), protocol.StateWorking); err != nil {
 			t.Fatal(err)
 		}
+		w.advance(0)
 		sendAgentMessage(t, cli, "sender", recipient.id, "the migration landed")
 		w.advance(time.Millisecond)
 		sendAgentMessage(t, cli, "sender", seed, "the cache fix shipped")
