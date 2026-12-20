@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A Claude chat with no defaultMode now runs every tool call unguarded: the old chat started in auto, the new one in default with allow-every-call",
+  "at": "2026-12-20T16:16:28.683Z",
+  "detail": "A Claude chat for a person whose settings name no permissions.defaultMode now starts the CLI in permission mode \"default\" while attn answers every can_use_tool with allow, so such a chat runs every tool call with no check at all. The old claude-agent-acp 0.115.1 chat started the same person in \"auto\" (session-mode.js:47-48 resolveInitialPermissionMode: auto when no defaultMode is set and auto is offered), so the auto-mode classifier was the guard on the chat's tool calls; the old handler also allowed every request, so that classifier was the only guard.\n\nWhere: internal/harness/internal/streamjson/spawn.go:57-66 (bad645798 stopped passing --permission-mode, so the CLI starts in the mode the settings name, default when none) with allowEveryCall at spawn.go:105-107 and mapper.go:496-506.\n\nEvidence (reviewer, pass 172 unit C, confirmed by a fresh verifier): on a scratch home signed in to the test account with no defaultMode, the real ACP adapter 0.115.1 session/new answered currentModeId \"auto\" (also recorded in internal/fakeagent/journals/claude-agent-acp.journal at 906d6555a); claude 2.1.353 with attn's flags printed system/init permissionMode \"default\". The commit message says \"ACP started in the settings mode\", which holds only for people who set a mode. docs/internal/sdk-contract/attn-chat.md says \"default when they name none\", which describes the CLI correctly but not the old chat.\n\nImpact: everyone who set no defaultMode loses the auto-mode check on every Claude chat after upgrade; the person sees no change.\n\nFix direction: start such chats in auto when the CLI offers it (the adapter fell back to default if the model lacks auto); an explicit defaultMode in settings still wins. Full report: seed s-q1eeg9, file review-172-unit-c.md.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/harness/internal/streamjson/spawn.go",
+    "line": 57
+  },
+  "culprit": "bad6457986f1658ab8b4eb8ceab2051adcb89fae"
+}
