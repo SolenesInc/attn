@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -50,8 +51,12 @@ func approveFromPhone(t *testing.T, phone *testPhone, session string, note testw
 
 func requireApprovalPush(t *testing.T, note testworld.PushNote, call chatRow) {
 	t.Helper()
-	if !note.InlineReply || note.Truncated || note.Approval == nil || note.Approval.Call != call.ID || note.Text != call.Subject {
-		t.Fatalf("the push for the call to %q = %+v approval %+v, want inline_reply naming call %s with its subject as text", call.Subject, note, note.Approval, call.ID)
+	text := call.Subject
+	if text == "" {
+		text = call.Summary
+	}
+	if !note.InlineReply || note.Truncated || note.Approval == nil || note.Approval.Call != call.ID || note.Text != text {
+		t.Fatalf("the push for the call to %q = %+v approval %+v, want inline_reply naming call %s with %q as text", text, note, note.Approval, call.ID, text)
 	}
 	var want []string
 	if call.Approval.Pick != nil && *call.Approval.Pick < len(call.Approval.Choices) {
@@ -136,5 +141,54 @@ func TestAPhoneCannotAnswerACallOfAnotherProfilesChat(t *testing.T) {
 	}
 	if row := screen.awaitRow(func(r chatRow) bool { return r.ID == call.ID }); row.Approval.State != "waiting" {
 		t.Fatalf("after another profile's phone answered, the call shows %+v, want it still waiting", *row.Approval)
+	}
+}
+
+func TestWhenThePhoneAnswersOneOfTwoWaitingCallsItGetsAPushForTheOther(t *testing.T) {
+	inProcess(t, needsPhoneStream)
+	fake := approvalFakeOf(fakeagent.Codex)
+	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
+	session, screen := approvingChat(t, w, app, fake)
+	phone, _ := welcomedPhone(t, w, app.SelectedProfile())
+
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "asks git status; git log"}))
+	waiting := func(subject string) chatRow {
+		return screen.awaitRow(func(r chatRow) bool {
+			return r.Tag == "call" && r.Subject == subject && r.Approval != nil && r.Approval.State == "waiting"
+		})
+	}
+	status, log := waiting("git status"), waiting("git log")
+
+	note := pushed.nextApprovalPush(session)
+	requireApprovalPush(t, note, status)
+	if r := approveFromPhone(t, phone, session, note, homegateway.HomeGatewayChatApprovalChoiceNow, nil, ""); r.Error != nil {
+		t.Fatalf("now from the phone answered %q", *r.Error)
+	}
+	note = pushed.nextApprovalPush(session)
+	requireApprovalPush(t, note, log)
+	if r := approveFromPhone(t, phone, session, note, homegateway.HomeGatewayChatApprovalChoiceNow, nil, ""); r.Error != nil {
+		t.Fatalf("now from the phone answered %q", *r.Error)
+	}
+	if row := screen.awaitRow(func(r chatRow) bool { return r.ID == log.ID && r.Approval.State != "waiting" }); row.Approval.Choice != "now" {
+		t.Fatalf("the second call the phone allowed shows %+v, want it allowed now", *row.Approval)
+	}
+}
+
+func TestThePushForACallWithNoCommandShowsItsSummaryAndOffersNoLastingChoice(t *testing.T) {
+	inProcess(t, needsPhoneStream)
+	fake := approvalFakeOf(fakeagent.Codex)
+	w, app, _, pushed := phonePushWorldRunning(t, true, true, pairHybrid, fake.harness)
+	session, screen := approvingChat(t, w, app, fake)
+
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask other Open the pod bay doors"}))
+	call := screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "call" && r.Summary == "Open the pod bay doors" && r.Approval != nil && r.Approval.State == "waiting"
+	})
+	note := pushed.nextApprovalPush(session)
+	requireApprovalPush(t, note, call)
+	if len(note.Approval.Patterns) != 0 {
+		t.Fatalf("the push for a call of kind other offers patterns %q, want none", note.Approval.Patterns)
 	}
 }

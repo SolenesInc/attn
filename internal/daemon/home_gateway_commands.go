@@ -166,7 +166,7 @@ func (d *Daemon) homeGatewayChatApprove(conn *homeGatewayConn, command homegatew
 		return fmt.Errorf("session %s is not a session of this pairing's profile", sessionID)
 	}
 	msg := protocol.ChatApproveMessage{Cmd: protocol.CmdChatApprove, RequestID: command.RequestID, SessionID: sessionID, Call: command.Call, Choice: protocol.ChatApprovalChoice(command.Choice), Patterns: command.Patterns, Words: command.Words}
-	_, err := Call[chatAnswer](d.life.Context(), d.router(), msg)
+	_, err := d.answerChatCall(d.life.Context(), msg)
 	return err
 }
 

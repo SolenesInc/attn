@@ -118,6 +118,7 @@ type phonePushNote struct {
 	Truncated   bool               `json:"truncated,omitempty"`
 
 	freshUntil       time.Time
+	nothingWaits     bool
 	episode          string
 	agentTurn        string
 	turnOpenedAt     time.Time
@@ -521,6 +522,9 @@ func (p *phonePushes) heldNote(ctx context.Context, h store.HeldPhonePush) (phon
 		return phonePushNote{}, false
 	}
 	note := d.sessionNote(ctx, session, h.Kind, h.Episode)
+	if note.nothingWaits {
+		return phonePushNote{}, false
+	}
 	askedForUser := protocol.Deref(session.TurnByAgent)
 	var agentTurn string
 	if askedForUser {
@@ -540,7 +544,7 @@ func heldSessionValid(h store.HeldPhonePush, session *protocol.Session, view ses
 	}
 	if h.Kind == phonePushNeedsApproval {
 		episode, _ := sessionEpisode(session)
-		return session.State == protocol.SessionStatePendingApproval && episode == h.Episode
+		return session.State == protocol.SessionStatePendingApproval && (h.Episode == episode || strings.HasPrefix(h.Episode, episode+"#"))
 	}
 	return stillOwed(h, view)
 }
@@ -790,10 +794,10 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 		return phonePushNote{}, false
 	}
 	episode, began := sessionEpisode(session)
-	if pushes.pushedEpisode[sessionID] == episode {
+	note := d.sessionNote(ctx, session, kind, episode)
+	if note.nothingWaits || pushes.pushedEpisode[sessionID] == note.episode {
 		return phonePushNote{}, false
 	}
-	note := d.sessionNote(ctx, session, kind, episode)
 	note.freshUntil = began.Add(phonePushFreshFor)
 	note.agentTurn = agentTurn
 	note.turnOpenedAt, note.stateSince = view.Turn.V.OpenedAt, view.State.V.Since
@@ -869,58 +873,70 @@ func phonePushCollapseID(profileID, id string) string {
 func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kind, episode string) phonePushNote {
 	var text string
 	var approval *phonePushApproval
-	inlineReply := false
+	inlineReply, nothingWaits := false, false
 	switch {
 	case kind == phonePushWaiting:
 		text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushWaitingTextRunes)
 		inlineReply = d.sessionInlineReplyEligible(session)
 	case kind == phonePushNeedsApproval && d.chat(session):
-		text, approval = d.waitingApproval(ctx, session.ID)
+		text, approval, nothingWaits = d.waitingApproval(ctx, session.ID)
 		inlineReply = approval != nil
 	}
 	return phonePushNote{
-		ID:          "s:" + string(session.ID),
-		ProfileID:   session.ProfileID,
-		SessionID:   string(session.ID),
-		Title:       strings.TrimSpace(d.phoneSessionTitle(session)),
-		Kind:        kind,
-		Text:        text,
-		Approval:    approval,
-		InlineReply: inlineReply,
-		episode:     episode,
+		ID:           "s:" + string(session.ID),
+		ProfileID:    session.ProfileID,
+		SessionID:    string(session.ID),
+		Title:        strings.TrimSpace(d.phoneSessionTitle(session)),
+		Kind:         kind,
+		Text:         text,
+		Approval:     approval,
+		InlineReply:  inlineReply,
+		nothingWaits: nothingWaits,
+		episode:      approvalEpisode(episode, approval),
 	}
 }
 
-func (d *Daemon) waitingApproval(ctx context.Context, session protocol.SessionID) (string, *phonePushApproval) {
+func approvalEpisode(episode string, approval *phonePushApproval) string {
+	if approval == nil {
+		return episode
+	}
+	return episode + "#" + approval.Call
+}
+
+func (d *Daemon) waitingApproval(ctx context.Context, session protocol.SessionID) (text string, approval *phonePushApproval, nothingWaits bool) {
 	read, err := Call[chatRows](ctx, d.router(), protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: session, Waiting: protocol.Ptr(true)})
 	if err != nil {
 		d.logf("phone push: reading the calls %s waits on: %v", session, err)
-		return "", nil
+		return "", nil, false
 	}
 	raw, err := courier.Inflate(read.Page)
 	if err != nil {
 		d.logf("phone push: reading the calls %s waits on: %v", session, err)
-		return "", nil
+		return "", nil, false
 	}
 	var page struct {
 		Rows []protocol.ChatCallRow `json:"rows"`
 	}
 	if err := json.Unmarshal(raw, &page); err != nil {
 		d.logf("phone push: reading the calls %s waits on: %v", session, err)
-		return "", nil
+		return "", nil, false
 	}
 	for _, row := range page.Rows {
 		waiting := row.Approval
 		if row.Tag != "call" || waiting == nil || waiting.State != protocol.ChatCallApprovalStateWaiting {
 			continue
 		}
-		approval := &phonePushApproval{Call: row.ID}
+		approval = &phonePushApproval{Call: row.ID}
 		if pick := int(protocol.Deref(waiting.Pick)); pick < len(waiting.Choices) {
 			approval.Patterns = approvaljudge.Patterns(waiting.Commands, waiting.Choices[pick])
 		}
-		return lastParagraphTail(protocol.Deref(row.Subject), phonePushWaitingTextRunes), approval
+		text = protocol.Deref(row.Subject)
+		if text == "" {
+			text = protocol.Deref(row.Summary)
+		}
+		return lastParagraphTail(text, phonePushWaitingTextRunes), approval, false
 	}
-	return "", nil
+	return "", nil, true
 }
 
 func (d *Daemon) sessionInlineReplyEligible(session *protocol.Session) bool {

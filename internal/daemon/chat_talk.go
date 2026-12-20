@@ -36,6 +36,14 @@ func (d *Daemon) answerChat(client *wsClient, session protocol.SessionID, reques
 	})
 }
 
+func (d *Daemon) answerChatCall(ctx context.Context, msg protocol.ChatApproveMessage) (chatAnswer, error) {
+	answer, err := Call[chatAnswer](ctx, d.router(), msg)
+	if err == nil {
+		d.broadcastSessionStateChanged(msg.SessionID)
+	}
+	return answer, err
+}
+
 func (d *Daemon) inChatProfile(client *wsClient, session protocol.SessionID, request string, call func(context.Context) (chatAnswer, error)) {
 	result := protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: request}
 	profile, err := d.chatProfile(client, session)
