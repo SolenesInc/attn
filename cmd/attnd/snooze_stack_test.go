@@ -19,7 +19,9 @@ func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 	app.TypeLine(id, "add a discount field")
 	agent.Prompted()
 	agent.Reply("Before or after tax? <!-- attn:state=waiting_input -->")
-	testworld.AwaitSession(app, id, func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
+	testworld.AwaitSession(app, id, func(x protocol.Session) bool {
+		return x.State == protocol.SessionStateWaitingInput && protocol.Deref(x.TurnOwed)
+	})
 	snooze(s, app, id, 100*time.Millisecond)
 	s.AwaitTimer("monitorSnoozeWake")
 	s.Advance(100 * time.Millisecond)
