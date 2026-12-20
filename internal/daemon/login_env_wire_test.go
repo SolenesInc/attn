@@ -187,6 +187,7 @@ func TestAClientWhoseInitialStateRacesTheCaptureEndsUpWithTheAnswer(t *testing.T
 }
 
 func TestADelegationToAPluginHarnessWaitsForItsPluginAcrossARestartDuringTheCapture(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	for _, row := range []struct {
 		name   string
 		choose func(*protocol.DelegateMessage)

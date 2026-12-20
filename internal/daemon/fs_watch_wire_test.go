@@ -269,6 +269,7 @@ func newFsWorldWithAFolderBesideIt(t *testing.T) (*world, string) {
 }
 
 func TestAnEditorWatchingAnotherProfilesNotebookKeepsHearingItAfterThatProfileMovesAway(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
@@ -294,6 +295,7 @@ func TestAnEditorWatchingAnotherProfilesNotebookKeepsHearingItAfterThatProfileMo
 }
 
 func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesANotebook(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
@@ -317,6 +319,7 @@ func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesANotebook(
 }
 
 func TestANotebookViewHearsItsProfilesNewFolderAndNotTheOldOne(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	app := w.App()
 	previous := fsNotebookRoot(t, w)
@@ -476,6 +479,7 @@ func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t
 }
 
 func TestFsUnwatchDropsRefAfterFolderBecomesClientsNotebookRoot(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	app := pickerApp(w)
 	fsWriteFile(t, filepath.Join(folder, "note.md"), []byte("v1\n"))

@@ -147,6 +147,7 @@ func resolverOn(t *testing.T, app *testworld.Peer) string {
 }
 
 func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	for _, c := range []struct {
 		name         string
 		launchAtHome bool
@@ -236,6 +237,7 @@ func TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching(t *testing.T) 
 }
 
 func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	for _, c := range []struct {
 		name   string
 		farHas bool
@@ -266,6 +268,7 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 }
 
 func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		resolverOn(t, app)
@@ -293,6 +296,7 @@ func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
 }
 
 func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		resolverOn(t, app)
@@ -312,6 +316,7 @@ func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testin
 }
 
 func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		projects := resolverOn(t, app)
@@ -337,6 +342,7 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 }
 
 func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachineStalls(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		shop := cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "https://forge.test/acme/shop.git")
@@ -419,6 +425,7 @@ func placeOn(repository protocol.Repository, machine string) protocol.Repository
 }
 
 func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
@@ -455,6 +462,7 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 }
 
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
@@ -500,6 +508,7 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 }
 
 func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
@@ -576,6 +585,7 @@ func TestARoutedStartWithAWorktreeUsesAndListsTheForkCloneThatHoldsTheRepository
 }
 
 func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBranchFetchingItFirst(t *testing.T) {
+	inProcess(t, needsTrace)
 	forge := t.TempDir()
 	origin := filepath.Join(forge, "acme", "shop.git")
 	runGit(t, "", "init", "-q", "--bare", "-b", "main", origin)
@@ -621,6 +631,7 @@ func TestARoutedStartWithAWorktreeClonesTheMissingRepositoryThenChecksOutTheBran
 }
 
 func TestAnAgentStartedByRepositoryIsTitledFromItsFirstPrompt(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.App()
 	projects := resolverOn(t, app)

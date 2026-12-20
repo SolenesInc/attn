@@ -172,6 +172,7 @@ func judgedCount(judged chan string) int {
 }
 
 func TestAQuietStopIsJudgedOnceFifteenMinutesAfterTheLastStop(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 		task.Answer(`{"verdict":"OPEN","label":"unread report","reason":"the fix landed and only this session reports it"}`)
 	})
@@ -215,6 +216,7 @@ func TestAQuietStopIsJudgedOnceFifteenMinutesAfterTheLastStop(t *testing.T) {
 }
 
 func TestAQuietVerdictFromACodexAgentsOwnModelOpensNothing(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, app, judged := supervisorWorldOf(t, fakeagent.Codex, func(task *fakeagent.HeadlessTask) {
 		task.Answer(`{"verdict":"QUIET","label":null,"reason":"a watched pull request will wake it"}`)
 	})
@@ -242,6 +244,7 @@ func TestAQuietVerdictFromACodexAgentsOwnModelOpensNothing(t *testing.T) {
 }
 
 func TestAFailedOrRefusedModelCallRecordsQuietWithNoDecider(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("the model call fails", func(t *testing.T) {
 		w, app, judged := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Fail("You've hit your weekly limit") })
 		session, agent, settled := settledAgent(t, w, app)
@@ -291,6 +294,7 @@ const (
 )
 
 func TestAVerdictsFollowUpStaysTypedWhenTheUserSnoozesBeforeTypingAndSettlesAfter(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, agent, settled := settledAgent(t, w, app)
 	working, _ := notificationRunStarts(t, app, w.Client(), agent, session, settled, "the review is in")
@@ -317,6 +321,7 @@ func TestAVerdictsFollowUpStaysTypedWhenTheUserSnoozesBeforeTypingAndSettlesAfte
 }
 
 func TestAnAgentSettlingItsOwnTurnIsNotTheFollowUpOfAVerdict(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	cli := w.Client()
 	session, agent, settled := settledAgent(t, w, app)
@@ -350,6 +355,7 @@ func TestAnAgentSettlingItsOwnTurnIsNotTheFollowUpOfAVerdict(t *testing.T) {
 }
 
 func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "s1")
@@ -462,6 +468,7 @@ func TestBackgroundFactsAreUnknownWhenTheHarnessDoesNotSay(t *testing.T) {
 }
 
 func TestTheSupervisorJudgesWithTheStandardTierWhileTheTurnClassifierKeepsLight(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	supervisorModels, classifierModels := make(chan string, 8), make(chan string, 8)
 	app := withSupervisorAnswering(t, w, func(task *fakeagent.HeadlessTask) {

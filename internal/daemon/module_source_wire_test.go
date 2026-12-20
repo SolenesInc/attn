@@ -206,6 +206,7 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 }
 
 func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *testing.T) {
+	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -292,6 +293,7 @@ func requireModuleChecker(t *testing.T) {
 const changedModuleScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"version two\")\n\tend,\n}\n"
 
 func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
+	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

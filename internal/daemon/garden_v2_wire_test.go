@@ -422,6 +422,7 @@ func TestGardenV2ToggleOffHidesAndRestoresBedsAndPulse(t *testing.T) {
 }
 
 func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")
@@ -540,6 +541,7 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 }
 
 func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")

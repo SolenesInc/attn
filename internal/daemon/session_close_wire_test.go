@@ -106,6 +106,7 @@ func TestALateReportCannotRewriteAClosedSession(t *testing.T) {
 }
 
 func TestAReopenedSessionComesBackWithItsDraftPullRequestsCostAndLaunchButNoOldTurn(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	cli := w.Client()

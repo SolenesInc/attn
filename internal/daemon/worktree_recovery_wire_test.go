@@ -588,6 +588,7 @@ func TestASavedWorktreeTwoProfilesWorkedInStaysWithBothWhenAThirdDeletesIt(t *te
 }
 
 func TestASavedWorktreeKeepsItsOwnerAndADeleteIsKeptWhileProfileHistoryCannotBeRead(t *testing.T) {
+	inProcess(t, needsSwitchedFault)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	side := w.AppOn(createProfile(app, "Side").ID)

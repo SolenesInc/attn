@@ -189,6 +189,7 @@ func desktopIn(desktops []protocol.Desktop, id string) (protocol.Desktop, bool) 
 }
 
 func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestart(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()
@@ -241,6 +242,7 @@ func TestShowingAPlacedLeafSelectsItForEveryClientOfItsProfileAndSurvivesARestar
 }
 
 func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
+	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name string
 		// arrange returns the current desktop and the leaf the agent should dock beside, or "" when it is empty.
@@ -321,6 +323,7 @@ func TestShowingAnUnplacedAgentPlacesItOnTheCurrentDesktop(t *testing.T) {
 }
 
 func TestShowingAnAgentOfAnotherProfileMovesOnlyTheRequester(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
@@ -347,6 +350,7 @@ func TestShowingAnAgentOfAnotherProfileMovesOnlyTheRequester(t *testing.T) {
 }
 
 func TestAShowThatFailsChangesNothing(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		home := app.SelectedProfile()
@@ -396,6 +400,7 @@ func TestAShowThatFailsChangesNothing(t *testing.T) {
 }
 
 func TestAMoveTellsClientsWhereTheLeafWentEvenWhenItIsRenamed(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		profileID := app.SelectedProfile()

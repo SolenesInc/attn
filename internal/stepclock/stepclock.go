@@ -386,6 +386,10 @@ func (c *Clock) serve(socket string) {
 				panic(fmt.Sprintf("stepclock read: %v", err))
 			}
 			command, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+			if command == "now" && value == "" {
+				send("now " + c.Now().Format(time.RFC3339Nano))
+				continue
+			}
 			if command == "fire" && value != "" {
 				c.Fire(Name(value))
 				send("fired " + value)

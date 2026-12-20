@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -22,10 +21,10 @@ Which flow felt right?
 :::
 `
 
-func showAsksView(app *testworld.Peer, desktop, tile, path string) {
+func showAsksView(w *world, app *testworld.Peer, desktop, tile, path string) {
 	app.T.Helper()
 	app.Send(protocol.AsksViewShowMessage{Cmd: protocol.CmdAsksViewShow, DesktopID: protocol.Ptr(desktop), TileID: protocol.Ptr(tile), Path: protocol.Ptr(path)})
-	synctest.Wait()
+	w.settle()
 }
 
 func referenceKinds(references []protocol.AskReference) map[string]protocol.AskReferenceKind {
@@ -37,6 +36,7 @@ func referenceKinds(references []protocol.AskReference) map[string]protocol.AskR
 }
 
 func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -65,7 +65,7 @@ func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *tes
 		}
 
 		place := viewTileOf{desktop: "asks", tile: asked.ID + "-switcher"}
-		showAsksView(app, place.desktop, place.tile, view)
+		showAsksView(w, app, place.desktop, place.tile, view)
 		shown := testworld.Await(app, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 			return m.DesktopID == place.desktop && m.TileID == place.tile && m.View != nil
 		})
@@ -89,7 +89,7 @@ func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *tes
 		})
 
 		app.Send(protocol.AsksViewShowMessage{Cmd: protocol.CmdAsksViewShow})
-		synctest.Wait()
+		w.settle()
 		mark := len(app.Received())
 		writeViewFolder(t, folder, map[string]string{"switcher.md": switcherView})
 		w.advance(time.Second)
@@ -105,6 +105,7 @@ func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *tes
 }
 
 func TestThePhoneSaysWhichOfAnAsksLinksAreViews(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")

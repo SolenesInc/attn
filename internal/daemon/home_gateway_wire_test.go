@@ -64,6 +64,7 @@ func (l phoneLink) Close() error {
 
 func connectPhone(t *testing.T, w *world, phoneID, profileID string) *testPhone {
 	t.Helper()
+	w.inProcessOnly("connectPhone", needsPhoneStream)
 	p := &testPhone{t: t, toHome: make(chan []byte), fromHome: make(chan []byte, 64), closed: make(chan struct{}), served: make(chan error, 1), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
 	go func() {
 		p.served <- w.daemon.ServeHomeGateway(daemon.HomeGatewayPhone{PhoneID: phoneID, ProfileID: profileID}, phoneLink{p})
@@ -209,6 +210,7 @@ func homeGatewaySessionIDs(sessions []homegateway.HomeGatewaySession) []string {
 const phoneAccessOff = "Phone access is off. Turn it on in Settings → Experimental → Phone access (phone_access_enabled)"
 
 func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -265,6 +267,7 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 }
 
 func TestHomeGatewayTellsAnAPI17PhoneWhichSessionsOweATurnInAnyState(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -288,6 +291,7 @@ func TestHomeGatewayTellsAnAPI17PhoneWhichSessionsOweATurnInAnyState(t *testing.
 }
 
 func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app := w.App()
 	profile := app.SelectedProfile()
@@ -313,6 +317,7 @@ func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
 }
 
 func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneConnected(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -431,6 +436,7 @@ func (p *testPhone) sendAnswer(command homegateway.HomeGatewayAskAnswerCommand) 
 }
 
 func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -517,6 +523,7 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 }
 
 func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -581,6 +588,7 @@ func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
 }
 
 func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -693,6 +701,7 @@ func (p *testPhone) readImage(askID, src string, offset int) (homegateway.HomeGa
 }
 
 func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -714,6 +723,7 @@ func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
 }
 
 func TestHomeGatewayDowngradesConditionalQuestionsForOldPhonesAndServesThemToAPI15(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

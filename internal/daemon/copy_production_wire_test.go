@@ -13,6 +13,7 @@ import (
 )
 
 func TestACopyOfProductionNeverRunsACopiedAgent(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	source := w.App()
 	stopped := w.Spawn(source, fakeagent.Claude, w.Path("shop"))

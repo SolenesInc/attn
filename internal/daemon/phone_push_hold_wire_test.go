@@ -144,6 +144,7 @@ func TestAPushWaitsWhileYouAreAtTheComputerAndGoesOutWhenPresenceLapses(t *testi
 }
 
 func TestInputDuringAHoldMovesTheReleaseToOneIdleLimitAfterIt(t *testing.T) {
+	inProcess(t, needsTrace)
 	h := newHoldWorld(t)
 	h.typeAtTheComputer()
 	h.ask("reviewer", "Ship it?")

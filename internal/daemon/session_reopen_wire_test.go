@@ -376,6 +376,7 @@ func TestADeletedProfilesSessionCannotReopen(t *testing.T) {
 }
 
 func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	repo := reopenRepoWithOrigin(t)
@@ -412,6 +413,7 @@ func TestReopenTellsAGitFailureFromARefusal(t *testing.T) {
 }
 
 func TestAReopenWithoutItsOwnAdmissionLeavesTheSessionClosed(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	session := closedReopenCodex(t, w, app, cli, w.Path("api"))

@@ -246,6 +246,7 @@ func TestResumingALiveQuerySendsOnlyWhatChangedWhileAway(t *testing.T) {
 }
 
 func TestABurstOfWritesReachesASlowReaderInAtMostTwoDeliveries(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		defineRequests(t, cli, gateNS)
@@ -462,6 +463,7 @@ func TestDocumentsOverTheCLIClientDeliverResumeAndEnd(t *testing.T) {
 }
 
 func TestASubscriberThatHangsUpReleasesItsLiveQuery(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	w := newWorldServingDiagnostics(t, "127.0.0.1")
 	defineRequests(t, w.Client(), gateNS)
 	vars := diagVars(w.diagPort)

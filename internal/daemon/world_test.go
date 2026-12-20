@@ -24,8 +24,12 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
+// A world starts its daemon as a program, the attn binary the test reaches only through sockets, its stepped clock and
+// its pause points, unless its test is marked inProcess for one thing a program does not offer yet.
 type world struct {
 	*testworld.World
+	need         need
+	stack        *testworld.Stack
 	bubbled      bool
 	unix         net.Listener
 	ws           net.Listener
@@ -33,12 +37,65 @@ type world struct {
 	daemon       *daemon.WireDaemon
 	terms        *testworld.Terminals
 	gardenClock  func() time.Time
-	clock        *stepclock.Clock
+	clock        daemonClock
 	pauses       *testworld.Pauses
 	bridgeDialer func(context.Context, string, string) (net.Conn, error)
 	outpostSSH   func(string) daemon.OutpostRemote
 	diagHost     string
 	diagPort     string
+	running      bool
+}
+
+// need is what a test still needs that a daemon started as a program does not offer, so its worlds start the daemon
+// inside the test process.
+type need string
+
+const (
+	needsFakeTerminals   need = "fake terminals"
+	needsPhoneStream     need = "a phone stream served inside the daemon"
+	needsScriptedOutpost need = "an outpost link scripted inside the daemon"
+	needsSwitchedFault   need = "a fault switched inside the daemon"
+	needsDaemonHook      need = "a hook into the daemon object"
+	needsBubble          need = "the synctest bubble"
+	needsTrace           need = "a trace of why it fails as a program"
+	needsEndingTerminals need = "terminals that end with the daemon"
+)
+
+var inProcessNeeds sync.Map
+
+// inProcess has every world the test and its subtests build start the daemon inside the test process, for n.
+func inProcess(t testing.TB, n need) {
+	t.Helper()
+	inProcessNeeds.Store(t.Name(), n)
+	t.Cleanup(func() { inProcessNeeds.Delete(t.Name()) })
+}
+
+func needOf(t testing.TB) need {
+	name := t.Name()
+	for {
+		if n, ok := inProcessNeeds.Load(name); ok {
+			return n.(need)
+		}
+		parent, _, nested := strings.Cut(name, "/")
+		if !nested {
+			return ""
+		}
+		name = parent
+	}
+}
+
+// daemonClock is the stepped clock of the world's daemon: a stepclock.Clock inside the test process, or the clock hub
+// of a daemon started as a program.
+type daemonClock interface {
+	Advance(time.Duration)
+	Fire(stepclock.Name)
+	FireEach(context.Context, stepclock.Name)
+	Now() time.Time
+	AwaitIdle(context.Context) bool
+	AwaitTimer(context.Context, stepclock.Name) ([]string, bool)
+	AwaitArmed(context.Context, stepclock.Name) bool
+	Armings() uint64
+	AwaitArmedSince(context.Context, stepclock.Name, uint64) bool
 }
 
 func newWorld(t testing.TB, agents ...fakeagent.Harness) *world {
@@ -68,14 +125,10 @@ func inBubble(t *testing.T, script func(t *testing.T, w *world)) {
 	inPreparedBubble(t, prepareWorld(t), script)
 }
 
-// inBubbleHeldAt runs script in a bubbled world whose pause points are armed before its daemon starts.
+// inBubbleHeldAt runs script in a world whose pause points are armed before its daemon starts.
 func inBubbleHeldAt(t *testing.T, points []string, script func(t *testing.T, w *world, held map[string]*testworld.Pause)) {
 	t.Helper()
-	prepared := prepareWorld(t)
-	synctest.Test(t, func(t *testing.T) {
-		bubbled := *prepared
-		bubbled.T = t
-		w := &world{World: &bubbled, bubbled: true}
+	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
 		held := make(map[string]*testworld.Pause, len(points))
 		for _, point := range points {
 			held[point] = w.PauseAt(point)
@@ -92,15 +145,108 @@ func inCrewBubble(t *testing.T, script func(t *testing.T, w *world)) {
 	inPreparedBubble(t, w.World, script)
 }
 
+// inPreparedBubble runs script in a started world: a daemon started as a program, or for a test marked inProcess, one
+// inside a synctest bubble.
 func inPreparedBubble(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
-	synctest.Test(t, func(t *testing.T) {
-		bubbled := *prepared
-		bubbled.T = t
-		w := &world{World: &bubbled, bubbled: true}
+	inWorldOf(t, prepared, needOf(t), nil, func(t *testing.T, w *world) {
 		w.start()
 		script(t, w)
 	})
+}
+
+// inBubbleWithFakeTerminals runs script in a started world whose daemon runs its terminals in fake terminals, inside a
+// synctest bubble.
+func inBubbleWithFakeTerminals(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
+	t.Helper()
+	inWorldOf(t, prepared, needsFakeTerminals, testworld.NewTerminals, func(t *testing.T, w *world) {
+		w.start()
+		script(t, w)
+	})
+}
+
+// inWorldOf runs script with an unstarted world of prepared: inside a synctest bubble when n names what the test needs
+// in process, else for a daemon started as a program.
+func inWorldOf(t *testing.T, prepared *testworld.World, n need, terminals func(testing.TB) *testworld.Terminals, script func(t *testing.T, w *world)) {
+	t.Helper()
+	if n == "" {
+		script(t, &world{World: prepared})
+		return
+	}
+	synctest.Test(t, func(t *testing.T) {
+		bubbled := *prepared
+		bubbled.T = t
+		w := &world{World: &bubbled, need: n, bubbled: true}
+		if terminals != nil {
+			w.terms = terminals(t)
+		}
+		script(t, w)
+	})
+}
+
+// inProcessOnly fails a test whose world started its daemon as a program at once, naming what it reached for.
+func (w *world) inProcessOnly(what string, n need) {
+	w.T.Helper()
+	if w.stack != nil {
+		w.T.Fatalf("%s needs %s, which a daemon started as a program does not offer: mark the test inProcess(t, %q)", what, n, n)
+	}
+}
+
+func (w *world) asProgram() bool {
+	if w.need == "" {
+		w.need = needOf(w.T)
+	}
+	return w.need == ""
+}
+
+func (w *world) program() *testworld.Stack {
+	w.T.Helper()
+	if w.stack == nil {
+		w.stack = testworld.StackOf(w.World, testworld.AttnBinary(w.T))
+		w.stack.InheritEnvironment()
+		w.stack.AskAtEveryPoint()
+		w.clock = w.stack.Clock()
+	}
+	return w.stack
+}
+
+func (w *world) startProgram() {
+	w.T.Helper()
+	switch {
+	case w.terms != nil:
+		w.T.Fatalf("the world drives fake terminals: mark the test inProcess(t, %q)", needsFakeTerminals)
+	case w.gardenClock != nil:
+		w.T.Fatalf("the world sets the daemon's garden clock: mark the test inProcess(t, %q)", needsDaemonHook)
+	case w.bridgeDialer != nil, w.outpostSSH != nil:
+		w.T.Fatalf("the world scripts the daemon's outpost links: mark the test inProcess(t, %q)", needsScriptedOutpost)
+	case w.diagHost != "":
+		w.T.Fatalf("the world listens for the daemon's diagnostics: mark the test inProcess(t, %q)", needsDaemonHook)
+	}
+	w.program().StartUntilReady(
+		sessionmonitor.EnvSubmitDelay+"="+sessionmonitor.SubmitDelay.String(),
+		sessionmonitor.EnvInputPlacementWindow+"="+sessionmonitor.InputPlacementWindow.String(),
+	)
+	w.running = true
+}
+
+// now is the daemon's clock reading.
+func (w *world) now() time.Time {
+	w.T.Helper()
+	if w.bubbled {
+		return time.Now()
+	}
+	return w.clock.Now()
+}
+
+// settle waits until the daemon has done all it can without the test: in a bubble, until every goroutine in it is
+// blocked; otherwise until its job runner has no work in hand, which is all a stepped clock tells.
+func (w *world) settle() {
+	w.T.Helper()
+	if w.bubbled {
+		synctest.Wait()
+		return
+	}
+	w.awaitJobsSettled()
 }
 
 func prepareWorld(t testing.TB, agents ...fakeagent.Harness) *testworld.World {
@@ -124,6 +270,10 @@ func setWorldEnv(t testing.TB, prepared *testworld.World) *testworld.World {
 func (w *world) start() {
 	w.T.Helper()
 	testworld.RemoveTempDirsAfterTheDaemon(w.T)
+	if w.asProgram() {
+		w.startProgram()
+		return
+	}
 	w.listen()
 	if !w.bubbled && w.clock == nil {
 		w.clock = stepclock.New()
@@ -143,15 +293,18 @@ func (w *world) start() {
 			ptyhost.ReapDataDir(filepath.Dir(w.Socket))
 		})
 	}
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, w.clock, w.gardenClock, w.bridgeDialer, w.outpostSSH)
+	stepped, _ := w.clock.(*stepclock.Clock)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, stepped, w.gardenClock, w.bridgeDialer, w.outpostSSH)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}
 	w.daemon = started
+	w.running = true
 	w.T.Cleanup(w.end)
 }
 
 func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.Conn, error)) {
+	w.inProcessOnly("useBridgeDialer", needsScriptedOutpost)
 	w.bridgeDialer = dial
 	if w.daemon != nil {
 		w.daemon.UseBridgeDialer(dial)
@@ -159,14 +312,15 @@ func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.
 }
 
 func (w *world) useOutpostSSHFor(factory func(string) daemon.OutpostRemote) {
+	w.inProcessOnly("useOutpostSSHFor", needsScriptedOutpost)
 	w.outpostSSH = factory
 	if w.daemon != nil {
 		w.daemon.UseOutpostSSHFor(factory)
 	}
 }
 
-// PauseAt holds the world's daemon the first time each run reaches the pause point name. A bubbled world can arm
-// before w.start, inside its bubble.
+// PauseAt holds the world's daemon the first time each run reaches the pause point name. A world can arm before
+// w.start.
 func (w *world) PauseAt(name string) *testworld.Pause {
 	w.T.Helper()
 	return w.armPause(name, false)
@@ -181,12 +335,22 @@ func (w *world) PauseEvery(name string) *testworld.Pause {
 // PassesOf tells the test each time the world's daemon passes the pause point name, without holding it there.
 func (w *world) PassesOf(name string) <-chan struct{} {
 	w.T.Helper()
+	if w.asProgram() {
+		return w.program().PassesOf(name)
+	}
 	return w.routedPauses(name).ArmPasses(w.T, name)
 }
 
 func (w *world) armPause(name string, every bool) *testworld.Pause {
 	w.T.Helper()
-	return w.routedPauses(name).Arm(w.T, name, every)
+	switch {
+	case !w.asProgram():
+		return w.routedPauses(name).Arm(w.T, name, every)
+	case every:
+		return w.program().PauseEvery(name)
+	default:
+		return w.program().PauseAt(name)
+	}
 }
 
 func (w *world) routedPauses(name string) *testworld.Pauses {
@@ -246,7 +410,7 @@ func (w *world) listenForDiagnostics() {
 }
 
 func (w *world) end() {
-	if w.daemon == nil {
+	if !w.running {
 		return
 	}
 	if w.pauses != nil {
@@ -257,7 +421,12 @@ func (w *world) end() {
 }
 
 func (w *world) stop() {
-	if w.daemon == nil {
+	if !w.running {
+		return
+	}
+	w.running = false
+	if w.stack != nil {
+		w.stack.Stop()
 		return
 	}
 	if w.pauses != nil {
@@ -320,6 +489,7 @@ func (w *world) startHoldingRevives() *testworld.Pause {
 
 func (w *world) beginStop(t *testing.T) (finish func()) {
 	t.Helper()
+	w.inProcessOnly("beginStop", needsDaemonHook)
 	observer := transportConnectRaw(t, w)
 	stopped := make(chan error, 1)
 	d := w.daemon
@@ -336,6 +506,7 @@ func (w *world) beginStop(t *testing.T) (finish func()) {
 						w.T.Errorf("stop daemon: %v", err)
 					}
 					w.daemon = nil
+					w.running = false
 					w.ClosePeers()
 				}
 			}
@@ -345,22 +516,36 @@ func (w *world) beginStop(t *testing.T) (finish func()) {
 	}
 }
 
+// advance moves the daemon clock by d. In a bubble, and for a daemon started as a program, it then waits for the daemon
+// to settle.
 func (w *world) advance(d time.Duration) {
+	w.T.Helper()
+	switch {
+	case w.bubbled:
+		w.elapse(d)
+		synctest.Wait()
+	case w.stack != nil:
+		w.clock.Advance(d)
+		w.settle()
+	default:
+		w.clock.Advance(d)
+	}
+}
+
+// elapse moves the daemon clock by d without waiting for the work it makes due.
+func (w *world) elapse(d time.Duration) {
 	w.T.Helper()
 	if !w.bubbled {
 		w.clock.Advance(d)
 		return
 	}
-	w.elapse(d)
-	synctest.Wait()
+	time.Sleep(d)
 }
 
 // closeWatchWindows closes each folder-watch window as soon as it opens, for the rest of the test.
 func (w *world) closeWatchWindows() {
 	w.T.Helper()
-	if w.bubbled {
-		w.T.Fatal("a world inBubble cannot watch folders")
-	}
+	w.stepped("closeWatchWindows")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -378,6 +563,14 @@ func (w *world) closeWatchWindows() {
 	})
 }
 
+// stepped fails a world in a bubble, whose daemon keeps the bubble's time instead of a stepped clock.
+func (w *world) stepped(what string) {
+	w.T.Helper()
+	if w.bubbled {
+		w.T.Fatalf("%s reads the stepped clock, which a world in a bubble does not have", what)
+	}
+}
+
 // scheduleTickLimit is past the most schedule ticks any automation test waits for one outcome.
 const scheduleTickLimit = 10
 
@@ -385,9 +578,7 @@ const scheduleTickLimit = 10
 // runner is idle, moves the daemon clock one schedule tick and waits until the runner is idle again.
 func (w *world) tickSchedulesUntil(what string, done func() bool) {
 	w.T.Helper()
-	if w.bubbled {
-		w.T.Fatal("tickSchedulesUntil steps the daemon clock, which a world inBubble does not have")
-	}
+	w.stepped("tickSchedulesUntil")
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	awaitIdle := func() {
@@ -411,9 +602,7 @@ func (w *world) tickSchedulesUntil(what string, done func() bool) {
 // task.changed fact, which comes after the task list already shows the run done.
 func (w *world) awaitJobsSettled() {
 	w.T.Helper()
-	if w.bubbled {
-		w.T.Fatal("awaitJobsSettled reads the stepped clock, which a world inBubble does not have")
-	}
+	w.stepped("awaitJobsSettled")
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if !w.clock.AwaitIdle(ctx) {
@@ -423,6 +612,7 @@ func (w *world) awaitJobsSettled() {
 
 func (w *world) tickSchedulesUntilPaused(what string, pause *testworld.Pause) {
 	w.T.Helper()
+	w.stepped("tickSchedulesUntilPaused")
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	for range scheduleTickLimit {
@@ -449,9 +639,7 @@ func (w *world) readTranscripts() { w.clock.Fire(sessionmonitor.TranscriptPoll) 
 // awaitTimer waits for the daemon of a world outside a bubble to arm the timer named name after the last advance or awaitTimer.
 func (w *world) awaitTimer(name stepclock.Name) {
 	w.T.Helper()
-	if w.bubbled {
-		w.T.Fatal("awaitTimer reads the stepped clock, which a world inBubble does not have")
-	}
+	w.stepped("awaitTimer")
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if seen, ok := w.clock.AwaitTimer(ctx, name); !ok {
@@ -463,23 +651,12 @@ func (w *world) awaitTimer(name stepclock.Name) {
 // the awaitTimer mark.
 func (w *world) awaitArmed(name stepclock.Name) {
 	w.T.Helper()
-	if w.bubbled {
-		w.T.Fatal("awaitArmed reads the stepped clock, which a world inBubble does not have")
-	}
+	w.stepped("awaitArmed")
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if !w.clock.AwaitArmed(ctx, name) {
 		w.T.Fatalf("awaitArmed(%s): no such timer armed within %s", name, fakeagent.HangGuard)
 	}
-}
-
-// elapse moves the fake clock without draining work held by an external process.
-func (w *world) elapse(d time.Duration) {
-	w.T.Helper()
-	if !w.bubbled {
-		w.T.Fatal("advance moves the fake clock, which only a world inBubble has")
-	}
-	time.Sleep(d)
 }
 
 type pipeListener struct {
@@ -528,21 +705,26 @@ func (pipeAddr) Network() string { return "pipe" }
 func (pipeAddr) String() string  { return "localhost" }
 
 func (w *world) RefuseDatabaseCommits() func() {
+	w.inProcessOnly("RefuseDatabaseCommits", needsSwitchedFault)
 	return w.daemon.RefuseDatabaseCommits()
 }
 
 func (w *world) RefuseSessionDirectoryReads() func() {
+	w.inProcessOnly("RefuseSessionDirectoryReads", needsSwitchedFault)
 	return w.daemon.RefuseSessionDirectoryReads()
 }
 
 func (w *world) ReopenWithZeroAdmission(session string) error {
+	w.inProcessOnly("ReopenWithZeroAdmission", needsDaemonHook)
 	return w.daemon.ReopenWithZeroAdmission(protocol.SessionID(session))
 }
 
 func (w *world) ReopenWithAnotherSessionsAdmission(session, other string) error {
+	w.inProcessOnly("ReopenWithAnotherSessionsAdmission", needsDaemonHook)
 	return w.daemon.ReopenWithAnotherSessionsAdmission(protocol.SessionID(session), protocol.SessionID(other))
 }
 
 func (w *world) UseFileStat(stat func(string) (os.FileInfo, error)) {
+	w.inProcessOnly("UseFileStat", needsSwitchedFault)
 	w.daemon.UseFileStat(stat)
 }

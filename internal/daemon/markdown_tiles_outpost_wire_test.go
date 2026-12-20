@@ -65,6 +65,7 @@ func (c *countedOutpostCalls) snapshot() map[string]int {
 }
 
 func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}, watched: make(chan []string, 16)}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
@@ -151,6 +152,7 @@ func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming ssh.NewChannel) {
 }
 
 func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFile(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		file := &editableOutpostFile{content: "# before\n", version: 1}
 		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: file.answer})
@@ -191,6 +193,7 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 }
 
 func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
@@ -236,6 +239,7 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 }
 
 func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "fs-browser-host-token")
 	inBubble(t, func(t *testing.T, w *world) {
 		farDir := t.TempDir()

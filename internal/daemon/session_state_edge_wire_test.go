@@ -12,6 +12,7 @@ import (
 )
 
 func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()
@@ -48,6 +49,7 @@ func TestAHookReportedStateReachesTheAppOnTheEdge(t *testing.T) {
 }
 
 func TestAnOpenTurnThatStopsMovingGoesStuckOnTime(t *testing.T) {
+	inProcess(t, needsTrace)
 	for _, tc := range []struct {
 		name   string
 		report func(w *world) error

@@ -164,6 +164,7 @@ func outpostUpdates(app *testworld.Peer, from int) []protocol.OutpostInfo {
 }
 
 func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	refusal := &outpostssh.Error{ExitCode: 255, Stderr: "Permission denied (publickey)."}
 	for _, tc := range []struct {
 		name    string
@@ -267,6 +268,7 @@ func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *tes
 }
 
 func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	for _, tc := range []struct {
 		name    string
 		link    outpostLink
@@ -372,6 +374,7 @@ func (r *refusingInstallSSH) Bridge(context.Context) (net.Conn, error) {
 }
 
 func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
 		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
 		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
@@ -419,6 +422,7 @@ func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.
 }
 
 func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
 		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
 		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
@@ -461,6 +465,7 @@ func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 }
 
 func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		opened := make(chan *bridge.Conn, 1)
 		startFarOutpost(t, w, func(conn *bridge.Conn) { opened <- conn })
@@ -551,6 +556,7 @@ func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
 }
 
 func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		armOutpost := startNamedFarOutpost(t, "d-11111111111111111111111111111111")
 		amdOutpost := startNamedFarOutpost(t, "d-22222222222222222222222222222222")
@@ -677,6 +683,7 @@ func TestAFleetStagedWhileTheHomeIsStillStartingKeepsApplyingOnceStartupEnds(t *
 }
 
 func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
 		box := startNamedFarOutpost(t, "d-44444444444444444444444444444444")
 		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
@@ -726,6 +733,7 @@ func (s *dynamicPlatformOutpostSSH) Probe(context.Context) (outpostssh.Probe, er
 }
 
 func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
 		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
 		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")

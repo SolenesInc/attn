@@ -11,6 +11,7 @@ import (
 )
 
 func TestAPluginThatStopsReadingItsSocketIsDroppedAtTheWriteDeadlineWithoutStallingTheDaemon(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		installPluginTheTestPlays(t, w, "stalled-provider")

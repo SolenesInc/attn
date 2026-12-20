@@ -56,6 +56,7 @@ func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T
 }
 
 func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
+	inProcess(t, needsSwitchedFault)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := autoSettleOwingSession(t, w)
 		deadline := time.Now().Add(time.Minute)
@@ -79,6 +80,7 @@ func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
 }
 
 func TestUnsavedSnoozeCommandsReportPendingAndRetry(t *testing.T) {
+	inProcess(t, needsSwitchedFault)
 	inBubble(t, func(t *testing.T, w *world) {
 		_, cli := autoSettleOwingSession(t, w)
 		deadline := time.Now().Add(time.Hour)

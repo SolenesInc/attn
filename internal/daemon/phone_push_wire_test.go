@@ -835,6 +835,7 @@ func TestPhonePushSessionCloseClearsSessionButLeavesOpenSeedAsk(t *testing.T) {
 }
 
 func TestPhonePushSentLedgerSurvivesRestart(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, app, cli, phone := phonePushWorld(t, true, true)
 	setSetting(t, app, "asks_enabled", "true")
 	profileID := app.SelectedProfile()
@@ -1254,7 +1255,7 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 		settled := settleFromApp(app, owed)
 		sentinel, _ := mailIdleAgent(w, app, "sentinel-exp")
 
-		until := w.clock.Now().Add(30 * time.Second).UTC().Format(time.RFC3339Nano)
+		until := w.now().Add(30 * time.Second).UTC().Format(time.RFC3339Nano)
 		res := testworld.Request(app, protocol.SessionPushBellSetMessage{
 			Cmd: protocol.CmdSessionPushBellSet, RequestID: "mute-30s",
 			SessionID: protocol.SessionID(session), Level: protocol.PhonePushLevelNone, Until: &until,
@@ -1330,8 +1331,8 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 
 		// Snoozing suppresses asks even with Bell: all.
 		snoozeBase := time.Now()
-		if w.clock.Now().After(snoozeBase) {
-			snoozeBase = w.clock.Now()
+		if w.now().After(snoozeBase) {
+			snoozeBase = w.now()
 		}
 		snoozeUntil := snoozeBase.Add(time.Hour).UTC().Format(time.RFC3339Nano)
 		app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(session), Until: snoozeUntil})
@@ -1401,6 +1402,7 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 }
 
 func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w, app, cli, phone := phonePushWorld(t, true, true)
 	setSetting(t, app, "asks_enabled", "true")
 	session, agent, owed := owingIdleAgent(t, w, app, cli)

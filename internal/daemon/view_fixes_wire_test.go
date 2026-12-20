@@ -453,6 +453,7 @@ func mustJSON(t *testing.T, v any) []byte {
 }
 
 func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		const farViewText = "# Far view\n\n:::data run=\"./status.sh\" as=\"s\"\n:::\n"
 		const placedFolder = "/far/views/far-view"

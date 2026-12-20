@@ -37,6 +37,7 @@ func answerWithFiles(app *testworld.Peer, askID, note string, files ...string) p
 }
 
 func TestAnAnswerCarriesItsFilesToTheAgentAndTheSeedNote(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -214,6 +215,7 @@ If it looks wrong on your screen, attach a screenshot
 `
 
 func TestAFileQuestionCarriesItsFilesUnderItOrStaysUnanswered(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")

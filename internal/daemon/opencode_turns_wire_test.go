@@ -421,6 +421,7 @@ func TestAnOpenCodeTerminalThatClosesCompactingCompactsItsConversationOnceAndClo
 }
 
 func TestAClosedOpenCodeSessionsTranscriptAndLastReplyStayReadable(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	w := newWorld(t, fakeagent.OpenCode)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "opencode_terminal_enabled", "true")

@@ -100,6 +100,7 @@ func callsOf(t *testing.T, calls, runID string) int {
 }
 
 func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")

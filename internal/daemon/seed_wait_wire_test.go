@@ -448,6 +448,7 @@ func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnrea
 }
 
 func TestADeadlineTickThatReadAWaitBeforeItsSeedWasHarvestedPostsOnlyTheReplacement(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender")
@@ -611,6 +612,7 @@ func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *
 }
 
 func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "tender", "other")

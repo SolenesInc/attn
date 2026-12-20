@@ -98,6 +98,7 @@ func TestAClientWhoseFirstScreenRacesHostDiscoveryEndsUpWithTheHosts(t *testing.
 }
 
 func TestAPendingRunThatNeedsNoGitHubIsRecoveredBeforeAFirstScreenThatDoesNotWaitForDiscovery(t *testing.T) {
+	inProcess(t, needsFakeTerminals)
 	w := &world{World: prepareWorld(t), terms: testworld.NewTerminals(t)}
 	w.start()
 	app, cli := w.App(), w.Client()

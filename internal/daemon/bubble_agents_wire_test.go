@@ -16,14 +16,7 @@ import (
 
 func inBubbleWithAgents(t *testing.T, script func(t *testing.T, w *world)) {
 	t.Helper()
-	prepared := prepareWorld(t)
-	synctest.Test(t, func(t *testing.T) {
-		bubbled := *prepared
-		bubbled.T = t
-		w := &world{World: &bubbled, bubbled: true, terms: testworld.NewTerminals(t)}
-		w.start()
-		script(t, w)
-	})
+	inBubbleWithFakeTerminals(t, prepareWorld(t), script)
 }
 
 type typedAgent struct {

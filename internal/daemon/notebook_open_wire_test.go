@@ -186,6 +186,7 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 }
 
 func TestOutpostMarkdownTileNormalizesLegacyModeParams(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {

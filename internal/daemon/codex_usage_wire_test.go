@@ -95,6 +95,7 @@ func TestAResumedCodexSessionCountsItsFirstReplyOnceWhenItsWatcherIsReplaced(t *
 }
 
 func TestCodexUsageCountsEveryRequestOnceAcrossARestart(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	cwd := w.Path("shop")

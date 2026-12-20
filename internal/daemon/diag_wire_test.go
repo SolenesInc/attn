@@ -15,6 +15,7 @@ import (
 )
 
 func TestTheDiagnosticsServerIsOptInAndLoopbackOnly(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	dial := func(addr string) error {
 		conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 		if err == nil {

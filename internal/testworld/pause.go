@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -180,15 +181,21 @@ func (s *Stack) PauseEvery(name string) *Pause {
 // PassesOf tells the test each time a process passes name, without holding it there.
 func (s *Stack) PassesOf(name string) <-chan struct{} {
 	s.T.Helper()
-	if s.daemon != nil {
+	if s.daemon != nil && !s.pauses.asked.Load() {
 		s.T.Fatalf("PassesOf(%q): arm pause points before Start; the daemon and its workers read them once", name)
 	}
 	return s.pauses.ArmPasses(s.T, name)
 }
 
+// AskAtEveryPoint has the daemon ask the test at every pause point it reaches, so the test can arm one while the daemon
+// runs. Each reach costs the daemon a round trip on the pause socket.
+func (s *Stack) AskAtEveryPoint() {
+	s.pauses.asked.Store(true)
+}
+
 func (s *Stack) arm(name string, every bool) *Pause {
 	s.T.Helper()
-	if s.daemon != nil {
+	if s.daemon != nil && !s.pauses.asked.Load() {
 		s.T.Fatalf("PauseAt(%q): arm pause points before Start; the daemon and its workers read them once", name)
 	}
 	return s.pauses.Arm(s.T, name, every)
@@ -197,6 +204,7 @@ func (s *Stack) arm(name string, every bool) *Pause {
 type pauseSocket struct {
 	*Pauses
 	socket string
+	asked  atomic.Bool
 }
 
 func (s *Stack) listenForPauses() *pauseSocket {
@@ -240,8 +248,12 @@ func (ps *pauseSocket) env() []string {
 	if ps == nil {
 		return nil
 	}
+	points := ps.Armed()
+	if ps.asked.Load() {
+		points = []string{pausepoint.Every}
+	}
 	return []string{
-		pausepoint.EnvPoints + "=" + strings.Join(ps.Armed(), ","),
+		pausepoint.EnvPoints + "=" + strings.Join(points, ","),
 		pausepoint.EnvSocket + "=" + ps.socket,
 	}
 }
@@ -269,7 +281,7 @@ func (ps *pauseSocket) admit(conn net.Conn) {
 		}
 		failed = errors.New(message)
 	}
-	ps.arrive(fields[0], pid, failed, false, func() { release(conn) })
+	ps.arrive(fields[0], pid, failed, ps.asked.Load(), func() { release(conn) })
 }
 
 func (p *Pause) Await() int {

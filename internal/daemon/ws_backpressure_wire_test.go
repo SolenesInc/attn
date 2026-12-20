@@ -85,6 +85,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 }
 
 func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleHeldAt(t, []string{pausepoint.DaemonInitialStateBuilt}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		seed := plantSeedAs(t, w.Client(), "", "Read while the daemon is busy")
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)

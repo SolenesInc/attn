@@ -12,6 +12,7 @@ import (
 )
 
 func TestOpeningAMembersOldDayWhileItIsInSessionElsewhereIsRefused(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	old := crewDayLeftRecoverable(t, w, "alder")
 	app, cli := w.App(), w.Client()
@@ -34,6 +35,7 @@ func TestOpeningAMembersOldDayWhileItIsInSessionElsewhereIsRefused(t *testing.T)
 }
 
 func TestOpeningAMembersOldDayWhileItIsBetweenSessionsMakesThatDayTheMember(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	old := crewDayLeftRecoverable(t, w, "alder")
 	app, cli := w.App(), w.Client()
@@ -56,6 +58,7 @@ func TestOpeningAMembersOldDayWhileItIsBetweenSessionsMakesThatDayTheMember(t *t
 }
 
 func TestAStartDuringARevivedDaysLaunchFindsThatDay(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	old := crewDayLeftRecoverable(t, w, "alder")
 	app, cli := w.App(), w.Client()
@@ -95,6 +98,7 @@ func TestAStartDuringARevivedDaysLaunchFindsThatDay(t *testing.T) {
 }
 
 func TestARetiredMembersOldDayStaysClosed(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	old := crewDayLeftRecoverable(t, w, "alder")
 	app, cli := w.App(), w.Client()
@@ -110,6 +114,7 @@ func TestARetiredMembersOldDayStaysClosed(t *testing.T) {
 }
 
 func TestMailForAMemberResumesItsInterruptedDayRatherThanAFreshOne(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	sender := spawnPanes(w, app, w.Path("sender"))[0].session
@@ -144,6 +149,7 @@ func TestMailForAMemberResumesItsInterruptedDayRatherThanAFreshOne(t *testing.T)
 }
 
 func TestMailForAMemberWhoseLatestDayEndedStartsFreshAndLeavesAnOlderDayAlone(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newCrewWorld(t, fakeagent.Claude)
 	old := crewDayLeftRecoverable(t, w, "alder")
 	app, cli := w.App(), w.Client()

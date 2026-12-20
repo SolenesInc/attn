@@ -41,6 +41,7 @@ func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler 
 }
 
 func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 
@@ -151,6 +152,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 }
 
 func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesWorktree(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

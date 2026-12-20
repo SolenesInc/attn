@@ -77,6 +77,7 @@ func (s storesAsked) agentTakesTheAnswer() {
 const artifactsSeenLead = "The user opened these artifacts of this ask in the app they answered from, each at the version it showed when they sent:"
 
 func TestAnAnswerTellsTheAgentWhichVersionOfEachArtifactTheUserHadOpen(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	s := askingAboutStores(t)
 	onVersionTwo := artifactsSeenLead + "\n\n- stores: version 2\n"
 
@@ -106,6 +107,7 @@ func TestAnAnswerTellsTheAgentWhichVersionOfEachArtifactTheUserHadOpen(t *testin
 }
 
 func TestAnAnswerTakenFromAnArtifactsProposalTellsTheAgentWhichArtifactVersionProposedIt(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	s := askingAboutStores(t)
 	w, app, cli, asker, agent, stores := s.w, s.app, s.w.Client(), s.asker, s.agent, s.stores
 

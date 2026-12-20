@@ -57,6 +57,7 @@ func awaitDocumentContent(app *testworld.Peer, path string) protocol.WebSocketEv
 }
 
 func TestAReviewDocumentReachesItsTileWithTheStopsRowsAndFollowsTheirFiles(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")

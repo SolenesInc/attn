@@ -227,6 +227,7 @@ type armed struct {
 	socket string
 	mu     sync.Mutex
 	points map[string]bool
+	asked  bool
 }
 
 var load = sync.OnceValue(func() *armed {
@@ -236,7 +237,9 @@ var load = sync.OnceValue(func() *armed {
 	}
 	a := &armed{socket: socket, points: map[string]bool{}}
 	for _, name := range strings.Split(names, ",") {
-		if name = strings.TrimSpace(name); name != "" {
+		if name = strings.TrimSpace(name); name == Every {
+			a.asked = true
+		} else if name != "" {
 			trimmed := strings.TrimSuffix(name, Every)
 			a.points[trimmed] = trimmed != name
 		}
@@ -283,7 +286,7 @@ func (a *armed) pause(name string, failed error) {
 		delete(a.points, name)
 	}
 	a.mu.Unlock()
-	if !armed {
+	if !armed && !a.asked {
 		return
 	}
 	conn, err := net.Dial("unix", a.socket)

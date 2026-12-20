@@ -12,6 +12,7 @@ import (
 )
 
 func TestRetentionPrunesOnlySettledRunsPastTheKeepCountAndMinimumAge(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "1")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "3m")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "2m")
@@ -80,6 +81,7 @@ location: {type: directory, path: %q}
 }
 
 func TestRetentionKeepsAContinuingThreadsRunsWhilePruningFreshOnes(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Setenv("ATTN_AUTOMATION_RETENTION_KEEP", "0")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_MIN_AGE", "0s")
 	t.Setenv("ATTN_AUTOMATION_RETENTION_SWEEP_INTERVAL", "5m")

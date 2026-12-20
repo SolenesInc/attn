@@ -49,6 +49,40 @@ func (s *Stack) Advance(d time.Duration) {
 	advanceHub(s.T, s.clock, d)
 }
 
+// DaemonClock is the stack's stepped clock, shaped as a stepclock.Clock whose time is the daemon's.
+type DaemonClock struct {
+	*stepclock.Hub
+	stack *Stack
+}
+
+func (s *Stack) Clock() DaemonClock { return DaemonClock{Hub: s.clock, stack: s} }
+
+func (c DaemonClock) Advance(d time.Duration) { c.stack.Advance(d) }
+
+func (c DaemonClock) Fire(name stepclock.Name) { c.stack.FirePending(name) }
+
+func (c DaemonClock) Now() time.Time { return c.stack.Now() }
+
+func (c DaemonClock) AwaitIdle(ctx context.Context) bool {
+	_, idle := c.Hub.AwaitIdle(ctx)
+	return idle
+}
+
+// Now is the daemon's clock reading: the time it started, moved by every Advance since.
+func (s *Stack) Now() time.Time {
+	s.T.Helper()
+	if s.daemon == nil {
+		s.T.Fatal("Now: the stack's daemon is not running")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer cancel()
+	now, err := s.clock.Now(ctx, s.daemon.Pid)
+	if err != nil {
+		s.T.Fatalf("Now: %v within %s", err, fakeagent.HangGuard)
+	}
+	return now
+}
+
 // AwaitJobsSettled waits until the job runners of the daemon and every process it started have no work in hand, such as
 // a cron run that the last Advance made due.
 func (s *Stack) AwaitJobsSettled() {

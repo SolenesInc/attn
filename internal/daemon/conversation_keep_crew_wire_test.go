@@ -51,6 +51,7 @@ func TestConversationKeepSurvivesAnUnavailableCrewHome(t *testing.T) {
 }
 
 func TestConversationKeepPausesExpiryUntilCrewHomesAreReadable(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	delegated := seedResumeDelegate(t, w, fakeagent.Claude, "api")

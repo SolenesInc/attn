@@ -188,6 +188,7 @@ func TestRepositoriesReadNamesTheCloneAStartOpensOnEachMachine(t *testing.T) {
 }
 
 func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotListRepositories(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
 			daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {

@@ -466,6 +466,7 @@ func TestTurningOpenCodeTerminalsOffRefusesNewConversationsAndKeepsTheOnesAttnHo
 }
 
 func TestResumingAnOpenCodeConversationSucceedsWhileTheServersLastSessionCloses(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
 	w := newWorld(t, fakeagent.OpenCode)
 	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })

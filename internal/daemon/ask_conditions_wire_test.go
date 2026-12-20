@@ -21,6 +21,7 @@ func answerWith(app *testworld.Peer, askID string, answer protocol.AskAnswer) pr
 }
 
 func TestAPickCarriesTheUsersConditionToTheAgentTheAppAndThePhone(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")

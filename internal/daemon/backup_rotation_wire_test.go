@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/testworld"
 
@@ -22,6 +21,7 @@ const (
 )
 
 func TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Setenv("ATTN_INSTANCE", "backups")
 	var backups string
 	var rotating, premigration []string
@@ -56,6 +56,7 @@ func TestTheDaemonBacksUpOnStartKeepingTheNewestRotationAndPreMigrationSnapshots
 }
 
 func TestTheDaemonBacksUpInADataDirectoryWhosePathHoldsURICharacters(t *testing.T) {
+	inProcess(t, needsTrace)
 	prepared := setWorldEnv(t, testworld.PrepareInDataDirNamed(t, "my data #1?100%25", ""))
 	preparedBackupStart(t, prepared, func(t *testing.T, w *world) {
 		w.advance(0)
@@ -130,10 +131,7 @@ func preparedBackupUpgrade(t *testing.T, before func(dir string), script func(t 
 
 func preparedBackupStart(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
-	synctest.Test(t, func(t *testing.T) {
-		bubbled := *prepared
-		bubbled.T = t
-		w := &world{World: &bubbled, bubbled: true}
+	inWorldOf(t, prepared, needOf(t), nil, func(t *testing.T, w *world) {
 		w.start()
 		w.finishStartupWork()
 		script(t, w)

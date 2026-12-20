@@ -15,6 +15,7 @@ import (
 )
 
 func TestAPlotPlantsItsCrownAndChildrenInOneStep(t *testing.T) {
+	inProcess(t, needsBubble)
 	inCrewBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sess-a")
@@ -182,6 +183,7 @@ func TestTheCrownCarriesItsPlotProgress(t *testing.T) {
 }
 
 func TestStaleListsOnlyTheQuietOpenSeeds(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sess-a")
@@ -311,6 +313,7 @@ func gardenPlotDelegate(app *testworld.Peer, agent fakeagent.Harness, source, re
 }
 
 func TestTheLastChildCloseCapturesAndRingsItsPlotOnce(t *testing.T) {
+	inProcess(t, needsSwitchedFault)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "closer", "tender", "watcher")

@@ -67,6 +67,7 @@ func openedAt(s protocol.Session) time.Time {
 }
 
 func TestAReplacedSnoozeWakesOnlyAtItsOwnDeadline(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cli := w.Client()

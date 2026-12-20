@@ -36,6 +36,7 @@ type peer struct {
 	ready      bool
 	busy       bool
 	unanswered map[string][]chan struct{}
+	readings   []chan time.Time
 	done       chan struct{}
 	err        error
 }
@@ -123,6 +124,12 @@ func (h *Hub) apply(p *peer, fields []string) bool {
 		h.mu.Unlock()
 	case len(fields) == 2 && (fields[0] == "advanced" || fields[0] == "fired"):
 		return h.answer(p, fields[0])
+	case len(fields) == 2 && fields[0] == "now":
+		now, err := time.Parse(time.RFC3339Nano, fields[1])
+		if err != nil {
+			return false
+		}
+		return h.read(p, now)
 	case len(fields) == 1 && (fields[0] == "busy" || fields[0] == "idle"):
 		h.mu.Lock()
 		p.busy = fields[0] == "busy"
@@ -144,6 +151,47 @@ func (h *Hub) answer(p *peer, answer string) bool {
 	close(oldest[0])
 	p.unanswered[answer] = oldest[1:]
 	return true
+}
+
+func (h *Hub) read(p *peer, now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(p.readings) == 0 {
+		return false
+	}
+	p.readings[0] <- now
+	p.readings = p.readings[1:]
+	return true
+}
+
+// Now asks the process pid for its clock reading: when it started, moved by every step since.
+func (h *Hub) Now(ctx context.Context, pid int) (time.Time, error) {
+	reading := make(chan time.Time, 1)
+	h.mu.Lock()
+	var asked *peer
+	for p := range h.peers {
+		if p.ready && p.pid == pid {
+			asked = p
+		}
+	}
+	if asked != nil {
+		asked.readings = append(asked.readings, reading)
+	}
+	h.mu.Unlock()
+	if asked == nil {
+		return time.Time{}, fmt.Errorf("process %d is not on the stepped clock", pid)
+	}
+	if _, err := fmt.Fprintln(asked.conn, "now"); err != nil {
+		return time.Time{}, fmt.Errorf("ask process %d for its time: %w", pid, err)
+	}
+	select {
+	case now := <-reading:
+		return now, nil
+	case <-asked.done:
+		return time.Time{}, fmt.Errorf("process %d left before it told its time", pid)
+	case <-ctx.Done():
+		return time.Time{}, fmt.Errorf("process %d did not tell its time", pid)
+	}
 }
 
 func (h *Hub) Advance(ctx context.Context, d time.Duration) error {

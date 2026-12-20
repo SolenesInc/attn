@@ -21,6 +21,7 @@ import (
 )
 
 func TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation(t *testing.T) {
+	inProcess(t, needsTrace)
 	var backups string
 	var earlier []string
 	preparedBackupUpgrade(t, func(dir string) {
@@ -76,6 +77,7 @@ func backedUpSetting(t *testing.T, path, key string) string {
 }
 
 func TestReadsKeepWorkingAfterABackupWhileTheDatabaseRefusesWrites(t *testing.T) {
+	inProcess(t, needsTrace)
 	points := []string{pausepoint.DatabaseBackupStarting, pausepoint.DatabaseBackupCopied}
 	inBubbleHeldAt(t, points, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		cli := w.Client()

@@ -164,6 +164,7 @@ func welcomedPhone(t *testing.T, w *world, profile string) (*testPhone, []homega
 const phoneCredit = 256 << 10
 
 func TestAPhoneOpensATerminalSeesItsScreenThenOutputAndOwnsItsSizeUntilTheDesktopTakesItBack(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	desktop := w.App()
 	setSetting(t, desktop, "phone_access_enabled", "true")
@@ -212,6 +213,7 @@ func TestAPhoneOpensATerminalSeesItsScreenThenOutputAndOwnsItsSizeUntilTheDeskto
 }
 
 func TestAPhonePromptReachesTheAgentThroughTheSessionMonitor(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -238,6 +240,7 @@ func TestAPhonePromptReachesTheAgentThroughTheSessionMonitor(t *testing.T) {
 }
 
 func TestAPhoneGetsNoMoreOutputThanItsCreditAndAFreshScreenAfterFallingBehind(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	desktop := w.App()
 	setSetting(t, desktop, "phone_access_enabled", "true")
@@ -276,6 +279,7 @@ func awaitPtyResized(p *testworld.Peer, mark int, terminal string, cols, rows in
 }
 
 func TestAPhoneReachesOnlyTheTerminalsOfItsPairingsProfile(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -313,6 +317,7 @@ func TestAPhoneReachesOnlyTheTerminalsOfItsPairingsProfile(t *testing.T) {
 }
 
 func TestAPhoneThatFallsBehindWhileItsScreenIsTakenGetsAScreenThatCoversWhatItMissed(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	desktop := w.App()
 	setSetting(t, desktop, "phone_access_enabled", "true")

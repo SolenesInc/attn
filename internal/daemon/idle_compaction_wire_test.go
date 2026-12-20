@@ -17,13 +17,7 @@ func inBubbleWithAgentsAndVerdicts(t *testing.T, script func(t *testing.T, w *wo
 	t.Helper()
 	prepared := prepareWorld(t, fakeagent.Claude)
 	t.Setenv("ATTN_HEADLESS_TASKS", "on")
-	synctest.Test(t, func(t *testing.T) {
-		bubbled := *prepared
-		bubbled.T = t
-		w := &world{World: &bubbled, bubbled: true, terms: testworld.NewTerminals(t)}
-		w.start()
-		script(t, w)
-	})
+	inBubbleWithFakeTerminals(t, prepared, script)
 }
 
 func (w *world) labeledBubbleClaude(t *testing.T, app *testworld.Peer) *bubbleClaude {

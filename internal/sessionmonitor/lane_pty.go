@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -15,10 +16,22 @@ const (
 	pasteEnd   = "\x1b[201~"
 )
 
-var (
-	SubmitDelay          = 150 * time.Millisecond
-	InputPlacementWindow = 5 * time.Second
+const (
+	EnvSubmitDelay          = "ATTN_SUBMIT_DELAY"
+	EnvInputPlacementWindow = "ATTN_INPUT_PLACEMENT_WINDOW"
 )
+
+var (
+	SubmitDelay          = durationFromEnv(EnvSubmitDelay, 150*time.Millisecond)
+	InputPlacementWindow = durationFromEnv(EnvInputPlacementWindow, 5*time.Second)
+)
+
+func durationFromEnv(name string, shipped time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(name)); err == nil {
+		return d
+	}
+	return shipped
+}
 
 func (l *lane) ptySafetyLocked(delivery Delivery) error {
 	if l.monitor.awaitingHarness {

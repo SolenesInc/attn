@@ -14,6 +14,7 @@ import (
 )
 
 func TestEveryHarnessAnswersTheContractWithItsFake(t *testing.T) {
+	inProcess(t, needsDaemonHook)
 	t.Setenv(fakeagent.PlugAgentEnv, "house")
 	t.Setenv("ATTN_FAKE_PLUG_DISPLAY_NAME", "House")
 	t.Setenv(fakeagent.PlugCapabilitiesEnv, "resume,model_pin,effort_pin,yolo,launch_instructions,state_reporting,pull_request_reporting")

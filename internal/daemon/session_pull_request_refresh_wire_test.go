@@ -245,6 +245,7 @@ func TestAPullRequestsStatusFollowsGitHubAndOnlyRealChangesReachTheApp(t *testin
 }
 
 func TestAPullRequestIsAskedAboutLessAsItCoolsAndNotAtAllOnceMerged(t *testing.T) {
+	inProcess(t, needsTrace)
 	gh := serveRefreshedPullRequest(t)
 	gh.set(func(gh *refreshedPullRequest) { gh.reviews = []string{"APPROVED"} })
 	inBubble(t, func(t *testing.T, w *world) {
@@ -308,6 +309,7 @@ func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T)
 }
 
 func TestAFailingPullRequestClaimsNoStatusAndIsRetriedAtItsOwnPace(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("failing_host_retried", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		gh.set(func(gh *refreshedPullRequest) { gh.snapshotFails = true })
@@ -406,6 +408,7 @@ func TestAWatchTellsTheAgentAboutAnOutageOnceItLastsAColdInterval(t *testing.T) 
 }
 
 func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlivesEveryOtherFailure(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("watched_pr_not_found", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		inBubble(t, func(t *testing.T, w *world) {
@@ -677,6 +680,7 @@ func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNex
 }
 
 func TestRewatchingAPullRequestKeepsOneWatchThatUnwatchAndForgetStop(t *testing.T) {
+	inProcess(t, needsTrace)
 	gh := serveRefreshedPullRequest(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()

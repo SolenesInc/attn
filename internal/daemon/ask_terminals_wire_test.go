@@ -16,6 +16,7 @@ import (
 )
 
 func TestAnAskHoldsAShellWithNoTileUntilItIsAnsweredOrATileTakesIt(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -252,6 +253,7 @@ func TestAnAppHearsAnAskHoldAShellOnlyOnceItCanAttachTheShellsTerminal(t *testin
 }
 
 func TestShowingAShellAnAskHoldsGivesItATileBesideTheAskingAgent(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")

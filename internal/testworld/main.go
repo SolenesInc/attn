@@ -55,6 +55,7 @@ func serveIngest() {
 }
 
 func Main(m *testing.M, env ...string) int {
+	startEnv = os.Environ()
 	fakessh.Main()
 	serveScript()
 	serveIngest()
@@ -81,5 +82,6 @@ func Main(m *testing.M, env ...string) int {
 		_ = os.Setenv(key, value)
 	}
 	buildinfo.SnapshotFormat = attnBinarySnapshotFormat()
+	runEnv = os.Environ()
 	return m.Run()
 }

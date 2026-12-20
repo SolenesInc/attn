@@ -86,6 +86,7 @@ func TestKeptClaudeConversationRestoresForSeedResumeAndLedgerReopen(t *testing.T
 }
 
 func TestKeptConversationReleaseReplantAndDeletionAreVisible(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Setenv("ATTN_CONVERSATION_KEEP_GRACE_DAYS", "")
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()

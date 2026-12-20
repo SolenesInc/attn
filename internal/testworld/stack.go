@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -39,6 +40,8 @@ type Stack struct {
 	pauses              *pauseSocket
 	clock               *stepclock.Hub
 	wsListener          *net.TCPListener
+	inherit             bool
+	worldVars           int
 }
 
 type stackSetup struct {
@@ -73,8 +76,15 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 		opt(&setup)
 	}
 	binary := AttnBinary(t)
-	world := prepareIn(t, worldDir(t), binary, setup)
-	s := &Stack{World: world, binary: binary}
+	return StackOf(prepareIn(t, worldDir(t), binary, setup), binary)
+}
+
+// StackOf runs the daemon of a prepared world as the attn binary, a program the test reaches only through its sockets,
+// its clock and its pause points.
+func StackOf(world *World, binary string) *Stack {
+	t := world.T
+	t.Helper()
+	s := &Stack{World: world, binary: binary, worldVars: len(world.Vars)}
 	s.clock = listenForClock(t, s.Dir)
 	s.LaunchClaudesPolling(s.clock)
 	EndEachSessionCostWindow(t, s.clock)
@@ -106,9 +116,22 @@ func NewStack(t *testing.T, opts ...StackOption) *Stack {
 	return s
 }
 
+// InheritEnvironment starts the daemon with the ATTN_ variables the test process set, as a daemon built inside the test
+// process reads them: TestMain's under the variables the stack adds, and the test's own, the world's among them, over
+// them.
+func (s *Stack) InheritEnvironment() {
+	s.inherit = true
+}
+
 func (s *Stack) Start() {
 	s.T.Helper()
 	s.start()
+}
+
+// StartUntilReady starts the daemon with vars and returns once it signals ready, without connecting an app to it.
+func (s *Stack) StartUntilReady(vars ...string) {
+	s.T.Helper()
+	s.launch(vars...)
 }
 
 func (s *Stack) StartCrashingAt(point string) {
@@ -343,7 +366,25 @@ func (s *Stack) env() []string {
 			env = append(env, pair)
 		}
 	}
+	if s.inherit {
+		env = append(env, setBetween(startEnv, runEnv)...)
+		env = append(env, s.Vars[s.worldVars:]...)
+		return append(env, setBetween(runEnv, os.Environ())...)
+	}
 	return append(env, s.Vars...)
+}
+
+var startEnv, runEnv []string
+
+// setBetween is each ATTN_ variable in after that before does not hold with the same value.
+func setBetween(before, after []string) []string {
+	var set []string
+	for _, pair := range after {
+		if strings.HasPrefix(pair, "ATTN_") && !slices.Contains(before, pair) {
+			set = append(set, pair)
+		}
+	}
+	return set
 }
 
 func (s *Stack) reap() {

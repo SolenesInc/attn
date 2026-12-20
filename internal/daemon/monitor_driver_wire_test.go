@@ -95,6 +95,7 @@ func TestSharedCodexThreadsKeepTheirOwnStateEvidence(t *testing.T) {
 }
 
 func TestSharedCodexLaunchesWaitingForThreadIDsKeepTheirStateSeparate(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Codex)
 	t.Setenv("ATTN_SESSION_AUTO_TITLE", "off")
 	app := w.App()

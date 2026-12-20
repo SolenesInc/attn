@@ -101,6 +101,7 @@ func gardenByID(seeds []homegateway.HomeGatewaySeed) map[string]homegateway.Home
 }
 
 func TestHomeGatewayShowsThePairedProfilesGardenAndTendsItAsTheDesktopDoes(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -240,6 +241,7 @@ func (p *testPhone) showsWait(seedID string, match func(*homegateway.HomeGateway
 }
 
 func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -259,7 +261,7 @@ func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *te
 	open := phone.showsWait(seed, func(wait *homegateway.HomeGatewaySeedWait) bool {
 		return wait.Ended == nil && wait.Wakes == homegateway.HomeGatewayWaitWakesClosedSession
 	})
-	if open.Note != waitNote || !open.Deadline.Equal(w.clock.Now().Add(6*time.Hour).Truncate(time.Second).UTC()) || protocol.Deref(open.TenderSession) == "" ||
+	if open.Note != waitNote || !open.Deadline.Equal(w.now().Add(6*time.Hour).Truncate(time.Second).UTC()) || protocol.Deref(open.TenderSession) == "" ||
 		open.Check == nil || open.Check.State != homegateway.HomeGatewayWakeCheckStateOk {
 		t.Fatalf("the phone shows the wait as %+v, want its note, its deadline, the closed session it resumes and a wake check that is ok", open)
 	}
@@ -298,6 +300,7 @@ func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *te
 }
 
 func TestHomeGatewaySendsASeedsNewestLogThatFitsAFrameAndSaysWhenItsBodyCannot(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -405,6 +408,7 @@ func (p *testPhone) readChunkedSeedBody(seedID string, sha string) (string, int)
 }
 
 func TestHomeGatewayStreamsOversizedSeedBodiesPinnedBySHA256(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -497,6 +501,7 @@ func (p *testPhone) seedChangesUntil(seedID string) []string {
 }
 
 func TestHomeGatewayTellsThePhoneWhenASeedsNotesOrBodyChange(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

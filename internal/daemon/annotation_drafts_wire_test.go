@@ -50,6 +50,7 @@ func TestMarkdownAnnotationDraftsKeepEveryFieldAndRefuseADraftWithoutADocument(t
 }
 
 func TestSessionAnnotationsSurviveARestartWithTheirSessionAndGoWhenItIsPruned(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	talked := w.Spawn(app, fakeagent.Claude, w.Path("shop"))

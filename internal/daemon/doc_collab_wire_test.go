@@ -430,6 +430,7 @@ func TestDocCollabEditPoliciesThreadsDraftPrivacyAndPublish(t *testing.T) {
 }
 
 func TestDocCollabWorksIdenticallyOnOutpostDocument(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "doc-collab-outpost-token")
 	inBubble(t, func(t *testing.T, w *world) {
 		farPath := "/remote-only/nonexistent-locally/remote-plan.md"

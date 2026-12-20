@@ -45,6 +45,7 @@ func sessionOfMember(frame homegateway.HomeGatewaySessions, member string) (home
 }
 
 func TestHomeGatewayNamesACrewSessionAndTheChiefAndNoOrdinarySession(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -85,6 +86,7 @@ func TestHomeGatewayNamesACrewSessionAndTheChiefAndNoOrdinarySession(t *testing.
 }
 
 func TestHomeGatewayListsAChiefBetweenSessionsAndKeepsTheOtherProfilesCrewOut(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -120,6 +122,7 @@ func TestHomeGatewayListsAChiefBetweenSessionsAndKeepsTheOtherProfilesCrewOut(t 
 }
 
 func TestAPhoneStartsAMemberBetweenSessionsOnceAndHearsARefusalWithTheHomesReason(t *testing.T) {
+	inProcess(t, needsPhoneStream)
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

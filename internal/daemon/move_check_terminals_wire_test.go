@@ -26,6 +26,7 @@ func moveCheckHolds(bindings []protocol.TerminalBinding, check string, session p
 }
 
 func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndRestart(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	var mu sync.Mutex
 	live := map[protocol.TerminalID]bool{}

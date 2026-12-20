@@ -54,6 +54,7 @@ func titleTaskFor(t *testing.T, w *world, h fakeagent.Harness) *fakeagent.Headle
 }
 
 func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *testing.T) {
+	inProcess(t, needsTrace)
 	for _, tc := range []struct {
 		harness    fakeagent.Harness
 		model      string
@@ -151,6 +152,7 @@ func TestToolFreeHeadlessTasksRunReadOnlyWithOnlyTheirProvidersEnvironment(t *te
 }
 
 func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("claude", func(t *testing.T) {
 		w := newTitlingWorld(t, fakeagent.Claude)
 		t.Setenv("ATTN_CLAUDE_CLASSIFIER_MODEL", "judge-haiku")
@@ -221,6 +223,7 @@ func TestEachHarnessJudgesATurnWithABoundedToolFreeVerdictRun(t *testing.T) {
 }
 
 func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	stale := filepath.Join(t.TempDir(), "stale-attn")
 	if err := os.MkdirAll(stale, 0o755); err != nil {
@@ -248,6 +251,7 @@ func TestAgentsFindTheActiveAttnFirstOnTheirPath(t *testing.T) {
 }
 
 func TestANameTheCallerChoseIsNeverReplacedByATitleEvenWhenItIsTheFoldersName(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.App()
 	named := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Label = protocol.Ptr("shop") })

@@ -31,6 +31,7 @@ func feedScreen(t *testing.T, show protocol.ModuleShowResult) protocol.ModuleScr
 }
 
 func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVersionRunsOrItsAppLeaves(t *testing.T) {
+	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -80,6 +81,7 @@ func TestModulesShowWhetherAnAppShowsEachScreenAndListItsProblemsUntilAFixedVers
 }
 
 func TestModulesRefuseAScreenReportForAModuleOfAnotherProfile(t *testing.T) {
+	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()

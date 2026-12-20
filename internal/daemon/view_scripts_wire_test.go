@@ -177,6 +177,7 @@ func reportScript(app *testworld.Peer, tile protocol.DesktopTileContentMessage, 
 }
 
 func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgainOrItsAppLeaves(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -217,6 +218,7 @@ func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgain
 }
 
 func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")

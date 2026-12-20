@@ -63,6 +63,7 @@ func TestAPluginsPriorityOrdersTheListAndSurvivesARestart(t *testing.T) {
 }
 
 func TestAPluginThatNeverStaysUpIsParkedWithACriticalNotificationThatSurvivesARestart(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		checkout := pluginsCheckout(t, w.Path("checkouts", "looper"), "looper", "0.1.0", pluginsCrash)
@@ -98,6 +99,7 @@ func TestAPluginThatNeverStaysUpIsParkedWithACriticalNotificationThatSurvivesARe
 }
 
 func TestInstallingAndRemovingAPluginFromGit(t *testing.T) {
+	inProcess(t, needsTrace)
 	alive := filepath.Join(t.TempDir(), "alive")
 	if err := syscall.Mkfifo(alive, 0o600); err != nil {
 		t.Fatal(err)

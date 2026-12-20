@@ -109,6 +109,7 @@ func terminalIDs(ids []string) []protocol.TerminalID {
 }
 
 func TestASupportSnapshotNamesWarningCodesWithoutTheirText(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	w.Launched(w.Spawn(w.App(), fakeagent.Claude, w.Path("blog")))
 	w.restartHoldingRevives()

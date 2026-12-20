@@ -49,6 +49,7 @@ func notebookSetting(app *testworld.Peer, key, value string) protocol.SettingsUp
 }
 
 func TestADaemonOnATemporaryDataFolderKeepsItsDefaultNotebookInside(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := &world{World: prepareWorld(t)}
 	t.Setenv("ATTN_HARNESS_DATA_DIR", "")
 	t.Setenv("ATTN_HARNESS_NOTEBOOK_ROOT", "")
@@ -178,6 +179,7 @@ func TestNotebookRootSettingIsValidatedAndItsEffectiveValueIsReadOnly(t *testing
 }
 
 func TestANotebookFolderInsideOrAroundAnotherIsRefusedWithNoOutpostPaired(t *testing.T) {
+	inProcess(t, needsTrace)
 	w, beside := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	defaultFolder := fsNotebookRoot(t, w)

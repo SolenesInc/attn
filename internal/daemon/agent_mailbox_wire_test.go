@@ -73,6 +73,7 @@ func TestAgentInboxDefaultsToTwentyAndRefusesMailPastTheQueueCap(t *testing.T) {
 }
 
 func TestAgentMessageRefusesARecentDuplicateFromTheSameSender(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender", "someone-else", "target")
@@ -96,6 +97,7 @@ func TestAgentMessageRefusesARecentDuplicateFromTheSameSender(t *testing.T) {
 }
 
 func TestAgentMessageIsReadableByIDOnlyByItsRecipientAndSurvivesARestart(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	recipient, agent := mailIdleAgent(w, app, "shop")

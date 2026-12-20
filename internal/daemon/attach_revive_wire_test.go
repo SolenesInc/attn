@@ -15,6 +15,7 @@ import (
 )
 
 func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	for _, tc := range []struct {
 		name     string
 		agent    fakeagent.Harness
@@ -129,6 +130,7 @@ func TestAttachingWithReviveRelaunchesARecoverableSession(t *testing.T) {
 }
 
 func TestAttachRefusesToReviveWhatItShouldNot(t *testing.T) {
+	inProcess(t, needsEndingTerminals)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	recoverable := w.Spawn(app, fakeagent.Claude, w.Path("shop"))

@@ -19,6 +19,7 @@ import (
 )
 
 func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBacklog(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		seed := plantSeedAs(t, cli, "", "Garden delivery under backpressure")
@@ -52,6 +53,7 @@ func TestGardenUpdatesKeepFlowingWhileAClientThatFellBehindIsDroppedWithoutItsBa
 }
 
 func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		stalled := evictionStalledClient(t, w, "stopped-reading")
 		w.advance(16 * time.Second)
@@ -63,6 +65,7 @@ func TestAClientWhoseSocketStopsAcceptingWritesIsDropped(t *testing.T) {
 }
 
 func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		seed := plantSeedAs(t, w.Client(), "", "Read and walk away")
 		stalled := evictionStalledClient(t, w, "stopped-reading-answers")
@@ -82,6 +85,7 @@ func TestAClientThatSendsReadsAndStopsReadingTheAnswersIsDropped(t *testing.T) {
 }
 
 func TestAClientThatStopsAnsweringPingsIsDropped(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 		defer cancel()

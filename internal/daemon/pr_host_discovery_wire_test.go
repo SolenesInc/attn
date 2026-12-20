@@ -173,6 +173,7 @@ func otherHost(host string) string {
 }
 
 func TestAPullRequestListChangeDuringHostDiscoveryKeepsTheMutesOfHostsNotYetFound(t *testing.T) {
+	inProcess(t, needsTrace)
 	refresh := func(t *testing.T, app *testworld.Peer) { refreshPRs(t, app) }
 	for _, entry := range []struct {
 		name              string
@@ -237,6 +238,7 @@ func TestAPullRequestListChangeDuringHostDiscoveryKeepsTheMutesOfHostsNotYetFoun
 }
 
 func TestARefreshDuringHostDiscoveryRemovesAClosedPullRequestOfAFoundHostOnly(t *testing.T) {
+	inProcess(t, needsTrace)
 	gh := newTwoHostGitHub(t)
 	w := worldWithBothHostsMuted(t)
 
@@ -252,6 +254,7 @@ func TestARefreshDuringHostDiscoveryRemovesAClosedPullRequestOfAFoundHostOnly(t 
 }
 
 func TestAHostThatCannotBeUsedForNowKeepsItsPullRequestsAndMutes(t *testing.T) {
+	inProcess(t, needsTrace)
 	for _, outage := range []struct {
 		name          string
 		begin, finish func(gh *twoHostGitHub)
@@ -307,6 +310,7 @@ func TestAHostThatCannotBeUsedForNowKeepsItsPullRequestsAndMutes(t *testing.T) {
 }
 
 func TestSigningOutOfAHostRemovesItsPullRequests(t *testing.T) {
+	inProcess(t, needsTrace)
 	gh := newTwoHostGitHub(t)
 	w := worldWithBothHostsMuted(t)
 
@@ -411,6 +415,7 @@ func (gh *routedGitHub) saw(endpoint string) bool {
 }
 
 func TestHostDiscoveryUsesConfiguredAPIHostAndGHEComSubdomains(t *testing.T) {
+	inProcess(t, needsTrace)
 	dir := t.TempDir()
 	status, err := json.Marshal(map[string]any{
 		"hosts": map[string][]map[string]any{

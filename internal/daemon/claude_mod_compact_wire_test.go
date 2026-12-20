@@ -106,6 +106,7 @@ func TestAModdedClaudeSessionThatClosesCompactingWhileBackgroundWorkRunsCompacts
 }
 
 func TestACompactingCloseWhoseModWasLostMidTurnClosesOnceTheTurnParksOnBackgroundWork(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	session, run := moddedClaudeWithVerdicts(t, w, app)
@@ -121,6 +122,7 @@ func TestACompactingCloseWhoseModWasLostMidTurnClosesOnceTheTurnParksOnBackgroun
 }
 
 func TestACompactingCloseWhoseTurnParksBeforeItsSilentModIsLostClosesOnceTheModIsLost(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	session, run := moddedClaudeWithVerdicts(t, w, app)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T) {
+	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
 		var outpostStalled atomic.Bool

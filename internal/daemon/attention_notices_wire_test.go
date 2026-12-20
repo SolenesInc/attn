@@ -481,6 +481,7 @@ func (d *delegateWorld) turnOwed() bool {
 }
 
 func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testing.T) {
+	inProcess(t, needsTrace)
 	d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
 	d.judged()
 	notices := supervisorNotices(t, d.cli, "caller")
@@ -504,6 +505,7 @@ func TestTheSupervisorAsksALiveDispatcherBeforeItOpensItsDelegatesTurn(t *testin
 }
 
 func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("it closes the delegate", func(t *testing.T) {
 		d := delegateStopsQuietly(t, true, "", openDelegateAnswer)
 		d.judged()
@@ -557,6 +559,7 @@ func TestADispatcherThatActsOnTheNoticeLeavesTheDelegatesTurnClosed(t *testing.T
 }
 
 func TestADelegateWithNoLiveDispatcherGetsTheVerdictsActionAtOnce(t *testing.T) {
+	inProcess(t, needsTrace)
 	for _, tc := range []struct {
 		name   string
 		role   string
@@ -580,6 +583,7 @@ func TestADelegateWithNoLiveDispatcherGetsTheVerdictsActionAtOnce(t *testing.T) 
 }
 
 func TestADelegateWhoseTurnIsOwedSendsItsDispatcherNoNoticeWhileItWaits(t *testing.T) {
+	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {
