@@ -303,8 +303,9 @@ func TestTwoTerminalsShowOneSharedCodexSessionUntilTheLastTileClosesAndArchivesI
 			}
 		}
 		reply := "Locked. <!-- attn:state=idle -->"
+		replied := app.EventCount()
 		second.Reply(reply)
-		testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		testworld.AwaitSessionSince(app, replied, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 
 		desktop, tile := tileOf(t, w, app, firstTerminal)
 		if closed := closeTileFromApp(app, desktop, tile); !closed.Success || closed.ClosedSessionID != nil {
@@ -351,8 +352,9 @@ func TestTwoTerminalsShowOneSharedCodexSessionUntilTheLastTileClosesAndArchivesI
 		second := w.Launched(other)
 		secondTerminal := app.Terminal(other)
 		moveOn(t, app, second, secondTerminal, "/resume "+first.ConversationID, "continue checkout")
+		replied := app.EventCount()
 		second.Reply("Continued. <!-- attn:state=idle -->")
-		testworld.AwaitSession(app, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		testworld.AwaitSessionSince(app, replied, checkout, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 		first.Exit(1)
 		testworld.Await(app, protocol.EventTerminalBindingsUpdated, func(e protocol.TerminalBindingsUpdatedMessage) bool {
 			found := false
