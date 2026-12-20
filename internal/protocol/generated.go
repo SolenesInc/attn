@@ -3246,6 +3246,8 @@ type ChatNoticeEvent string
 
 const ChatNoticeEventBackground ChatNoticeEvent = "background"
 const ChatNoticeEventCompacted ChatNoticeEvent = "compacted"
+const ChatNoticeEventCompacting ChatNoticeEvent = "compacting"
+const ChatNoticeEventCompactionFailed ChatNoticeEvent = "compaction_failed"
 const ChatNoticeEventContinued ChatNoticeEvent = "continued"
 const ChatNoticeEventInfo ChatNoticeEvent = "info"
 const ChatNoticeEventInterrupted ChatNoticeEvent = "interrupted"
@@ -3255,6 +3257,9 @@ const ChatNoticeEventReset ChatNoticeEvent = "reset"
 type ChatNoticeRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
 
 	// Author corresponds to the JSON schema field "author".
 	Author *ChatAuthor `json:"author,omitempty,omitzero"`
@@ -3644,8 +3649,14 @@ type ChatStartMessage struct {
 }
 
 type ChatState struct {
+	// CompactThreshold corresponds to the JSON schema field "compactThreshold".
+	CompactThreshold *int `json:"compactThreshold,omitempty,omitzero"`
+
 	// Context corresponds to the JSON schema field "context".
 	Context *int `json:"context,omitempty,omitzero"`
+
+	// ContextWindow corresponds to the JSON schema field "contextWindow".
+	ContextWindow *int `json:"contextWindow,omitempty,omitzero"`
 
 	// Inbox corresponds to the JSON schema field "inbox".
 	Inbox []ChatQueuedInput `json:"inbox,omitempty,omitzero"`
@@ -3665,6 +3676,7 @@ type ChatState struct {
 
 type ChatStatus string
 
+const ChatStatusCompacting ChatStatus = "compacting"
 const ChatStatusIdle ChatStatus = "idle"
 const ChatStatusWorking ChatStatus = "working"
 

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e29fbff407d4";
+pub const PROTOCOL_VERSION: &str = "e2f138a2b1f9";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3553,6 +3553,8 @@ pub type ChatNoticeEvent = String;
 pub struct ChatNoticeRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<ChatAuthor>,
     pub entry: i64,
     pub event: ChatNoticeEvent,
@@ -3568,6 +3570,7 @@ impl Default for ChatNoticeRow {
     fn default() -> Self {
         Self {
             _tag: "notice".to_string(),
+            at: Default::default(),
             author: Default::default(),
             entry: Default::default(),
             event: Default::default(),
@@ -4047,7 +4050,11 @@ impl ChatStartMessage {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compactThreshold: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contextWindow: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<Vec<ChatQueuedInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

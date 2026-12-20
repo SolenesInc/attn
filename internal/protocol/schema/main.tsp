@@ -13204,6 +13204,8 @@ enum ChatNoticeEvent {
   reset,
   background,
   info,
+  compacting,
+  compaction_failed,
 }
 
 // An input a stop took back before the agent read it.
@@ -13223,6 +13225,8 @@ model ChatNoticeRow {
   author?: ChatAuthor;
   // What happened, in one line a screen shows as it is.
   text: string;
+  // When it was written, ms since the epoch.
+  at?: safeint;
   // An interrupt's: the request_id of its chat_stop.
   requestId?: string;
   // An interrupt's: the inputs it took back, oldest first.
@@ -13253,7 +13257,7 @@ model ChatRateLimit {
   resetsAt?: safeint;
 }
 
-enum ChatStatus { idle, working }
+enum ChatStatus { idle, working, compacting }
 
 model ChatModelSelection {
   harness: string;                     // the harness whose model is selected
@@ -13283,6 +13287,8 @@ model ChatState {
   tokens?: safeint;
   // The tokens the context held at the newest run's end, until a compaction.
   context?: safeint;
+  contextWindow?: safeint;
+  compactThreshold?: safeint;
 }
 
 // The person's words to a chat, from its composer. The home places them on
