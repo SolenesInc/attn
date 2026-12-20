@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "ui.list with scrollY = false loses keyboard focus for good when the focused list empties (native/crates/attn-tile/src/screen.rs:786)",
+  "at": "2026-12-20T18:20:44.430Z",
+  "detail": "# Keyboard focus is lost for good when the focused scrollY=false ui.list empties\n\nCommit 58154c619403f942d0558907f16ac83d0fa4254f (Let a module's lists share one scroll, fold sections and order them, and hold rows in a well), native/crates/attn-tile/src/screen.rs:786-801 (Screen::list_el).\n\nTrigger: two ui.lists of one kept list with scrollY = false (the layout guide.md names: a head and list in a ui.well above another list). The person has focus in one list (clicked a row or arrowed into it), then all its items leave (for example the owed turn settles). The emptied list's column is 0 high. Rune only lets a node with width and height above 0 hold focus (rune df33976 crates/rune/src/runtime/input/focus/mod.rs:70-72), so nothing stays focused. The shared cursor's key handler lives only on each list's own focusable column (screen.rs:796-797), so Up, Down and Return do nothing even though the other list has rows, and stay dead after the list refills, until the person clicks a row.\n\nA single default scrolling list (grow(1)) keeps focus through empty and refill, so this is new with scrollY = false. No shipped module uses it yet, but the Sessions screen (landing next) is the documented use.\n\nReceipt: unit J of Review main pass 174 (seed s-94n3bx) scratch tests scratch_fuzz2.rs (variants) and scratch_fuzz4.rs (single list, row click), attached to that seed with review-j-report.md; a fresh subagent confirmed.\n\nFix direction: put the walk's key handler and focus on an element that never collapses (one focusable around the screen's lists), or hand focus to the next non-empty list when the focused one empties. Add a regression test that fails without the fix: focus a row, remove all that list's items, press Down, assert the cursor moves in the other list. A minimum height on an empty list adds blank space; avoid.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/screen.rs",
+    "line": 786
+  },
+  "culprit": "58154c619403f942d0558907f16ac83d0fa4254f"
+}
