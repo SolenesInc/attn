@@ -20,8 +20,8 @@ require (
 	github.com/srwiley/oksvg v0.1.0
 	github.com/srwiley/rasterx v0.0.0-20261128041338-3ef3aeed05cd
 	github.com/vektah/gqlparser/v2 v2.5.58
+	github.com/victorarias/attnsync v0.1.14
 	github.com/victorarias/brout v0.1.1-0.20261201214115-649044c61301
-	github.com/victorarias/syncthing v0.1.13
 	github.com/yuin/goldmark v1.8.6
 	golang.org/x/crypto v0.58.0
 	golang.org/x/mod v0.42.0

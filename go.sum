@@ -106,10 +106,10 @@ github.com/thejerf/suture/v4 v4.0.6 h1:QsuCEsCqb03xF9tPAsWAj8QOAJBgQI1c0VqJNaing
 github.com/thejerf/suture/v4 v4.0.6/go.mod h1:gu9Y4dXNUWFrByqRt30Rm9/UZ0wzRSt9AJS6xu/ZGxU=
 github.com/vektah/gqlparser/v2 v2.5.58 h1:yHxQ3EjU2OGuDMh6noxxmZova1HkBM3CbdGtL+rvjOc=
 github.com/vektah/gqlparser/v2 v2.5.58/go.mod h1:9O4Ox6Ngd3Y12bMD3w6i3CRQXh8W1oC1q0m6olCymDM=
+github.com/victorarias/attnsync v0.1.14 h1:vik+0X71uuAp+msW0+7YxluixWaaE62petCDFiDvHk8=
+github.com/victorarias/attnsync v0.1.14/go.mod h1:htp9IpYhVtqGjrhueum6uNFBHZnrjIQhqtX9n+pCZNc=
 github.com/victorarias/brout v0.1.1-0.20261201214115-649044c61301 h1:nHbNyd25x0gcGj+ZMXhhARUGO4PAd+9XB1XYkcYpWog=
 github.com/victorarias/brout v0.1.1-0.20261201214115-649044c61301/go.mod h1:usv3TaGAwbswNH0ak/eX4MpIYxFhjzmb1vIfpRXxJpM=
-github.com/victorarias/syncthing v0.1.13 h1:EN2MxNog9mvBw4KawtkUtqOEQYMSY/2zLZ85mbalsWw=
-github.com/victorarias/syncthing v0.1.13/go.mod h1:v5xniaa1syhAbeFr68iyNmPyA2ke9Xrbe1eaaHEht8Y=
 github.com/wlynxg/anet v0.0.5 h1:J3VJGi1gvo0JwZ/P1/Yc/8p63SoW98B5dHkYDmpgvvU=
 github.com/wlynxg/anet v0.0.5/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=

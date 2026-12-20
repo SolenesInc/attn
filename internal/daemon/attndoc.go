@@ -23,7 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
-	"github.com/victorarias/syncthing/lib/attnsync"
+	"github.com/victorarias/attnsync/lib/attnsync"
 )
 
 func (d *Daemon) handleDocConvert(client *wsClient, msg *protocol.DocConvertMessage) {

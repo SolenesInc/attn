@@ -27,10 +27,10 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
-	"github.com/victorarias/syncthing/lib/attnsync"
-	syncconfig "github.com/victorarias/syncthing/lib/config"
-	"github.com/victorarias/syncthing/lib/events"
-	syncprotocol "github.com/victorarias/syncthing/lib/protocol"
+	"github.com/victorarias/attnsync/lib/attnsync"
+	syncconfig "github.com/victorarias/attnsync/lib/config"
+	"github.com/victorarias/attnsync/lib/events"
+	syncprotocol "github.com/victorarias/attnsync/lib/protocol"
 	"golang.org/x/text/unicode/norm"
 )
 
