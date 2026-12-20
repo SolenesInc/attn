@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-permission-mode-refused",
+  "scenario_sha256": "5cf815c6ab2364e5e211bf758d146860ea39ae481163ba86953ab2642c166529",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 245,
+  "identical_runs": 10
+}
