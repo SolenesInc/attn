@@ -1,0 +1,1 @@
+The SDK parity corpus now records what the pinned Agent SDK does with a prewarmed spare (claim with each option, the claims the CLI refuses, close before a claim, the CLI lost before the claim, a second claim), and its ten prewarm/claim rows move from not-ported to planned lifecycle, so the warm spare can be rebuilt on the SDK's prewarm() and claim (s-4hq103).
