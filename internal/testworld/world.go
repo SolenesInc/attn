@@ -158,6 +158,17 @@ func (w *World) OnTranscriptWrite(step func()) {
 	}
 }
 
+// PutOnPath puts dir first on the PATH of the processes the world starts.
+func (w *World) PutOnPath(dir string) {
+	path := os.Getenv("PATH")
+	for _, v := range w.Vars {
+		if after, ok := strings.CutPrefix(v, "PATH="); ok {
+			path = after
+		}
+	}
+	w.Vars = append(w.Vars, "PATH="+dir+string(os.PathListSeparator)+path)
+}
+
 func (w *World) Path(elem ...string) string {
 	return filepath.Join(append([]string{w.Dir, "work"}, elem...)...)
 }

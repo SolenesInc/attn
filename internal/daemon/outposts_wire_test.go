@@ -1,24 +1,28 @@
 package daemon_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
-	"testing/synctest"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/outpostbuild"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -43,16 +47,7 @@ func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farO
 
 func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), handlers bridge.Handlers) *farOutpost {
 	t.Helper()
-	if _, ok := handlers[daemon.BridgeCallRecovery]; !ok {
-		handlers[daemon.BridgeCallRecovery] = answerBridgeCall
-	}
-	if _, ok := handlers[daemon.BridgeCallCopy]; !ok {
-		handlers[daemon.BridgeCallCopy] = answerBridgeCall
-	}
 	o := &farOutpost{}
-	if connected == nil {
-		connected = func(*bridge.Conn) {}
-	}
 	build := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
 	var listener net.Listener
 	if w.asProgram() {
@@ -64,7 +59,34 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 		o.network = memnet.Listen()
 		listener = o.network
 	}
-	self := bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: build}
+	serveOutpostBridge(t, listener, bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: build}, handlers, connected)
+	if o.network != nil {
+		w.useBridgeDialer(o.dial)
+	}
+	return o
+}
+
+// startScriptedOutpost has destination answer the world's fake ssh as a scripted machine whose bridge the test serves
+// as daemonID, on the build of the home's attnd.
+func startScriptedOutpost(t *testing.T, w *world, destination, daemonID string) *testworld.ScriptedMachine {
+	t.Helper()
+	w.program()
+	machine := w.ssh.RouteScripted(destination)
+	serveOutpostBridge(t, machine.Bridges, bridge.Identity{Instance: "default", DaemonID: daemonID, Build: testworld.AttnBuild(t)}, bridge.Handlers{}, nil)
+	return machine
+}
+
+func serveOutpostBridge(t *testing.T, listener net.Listener, self bridge.Identity, handlers bridge.Handlers, connected func(*bridge.Conn)) {
+	t.Helper()
+	if _, ok := handlers[daemon.BridgeCallRecovery]; !ok {
+		handlers[daemon.BridgeCallRecovery] = answerBridgeCall
+	}
+	if _, ok := handlers[daemon.BridgeCallCopy]; !ok {
+		handlers[daemon.BridgeCallCopy] = answerBridgeCall
+	}
+	if connected == nil {
+		connected = func(*bridge.Conn) {}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
@@ -78,10 +100,6 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 		cancel()
 		<-served
 	})
-	if o.network != nil {
-		w.useBridgeDialer(o.dial)
-	}
-	return o
 }
 
 // refuse has the outpost refuse each new link, as a host with nothing listening on its ssh port does.
@@ -302,52 +320,25 @@ func describeOutposts(rows []protocol.OutpostInfo) string {
 	return strings.Join(lines, "\n")
 }
 
-type refusingInstallSSH struct {
-	*outpostssh.Client
-	probes, installs int
-	probing          chan struct{}
-	failure          error
-}
-
-func (r *refusingInstallSSH) EnsureMaster(context.Context) error            { return nil }
-func (r *refusingInstallSSH) ExitMaster(context.Context) error              { return nil }
-func (r *refusingInstallSSH) Remove(context.Context, enrollment.Home) error { return nil }
-func (r *refusingInstallSSH) Probe(ctx context.Context) (outpostssh.Probe, error) {
-	r.probes++
-	if r.probing != nil {
-		select {
-		case <-r.probing:
-		case <-ctx.Done():
-			return outpostssh.Probe{}, ctx.Err()
-		}
-	}
-	return outpostssh.Probe{Platform: "linux/amd64", Build: &bridge.Build{Version: "earlier", SourceFingerprint: "git:earlier", ProtocolVersion: protocol.ProtocolVersion}}, nil
-}
-func (r *refusingInstallSSH) Stage(_ context.Context, _ outpostbuild.Binaries, _ bridge.Build, phase func(string)) error {
-	r.installs++
-	phase("verifying")
-	if r.failure != nil {
-		return r.failure
-	}
-	return fmt.Errorf("the outpost refused this install")
-}
-func (r *refusingInstallSSH) Bridge(context.Context) (net.Conn, error) {
-	return nil, fmt.Errorf("cannot bridge a refused install")
-}
-
 func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.T) {
-	inProcess(t, needsDaemonHook)
-	inBubble(t, func(t *testing.T, w *world) {
-		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
-		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
-		cause := "error[E0463]: can't find crate for `core`"
-		ssh := &refusingInstallSSH{
-			Client:  outpostssh.For("fixture", "unused", "default"),
-			failure: fmt.Errorf("build outpost linux/amd64: %w", &outpostbuild.CommandError{Name: "make", Err: errors.New("exit status 2"), Cause: cause, Log: "/data/build.log"}),
+	cause := "error[E0463]: can't find crate for `core`"
+	builds := filepath.Join(t.TempDir(), "builds")
+	const version = "2.0.0-outpost-build-failure"
+	home := testworld.AttnSourceBinaryIn(t, version, checkoutWhoseOutpostBuildFails(t, version, cause, builds))
+	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
+		w.program().RunFrom(home)
+		w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
+		tools := t.TempDir()
+		if err := fakeagent.WriteExecutable(filepath.Join(tools, "cargo"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+			t.Fatal(err)
 		}
-		w.daemon.UseOutpostSSH(ssh)
+		w.PutOnPath(tools)
+		probes := filepath.Join(t.TempDir(), "probes")
+		w.ssh.RouteScripted("outpost").Command("uname", "echo probed >> '"+probes+"'\necho Linux x86_64")
+		w.start()
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fixture"})
+		armings := w.clock.Armings()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
 		var row protocol.OutpostInfo
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			if len(m.Outposts) != 1 {
@@ -359,43 +350,84 @@ func TestAnUnpairedOutpostShowsWhyItsInstallFailedAndDoesNotRepeatIt(t *testing.
 		if got := protocol.Deref(row.Update.Cause); got != cause {
 			t.Fatalf("update cause = %q, want %q (outcome %q)", got, cause, protocol.Deref(row.Update.Outcome))
 		}
-		if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in /data/build.log") {
+		if outcome := protocol.Deref(row.Update.Outcome); !strings.Contains(outcome, cause) || !strings.Contains(outcome, "full output in ") {
 			t.Fatalf("outcome %q lost the cause or the log", outcome)
 		}
-		for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
-			w.advance(delay)
+		w.awaitArmedSince(bridge.RetryTimer, armings)
+		retries := func() {
+			t.Helper()
+			for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
+				armings := w.clock.Armings()
+				w.advance(delay)
+				w.awaitArmedSince(bridge.RetryTimer, armings)
+			}
 		}
-		if ssh.installs != 1 || ssh.probes < 4 {
-			t.Fatalf("after retries: installs=%d probes=%d, want one install and continued probes", ssh.installs, ssh.probes)
+		retries()
+		if built, probed := linesIn(t, builds), linesIn(t, probes); built != 1 || probed < 4 {
+			t.Fatalf("after retries: builds=%d probes=%d, want one build and continued probes", built, probed)
 		}
 		mark := app.EventCount()
+		armings = w.clock.Armings()
 		app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: row.ID})
 		testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
 		})
-		for _, delay := range []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second} {
-			w.advance(delay)
+		w.awaitArmedSince(bridge.RetryTimer, armings)
+		retries()
+		built, probed := linesIn(t, builds), linesIn(t, probes)
+		if built != 2 || probed < 8 {
+			t.Fatalf("explicit Update and later retries: builds=%d probes=%d, want two builds and continued probes", built, probed)
 		}
-		if ssh.installs != 2 || ssh.probes < 8 {
-			t.Fatalf("explicit Update and later retries: installs=%d probes=%d, want two installs and continued probes", ssh.installs, ssh.probes)
-		}
-		t.Logf("Add refused once, probes continued across retries, and explicit Update attempted once more: installs=%d probes=%d", ssh.installs, ssh.probes)
+		t.Logf("Add refused once, probes continued across retries, and explicit Update attempted once more: builds=%d probes=%d", built, probed)
 	})
 }
 
+// checkoutWhoseOutpostBuildFails is a home's source checkout, tagged tag, whose outpost build prints cause and fails,
+// adding a line to builds each time it runs.
+func checkoutWhoseOutpostBuildFails(t *testing.T, tag, cause, builds string) string {
+	t.Helper()
+	repo := t.TempDir()
+	files := map[string]string{
+		"cause.txt": cause + "\n",
+		"Makefile":  "build-linux-amd64 build-linux-arm64:\n\t@echo build >> '" + builds + "'; cat cause.txt; exit 2\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "Makefile", "cause.txt"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "an outpost build that fails"}, {"tag", tag}} {
+		if output, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+	}
+	return repo
+}
+
+func linesIn(t *testing.T, path string) int {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Count(data, []byte("\n"))
+}
+
 func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
-		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
-		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
-		ssh := &refusingInstallSSH{Client: outpostssh.For("fixture", "unused", "default"), probing: make(chan struct{})}
-		w.daemon.UseOutpostSSH(ssh)
+		installs := filepath.Join(t.TempDir(), "installs")
+		machine := w.ssh.RouteScripted("outpost")
+		machine.Build(bridge.Build{Version: "earlier", SourceFingerprint: "git:earlier", ProtocolVersion: protocol.ProtocolVersion})
+		machine.Command("attnd", "[ \"$1\" = _outpost-install ] && { echo install >> '"+installs+"'; echo verifying; echo 'the outpost refused this install' >&2; exit 1; }\nexit 0")
+		probing := w.ssh.Pause("outpost")
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "fixture"})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "outpost", Destination: "outpost"})
 		row := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 1 }).Outposts[0]
-		updateThriceWhileProbing := func(moment string, installs int) {
+		updateThriceWhileProbing := func(moment string, installed int) {
 			t.Helper()
-			synctest.Wait()
 			mark := app.EventCount()
 			for range 3 {
 				app.Send(protocol.UpdateOutpostMessage{Cmd: protocol.CmdUpdateOutpost, ID: row.ID})
@@ -403,27 +435,35 @@ func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 			testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 				return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseConnecting
 			})
-			synctest.Wait()
-			close(ssh.probing)
+			w.ssh.AwaitPausedRequest("outpost")
+			readMachines(t, app)
+			probing()
 			testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 				return len(m.Outposts) == 1 && m.Outposts[0].Update != nil && m.Outposts[0].Update.Phase == protocol.OutpostUpdatePhaseFailed
 			})
-			synctest.Wait()
 			var phases []string
 			for _, update := range outpostUpdates(app, mark) {
 				if update.Update != nil && (len(phases) == 0 || phases[len(phases)-1] != string(update.Update.Phase)) {
 					phases = append(phases, string(update.Update.Phase))
 				}
 			}
-			if got := strings.Join(phases, " "); got != "connecting verifying failed" || ssh.installs != installs {
-				t.Fatalf("three Update requests %s: phases %q, installs %d; want \"connecting verifying failed\" and %d installs", moment, got, ssh.installs, installs)
+			if got := strings.Join(phases, " "); got != "connecting sending verifying failed" || linesIn(t, installs) != installed {
+				t.Fatalf("three Update requests %s: phases %q, installs %d; want \"connecting sending verifying failed\" and %d installs", moment, got, linesIn(t, installs), installed)
 			}
 			t.Logf("three Update requests %s showed connecting before the probe answered and ran one install: phases %q", moment, phases)
 		}
 		updateThriceWhileProbing("during the Add's first probe", 1)
-		ssh.probing = make(chan struct{})
+		probing = w.ssh.Pause("outpost")
 		updateThriceWhileProbing("after the Add's install failed", 2)
 	})
+}
+
+// readMachines reads the machines over app, which the home answers after every command app sent before it.
+func readMachines(t *testing.T, app *testworld.Peer) {
+	t.Helper()
+	id := uuid.NewString()
+	testworld.Request(app, protocol.MachinesReadMessage{Cmd: protocol.CmdMachinesRead, RequestID: id},
+		protocol.EventMachinesReadResult, func(r protocol.MachinesReadResultMessage) bool { return r.RequestID == id })
 }
 
 func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *testing.T) {
@@ -454,79 +494,43 @@ func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *
 	})
 }
 
-type scriptedOutpostSSH struct {
+type unprobedOutpostSSH struct {
 	*outpostssh.Client
-	platform    string
-	build       bridge.Build
-	dial        func(context.Context) (net.Conn, error)
-	onStage     func(context.Context) error
-	unreachable atomic.Bool
-	staged      atomic.Int32
+	build    bridge.Build
+	platform atomic.Pointer[string]
+	dial     func(context.Context) (net.Conn, error)
 }
 
-func (s *scriptedOutpostSSH) EnsureMaster(context.Context) error {
-	if s.unreachable.Load() {
-		return &outpostssh.Error{ExitCode: 255, Stderr: "ssh: connect to host " + s.Destination + " port 22: No route to host"}
-	}
+func (s *unprobedOutpostSSH) EnsureMaster(context.Context) error            { return nil }
+func (s *unprobedOutpostSSH) ExitMaster(context.Context) error              { return nil }
+func (s *unprobedOutpostSSH) Remove(context.Context, enrollment.Home) error { return nil }
+func (s *unprobedOutpostSSH) StopDaemon(context.Context) error              { return nil }
+func (s *unprobedOutpostSSH) Bridge(ctx context.Context) (net.Conn, error)  { return s.dial(ctx) }
+func (s *unprobedOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
+	return outpostssh.Probe{Platform: *s.platform.Load(), Build: &s.build}, nil
+}
+func (s *unprobedOutpostSSH) Stage(context.Context, outpostbuild.Binaries, bridge.Build, func(string)) error {
 	return nil
 }
-func (s *scriptedOutpostSSH) ExitMaster(context.Context) error              { return nil }
-func (s *scriptedOutpostSSH) Remove(context.Context, enrollment.Home) error { return nil }
-func (s *scriptedOutpostSSH) StopDaemon(context.Context) error              { return nil }
-func (s *scriptedOutpostSSH) Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error {
-	return nil
-}
-func (s *scriptedOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
-	return outpostssh.Probe{Platform: s.platform, Build: &s.build}, nil
-}
-func (s *scriptedOutpostSSH) Bridge(ctx context.Context) (net.Conn, error) {
-	return s.dial(ctx)
-}
-func (s *scriptedOutpostSSH) Stage(ctx context.Context, _ outpostbuild.Binaries, _ bridge.Build, _ func(string)) error {
-	s.staged.Add(1)
-	if s.onStage != nil {
-		return s.onStage(ctx)
-	}
+func (s *unprobedOutpostSSH) Switch(context.Context, outpostbuild.Binaries, bridge.Build, bool, *outpostssh.Pusher) error {
 	return nil
 }
 
 func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
 	t.Helper()
-	handlers := bridge.Handlers{
-		daemon.BridgeCallRecovery: answerBridgeCall,
-		daemon.BridgeCallCopy:     answerBridgeCall,
-	}
 	o := &farOutpost{network: memnet.Listen()}
-	self := bridge.Identity{Instance: "default", DaemonID: daemonID, Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
-	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() {
-		served <- bridge.Serve(ctx, o.network, bridge.ServerConfig{
-			Self:        func() bridge.Identity { return self },
-			HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key"),
-			Handlers:    handlers,
-		}, func(*bridge.Conn) {})
-	}()
-	t.Cleanup(func() {
-		cancel()
-		<-served
-	})
+	serveOutpostBridge(t, o.network, bridge.Identity{Instance: "default", DaemonID: daemonID, Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}, bridge.Handlers{}, nil)
 	return o
 }
 
 func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
-	inBubble(t, func(t *testing.T, w *world) {
-		armOutpost := startNamedFarOutpost(t, "d-11111111111111111111111111111111")
-		amdOutpost := startNamedFarOutpost(t, "d-22222222222222222222222222222222")
-		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
+	inWorldOf(t, prepareWorld(t), needOf(t), nil, func(t *testing.T, w *world) {
 		const armDest = "arm-box"
 		const amdDest = "amd-box"
-		remotes := map[string]*scriptedOutpostSSH{
-			armDest: {Client: outpostssh.For(armDest, "", "default"), platform: "linux/arm64", build: selfBuild, dial: func(ctx context.Context) (net.Conn, error) { return armOutpost.dial(ctx, "ssh", armDest) }},
-			amdDest: {Client: outpostssh.For(amdDest, "", "default"), platform: "linux/amd64", build: selfBuild, dial: func(ctx context.Context) (net.Conn, error) { return amdOutpost.dial(ctx, "ssh", amdDest) }},
-		}
-		w.useOutpostSSHFor(func(destination string) daemon.OutpostRemote { return remotes[destination] })
+		startScriptedOutpost(t, w, armDest, "d-11111111111111111111111111111111").Command("uname", "echo Linux aarch64")
+		startScriptedOutpost(t, w, amdDest, "d-22222222222222222222222222222222")
+		w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY=")
+		w.start()
 
 		app := w.App()
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "arm-box", Destination: armDest})
@@ -558,8 +562,8 @@ func TestStageFleetFiltersWithoutOutpostsAndPersistsPlatformsAcrossRestart(t *te
 			t.Fatalf("missing platforms with --without arm-box = %v, want [linux/amd64]", withoutArm.MissingPlatforms)
 		}
 
-		remotes[armDest].unreachable.Store(true)
-		remotes[amdDest].unreachable.Store(true)
+		w.ssh.Fail(armDest, "ssh: connect to host arm-box port 22: No route to host")
+		w.ssh.Fail(amdDest, "ssh: connect to host amd-box port 22: No route to host")
 		w.restart()
 
 		status, err := w.Client().UpdateStatus()
@@ -645,17 +649,15 @@ func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
 	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
 		box := startNamedFarOutpost(t, "d-44444444444444444444444444444444")
-		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
 		const dest = "100.64.0.10:19428"
-		var platform atomic.Pointer[string]
-		empty := ""
-		platform.Store(&empty)
-		remote := &scriptedOutpostSSH{
+		remote := &unprobedOutpostSSH{
 			Client: outpostssh.For(dest, "", "default"),
-			build:  selfBuild,
+			build:  bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion},
 			dial:   func(ctx context.Context) (net.Conn, error) { return box.dial(ctx, "ssh", dest) },
 		}
-		w.daemon.UseOutpostSSH(&dynamicPlatformOutpostSSH{scriptedOutpostSSH: remote, platform: &platform})
+		empty := ""
+		remote.platform.Store(&empty)
+		w.daemon.UseOutpostSSH(remote)
 		app := w.App()
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "unprobed", Destination: dest})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
@@ -663,7 +665,7 @@ func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
 		})
 
 		arm := "linux/arm64"
-		platform.Store(&arm)
+		remote.platform.Store(&arm)
 		target, err := json.Marshal(bridge.Build{Version: "2.0.0-probe", SourceFingerprint: "git:2.0.0-probe", ProtocolVersion: protocol.ProtocolVersion})
 		if err != nil {
 			t.Fatal(err)
@@ -682,43 +684,16 @@ func TestStageFleetProbesOutpostWhosePlatformIsUnrecorded(t *testing.T) {
 	})
 }
 
-type dynamicPlatformOutpostSSH struct {
-	*scriptedOutpostSSH
-	platform *atomic.Pointer[string]
-}
-
-func (s *dynamicPlatformOutpostSSH) Probe(context.Context) (outpostssh.Probe, error) {
-	return outpostssh.Probe{Platform: *s.platform.Load(), Build: &s.build}, nil
-}
-
 func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	inBubble(t, func(t *testing.T, w *world) {
-		t.Setenv("ATTN_HARNESS_DATA_DIR", w.Dir)
-		t.Setenv("ATTN_HARNESS_OUTPOST_BINARY", "fixture-build")
-		box := startNamedFarOutpost(t, "d-33333333333333333333333333333333")
-		selfBuild := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
-		const dest = "100.64.0.9:19428"
-		entered := make(chan struct{}, 2)
-		release := make(chan struct{})
-		remote := &scriptedOutpostSSH{
-			Client:   outpostssh.For(dest, "", "default"),
-			platform: "linux/amd64",
-			build:    selfBuild,
-			dial:     func(ctx context.Context) (net.Conn, error) { return box.dial(ctx, "ssh", dest) },
-			onStage: func(ctx context.Context) error {
-				entered <- struct{}{}
-				select {
-				case <-release:
-					return nil
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			},
+		staging := filepath.Join(t.TempDir(), "staging")
+		if err := syscall.Mkfifo(staging, 0o600); err != nil {
+			t.Fatal(err)
 		}
-		w.daemon.UseOutpostSSH(remote)
+		stages := filepath.Join(t.TempDir(), "stages")
+		startScriptedOutpost(t, w, "box", "d-33333333333333333333333333333333").Command("attnd", "[ \"$1\" = _outpost-install ] && { echo stage >> '"+stages+"'; read -r _ < '"+staging+"'; }\nexit 0")
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: dest})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "box", Destination: "box"})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		})
@@ -738,20 +713,46 @@ func TestStageFleetRefusesASecondRequestWhileStaging(t *testing.T) {
 			res, err := w.Client().StageFleet(msg)
 			first <- outcome{res, err}
 		}()
-		<-entered
+		release := openWhenRead(t, staging)
 
 		second, secondErr := w.Client().StageFleet(msg)
 		if secondErr == nil || !strings.Contains(secondErr.Error(), "still staging") {
 			t.Fatalf("concurrent StageFleet while first is staging = (%+v, %v), want 'still staging' refusal", second, secondErr)
 		}
 
-		close(release)
+		if _, err := release.WriteString("\n"); err != nil {
+			t.Fatal(err)
+		}
+		release.Close()
 		got := <-first
 		if got.err != nil || got.result == nil || got.result.Run == nil || got.result.Run.Phase != protocol.UpdatePhaseApplying {
 			t.Fatalf("first StageFleet = (%+v, %v), want applying run", got.result, got.err)
 		}
-		if calls := remote.staged.Load(); calls != 1 {
-			t.Fatalf("outpost Stage called %d times, want 1", calls)
+		if staged := linesIn(t, stages); staged != 1 {
+			t.Fatalf("the outpost staged %d times, want 1", staged)
 		}
 	})
+}
+
+// openWhenRead opens the FIFO at path for writing, which returns once a process opens it to read.
+func openWhenRead(t *testing.T, path string) *os.File {
+	t.Helper()
+	opened := make(chan *os.File, 1)
+	go func() {
+		writer, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			t.Error(err)
+		}
+		opened <- writer
+	}()
+	select {
+	case writer := <-opened:
+		if writer == nil {
+			t.FailNow()
+		}
+		return writer
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("nothing opened %s to read within %s", path, fakeagent.HangGuard)
+		return nil
+	}
 }

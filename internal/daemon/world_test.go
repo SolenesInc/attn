@@ -44,7 +44,6 @@ type world struct {
 	pauses       *testworld.Pauses
 	ssh          *testworld.SSH
 	bridgeDialer func(context.Context, string, string) (net.Conn, error)
-	outpostSSH   func(string) daemon.OutpostRemote
 	diagHost     string
 	diagPort     string
 	running      bool
@@ -221,7 +220,7 @@ func (w *world) startProgram() {
 		w.T.Fatalf("the world drives fake terminals: mark the test inProcess(t, %q)", needsFakeTerminals)
 	case w.gardenClock != nil:
 		w.T.Fatalf("the world sets the daemon's garden clock: mark the test inProcess(t, %q)", needsDaemonHook)
-	case w.bridgeDialer != nil, w.outpostSSH != nil:
+	case w.bridgeDialer != nil:
 		w.T.Fatalf("the world scripts the daemon's outpost links: mark the test inProcess(t, %q)", needsScriptedOutpost)
 	case w.diagHost != "":
 		w.program().ServeDiagnostics(w.diagHost)
@@ -308,7 +307,7 @@ func (w *world) start() {
 		})
 	}
 	stepped, _ := w.clock.(*stepclock.Clock)
-	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, stepped, w.gardenClock, w.bridgeDialer, w.outpostSSH)
+	started, err := daemon.StartWireDaemonWithTerminals(w.Socket, w.unix, w.ws, w.diag, w.terms, !w.bubbled, stepped, w.gardenClock, w.bridgeDialer)
 	if err != nil {
 		w.T.Fatalf("start daemon: %v", err)
 	}
@@ -322,14 +321,6 @@ func (w *world) useBridgeDialer(dial func(context.Context, string, string) (net.
 	w.bridgeDialer = dial
 	if w.daemon != nil {
 		w.daemon.UseBridgeDialer(dial)
-	}
-}
-
-func (w *world) useOutpostSSHFor(factory func(string) daemon.OutpostRemote) {
-	w.inProcessOnly("useOutpostSSHFor", needsScriptedOutpost)
-	w.outpostSSH = factory
-	if w.daemon != nil {
-		w.daemon.UseOutpostSSHFor(factory)
 	}
 }
 

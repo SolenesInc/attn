@@ -163,13 +163,8 @@ func (s *SSH) Use(w *World) {
 	if err := fakeagent.WriteExecutable(filepath.Join(bin, "ssh"), []byte(script), 0700); err != nil {
 		w.T.Fatal(err)
 	}
-	path := os.Getenv("PATH")
-	for _, v := range w.Vars {
-		if strings.HasPrefix(v, "PATH=") {
-			path = strings.TrimPrefix(v, "PATH=")
-		}
-	}
-	w.Vars = append(w.Vars, "PATH="+bin+":"+path, "ATTN_TESTWORLD_SSH_ROUTES="+filepath.Join(s.Dir, "routes.json"), "ATTN_TESTWORLD_SSH_CALLS="+filepath.Join(s.Dir, "calls.jsonl"), "ATTN_HARNESS_CONTROL_ROOT="+filepath.Join(s.Dir, "masters"))
+	w.PutOnPath(bin)
+	w.Vars = append(w.Vars, "ATTN_TESTWORLD_SSH_ROUTES="+filepath.Join(s.Dir, "routes.json"), "ATTN_TESTWORLD_SSH_CALLS="+filepath.Join(s.Dir, "calls.jsonl"), "ATTN_HARNESS_CONTROL_ROOT="+filepath.Join(s.Dir, "masters"))
 }
 func (s *SSH) Route(destination string, remote *Stack) {
 	s.t.Helper()

@@ -47,12 +47,10 @@ func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }
 
 const ModuleProgramLineMax = moduleProgramLineMax
 
-func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error), outpostSSH func(string) OutpostRemote) (*WireDaemon, error) {
+func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error)) (*WireDaemon, error) {
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
-	if outpostSSH != nil {
-		d.outposts.remote = func(row store.Machine) outpostRemote { return outpostSSH(row.Destination) }
-	} else if bridgeDialer != nil {
+	if bridgeDialer != nil {
 		d.outposts.remote = func(row store.Machine) outpostRemote {
 			return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: bridgeDialer, build: d.bridgeIdentity().Build}
 		}
@@ -131,14 +129,8 @@ func (w *WireDaemon) RefuseDatabaseCommits() func() {
 	return w.d.store.RefuseCommits()
 }
 
-type OutpostRemote = outpostRemote
-
 func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {
 	w.d.outposts.remote = func(store.Machine) outpostRemote { return remote }
-}
-
-func (w *WireDaemon) UseOutpostSSHFor(factory func(destination string) OutpostRemote) {
-	w.d.outposts.remote = func(row store.Machine) outpostRemote { return factory(row.Destination) }
 }
 
 const BridgeCall = bridgeCall
