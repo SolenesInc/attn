@@ -250,7 +250,7 @@ func (d *Daemon) createDelegationWorktree(protection foregroundCleanupProtection
 	return result.Path, true, nil
 }
 
-func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, start checkout.Admission, name, agent string, kind harness.Kind, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
+func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProtection, msg *resolvedDelegationLaunch, sessionID protocol.SessionID, profileID string, placement *launchPlacement, unplaced bool, start checkout.Admission, name, agent string, kind harness.Kind, model, effort, seedID, seedTitle string, guidance string, tend func() error) (placementOutcome, error) {
 	initialPrompt, err := d.delegatedSeedPrompt(profileID, seedID, seedTitle, guidance, d.carriesAgentTools(agent, kind), msg)
 	if err != nil {
 		return placementOutcome{}, err
@@ -284,7 +284,7 @@ func (d *Daemon) spawnDelegatedRuntimeProtected(protection foregroundCleanupProt
 	if placement != nil {
 		spawnMsg.Placement = &protocol.SessionPlacement{DesktopID: protocol.Ptr(placement.desktopID), AnchorPaneID: protocol.Ptr(placement.anchorPaneID)}
 	}
-	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true, beforeTerminal: tend, start: &start})
+	placed, rejection := d.runSpawnPipelineProtected(protection, spawnMsg, internalSpawnPolicy{installWorkflowSkill: msg.InstallWorkflowSkill, requireWorkflowSkill: msg.RequireWorkflowSkill, recordsRepositoryTrust: true, beforeTerminal: tend, start: &start, unplaced: unplaced})
 	placed.launch.finish()
 	return placed, rejection.reason()
 }
@@ -432,7 +432,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 			} else if start, admitErr := d.admitRecordedStart(protection.Context(), existing, existing.Directory); admitErr != nil {
 				err = admitErr
 			} else {
-				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, start, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
+				_, err = d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, existing.ProfileID, nil, false, start, existing.Label, agent, kind, model, effort, seedID, cmp.Or(msg.SeedTitle, existing.Label), guidance, tend)
 			}
 			if err != nil {
 				d.forgetLaunchWatch(sessionID, watch)
@@ -538,7 +538,8 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 
 	watch := d.watchLaunch(sessionID)
 	pausepoint.At(pausepoint.DelegationSpawning)
-	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, start, name, agent, kind, model, effort, seedID, seedTitle, guidance, tend)
+	bot := d.botOfWorker(source)
+	spawned, err := d.spawnDelegatedRuntimeProtected(protection, msg, sessionID, profile.ID, placement, bot != "", start, name, agent, kind, model, effort, seedID, seedTitle, guidance, tend)
 	if err != nil {
 		d.forgetLaunchWatch(sessionID, watch)
 		return nil, fmt.Errorf("spawn delegated session: %w", err)
@@ -580,6 +581,9 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	}
 	if session.Branch != nil && strings.TrimSpace(*session.Branch) != "" {
 		result.Branch = protocol.Ptr(strings.TrimSpace(*session.Branch))
+	}
+	if bot != "" {
+		d.postWorkerCard(bot, session)
 	}
 	if err := d.confirmDelegatedLaunch(operationID, sessionID, agent, watch, result); err != nil {
 		return nil, err

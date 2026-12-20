@@ -634,7 +634,11 @@ func (d *Daemon) leafShown(client *wsClient, profile profiles.Profile, desktop p
 
 func (d *Daemon) handleDesktopShowSession(client *wsClient, msg *protocol.DesktopShowSessionMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
-		return d.showSession(client, msg.SessionID, nil, func() {})
+		var beside *launchPlacement
+		if msg.Beside != nil {
+			beside = d.placementBeside(*msg.Beside)
+		}
+		return d.showSession(client, msg.SessionID, beside, func() {})
 	})
 }
 
@@ -661,6 +665,9 @@ func (d *Daemon) showSession(client *wsClient, sessionID protocol.SessionID, bes
 		if err := d.showHidden(sessionID, beside); err != nil {
 			return profileActionOutcome{}, err
 		}
+	}
+	if err := d.giveTerminalATile(client, sessionID, beside); err != nil {
+		return profileActionOutcome{}, err
 	}
 	return show()
 }

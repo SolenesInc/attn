@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f63f1c44c558";
+pub const PROTOCOL_VERSION: &str = "a26ad8e99306";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7057,6 +7057,8 @@ impl DesktopShowLeafMessage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopShowSessionMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beside: Option<SessionID>,
     pub cmd: String,
     pub request_id: String,
     pub session_id: SessionID,
@@ -7065,6 +7067,7 @@ pub struct DesktopShowSessionMessage {
 impl Default for DesktopShowSessionMessage {
     fn default() -> Self {
         Self {
+            beside: Default::default(),
             cmd: "desktop_show_session".to_string(),
             request_id: Default::default(),
             session_id: Default::default(),

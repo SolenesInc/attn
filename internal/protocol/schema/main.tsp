@@ -4420,6 +4420,7 @@ model DesktopShowSessionMessage {
   cmd: "desktop_show_session";
   request_id: string;
   session_id: SessionID;
+  beside?: SessionID;           // Spike only: a session on no tile gets its tile beside this session's tile.
 }
 
 // Opens the session that session_id was forked from beside it: in the column

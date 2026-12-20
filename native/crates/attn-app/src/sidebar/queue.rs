@@ -223,6 +223,7 @@ impl<'a> Places<'a> {
                 .filter(|s| {
                     s.hidden == Some(true)
                         && s.profile_id == facts.profiles.selected
+                        && !crate::chat::worker_card::is_bot_worker(facts, s)
                         && !desktop_of.contains_key(s.id.as_str())
                 })
                 .collect();

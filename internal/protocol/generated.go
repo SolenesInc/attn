@@ -6200,6 +6200,9 @@ type DesktopShowLeafMessage struct {
 }
 
 type DesktopShowSessionMessage struct {
+	// Beside corresponds to the JSON schema field "beside".
+	Beside *SessionID `json:"beside,omitempty,omitzero"`
+
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 

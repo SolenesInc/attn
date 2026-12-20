@@ -39,6 +39,21 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let user_expanded =
         item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
     let is_anchor = tile.is_anchor(&item.key);
+    let worker_card = (item.row.kind() == Some(RowKind::Assistant))
+        .then(|| super::worker_card::worker_of(item.row.id()))
+        .flatten()
+        .map(|worker| {
+            super::worker_card::card(
+                &state.facts,
+                session,
+                worker,
+                text(item.row.value(), "text"),
+                state.window.now_ms,
+            )
+        });
+    let run = (item.row.kind() == Some(RowKind::Assistant))
+        .then(|| super::worker_card::run_of(item.row.id()).map(str::to_owned))
+        .flatten();
     let version = (
         item.revision,
         open,
@@ -50,6 +65,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         is_anchor,
         item.within.is_some(),
         *t,
+        (worker_card.clone(), run.clone()),
     );
     let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
     let within = item.within.clone();
@@ -77,6 +93,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     user_run,
                     repeat,
                     combined_ms,
+                    worker_card: worker_card.as_ref(),
+                    run: run.as_deref(),
                 },
                 t,
             ),
@@ -169,6 +187,8 @@ struct RowCtx<'a> {
     user_run: attn_ui::blocks::UserRun,
     repeat: usize,
     combined_ms: Option<f64>,
+    worker_card: Option<&'a super::worker_card::Card>,
+    run: Option<&'a str>,
 }
 
 fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
@@ -201,8 +221,18 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             person_said(folded_body(body, folded), ctx.user_run, toggle, t)
         }
         Some(RowKind::Assistant) => {
+            if let Some(card) = ctx.worker_card {
+                return super::worker_card::view(card, ctx.pane, t);
+            }
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
-            markdown(text(value, "text"), streaming, t)
+            let said = markdown(text(value, "text"), streaming, t);
+            match ctx.run {
+                Some(run) => col()
+                    .w_full()
+                    .child(said)
+                    .child(super::worker_card::open_run(run, ctx.session, ctx.pane, t)),
+                None => said,
+            }
         }
         Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
         Some(RowKind::Call) => call(

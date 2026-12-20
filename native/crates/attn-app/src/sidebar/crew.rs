@@ -382,6 +382,18 @@ fn active_pill_view(state: &State, pill: &ActivePill, logos: bool, t: &Tokens) -
                 .min_w(0.0),
         )
         .children(crate::asks::marker(key, pill.agent.asks, t))
+        .children(
+            crate::chat::worker_card::workers_needing(
+                &state.facts,
+                &pill.agent.id,
+                state.window.now_ms,
+            )
+            .map(|said| {
+                words(said, Type::Small, t.state_waiting)
+                    .key(format!("{key}.worker_needs"))
+                    .single_line()
+            }),
+        )
         .children(pill.closing.then(|| {
             words("closing…", Type::Mono, t.text_tertiary)
                 .key(format!("{key}.closing"))

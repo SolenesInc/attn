@@ -162,7 +162,7 @@ func Posted(ctx context.Context, log *chatlog.Chat) (string, error) {
 			case chatlog.User:
 				return tellPosts(posts), nil
 			case chatlog.Assistant:
-				if d.Posted {
+				if d.Posted && !strings.HasPrefix(page.Entries[i].ID, "post/worker/") {
 					posts = append(posts, told(d))
 				}
 			}

@@ -18,6 +18,7 @@ mod minimap;
 mod rows;
 mod state_line;
 mod talk;
+pub(crate) mod worker_card;
 
 pub(crate) use state_line::next_change;
 pub(crate) use talk::session_of_target;

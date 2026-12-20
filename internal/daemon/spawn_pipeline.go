@@ -37,6 +37,7 @@ type internalSpawnPolicy struct {
 	fromLedger             bool
 	startsLaunching        bool
 	onlyIfHidden           bool
+	unplaced               bool
 	resumesLaunch          bool
 	launchCtx              context.Context
 	beforeTerminal         func() error
@@ -215,11 +216,15 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 			}
 		}
 	}
+	if policy.unplaced {
+		placement = nil
+	}
 	if placement != nil {
 		placement.focus = policy.userStarted
 		placement.addsTerminal = addsTerminal
 	}
 	switch {
+	case placement == nil:
 	case placement != nil && msg.Placement != nil && msg.Placement.ChatSignIn != nil:
 		err = checkChatSignInPlacement(placement, isShell)
 	case placement != nil && placement.moveCheck != "":

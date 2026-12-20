@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -136,7 +137,7 @@ func (d *Daemon) runRoutine(ctx context.Context, r routineRun) error {
 	if err != nil {
 		return err
 	}
-	if err := chat.Post(ctx, bot, routinePostPrefix(r.definition.ID)+r.runID, answer); err != nil {
+	if err := chat.Post(ctx, bot, routinePostPrefix(r.definition.ID)+r.runID+"/"+string(routineRunSessionID(r.definition.ID)), answer); err != nil {
 		return err
 	}
 	d.logf("routine %d run %s: posted %d chars into %s's chat, %s after the schedule fired", r.definition.ID, r.runID, len(answer), r.member.Name, took)
@@ -161,7 +162,7 @@ func (d *Daemon) spawnRoutineRun(session protocol.SessionID, r routineRun) error
 		Cols:      80,
 		Rows:      24,
 		Label:     protocol.Ptr(r.member.Name + " · " + r.definition.Name),
-	}, internalSpawnPolicy{launchPlacement: &launchPlacement{kind: "automation", itemID: fmt.Sprint(r.definition.ID)}})
+	}, internalSpawnPolicy{launchPlacement: &launchPlacement{kind: "automation", itemID: fmt.Sprint(r.definition.ID)}, unplaced: d.on(setting.SpikeBotWorkerTiles)})
 	if rejection != nil {
 		return fmt.Errorf("start the run's chat: %w", rejection.reason())
 	}
