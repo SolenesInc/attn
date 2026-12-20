@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "22a47bf92f916fc59d48ba888b94cd800e677737",
+  "head": "429b86d25caef35886e69ff3186cbca2cfe620ec",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 53.036,
+    "ranOn": "429b86d25caef35886e69ff3186cbca2cfe620ec"
+  },
+  "noMediaReason": "a daemon change with a Go wire test; no UI",
+  "recordings": []
+}
