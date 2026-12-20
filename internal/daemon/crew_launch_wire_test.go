@@ -66,7 +66,7 @@ func TestCrewStartWithChatAloneStartsAChatOnTheMembersHarness(t *testing.T) {
 	if err := cli.RunCommand("crew start", "", map[string]any{"member": "keel", "chat": true}, &started); err != nil {
 		t.Fatalf("attn crew start keel --chat: %v", err)
 	}
-	w.AwaitACPRead(acpNew)
+	w.HeadlessTask().Answer("awake")
 	if session := sessionOfDelegate(t, w, string(started.SessionID)); session.Agent != string(fakeagent.Claude) || session.Kind != protocol.SessionKindChat {
 		t.Fatalf("attn crew start keel --chat started %s in a %s, want a chat on claude", session.Agent, session.Kind)
 	}
@@ -78,12 +78,14 @@ func TestACrewMemberRunsOneChatWithTheOperatingModelAsItsInstructions(t *testing
 	setSetting(t, app, "chat_agents_enabled", "true")
 	setCrew(t, cli, "keel", protocol.CrewSetMessage{Agent: protocol.Ptr(string(fakeagent.Claude)), Kind: protocol.Ptr(protocol.SessionKindChat)})
 	day := string(startCrew(t, cli, "keel", "").SessionID)
-	if instructions := w.AwaitACPRead(acpNew).Instructions; !strings.Contains(instructions, "## How you work") {
-		t.Fatalf("the chat member's session started without the crew priming as its instructions: %q", instructions)
+	wake := w.HeadlessTask()
+	if !strings.Contains(wake.Instructions, "## How you work") {
+		t.Fatalf("the chat member's claude started without the crew priming as its instructions: %q", wake.Instructions)
 	}
-	if got, want := w.AwaitACPRead(acpPrompt).Text, prompts.RenderText("crew", "new-session", nil); got != want {
+	if got, want := wake.Prompt, prompts.RenderText("crew", "new-session", nil); got != want {
 		t.Fatalf("wake prompt = %q, want %q", got, want)
 	}
+	defer wake.Answer("awake")
 	if again := startCrew(t, cli, "keel", ""); !again.AlreadyInSession || string(again.SessionID) != day {
 		t.Fatalf("starting keel while its chat runs = %+v, want it already in session %s", again, day)
 	}

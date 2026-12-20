@@ -119,7 +119,7 @@ func TestTheDaemonBacksUpEveryIntervalAndTheAppsSettingsShowIt(t *testing.T) {
 }
 
 func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	backups := filepath.Join(w.Dir, "backups")
 	lastBackup := func(settings map[string]any) time.Time {
@@ -140,7 +140,7 @@ func TestABackupTakesTheChatLogAlongOnceAChatHasOpenedItAndRotatesItWithItsTwin(
 		t.Fatalf("with no chat, the backup at start made %s (stat: %v)", chatlog.FileName, err)
 	}
 
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
 	var older []string
 	for day := 1; day <= backupRotationKeep; day++ {

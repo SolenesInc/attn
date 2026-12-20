@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -28,10 +29,12 @@ func TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments(t *testing.
 	s.Start()
 	app := s.App()
 	requireStdout(t, s.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
-	s.Spawn(app, fakeagent.Claude, s.Path("chat"), inChat)
-	if opened := s.AwaitACPRead("session/new"); len(opened.Servers) == 0 || len(credentialsSignedBy(t, s, opened.Servers[0].Authorization)) == 0 {
-		t.Errorf("the chat's agent took the servers %+v, want attn's with a credential the scan finds", opened.Servers)
+	s.Spawn(app, fakeagent.Claude, s.Path("chat"), inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("hello") })
+	chat := s.HeadlessTask()
+	if len(credentialsSignedBy(t, s, strings.Join(chat.Env, " "))) == 0 {
+		t.Errorf("the chat's claude started without a credential the scan finds in its environment")
 	}
+	defer chat.Answer("hi")
 	for _, h := range []fakeagent.Harness{fakeagent.Claude, fakeagent.Codex} {
 		launch := string(h)
 		session := s.Spawn(app, h, s.Path(string(h)))
@@ -40,7 +43,7 @@ func TestNoProcessALaunchStartsHoldsTheAgentCredentialInItsArguments(t *testing.
 		if h == fakeagent.Claude && (!slices.Contains(agent.Env, "ATTN_AGENT_CREDENTIAL="+credential) || len(credentialsSignedBy(t, s, strings.Join(agent.Env, " "))) == 0) {
 			t.Errorf("%s: the agent's environment lacks a credential the scan finds", launch)
 		}
-		arguments := append([]string{strings.Join(agent.Argv, " ")}, runningProcessArguments(t)...)
+		arguments := append([]string{strings.Join(agent.Argv, " "), strings.Join(chat.Argv, " ")}, runningProcessArguments(t)...)
 		for _, args := range append(arguments, loginShell.launches(t)...) {
 			if held := credentialsSignedBy(t, s, args); len(held) > 0 {
 				t.Errorf("%s: a process started with the credentials %q in its arguments", launch, held)

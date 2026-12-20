@@ -13,11 +13,11 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *testing.T) {
+func TestAClaudeChatSignsInThroughClaudeAuthLoginInATerminalAndThenSaysWhoItIs(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	w.SignOutOfACP(fakeagent.ScriptedACPAgentName)
+	w.SignOutOfClaude()
 
 	claude := testworld.ChatProvider(app, "", string(fakeagent.Claude))
 	if claude.Status != protocol.ChatProviderStatusSignedOut || !slices.Equal(claude.SignIn, []string{"terminal"}) {
@@ -26,20 +26,20 @@ func TestAChatAgentSignsInThroughItsOwnLoginInATerminalAndThenSaysWhoItIs(t *tes
 
 	started := testworld.StartChatSignIn(app, "", string(fakeagent.Claude))
 	signIn := started.SignIn
-	if !started.Success || signIn.Phase != protocol.ChatSignInPhaseWaiting || len(signIn.Command) == 0 || !slices.Equal(signIn.Command[1:], fakeagent.ACPLogin) {
-		t.Fatalf("starting the sign-in answered %+v %q; want it waiting on the agent's own login %q", signIn, protocol.Deref(started.Error), fakeagent.ACPLogin)
+	if !started.Success || signIn.Phase != protocol.ChatSignInPhaseWaiting || len(signIn.Command) == 0 || !slices.Equal(signIn.Command[1:], []string{"auth", "login"}) {
+		t.Fatalf("starting the sign-in answered %+v %q; want it waiting on claude auth login", signIn, protocol.Deref(started.Error))
 	}
 	if out, err := exec.Command(signIn.Command[0], signIn.Command[1:]...).CombinedOutput(); err != nil {
 		t.Fatalf("the person's terminal ran %q: %v: %s", signIn.Command, err, out)
 	}
 	ended := testworld.AnswerChatSignIn(app, protocol.ChatSignInAnswerMessage{Agent: string(fakeagent.Claude), Flow: signIn.Flow, Exited: protocol.Ptr(true)})
-	if !ended.Success || ended.SignIn.Phase != protocol.ChatSignInPhaseSucceeded || protocol.Deref(ended.SignIn.Message) != fakeagent.ACPAccount {
-		t.Fatalf("the sign-in ended as %+v %q; want it succeeded as %q", ended.SignIn, protocol.Deref(ended.Error), fakeagent.ACPAccount)
+	if !ended.Success || ended.SignIn.Phase != protocol.ChatSignInPhaseSucceeded || protocol.Deref(ended.SignIn.Message) != fakeagent.ClaudeAccount {
+		t.Fatalf("the sign-in ended as %+v %q; want it succeeded as %q", ended.SignIn, protocol.Deref(ended.Error), fakeagent.ClaudeAccount)
 	}
 
 	claude = testworld.ChatProvider(app, "", string(fakeagent.Claude))
-	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ACPAccount {
-		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ACPAccount)
+	if claude.Status != protocol.ChatProviderStatusReady || protocol.Deref(claude.Account) != fakeagent.ClaudeAccount {
+		t.Fatalf("after the sign-in Claude lists as %+v; want ready as %q", claude, fakeagent.ClaudeAccount)
 	}
 }
 
@@ -75,50 +75,67 @@ func TestAgyAndOpenCodeMissingFromTheMachineOfferTheVersionsAttnPinned(t *testin
 }
 
 func TestAChatAgentAttnDownloadsChatsFromAttnsOwnFolder(t *testing.T) {
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	download := w.ServeAgentDownload(string(fakeagent.Claude), fakeagent.ScriptedACPAgentName)
-	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
+	w := &world{World: prepareWorld(t, fakeagent.OpenCode)}
+	download := w.ServeAgentDownload(string(fakeagent.OpenCode), fakeagent.OpenCodeACPAgentName)
+	w.LeaveOutAgent("ATTN_OPENCODE_CHAT_EXECUTABLE")
 	w.start()
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 
-	claude := testworld.ChatProvider(app, "", string(fakeagent.Claude))
-	if claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || protocol.Deref(claude.Version) != "1.0.0" {
-		t.Fatalf("a Claude chat with no agent on the machine lists as %+v; want not_installed, which attn can download at 1.0.0", claude)
+	opencode := testworld.ChatProvider(app, "", string(fakeagent.OpenCode))
+	if opencode.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(opencode.CanInstall) || protocol.Deref(opencode.Version) != "1.0.0" {
+		t.Fatalf("an OpenCode chat with no opencode on the machine lists as %+v; want not_installed, which attn can download at 1.0.0", opencode)
 	}
-	claudeChatIs := func(installation protocol.HarnessInstallation) func(protocol.HarnessCatalogMessage) bool {
+	opencodeChatIs := func(installation protocol.HarnessInstallation) func(protocol.HarnessCatalogMessage) bool {
 		return func(m protocol.HarnessCatalogMessage) bool {
-			h, ok := testworld.FindHarness(m.Harnesses, string(fakeagent.Claude))
+			h, ok := testworld.FindHarness(m.Harnesses, string(fakeagent.OpenCode))
 			return ok && h.Chat != nil && h.Chat.Installation == installation
 		}
 	}
-	testworld.Await(app, protocol.EventHarnessCatalog, claudeChatIs(protocol.HarnessInstallationMissing))
+	testworld.Await(app, protocol.EventHarnessCatalog, opencodeChatIs(protocol.HarnessInstallationMissing))
 
 	mark := app.EventCount()
-	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", string(fakeagent.Claude), false))
+	ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", string(fakeagent.OpenCode), false))
 	download.AwaitRequest()
-	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusReady {
-		t.Fatalf("the download ended as %+v %+v %q; want it succeeded and Claude ready", ended.Install, ended.Provider, protocol.Deref(ended.Error))
+	if !ended.Success || ended.Install.Phase != protocol.ChatInstallPhaseSucceeded || ended.Provider.Status != protocol.ChatProviderStatusUnconfirmed {
+		t.Fatalf("the download ended as %+v %+v %q; want it succeeded and OpenCode found, unconfirmed as OpenCode always is", ended.Install, ended.Provider, protocol.Deref(ended.Error))
 	}
-	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, claudeChatIs(protocol.HarnessInstallationInstalled))
-	if _, err := os.Stat(filepath.Join(w.Dir, "programs", "claude", "chat", fakeagent.ScriptedACPAgentName)); err != nil {
+	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, opencodeChatIs(protocol.HarnessInstallationInstalled))
+	if _, err := os.Stat(filepath.Join(w.Dir, "programs", "opencode", "chat", fakeagent.OpenCodeACPAgentName)); err != nil {
 		t.Fatalf("the download is not in programs/claude/chat: %v", err)
 	}
 
-	session := acpChat(t, w, app, fakeagent.Claude, "hello")
+	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
 	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: hello | assistant: you said: hello"; got != want {
 		t.Fatalf("a chat on the downloaded agent shows %q, want %q", got, want)
 	}
 }
 
-func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotInstalled(t *testing.T) {
+func TestAClaudeChatWithNoClaudeOnTheMachineOffersNoDownloadAndSaysHowAnthropicInstallsIt(t *testing.T) {
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	download := w.ServeAgentDownload(string(fakeagent.Claude), fakeagent.ScriptedACPAgentName)
 	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
 	w.start()
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	agent := string(fakeagent.Claude)
+
+	claude := testworld.ChatProvider(app, "", agent)
+	if claude.Status != protocol.ChatProviderStatusNotInstalled || claude.CanInstall != nil || !strings.Contains(protocol.Deref(claude.Message), "curl -fsSL https://claude.ai/install.sh | bash") {
+		t.Fatalf("a Claude chat with no claude on the machine lists as %+v; want not_installed, with no download and Anthropic's install command", claude)
+	}
+	if refused := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false)); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "https://code.claude.com/docs/en/setup") {
+		t.Fatalf("installing Claude answered %+v; want it refused with Anthropic's instructions", refused)
+	}
+}
+
+func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotInstalled(t *testing.T) {
+	w := &world{World: prepareWorld(t, fakeagent.OpenCode)}
+	download := w.ServeAgentDownload(string(fakeagent.OpenCode), fakeagent.OpenCodeACPAgentName)
+	w.LeaveOutAgent("ATTN_OPENCODE_CHAT_EXECUTABLE")
+	w.start()
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	agent := string(fakeagent.OpenCode)
 
 	if idle := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, true)); idle.Success {
 		t.Fatalf("cancelling with no download running answered %+v; want it refused", idle)
@@ -130,7 +147,7 @@ func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotIns
 	cancelled := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, true))
 	for _, answer := range []protocol.ChatInstallResultMessage{cancelled, testworld.AwaitChatInstall(app, installing)} {
 		if !answer.Success || answer.Install.Phase != protocol.ChatInstallPhaseCancelled || answer.Provider.Status != protocol.ChatProviderStatusNotInstalled {
-			t.Fatalf("a cancelled download answered %+v %+v %q; want it cancelled and Claude not installed", answer.Install, answer.Provider, protocol.Deref(answer.Error))
+			t.Fatalf("a cancelled download answered %+v %+v %q; want it cancelled and OpenCode not installed", answer.Install, answer.Provider, protocol.Deref(answer.Error))
 		}
 	}
 
@@ -138,7 +155,7 @@ func TestADownloadThatIsCancelledOrDoesNotMatchItsDigestLeavesTheChatAgentNotIns
 	failed := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false))
 	download.AwaitRequest()
 	if !failed.Success || failed.Install.Phase != protocol.ChatInstallPhaseFailed || !strings.Contains(protocol.Deref(failed.Install.Message), "digest") || failed.Provider.Status != protocol.ChatProviderStatusNotInstalled {
-		t.Fatalf("a download that does not match its digest answered %+v %+v; want it failed for its digest and Claude not installed", failed.Install, failed.Provider)
+		t.Fatalf("a download that does not match its digest answered %+v %+v; want it failed for its digest and OpenCode not installed", failed.Install, failed.Provider)
 	}
 }
 
@@ -200,7 +217,7 @@ func TestACodexChatAttnDownloadsComesFromNPMAtItsVersionWithNoInstallScripts(t *
 	}
 }
 
-func TestAChatAgentSignsOutThroughItsOwnLogoutInATerminal(t *testing.T) {
+func TestAClaudeChatSignsOutThroughClaudeAuthLogoutInATerminal(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
@@ -211,8 +228,8 @@ func TestAChatAgentSignsOutThroughItsOwnLogoutInATerminal(t *testing.T) {
 	}
 	started := testworld.StartChatSignOut(app, "", agent)
 	out := started.SignOut
-	if !started.Success || out == nil || out.Phase != protocol.ChatSignInPhaseWaiting || len(out.Command) == 0 || !slices.Equal(out.Command[1:], fakeagent.ACPLogout) {
-		t.Fatalf("signing out answered %+v %q; want it waiting on the agent's own logout %q in a terminal", out, protocol.Deref(started.Error), fakeagent.ACPLogout)
+	if !started.Success || out == nil || out.Phase != protocol.ChatSignInPhaseWaiting || len(out.Command) == 0 || !slices.Equal(out.Command[1:], []string{"auth", "logout"}) {
+		t.Fatalf("signing out answered %+v %q; want it waiting on claude auth logout in a terminal", out, protocol.Deref(started.Error))
 	}
 	if output, err := exec.Command(out.Command[0], out.Command[1:]...).CombinedOutput(); err != nil {
 		t.Fatalf("the person's terminal ran %q: %v: %s", out.Command, err, output)
@@ -311,29 +328,29 @@ func chatAgentIs(agent string, installation protocol.HarnessInstallation) func(p
 }
 
 func TestRemoveDeletesTheChatAgentAttnDownloaded(t *testing.T) {
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	download := w.ServeAgentDownload(string(fakeagent.Claude), fakeagent.ScriptedACPAgentName)
-	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
+	w := &world{World: prepareWorld(t, fakeagent.OpenCode)}
+	download := w.ServeAgentDownload(string(fakeagent.OpenCode), fakeagent.OpenCodeACPAgentName)
+	w.LeaveOutAgent("ATTN_OPENCODE_CHAT_EXECUTABLE")
 	w.start()
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	agent := string(fakeagent.Claude)
+	agent := string(fakeagent.OpenCode)
 
 	if ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false)); !ended.Success || !protocol.Deref(ended.Provider.CanRemove) {
-		t.Fatalf("the download ended with Claude as %+v %q; want it removable", ended.Provider, protocol.Deref(ended.Error))
+		t.Fatalf("the download ended with OpenCode as %+v %q; want it removable", ended.Provider, protocol.Deref(ended.Error))
 	}
 	download.AwaitRequest()
 	mark := app.EventCount()
 	removed := testworld.ChatRemove(app, "", agent)
 	if removed.Provider == nil {
-		t.Fatalf("removing Claude answered %+v; want Claude as it is after", removed)
+		t.Fatalf("removing OpenCode answered %+v; want OpenCode as it is after", removed)
 	}
-	if claude := *removed.Provider; !removed.Success || claude.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(claude.CanInstall) || claude.CanRemove != nil {
-		t.Fatalf("after removing it Claude lists as %+v %q; want not installed, which attn can download again", claude, protocol.Deref(removed.Error))
+	if opencode := *removed.Provider; !removed.Success || opencode.Status != protocol.ChatProviderStatusNotInstalled || !protocol.Deref(opencode.CanInstall) || opencode.CanRemove != nil {
+		t.Fatalf("after removing it OpenCode lists as %+v %q; want not installed, which attn can download again", opencode, protocol.Deref(removed.Error))
 	}
 	testworld.AwaitSince(app, mark, protocol.EventHarnessCatalog, chatAgentIs(agent, protocol.HarnessInstallationMissing))
 	if again := testworld.ChatRemove(app, "", agent); again.Success {
-		t.Fatalf("removing Claude twice answered %+v; want the second refused", again)
+		t.Fatalf("removing OpenCode twice answered %+v; want the second refused", again)
 	}
 }
 
@@ -355,30 +372,30 @@ func TestAChatAgentInstalledOtherwiseIsNeverRemoved(t *testing.T) {
 }
 
 func TestUpdateDownloadsAttnsPinnedVersionInPlaceOfTheOneAttnDownloadedBefore(t *testing.T) {
-	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	download := w.ServeAgentDownload(string(fakeagent.Claude), fakeagent.ScriptedACPAgentName)
-	w.LeaveOutAgent("ATTN_CLAUDE_CHAT_EXECUTABLE")
+	w := &world{World: prepareWorld(t, fakeagent.OpenCode)}
+	download := w.ServeAgentDownload(string(fakeagent.OpenCode), fakeagent.OpenCodeACPAgentName)
+	w.LeaveOutAgent("ATTN_OPENCODE_CHAT_EXECUTABLE")
 	w.start()
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	agent := string(fakeagent.Claude)
+	agent := string(fakeagent.OpenCode)
 
 	if ended := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false)); !ended.Success || ended.Provider.Update != nil {
-		t.Fatalf("the download of 1.0.0 ended with Claude as %+v %q; want no update while attn pins 1.0.0", ended.Provider, protocol.Deref(ended.Error))
+		t.Fatalf("the download of 1.0.0 ended with OpenCode as %+v %q; want no update while attn pins 1.0.0", ended.Provider, protocol.Deref(ended.Error))
 	}
 	download.AwaitRequest()
 
 	download.Publish("1.1.0")
-	if claude := testworld.ChatProvider(app, "", agent); protocol.Deref(claude.Update) != "1.1.0" || !protocol.Deref(claude.CanRemove) {
-		t.Fatalf("with attn pinning 1.1.0 over its 1.0.0, Claude lists as %+v; want Update 1.1.0", claude)
+	if opencode := testworld.ChatProvider(app, "", agent); protocol.Deref(opencode.Update) != "1.1.0" || !protocol.Deref(opencode.CanRemove) {
+		t.Fatalf("with attn pinning 1.1.0 over its 1.0.0, OpenCode lists as %+v; want Update 1.1.0", opencode)
 	}
 	updated := testworld.AwaitChatInstall(app, testworld.SendChatInstall(app, "", agent, false))
 	download.AwaitRequest()
-	if !updated.Success || updated.Install.Phase != protocol.ChatInstallPhaseSucceeded || updated.Provider.Update != nil || updated.Provider.Status != protocol.ChatProviderStatusReady {
-		t.Fatalf("the update ended as %+v %+v %q; want it succeeded and Claude ready at 1.1.0", updated.Install, updated.Provider, protocol.Deref(updated.Error))
+	if !updated.Success || updated.Install.Phase != protocol.ChatInstallPhaseSucceeded || updated.Provider.Update != nil || updated.Provider.Status != protocol.ChatProviderStatusUnconfirmed {
+		t.Fatalf("the update ended as %+v %+v %q; want it succeeded and OpenCode found at 1.1.0", updated.Install, updated.Provider, protocol.Deref(updated.Error))
 	}
 
-	session := acpChat(t, w, app, fakeagent.Claude, "hello")
+	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
 	if got, want := strings.Join(rowTexts(idleRows(t, app, session, 0)), " | "), "user: hello | assistant: you said: hello"; got != want {
 		t.Fatalf("a chat on the updated agent shows %q, want %q", got, want)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"sync"
 
@@ -48,12 +49,13 @@ func discoverModels(ctx context.Context, host harness.Host, executable, dir stri
 		return claudeCatalog{}, err
 	}
 	var answer struct {
-		Version string `json:"claude_code_version"`
+		Version string  `json:"claude_code_version"`
+		Account Account `json:"account"`
 	}
 	if err := json.Unmarshal(init.Raw, &answer); err != nil {
 		return claudeCatalog{}, fmt.Errorf("read Claude Code's initialize answer: %w", err)
 	}
-	catalog := claudeCatalog{version: answer.Version}
+	catalog := claudeCatalog{version: answer.Version, account: answer.Account}
 	if err := refuseBelowFloor(answer.Version); err != nil {
 		return catalog, err
 	}
@@ -85,35 +87,95 @@ type claudeCatalog struct {
 	models  []claudeModelInfo
 	applied claudesdk.AppliedSettings
 	version string
+	account Account
+}
+
+// Account is who the initialize answer says the CLI runs as, as sdk.d.ts's AccountInfo names it.
+type Account struct {
+	Email        string `json:"email"`
+	Organization string `json:"organization"`
+	TokenSource  string `json:"tokenSource"`
+	APIKeySource string `json:"apiKeySource"`
+	APIProvider  string `json:"apiProvider"`
+}
+
+const (
+	firstParty    = "firstParty"
+	noCredentials = "none"
+)
+
+// SignedIn says the CLI has a way to reach a model: a sign-in, an API key, or a provider other than Anthropic's own,
+// which signs in outside Claude Code. Claude Code 2.1.353 with no sign-in and no key answers tokenSource "none", no
+// apiKeySource and apiProvider "firstParty".
+func (a Account) SignedIn() bool {
+	return a.APIProvider != "" && a.APIProvider != firstParty || named(a.TokenSource) || named(a.APIKeySource)
+}
+
+func (a Account) Label() string {
+	switch {
+	case a.Email != "":
+		return a.Email
+	case a.Organization != "":
+		return a.Organization
+	case named(a.APIKeySource):
+		return "API key from " + a.APIKeySource
+	}
+	return ""
+}
+
+func named(source string) bool { return source != "" && source != noCredentials }
+
+// Found is what discovery found the last time it ran a CLI: its version and account, or why attn refuses it.
+type Found struct {
+	Executable string
+	Version    string
+	Account    Account
+	Err        error
+}
+
+// Health is the line Health shows for what discovery found: attn's floor and the pinned pair beside the version found,
+// or the refusal of a CLI below the floor.
+func (f Found) Health() string {
+	var old *claudesdk.TooOldError
+	switch {
+	case errors.As(f.Err, &old):
+		return old.Error()
+	case f.Version == "":
+		return ""
+	}
+	return fmt.Sprintf("%s is Claude Code %s; attn drives Claude Code %s or newer and verified Claude Code %s with Agent SDK %s", f.Executable, f.Version, claudesdk.Floor, claudesdk.Pinned.CLI, claudesdk.Pinned.SDK)
 }
 
 type discoveredCLI struct {
 	mu     sync.Mutex
 	binary string
-	health string
+	found  Found
 }
 
-func (c *discoveredCLI) record(executable, binary string, catalog claudeCatalog, err error) {
-	health := ""
-	var old *claudesdk.TooOldError
-	if errors.As(err, &old) {
-		health = old.Error()
-	} else if catalog.version != "" {
-		health = fmt.Sprintf("%s is Claude Code %s; attn verified Claude Code %s with Agent SDK %s", executable, catalog.version, claudesdk.Pinned.CLI, claudesdk.Pinned.SDK)
-	}
+func (c *discoveredCLI) record(executable, binary string, catalog claudeCatalog, err error) Found {
+	found := Found{Executable: executable, Version: catalog.version, Account: catalog.account, Err: err}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.binary, c.health = binary, health
+	c.binary, c.found = binary, found
+	return found
+}
+
+func (c *discoveredCLI) of(executable string) (Found, bool) {
+	c.mu.Lock()
+	binary, found := c.binary, c.found
+	c.mu.Unlock()
+	if binary == "" || binary != harness.ExecutableStamp(executable) {
+		return Found{}, false
+	}
+	return found, true
 }
 
 func (c *discoveredCLI) healthOf(executable string) string {
-	c.mu.Lock()
-	binary, health := c.binary, c.health
-	c.mu.Unlock()
-	if health == "" || binary == "" || binary != harness.ExecutableStamp(executable) {
+	found, ok := c.of(executable)
+	if !ok {
 		return ""
 	}
-	return health
+	return found.Health()
 }
 
 type claudeModelDiscoverer struct {
@@ -130,6 +192,33 @@ func (d claudeModelDiscoverer) DiscoverHarnessModels(ctx context.Context, execut
 	}
 	return claudeHarnessModels(catalog), nil
 }
+
+// CLI is a claude a Claude chat runs, as its last discovery found it.
+type CLI struct {
+	host  harness.Host
+	found *discoveredCLI
+}
+
+func NewCLI(host harness.Host) CLI { return CLI{host: host, found: &discoveredCLI{}} }
+
+func (c CLI) Models(ctx context.Context, executable string) (harness.Models, error) {
+	return harness.DiscoverModels(ctx, claudeModelDiscoverer{host: c.host, cli: c.found}, executable)
+}
+
+// Discover runs discovery on executable again and records what it found.
+func (c CLI) Discover(ctx context.Context, executable string) (Found, error) {
+	dir, err := os.MkdirTemp("", "attn-model-discovery-")
+	if err != nil {
+		return Found{}, err
+	}
+	defer os.RemoveAll(dir)
+	binary := harness.ExecutableStamp(executable)
+	catalog, err := discoverModels(ctx, c.host, executable, dir)
+	return c.found.record(executable, binary, catalog, err), err
+}
+
+// Found is what the last discovery of the file executable names now found, if it ran on that file.
+func (c CLI) Found(executable string) (Found, bool) { return c.found.of(executable) }
 
 const claudeRecommendedAlias = "default"
 

@@ -31,32 +31,6 @@ type ClientCapabilities struct {
 	FS       FileSystemCapability `json:"fs"`
 	Terminal bool                 `json:"terminal"`
 	Auth     *AuthCapabilities    `json:"auth,omitempty"`
-	Meta     *Meta                `json:"_meta,omitempty"`
-}
-
-type Meta struct {
-	JetBrains *JetBrains `json:"jetbrains,omitempty"`
-}
-
-type JetBrains struct {
-	AIR *AIR `json:"air,omitempty"`
-}
-
-type AIR struct {
-	Version          int               `json:"version"`
-	Capabilities     []string          `json:"capabilities,omitzero"`
-	ReasoningEfforts *ReasoningEfforts `json:"reasoningEfforts,omitempty"`
-}
-
-type ReasoningEfforts struct {
-	Values []string `json:"values"`
-}
-
-func (m *Meta) AIR() *AIR {
-	if m == nil || m.JetBrains == nil {
-		return nil
-	}
-	return m.JetBrains.AIR
 }
 
 type AuthCapabilities struct {
@@ -79,7 +53,6 @@ type InitializeResult struct {
 	AgentCapabilities AgentCapabilities `json:"agentCapabilities"`
 	AgentInfo         *Implementation   `json:"agentInfo,omitempty"`
 	AuthMethods       []AuthMethod      `json:"authMethods"`
-	Meta              *Meta             `json:"_meta,omitempty"`
 }
 
 type AgentCapabilities struct {
@@ -230,7 +203,6 @@ type ConfigOptionValue struct {
 	Value       string `json:"value"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
-	Meta        *Meta  `json:"_meta,omitempty"`
 }
 
 type SetConfigOptionParams struct {

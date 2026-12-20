@@ -16,11 +16,11 @@ import (
 )
 
 func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsItsFirstTurn(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	roles := buildRole()
-	roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(fakeagent.Claude), Kind: protocol.Ptr(protocol.SessionKindChat)}
+	roles.Roles[0].Choices[0].Selection = protocol.DelegationSelection{Harness: string(fakeagent.Codex), Kind: protocol.Ptr(protocol.SessionKindChat)}
 	if saved := savePreferences(app, roles); !saved.Success {
 		t.Fatalf("saving a role that names Claude in a chat: %s", protocol.Deref(saved.Error))
 	}
@@ -56,14 +56,14 @@ func TestADelegationInARoleThatNamesClaudeChatStartsAChatOnTheBriefAndConfirmsIt
 // workingACPChat is a chat over ACP whose run holds at a gate until release, with a lead session to message it.
 func workingACPChat(t *testing.T) (w *world, app *testworld.Peer, session string, release func()) {
 	t.Helper()
-	w = newWorld(t, fakeagent.Claude)
+	w = newWorld(t, fakeagent.Codex)
 	app = w.App()
 	registerSessions(t, w, w.Client(), "lead")
 	gate := filepath.Join(t.TempDir(), "gate")
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session = acpChat(t, w, app, fakeagent.Claude, "gate "+gate)
+	session = acpChat(t, w, app, fakeagent.Codex, "gate "+gate)
 	w.AwaitACPRead(acpPrompt)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	return w, app, session, func() {
@@ -128,37 +128,6 @@ func TestAnAgentsMessageToAWorkingACPChatWaitsForItsRunUnlessItInterrupts(t *tes
 			t.Fatalf("the interrupt's status = %+v, want delivered as an interrupt", status)
 		}
 	})
-}
-
-func TestAnAgentsInterruptStopsWorkAnACPChatsAgentStartedByItselfAheadOfWordsThatWaited(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app, cli := w.App(), w.Client()
-	registerSessions(t, w, cli, "lead")
-	later := filepath.Join(t.TempDir(), "later")
-	if err := syscall.Mkfifo(later, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	session := acpChat(t, w, app, fakeagent.Claude, "later "+later)
-	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	w.AwaitACPRead(acpPrompt)
-
-	requireTalked(t, "a send while the agent works by itself", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
-	const words = "Leave the migration for tonight."
-	sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt")
-	if sent.Status != protocol.AgentMsgStatusInterrupted {
-		t.Fatalf("an interrupt while the agent works by itself = %+v, want it interrupted: the agent's own work is a run it stops", sent)
-	}
-	w.AwaitACPRead(acpCancel)
-	if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, words) {
-		t.Fatalf("after the cancel the chat took %q first, want the interrupt's message", got)
-	}
-	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
-		t.Fatalf("after the interrupt the chat took %q, want the words that waited", got)
-	}
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if status := peerMessageStatus(t, cli, "lead", sent.MessageID); protocol.Deref(status.DeliveredAs) != protocol.PeerTurnInterrupt {
-		t.Fatalf("the interrupt's status = %+v, want it delivered as an interrupt", status)
-	}
 }
 
 func TestAnAgentsMessageTheUsersStopWithdrewFromAnACPChatGoesBackUnreadOnceAndReachesTheChatAfterTheirNextWords(t *testing.T) {

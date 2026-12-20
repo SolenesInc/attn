@@ -788,13 +788,6 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 	return found > 0, err
 }
 
-func (c *Chat) Backgrounded(ctx context.Context, prefix string) (bool, error) {
-	var found int
-	err := c.log.read.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND id >= ? AND id < ? AND kind = ? AND json_extract(data, '$.task') <> '' LIMIT 1)`,
-		c.id, prefix, prefix+"\xff", KindCall).Scan(&found)
-	return found > 0, err
-}
-
 func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
 	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?) ORDER BY seq LIMIT 1`,
 		c.id, after, before, KindEnd, KindNotice)

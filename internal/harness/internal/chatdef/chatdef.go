@@ -18,16 +18,13 @@ type Definition struct {
 	Executable        harness.Executable
 	Args              []string
 	Env               []string
-	OwnWork           bool
 	HTTPTools         bool
-	MarksBackground   bool
 	InstructionsMeta  []string
 	StartupMeta       []string
 	Models            bool
 	Efforts           EffortSource
 	Login             *Terminal
 	Logout            *Terminal
-	SignInStatus      bool
 	SignInUnconfirmed bool
 	Download          *Download
 	UpdatesItself     bool
@@ -47,9 +44,9 @@ const (
 	// EffortsBySwitching: the probe sets its session to each listed model in turn and reads thought_level from each
 	// answer, as codex-acp 2.13.0, pi-acp 0.0.36 and agy 1.5.24 offer only the current model's efforts there.
 	EffortsBySwitching
-	// EffortsInAirMeta: the probe declares JetBrains' AIR in initialize and reads each model option's
-	// _meta.jetbrains.air.reasoningEfforts, as claude-agent-acp 0.115.1 states them, where 16 switches took 10.9 s.
-	EffortsInAirMeta
+	// EffortsInDiscovery: model discovery reads each model's supportedEffortLevels from the initialize answer, as
+	// Claude Code 2.1.353 lists them.
+	EffortsInDiscovery
 )
 
 type Download struct {
@@ -67,17 +64,12 @@ type Terminal struct {
 }
 
 var ClaudeCode = Definition{
-	Protocol:        ACP,
-	Harness:         claude.Harness(),
-	Executable:      harness.Executable{Default: "claude-agent-acp", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE", Own: "claude-agent-acp"},
-	Download:        &claudeAgentACP,
-	OwnWork:         true,
-	HTTPTools:       true,
-	MarksBackground: true,
-	Models:          true,
-	Efforts:         EffortsInAirMeta,
-	SignInStatus:    true,
-	Logout:          &Terminal{Args: []string{"--cli", "auth", "logout"}},
+	Protocol:   StreamJSON,
+	Harness:    claude.Harness(),
+	Executable: harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
+	HTTPTools:  true,
+	Models:     true,
+	Efforts:    EffortsInDiscovery,
 }
 
 func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
@@ -154,13 +146,6 @@ func (def Definition) Facts() harness.AdapterFacts {
 		AgentTools:            def.HTTPTools,
 	}
 }
-
-var claudeAgentACP = Download{Version: "0.115.1", Archives: map[string]Archive{
-	"darwin-arm64": {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-darwin-arm64.zip", Digest: "sha256:7f2e4e0ab0a6aebccf1a1cf361b32ebc57a98c9f5098e2966beedebca55451b1"},
-	"darwin-amd64": {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-darwin-x64.zip", Digest: "sha256:284fd393a93d295890e07daa4264e8a1efb285cad73ba158674fe314f14f8c5e"},
-	"linux-amd64":  {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-linux-x64.tar.gz", Digest: "sha256:a0b1b4e23c3472643cd0bd82097ec19ff3e83296e46cd09fa46cd8be0a9c2436"},
-	"linux-arm64":  {URL: "https://github.com/agentclientprotocol/claude-agent-acp/releases/download/v0.115.1/claude-agent-acp-linux-arm64.tar.gz", Digest: "sha256:d3592c8a45222e90e6e9f906761cbaf8a803b7eab3cc6840017af912c8cfcf77"},
-}}
 
 // antigravityCLI is the agy Google's updater named newest on 2026-12-09; agy updates itself in place once it runs.
 var antigravityCLI = Download{Version: "1.5.27", Archives: map[string]Archive{

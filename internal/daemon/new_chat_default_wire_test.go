@@ -38,16 +38,16 @@ func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone
 		t.Fatalf("a new chat with no default set runs %s with rows %q, want Claude Code on its own default model", agent, rows)
 	}
 
-	setSetting(t, app, "new_chat_model", "haiku")
+	setSetting(t, app, "new_chat_model", "claude-sonnet-fake")
 	setSetting(t, app, "new_chat_effort", "high")
 	chat, agent, rows := newChat(t, w, app, "on-haiku")
-	if agent != "claude" || rows != "user: model | assistant: on haiku at high" {
+	if agent != "claude" || rows != "user: model | assistant: on claude-sonnet-fake at high" {
 		t.Fatalf("a new chat runs %s with rows %q, want its first turn on new_chat_model at new_chat_effort", agent, rows)
 	}
 
-	requireTalked(t, "pick opus at low", pickModel(t, app, chat, "model-1", "opus", "low"))
+	requireTalked(t, "pick opus at low", pickModel(t, app, chat, "model-1", "claude-opus-fake", "low"))
 	settings := homeSettings(app)
-	if settings["new_chat_model"] != "haiku" || settings["new_chat_effort"] != "high" {
+	if settings["new_chat_model"] != "claude-sonnet-fake" || settings["new_chat_effort"] != "high" {
 		t.Fatalf("after a pick inside a chat the new chat default is %q at %q, want haiku at high", settings["new_chat_model"], settings["new_chat_effort"])
 	}
 	for key := range settings {
@@ -55,7 +55,7 @@ func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone
 			t.Fatalf("a pick inside a chat wrote %s = %q", key, settings[key])
 		}
 	}
-	if _, agent, rows := newChat(t, w, app, "after-the-pick"); agent != "claude" || rows != "user: model | assistant: on haiku at high" {
+	if _, agent, rows := newChat(t, w, app, "after-the-pick"); agent != "claude" || rows != "user: model | assistant: on claude-sonnet-fake at high" {
 		t.Fatalf("the next new chat runs %s with rows %q, want the default, not the pick made inside the last chat", agent, rows)
 	}
 
@@ -67,9 +67,9 @@ func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone
 	}
 
 	setSetting(t, app, "new_chat_harness", "claude")
-	setSetting(t, app, "new_chat_model", "opus")
+	setSetting(t, app, "new_chat_model", "claude-opus-fake")
 	setSetting(t, app, "new_chat_effort", "low")
-	if _, agent, rows := newChat(t, w, app, "on-opus"); agent != "claude" || rows != "user: model | assistant: on opus at low" {
+	if _, agent, rows := newChat(t, w, app, "on-opus"); agent != "claude" || rows != "user: model | assistant: on claude-opus-fake at low" {
 		t.Fatalf("a new chat after the default changed runs %s with rows %q, want Claude Code on opus at low", agent, rows)
 	}
 }

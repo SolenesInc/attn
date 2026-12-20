@@ -25,11 +25,11 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 			t.Fatalf("%s: the chat on the outpost reads %s, want %q", what, raw, want)
 		}
 	}
-	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("agent"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) {
+	session := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("agent"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr("model")
-		m.Model = protocol.Ptr("opus")
+		m.Model = protocol.Ptr("gpt-6-luna")
 	})
-	answered("a chat that named its model", session, "on opus at default")
+	answered("a chat that named its model", session, "on gpt-6-luna at low")
 	pair.Outpost.AwaitACPRead(acpPrompt)
 	sent := protocol.SessionID(session)
 	talk := func(what, request string, msg any) {
@@ -62,8 +62,8 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 		t.Fatalf("continuing the chat on the outpost sent %q, want it told the user stopped its last turn", got)
 	}
 
-	talk("choose a model", "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: sent, Model: "opus", Effort: protocol.Ptr("high")})
-	for key, value := range map[string]string{"new_chat_model": "haiku", "new_chat_effort": "low"} {
+	talk("choose a model", "model-1", protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-1", SessionID: sent, Model: "gpt-6-luna", Effort: protocol.Ptr("high")})
+	for key, value := range map[string]string{"new_chat_harness": "codex", "new_chat_model": "gpt-6.2-astra", "new_chat_effort": "low"} {
 		set := testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: key, Value: value, RequestID: protocol.Ptr(key)},
 			protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == key })
 		if !protocol.Deref(set.Success) {
@@ -71,7 +71,7 @@ func TestEachWayOfTalkingToAChatReachesItsAgentOnAnOutpostAndANewChatThereOpensO
 		}
 	}
 	next := pair.Home.Spawn(app, "", pair.Outpost.Path("next"), onOutpost, inChat, func(m *protocol.SpawnSessionMessage) { m.InitialPrompt = protocol.Ptr("model") })
-	answered("a new chat that names no harness", next, "on haiku at low")
+	answered("a new chat that names no harness", next, "on gpt-6.2-astra at low")
 }
 
 const acpCancel = "session/cancel"

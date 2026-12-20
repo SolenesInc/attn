@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"encoding/json"
-	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -61,9 +60,9 @@ func rowTexts(rows []chatRow) []string {
 }
 
 func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
 		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
 	}
@@ -88,12 +87,12 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 }
 
 func TestAChatWhoseAgentAnswersBeforeItsLaunchIsActivatedGoesIdleWithTheAnswer(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
 	activating := w.PauseAt(pausepoint.AgentLaunchActivating)
 	answered := w.PauseAt(pausepoint.ChatRunEndReported)
-	session := sendSpawn(t, app, fakeagent.Claude, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
+	session := sendSpawn(t, app, fakeagent.Codex, w.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr("find the flaky test")
 	})
 	activating.Await()
@@ -111,9 +110,9 @@ func TestAChatWhoseAgentAnswersBeforeItsLaunchIsActivatedGoesIdleWithTheAnswer(t
 }
 
 func TestAChatOpenThroughADaemonRestartKeepsItsStatePastThePluginDriverSilenceGrace(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
 
 	w.restart()
@@ -126,9 +125,9 @@ func TestAChatOpenThroughADaemonRestartKeepsItsStatePastThePluginDriverSilenceGr
 }
 
 func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
 	if err := os.RemoveAll(w.Path("shop")); err != nil {
 		t.Fatal(err)
@@ -145,49 +144,14 @@ func TestAChatWhoseDirectoryIsGoneReloadsAndKeepsAnswering(t *testing.T) {
 	}
 }
 
-func TestWorkTheAgentStartsByItselfShowsInItsChatAndWordsSentMeanwhileWaitForItToEnd(t *testing.T) {
-	for _, script := range []string{"later", "scheduled"} {
-		t.Run(script, func(t *testing.T) {
-			w := newWorld(t, fakeagent.Claude)
-			app := w.App()
-			later := filepath.Join(t.TempDir(), "later")
-			if err := syscall.Mkfifo(later, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			first := script + " " + later
-			session := acpChat(t, w, app, fakeagent.Claude, first)
-			watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-
-			sending := len(app.Log())
-			requireTalked(t, "a send while the agent works by itself", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
-			release, err := os.OpenFile(later, os.O_WRONLY, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			release.Close()
-			if got := w.AwaitACPRead(acpPrompt).Text; got != first {
-				t.Fatalf("the agent's first prompt is %q", got)
-			}
-			if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
-				t.Fatalf("the agent's second prompt is %q, want the words sent while it worked", got)
-			}
-			testworld.AwaitSessionSince(app, sending, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-			if got, want := strings.Join(rowTexts(rows), " | "), "user: "+first+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
-				t.Fatalf("the chat's rows are %q, want the agent's own work before the words that waited for it", got)
-			}
-		})
-	}
-}
-
 func TestWhatAStoppedRunSendsAfterItsStopLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	late := filepath.Join(t.TempDir(), "late")
 	if err := syscall.Mkfifo(late, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	session := acpChat(t, w, app, fakeagent.Claude, "")
+	session := acpChat(t, w, app, fakeagent.Codex, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	sent := protocol.SessionID(session)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: "subagent " + late}))
@@ -253,39 +217,10 @@ func TestWordsAnAgentSendsWithNoPromptOpenNeitherShowNorHoldTheChatWhenItStartsN
 	}
 }
 
-func TestAStopEndsWorkTheAgentStartedByItselfAndTheChatTakesWordsAgain(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	later := filepath.Join(t.TempDir(), "later")
-	if err := syscall.Mkfifo(later, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	session := acpChat(t, w, app, fakeagent.Claude, "later "+later)
-	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-
-	stopping := len(app.Log())
-	requireTalked(t, "a stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
-	w.AwaitACPRead(acpCancel)
-	rows := idleRows(t, app, session, stopping)
-	if last := rows[len(rows)-1]; last.Tag != "end" || last.Outcome != "interrupted" {
-		t.Fatalf("after the stop the chat's rows are %q ending with %+v, want the agent's own work interrupted", rowTexts(rows), last)
-	}
-
-	sending := len(app.Log())
-	requireTalked(t, "a send after the stop", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "next"}))
-	w.AwaitACPRead(acpPrompt)
-	if got := w.AwaitACPRead(acpPrompt).Text; got != "next" {
-		t.Fatalf("after the stop the agent took %q, want the words sent next", got)
-	}
-	if rows := turnRows(t, app, session, sending); rows[len(rows)-1].Text != "you said: next" {
-		t.Fatalf("after the stop the chat's rows are %q, want the answer to the words sent next", rowTexts(rows))
-	}
-}
-
 func TestAClosedChatOverACPOffersNoReopenBecauseItsLogLeftWithIt(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	idleRows(t, app, session, 0)
 	closeSession(t, cli, session, "done")
 	awaitClosed(app, session)
@@ -315,9 +250,9 @@ func transcriptTexts(events []protocol.SessionTranscriptEvent) []string {
 }
 
 func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
-	session := acpChat(t, w, app, fakeagent.Claude, "deploy with token=do-not-leak")
+	session := acpChat(t, w, app, fakeagent.Codex, "deploy with token=do-not-leak")
 	idleRows(t, app, session, 0)
 
 	read, err := cli.SessionTranscript(session, "")
@@ -347,7 +282,7 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 	}
 	messageWindowShowing(app, session, "made 1 calls")
 
-	held, release := acpChatFake(fakeagent.Claude).held(t)
+	held, release := acpChatFake(fakeagent.Codex).held(t)
 	sending = len(app.Log())
 	requireTalked(t, "a held send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: held}))
 	w.AwaitACPRead(acpPrompt)
@@ -373,9 +308,9 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 }
 
 func TestAChatOverACPCostsWhatEachRunAddedToTheCostItsAgentReports(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "first")
+	session := acpChat(t, w, app, fakeagent.Codex, "first")
 	idleRows(t, app, session, 0)
 	usage := awaitUsageTokens(app, session, fakeagent.ACPTurnTokens)
 	if usage.CostUsd == nil || math.Abs(*usage.CostUsd-fakeagent.ACPTurnCost) > 1e-12 {
@@ -402,10 +337,10 @@ func recentCount(app *testworld.Peer, path string) int {
 }
 
 func TestAChatOverACPRecordsTheMarkdownFileItsCallEditedAndThePullRequestItsCommandOpened(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	plan := markdownFile(t, w, "plan.md")
-	session := acpChat(t, w, app, fakeagent.Claude, "edit "+plan)
+	session := acpChat(t, w, app, fakeagent.Codex, "edit "+plan)
 	idleRows(t, app, session, 0)
 	if got := recentCount(app, plan); got != 1 {
 		t.Fatalf("plan.md, written by the chat's call, counts %d, want 1", got)
@@ -435,7 +370,49 @@ type chatFake struct {
 }
 
 func chatFakes() []chatFake {
-	return []chatFake{acpChatFake(fakeagent.Claude), acpChatFake(fakeagent.Codex)}
+	return []chatFake{claudeChatFake(), acpChatFake(fakeagent.Codex)}
+}
+
+// claudeChatFake drives a Claude chat on the stand-in claude, which answers each user message as a headless task.
+func claudeChatFake() chatFake {
+	var current *fakeagent.HeadlessTask
+	taken := 0
+	take := func(w *world) *fakeagent.HeadlessTask {
+		current = w.HeadlessTask()
+		taken++
+		return current
+	}
+	return chatFake{
+		name:    string(fakeagent.Claude),
+		harness: fakeagent.Claude,
+		idle: func(t *testing.T, w *world, app *testworld.Peer) string {
+			session := acpChat(t, w, app, fakeagent.Claude, "")
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			return session
+		},
+		held: func(t *testing.T) (string, func()) {
+			return "hold on", func() { current.Answer("held, then done") }
+		},
+		prompted: func(_ *testing.T, w *world, _ string) string { return take(w).Prompt },
+		taken:    func(*world, string) int { return taken },
+		steered: func(t *testing.T, w *world, _, words string, release func()) {
+			release()
+			if got := take(w).Prompt; got != words {
+				t.Fatalf("when its run ended the chat took %q next, want the words sent while it worked", got)
+			}
+			current.Answer("steered")
+		},
+		stopped:   func(*testing.T, *world, string) {},
+		continued: func(_ *testing.T, w *world, _ string) { take(w) },
+		activity: func(t *testing.T, w *world, sender *testworld.Peer, session string) {
+			request := "activity-" + strconv.Itoa(taken+1)
+			mark := len(sender.Log())
+			requireTalked(t, "a send", talkToChat(sender, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "say something"}))
+			take(w).Answer("something")
+			turnEnded(sender, session, mark)
+		},
+		activityRows: 2,
+	}
 }
 
 func acpChatFake(h fakeagent.Harness) chatFake {
@@ -516,78 +493,48 @@ func chatModelShown(t *testing.T, app *testworld.Peer, session, screen string) p
 	return *items[0].Timeline.State.Model
 }
 
-func TestAChatOnTheEffortItsAgentLeavesToItselfShowsNoEffort(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
-	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	chatTurn(t, app, session, "words-1", "model")
-	if got := chatModelShown(t, app, session, "screen-1"); protocol.Deref(got.Model) != "default" || got.Effort != nil {
-		t.Fatalf("the chat shows %+v, want the agent's own model and no effort, since its effort \"default\" names none", got)
-	}
-}
-
 func TestAModelPickedBeforeAChatsFirstTurnRunsIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "")
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	session := claudeChatFake().idle(t, w, app)
 
-	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
-	sending := len(app.Log())
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"}))
-	for _, want := range []string{"model=haiku", "effort=high"} {
-		if got := w.AwaitACPRead(acpSetConfig).Text; got != want {
-			t.Fatalf("the agent was set %q, want %q before the turn", got, want)
-		}
+	requireTalked(t, "pick sonnet at high", pickModel(t, app, session, "model-1", "claude-sonnet-fake", "high"))
+	if got := answerTo(t, app, session, "words-1", "model"); got != "on claude-sonnet-fake at high" {
+		t.Fatalf("the chat's first turn answered %q, want it on sonnet at high", got)
 	}
-	if got := w.AwaitACPRead(acpPrompt).Text; got != "model" {
-		t.Fatalf("the agent's first prompt is %q", got)
+	rows := rowTexts(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows)
+	if len(rows) < 1 || !strings.HasPrefix(rows[0], "notice: ") || !strings.HasSuffix(rows[0], " switched the model") {
+		t.Fatalf("the chat's rows are %q, want the pick first", rows)
 	}
-	rows := rowTexts(turnRows(t, app, session, sending))
-	if len(rows) != 3 || !strings.HasPrefix(rows[0], "notice: ") || !strings.HasSuffix(rows[0], " switched the model") || rows[2] != "assistant: on haiku at high" {
-		t.Fatalf("the chat's rows are %q, want the pick, then the turn on haiku at high", rows)
-	}
-	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != "claude" || protocol.Deref(got.Model) != "haiku" || protocol.Deref(got.Effort) != "high" {
-		t.Fatalf("the chat shows %+v, want claude haiku at high", got)
+	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != "claude" || protocol.Deref(got.Model) != "claude-sonnet-fake" || protocol.Deref(got.Effort) != "high" {
+		t.Fatalf("the chat shows %+v, want claude sonnet at high", got)
 	}
 
-	if r := pickModel(t, app, session, "model-2", "sonnet", ""); r.Success {
-		t.Fatalf("a model the agent does not offer was picked: %+v", r)
+	if r := pickModel(t, app, session, "model-2", "gpt-6.2-sol", ""); r.Success {
+		t.Fatalf("a model Claude Code does not offer was picked: %+v", r)
 	}
 }
 
-func TestAChatHarnessListsTheModelsAndEffortsItsAgentOffersANewChatWithItsStandInsAsWhatTheyRun(t *testing.T) {
+func TestAClaudeChatListsTheModelsAndEffortsItsClaudeOffersThroughDiscovery(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	found := testworld.Request(app, protocol.HarnessModelsMessage{Cmd: protocol.CmdHarnessModels, Harness: string(fakeagent.Claude), Kind: protocol.SessionKindChat, RequestID: "models"},
-		protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == "models" })
+	found := harnessCatalog(app, string(fakeagent.Claude), protocol.SessionKindChat, true)
 	if !found.Success {
-		t.Fatalf("listing the chat harness's models: %s", protocol.Deref(found.Error))
+		t.Fatalf("listing Claude's chat models: %s", protocol.Deref(found.Error))
 	}
-	var ids, defaults []string
-	aliases := map[string]string{}
+	var ids, efforts []string
 	for _, m := range found.Models {
 		ids = append(ids, m.ID)
-		if protocol.Deref(m.Default) {
-			defaults = append(defaults, m.ID)
-		}
-		if m.AliasOf != nil {
-			aliases[m.ID] = *m.AliasOf
-		}
-		if m.Provider != "claude" || protocol.Deref(m.Family) != m.ID || !slices.Equal(m.EffortLevels, []string{"low", "medium", "high"}) || m.EffortSupport != protocol.ModelCapabilitySupportSupported || m.DefaultEffort != nil {
-			t.Fatalf("model %+v, want it on provider claude, its family its id, the agent's efforts without its stand-in, and no default effort, since the agent's \"default\" names none", m)
-		}
+		efforts = append(efforts, strings.Join(m.EffortLevels, ","))
 	}
-	if !slices.Equal(ids, fakeagent.FakeACPModels) {
-		t.Fatalf("the harness lists %q, want the agent's %q", ids, fakeagent.FakeACPModels)
+	var want, wantEfforts []string
+	for _, m := range fakeagent.ClaudeModels {
+		want = append(want, m.Value)
+		wantEfforts = append(wantEfforts, strings.Join(m.SupportedEffortLevels, ","))
 	}
-	if want := map[string]string{"default": fakeagent.FakeACPDefaultRuns}; !maps.Equal(aliases, want) {
-		t.Fatalf("the harness's aliases are %v, want %v: the agent's \"Default (recommended)\" runs the model its description names", aliases, want)
-	}
-	if !slices.Equal(defaults, []string{fakeagent.FakeACPDefaultRuns}) {
-		t.Fatalf("the harness marks %q as its default, want the model a new session of the agent runs, %q", defaults, fakeagent.FakeACPDefaultRuns)
+	if !slices.Equal(ids, want) || !slices.Equal(efforts, wantEfforts) || w.ModelDiscoveries() == 0 {
+		t.Fatalf("Claude's chat lists %q with efforts %q after %d discoveries, want the models its claude offers, %q with %q, found by discovery", ids, efforts, w.ModelDiscoveries(), want, wantEfforts)
 	}
 }
 
@@ -599,17 +546,12 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, row := range []struct {
-		name, model string
-		set         []string
-		shown       string
-	}{
-		{name: "on-haiku", model: "haiku", set: []string{"model=haiku", "effort=medium"}, shown: "haiku"},
-		{name: "on-the-default", set: []string{"effort=medium"}, shown: "default"},
+	for _, row := range []struct{ name, model, shown string }{
+		{name: "on-sonnet", model: "claude-sonnet-fake", shown: "claude-sonnet-fake"},
+		{name: "on-the-default"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			mark := len(app.Log())
-			request := brief(cwd, "model")
+			request := brief(cwd, "write it up")
 			request.Agent = protocol.Ptr(string(fakeagent.Claude))
 			request.Kind = protocol.Ptr(protocol.SessionKindChat)
 			request.Label = protocol.Ptr(row.name)
@@ -620,17 +562,13 @@ func TestAChatDelegatedWithOrWithoutAModelRunsItsBriefOnThatModelOrTheAgentsDefa
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range row.set {
-				if got := w.AwaitACPRead(acpSetConfig).Text; got != want {
-					t.Fatalf("the agent was set %q, want %q before the brief", got, want)
-				}
+			task := w.HeadlessTask()
+			if !strings.Contains(task.Prompt, row.name) || task.Model != row.model || task.Effort != "medium" {
+				t.Fatalf("Claude's first turn ran %q on %q at %q, want the delegation's brief on %q at medium", task.Prompt, task.Model, task.Effort, row.model)
 			}
-			if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, row.name) {
-				t.Fatalf("the agent's first prompt is %q, want the delegation's brief", got)
-			}
-			turnEnded(app, string(result.SessionID), mark)
-			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); protocol.Deref(got.Model) != row.shown || protocol.Deref(got.Effort) != "medium" {
-				t.Fatalf("the delegated chat shows %+v, want %s at medium", got, row.shown)
+			task.Answer("on it")
+			if got := chatModelShown(t, app, string(result.SessionID), "screen-"+row.name); row.shown != "" && protocol.Deref(got.Model) != row.shown || protocol.Deref(got.Effort) != "medium" {
+				t.Fatalf("the delegated chat shows %+v, want %q at medium", got, row.shown)
 			}
 		})
 	}
@@ -640,19 +578,16 @@ func TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn(t *testing.
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	setSetting(t, app, "new_chat_model", "haiku")
+	setSetting(t, app, "new_chat_model", "claude-sonnet-fake")
 	session := w.Spawn(app, "", w.Path("shop"), inChat)
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	requireTalked(t, "pick opus", pickModel(t, app, session, "model-1", "opus", ""))
+	requireTalked(t, "pick opus", pickModel(t, app, session, "model-1", "claude-opus-fake", ""))
 
 	reloaded := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
 	if !reloaded.Success {
 		t.Fatalf("reloading the chat failed: %s", protocol.Deref(reloaded.Error))
 	}
-	sending := len(app.Log())
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "model"}))
-	rows := rowTexts(turnRows(t, app, session, sending))
-	if last := rows[len(rows)-1]; last != "assistant: on opus at default" {
-		t.Fatalf("the reloaded chat's rows are %q, want its turn on the opus it was switched to", rows)
+	if got := answerTo(t, app, session, "words-1", "model"); got != "on claude-opus-fake at default" {
+		t.Fatalf("the reloaded chat answered %q, want its turn on the opus it was switched to", got)
 	}
 }

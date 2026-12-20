@@ -59,12 +59,6 @@ const RecordedPrompt = "recorded"
 //	gate <fifo>      streams a line and starts a call, then holds the turn until a writer opens fifo, which ends
 //	                 both, or attn cancels it
 //	call <n>         makes n calls that each end at once
-//	later <fifo>     answers, then works on its own until a writer opens fifo, and ends that work with Claude's
-//	                 usage_update with its cost and origin task-notification, as Claude does after a background
-//	                 command ends, or ends that work at attn's cancel with the same usage_update, as Claude does. Amid
-//	                 that work it sends a usage_update without a cost, as Claude does after each message
-//	scheduled <fifo> does what later does, but its closing usage_update has no _meta, as Claude's has none for work
-//	                 a scheduler fire starts
 //	warn <fifo>      answers, leaving a call running, and once a writer opens fifo sends ACPModelWarning with no run
 //	                 open, as codex-acp does after session/load, then ends the call
 //	subagent <fifo>  starts a call of a background subagent and holds the turn until attn cancels it. Once it has
@@ -87,9 +81,7 @@ const RecordedPrompt = "recorded"
 //
 // Its sessions offer the models FakeACPModels and the efforts FakeACPEfforts as config options, and start on the
 // first of each, the stand-ins claude-agent-acp 0.115.1 lists: a model "Default (recommended)" whose description
-// names the model it runs, FakeACPDefaultRuns, and an effort "Default" that names none. To a client that declares
-// JetBrains' AIR it states each model's efforts, as airEfforts says. Kit's PlayRecordedClaude makes it answer as
-// claude-agent-acp 0.115.1 did instead.
+// names the model it runs, FakeACPDefaultRuns, and an effort "Default" that names none.
 // It tells the kit of each session call it reads before it acts on it, and tells it ACPStopped when attn stops it.
 const ScriptedACPAgentName = "claude-agent-acp"
 
@@ -197,7 +189,6 @@ type scriptedACP struct {
 	effort   string
 	startup  [][]byte
 	efforts  sweep
-	air      bool
 }
 
 type acpLine struct {
@@ -283,12 +274,6 @@ func runScriptedACP(name string) int {
 // id written as @session@.
 func handshakeJournal(name string) ([]byte, bool) {
 	switch name {
-	case ScriptedACPAgentName:
-		if _, err := os.Stat(recordedClaudePath()); err != nil {
-			return nil, false
-		}
-		journal, err := recordedJournals.ReadFile("journals/claude-agent-acp.journal")
-		return journal, err == nil
 	case CodexACPAgentName:
 		return codexACPJournal, true
 	case OpenCodeACPAgentName:
@@ -401,12 +386,6 @@ func (a *scriptedACP) handle(l acpLine) {
 			return
 		}
 		result := map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true, "mcpCapabilities": map[string]any{"http": true}, "sessionCapabilities": map[string]any{"resume": map[string]any{}, "systemPrompt": map[string]any{}}}, "authMethods": authMethods(l.Params)}
-		if a.name == ScriptedACPAgentName && airClient(l.Params) {
-			a.mu.Lock()
-			a.air = true
-			a.mu.Unlock()
-			result["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "capabilities": []string{}}}}
-		}
 		a.reply(l.ID, result)
 	case l.Method == "session/new":
 		session := "fake-" + strconv.Itoa(os.Getpid())
@@ -549,34 +528,6 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "opened"}}}})
 		a.say(session, "after the gate")
 		ended("end_turn")
-	case "later", "scheduled":
-		a.say(session, "i will finish later")
-		ended("end_turn")
-		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "later", "title": "finish the background work", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "wait " + arg}})
-		ownWorkEnded := func() {
-			if command == "later" {
-				a.closeUsage(session, map[string]any{"_claude/origin": map[string]any{"kind": "task-notification"}, "_claude/model": ACPModel})
-				return
-			}
-			a.closeUsage(session, nil)
-		}
-		opened := make(chan struct{})
-		go func() {
-			if f, err := os.Open(arg); err == nil {
-				f.Close()
-			}
-			close(opened)
-		}()
-		select {
-		case <-a.cancel:
-			ownWorkEnded()
-			return
-		case <-opened:
-		}
-		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "later", "status": "completed"})
-		a.update(session, map[string]any{"sessionUpdate": "usage_update", "used": 90, "size": 1000})
-		a.say(session, "finished on my own")
-		ownWorkEnded()
 	case "background":
 		a.update(session, map[string]any{"sessionUpdate": "tool_call", "toolCallId": "background", "title": "run the dev server", "kind": "execute", "status": "in_progress", "rawInput": map[string]any{"command": "serve", "run_in_background": true}})
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "background", "_meta": map[string]any{"claudeCode": map[string]any{"toolName": "Bash", "toolResponse": map[string]any{"backgroundTaskId": "task-1"}}}})
@@ -691,9 +642,6 @@ func (a *scriptedACP) configOptions() []any {
 		if v == "default" {
 			entry = map[string]any{"value": v, "name": "Default (recommended)", "description": named(FakeACPDefaultRuns)}
 		}
-		if levels, ok := airEfforts()[v]; a.air && ok {
-			entry["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"version": 1, "reasoningEfforts": map[string]any{"values": levels, "recommended": "medium"}}}}
-		}
 		return entry
 	}
 	effort := func(v string) map[string]any { return map[string]any{"value": v, "name": named(v)} }
@@ -768,45 +716,6 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 func (a *scriptedACP) swept(model string) bool {
 	_, ok := a.efforts[model]
 	return a.efforts == nil || ok
-}
-
-// airClient says the client declared JetBrains' AIR extension in initialize, as claude-agent-acp 0.115.1 reads it.
-func airClient(params json.RawMessage) bool {
-	var p struct {
-		ClientCapabilities struct {
-			Meta struct {
-				JetBrains struct {
-					AIR json.RawMessage `json:"air"`
-				} `json:"jetbrains"`
-			} `json:"_meta"`
-		} `json:"clientCapabilities"`
-	}
-	return json.Unmarshal(params, &p) == nil && p.ClientCapabilities.Meta.JetBrains.AIR != nil
-}
-
-func recordedClaudePath() string {
-	return filepath.Join(programDir(), ScriptedACPAgentName+"-recorded")
-}
-
-func airEffortsPath() string {
-	return filepath.Join(programDir(), ScriptedACPAgentName+"-air-efforts.json")
-}
-
-// airEfforts are the efforts the scripted claude-agent-acp states for each model option to an AIR client: those Kit's
-// StateClaudeEfforts wrote, or else FakeACPEfforts without the stand-in for every option, the efforts its
-// thought_level offers on each.
-func airEfforts() map[string][]string {
-	if data, err := os.ReadFile(airEffortsPath()); err == nil {
-		var stated map[string][]string
-		if json.Unmarshal(data, &stated) == nil {
-			return stated
-		}
-	}
-	stated := map[string][]string{}
-	for _, m := range FakeACPModels {
-		stated[m] = FakeACPEfforts[1:]
-	}
-	return stated
 }
 
 // ACPLogin is the scripted agent's own sign-in, the args of the terminal auth method its initialize lists when the

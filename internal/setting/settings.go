@@ -52,14 +52,14 @@ var (
 		Since:   "2026-10-24",
 		Search:  "telemetry vents record",
 	})
-	ChatAgentsEnabled = feature("chat_agents_enabled", "Run harnesses in attn chats over ACP: true or false. Experimental and in progress; off by default.", Info{
+	ChatAgentsEnabled = feature("chat_agents_enabled", "Run harnesses in attn chats: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Chat agents",
-		Summary: "Run harnesses in attn chats over ACP. In progress: it runs Claude Code in a chat through claude-agent-acp and Codex through codex-acp, with each chat's model and effort picked in the chat, reads a chat's transcript, usage and edited files as it does for any session, and paces how fast a chat's changes reach a screen that falls behind.",
+		Summary: "Run harnesses in attn chats. In progress: it runs the Claude Code installed on each machine in a chat through attn's port of the Claude Agent SDK, and Codex, agy, OpenCode and Pi over ACP, with each chat's model and effort picked in the chat, reads a chat's transcript, usage and edited files as it does for any session, and paces how fast a chat's changes reach a screen that falls behind.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-08",
-		Search:  "chat acp harness agent courier",
+		Search:  "chat acp sdk harness agent courier",
 	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",

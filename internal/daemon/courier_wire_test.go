@@ -150,7 +150,7 @@ func chatTurn(t *testing.T, app *testworld.Peer, session, request, words string)
 
 func idleChat(t *testing.T, w *world, app *testworld.Peer) string {
 	t.Helper()
-	return acpChatFake(fakeagent.Claude).idle(t, w, app)
+	return acpChatFake(fakeagent.Codex).idle(t, w, app)
 }
 
 func allChatRows(t *testing.T, app *testworld.Peer, session string) int {
@@ -159,7 +159,7 @@ func allChatRows(t *testing.T, app *testworld.Peer, session string) int {
 }
 
 func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChange(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := idleChat(t, w, app)
 
@@ -187,7 +187,7 @@ func TestACourierSendsAheadOnlyWithinItsBudgetAndCatchesASilentScreenUpInOneChan
 }
 
 func TestACourierSendsAScreenThatFallsBehindAtMostItsMessagesAheadAndThenOneChange(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := idleChat(t, w, app)
 
@@ -266,7 +266,7 @@ func TestAResumedCourierResendsWhatTheScreenReceivedButNeverAppliedAsItsStreamGo
 }
 
 func TestAScreenThatComesBackAfterTheGraceTimeGetsAFreshTimeline(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	sender := w.App()
 	session := idleChat(t, w, app)
@@ -325,9 +325,9 @@ func rowIDs(rows []chatRow) []string {
 }
 
 func TestChatRowsReadsAPageARangeAndAWorkRowOfTheChat(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "call 3")
+	session := acpChat(t, w, app, fakeagent.Codex, "call 3")
 	idleRows(t, app, session, 0)
 	chatTurn(t, app, session, "words-1", "call 2")
 	screen := watchChat(t, app, session, "screen-1", nil)
@@ -375,7 +375,7 @@ func courierEnded(app *testworld.Peer, id string) protocol.CourierEndedEvent {
 }
 
 func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	side := createProfile(app, "Side")
 	sideApp := w.AppOn(side.ID)
@@ -402,7 +402,7 @@ func TestAChatOfAnotherProfileAnswersAsIfItDidNotExist(t *testing.T) {
 }
 
 func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	home := app.SelectedProfile()
 	side := createProfile(app, "Side")
@@ -427,7 +427,7 @@ func TestSwitchingProfileEndsTheCouriersOfChatsOutsideItAtOnce(t *testing.T) {
 }
 
 func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	read := w.PauseAt(pausepoint.ChatRowsRead)
 	app := w.App()
 	side := createProfile(app, "Side")
@@ -455,7 +455,7 @@ func TestAChatRowsReplyInFlightWhenTheClientLeavesTheChatsProfileIsNotSent(t *te
 }
 
 func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	carried := w.PauseAt(pausepoint.ChatWatchCarried)
 	app := w.App()
 	sender := w.App()
@@ -482,7 +482,7 @@ func TestAClientThatSwitchesProfileWhileACourierOpensGetsNothingMoreOfThatChat(t
 }
 
 func TestClosingAChatsSessionEndsItsCourier(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude)
+	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
 	session := idleChat(t, w, app)
 	screen := watchChat(t, app, session, "screen-1", nil)

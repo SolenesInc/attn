@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,42 +46,39 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
-	claude := w.AwaitACPRead("session/new").Session
-	w.AwaitACPRead(acpPrompt)
-	idleRows(t, app, session, 0)
+	first := w.HeadlessTask()
+	if slices.ContainsFunc(first.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume") }) || first.Prompt != "find the flaky test" {
+		t.Fatalf("Claude's first turn ran %q as %q, want the words on a new session", first.Prompt, first.Argv)
+	}
+	first.Answer("found it")
+	watchChat(t, app, session, "screen-0", nil).awaitRow(func(r chatRow) bool { return r.Tag == "assistant" })
 
 	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
-	w.AwaitACPRead(fakeagent.ACPStopped)
 	sending := sendToChat(t, app, session, "words-1", "model")
-	if codex := w.AwaitACPRead("session/new").Session; codex == "" || codex == claude {
-		t.Fatalf("Codex opened session %q, want a session of its own beside Claude's %q", codex, claude)
+	if codex := w.AwaitACPRead("session/new").Session; codex == "" {
+		t.Fatal("Codex opened no session of its own")
 	}
-	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nyou said: find the flaky test\n</assistant>"}, nil, "model")
+	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nfind the flaky test\n</user>", "<assistant>\nfound it\n</assistant>"}, nil, "model")
 	rows := rowTexts(turnRows(t, app, session, sending))
-	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: you said: find the flaky test" ||
+	if len(rows) != 5 || rows[0] != "user: find the flaky test" || rows[1] != "assistant: found it" ||
 		!strings.Contains(rows[2], " switched from Claude Code") || !strings.HasSuffix(rows[2], " to Codex · gpt-6.2-astra") || rows[4] != "assistant: on gpt-6.2-astra at low" {
 		t.Fatalf("the chat's rows are %q, want Claude's turn, a row for the switch, then the turn on Codex's Astra", rows)
 	}
-	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
-		t.Fatalf("the chat shows %+v, want Codex's Astra", got)
-	}
 
-	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
-	sending = sendToChat(t, app, session, "words-2", "and now?")
-	if resumed := w.AwaitACPRead("session/resume").Session; resumed != claude {
-		t.Fatalf("Claude resumed session %q, want its own %q", resumed, claude)
+	switchTo(t, app, session, "model-2", fakeagent.Claude, "claude-sonnet-fake")
+	sendToChat(t, app, session, "words-2", "and now?")
+	back := w.HeadlessTask()
+	if !slices.ContainsFunc(back.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) {
+		t.Fatalf("Claude came back as %q, want it resuming its own session", back.Argv)
 	}
-	requireTold(t, "Claude", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
-	rows = rowTexts(turnRows(t, app, session, sending))
-	if last := rows[len(rows)-1]; last != "assistant: you said: and now?" || len(rows) != 8 {
-		t.Fatalf("the chat's rows are %q, want every earlier row, the switch back, and Claude's answer", rows)
-	}
+	requireTold(t, "Claude", back.Prompt, []string{"<user>\nmodel\n</user>", "<assistant>\non gpt-6.2-astra at low\n</assistant>"}, []string{"find the flaky test"}, "and now?")
+	back.Answer("still flaky")
 }
 
 func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
 	claude := w.AwaitACPRead("session/new").Session
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
@@ -112,9 +110,9 @@ func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t
 }
 
 func TestWordsSentAfterAPickedHarnessTookTheChatAreAnsweredByItWhenTheHarnessLeftEndsItsAgentLate(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
 
@@ -146,18 +144,19 @@ func TestWordsSentAfterAPickedHarnessTookTheChatAreAnsweredByItWhenTheHarnessLef
 }
 
 func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Pi, fakeagent.Codex)
+	w.SignInToACP(fakeagent.PiACPAgentName)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "")
+	session := acpChat(t, w, app, fakeagent.Pi, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	held, release := acpChatFake(fakeagent.Claude).held(t)
+	held, release := acpChatFake(fakeagent.Pi).held(t)
 	working := sendToChat(t, app, session, "words-1", held)
 	w.AwaitACPRead(acpPrompt)
 	testworld.AwaitSessionSince(app, working, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
-	requireTalked(t, "a pick of Codex's Astra while Claude replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	requireTalked(t, "a pick of Codex's Astra while Pi replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
 	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
-		t.Fatalf("while Claude replies the chat shows %+v, want the pick of Codex's Astra at once", got)
+		t.Fatalf("while Pi replies the chat shows %+v, want the pick of Codex's Astra at once", got)
 	}
 	effortAlone := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Codex)), Effort: protocol.Ptr("low")}
 	requireTalked(t, "an effort alone while the switch waits", talkToChat(app, "model-2", effortAlone))
@@ -165,8 +164,8 @@ func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds
 		t.Fatalf("after an effort alone the chat shows %+v, want Codex's Astra kept at low", got)
 	}
 	sendToChat(t, app, session, "words-2", "model")
-	if got := testworld.AwaitSession(app, session, func(protocol.Session) bool { return true }).Agent; got != string(fakeagent.Claude) {
-		t.Fatalf("the chat runs on %s while Claude's reply runs, want Claude until it ends", got)
+	if got := testworld.AwaitSession(app, session, func(protocol.Session) bool { return true }).Agent; got != string(fakeagent.Pi) {
+		t.Fatalf("the chat runs on %s while Pi's reply runs, want Pi until it ends", got)
 	}
 
 	switching := len(app.Log())
@@ -175,7 +174,7 @@ func TestAPickOfAnotherHarnessDuringAReplyShowsAtOnceAndSwitchesWhenTheReplyEnds
 	requireTold(t, "Codex", w.AwaitACPRead(acpPrompt).Text, []string{"<user>\n" + held + "\n</user>"}, nil, "model")
 	rows := rowTexts(turnRows(t, app, session, switching))
 	if last := rows[len(rows)-1]; last != "assistant: on gpt-6.2-astra at low" {
-		t.Fatalf("the chat's rows are %q, want the words sent during Claude's reply answered by Codex's Astra", rows)
+		t.Fatalf("the chat's rows are %q, want the words sent during Pi's reply answered by Codex's Astra", rows)
 	}
 }
 
@@ -195,9 +194,9 @@ func TestATerminalSessionRefusesAModelOfAnotherHarness(t *testing.T) {
 }
 
 func TestAChatSwitchedToAHarnessWithoutAttnsToolsReadsItsInboxAsShellCommandsAndAsToolCallsOnceBack(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Pi)
+	w := newWorld(t, fakeagent.Agy, fakeagent.Pi)
 	app, cli := w.App(), w.Client()
-	session := acpChat(t, w, app, fakeagent.Claude, "")
+	session := acpChat(t, w, app, fakeagent.Agy, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	registerSessions(t, w, cli, "planter")
 	seed := plantSeedAs(t, cli, "planter", "discount field")
@@ -209,7 +208,7 @@ func TestAChatSwitchedToAHarnessWithoutAttnsToolsReadsItsInboxAsShellCommandsAnd
 		t.Fatalf("on Pi, which takes no attn tools, the chat's inbox holds %q, want its read written as a shell command", inboxContents(items))
 	}
 
-	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
+	switchTo(t, app, session, "model-2", fakeagent.Agy, "gemini-4-carbon")
 	gardenNudgeNote(t, cli, "planter", seed, "back on claude", true)
 	if items := readInbox(t, cli, session, 0).Items; len(items) != 1 || !strings.Contains(items[0].Content, `seed_show({seed: "`+seed) {
 		t.Fatalf("back on Claude the chat's inbox holds %q, want its read written as a tool call", inboxContents(items))
@@ -217,16 +216,17 @@ func TestAChatSwitchedToAHarnessWithoutAttnsToolsReadsItsInboxAsShellCommandsAnd
 }
 
 func TestAChatSwitchedAwayAndBackCostsTheSumOfItsRuns(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Pi, fakeagent.Codex)
+	w.SignInToACP(fakeagent.PiACPAgentName)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "first")
+	session := acpChat(t, w, app, fakeagent.Pi, "first")
 	idleRows(t, app, session, 0)
 	awaitUsageTokens(app, session, fakeagent.ACPTurnTokens)
 
 	switchTo(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra")
 	turnRows(t, app, session, sendToChat(t, app, session, "words-1", "second"))
 	awaitUsageTokens(app, session, 2*fakeagent.ACPTurnTokens)
-	switchTo(t, app, session, "model-2", fakeagent.Claude, "haiku")
+	switchTo(t, app, session, "model-2", fakeagent.Pi, "openai/gpt-6.2-sol")
 	turnRows(t, app, session, sendToChat(t, app, session, "words-2", "third"))
 	usage := awaitUsageTokens(app, session, 3*fakeagent.ACPTurnTokens)
 	if want := 3 * fakeagent.ACPTurnCost; usage.CostUsd == nil || math.Abs(*usage.CostUsd-want) > 1e-12 {
@@ -236,10 +236,10 @@ func TestAChatSwitchedAwayAndBackCostsTheSumOfItsRuns(t *testing.T) {
 
 func TestADelayedDuplicateChatSwitchDoesNotWedgeAfterAnotherSwitchOrRevertALaterModelPick(t *testing.T) {
 	t.Run("after-another-switch", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Pi)
+		w := newWorld(t, fakeagent.Agy, fakeagent.Codex, fakeagent.Pi)
 		w.SignInToACP(fakeagent.PiACPAgentName)
 		app := w.App()
-		session := acpChat(t, w, app, fakeagent.Claude, "first")
+		session := acpChat(t, w, app, fakeagent.Agy, "first")
 		w.AwaitACPRead(acpPrompt)
 		idleRows(t, app, session, 0)
 
@@ -272,9 +272,9 @@ func TestADelayedDuplicateChatSwitchDoesNotWedgeAfterAnotherSwitchOrRevertALater
 	})
 
 	t.Run("after-a-later-model-pick", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+		w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 		app := w.App()
-		session := acpChat(t, w, app, fakeagent.Claude, "first")
+		session := acpChat(t, w, app, fakeagent.Agy, "first")
 		w.AwaitACPRead(acpPrompt)
 		idleRows(t, app, session, 0)
 
@@ -306,42 +306,43 @@ func TestADelayedDuplicateChatSwitchDoesNotWedgeAfterAnotherSwitchOrRevertALater
 }
 
 func TestCancellingAPendingHarnessSwitchWithAnEmptyModelKeepsTheCurrentHarnessModel(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Pi, fakeagent.Codex)
+	w.SignInToACP(fakeagent.PiACPAgentName)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "first")
+	session := acpChat(t, w, app, fakeagent.Pi, "first")
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
 
-	requireTalked(t, "pick Claude haiku", pickHarnessModel(t, app, session, "model-0", fakeagent.Claude, "haiku"))
+	requireTalked(t, "pick Pi's Sol", pickHarnessModel(t, app, session, "model-0", fakeagent.Pi, "openai/gpt-6.2-sol"))
 	turnRows(t, app, session, sendToChat(t, app, session, "words-0", "model"))
 
-	held, release := acpChatFake(fakeagent.Claude).held(t)
+	held, release := acpChatFake(fakeagent.Pi).held(t)
 	working := sendToChat(t, app, session, "words-1", held)
 	w.AwaitACPRead(acpPrompt)
 	replying := testworld.AwaitSessionSince(app, working, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
-	requireTalked(t, "pick Codex while Claude replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
-	cancel := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Claude)), Effort: protocol.Ptr("high")}
+	requireTalked(t, "pick Codex while Pi replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	cancel := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Pi)), Effort: protocol.Ptr("high")}
 	requireTalked(t, "cancel switch with empty model and high effort", talkToChat(app, "model-2", cancel))
-	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Claude) || protocol.Deref(got.Model) != "haiku" || protocol.Deref(got.Effort) != "high" {
-		t.Fatalf("after cancelling the switch the chat shows %+v, want Claude's haiku at high", got)
+	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Pi) || protocol.Deref(got.Model) != "openai/gpt-6.2-sol" || protocol.Deref(got.Effort) != "high" {
+		t.Fatalf("after cancelling the switch the chat shows %+v, want Pi's Sol at high", got)
 	}
 
 	release()
 	testworld.AwaitStateAfter(app, replying, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	if got := listedState(t, w, session).Agent; got != string(fakeagent.Claude) {
-		t.Fatalf("after the held reply ended the chat runs on %s, want Claude", got)
+	if got := listedState(t, w, session).Agent; got != string(fakeagent.Pi) {
+		t.Fatalf("after the held reply ended the chat runs on %s, want Pi", got)
 	}
 	sending := sendToChat(t, app, session, "words-2", "model")
-	if rows := rowTexts(turnRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: on haiku at high" {
-		t.Fatalf("after cancelling the switch the chat's rows are %q, want Claude answering on haiku at high", rows)
+	if rows := rowTexts(turnRows(t, app, session, sending)); rows[len(rows)-1] != "assistant: on openai/gpt-6.2-sol at high" {
+		t.Fatalf("after cancelling the switch the chat's rows are %q, want Pi answering on openai/gpt-6.2-sol at high", rows)
 	}
 }
 
 func TestAChatSwitchWaitingOnInputPlacementDoesNotStallAnotherSessionsMonitor(t *testing.T) {
-	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
-	session := acpChat(t, w, app, fakeagent.Claude, "first")
+	session := acpChat(t, w, app, fakeagent.Agy, "first")
 	w.AwaitACPRead(acpPrompt)
 	idleRows(t, app, session, 0)
 
@@ -354,7 +355,7 @@ func TestAChatSwitchWaitingOnInputPlacementDoesNotStallAnotherSessionsMonitor(t 
 	awaitsInput.Await()
 	awaitsInput.Release()
 
-	other := acpChat(t, w, app, fakeagent.Claude, "")
+	other := acpChat(t, w, app, fakeagent.Agy, "")
 	testworld.AwaitSession(app, other, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	closeSession(t, w.Client(), other, "done")
 	awaitClosed(app, other)

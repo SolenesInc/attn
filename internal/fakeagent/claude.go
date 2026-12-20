@@ -56,6 +56,9 @@ func runClaude(cfg config) int {
 		fmt.Println(ClaudeVersion + " (Claude Code)")
 		return 0
 	}
+	if len(os.Args) > 1 && os.Args[1] == "auth" {
+		return claudeAuth(cfg, os.Args[1:])
+	}
 	if slices.Contains(os.Args[1:], "--await-claim") && cfg.ClaudeStream == nil {
 		return claudeSpare(cfg)
 	}

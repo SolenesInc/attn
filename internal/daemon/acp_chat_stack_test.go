@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,8 +28,8 @@ func acpChatStack(t *testing.T, h fakeagent.Harness) (*testworld.Stack, *testwor
 
 func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	held, release := acpChatFake(fakeagent.Claude).held(t)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
+	held, release := acpChatFake(fakeagent.Codex).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
 	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
@@ -55,8 +56,8 @@ func TestAChatsTurnRunsOnThroughADaemonKilledInItAndEachRowShowsOnce(t *testing.
 
 func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheSameSession(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	held, _ := acpChatFake(fakeagent.Claude).held(t)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
+	held, _ := acpChatFake(fakeagent.Codex).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpPrompt)
 	screen := watchChat(t, app, session, "screen-1", nil)
@@ -95,7 +96,7 @@ func TestAChatWhoseHarnessHostDiedShowsItsTurnCutShortAndTakesTheNextInputInTheS
 
 func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
 	s.AwaitACPRead(acpPrompt)
 	setSetting(t, app, "chat_agents_enabled", "false")
@@ -110,39 +111,9 @@ func TestAChatClosedWhileChatAgentsAreOffStillStopsItsAgent(t *testing.T) {
 	s.AwaitACPRead(fakeagent.ACPStopped)
 }
 
-func TestWorkTheAgentStartedByItselfRunsOnThroughADaemonKilledInIt(t *testing.T) {
-	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	later := filepath.Join(t.TempDir(), "later")
-	if err := syscall.Mkfifo(later, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "later " + later}))
-	watchChat(t, app, session, "screen-1", nil).awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-
-	s.Signal(syscall.SIGKILL)
-	s.AwaitCrash()
-	release, err := os.OpenFile(later, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	release.Close()
-	s.Start()
-	app = s.App()
-
-	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
-	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own"; got != want {
-		t.Fatalf("after the restart the chat's rows are %q, want the agent's own work whole", got)
-	}
-	if call := rows[2]; call.Status != "done" {
-		t.Fatalf("the agent's own call reads %+v after the restart, want it done", call)
-	}
-}
-
 func TestAChatsAgentReachesItsInstancesDaemonFromItsShellAndItsCommitCarriesTheChatsSession(t *testing.T) {
 	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	s.Start()
 	app := s.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
@@ -158,7 +129,7 @@ func TestAChatsAgentReachesItsInstancesDaemonFromItsShellAndItsCommitCarriesTheC
 	if err := os.WriteFile(filepath.Join(repo, ".git", "hooks", "prepare-commit-msg"), hook, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	session := s.Spawn(app, fakeagent.Claude, repo, inChat)
+	session := s.Spawn(app, fakeagent.Codex, repo, inChat)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 
 	screen := watchChat(t, app, session, "screen-1", nil)
@@ -190,25 +161,28 @@ func requireEachRowOnce(t *testing.T, rows []chatRow) {
 	}
 }
 
-func idleTimeOver(s *testworld.Stack) {
-	s.AwaitArmed(harness.ChatIdleTimer)
-	s.FirePending(harness.ChatIdleTimer)
-	s.AwaitACPRead(fakeagent.ACPStopped)
-}
-
-func TestAnIdleChatsAgentStopsAndItsNextInputResumesItsSessionInANewAgentWithEachRowOnce(t *testing.T) {
+func TestAnIdleClaudeChatsCLIStopsAndItsNextInputResumesItsSessionInANewCLIWithEachRowOnce(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Claude)
-	created := s.AwaitACPRead("session/new").Session
-	talkUntilIdle(t, app, session, "words-1", "hello")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+	first := s.HeadlessTask()
+	first.Answer("hi")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "hi" })
 
-	idleTimeOver(s)
+	s.AwaitArmed(harness.ChatIdleTimer)
+	s.FirePending(harness.ChatIdleTimer)
+	first.AwaitExited()
 
-	rows := talkUntilIdle(t, app, session, "words-2", "are you back?")
-	if got := s.AwaitACPRead("session/resume").Session; got != created {
-		t.Fatalf("the new agent resumed session %q, want the chat's %q", got, created)
+	requireTalked(t, "a send after the idle time", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "are you back?"}))
+	back := s.HeadlessTask()
+	if !slices.ContainsFunc(back.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) || back.Prompt != "are you back?" {
+		t.Fatalf("the next words reached a claude started as %q with %q, want it resuming the chat's session", back.Argv, back.Prompt)
 	}
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: you said: hello | user: are you back? | assistant: you said: are you back?"; got != want {
+	back.Answer("back")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "back" })
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hi | user: are you back? | assistant: back"; got != want {
 		t.Fatalf("after the resume the chat's rows are %q, want %q", got, want)
 	}
 	requireEachRowOnce(t, rows)
@@ -216,7 +190,7 @@ func TestAnIdleChatsAgentStopsAndItsNextInputResumesItsSessionInANewAgentWithEac
 
 func TestAChatWhoseAgentLeftACommandRunningKeepsItsAgentPastItsIdleTimeAndADaemonRestart(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
 	talkUntilIdle(t, app, session, "words-1", "background")
 	defer s.FireTimers(harness.ChatIdleTimer)()
 
@@ -251,52 +225,18 @@ func TestAChatWhoseAgentMarksNoCommandItLeavesRunningKeepsItsAgentPastItsIdleTim
 	}
 }
 
-func TestAChatsAgentRunsPastItsIdleTimeWhileATurnOrWorkItStartedByItselfRuns(t *testing.T) {
-	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	gate := filepath.Join(t.TempDir(), "gate")
-	later := filepath.Join(t.TempDir(), "later")
-	for _, fifo := range []string{gate, later} {
-		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	release := func(fifo string) {
-		go func() {
-			if f, err := os.OpenFile(fifo, os.O_WRONLY, 0); err == nil {
-				f.Close()
-			}
-		}()
-	}
-
-	requireTalked(t, "a send held at a gate", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "gate " + gate}))
-	screen := watchChat(t, app, session, "screen-1", nil)
-	held := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" })
-	s.FirePending(harness.ChatIdleTimer)
-	release(gate)
-	screen.awaitRow(func(r chatRow) bool { return r.Text == "after the gate" })
-
-	requireTalked(t, "a send that leaves work for later", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "later " + later}))
-	screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.ID != held.ID })
-	s.FirePending(harness.ChatIdleTimer)
-	working := len(app.Log())
-	release(later)
-	idleRows(t, app, session, working)
-
-	rows := talkUntilIdle(t, app, session, "words-3", "next")
-	if resumed := s.ACPReadCount("session/resume"); resumed != 0 {
-		t.Fatalf("the chat resumed %d times, want the agent kept while its turn or its own work ran", resumed)
-	}
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: gate "+gate+" | assistant: before the gate | call:  | assistant: after the gate | user: later "+later+" | assistant: i will finish later | call:  | assistant: finished on my own | user: next | assistant: you said: next"; got != want {
-		t.Fatalf("the chat's rows are %q, want each turn and the agent's own work run to their end", got)
-	}
-}
-
 func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Claude)
-	idleTimeOver(s)
-	gone := filepath.Join(t.TempDir(), "claude-agent-acp")
+	screen := watchChat(t, app, session, "screen-1", nil)
+	requireTalked(t, "a send", talkToChat(app, "words-0", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-0", SessionID: protocol.SessionID(session), Text: "first"}))
+	first := s.HeadlessTask()
+	first.Answer("ok")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "ok" })
+	s.AwaitArmed(harness.ChatIdleTimer)
+	s.FirePending(harness.ChatIdleTimer)
+	first.AwaitExited()
+	gone := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -306,51 +246,23 @@ func TestAChatWhoseAgentCannotStartShowsTheWordsFailedAndContinueSendsThemAgain(
 	}
 
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
-	screen := watchChat(t, app, session, "screen-1", nil)
-	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" })
-	if end.Outcome != "failed" || !strings.Contains(end.Message, "could not start the agent") {
+	end := screen.awaitRow(func(r chatRow) bool { return r.Tag == "end" && r.Outcome == "failed" })
+	if !strings.Contains(end.Message, "could not start the agent") {
 		t.Fatalf("the words an agent that could not start never took end as %+v, want a failed run that says why", end)
-	}
-	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | end: "; got != want {
-		t.Fatalf("the chat's rows are %q, want %q", got, want)
 	}
 
 	setSetting(t, app, "claude_chat_executable", "")
 	requireTalked(t, "continue", talkToChat(app, "continue-1", protocol.ChatContinueMessage{Cmd: protocol.CmdChatContinue, RequestID: "continue-1", SessionID: protocol.SessionID(session)}))
-	s.AwaitACPRead("session/resume")
-	if got := s.AwaitACPRead(acpPrompt).Text; got != "hello" {
-		t.Fatalf("continue sent %q, want the words the failed start never sent", got)
+	again := s.HeadlessTask()
+	if !strings.HasSuffix(again.Prompt, "hello") || !slices.ContainsFunc(again.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") }) {
+		t.Fatalf("continue sent %q to a claude started as %q, want the words the failed start never sent, on the chat's session", again.Prompt, again.Argv)
 	}
-}
-
-func TestAChatWhoseAgentLostItsSessionSaysItStartsOverAndAnswersInANewOne(t *testing.T) {
-	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	created := s.AwaitACPRead("session/new").Session
-	talkUntilIdle(t, app, session, "words-1", "forget")
-	idleTimeOver(s)
-
-	rows := talkUntilIdle(t, app, session, "words-2", "hello again")
-	for _, method := range []string{"session/resume", "session/load"} {
-		if got := s.AwaitACPRead(method).Session; got != created {
-			t.Fatalf("the new agent asked %s for %q, want the chat's %q", method, got, created)
-		}
-	}
-	if fresh := s.AwaitACPRead("session/new").Session; fresh == created {
-		t.Fatalf("the new agent took session %q again after it refused to resume it", fresh)
-	}
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: forget | assistant: forgotten | notice: the agent could not resume its session, so it starts over without what came before | user: hello again | assistant: you said: hello again"; got != want {
-		t.Fatalf("the chat's rows are %q, want %q", got, want)
-	}
-	if notice := rows[2]; notice.Event != "reset" {
-		t.Fatalf("the notice that the agent starts over is %+v, want a reset", notice)
-	}
+	again.Answer("hello to you")
 }
 
 func TestWhatAStoppedRunSendsWhileTheDaemonIsDownLandsOnceAndTheChatTakesTheNextInput(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
 	late := filepath.Join(t.TempDir(), "late")
 	if err := syscall.Mkfifo(late, 0o600); err != nil {
 		t.Fatal(err)
@@ -430,9 +342,9 @@ func TestAnOpenCodeChatGivesAttnsInstructionsToTheFirstPromptOfEachSessionThroug
 
 func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
-	requireTalked(t, "pick haiku", pickModel(t, app, session, "model-1", "haiku", ""))
-	held, _ := acpChatFake(fakeagent.Claude).held(t)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
+	requireTalked(t, "pick luna", pickModel(t, app, session, "model-1", "gpt-6-luna", ""))
+	held, _ := acpChatFake(fakeagent.Codex).held(t)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: held}))
 	s.AwaitACPRead(acpSetConfig)
 	s.AwaitACPRead(acpPrompt)
@@ -447,19 +359,19 @@ func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *tes
 	sending := len(app.Log())
 	requireTalked(t, "the next send", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "model"}))
 	s.AwaitACPRead("session/resume")
-	if got := s.AwaitACPRead(acpSetConfig).Text; got != "model=haiku" {
+	if got := s.AwaitACPRead(acpSetConfig).Text; got != "model=gpt-6-luna" {
 		t.Fatalf("the new agent was set %q, want the chat's model before its turn", got)
 	}
 	s.AwaitACPRead(acpPrompt)
 	rows := turnRows(t, app, session, sending)
-	if last := rows[len(rows)-1]; last.Text != "on haiku at default" {
-		t.Fatalf("the chat ends with %+v, want its turn on haiku", last)
+	if last := rows[len(rows)-1]; last.Text != "on gpt-6-luna at low" {
+		t.Fatalf("the chat ends with %+v, want its turn on luna", last)
 	}
 }
 
 func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThePersonStoppedIt(t *testing.T) {
 	t.Parallel()
-	s, app, session := acpChatStack(t, fakeagent.Claude)
+	s, app, session := acpChatStack(t, fakeagent.Codex)
 	sent := protocol.SessionID(session)
 	continued := func(request string) string {
 		t.Helper()
@@ -469,7 +381,7 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 		turnEnded(app, session, continuing)
 		return text
 	}
-	fake := acpChatFake(fakeagent.Claude)
+	fake := acpChatFake(fakeagent.Codex)
 
 	cut, _ := fake.held(t)
 	requireTalked(t, "a send the host's death cuts short", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: sent, Text: cut}))
@@ -509,12 +421,12 @@ func TestContinueTellsTheAgentHowItsLastTurnEndedWhenItsProcessDiedItFailedOrThe
 
 func TestAnIdleChatWhoseHarnessHostDiesAsItsNextWordsArriveEndsThemUnreadAndContinueSendsThem(t *testing.T) {
 	t.Parallel()
-	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	owed := s.PauseEvery(pausepoint.ACPPromptOwed)
 	s.Start()
 	app := s.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	session := s.Spawn(app, fakeagent.Claude, s.Path("shop"), inChat)
+	session := s.Spawn(app, fakeagent.Codex, s.Path("shop"), inChat)
 	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
 	sent := protocol.SessionID(session)
 	s.FireTimers(harness.ChatRetryTimer)

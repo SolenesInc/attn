@@ -340,7 +340,7 @@ func (w *world) start() {
 		claude = ""
 	}
 	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports}
-	w.h = streamjson.New(claudeChat, h, chat.Deps{
+	w.h = streamjson.NewHarness(claudeChat, h, chat.Deps{
 		Hosts: func() (*harnesshost.Hosts, error) { return w.hosts, nil },
 		Log:   func() (*chatlog.Log, error) { return w.log, nil },
 	})

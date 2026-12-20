@@ -185,7 +185,7 @@ func (s *standIn) update(t *testing.T, target string) {
 }
 
 func (s *standIn) verified(version string) string {
-	return filepath.Join(s.bin, "claude") + " is Claude Code " + version + "; attn verified Claude Code " + claudesdk.Pinned.CLI + " with Agent SDK " + claudesdk.Pinned.SDK
+	return filepath.Join(s.bin, "claude") + " is Claude Code " + version + "; attn drives Claude Code " + claudesdk.Floor + " or newer and verified Claude Code " + claudesdk.Pinned.CLI + " with Agent SDK " + claudesdk.Pinned.SDK
 }
 
 func copyOf(t *testing.T, path string) string {

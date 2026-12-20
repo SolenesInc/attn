@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
-var claudeQueryFlags = flagSpec{values: map[string]bool{"--output-format": true, "--input-format": true, "--mcp-config": true}}
+var claudeQueryFlags = flagSpec{values: map[string]bool{"--output-format": true, "--input-format": true, "--mcp-config": true, "--resume": true}}
 
 // claudeQuery serves claude started as the SDK starts it when no recording is set to play: it answers each control
 // request, answers the user message through the test as a headless task, and exits once stdin ends.
@@ -47,6 +49,7 @@ func claudeQuery(cfg config) int {
 			Request   struct {
 				Subtype      string          `json:"subtype"`
 				SystemPrompt json.RawMessage `json:"systemPrompt"`
+				McpServers   json.RawMessage `json:"mcpServers"`
 			} `json:"request"`
 			Message struct {
 				Content json.RawMessage `json:"content"`
@@ -61,8 +64,11 @@ func claudeQuery(cfg config) int {
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
+				if len(message.Request.McpServers) > 0 && string(message.Request.McpServers) != "{}" {
+					return claudeChat(cfg, args, input, line)
+				}
 				system = claudeText(message.Request.SystemPrompt)
-				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion}
+				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg)}
 			case "get_settings":
 				if control, err := dialControl(cfg, nil); err == nil {
 					_ = control.start().call(context.Background(), methodModelDiscovery, struct{}{}, nil)
@@ -79,6 +85,42 @@ func claudeQuery(cfg config) int {
 			code = run.serve(cfg)
 		}
 	}
+}
+
+// ClaudeAccount is the email a signed-in stand-in claude answers initialize with.
+const ClaudeAccount = "ada@example.com"
+
+const claudeSignedOut = "claude-signed-out"
+
+// claudeAccount is the account initialize answers with: Claude Code 2.1.353 signed out with no API key answers
+// tokenSource "none" and apiProvider "firstParty"; signed in, the stand-in names ClaudeAccount and a token source other than "none", which no recording has measured.
+func claudeAccount(cfg config) map[string]any {
+	if _, err := os.Stat(filepath.Join(cfg.Bin, claudeSignedOut)); err == nil {
+		return map[string]any{"tokenSource": "none", "apiProvider": "firstParty"}
+	}
+	return map[string]any{"email": ClaudeAccount, "tokenSource": "claude.ai", "apiProvider": "firstParty"}
+}
+
+// claudeAuth is claude auth login and logout: each flips whether the stand-in is signed in.
+func claudeAuth(cfg config, args []string) int {
+	marker := filepath.Join(cfg.Bin, claudeSignedOut)
+	var err error
+	switch {
+	case slices.Equal(args, []string{"auth", "login"}):
+		if err = os.Remove(marker); os.IsNotExist(err) {
+			err = nil
+		}
+	case slices.Equal(args, []string{"auth", "logout"}):
+		err = os.WriteFile(marker, nil, 0o600)
+	default:
+		fmt.Fprintf(os.Stderr, "fake claude: no auth command %q\n", args)
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake claude:", err)
+		return 1
+	}
+	return 0
 }
 
 func claudeIdle() map[string]any {

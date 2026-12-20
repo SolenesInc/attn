@@ -75,8 +75,8 @@ func sweepOf(agent string) sweep {
 	return s
 }
 
-// SweptEfforts are the efforts agent offered on each model its sweep reached, without claude-agent-acp's stand-in
-// effort "default"; an empty list for a model it offered none on.
+// SweptEfforts are the efforts agent offered on each model its sweep reached, without a stand-in effort "default"; an
+// empty list for a model it offered none on.
 func SweptEfforts(agent string) map[string][]string {
 	efforts := map[string][]string{}
 	for model, option := range sweepOf(agent) {

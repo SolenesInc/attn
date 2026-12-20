@@ -36,7 +36,7 @@ func New(def chatdef.Definition, host harness.Host, deps Deps, mapper func(*Chat
 	return &Harness{def: def, host: host, deps: deps, mapper: mapper, chats: map[harness.SessionID]*Chat{}}
 }
 
-var ErrOff = fmt.Errorf("chats over ACP are off: turn on %s", setting.ChatAgentsEnabled.Key)
+var ErrOff = fmt.Errorf("chats are off: turn on %s", setting.ChatAgentsEnabled.Key)
 
 func (h *Harness) Enabled() bool { return setting.ParseBool(h.host.Setting(setting.ChatAgentsEnabled)) }
 

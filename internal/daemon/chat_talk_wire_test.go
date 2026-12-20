@@ -86,6 +86,28 @@ func TestStopEndsTheChatsRunAndItsRowNamesTheStopWithTheWordsThatWaitedAndContin
 	}
 }
 
+// answerTo sends words to a chat and returns the text of the first assistant row after them, read off a screen.
+func answerTo(t *testing.T, app *testworld.Peer, session, request, words string) string {
+	t.Helper()
+	screen := watchChat(t, app, session, "answer-"+request, nil)
+	screen.next()
+	before := len(screen.rows)
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: words}))
+	for {
+		sent := false
+		for _, r := range screen.rows[before:] {
+			switch {
+			case r.Tag == "user" && r.Text == words:
+				sent = true
+			case sent && r.Tag == "assistant":
+				return r.Text
+			}
+		}
+		screen.ack(screen.n)
+		screen.next()
+	}
+}
+
 func stopOf(t *testing.T, row chatRow) (string, []string) {
 	t.Helper()
 	if row.Tag == "entry" {
@@ -103,7 +125,8 @@ func stopOf(t *testing.T, row chatRow) (string, []string) {
 func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *testing.T) {
 	w := newCrewWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	session := acpChatFake(fakeagent.Claude).idle(t, w, app)
+	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) { task.Answer("ready") })
+	session := claudeChatFake().idle(t, w, app)
 	for _, member := range []string{"ash", "rowan"} {
 		if _, err := cli.CrewCreate(member, string(fakeagent.Claude)); err != nil {
 			t.Fatal(err)
@@ -114,9 +137,7 @@ func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *tes
 	runsOn := func(step, id, model, effort string) {
 		t.Helper()
 		asked++
-		chatTurn(t, app, id, "model-check-"+strconv.Itoa(asked), "model")
-		rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(id)}).Rows
-		if got, want := rows[len(rows)-1].Text, "on "+model+" at "+effort; got != want {
+		if got, want := answerTo(t, app, id, "model-check-"+strconv.Itoa(asked), "model"), "on "+model+" at "+effort; got != want {
 			t.Fatalf("%s: the chat answers %q, want %q", step, got, want)
 		}
 	}
@@ -141,8 +162,8 @@ func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *tes
 	runsOn("a chat with no pick and a terminal default", newChat("default"), "default", "default")
 	setSetting(t, app, "default_terminal_model_claude", "")
 
-	requireTalked(t, "pick haiku at high", pickModel(t, app, session, "model-1", "haiku", "high"))
-	runsOn("the chat that picked", session, "haiku", "high")
+	requireTalked(t, "pick sonnet at high", pickModel(t, app, session, "model-1", "claude-sonnet-fake", "high"))
+	runsOn("the chat that picked", session, "claude-sonnet-fake", "high")
 	runsOn("a chat after the pick", newChat("next"), "default", "default")
 	crewRunsOn("a crew member after the pick, with no default", "ash", "default", "default")
 
@@ -151,9 +172,9 @@ func TestAPickInAChatChangesThatChatAloneAndNoTerminalDefaultReachesAChat(t *tes
 	}
 	runsOn("a chat after a refused pick", newChat("refused"), "default", "default")
 
-	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("opus") })
-	runsOn("a chat that names its model", named, "opus", "default")
-	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "opus", "low"))
+	named := newChat("named", func(m *protocol.SpawnSessionMessage) { m.Model = protocol.Ptr("claude-opus-fake") })
+	runsOn("a chat that names its model", named, "claude-opus-fake", "default")
+	requireTalked(t, "pick opus at low", pickModel(t, app, named, "model-3", "claude-opus-fake", "low"))
 	setSetting(t, app, "default_terminal_model_claude", "haiku")
 	runsOn("a chat after a pick, with a terminal default", newChat("after"), "default", "default")
 	crewRunsOn("a crew member with a terminal default", "rowan", "default", "default")

@@ -275,8 +275,8 @@ func TestATierOverrideBelongsToTheAdapterWhoseModelItNames(t *testing.T) {
 		model     string
 		want      tiered
 	}{
-		{"a chat on claude reads its chat adapter's override", `[{"harness":"claude","kind":"chat","model":"haiku","tier":"deep"}]`, "claude", protocol.SessionKindChat, "haiku", overridden},
-		{"a chat on claude ignores a released override with no kind", `[{"harness":"claude","model":"haiku","tier":"deep"}]`, "claude", protocol.SessionKindChat, "haiku", shipped(protocol.ModelTierLight)},
+		{"a chat on claude reads its chat adapter's override", `[{"harness":"claude","kind":"chat","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindChat, "claude-haiku-fake", overridden},
+		{"a chat on claude ignores a released override with no kind", `[{"harness":"claude","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindChat, "claude-haiku-fake", shipped(protocol.ModelTierLight)},
 		{"a terminal on claude reads a released override with no kind", `[{"harness":"claude","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindTerminal, "claude-haiku-fake", overridden},
 		{"a terminal on claude ignores a chat adapter's override", `[{"harness":"claude","kind":"chat","model":"claude-haiku-fake","tier":"deep"}]`, "claude", protocol.SessionKindTerminal, "claude-haiku-fake", shipped(protocol.ModelTierLight)},
 		{"a chat on codex reads its chat adapter's override of a model both adapters list", `[{"harness":"codex","kind":"chat","model":"gpt-6-luna","tier":"deep"}]`, "codex", protocol.SessionKindChat, "gpt-6-luna", overridden},

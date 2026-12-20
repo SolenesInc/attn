@@ -1,8 +1,6 @@
 package daemon_test
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -180,20 +178,17 @@ func TestASignedInPiChatOffersPisModelsAndEffortsAndRunsItsNextTurnOnThePick(t *
 	}
 }
 
-// Each chat harness's fake answers a switch to a model with the thought_level its agent answered for that model in the
-// sweeps on seed s-w2xhhp, and claude-agent-acp states each model's efforts to a client that declares JetBrains' AIR, as
-// 0.115.1 did. Codex's fake lists three models its sweep never reached and refuses a switch to them.
+// Each ACP chat harness's fake answers a switch to a model with the thought_level its agent answered for that model in
+// the sweeps on seed s-w2xhhp. Codex's fake lists three models its sweep never reached and refuses a switch to them.
 func TestEachChatModelOffersTheEffortsItsAgentOffersOnIt(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy, fakeagent.Pi)
 	w.SignInToACP(fakeagent.PiACPAgentName)
-	w.PlayRecordedClaude()
 	app := w.App()
 	for _, tc := range []struct {
 		harness, agent, starting, effort string
 		has                              map[string][]string
 		unknown                          []string
 	}{
-		{"claude", fakeagent.ScriptedACPAgentName, "opus", "high", map[string][]string{"claude-opus-4-6": {"low", "medium", "high", "max"}, "claude-haiku-4-5-20251001": {}}, nil},
 		{"codex", fakeagent.CodexACPAgentName, "gpt-6.2-sol", "low", map[string][]string{"gpt-6-luna": {"low", "medium", "high", "xhigh", "max"}, "gpt-6.2-astra": {"low", "medium", "high", "xhigh", "max", "ultra"}}, []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.5"}},
 		{"pi", fakeagent.PiACPAgentName, "openai/gpt-5.5", "medium", map[string][]string{"openai/gpt-4o": {"off"}, "openai/o3": {"low", "medium", "high"}, "openai/gpt-6.2-sol": {"low", "medium", "high", "xhigh", "max"}}, nil},
 		{"agy", "agy", "gemini-4-neon", "high", map[string][]string{"gemini-4-carbon": {"low", "medium", "high"}, "gemini-4-hydrogen": {"low", "medium", "high", "xhigh"}, "gemini-pro-orchestrator": {}}, nil},
@@ -233,46 +228,5 @@ func TestEachChatModelOffersTheEffortsItsAgentOffersOnIt(t *testing.T) {
 				t.Fatalf("the models with a default effort are %q, want only the starting model, %q", defaults, want)
 			}
 		})
-	}
-}
-
-// The scripted claude-agent-acp states efforts for Opus, which its stand-in runs, that its thought_level does not offer.
-func TestClaudesStatedEffortsThatDisagreeWithItsOwnLeaveEveryOtherModelUnknown(t *testing.T) {
-	w := newWorld(t)
-	w.StateClaudeEfforts(map[string][]string{"default": {"low", "medium", "high", "max"}, fakeagent.FakeACPDefaultRuns: {"low", "medium", "high", "max"}, "haiku": {"low"}})
-	app := w.App()
-	catalog := harnessCatalog(app, "claude", protocol.SessionKindChat, true)
-	if !catalog.Success || len(catalog.Models) != len(fakeagent.FakeACPModels) {
-		t.Fatalf("Claude's models answered %+v", catalog)
-	}
-	own := fakeagent.FakeACPEfforts[1:]
-	for _, m := range catalog.Models {
-		want, support := []string{}, protocol.ModelCapabilitySupportUnknown
-		if m.ID == "default" || m.ID == fakeagent.FakeACPDefaultRuns {
-			want, support = own, protocol.ModelCapabilitySupportSupported
-		}
-		if m.EffortSupport != support || !slices.Equal(m.EffortLevels, want) {
-			t.Errorf("%s offers %q (%s), want %q (%s)", m.ID, m.EffortLevels, m.EffortSupport, want, support)
-		}
-	}
-	logged, err := os.ReadFile(filepath.Join(w.Dir, "daemon.log"))
-	if want := `claude: agent version "" states the efforts ["low" "medium" "high" "max"] for its starting model default`; err != nil || !strings.Contains(string(logged), want) {
-		t.Fatalf("the daemon log does not say %q (%v)", want, err)
-	}
-}
-
-func TestAClaudeStandInThatStatesNoEffortsKeepsItsOwnAndEveryOtherModelKeepsWhatItStates(t *testing.T) {
-	w := newWorld(t)
-	w.StateClaudeEfforts(map[string][]string{fakeagent.FakeACPDefaultRuns: {"low", "medium", "high", "max"}, "haiku": {"low"}})
-	app := w.App()
-	catalog := harnessCatalog(app, "claude", protocol.SessionKindChat, true)
-	if !catalog.Success || len(catalog.Models) != len(fakeagent.FakeACPModels) {
-		t.Fatalf("Claude's models answered %+v", catalog)
-	}
-	want := map[string][]string{"default": fakeagent.FakeACPEfforts[1:], fakeagent.FakeACPDefaultRuns: fakeagent.FakeACPEfforts[1:], "haiku": {"low"}}
-	for _, m := range catalog.Models {
-		if m.EffortSupport != protocol.ModelCapabilitySupportSupported || !slices.Equal(m.EffortLevels, want[m.ID]) {
-			t.Errorf("%s offers %q (%s), want %q", m.ID, m.EffortLevels, m.EffortSupport, want[m.ID])
-		}
 	}
 }

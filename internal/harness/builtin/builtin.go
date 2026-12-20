@@ -10,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/opencode"
 	"github.com/victorarias/attn/internal/harness/internal/plugin"
+	"github.com/victorarias/attn/internal/harness/internal/streamjson"
 	"github.com/victorarias/attn/internal/harnesshost"
 )
 
@@ -31,7 +32,8 @@ func All(host func(owner string) harness.Host, chats Chats) []harness.Harness {
 }
 
 var chatAdapters = map[chatdef.Protocol]func(chatdef.Definition, harness.Adapter, harness.Host, chat.Deps) harness.ChatAdapter{
-	chatdef.ACP: acp.New,
+	chatdef.ACP:        acp.New,
+	chatdef.StreamJSON: streamjson.New,
 }
 
 type PluginHarnesses interface {

@@ -22,8 +22,8 @@ func inChat(m *protocol.SpawnSessionMessage) { m.Kind = protocol.Ptr(protocol.Se
 
 func acpChatOutpostPair(t *testing.T, beforeStart ...func(*testworld.OutpostPair)) *testworld.OutpostPair {
 	t.Helper()
-	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
-	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	for _, fn := range beforeStart {
 		fn(pair)
@@ -31,7 +31,7 @@ func acpChatOutpostPair(t *testing.T, beforeStart ...func(*testworld.OutpostPair
 	pair.Start()
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
-	awaitAgentAvailable(outpost.App(), fakeagent.Claude)
+	awaitAgentAvailable(outpost.App(), fakeagent.Codex)
 	return pair
 }
 
@@ -95,7 +95,7 @@ func TestAnACPChatOnAnOutpostStreamsToTheHomeAndLosesNoRowWhenItsBridgeDropsOrIt
 	t.Parallel()
 	pair := acpChatOutpostPair(t)
 	app := pair.App
-	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	session := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	requireOutpostCopyIsAChat(t, pair, session)
 	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
@@ -274,6 +274,37 @@ func TestAChatOnAnOutpostSwitchesHarnessAndEveryRowOfItNamesTheNewOneAlsoAfterTh
 	}
 }
 
+func TestAClaudeChatOnAnOutpostRunsTheOutpostsClaudeAndStreamsItsTurnToTheHome(t *testing.T) {
+	t.Parallel()
+	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	pair.Start()
+	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
+	requireStdout(t, home.Attn("settings", "set", "chat_agents_enabled", "true"), "true")
+	awaitAgentAvailable(outpost.App(), fakeagent.Claude)
+	app := pair.App
+	session := pair.Home.Spawn(app, fakeagent.Claude, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	screen := watchCourier(t, app, session, "screen-1", nil)
+	sendToChat(t, app, session, "words-1", "find the flaky test")
+	task := pair.Outpost.HeadlessTask()
+	if !strings.HasPrefix(task.Argv[0], pair.Outpost.Dir) || task.Prompt != "find the flaky test" {
+		t.Fatalf("the chat's turn ran %q with %q, want the outpost's claude taking the words", task.Argv, task.Prompt)
+	}
+	task.Answer("found it")
+	for !slices.ContainsFunc(screen.rows, func(r courierRow) bool { return r.Tag == "assistant" }) {
+		screen.next()
+		screen.ack()
+	}
+	if got, want := strings.Join(chatTexts(t, app, session), " | "), "user: find the flaky test | assistant: found it"; got != want {
+		t.Fatalf("the home reads the chat on the outpost as %q, want %q", got, want)
+	}
+	if hosts, _ := filepath.Glob(filepath.Join(pair.Home.Dir, "harness-hosts", "*")); len(hosts) != 0 {
+		t.Fatalf("the home runs harness hosts %q for a chat on the outpost, want none", hosts)
+	}
+}
+
 const acpPrompt = "session/prompt"
 
 func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDuringItsLaunch(t *testing.T) {
@@ -293,7 +324,7 @@ func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDurin
 	}
 	session := protocol.SessionID(uuid.NewString())
 	app.Send(protocol.SpawnSessionMessage{
-		Cmd: protocol.CmdSpawnSession, ID: session, Agent: string(fakeagent.Claude), Cwd: dir, ProfileID: app.SelectedProfile(),
+		Cmd: protocol.CmdSpawnSession, ID: session, Agent: string(fakeagent.Codex), Cwd: dir, ProfileID: app.SelectedProfile(),
 		Placement: &protocol.SessionPlacement{}, Cols: 100, Rows: 30, Host: protocol.Ptr(pair.Host),
 		Kind: protocol.Ptr(protocol.SessionKindChat), InitialPrompt: protocol.Ptr("find the flaky test"),
 	})

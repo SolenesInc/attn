@@ -14,7 +14,7 @@ func signedOutClaudeChat(t *testing.T) *testworld.Peer {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "chat_agents_enabled", "true")
-	w.SignOutOfACP(fakeagent.ScriptedACPAgentName)
+	w.SignOutOfClaude()
 	return app
 }
 

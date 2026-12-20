@@ -72,8 +72,10 @@ func TestAClaudeConversationIsOpenInOneKindOfSessionAtATime(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	chat := acpChat(t, w, app, fakeagent.Claude, "hello")
+	first := w.HeadlessTask()
+	first.Answer("hi")
 	idleRows(t, app, chat, 0)
-	held := w.AwaitACPRead("session/new").Session
+	held := first.Session
 	refused, _, _ := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
 		m.ResumeSessionID = protocol.Ptr(held)
 	})

@@ -151,25 +151,11 @@ func (k *Kit) SignInToACP(agent string) {
 	}
 }
 
-// PlayRecordedClaude makes the scripted claude-agent-acp answer initialize and session/new as claude-agent-acp
-// 0.115.1 answered a client that declared JetBrains' AIR, signed in to a Claude subscription
-// (journals/claude-agent-acp.journal), and each model switch as its sweep did.
-func (k *Kit) PlayRecordedClaude() {
+// SignOutOfClaude signs the stand-in claude out, as `claude auth logout` does: initialize then answers with no
+// account until a run of `claude auth login` signs it in.
+func (k *Kit) SignOutOfClaude() {
 	k.t.Helper()
-	if err := os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-recorded"), nil, 0o600); err != nil {
-		k.t.Fatal(err)
-	}
-}
-
-// StateClaudeEfforts makes the scripted claude-agent-acp state efforts, by model, to a client that declares JetBrains'
-// AIR, in place of the efforts its thought_level offers on every model.
-func (k *Kit) StateClaudeEfforts(efforts map[string][]string) {
-	k.t.Helper()
-	data, err := json.Marshal(efforts)
-	if err == nil {
-		err = os.WriteFile(filepath.Join(k.cfg.Bin, ScriptedACPAgentName+"-air-efforts.json"), data, 0o600)
-	}
-	if err != nil {
+	if err := os.WriteFile(filepath.Join(k.cfg.Bin, claudeSignedOut), nil, 0o600); err != nil {
 		k.t.Fatal(err)
 	}
 }
@@ -245,7 +231,7 @@ func (k *Kit) Env() []string {
 		"PATH=" + k.cfg.Bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"ATTN_CLAUDE_EXECUTABLE=" + k.claude,
 		"ATTN_CODEX_EXECUTABLE=" + filepath.Join(k.cfg.Bin, string(Codex)),
-		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, ScriptedACPAgentName),
+		"ATTN_CLAUDE_CHAT_EXECUTABLE=" + k.claude,
 		"ATTN_CODEX_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, CodexACPAgentName),
 		"ATTN_AGY_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "agy"),
 		"ATTN_OPENCODE_CHAT_EXECUTABLE=" + filepath.Join(k.cfg.Bin, "opencode"),

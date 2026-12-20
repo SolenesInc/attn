@@ -1,6 +1,7 @@
 package fakeagent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,11 +18,14 @@ const (
 )
 
 type headlessTask struct {
-	Harness Harness `json:"harness"`
-	Prompt  string  `json:"prompt"`
-	Model   string  `json:"model,omitempty"`
-	Effort  string  `json:"effort,omitempty"`
-	Refusal string  `json:"refusal,omitempty"`
+	Harness      Harness `json:"harness"`
+	Chat         bool    `json:"chat,omitempty"`
+	Prompt       string  `json:"prompt"`
+	Model        string  `json:"model,omitempty"`
+	Effort       string  `json:"effort,omitempty"`
+	Refusal      string  `json:"refusal,omitempty"`
+	Instructions string  `json:"instructions,omitempty"`
+	Session      string  `json:"session,omitempty"`
 	launchedAs
 }
 
@@ -38,16 +42,18 @@ type headlessAnswer struct {
 }
 
 type HeadlessTask struct {
-	Harness Harness
-	Prompt  string
-	Model   string
-	Effort  string
-	Argv    []string
-	Env     []string
-	Dir     string
-	answer  chan headlessAnswer
-	exited  <-chan struct{}
-	t       testing.TB
+	Harness      Harness
+	Prompt       string
+	Instructions string
+	Session      string
+	Model        string
+	Effort       string
+	Argv         []string
+	Env          []string
+	Dir          string
+	answer       chan headlessAnswer
+	exited       <-chan struct{}
+	t            testing.TB
 }
 
 func (task *HeadlessTask) Answer(text string) {
@@ -88,7 +94,10 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 		k.fail(fmt.Sprintf("fake %s cannot script this headless task: %s", asked.Harness, asked.Refusal))
 		return headlessAnswer{Failure: asked.Refusal}, nil
 	}
-	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Model: asked.Model, Effort: asked.Effort,
+	if asked.Chat && lastLine(asked.Prompt) == ModelPrompt {
+		return headlessAnswer{Text: "on " + cmp.Or(asked.Model, "default") + " at " + cmp.Or(asked.Effort, "default")}, nil
+	}
+	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Instructions: asked.Instructions, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
 		Argv: asked.Argv, Env: asked.Env, Dir: asked.Dir, answer: make(chan headlessAnswer, 1), exited: f.peer.done, t: k.t}
 	if answerer := k.headlessAnswerer(); answerer != nil {
 		answerer(task)
@@ -105,6 +114,15 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 	case <-f.peer.done:
 		return headlessAnswer{}, errPeerClosed
 	}
+}
+
+// ModelPrompt is the line the kit answers for a stand-in claude chat's turn, with "on <model> at <effort>" of what
+// the turn runs on, as the scripted ACP agent's model script answers.
+const ModelPrompt = "model"
+
+func lastLine(prompt string) string {
+	lines := strings.Split(strings.TrimSpace(prompt), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 func (k *Kit) failUnansweredHeadlessTasks() {

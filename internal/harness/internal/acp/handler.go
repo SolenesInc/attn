@@ -23,16 +23,15 @@ type handler struct {
 	c       *chat.Chat
 	agent   chat.Agent
 
-	loaded     bool
-	seen       int64
-	newest     chatlog.Entry
-	message    string
-	run        *openRun
-	usage      *acpconn.UsageUpdate
-	model      *chatlog.Model
-	caps       acpconn.AgentCapabilities
-	turned     bool
-	background bool
+	loaded  bool
+	seen    int64
+	newest  chatlog.Entry
+	message string
+	run     *openRun
+	usage   *acpconn.UsageUpdate
+	model   *chatlog.Model
+	caps    acpconn.AgentCapabilities
+	turned  bool
 
 	calls      map[string]chatlog.Call
 	afterStop  bool
@@ -217,7 +216,6 @@ func (h *handler) Step(st *chat.Step) error {
 	if err := h.pump(s, stored); err != nil {
 		return err
 	}
-	s.Idle(h.harness.def.MarksBackground && s.session != "" && h.run == nil && len(stored) == 0 && !h.background)
 	return nil
 }
 
@@ -474,7 +472,7 @@ func (h *handler) update(s *step, got received) error {
 		if h.startupNotice(n.Update.Kind, u) {
 			return nil
 		}
-		if h.takesWork(s) {
+		if h.run != nil {
 			h.chunk(s, n.Update.Kind, u, got)
 		}
 	case *acpconn.ToolCall:
@@ -524,14 +522,6 @@ func metaText(result json.RawMessage, path []string) string {
 	return text
 }
 
-func (h *handler) takesWork(s *step) bool {
-	if h.run == nil && h.harness.def.OwnWork && !h.afterStop && s.session != "" && s.waiting(setupMethods...) == nil {
-		h.run = &openRun{own: true}
-		h.turned = true
-	}
-	return h.run != nil
-}
-
 func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got received) {
 	if u.Content.Type != "text" || u.Content.Text == "" {
 		return
@@ -561,7 +551,7 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 		return err
 	}
 	if !known {
-		if kind != acpconn.UpdateToolCall || !h.takesWork(s) {
+		if kind != acpconn.UpdateToolCall || h.run == nil {
 			return nil
 		}
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
@@ -572,7 +562,6 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 	if running && call.Status == chatlog.CallDone && !movesOrDeletes(call) {
 		h.c.ReportTool(call)
 	}
-	h.background = h.background || call.Task != ""
 	if known {
 		s.Change(chatlog.Set{ID: id, Data: call})
 		return nil
@@ -733,11 +722,6 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 }
 
 func (h *handler) load(ctx context.Context) error {
-	background, err := h.c.Log().Backgrounded(ctx, callID(h.agent.ID, ""))
-	if err != nil {
-		return err
-	}
-	h.background = background
 	h.unprompted = true
 	model, err := chat.ModelOf(ctx, h.c.Log())
 	if err != nil {
@@ -777,7 +761,6 @@ func (h *handler) observe(e chatlog.Entry) {
 	if call, ok := e.Data.(chatlog.Call); ok {
 		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
 			h.calls[toolCall] = call
-			h.background = h.background || call.Task != ""
 		}
 	}
 	if e.Seq <= h.last {
