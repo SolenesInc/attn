@@ -388,10 +388,16 @@ func (r *run) event(name string) {
 	r.mu.Unlock()
 }
 
+// await waits for the event's next occurrence, or for the end that rules it out: a call answers whatever ends, and a
+// callback the query asked before it ended still runs after the end, where the reference ran it at the ask, so a
+// callback's events end only once every callback returned.
 func (r *run) await(name string) {
-	ended := r.done
-	if strings.HasPrefix(name, "call:") {
+	var ended <-chan struct{} = r.done
+	switch {
+	case strings.HasPrefix(name, "call:"):
 		ended = nil
+	case r.q != nil && (strings.HasPrefix(name, "callback:") || strings.HasPrefix(name, "wait:")):
+		ended = r.q.Done()
 	}
 	r.mu.Lock()
 	if r.awaited == nil {
@@ -607,8 +613,14 @@ type abortWatch struct {
 	recorded chan struct{}
 }
 
-func (d *driver) watchAbort(ctx context.Context, name string, input any) abortWatch {
+// watchAbort records the abort of a callback that waits for a resolve step. A callback that answers at once has
+// answered, in the reference, before the SDK reads anything that could abort it.
+func (d *driver) watchAbort(ctx context.Context, name, wait string, input any) abortWatch {
 	w := abortWatch{recorded: make(chan struct{})}
+	if wait == "" {
+		w.stop = func() bool { return true }
+		return w
+	}
 	w.stop = context.AfterFunc(ctx, func() {
 		d.Aborted(name, input)
 		close(w.recorded)

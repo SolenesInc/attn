@@ -65,7 +65,7 @@ func (d *driver) inOrder(name string, answers []sdkparity.CallAnswer) func(conte
 		if n >= len(answers) {
 			return nil, fmt.Errorf("the scenario answers %s %d times, not %d", name, len(answers), n+1)
 		}
-		aborted := d.watchAbort(ctx, name, input)
+		aborted := d.watchAbort(ctx, name, answers[n].Wait, input)
 		defer aborted.stop()
 		if err := d.Callback(ctx, name, answers[n].Wait, release); err != nil {
 			return nil, err

@@ -39,12 +39,15 @@ func (e *ExitError) Kind() ErrorKind {
 }
 
 func (s *State) exited(ev Exited, to Effects) {
-	calls := s.d.Calls
-	s.d.Calls = nil
+	calls, asks := s.d.Calls, s.d.Asks
+	s.d.Calls, s.d.Asks = nil, nil
 	s.d.Ended = true
 	s.touch()
 	for _, c := range calls {
 		to.Resolve(Resolve{Ref: c.Ref, Err: ErrClosed})
+	}
+	for _, a := range asks {
+		to.Cancel(Cancel{ID: a.ID})
 	}
 	if s.d.Frames.Open {
 		s.runEnded(RunEndExit, nil, to)

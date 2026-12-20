@@ -51,7 +51,7 @@ func (d *driver) hookAnswer(event string, h sdkparity.HookAnswer) claudesdk.Hook
 	answer := h.Answer
 	return func(ctx context.Context, input claudesdk.HookInput, toolUseID claudesdk.Opt[string]) (claudesdk.HookJSONOutput, error) {
 		release := d.enter(ctx)
-		aborted := d.watchAbort(ctx, event, hookArguments{input, toolUseID})
+		aborted := d.watchAbort(ctx, event, h.Wait, hookArguments{input, toolUseID})
 		defer aborted.stop()
 		if err := d.Callback(ctx, event, h.Wait, release); err != nil {
 			return nil, err

@@ -23,7 +23,7 @@ func permissionsCallbacks(o *claudesdk.Options, cb sdkparity.Callbacks, d *drive
 		if !ok {
 			return nil, fmt.Errorf("the scenario has no canUseTool answer left for %s", toolName)
 		}
-		aborted := d.watchAbort(ctx, "canUseTool", args)
+		aborted := d.watchAbort(ctx, "canUseTool", entry.Wait, args)
 		defer aborted.stop()
 		if err := d.Callback(ctx, "canUseTool", entry.Wait, release); err != nil {
 			return nil, err

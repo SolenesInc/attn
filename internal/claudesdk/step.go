@@ -303,7 +303,7 @@ func (s *State) matchResponse(m Message, to Effects) {
 
 func (s *State) inbound(m Message, to Effects) {
 	var frame ControlRequestFrame
-	if json.Unmarshal(m.Raw, &frame) != nil || s.asking(frame.RequestID) {
+	if json.Unmarshal(m.Raw, &frame) != nil || s.asking(frame.RequestID) || s.d.Lifecycle.Closing {
 		return
 	}
 	subtype := jsonString(subtypeOf(frame.Request))
