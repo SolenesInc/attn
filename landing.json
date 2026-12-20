@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "d72c325c4c7c263b85844b0a312d7bac03f0c242",
+  "head": "db83ac856c2fd31caf00718b7b0e30e8769af7f8",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 41.93,
+    "ranOn": "db83ac856c2fd31caf00718b7b0e30e8769af7f8"
+  },
+  "acknowledgedFlake": {
+    "test": "go vet ./internal/linked",
+    "owner": "s-16pv4z"
+  },
+  "recordings": []
+}
