@@ -864,9 +864,7 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
     };
-    if setting::on(&state.facts.settings, SURFACES) {
-        state.views.scripts.show_surfaces();
-    }
+    (state.views.scripts).show_surfaces(setting::on(&state.facts.settings, SURFACES));
     let changes = state.modules.feed(&state.facts, seen);
     if state.facts.phones.is_none()
         && !state.modules.phones_asked

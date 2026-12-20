@@ -5065,7 +5065,7 @@ model ModuleScreen {
   name: string;
   title?: string; // The title module.toml gives it; absent when it gives none
   script?: string; // Its path in the module's folder; absent on a surface screen
-  surface?: string; // The data name of the surface it draws in place of a script, while surfaces_enabled is on
+  surface?: string; // The data name of the surface it draws in place of a script; the app shows such a screen only while surfaces_enabled is on
   place: ModulePlace;
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
 }

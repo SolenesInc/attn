@@ -81,7 +81,7 @@ impl Tree {
         self.at.clear();
         self.children.clear();
         if let Some(Data::Map(nodes)) = kept.get(&self.nodes) {
-            for (id, node) in nodes {
+            for (id, node) in nodes.iter().filter(|(id, _)| id.as_str() != ROOT) {
                 let (parent, at) = place_of(node);
                 self.children
                     .entry(parent.clone())
@@ -112,6 +112,7 @@ impl Tree {
                 ids.push(&path[self.nodes.len()]);
             }
         }
+        ids.retain(|id| *id != ROOT);
         ids.sort_unstable();
         ids.dedup();
         self.refresh(kept, &ids);
@@ -598,7 +599,7 @@ impl<S: 'static> Walk<'_, S> {
         let (id, action, event) = (id.to_owned(), action.to_owned(), event.to_owned());
         Rc::new(
             move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
-                if screen.surfaces().busy(&surface, &id) {
+                if !screen.shows_surfaces() || screen.surfaces().busy(&surface, &id) {
                     return;
                 }
                 let dragged = field_text(&fields, "dragged");
@@ -737,6 +738,9 @@ pub(crate) fn node<S: 'static>(
             .string("from")
             .ok_or("ui.surface needs from = the data name of a surface, such as \"kanban.board\"")?
             .to_owned();
+        if !screen.shows_surfaces() {
+            return Ok(col());
+        }
         Ok(draw::<S>(&screen, &doors, fields, &from, args.dark()))
     })
     .props(|n| n == "from")

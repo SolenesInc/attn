@@ -120,8 +120,8 @@ impl Shared {
         logos.of.get(harness).or(logos.other.as_ref()).cloned()
     }
 
-    pub(crate) fn show_surfaces(&self) {
-        self.surfaces.set(true);
+    pub(crate) fn show_surfaces(&self, shown: bool) {
+        self.surfaces.set(shown);
     }
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {

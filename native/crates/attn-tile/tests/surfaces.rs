@@ -122,7 +122,7 @@ fn fields(world: &mut World) -> &mut Fields {
 fn boards(names: &[&str]) -> Window {
     let screens: Vec<(&str, &str)> = names.iter().map(|name| (*name, BOARD)).collect();
     Window::screens(&screens, world::CELL, |world| {
-        world.scripts.show_surfaces();
+        world.scripts.show_surfaces(true);
         world.scripts.keep_fields(fields);
     })
 }
@@ -481,6 +481,54 @@ fn a_check_whose_action_runs_ignores_a_second_press_and_shows_a_refusal() {
         calls(&mut window).len(),
         1,
         "after the outcome a press runs again"
+    );
+}
+
+#[test]
+fn a_running_screen_draws_no_surface_and_runs_no_action_while_surfaces_are_off() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    let mut changes = start();
+    changes.push(check("c1.done", "c1", "Done", false));
+    apply(&mut window, changes);
+    let (x, y) = window
+        .rt
+        .find("board/kanban.board/c1.done")
+        .expect("the check is drawn while surfaces are on");
+
+    window.update(|world| world.scripts.show_surfaces(false));
+    window.frames(3);
+    assert!(
+        window.rt.find("board/kanban.board/c1").is_none(),
+        "the surface still draws while surfaces are off: {}",
+        said(&window)
+    );
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    assert!(
+        calls(&mut window).is_empty(),
+        "a press where the check was runs nothing while surfaces are off"
+    );
+
+    window.update(|world| world.scripts.show_surfaces(true));
+    window.frames(3);
+    assert!(
+        window.rt.find("board/kanban.board/c1.done").is_some(),
+        "the surface draws again once surfaces are on: {}",
+        said(&window)
+    );
+}
+
+#[test]
+fn a_kept_node_with_an_empty_id_is_not_drawn() {
+    let mut window = boards(&["board"]);
+    let mut changes = start();
+    changes.push(node("", "col", "", "z", map(&[])));
+    apply(&mut window, changes);
+    assert!(
+        window.rt.find("board/kanban.board/c1").is_some(),
+        "the board draws around a node with an empty id: {}",
+        said(&window)
     );
 }
 

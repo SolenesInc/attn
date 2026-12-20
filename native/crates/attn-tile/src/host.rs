@@ -373,9 +373,10 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     }
 
     /// Lets module screens draw surfaces, `ui.surface`, and the kinds as `ui.<kind>`, from the
-    /// next screen that starts.
-    pub fn show_surfaces(&self) {
-        self.shared.show_surfaces();
+    /// next screen that starts. While `shown` is false, `ui.surface` draws nothing and its
+    /// actions run nothing, in screens already running too.
+    pub fn show_surfaces(&self, shown: bool) {
+        self.shared.show_surfaces(shown);
     }
 
     /// What the person typed into screens' fields.
@@ -1302,6 +1303,7 @@ fn surface<S: 'static, K>(
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
         tile.screen.logos_at(),
+        tile.screen.shows_surfaces(),
         &typed,
     )
         .hash(&mut h);

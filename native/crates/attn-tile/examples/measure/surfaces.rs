@@ -227,7 +227,7 @@ impl Drawn {
         Drawn::Tile(Box::new(Window::screens(
             &[("board", RUST)],
             SIZE,
-            |world| world.scripts.show_surfaces(),
+            |world| world.scripts.show_surfaces(true),
         )))
     }
 
