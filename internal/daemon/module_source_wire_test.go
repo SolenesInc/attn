@@ -360,8 +360,8 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 			t.Fatal("after restore the app did not receive sessions.luau as it ships")
 		}
 		want := []protocol.ModuleScreen{
-			{Name: "bar", Script: "bar.luau", Place: protocol.ModulePlaceTitleBar, At: protocol.Ptr(protocol.ModuleAtMiddle)},
-			{Name: "sessions", Script: "sessions.luau", Place: protocol.ModulePlaceSidebar},
+			{Name: "bar", Script: protocol.Ptr("bar.luau"), Place: protocol.ModulePlaceTitleBar, At: protocol.Ptr(protocol.ModuleAtMiddle)},
+			{Name: "sessions", Script: protocol.Ptr("sessions.luau"), Place: protocol.ModulePlaceSidebar},
 		}
 		if !reflect.DeepEqual(builtIn.Screens, want) {
 			t.Fatalf("the app received the screens %+v, want %+v so it draws them without reading module.toml", builtIn.Screens, want)

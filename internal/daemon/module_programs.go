@@ -276,12 +276,16 @@ func (p *programProcess) readLines(out *os.File) {
 }
 
 type programLine struct {
-	Put     []string        `json:"put"`
-	Remove  []string        `json:"remove"`
-	Value   json.RawMessage `json:"value"`
-	Done    string          `json:"done"`
-	Outcome string          `json:"outcome"`
-	Reason  string          `json:"reason"`
+	Put     []string          `json:"put"`
+	Remove  []string          `json:"remove"`
+	Value   json.RawMessage   `json:"value"`
+	Done    string            `json:"done"`
+	Outcome string            `json:"outcome"`
+	Reason  string            `json:"reason"`
+	Hello   json.RawMessage   `json:"hello"`
+	Surface string            `json:"surface"`
+	Ops     []json.RawMessage `json:"ops"`
+	Nodes   json.RawMessage   `json:"nodes"`
 }
 
 func (d *Daemon) programSaid(p *programProcess, raw []byte) {
@@ -292,6 +296,14 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 	}
 	if line.Done != "" {
 		d.programAnswered(p, line.Done, line.Outcome, line.Reason)
+		return
+	}
+	if line.Hello != nil {
+		d.programHello(p)
+		return
+	}
+	if line.Surface != "" {
+		d.programSurface(p, line.Surface, line.Ops, line.Nodes)
 		return
 	}
 	var change modules.Change
@@ -309,6 +321,20 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		p.complain("a line with no one put, remove or done: %s", raw)
 		return
 	}
+	d.programWrites(p, func(manifest modules.Manifest) {
+		if err := refuseSurfaceWrite(manifest, change.Path); err != nil {
+			p.complain("%s: %v", strings.Join(change.Path, "/"), err)
+			return
+		}
+		if _, err := d.changeModuleData(p.key.profile, manifest, change); err != nil {
+			p.complain("%s: %v", strings.Join(change.Path, "/"), err)
+		}
+	})
+}
+
+// programWrites runs write with the manifest a program's lines write under while the program is
+// the module's own: the version it started from, or the running one once it was stopped.
+func (d *Daemon) programWrites(p *programProcess, write func(modules.Manifest)) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -323,9 +349,7 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		}
 		manifest = source.Manifest
 	}
-	if _, err := d.changeModuleData(p.key.profile, manifest, change); err != nil {
-		p.complain("%s: %v", strings.Join(change.Path, "/"), err)
-	}
+	write(manifest)
 }
 
 func (p *programProcess) complain(format string, args ...any) {

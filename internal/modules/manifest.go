@@ -56,12 +56,15 @@ type Manifest struct {
 	Commands []Command
 }
 
+// A Screen draws in a place with its Luau Script, or draws the surface its module keeps under the
+// data name Surface.
 type Screen struct {
-	Name   string
-	Title  string
-	Script string
-	Place  Place
-	At     At
+	Name    string
+	Title   string
+	Script  string
+	Surface string
+	Place   Place
+	At      At
 }
 
 type Data struct {
@@ -88,9 +91,22 @@ type Command struct {
 func (m Manifest) Scripts() []string {
 	scripts := make([]string, 0, len(m.Screens))
 	for _, screen := range m.Screens {
-		scripts = append(scripts, screen.Script)
+		if screen.Script != "" {
+			scripts = append(scripts, screen.Script)
+		}
 	}
 	return scripts
+}
+
+// Surface says whether a screen draws the data name as its surface, which then changes only
+// through a program's surface lines.
+func (m Manifest) Surface(name string) bool {
+	for _, screen := range m.Screens {
+		if screen.Surface == name {
+			return true
+		}
+	}
+	return false
 }
 
 type rawManifest struct {
@@ -103,10 +119,11 @@ type rawManifest struct {
 }
 
 type rawScreen struct {
-	Title  string `toml:"title"`
-	Script string `toml:"script"`
-	Place  string `toml:"place"`
-	At     string `toml:"at"`
+	Title   string `toml:"title"`
+	Script  string `toml:"script"`
+	Surface string `toml:"surface"`
+	Place   string `toml:"place"`
+	At      string `toml:"at"`
 }
 
 type rawData struct {
@@ -164,10 +181,19 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Screen) {
 		screen, at := raw.Screen[key], "screen."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Screen{Name: key, Title: strings.TrimSpace(screen.Title), Script: path.Clean(strings.TrimSpace(screen.Script)), Place: Place(strings.TrimSpace(screen.Place))}
+		parsed := Screen{Name: key, Title: strings.TrimSpace(screen.Title), Surface: strings.TrimSpace(screen.Surface), Place: Place(strings.TrimSpace(screen.Place))}
+		if strings.TrimSpace(screen.Script) != "" {
+			parsed.Script = path.Clean(strings.TrimSpace(screen.Script))
+		}
 		switch {
-		case strings.TrimSpace(screen.Script) == "":
-			problems = append(problems, at+": script is required")
+		case parsed.Surface != "" && parsed.Script != "":
+			problems = append(problems, at+": give script or surface, not both")
+		case parsed.Surface != "":
+			if _, declared := raw.Data[parsed.Surface]; !declared {
+				problems = append(problems, fmt.Sprintf("%s: surface %q is not a [data] the module declares", at, parsed.Surface))
+			}
+		case parsed.Script == "":
+			problems = append(problems, at+": script or surface is required: a .luau file, or the [data] a program draws")
 		case !strings.HasSuffix(parsed.Script, ".luau"):
 			problems = append(problems, fmt.Sprintf("%s: script %q is not a .luau file", at, screen.Script))
 		case !files.Has(parsed.Script):

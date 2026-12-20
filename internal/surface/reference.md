@@ -6,8 +6,9 @@ A node of a surface names its kind in `k` and its props in `p`. attn draws each 
 
 - `drag`: the person may drag the node onto a node that takes a drop. attn draws the drag.
 - `drop`: the action a drop on the node runs.
+- `keys`: maps a key, such as `Backspace`, `Space`, `Return` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it.
 
-A drop's action hears `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end.
+A drop's action hears `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end. A key's action hears `key`, the key's name as `keys` gives it.
 
 A kind's events each run the action named for it in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action to the program with the node's id and the event's fields. Until the program answers, the node shows that it is busy and ignores another press. If the program refuses, or its outcome is unknown, attn puts back what the person did and shows the reason at the node.
 
@@ -27,6 +28,8 @@ Its children one below the other, under an optional heading. It holds children.
 - `head`: the heading above its children.
 - `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
 - `list`: its children are a long list: attn draws only those near the view.
+- `well`: draws its heading and children in attn's tonal well, as a board's lane.
+- `grow`: takes an equal share of the width its row has left, as each lane of a board does.
 - plain form: its heading, then each child on its own line.
 
 ## card
@@ -46,7 +49,7 @@ Text that wraps.
 
 ## md
 
-Markdown: prose, lists, links and code.
+Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
 
 - `text`, required: the markdown.
 - plain form: the markdown as written.

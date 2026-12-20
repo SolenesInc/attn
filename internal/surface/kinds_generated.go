@@ -33,25 +33,30 @@ const (
 
 // RowProps are the props of a row node. Its children side by side.
 type RowProps struct {
-	Gap  Gap    `json:"gap,omitempty"`
-	Drag bool   `json:"drag,omitempty"`
-	Drop string `json:"drop,omitempty"`
+	Gap  Gap               `json:"gap,omitempty"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
 }
 
 // ColProps are the props of a col node. Its children one below the other, under an optional heading.
 type ColProps struct {
-	Head string `json:"head,omitempty"`
-	Gap  Gap    `json:"gap,omitempty"`
-	List bool   `json:"list,omitempty"`
-	Drag bool   `json:"drag,omitempty"`
-	Drop string `json:"drop,omitempty"`
+	Head string            `json:"head,omitempty"`
+	Gap  Gap               `json:"gap,omitempty"`
+	List bool              `json:"list,omitempty"`
+	Well bool              `json:"well,omitempty"`
+	Grow bool              `json:"grow,omitempty"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
 }
 
 // CardProps are the props of a card node. Its children on attn's raised card.
 type CardProps struct {
-	Drag    bool        `json:"drag,omitempty"`
-	Drop    string      `json:"drop,omitempty"`
-	Actions CardActions `json:"actions,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+	Actions CardActions       `json:"actions,omitempty"`
 }
 
 type CardActions struct {
@@ -60,42 +65,47 @@ type CardActions struct {
 
 // TextProps are the props of a text node. Text that wraps.
 type TextProps struct {
-	Text string `json:"text"`
-	Tone Tone   `json:"tone,omitempty"`
-	Drag bool   `json:"drag,omitempty"`
-	Drop string `json:"drop,omitempty"`
+	Text string            `json:"text"`
+	Tone Tone              `json:"tone,omitempty"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
 }
 
-// MdProps are the props of a md node. Markdown: prose, lists, links and code.
+// MdProps are the props of a md node. Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
 type MdProps struct {
-	Text string `json:"text"`
-	Drag bool   `json:"drag,omitempty"`
-	Drop string `json:"drop,omitempty"`
+	Text string            `json:"text"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
 }
 
 // BadgeProps are the props of a badge node. A short label in a pill, such as a tag.
 type BadgeProps struct {
-	Text string `json:"text"`
-	Tone Tone   `json:"tone,omitempty"`
-	Drag bool   `json:"drag,omitempty"`
-	Drop string `json:"drop,omitempty"`
+	Text string            `json:"text"`
+	Tone Tone              `json:"tone,omitempty"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
 }
 
 // DateProps are the props of a date node. A day, drawn short, such as Mar 1.
 type DateProps struct {
-	Value string `json:"value"`
-	Tone  Tone   `json:"tone,omitempty"`
-	Drag  bool   `json:"drag,omitempty"`
-	Drop  string `json:"drop,omitempty"`
+	Value string            `json:"value"`
+	Tone  Tone              `json:"tone,omitempty"`
+	Drag  bool              `json:"drag,omitempty"`
+	Drop  string            `json:"drop,omitempty"`
+	Keys  map[string]string `json:"keys,omitempty"`
 }
 
 // CheckProps are the props of a check node. A mark the person checks and unchecks.
 type CheckProps struct {
-	Checked bool         `json:"checked,omitempty"`
-	Label   string       `json:"label,omitempty"`
-	Drag    bool         `json:"drag,omitempty"`
-	Drop    string       `json:"drop,omitempty"`
-	Actions CheckActions `json:"actions,omitempty"`
+	Checked bool              `json:"checked,omitempty"`
+	Label   string            `json:"label,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+	Actions CheckActions      `json:"actions,omitempty"`
 }
 
 type CheckActions struct {
@@ -104,12 +114,13 @@ type CheckActions struct {
 
 // FieldProps are the props of a field node. One line the person types in.
 type FieldProps struct {
-	Placeholder string       `json:"placeholder,omitempty"`
-	Value       string       `json:"value,omitempty"`
-	Clears      bool         `json:"clears,omitempty"`
-	Drag        bool         `json:"drag,omitempty"`
-	Drop        string       `json:"drop,omitempty"`
-	Actions     FieldActions `json:"actions,omitempty"`
+	Placeholder string            `json:"placeholder,omitempty"`
+	Value       string            `json:"value,omitempty"`
+	Clears      bool              `json:"clears,omitempty"`
+	Drag        bool              `json:"drag,omitempty"`
+	Drop        string            `json:"drop,omitempty"`
+	Keys        map[string]string `json:"keys,omitempty"`
+	Actions     FieldActions      `json:"actions,omitempty"`
 }
 
 type FieldActions struct {
@@ -118,11 +129,12 @@ type FieldActions struct {
 
 // ButtonProps are the props of a button node. A labelled button.
 type ButtonProps struct {
-	Label   string        `json:"label"`
-	Look    ButtonLook    `json:"look,omitempty"`
-	Drag    bool          `json:"drag,omitempty"`
-	Drop    string        `json:"drop,omitempty"`
-	Actions ButtonActions `json:"actions,omitempty"`
+	Label   string            `json:"label"`
+	Look    ButtonLook        `json:"look,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+	Actions ButtonActions     `json:"actions,omitempty"`
 }
 
 type ButtonActions struct {

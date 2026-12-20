@@ -16,7 +16,7 @@ pub(crate) const KINDS: &[KindSpec] = &[
     },
     KindSpec {
         name: "col",
-        props: &["head", "gap", "list"],
+        props: &["head", "gap", "list", "well", "grow"],
         events: &[],
         rune: true,
     },

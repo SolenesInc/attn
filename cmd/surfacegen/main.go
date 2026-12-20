@@ -41,6 +41,8 @@ func goType(kind catalog.Kind, prop catalog.Prop) string {
 		return "bool"
 	case catalog.Choice:
 		return choiceType(kind, prop)
+	case catalog.Keys:
+		return "map[string]string"
 	}
 	return "string"
 }
@@ -154,6 +156,8 @@ func luauType(kind catalog.Kind, prop catalog.Prop) string {
 	switch prop.Type {
 	case catalog.Flag:
 		return "boolean"
+	case catalog.Keys:
+		return "{ [string]: string }"
 	case catalog.Choice:
 		quoted := make([]string, len(prop.Choices))
 		for i, choice := range prop.Choices {
@@ -198,7 +202,7 @@ func reference() string {
 	for _, prop := range catalog.Common {
 		fmt.Fprintf(&out, "- `%s`: %s.\n", prop.Name, prop.Doc)
 	}
-	fmt.Fprintf(&out, "\nA drop's action hears %s.\n\nA kind's events each run the action named for it in `actions`, such as `\"actions\": {\"submit\": \"add\"}`. attn sends the action to the program with the node's id and the event's fields. Until the program answers, the node shows that it is busy and ignores another press. If the program refuses, or its outcome is unknown, attn puts back what the person did and shows the reason at the node.\n\nTones: %s.\n", catalog.DropFields, "`"+strings.Join(catalog.Tones, "`, `")+"`")
+	fmt.Fprintf(&out, "\nA drop's action hears %s. A key's action hears %s.\n\nA kind's events each run the action named for it in `actions`, such as `\"actions\": {\"submit\": \"add\"}`. attn sends the action to the program with the node's id and the event's fields. Until the program answers, the node shows that it is busy and ignores another press. If the program refuses, or its outcome is unknown, attn puts back what the person did and shows the reason at the node.\n\nTones: %s.\n", catalog.DropFields, catalog.KeyFields, "`"+strings.Join(catalog.Tones, "`, `")+"`")
 	for _, kind := range catalog.Kinds {
 		fmt.Fprintf(&out, "\n## %s\n\n%s", kind.Name, kind.Summary)
 		if kind.Children {

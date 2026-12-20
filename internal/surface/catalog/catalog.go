@@ -11,6 +11,7 @@ const (
 	Choice
 	Date
 	Action
+	Keys
 )
 
 type Prop struct {
@@ -51,7 +52,11 @@ var gap = Prop{Name: "gap", Type: Choice, Choices: Gaps, Doc: "the room between 
 var Common = []Prop{
 	{Name: "drag", Type: Flag, Doc: "the person may drag the node onto a node that takes a drop. attn draws the drag"},
 	{Name: "drop", Type: Action, Doc: "the action a drop on the node runs"},
+	{Name: "keys", Type: Keys, Doc: "maps a key, such as `Backspace`, `Space`, `Return` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it"},
 }
+
+// KeyFields is what a key's action hears.
+const KeyFields = "`key`, the key's name as `keys` gives it"
 
 // DropFields is what a drop's action hears.
 const DropFields = "`dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end"
@@ -62,6 +67,8 @@ var Kinds = []Kind{
 		{Name: "head", Type: Text, Doc: "the heading above its children"},
 		gap,
 		{Name: "list", Type: Flag, Doc: "its children are a long list: attn draws only those near the view"},
+		{Name: "well", Type: Flag, Doc: "draws its heading and children in attn's tonal well, as a board's lane"},
+		{Name: "grow", Type: Flag, Doc: "takes an equal share of the width its row has left, as each lane of a board does"},
 	}, Plain: "its heading, then each child on its own line", Rune: true},
 	{Name: "card", Summary: "Its children on attn's raised card.", Children: true, Events: []Event{
 		{Name: "press", Doc: "the person pressed the card"},
@@ -70,7 +77,7 @@ var Kinds = []Kind{
 		{Name: "text", Type: Text, Required: true, Doc: "the text"},
 		tone,
 	}, Plain: "the text", Rune: true},
-	{Name: "md", Summary: "Markdown: prose, lists, links and code.", Props: []Prop{
+	{Name: "md", Summary: "Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.", Props: []Prop{
 		{Name: "text", Type: Text, Required: true, Doc: "the markdown"},
 	}, Plain: "the markdown as written"},
 	{Name: "badge", Summary: "A short label in a pill, such as a tag.", Props: []Prop{

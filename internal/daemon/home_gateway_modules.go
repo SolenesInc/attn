@@ -87,6 +87,9 @@ func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayM
 		}
 		screens := []homegateway.HomeGatewayModuleScreen{}
 		for _, screen := range source.Manifest.Screens {
+			if screen.Surface != "" {
+				continue
+			}
 			screens = append(screens, homegateway.HomeGatewayModuleScreen{Name: screen.Name, Script: screen.Script, Place: string(screen.Place)})
 		}
 		module := homegateway.HomeGatewayModule{Name: source.Name, Version: source.Version, Screens: screens, Files: files}

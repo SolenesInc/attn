@@ -154,6 +154,15 @@ var (
 		Since:   "2026-12-19",
 		Search:  "modules module.toml screens sessions sidebar apply undo restore luau",
 	})
+	SurfacesEnabled = feature("surfaces_enabled", "Let a module's program draw a screen as a surface, a tree of attn's own parts it describes as data, in place of a Luau script: true or false. Needs modules_enabled. Experimental and in progress; off by default.", Info{
+		Name:    "Surfaces",
+		Summary: "Let a module's program draw a screen from attn's own parts, such as cards, columns, fields and dates, with no Luau, as the Kanban module draws its board. Needs Modules. In progress: the desktop app draws surfaces; the phone does not yet.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-20",
+		Search:  "surfaces asp kanban board program screen cards drag drop",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

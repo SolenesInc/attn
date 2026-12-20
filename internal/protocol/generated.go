@@ -11784,7 +11784,10 @@ type ModuleScreen struct {
 	Place ModulePlace `json:"place"`
 
 	// Script corresponds to the JSON schema field "script".
-	Script string `json:"script"`
+	Script *string `json:"script,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface *string `json:"surface,omitempty,omitzero"`
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
@@ -11841,10 +11844,13 @@ type ModuleScreenShown struct {
 	Problems []ViewProblem `json:"problems"`
 
 	// Script corresponds to the JSON schema field "script".
-	Script string `json:"script"`
+	Script *string `json:"script,omitempty,omitzero"`
 
 	// Shown corresponds to the JSON schema field "shown".
 	Shown bool `json:"shown"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface *string `json:"surface,omitempty,omitzero"`
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`

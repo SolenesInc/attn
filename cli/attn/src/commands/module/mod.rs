@@ -223,10 +223,15 @@ fn shown_module(shown: &ModuleShowResult) -> String {
             } else {
                 "no window shows it, so its problems are unknown until one does"
             };
+            let draws = match (&screen.script, &screen.surface) {
+                (Some(script), _) => script.clone(),
+                (None, Some(surface)) => format!("the surface {surface}"),
+                (None, None) => String::new(),
+            };
             let _ = writeln!(
                 out,
-                "  {}: {} in the {}; {seen}",
-                screen.name, screen.script, screen.place
+                "  {}: {draws} in the {}; {seen}",
+                screen.name, screen.place
             );
             for problem in &screen.problems {
                 out.push_str("    problem: ");

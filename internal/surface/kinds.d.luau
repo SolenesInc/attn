@@ -4,7 +4,7 @@
 export type Kinds = {
 	-- Its children on attn's raised card.
 	card: (props: { onPress: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
-	-- Markdown: prose, lists, links and code.
+	-- Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
 	md: (props: { text: string }) -> any,
 	-- A short label in a pill, such as a tag.
 	badge: (props: { text: string, tone: ("normal" | "muted" | "accent" | "success" | "warning" | "error")? }) -> any,

@@ -36,31 +36,55 @@ func (d *Daemon) moduleTreeLocked(profile string, manifest modules.Manifest) (mo
 	return tree, nil
 }
 
-// changeModuleData is the one way a module's data changes: it applies the change at the home, saves
-// a kept name's file whole, and sends the change to the profile's apps.
+// changeModuleData changes one path of a module's data, as changeModuleDataWith does.
 func (d *Daemon) changeModuleData(profile string, manifest modules.Manifest, change modules.Change) (bool, error) {
-	declared, err := manifest.CheckChange(change)
-	if err != nil {
-		return false, err
-	}
+	return d.changeModuleDataWith(profile, manifest, func(modules.Tree) ([]modules.Change, error) {
+		return []modules.Change{change}, nil
+	})
+}
+
+// changeModuleDataWith is the one way a module's data changes. Under one lock it reads the
+// module's data, asks frame for the changes to make, applies them all or none, saves each kept
+// name it changed once, and sends what changed to the profile's apps as one event.
+func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest, frame func(modules.Tree) ([]modules.Change, error)) (bool, error) {
 	d.moduleData.mu.Lock()
 	defer d.moduleData.mu.Unlock()
 	tree, err := d.moduleTreeLocked(profile, manifest)
 	if err != nil {
 		return false, err
 	}
-	if !tree.Apply(change) {
-		return false, nil
+	changes, err := frame(tree)
+	if err != nil {
+		return false, err
 	}
-	if declared.Keep {
-		if err := d.modules.Save(profile, manifest.Name, tree, declared.Name); err != nil {
-			d.logf("module %s: saving data %s: %v", manifest.Name, declared.Name, err)
+	kept := map[string]bool{}
+	for _, change := range changes {
+		declared, err := manifest.CheckChange(change)
+		if err != nil {
+			return false, err
+		}
+		kept[declared.Name] = declared.Keep
+	}
+	event := protocol.ModuleDataChangedEvent{Event: protocol.EventModuleDataChanged, ProfileID: profile, Module: manifest.Name}
+	saves := map[string]bool{}
+	for _, change := range changes {
+		if tree.Apply(change) {
+			event.Changes = append(event.Changes, protocol.ModuleDataChange{Path: change.Path, Value: change.Value})
+			saves[change.Path[0]] = kept[change.Path[0]]
 		}
 	}
-	d.toProfileClients(profile, protocol.ModuleDataChangedEvent{
-		Event: protocol.EventModuleDataChanged, ProfileID: profile, Module: manifest.Name,
-		Changes: []protocol.ModuleDataChange{{Path: change.Path, Value: change.Value}},
-	})
+	if len(event.Changes) == 0 {
+		return false, nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(saves)) {
+		if !saves[name] {
+			continue
+		}
+		if err := d.modules.Save(profile, manifest.Name, tree, name); err != nil {
+			d.logf("module %s: saving data %s: %v", manifest.Name, name, err)
+		}
+	}
+	d.toProfileClients(profile, event)
 	return true, nil
 }
 
@@ -140,6 +164,15 @@ func (d *Daemon) moduleDataTarget(c command.Caller, module string, path []string
 	return profile, source.Manifest, change, declared, nil
 }
 
+// refuseSurfaceWrite refuses a plain put or remove of a surface's data, which changes only
+// through its program's surface lines, so every node passes the catalog's check.
+func refuseSurfaceWrite(manifest modules.Manifest, path []string) error {
+	if len(path) > 0 && manifest.Surface(path[0]) {
+		return command.Refuse(modules.CodeNotAllowed, "%s's data %s is a surface, which changes only through its program's surface lines", manifest.Name, path[0])
+	}
+	return nil
+}
+
 func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command.ModuleDataGetArgs) (any, error) {
 	profile, manifest, change, _, err := d.moduleDataTarget(c, a.Module, dataPath(a.Path))
 	if err != nil {
@@ -206,6 +239,9 @@ func (d *Daemon) handleChangeModuleData(client *wsClient, msg *protocol.ChangeMo
 func (d *Daemon) writeModuleData(c command.Caller, module string, path []string, value any) (any, error) {
 	profile, manifest, change, declared, err := d.moduleDataTarget(c, module, path)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseSurfaceWrite(manifest, path); err != nil {
 		return nil, err
 	}
 	if caller := callerKind(c); !slices.Contains(declared.By, caller) {
