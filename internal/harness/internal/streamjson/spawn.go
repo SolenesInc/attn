@@ -29,7 +29,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	o, runs, err := m.options(ctx, s.Dir, head.AgentSession)
+	o, runs, instructed, err := m.options(ctx, s.Dir, head.AgentSession)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
@@ -43,14 +43,14 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 	if err != nil {
 		return chat.Spawn{}, err
 	}
-	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state}, nil
+	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Instructed: instructed}, nil
 }
 
-func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Options, model, error) {
+func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Options, model, int, error) {
 	def := m.h.def
 	executable, err := m.h.host.Executable(def.ID(), harness.Chat, def.Executable, "")
 	if err != nil {
-		return claudesdk.Options{}, model{}, err
+		return claudesdk.Options{}, model{}, 0, err
 	}
 	tools, offered := m.h.host.ChatTools(m.c.ID())
 	inAttn := launchenv.Agent{Name: string(def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv()}
@@ -71,20 +71,25 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
+	version := m.c.InstructionsVersion()
+	instructed := 0
 	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
 		prompt.Append = claudesdk.Value(text)
+		if session == "" {
+			instructed = version
+		}
 	}
 	o.SystemPrompt = claudesdk.Value(prompt)
 	if offered {
 		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.URL, "headers": map[string]string{"Authorization": credentialHeader}})
 		if err != nil {
-			return claudesdk.Options{}, model{}, err
+			return claudesdk.Options{}, model{}, 0, err
 		}
 		o.McpServers = claudesdk.Value(claudesdk.Record[claudesdk.McpServerConfig]{{Key: tools.Name, Value: claudesdk.McpServerConfig{JSON: server}}})
 	}
 	var runs model
 	if picked, err := chat.ModelOf(ctx, m.c.Log()); err != nil {
-		return claudesdk.Options{}, model{}, err
+		return claudesdk.Options{}, model{}, 0, err
 	} else if picked != nil && picked.Harness == def.ID() {
 		runs = setModel(&o, *picked)
 	}
@@ -93,7 +98,7 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	} else {
 		o.Title = claudesdk.Value(chatTitle)
 	}
-	return o, runs, nil
+	return o, runs, instructed, nil
 }
 
 func setModel(o *claudesdk.Options, picked chatlog.Model) model {

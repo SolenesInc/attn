@@ -108,7 +108,6 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
-	version := c.InstructionsVersion()
 	spawn, err := c.h.mapper(c).Spawn(ctx, Spawning{Dir: dir})
 	if err != nil {
 		return err
@@ -122,7 +121,7 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
 	agent := Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Entries: c.givenAtSpawn(ctx, id, version), Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Entries: instructedAtSpawn(id, spawn.Instructed, c.Now()), Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}

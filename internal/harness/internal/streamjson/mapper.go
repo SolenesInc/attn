@@ -51,6 +51,7 @@ type view struct {
 	model        *chatlog.Model
 	calls        map[string]chatlog.Call
 	compaction   *chat.Compaction
+	given        int
 }
 
 func (m *mapper) Step(st *chat.Step) error {
@@ -205,6 +206,14 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		}
 		st.SetCaughtUp()
 	}
+	if want := m.c.InstructionsVersion(); want > m.view.given {
+		_, offered := m.h.host.ChatTools(m.c.ID())
+		if told := m.h.host.Sessions().Instructions(m.c.ID(), offered); told != "" {
+			text, composed = told+"\n\n"+text, true
+		}
+		st.Change(chat.GaveInstructions(m.agent.ID, want, m.nowMS()))
+		m.view.given = want
+	}
 	line, err := userLine(text, composed, priority)
 	if err != nil {
 		return err
@@ -276,8 +285,6 @@ func (m *mapper) Working(ctx context.Context) (bool, error) {
 	return err == nil && s.Core.RunOpen(), nil
 }
 
-func (m *mapper) InstructionsAtSpawn() bool { return true }
-
 func (m *mapper) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	return c.Model, c.Models
@@ -318,6 +325,9 @@ func (m *mapper) load(ctx context.Context) error {
 		return err
 	}
 	m.view.model, m.view.calls = picked, map[string]chatlog.Call{}
+	if m.view.given, err = chat.InstructionsOf(ctx, m.c.Log()); err != nil {
+		return err
+	}
 	var since []chatlog.Entry
 	before := int64(0)
 	for {
@@ -373,6 +383,9 @@ func (m *mapper) observe(e chatlog.Entry) {
 		}
 		if d.Model != nil {
 			m.view.model = m.view.model.Then(*d.Model)
+		}
+		if d.Instructions != nil {
+			m.view.given = *d.Instructions
 		}
 	}
 }

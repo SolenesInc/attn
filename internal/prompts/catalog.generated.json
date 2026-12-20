@@ -16,6 +16,89 @@
                 "kind": "when",
                 "condition": {
                   "field": {
+                    "name": "bot_name",
+                    "kind": "text",
+                    "description": "The bot whose bot chat this session is, by its name.",
+                    "trim_space": true
+                  },
+                  "test": "present"
+                },
+                "children": [
+                  {
+                    "kind": "compose",
+                    "children": [
+                      {
+                        "kind": "text",
+                        "id": "session.bot",
+                        "source": "content/session/bot.md",
+                        "bindings": [
+                          {
+                            "name": "name",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "bot_name",
+                                "kind": "text",
+                                "description": "The bot whose bot chat this session is, by its name.",
+                                "trim_space": true
+                              }
+                            }
+                          },
+                          {
+                            "name": "folder",
+                            "node": {
+                              "kind": "input",
+                              "field": {
+                                "name": "bot_folder",
+                                "kind": "text",
+                                "description": "That bot's bot folder.",
+                                "trim_space": true
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "bot_instructions",
+                            "kind": "text",
+                            "description": "That bot's instructions, as the user wrote them.",
+                            "trim_space": true
+                          },
+                          "test": "present"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "session.bot-instructions",
+                            "source": "content/session/bot-instructions.md",
+                            "bindings": [
+                              {
+                                "name": "instructions",
+                                "node": {
+                                  "kind": "input",
+                                  "field": {
+                                    "name": "bot_instructions",
+                                    "kind": "text",
+                                    "description": "That bot's instructions, as the user wrote them.",
+                                    "trim_space": true
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "when",
+                "condition": {
+                  "field": {
                     "name": "crew_priming",
                     "kind": "text",
                     "description": "Rendered crew identity and predecessor letter, supplied by internal/crew.",
@@ -12520,5 +12603,5 @@
       ]
     }
   ],
-  "definitions_hash": "7255c11aa852baa8c6c83581f5c596772e8ea1e2fdb90ab2c7bf8b3cc514e303"
+  "definitions_hash": "cd8360ccd3a04ea37a3f914c12021e8a5bfbd4f9d2c4c6e005e77b2a80e25ec7"
 }

@@ -183,8 +183,6 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 	return slices.ContainsFunc(waiting, func(w chatlog.Wait) bool { return w.Method == acpconn.MethodSessionPrompt }), nil
 }
 
-func (h *handler) InstructionsAtSpawn() bool { return false }
-
 func (h *handler) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	models := c.option(acpconn.CategoryModel)
@@ -284,7 +282,6 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatl
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
 			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
-				h.gaveInSession(s, got.At)
 				h.started(s, got, loaded.ConfigOptions)
 			}
 			return nil
