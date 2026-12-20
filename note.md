@@ -1,0 +1,1 @@
+The stop-polling lose step in TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt now waits for the daemon to hold the mod's poll (`modLost`) before stopping it, so an in-flight poll can no longer outlive the 5 s clock jump. Test-only; CI failed on it in run 50607728426 (diagnosis on seed s-mq9b22).
