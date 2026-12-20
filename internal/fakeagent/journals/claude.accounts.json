@@ -1,0 +1,15 @@
+{
+ "cli": "2.1.353",
+ "accounts": {
+  "claude.ai": {
+   "apiProvider": "firstParty",
+   "email": "ada@example.com",
+   "organization": "ada@example.com's Organization",
+   "subscriptionType": "Claude Ultra"
+  },
+  "signed-out": {
+   "apiProvider": "firstParty",
+   "tokenSource": "none"
+  }
+ }
+}

@@ -2,7 +2,7 @@
 
 // A harness command for scenarios: claude as a Claude chat runs it, over stream-json on stdio, as
 // internal/fakeagent/claude_chat.go does for Go tests. initialize answers MOCK_CLAUDE_MODELS, the version
-// attn pins, a signed-in account and, when it was sent MCP servers, that it applied them; get_settings names the model the alias "default" runs and no effort, as
+// attn pins, the signed-in account internal/fakeagent/journals/claude.accounts.json recorded and, when it was sent MCP servers, that it applied them; get_settings names the model the alias "default" runs and no effort, as
 // Claude Code 2.1.353 does with no effort set. It answers each turn by the user's words, the last paragraph of
 // the message, after the catch-up attn puts in front when the chat switched to it:
 //
@@ -24,7 +24,11 @@ export const MOCK_CLAUDE_MODELS = [
   { value: 'haiku', displayName: 'Haiku 5.5', description: 'Haiku 5.5 · a scripted model', resolvedModel: 'claude-haiku-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
   { value: 'opus', displayName: 'Opus 5.5', description: 'Opus 5.5 · a scripted model', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
 ];
-export const MOCK_CLAUDE_ACCOUNT = 'ada@example.com';
+const RECORDED_ACCOUNTS = new URL('../../../internal/fakeagent/journals/claude.accounts.json', import.meta.url);
+
+function signedInAccount() {
+  return JSON.parse(fs.readFileSync(RECORDED_ACCOUNTS, 'utf8')).accounts['claude.ai'];
+}
 
 function flag(args, name) {
   for (let i = 0; i < args.length; i += 1) {
@@ -103,7 +107,7 @@ export function serve(args = process.argv.slice(2)) {
       case 'initialize':
         answer(message.request_id, {
           models: MOCK_CLAUDE_MODELS, claude_code_version: MOCK_CLAUDE_VERSION,
-          account: { email: MOCK_CLAUDE_ACCOUNT, organization: `${MOCK_CLAUDE_ACCOUNT}'s Organization`, subscriptionType: 'Claude Max', apiProvider: 'firstParty' },
+          account: signedInAccount(),
           ...(Object.keys(request.mcpServers ?? {}).length > 0 ? { mcp_servers_applied: true } : {}),
         });
         break;

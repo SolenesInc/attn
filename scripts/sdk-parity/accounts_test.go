@@ -13,6 +13,7 @@ import (
 
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/claudesdk/query"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/sdkparity"
 )
 
@@ -28,9 +29,9 @@ func TestMain(m *testing.M) {
 
 func TestAnAccountsRunStopsBeforeThePromptUnlessTheCLISignedInToTheTestAccount(t *testing.T) {
 	for name, answer := range map[string]string{
-		"the user's own sign-in": `{"subtype":"success","response":{"account":{"email":"someone@example.com","organization":"Someone","subscriptionType":"max","tokenSource":"claude.ai","apiProvider":"firstParty"}}}`,
-		"an API key":             `{"subtype":"success","response":{"account":{"apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
-		"an error answer":        `{"subtype":"error","error":"initialize failed"}`,
+		"a claude.ai sign-in": `{"subtype":"success","response":{"account":` + string(fakeagent.RecordedClaudeAccounts().Accounts[fakeagent.SignedInThroughClaudeAI]) + `}}`,
+		"an API key":          `{"subtype":"success","response":{"account":{"apiKeySource":"ANTHROPIC_API_KEY","apiProvider":"firstParty"}}}`,
+		"an error answer":     `{"subtype":"error","error":"initialize failed"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			cli := startSignedInCLI(t, signedInCLIConfig{Initialize: json.RawMessage(answer)})

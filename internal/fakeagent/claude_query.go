@@ -3,6 +3,7 @@ package fakeagent
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -87,19 +88,44 @@ func claudeQuery(cfg config) int {
 	}
 }
 
-// ClaudeAccount is the email a signed-in stand-in claude answers initialize with.
-const ClaudeAccount = "ada@example.com"
+// ClaudeAccount and ClaudeOrganization are the email and organization a signed-in stand-in claude answers initialize
+// with, in place of the recorded person's.
+const (
+	ClaudeAccount      = "ada@example.com"
+	ClaudeOrganization = ClaudeAccount + "'s Organization"
+)
+
+// The sign-ins journals/claude.accounts.json holds an account for.
+const (
+	SignedInThroughClaudeAI = "claude.ai"
+	SignedOutWithNoKey      = "signed-out"
+)
+
+// ClaudeAccounts is journals/claude.accounts.json: the account the CLI it names answered initialize with, by sign-in,
+// as go run ./scripts/sdk-parity account-answers recorded it.
+type ClaudeAccounts struct {
+	CLI      string                     `json:"cli"`
+	Accounts map[string]json.RawMessage `json:"accounts"`
+}
+
+//go:embed journals/claude.accounts.json
+var recordedClaudeAccounts []byte
+
+func RecordedClaudeAccounts() ClaudeAccounts {
+	var recorded ClaudeAccounts
+	if err := json.Unmarshal(recordedClaudeAccounts, &recorded); err != nil {
+		panic("journals/claude.accounts.json: " + err.Error())
+	}
+	return recorded
+}
 
 const claudeSignedOut = "claude-signed-out"
 
-// claudeAccount is the account initialize answers with: Claude Code 2.1.353 signed out with no API key answers
-// tokenSource "none" and apiProvider "firstParty"; signed in through claude.ai it answers email, organization,
-// subscriptionType and apiProvider "firstParty", with no tokenSource (oma, 2026-12-20).
-func claudeAccount(cfg config) map[string]any {
+func claudeAccount(cfg config) json.RawMessage {
 	if _, err := os.Stat(filepath.Join(cfg.Bin, claudeSignedOut)); err == nil {
-		return map[string]any{"tokenSource": "none", "apiProvider": "firstParty"}
+		return RecordedClaudeAccounts().Accounts[SignedOutWithNoKey]
 	}
-	return map[string]any{"email": ClaudeAccount, "organization": ClaudeAccount + "'s Organization", "subscriptionType": "Claude Max", "apiProvider": "firstParty"}
+	return RecordedClaudeAccounts().Accounts[SignedInThroughClaudeAI]
 }
 
 // claudeAuth is claude auth login and logout: each flips whether the stand-in is signed in.

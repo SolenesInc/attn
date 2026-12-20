@@ -569,7 +569,8 @@ says what the SDK at the pin does with their options. None of them passes
   `tokenSource` `none`, no `apiKeySource` and `apiProvider` `firstParty`.
   Signed in through claude.ai, it answers `email`, `organization`,
   `subscriptionType` and `apiProvider` `firstParty`, with no `tokenSource`
-  (probe on oma, 2026-12-20). attn takes the CLI as signed in when a token or
+  (`internal/fakeagent/journals/claude.accounts.json`, from
+  `sdk-parity account-answers`). attn takes the CLI as signed in when a token or
   key source, an email or an organization is named, or the provider is not
   `firstParty`.
 - **Defaults:** attn lists `default` as an alias of the model it resolves to,

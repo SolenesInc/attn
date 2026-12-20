@@ -30,7 +30,7 @@ func accountsCommand(args []string) error {
 	}
 	testAccounts := os.Getenv("ATTN_TEST_ACCOUNTS")
 	if testAccounts == "" {
-		return errors.New("accounts needs ATTN_TEST_ACCOUNTS, the command that signs a tool home in to the test accounts; sdk-parity never uses your own sign-in")
+		return errors.New("accounts needs ATTN_TEST_ACCOUNTS, the command that signs a tool home in to the test accounts")
 	}
 	p, err := readPin()
 	if err != nil {
