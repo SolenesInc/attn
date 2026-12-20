@@ -274,13 +274,13 @@ fn fresh(now: &[(String, u64)], before: &[(String, u64)]) -> Vec<String> {
 
 fn in_view(vm: &Vm) -> Vec<Vec<(String, u64)>> {
     (0..vm.screen.lists())
-        .map(|id| vm.screen.top(id, VIEW))
+        .map(|id| vm.screen.shown(id, VIEW))
         .collect()
 }
 
 fn build_fresh(vm: &Vm, before: &[Vec<(String, u64)>], spent: &mut Spent) {
     for (id, before) in before.iter().enumerate() {
-        for key in fresh(&vm.screen.top(id, VIEW), before) {
+        for key in fresh(&vm.screen.shown(id, VIEW), before) {
             let at = clock::now();
             vm.row(id, &key);
             spent.row += luau::ms(at.elapsed());
@@ -383,7 +383,9 @@ impl Sessions {
                 })
                 .collect(),
             Case::Scrolling => {
-                let keys = vm.keys(0);
+                let keys: Vec<String> = (vm.screen.shown(0, usize::MAX).into_iter())
+                    .map(|(key, _)| key)
+                    .collect();
                 (0..reps)
                     .map(|frame| {
                         gc::take();

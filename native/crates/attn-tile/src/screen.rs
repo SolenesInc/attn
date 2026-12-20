@@ -534,6 +534,34 @@ impl Screen {
             .collect()
     }
 
+    /// The first `n` rows list `id` draws, heads among them, each keyed as `ui.list` keys it with
+    /// the version it is built at: a head's moves whenever its list does.
+    pub(crate) fn shown(&self, id: usize, n: usize) -> Vec<(String, u64)> {
+        let mut lists = self.lists.borrow_mut();
+        let Some(list) = lists.get_mut(id) else {
+            return Vec::new();
+        };
+        let rows = list.rows_in(None);
+        (rows.iter().take(n))
+            .map(|row| {
+                let key = row.key();
+                let version = list.versions.get(&key).copied().unwrap_or(0);
+                match row {
+                    Row::Item(_) => (key, version),
+                    Row::Head(_) => (key, version ^ list.moved.rotate_left(32)),
+                }
+            })
+            .collect()
+    }
+
+    /// The row keyed `key` that `shown` gives, built as `ui.list` builds it.
+    pub(crate) fn build_shown<S: 'static>(&self, id: usize, key: &str) -> El {
+        match key.strip_prefix(HEAD_ROW) {
+            Some(section) => self.build_head::<S>(id, section),
+            None => self.build_row::<S>(id, key, false),
+        }
+    }
+
     pub(crate) fn lists(&self) -> usize {
         self.lists.borrow().len()
     }

@@ -1,6 +1,7 @@
 --!strict
 -- The Sessions order rule as the timing child measured it, reading the whole of settings for
--- every item, so that a change to one setting runs every order function again (case 2).
+-- every item, so that a change to one setting runs every order function again (case 2). Each
+-- section has a head, drawn again whenever the list moves.
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 
@@ -85,7 +86,17 @@ local function row(s, read)
 	return ui.row({ key = s.id, h = 28, px = 8, gap = 6, align = "center", radius = 6, fill = if s.priority then "selected" else nil, opacity = if offline then 0.5 else 1 }, parts)
 end
 
-local sessions = kept.list("attn.sessions", { order = order, row = row })
+local HEADS = { crew = "Crew", snoozed = "Snoozed", turns = "Waiting", settled = "Working" }
+
+local sessions
+local function head(section: string)
+	return ui.row({ key = section, h = 28, px = 8, gap = 6, align = "center", role = "button", label = HEADS[section] or section }, {
+		ui.text(HEADS[section] or section, { size = 12, weight = "semibold", color = "text-2", grow = 1 }),
+		ui.text(tostring(sessions:count(section)), { size = 11, tabular = true, color = "text-3" }),
+	})
+end
+
+sessions = kept.list("attn.sessions", { order = order, row = row, head = head })
 
 return {
 	render = function()

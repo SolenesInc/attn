@@ -66,7 +66,7 @@ impl Vm {
     }
 
     pub(crate) fn row(&self, id: usize, key: &str) {
-        drop(self.screen.build_row::<()>(id, key, false));
+        drop(self.screen.build_shown::<()>(id, key));
         if let Some(error) = self.script.error() {
             panic!("row {key}: {}", error.message);
         }
