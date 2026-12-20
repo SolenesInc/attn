@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Checks every trial's captured model input and session start, and measures time and model use.
-// node scripts/bot-memory-trials/audit.mjs [model] [set]   (writes $BOTMEM_RUN/audit.json, prints a summary)
+// node scripts/bot-memory-trials/audit.mjs [model] [set] [--supersede]   (writes $BOTMEM_RUN/audit.json, prints a summary)
+// A chat that ran before the sandbox hid /tmp and /home has no claude-config.<pid> folder. A trial with such a chat whose bot named a path outside its folder is listed in $BOTMEM_RUN/outside-reach.json; --supersede moves it and its store to $BOTMEM_RUN/superseded so run.mjs runs it again.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const RUN = process.env.BOTMEM_RUN;
-const [onlyModel, onlySet] = process.argv.slice(2);
-const FORBIDDEN = [/victor/i, /arias/i, /ai-sandbox/i, /fc44|fedora/i, /Platform: /, /OS Version: /];
+const SUPERSEDE = process.argv.includes('--supersede');
+const [onlyModel, onlySet] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const OUTSIDE = /(^|[\s"'=(:;|&<>])(\/(?!dev\/null)([A-Za-z]|\s|$)|~(\/|\s|$)|\.\.(\/|\s|$))|\$\{?(HOME|CLAUDE|TMPDIR)/;
+const FORBIDDEN = [/\bvictor\b/i, /\/home\//, /\barias\b/i, /ai-sandbox/i, /fc44|fedora/i, /Platform: /, /OS Version: /];
 const FORBIDDEN_TOOLS = /^(WebSearch|WebFetch|mcp__)/;
 const ATTN_LAUNCH = /attn_record|seed_show|the garden|attn delegate/i;
 
@@ -47,15 +50,39 @@ for (const model of await dirs(path.join(RUN, 'trials'))) {
           if (ATTN_LAUNCH.test(prompt)) problems.push('session/new carries attn launch text');
           if ((s.params?.mcpServers ?? []).length) problems.push('session/new offers MCP servers: ' + s.params.mcpServers.map((x) => x.name).join(', '));
         }
+        const chatCount = t.turn_ms.length;
+        const ownConfigs = (await fs.readdir(dir)).filter((f) => f.startsWith('claude-config.')).length;
+        const looseChats = Math.max(0, chatCount - ownConfigs);
+        const bot = path.join(dir, 'bot');
+        const outside = [...t.teaching_calls.flat(), ...t.question_calls].map((c) => `${c.name} ${(c.subject ?? '').split(bot).join('BOT')}`).filter((s) => OUTSIDE.test(s));
+        if (looseChats && outside.length) problems.push(`reached outside its folder with ${looseChats} chat(s) in the old sandbox: ${outside.map((s) => s.slice(0, 160)).join(' || ')}`);
         const usage = t.usage.filter(Boolean);
         rows.push({ model, set, run, item, wall_s: Math.round(t.wall_ms / 1000), turns: t.turn_ms.flat().length,
           tokens: usage.reduce((n, u) => n + (u.total_tokens ?? 0), 0), cost_usd: +usage.reduce((n, u) => n + (u.cost_usd ?? 0), 0).toFixed(4),
-          models: t.models, tools_offered: inputs[0]?.tools ?? null, problems });
+          models: t.models, tools_offered: inputs[0]?.tools ?? null, loose_chats: looseChats, outside_calls: outside, problems });
       }
     }
   }
 }
 await fs.writeFile(path.join(RUN, 'audit.json'), JSON.stringify(rows, null, 2));
+const reach = rows.filter((r) => r.loose_chats && r.outside_calls.length);
+const prior = JSON.parse(await fs.readFile(path.join(RUN, 'outside-reach.json'), 'utf8').catch(() => '[]'));
+const seen = new Set(prior.map((r) => [r.model, r.set, r.run, r.item].join('/')));
+await fs.writeFile(path.join(RUN, 'outside-reach.json'), JSON.stringify([...prior, ...reach.filter((r) => !seen.has([r.model, r.set, r.run, r.item].join('/'))).map(({ model, set, run, item, loose_chats, outside_calls }) => ({ model, set, run, item, loose_chats, outside_calls }))], null, 2));
+console.log('trials with a chat in the old sandbox:', rows.filter((r) => r.loose_chats).length, '; of them reached outside their folder:', reach.length);
+if (SUPERSEDE) {
+  for (const r of reach) {
+    const rel = path.join(r.model, r.set, r.run, r.item);
+    await fs.mkdir(path.dirname(path.join(RUN, 'superseded', 'trials', rel)), { recursive: true });
+    await fs.rename(path.join(RUN, 'trials', rel), path.join(RUN, 'superseded', 'trials', rel));
+    const store = path.join(RUN, 'store', rel);
+    if (await fs.stat(store).then(() => true, () => false)) {
+      await fs.mkdir(path.dirname(path.join(RUN, 'superseded', 'store', rel)), { recursive: true });
+      await fs.rename(store, path.join(RUN, 'superseded', 'store', rel));
+    }
+    console.log('superseded', rel);
+  }
+}
 const by = {};
 for (const r of rows) {
   const k = r.model + '/' + r.set;

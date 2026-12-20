@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# The bot's chat agent, as attn launches it (ATTN_CLAUDE_CHAT_EXECUTABLE). It runs the real agent in a sandbox that sees, of $BOTMEM_RUN, only the bot's own folder and the sockets: no network but the API proxy, no other trial's files, no fact store.
-# Needs BOTMEM_RUN, BOTMEM_REAL_AGENT, BOTMEM_NODE_BIN and BOTMEM_HOME; logs what attn sends to agent-stdin.<pid>.jsonl beside the bot's folder.
+# The bot's chat agent, as attn launches it (ATTN_CLAUDE_CHAT_EXECUTABLE). It runs the real agent in a sandbox that sees none of /tmp, /home, /var/tmp or /run/user except the bot's own folder, the sockets, node and the agent's files; no network but the API proxy; and a Claude Code config folder of its own for this chat, so no chat reads another's transcript.
+# Needs BOTMEM_RUN, BOTMEM_REAL_AGENT, BOTMEM_NODE_DIR (the node install holding bin/node) and BOTMEM_TOOL_HOME. Keeps what attn sends (agent-stdin.<pid>.jsonl) and the chat's Claude Code folder (claude-config.<pid>) beside the bot's folder.
 set -euo pipefail
 bot=$PWD
+trial=$(dirname "$bot")
 sock=$BOTMEM_RUN/sock
-log="$(dirname "$bot")/agent-stdin.$$.jsonl"
+home=$BOTMEM_TOOL_HOME
+log="$trial/agent-stdin.$$.jsonl"
+config="$trial/claude-config.$$"
+mkdir -p "$config"
+cp "$home/.claude/settings.json" "$config/settings.json"
 port=18080
-tee -a "$log" | exec bwrap --dev-bind / / --tmpfs "$BOTMEM_RUN" --bind "$bot" "$bot" --bind "$sock" "$sock" \
+tee -a "$log" | exec bwrap --dev-bind / / --tmpfs /tmp --tmpfs /home --tmpfs /var/tmp --tmpfs /run/user \
+  --ro-bind "$BOTMEM_NODE_DIR" /tmp/node --ro-bind "$home/acp" "$home/acp" --ro-bind "$home/bin" "$home/bin" \
+  --bind "$config" "$home/.claude" --dir "$home/home" --bind "$bot" "$bot" --bind "$sock" "$sock" \
   --unshare-net --unshare-pid --die-with-parent --chdir "$bot" \
-  --setenv HOME "$BOTMEM_HOME" --setenv USER user --setenv LOGNAME user \
-  --setenv PATH "$BOTMEM_NODE_BIN:/usr/local/bin:/usr/bin:/bin" \
+  --clearenv --setenv HOME "$home/home" --setenv USER user --setenv LOGNAME user --setenv SHELL /bin/bash --setenv LANG C.UTF-8 \
+  --setenv ATTN_TERMINAL_ID "${ATTN_TERMINAL_ID:-}" \
+  --setenv PATH "/tmp/node/bin:/usr/local/bin:/usr/bin:/bin" \
   --setenv ANTHROPIC_BASE_URL "http://127.0.0.1:$port" --setenv BOTMEM_SOCKET "$sock/remember.sock" \
   --setenv CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 1 \
-  --unsetenv BOTMEM_RUN --unsetenv BOTMEM_REAL_AGENT --unsetenv BOTMEM_HOME --unsetenv BOTMEM_NODE_BIN \
   bash -c 'socat TCP-LISTEN:'$port',bind=127.0.0.1,fork,reuseaddr UNIX-CONNECT:'"$sock"'/api.sock & exec "$@"' agent "$BOTMEM_REAL_AGENT" "$@"
