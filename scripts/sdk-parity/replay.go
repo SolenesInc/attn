@@ -91,10 +91,7 @@ func replayScenario(w io.Writer, name string, f fetched, versionDir, batch strin
 		return nil, err
 	}
 	root := filepath.Join(batch, filepath.FromSlash(sc.Name))
-	tripwire := firstRecordingTripwire
-	if want.Meta.DurationMS > 0 {
-		tripwire = time.Duration(want.Meta.DurationMS*tripwireFactor) * time.Millisecond
-	}
+	tripwire := recordedTripwire(want.Meta.DurationMS)
 	result, err := runReference(runSpec{scenario: sc, scenarioPath: path, fetched: f, versionDir: versionDir, root: root, tripwire: tripwire, standIn: player})
 	if err != nil {
 		return nil, err

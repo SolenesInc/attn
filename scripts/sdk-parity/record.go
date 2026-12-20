@@ -20,7 +20,16 @@ const (
 	// The longest timer the corpus exercises is the 600,000 ms run-end ceiling (reader-messages F4).
 	firstRecordingTripwire = 15 * time.Minute
 	tripwireFactor         = 10
+	// Under load average 18 on ai-sandbox's 22 cores (bump run 4, 2026-12-20), scenarios recorded at 141-204 ms took up to 1,941 ms, 9.6 times their recording, and runs went up to 2.2 s past it.
+	tripwireFloor = 30 * time.Second
 )
+
+func recordedTripwire(durationMS float64) time.Duration {
+	if durationMS <= 0 {
+		return firstRecordingTripwire
+	}
+	return max(time.Duration(durationMS*tripwireFactor)*time.Millisecond, tripwireFloor)
+}
 
 func recordCommand(args []string) error {
 	flags := flag.NewFlagSet("record", flag.ContinueOnError)
@@ -181,8 +190,8 @@ func recordScenario(name string, f fetched, versionDir, batch string, standIns *
 	}
 	out := filepath.Join(to.dir, filepath.FromSlash(sc.Name))
 	tripwire := firstRecordingTripwire
-	if prior, err := committedRecording(sc.Name); err == nil && prior.Meta.DurationMS > 0 {
-		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
+	if prior, err := committedRecording(sc.Name); err == nil {
+		tripwire = recordedTripwire(prior.Meta.DurationMS)
 	}
 	var first runResult
 	var longest time.Duration

@@ -111,8 +111,8 @@ func runSide(name, side string, f fetched, versionDir, cliPath, batch string, st
 		return sdkparity.Recording{}, err
 	}
 	tripwire := firstRecordingTripwire
-	if prior, err := committedRecording(sc.Name); err == nil && prior.Meta.DurationMS > 0 {
-		tripwire = time.Duration(prior.Meta.DurationMS*tripwireFactor) * time.Millisecond
+	if prior, err := committedRecording(sc.Name); err == nil {
+		tripwire = recordedTripwire(prior.Meta.DurationMS)
 	}
 	dir, ok := equalLengthDirs[side]
 	if !ok {
