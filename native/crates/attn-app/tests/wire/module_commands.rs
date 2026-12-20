@@ -389,7 +389,7 @@ fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_th
     world.gesture(|app| app.hold(rune::Mods::default()));
     assert!(
         world.opened_links().is_empty(),
-        "⌘⇧ opens attn's browser tile"
+        "holding command and shift opens attn's browser tile"
     );
     assert_eq!(docked(&world).len(), 2);
 
