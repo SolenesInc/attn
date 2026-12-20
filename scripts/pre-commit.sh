@@ -7,6 +7,7 @@ go_files=()
 pty_host_rust_files=()
 cli_rust_files=()
 native_rust_files=()
+linked_rust_files=()
 while IFS= read -r -d '' file; do
   case "$file" in
     *.go) go_files+=("$file") ;;
@@ -14,6 +15,7 @@ while IFS= read -r -d '' file; do
     cli/protocol/src/generated.rs | cli/protocol/src/go_values.rs | cli/protocol/src/view_parts.rs | cli/attn/src/commands/*/help_generated.rs) continue ;;
     cli/*.rs) cli_rust_files+=("$file") ;;
     native/*.rs) native_rust_files+=("$file") ;;
+    rust/*.rs) linked_rust_files+=("$file") ;;
     *) continue ;;
   esac
   if ! git diff --quiet -- "$file"; then
@@ -40,6 +42,10 @@ fi
 
 if [ "${#cli_rust_files[@]}" -gt 0 ]; then
   format_rust 2024 "${cli_rust_files[@]}"
+fi
+
+if [ "${#linked_rust_files[@]}" -gt 0 ]; then
+  format_rust 2024 "${linked_rust_files[@]}"
 fi
 
 if [ "${#native_rust_files[@]}" -gt 0 ]; then

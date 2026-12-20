@@ -1,0 +1,18 @@
+[package]
+name = "attnd-linked"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "attnd_linked"
+crate-type = ["staticlib"]
+
+[profile.release]
+panic = "unwind"
+opt-level = 3
+codegen-units = 1
+lto = true
+strip = "debuginfo"
+
+[workspace]

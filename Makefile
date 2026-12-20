@@ -85,6 +85,18 @@ else
 NATIVE_VT_DEP := $(NATIVE_VT_LIB)
 endif
 
+ATTND_LINKED_FILES := $(addprefix internal/linked/native_paths_generated_,$(addsuffix .go,darwin_arm64 linux_amd64 linux_arm64))
+ifeq ($(filter $(VT_PLATFORM),darwin_arm64 linux_amd64 linux_arm64),)
+ATTND_LINKED_DEP :=
+else
+ATTND_LINKED_DEP := internal/linked/native_paths_generated_$(VT_PLATFORM).go
+endif
+
+.PHONY: $(ATTND_LINKED_FILES)
+$(ATTND_LINKED_FILES):
+	@target='$@'; platform=$${target#internal/linked/native_paths_generated_}; \
+		./scripts/build-attnd-linked.sh "$${platform%.go}"
+
 .PHONY: $(NATIVE_VT_LIBS)
 $(NATIVE_VT_LIBS): ghostty-vt.pin scripts/build-libghostty-vt.sh scripts/lib/libghostty-vt.sh $(wildcard ghostty-vt-native.lock)
 	@target='$@'; platform=$${target#third_party/ghostty-vt/}; platform=$${platform%%/*}; \
@@ -111,7 +123,7 @@ git-hooks:
 	ls "$$hooks" 2>/dev/null | grep -qv '\.sample$$' && exit 0; \
 	git config core.hooksPath .githooks || [ "$$(git config --get core.hooksPath)" = .githooks ]
 
-build: git-hooks generate-prompts $(NATIVE_VT_DEP)
+build: git-hooks generate-prompts $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
 	go build -ldflags "$(GO_LDFLAGS)" -o "$(DAEMON_OUTPUT)" $(BUILD_DIR)
 	bash ./scripts/rust-cli.sh build --out "$(OUTPUT)"$(if $(CLI_TARGET), --target $(CLI_TARGET))
 
@@ -190,7 +202,7 @@ test-v: $(NATIVE_VT_DEP)
 	./scripts/test-go.sh -v
 
 # Watch mode - re-runs tests on file changes
-test-watch: $(GOTESTSUM) $(NATIVE_VT_DEP)
+test-watch: $(GOTESTSUM) $(NATIVE_VT_DEP) $(ATTND_LINKED_DEP)
 	$(GOTESTSUM) --watch --format testdox -- ./...
 
 # Stamped because pnpm leaves the directory's mtime behind the lockfile's,

@@ -51,6 +51,8 @@ coverage.out
 /cmd/attn-ingest/attn-ingest
 
 /internal/ghosttyvt/native_paths_generated_*.go
+/internal/linked/native_paths_generated_*.go
+/rust/attnd-linked/target/
 __pycache__/
 
 # attn website

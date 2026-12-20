@@ -8,7 +8,7 @@ readonly usage="usage: rust-build-store.sh provide <recipe> [--target TRIPLE]
        rust-build-store.sh key <recipe> [--target TRIPLE]
        rust-build-store.sh entry <recipe> [--target TRIPLE]
        rust-build-store.sh ensure-toolchain <recipe>
-recipes: attn attn-pty-host attn-app attn-module-check"
+recipes: attn attn-pty-host attn-app attn-module-check attnd-linked"
 readonly idle_minutes=$((7 * 24 * 60))
 readonly repo="$vt_repo_dir"
 store="$(dirname "$(vt_cache_root)")/rust-builds"
@@ -48,6 +48,7 @@ load_recipe() {
   recipe="$1"
   declared=()
   target_dir=""
+  depinfo=""
   local vt="third_party/ghostty-vt/$(vt_platform)"
   case "$recipe" in
     attn)
@@ -79,6 +80,11 @@ load_recipe() {
       workspace=native binary=attn-module-check profile=debug
       cargo_args=(-p attn-tile --bin attn-module-check)
       roots=(native cli/protocol internal/modules/builtin internal/colors/schemes)
+      ;;
+    attnd-linked)
+      workspace=rust/attnd-linked binary=libattnd_linked.a depinfo=libattnd_linked.d profile=release
+      cargo_args=(--release)
+      roots=(rust/attnd-linked)
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac
@@ -204,15 +210,16 @@ build_script_stdout() {
 check_inputs() {
   local messages="$1" built_dir="$2" profile_rel build_dir path paths root allowed outside=() name undeclared=() declared_names=" " line
   profile_rel="${built_dir##*"$target_dir"/}"
-  build_dir="$(grep -o '"filenames":\[[^]]*\]' "$messages" | grep -oE "\"[^\"]*/${profile_rel}/(deps|build)/" | head -n1 | tr -d '"')" || true
-  [[ -n "$build_dir" ]] || die "cargo reported no artifact under $profile_rel/deps or $profile_rel/build, so $recipe's rustc dep-info cannot be read"
-  build_dir="${build_dir%/*/}"
-  [[ -f "$built_dir/$binary.d" ]] || die "cargo wrote no dep-info at $built_dir/$binary.d, so $recipe's inputs cannot be checked"
+  build_dir="$(grep -o '"filenames":\[[^]]*\]' "$messages" | grep -oE "\"[^\"]*/${profile_rel}/" | head -n1 | tr -d '"')" || true
+  [[ -n "$build_dir" ]] || die "cargo reported no artifact under $profile_rel, so $recipe's rustc dep-info cannot be read"
+  build_dir="${build_dir%/}"
+  depinfo="$built_dir/${depinfo:-$binary.d}"
+  [[ -f "$depinfo" ]] || die "cargo wrote no dep-info at $depinfo, so $recipe's inputs cannot be checked"
   local repo_real build_outputs
   repo_real="$(cd "$repo" && pwd -P)"
   build_outputs="$(printf '%s\n' "$build_dir" | normalize_paths)"
-  paths="$(dep_info_paths "$built_dir/$binary.d" | normalize_paths | LC_ALL=C sort -u)"
-  [[ -n "$paths" ]] || die "no inputs read from $built_dir/$binary.d, so $recipe's inputs cannot be checked"
+  paths="$(dep_info_paths "$depinfo" | normalize_paths | LC_ALL=C sort -u)"
+  [[ -n "$paths" ]] || die "no inputs read from $depinfo, so $recipe's inputs cannot be checked"
   while IFS= read -r path; do
     allowed=""
     if within "$path" "$build_outputs" || within "$path" "$(printf '%s\n' "$target_dir" | normalize_paths)"; then
