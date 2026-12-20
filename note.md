@@ -1,0 +1,1 @@
+Agents are now told in `AGENTS.md` how to grow modules: add a primitive that any module can use, built-in or not, and then build the work on it, never a hook for one feature. The user asked for the rule in always-loaded guidance when he chose module screens for bots.

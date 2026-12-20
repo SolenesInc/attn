@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "a426ac36f09202fb1ed532655d60b7a892743854",
+  "head": "906d6555ada2c653e058170212cfd5959420ec50",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 7.383,
+    "ranOn": "906d6555ada2c653e058170212cfd5959420ec50"
+  },
+  "noMediaReason": "docs only: one working rule in AGENTS.md",
+  "recordings": []
+}
