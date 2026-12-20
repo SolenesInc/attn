@@ -97,7 +97,6 @@ func TestInvalidTierOverridesAreRefusedAndKeepTheSavedMapping(t *testing.T) {
 }
 
 func TestActivityUsesTheLightTierWhenModelDiscoveryFails(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, app, _, session, agent := watchedActivityWorld(t)
 	t.Setenv("ATTN_CLAUDE_EXECUTABLE", "")
 	executable := filepath.Join(t.TempDir(), "failing-discovery")

@@ -77,7 +77,6 @@ func listLine(t *testing.T, view *protocol.ViewDocument) int {
 }
 
 func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")

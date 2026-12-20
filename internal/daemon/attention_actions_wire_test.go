@@ -74,7 +74,6 @@ func attentionLine(a protocol.SessionAttention) string {
 const openLine = "open (unread report) by headless/claude-sonnet-fake: the fix landed and only this session reports it"
 
 func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) { task.Answer(openAnswer) })
 	session, _ := stopsQuietlyAndWaitsForItsVerdict(t, w, app)
 	owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
@@ -183,7 +182,6 @@ func TestWithTheSupervisorOffNoModelDecidesAndNothingOpens(t *testing.T) {
 }
 
 func TestASlowVerdictForOneSessionDoesNotBlockAnotherSession(t *testing.T) {
-	inProcess(t, needsTrace)
 	s1Started := make(chan struct{})
 	releaseS1 := make(chan struct{})
 	var s1Once sync.Once
@@ -400,7 +398,6 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 }
 
 func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
-	inProcess(t, needsTrace)
 	var opensFirst func()
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {
 		opensFirst()
@@ -428,7 +425,6 @@ func TestATurnOwedByTheTimeTheVerdictArrivesRefusesTheSurface(t *testing.T) {
 }
 
 func TestClosingASessionDuringJudgingRecordsNoVerdict(t *testing.T) {
-	inProcess(t, needsTrace)
 	var onJudge func()
 	done := make(chan struct{})
 	w, app, _ := supervisorWorld(t, func(task *fakeagent.HeadlessTask) {

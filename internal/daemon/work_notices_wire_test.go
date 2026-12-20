@@ -92,7 +92,6 @@ func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *test
 }
 
 func TestAWaitEndsWhenTheSupervisorChecksADelegateOfItsClosedTender(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
 		switch {

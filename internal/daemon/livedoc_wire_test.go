@@ -714,7 +714,6 @@ func TestAnOpenDocumentFollowsItsFileWhenItIsRenamed(t *testing.T) {
 }
 
 func TestDocumentRefineAnswersWithoutAnOpenLiveDoc(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newTitlingWorld(t, fakeagent.Claude)
 	app := w.TrustedApp()
 	setSetting(t, app, "model_calls.agent", "claude")

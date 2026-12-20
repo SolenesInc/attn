@@ -470,7 +470,6 @@ func installMCPKit(t *testing.T, w *world, app *testworld.Peer) {
 }
 
 func TestDeclarativePluginMCPServersReachClaudeWithoutLeakingSecretsOrAffectingHeadless(t *testing.T) {
-	inProcess(t, needsTrace)
 	const (
 		apiSecret    = "super-secret-acme-token-99"
 		customSecret = "custom-secret-val-88"

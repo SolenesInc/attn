@@ -99,7 +99,6 @@ func TestAPickOfAnotherHarnessAsClaudeNotesItsModelShowsOneSwitchAndRunsThePick(
 }
 
 func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")
@@ -134,7 +133,6 @@ func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t
 }
 
 func TestWordsSentAfterAPickedHarnessTookTheChatAreAnsweredByItWhenTheHarnessLeftEndsItsAgentLate(t *testing.T) {
-	inProcess(t, needsTrace)
 	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()
 	session := acpChat(t, w, app, fakeagent.Agy, "find the flaky test")

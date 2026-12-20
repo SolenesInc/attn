@@ -119,7 +119,6 @@ func TestAWorktreeBelongsToTheRepositoryItWasCreatedFrom(t *testing.T) {
 }
 
 func TestAVanishedWorktreeLeavesLiveQueriesAndItsPlaceCanBeReused(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := newRepo(t, "shop")
