@@ -8,6 +8,7 @@ local DOT, setting, snoozed, offline, order, name_of, age =
 	agents.DOT, agents.setting, agents.snoozed, agents.offline, agents.order, agents.name_of, agents.age
 
 local said: string? = nil
+local OPEN = if ui.menu then "agent.open" else "open"
 
 local function act(command: string, s, done: string)
 	local result = attn.run(command, { id = s.id })
@@ -86,7 +87,7 @@ local function row(s, read, at)
 		role = "listitem",
 		label = "Open " .. name,
 		onPress = function()
-			act("open", s, "Opened")
+			act(OPEN, s, "Opened")
 		end,
 	}, parts)
 end
@@ -96,7 +97,7 @@ local sessions = kept.list("attn.sessions", { order = order, row = row })
 local more_open = false
 
 local function open_key(event)
-	local result = attn.run("agent.open", { id = event.key })
+	local result = attn.run(OPEN, { id = event.key })
 	said = if result.outcome == "ok" then nil else result.reason
 end
 

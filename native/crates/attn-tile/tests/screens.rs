@@ -301,6 +301,57 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
     );
 }
 
+#[test]
+fn a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_runs() {
+    let before_menus = SESSIONS.replacen(
+        "local ui = require(\"@rune/ui\")",
+        "local ui = table.clone(require(\"@rune/ui\"))\nui.menu = nil",
+        1,
+    );
+    for (kernel, source, command) in [
+        ("with ui.menu", SESSIONS.to_owned(), "agent.open"),
+        ("before ui.menu", before_menus, "open"),
+    ] {
+        let mut window = Window::screen_beside("sessions", &source, &[("agents.luau", AGENTS)]);
+        window.update(|world| {
+            world.scripts.apply(vec![
+                Change::put(
+                    path(&["attn", "sessions", "placed"]),
+                    Data::Map(
+                        [
+                            ("id".to_owned(), Data::from("placed")),
+                            ("label".to_owned(), Data::from("placed")),
+                            ("state".to_owned(), Data::from("waiting_input")),
+                            ("turn_owed".to_owned(), Data::Bool(true)),
+                        ]
+                        .into(),
+                    ),
+                ),
+                Change::put(
+                    path(&["attn", "placements", "placed"]),
+                    Data::Map(
+                        [
+                            ("desktop".to_owned(), Data::from("d1")),
+                            ("order".to_owned(), Data::Integer(0)),
+                        ]
+                        .into(),
+                    ),
+                ),
+            ])
+        });
+        window.frames(3);
+        let (x, y) = window.rt.find("placed").expect("the agent's row is drawn");
+        window.rt.pointer_down(x, y);
+        window.rt.pointer_up(x, y);
+        window.frames(2);
+        let called: Vec<String> = std::mem::take(&mut window.world_mut().called)
+            .into_iter()
+            .map(|call| call.command)
+            .collect();
+        assert_eq!(called, [command], "{kernel}");
+    }
+}
+
 const AGES: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
