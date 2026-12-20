@@ -1,0 +1,1 @@
+`attn.run` for a module's own command now returns `run`, the run id attn handed the module's program, beside `outcome` and `reason`, also when the connection dropped before the home answered. A screen can now tell apart two runs of one command with the same args, such as two identical replies in one Telegram chat, which Glance keys its unsure replies by. Behind `modules_enabled`.
