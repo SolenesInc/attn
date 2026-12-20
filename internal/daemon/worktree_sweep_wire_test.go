@@ -260,6 +260,7 @@ func TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow(t *testing.T) {
 		{"not a number", "5", 5},
 	} {
 		t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", row.idleDays)
+		w.settle()
 		w.restart()
 		app := w.App()
 		if row.setting != "" {
