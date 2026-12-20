@@ -133,4 +133,3 @@ changelog:0.3.345#8   ported          claudesdk.sandboxExceptions
 changelog:0.3.330#7   ported          claudesdk.readFlagSettings
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line
-scenario:settings/sandbox-merge-drops  planned  s-m6qrzy C-b: the port keeps settings values the sandbox option drops, and writes extraArgs.settings as a second --settings

@@ -237,9 +237,11 @@ func argvProjectConfigRoot(o *Options) []string {
 
 func argvExtraArgs(o *Options) []string {
 	var args []string
+	_, folded := extraArgsSettings(o)
 	for _, f := range o.ExtraArgs.Or(nil) {
 		value, ok := f.Value.Get()
 		switch {
+		case folded && f.Key == "settings":
 		case !ok:
 			args = append(args, "--"+f.Key)
 		case strings.HasPrefix(value, "-"):

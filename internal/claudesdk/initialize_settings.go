@@ -73,6 +73,10 @@ func refuseFlagSettings(o *Options) error {
 func readFlagSettings(o *Options) (settingsLayer, error) {
 	raw, hasSettings := o.Settings.Get()
 	sandbox, hasSandbox := o.Sandbox.Get()
+	if text, ok := extraArgsSettings(o); ok {
+		raw, _ = json.Marshal(text)
+		hasSettings = true
+	}
 	var layer settingsLayer
 	if hasSettings {
 		var text string
@@ -116,6 +120,23 @@ func readFlagSettings(o *Options) (settingsLayer, error) {
 	return layer, nil
 }
 
+// extraArgsSettings is an extraArgs settings object that the sandbox option merges into, so that the CLI gets one
+// --settings (settings/sandbox-merge-drops).
+func extraArgsSettings(o *Options) (string, bool) {
+	if _, ok := o.Settings.Get(); ok {
+		return "", false
+	}
+	if _, ok := o.Sandbox.Get(); !ok {
+		return "", false
+	}
+	arg, _ := o.ExtraArgs.Or(nil).Get("settings")
+	text, ok := arg.Get()
+	if !ok || !inlineJSON(text) || sandboxObject(json.RawMessage(text)) == nil {
+		return "", false
+	}
+	return text, true
+}
+
 func inlineJSON(s string) bool {
 	s = strings.TrimSpace(s)
 	return strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}")
@@ -133,7 +154,7 @@ func withFailIfUnavailable(option, base Record[json.RawMessage]) Record[json.Raw
 
 var (
 	sandboxCombinedLists = map[string]bool{
-		"filesystem.denyRead": true, "filesystem.denyWrite": true, "network.deniedDomains": true,
+		"filesystem.deny": true, "filesystem.denyRead": true, "filesystem.denyWrite": true, "network.deniedDomains": true,
 		"network.ask": true, "network.deny": true, "credentials.files": true, "credentials.envVars": true,
 	}
 	sandboxReplacedWhole = map[string]bool{"ripgrep": true, "network.tlsTerminate": true}
@@ -160,33 +181,106 @@ func mergeSandbox(base, option Record[json.RawMessage], path string) Record[json
 	return merged
 }
 
+// sandboxExceptions drops the settings values that would undo a restriction the option sets
+// (settings/sandbox-merge-exceptions, settings/sandbox-merge-drops). A value the option sets itself stays.
 func sandboxExceptions(merged, option Record[json.RawMessage]) Record[json.RawMessage] {
-	raw, ok := merged.Get("filesystem")
-	filesystem := sandboxObject(raw)
-	if !ok || filesystem == nil {
-		return merged
-	}
 	optionFS := sandboxObject(sandboxField(option, "filesystem"))
-	if _, own := optionFS.Get("allowRead"); !own {
-		denied := sandboxStrings(sandboxField(optionFS, "denyRead"))
-		if allow, ok := filesystem.Get("allowRead"); ok && len(denied) > 0 {
-			var kept []json.RawMessage
-			var entries []json.RawMessage
-			_ = json.Unmarshal(allow, &entries)
-			for _, e := range entries {
-				var p string
-				if json.Unmarshal(e, &p) == nil && slices.ContainsFunc(denied, func(d string) bool { return p == d || strings.HasPrefix(p, strings.TrimSuffix(d, "/")+"/") }) {
-					continue
-				}
-				kept = append(kept, e)
-			}
-			filesystem = sandboxSet(filesystem, "allowRead", sandboxList(kept))
+	optionNet := sandboxObject(sandboxField(option, "network"))
+	credentials := sandboxObject(sandboxField(option, "credentials"))
+	_, setsFS := option.Get("filesystem")
+	confines := setsFS || len(sandboxEntries(sandboxField(credentials, "files"))) > 0 ||
+		bytes.Equal(sandboxField(credentials, "preset"), []byte(`"standard"`))
+	if confines {
+		merged = sandboxDrop(merged, option, "limits")
+	}
+	merged = sandboxEdit(merged, "filesystem", func(fs Record[json.RawMessage]) Record[json.RawMessage] {
+		if confines {
+			fs = sandboxDrop(fs, optionFS, "disabled")
 		}
+		if sandboxSetsAny(optionFS, "allow", "allowWrite") {
+			fs = sandboxDrop(fs, optionFS, "allow", "allowWrite")
+		}
+		if _, own := optionFS.Get("allowRead"); !own {
+			fs = sandboxAllowRead(fs, optionFS)
+		}
+		return fs
+	})
+	return sandboxEdit(merged, "network", func(network Record[json.RawMessage]) Record[json.RawMessage] {
+		if sandboxSetsAny(optionNet, "allow", "allowedDomains") {
+			network = sandboxDrop(network, optionNet, "allow", "allowedDomains")
+		}
+		if sandboxSetsAny(optionNet, "allow", "allowedDomains", "deniedDomains") || bytes.Equal(sandboxField(optionNet, "strictAllowlist"), []byte("true")) {
+			network = sandboxDrop(network, optionNet, "httpProxyPort", "socksProxyPort", "trustGitOverSsh")
+		}
+		return network
+	})
+}
+
+// sandboxAllowRead drops each settings allowRead entry at or inside a path the option denies, an entry whose
+// wildcard's folder holds such a path, and, beside a denyRead, each relative entry.
+func sandboxAllowRead(fs, optionFS Record[json.RawMessage]) Record[json.RawMessage] {
+	denyRead := sandboxStrings(sandboxField(optionFS, "denyRead"))
+	denied := append(slices.Clone(denyRead), sandboxStrings(sandboxField(optionFS, "deny"))...)
+	allow, ok := fs.Get("allowRead")
+	if !ok || len(denied) == 0 {
+		return fs
 	}
-	if files := sandboxField(sandboxObject(sandboxField(option, "credentials")), "files"); sandboxIsList(files) {
-		filesystem = slices.DeleteFunc(filesystem, func(f Field[json.RawMessage]) bool { return f.Key == "disabled" })
+	var kept []json.RawMessage
+	for _, e := range sandboxEntries(allow) {
+		var p string
+		if json.Unmarshal(e, &p) == nil && allowReadDenied(p, denied, len(denyRead) > 0) {
+			continue
+		}
+		kept = append(kept, e)
 	}
-	return sandboxSet(merged, "filesystem", sandboxEncode(filesystem))
+	return sandboxSet(fs, "allowRead", sandboxList(kept))
+}
+
+func allowReadDenied(entry string, denied []string, deniesRead bool) bool {
+	if !strings.HasPrefix(entry, "/") && !strings.HasPrefix(entry, "~") {
+		return deniesRead
+	}
+	folder, wildcard := entry, false
+	if i := strings.Index(entry, "*"); i >= 0 {
+		folder, wildcard = entry[:max(strings.LastIndex(entry[:i], "/"), 0)], true
+	}
+	return slices.ContainsFunc(denied, func(d string) bool {
+		return pathWithin(folder, d) || wildcard && pathWithin(d, folder)
+	})
+}
+
+func pathWithin(p, dir string) bool {
+	dir = strings.TrimSuffix(dir, "/")
+	return p == dir || strings.HasPrefix(p, dir+"/")
+}
+
+func sandboxEdit(r Record[json.RawMessage], key string, edit func(Record[json.RawMessage]) Record[json.RawMessage]) Record[json.RawMessage] {
+	raw, ok := r.Get(key)
+	sub := sandboxObject(raw)
+	if !ok || sub == nil {
+		return r
+	}
+	return sandboxSet(r, key, sandboxEncode(edit(sub)))
+}
+
+func sandboxSetsAny(option Record[json.RawMessage], keys ...string) bool {
+	return slices.ContainsFunc(keys, func(k string) bool {
+		_, ok := option.Get(k)
+		return ok
+	})
+}
+
+func sandboxDrop(r, option Record[json.RawMessage], keys ...string) Record[json.RawMessage] {
+	return slices.DeleteFunc(r, func(f Field[json.RawMessage]) bool {
+		_, own := option.Get(f.Key)
+		return !own && slices.Contains(keys, f.Key)
+	})
+}
+
+func sandboxEntries(raw json.RawMessage) []json.RawMessage {
+	var entries []json.RawMessage
+	_ = json.Unmarshal(raw, &entries)
+	return entries
 }
 
 func sandboxField(r Record[json.RawMessage], key string) json.RawMessage {
