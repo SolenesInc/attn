@@ -1503,7 +1503,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.answerChat(client, stop.SessionID, stop.RequestID, *stop)
 	case protocol.CmdChatApprove:
 		approve := msg.(*protocol.ChatApproveMessage)
-		d.answerChat(client, approve.SessionID, approve.RequestID, *approve)
+		d.inChatProfile(client, approve.SessionID, approve.RequestID, func(ctx context.Context) (chatAnswer, error) {
+			return d.answerChatCall(ctx, *approve)
+		})
 	case protocol.CmdApprovalRules:
 		d.handleApprovalRules(client, msg.(*protocol.ApprovalRulesMessage))
 	case protocol.CmdApprovalRuleRevoke:

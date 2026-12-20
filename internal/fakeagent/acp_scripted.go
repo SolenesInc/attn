@@ -66,6 +66,8 @@ const RecordedPrompt = "recorded"
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
 //	ask [command]    asks attn's permission to run command, rm -rf build when none is named, in a call of its own, and
 //	                 answers with the option attn chose; ask other <title> asks the same about a call of kind other
+//	asks <a>; <b>    asks for each command at once, each in a call of its own, and answers with the options attn
+//	                 chose, in order
 //	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
 //	                 printed
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
@@ -586,37 +588,32 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "pr", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "```console\n" + arg + "\n```"}}}})
 		a.say(session, "opened "+arg)
 		ended("end_turn")
-	case "ask":
-		a.mu.Lock()
-		a.nextID++
-		ask := json.RawMessage(strconv.Itoa(a.nextID))
-		answer := make(chan json.RawMessage, 1)
-		a.pending[string(ask)] = answer
-		a.mu.Unlock()
-		run, call, kind, input := "rm -rf build", "ask", "execute", map[string]any{"command": "rm -rf build"}
-		if title, other := strings.CutPrefix(arg, "other "); other {
-			run, call, kind, input = title, "ask-"+string(ask), "other", map[string]any{}
-		} else if arg != "" {
-			run, call, input = arg, "ask-"+string(ask), map[string]any{"command": arg}
+	case "ask", "asks":
+		asked := []string{arg}
+		if command == "asks" {
+			asked = strings.Split(arg, ";")
 		}
-		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "title": run, "kind": kind, "rawInput": input}, "options": []any{
-			map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
-			map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
-			map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},
-		}}})
-		var chosen struct {
-			Outcome struct {
-				Outcome  string `json:"outcome"`
-				OptionID string `json:"optionId"`
-			} `json:"outcome"`
+		answers := make([]chan json.RawMessage, len(asked))
+		for i, one := range asked {
+			answers[i] = a.askPermission(session, strings.TrimSpace(one))
 		}
-		_ = json.Unmarshal(<-answer, &chosen)
-		if chosen.Outcome.Outcome == "cancelled" {
-			a.say(session, "cancelled")
-			ended("cancelled")
-			return
+		chosen := make([]string, len(asked))
+		for i, answer := range answers {
+			var picked struct {
+				Outcome struct {
+					Outcome  string `json:"outcome"`
+					OptionID string `json:"optionId"`
+				} `json:"outcome"`
+			}
+			_ = json.Unmarshal(<-answer, &picked)
+			if picked.Outcome.Outcome == "cancelled" {
+				a.say(session, "cancelled")
+				ended("cancelled")
+				return
+			}
+			chosen[i] = picked.Outcome.OptionID
 		}
-		a.say(session, "allowed "+chosen.Outcome.OptionID)
+		a.say(session, "allowed "+strings.Join(chosen, ", "))
 		ended("end_turn")
 	case "presence":
 		a.say(session, a.presence())
@@ -793,4 +790,25 @@ func authStatus(name string) map[string]any {
 		return map[string]any{"state": "unauthenticated"}
 	}
 	return map[string]any{"state": "authenticated", "accounts": []any{map[string]any{"label": ACPAccount, "active": true}}}
+}
+
+func (a *scriptedACP) askPermission(session, arg string) chan json.RawMessage {
+	a.mu.Lock()
+	a.nextID++
+	ask := json.RawMessage(strconv.Itoa(a.nextID))
+	answer := make(chan json.RawMessage, 1)
+	a.pending[string(ask)] = answer
+	a.mu.Unlock()
+	run, call, kind, input := "rm -rf build", "ask", "execute", map[string]any{"command": "rm -rf build"}
+	if title, other := strings.CutPrefix(arg, "other "); other {
+		run, call, kind, input = title, "ask-"+string(ask), "other", map[string]any{}
+	} else if arg != "" {
+		run, call, input = arg, "ask-"+string(ask), map[string]any{"command": arg}
+	}
+	a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "title": run, "kind": kind, "rawInput": input}, "options": []any{
+		map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
+		map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
+		map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},
+	}}})
+	return answer
 }
