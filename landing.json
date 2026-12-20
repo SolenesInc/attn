@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "2f9a8e2107a6207d3ec4d9b2a6ec896ef7733c90",
+  "head": "9ba0e780594e0fd5930938e9a41b45c63c7bada4",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 7.173,
+    "ranOn": "9ba0e780594e0fd5930938e9a41b45c63c7bada4"
+  },
+  "noMediaReason": "Harness-only change; the scenario evidence is text and JSON on seed s-1p35gs",
+  "recordings": []
+}
