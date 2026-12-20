@@ -306,6 +306,7 @@ func (d *Daemon) handleReloadSession(client *wsClient, msg *protocol.ReloadSessi
 		result.Error = protocol.Ptr(err.Error())
 	}
 	d.sendToClient(client, result)
+	d.answerCommand(client, msg.RequestID, err)
 }
 
 func (d *Daemon) executePreparedSessionReload(sessionID protocol.SessionID, opts ptybackend.SpawnOptions) (launchCompletion, error) {

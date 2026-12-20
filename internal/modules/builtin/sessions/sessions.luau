@@ -11,7 +11,7 @@ local said: string? = nil
 
 local function act(command: string, s, done: string)
 	local result = attn.run(command, { id = s.id })
-	said = if result.outcome == "ok" then done .. " " .. name_of(s) else (result.reason or "attn could not " .. command .. " " .. name_of(s))
+	said = if result.outcome == "ok" then done .. " " .. name_of(s) else (result.reason or "attn did not answer")
 end
 
 local function control(key: string, label: string, glyph: string, press)
@@ -50,17 +50,17 @@ local function row(s, read, at)
 	if not away then
 		if resting then
 			table.insert(controls, control(s.id .. ".unsnooze", "Unsnooze " .. name, "↩", function()
-				act("unsnooze", s, "Unsnoozed")
+				act("session.unsnooze", s, "Unsnoozed")
 			end))
 		elseif setting(read, "queue_mode_enabled") then
 			table.insert(controls, control(s.id .. ".snooze", "Snooze " .. name, "☾", function()
-				local result = attn.run("snooze", { id = s.id })
+				local result = attn.run("session.snooze", { id = s.id })
 				said = if result.outcome == "ok" then nil else result.reason
 			end))
 		end
 		if owed and setting(read, "queue_mode_enabled") then
 			table.insert(controls, control(s.id .. ".settle", "Settle " .. name, "✓", function()
-				act("settle", s, "Settled")
+				act("session.settle", s, "Settled")
 			end))
 		end
 	end
@@ -96,7 +96,7 @@ local sessions = kept.list("attn.sessions", { order = order, row = row })
 local more_open = false
 
 local function open_key(event)
-	local result = attn.run("open", { id = event.key })
+	local result = attn.run("agent.open", { id = event.key })
 	said = if result.outcome == "ok" then nil else result.reason
 end
 

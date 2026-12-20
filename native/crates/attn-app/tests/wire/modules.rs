@@ -6,6 +6,7 @@ use attn_protocol::{
     Seed, Session,
 };
 use attn_testkit::{Daemon, Target, World};
+use serde_json::json;
 
 use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn};
 use super::sidebar::{chord, desktop, pane, session, state};
@@ -129,21 +130,36 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
         "next and previous agent follow the screen's order, from its head"
     );
 
+    world.daemon.on("settle_turn", |request| {
+        vec![
+            json!({"event": "command_outcome", "request_id": request["request_id"],
+            "outcome": "refused", "reason": "a's turn closed at the home"}),
+        ]
+    });
     world.gesture(|app| app.click(Target::role("button").name("Settle a")));
     assert_eq!(sent_ids(&world, "settle_turn"), ["a"]);
-    assert!(
-        says(&world, "Settled a"),
-        "the screen shows the settle's outcome"
+    world.settle_until("the screen shows the home's refusal", |world| {
+        says(world, "a's turn closed at the home")
+    });
+    world.daemon.on("settle_turn", |request| {
+        vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
+    });
+    world.gesture(|app| app.click(Target::role("button").name("Settle a")));
+    world.settle_until(
+        "the screen shows the settle's outcome once the home answers",
+        |world| says(world, "Settled a"),
     );
 
     world.gesture(|app| app.click(Target::role("button").name("Show every agent in this profile")));
     assert_eq!(rows(&world), ["b", "a", "w1", "s1"]);
+    world.daemon.on("wake_turn", |request| {
+        vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
+    });
     world.gesture(|app| app.click(Target::role("button").name("Unsnooze s1")));
     assert_eq!(sent_ids(&world, "wake_turn"), ["s1"]);
-    assert!(
-        says(&world, "Unsnoozed s1"),
-        "the screen shows the unsnooze's outcome"
-    );
+    world.settle_until("the screen shows the unsnooze's outcome", |world| {
+        says(world, "Unsnoozed s1")
+    });
 
     world.gesture(|app| app.click(Target::role("button").name("Snooze w1")));
     assert!(

@@ -1164,7 +1164,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 "unsnooze-active-session",
                 "Unsnooze this agent",
                 &["unsnooze", "snooze", "defer", "queue", "turn"],
-                Action::WakeSession {
+                Action::UnsnoozeSession {
                     session: session.id.clone(),
                 },
             )

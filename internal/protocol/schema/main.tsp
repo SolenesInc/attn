@@ -815,6 +815,8 @@ model ClientHelloMessage {
 model UnregisterMessage {
   cmd: "unregister";
   id: SessionID;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
   // Absent, the close is the user's.
   closed_by?: string;
   close_reason?: string;
@@ -2452,6 +2454,8 @@ model CallerSessionMessage {
 model SettleTurnMessage {
   cmd: "settle_turn";
   session_id: SessionID;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // An agent opening or settling its own turn (`attn turn`). Open asks for the
@@ -2482,6 +2486,8 @@ model SetSessionPriorityMessage {
   cmd: "set_session_priority";
   session_id: SessionID;
   priority: boolean;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // SnoozeTurnMessage defers a session until an instant: it closes any open turn
@@ -2498,6 +2504,8 @@ model SnoozeTurnMessage {
   caller_session_id?: SessionID;
   session_id: SessionID;
   until: string;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // WaitSessionMessage asks the session's agent to wait until an instant: the
@@ -2518,11 +2526,15 @@ model WakeTurnMessage {
   cmd: "wake_turn";
   caller_session_id?: SessionID;
   session_id: SessionID;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 model CancelCountdownMessage {
   cmd: "cancel_countdown";
   session_id: SessionID;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 @extension("x-on", #{ home: true })
@@ -3840,6 +3852,8 @@ model ReloadSessionMessage {
   id: SessionID;
   cols: int32;
   rows: int32;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // Files an agent handed the user with its send-file tool (Claude's
@@ -6652,6 +6666,8 @@ model RenameSessionMessage {
   cmd: "rename_session";
   session_id: SessionID;
   label: string;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // Pin or clear a per-session context-window cap (tokens). cap > 0 pins; cap 0
@@ -8278,6 +8294,21 @@ model PtyResizedMessage {
   rows: integer;
   xpixel?: int32;
   ypixel?: int32;
+}
+
+// How a command that carried a request_id ended at the home: ok, or refused
+// with the reason. A module screen's attn.run waits for it, so its command
+// outcome says what the home did, not that the app sent the request.
+model CommandOutcomeEvent {
+  event: "command_outcome";
+  request_id: string;
+  outcome: CommandOutcome;
+  reason?: string;
+}
+
+enum CommandOutcome {
+  ok,
+  refused,
 }
 
 model CommandErrorMessage {

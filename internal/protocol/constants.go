@@ -666,6 +666,7 @@ const (
 	EventViewTileRequest                 = "view_tile_request"
 	EventAppPerformanceRequest           = "app_performance_request"
 	EventCommandError                    = "command_error"
+	EventCommandOutcome                  = "command_outcome"
 )
 
 const (

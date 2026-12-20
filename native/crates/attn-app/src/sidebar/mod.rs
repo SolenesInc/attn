@@ -117,7 +117,7 @@ pub(crate) fn dispatch(state: &mut State, action: &crate::Action, tx: &mut Tx) -
             rename::session(state, session, under, tx)
         }
         Action::ReloadSession { session } => session_menu::reload_session(state, session, tx),
-        Action::WakeSession { session } => actions::wake(state, session),
+        Action::UnsnoozeSession { session } => actions::wake(state, session),
         Action::ResumeSession { session } => crate::ledger::resume_session(state, session, tx),
         Action::SessionPriority => actions::priority_key(state, tx),
         Action::SessionSnooze => actions::snooze_key(state, tx),

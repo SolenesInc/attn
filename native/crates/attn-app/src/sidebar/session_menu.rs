@@ -129,22 +129,14 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
     if crate::outpost::refuse_unless_recoverable(state, session, tx) {
         return;
     }
-    if let Some(why) = crate::outpost::unreachable(state, session) {
-        state
-            .window
-            .notify(format!("Failed to reload session: {why}"), tx);
-        return;
-    }
-    let (cols, rows) = state
-        .terminals
-        .size(session)
-        .filter(|&(cols, rows)| cols >= MIN_COLS && rows >= MIN_ROWS)
-        .unwrap_or(FALLBACK_SIZE);
-    let reload = ReloadSessionMessage {
-        id: session.into(),
-        cols: i64::from(cols),
-        rows: i64::from(rows),
-        ..ReloadSessionMessage::new()
+    let reload = match reload_message(state, session) {
+        Ok(reload) => reload,
+        Err(why) => {
+            state
+                .window
+                .notify(format!("Failed to reload session: {why}"), tx);
+            return;
+        }
     };
     state.act_as(
         session.into(),
@@ -155,6 +147,36 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
+/// Why the user cannot close `session`: a crew member closes itself.
+pub(crate) fn protected(session: &Session) -> Option<String> {
+    let member = session.crew_member.as_deref().filter(|m| !m.is_empty())?;
+    let name = session.crew_member_name.as_deref().unwrap_or(member);
+    Some(format!(
+        "{name} is protected — ask {name} to close to end its session."
+    ))
+}
+
+/// A reload of `session` at its tile's size, answered by `reload_session_result` naming it.
+pub(crate) fn reload_message(
+    state: &mut State,
+    session: &str,
+) -> Result<ReloadSessionMessage, String> {
+    if let Some(why) = crate::outpost::unreachable(state, session) {
+        return Err(why);
+    }
+    let (cols, rows) = state
+        .terminals
+        .size(session)
+        .filter(|&(cols, rows)| cols >= MIN_COLS && rows >= MIN_ROWS)
+        .unwrap_or(FALLBACK_SIZE);
+    Ok(ReloadSessionMessage {
+        id: session.into(),
+        cols: i64::from(cols),
+        rows: i64::from(rows),
+        ..ReloadSessionMessage::new()
+    })
+}
+
 fn close(state: &mut State, tx: &mut Tx) {
     let Some(session) = target(state) else {
         return;
@@ -162,12 +184,8 @@ fn close(state: &mut State, tx: &mut Tx) {
     if crate::outpost::refuse_unless_recoverable(state, &session.id, tx) {
         return;
     }
-    if let Some(member) = session.crew_member.as_deref().filter(|m| !m.is_empty()) {
-        let name = session.crew_member_name.as_deref().unwrap_or(member);
-        state.window.notify(
-            format!("{name} is protected — ask {name} to close to end its session."),
-            tx,
-        );
+    if let Some(why) = protected(&session) {
+        state.window.notify(why, tx);
         return;
     }
     let sent = state.daemon.send(&UnregisterMessage {

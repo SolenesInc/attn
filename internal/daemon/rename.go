@@ -9,7 +9,9 @@ import (
 )
 
 func (d *Daemon) handleRenameSession(client *wsClient, msg *protocol.RenameSessionMessage) {
-	d.sendRenameResult(client, protocol.CmdRenameSession, protocol.TrimID(msg.SessionID), d.renameSession(msg))
+	err := d.renameSession(msg)
+	d.sendRenameResult(client, protocol.CmdRenameSession, protocol.TrimID(msg.SessionID), err)
+	d.answerCommand(client, msg.RequestID, err)
 }
 
 func (d *Daemon) handleRenameSessionConn(conn net.Conn, msg *protocol.RenameSessionMessage) {

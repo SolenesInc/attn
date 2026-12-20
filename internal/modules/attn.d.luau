@@ -18,7 +18,7 @@ export type Placement = {
 }
 
 export type Desktop = {
-	id: string, -- what attn.run("desktop", { id }) takes
+	id: string, -- what attn.run("desktop.goTo", { id }) takes
 	name: string, -- the title attn's sidebar shows
 	home: boolean, -- true for the profile's home desktop
 	current: boolean, -- true for the desktop the app shows
@@ -97,13 +97,22 @@ declare kept: {
 -- local attn = require("@attn/attn")
 declare attn: {
 	-- Runs a command, only from the person's own press or key, and returns how it ended.
-	-- attn's own commands:
-	--   open      { id }           shows the agent
-	--   settle    { id }           settles the agent's owed turn
-	--   snooze    { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday,
-	--                              monday; without until, opens attn's snooze menu
-	--   unsnooze  { id }           wakes a snoozed agent
-	--   desktop   { id }           shows the desktop with that id in attn.desktops
+	-- attn's own commands are its actions, by action id. On the agent id names:
+	--   agent.open               { id }           shows the agent
+	--   session.settle           { id }           settles the agent's owed turn
+	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
+	--                                              saturday, monday; without until, opens attn's snooze menu
+	--   session.unsnooze         { id }           ends the agent's snooze
+	--   session.priority         { id, on? }      without on, flips the agent's priority
+	--   session.rename           { id, name? }    without name, opens attn's rename dialog
+	--   session.reload           { id }
+	--   session.close            { id }
+	--   session.cancelCountdown  { id }
+	--   desktop.goTo             { id }           shows the desktop with that id in attn.desktops
+	-- These run as their keys would: session.goToDashboard, session.jumpToWaiting,
+	-- session.nextRun, sidebar.agentList, desktop.overview, ui.actionMenu, session.toggleSidebar.
+	-- A command that changes the home gives its outcome once the home answers. On the phone
+	-- only agent.open runs; the others refuse.
 	-- The screen's own module's data, as the person, where its [data] by names the person:
 	--   data.put     { path, value }  puts value at path, such as "todo/milk"
 	--   data.remove  { path }         removes what is at path

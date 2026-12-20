@@ -10,7 +10,7 @@ local over_pill = false
 local over_peek = false
 
 local function open(id: string)
-	local result = attn.run("open", { id = id })
+	local result = attn.run("agent.open", { id = id })
 	said = if result.outcome == "ok" then nil else result.reason
 	over_pill, over_peek = false, false
 end
@@ -85,7 +85,7 @@ local function chip(d, waiting: number)
 		label = d.name .. said_waiting,
 		help = d.name,
 		onPress = function()
-			local result = attn.run("desktop", { id = d.id })
+			local result = attn.run("desktop.goTo", { id = d.id })
 			said = if result.outcome == "ok" then nil else result.reason
 		end,
 	}, face)

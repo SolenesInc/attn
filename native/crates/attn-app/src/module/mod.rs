@@ -4,7 +4,7 @@ use std::sync::Arc;
 use attn_client::{Facts, ModuleData, TileKey};
 use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, RunModuleCommandMessage,
-    RunModuleCommandResultEvent, Session, SnoozeTurnMessage,
+    RunModuleCommandResultEvent, Session,
 };
 use attn_tile::kept::Change;
 use attn_tile::{Called, Data};
@@ -13,7 +13,9 @@ use rune::{El, Tx, col};
 
 use crate::State;
 use crate::setting;
-use crate::sidebar::{actions, queue, snooze};
+
+pub(crate) mod commands;
+use crate::sidebar::{actions, snooze};
 
 pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
@@ -742,9 +744,6 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
     crate::calendar::ms_of_rfc3339(until).map(|_| until.to_owned())
 }
 
-/// The commands of attn's own a screen runs with `attn.run`; any other is its module's own.
-const ATTN_COMMANDS: [&str; 5] = ["open", "settle", "snooze", "unsnooze", "desktop"];
-
 const DATA_PUT: &str = "data.put";
 const DATA_REMOVE: &str = "data.remove";
 
@@ -758,29 +757,10 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
     if command == DATA_PUT || command == DATA_REMOVE {
         return change_data(state, &tile, &command, &args, outcome, tx);
     }
-    if !ATTN_COMMANDS.contains(&command.as_str()) {
-        return run_own(state, &tile, command, &args, outcome, tx);
+    if commands::is_attns(&command) {
+        return commands::run(state, &command, &args, outcome, tx);
     }
-    let field = |name: &str| match &args {
-        Data::Map(fields) => fields.get(name).and_then(Data::as_str).map(str::to_owned),
-        _ => None,
-    };
-    let Some(id) = field("id") else {
-        let of = if command == "desktop" {
-            "desktop"
-        } else {
-            "session"
-        };
-        return outcome.refused(format!("attn.run(\"{command}\") needs id, the {of}'s id"));
-    };
-    let done = match command.as_str() {
-        "desktop" => show_desktop(state, &id, tx),
-        _ => act(state, &command, &id, field("until"), tx),
-    };
-    match done {
-        Ok(()) => outcome.ok(),
-        Err(why) => outcome.refused(why),
-    }
+    run_own(state, &tile, command, &args, outcome, tx);
 }
 
 fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> {
@@ -905,61 +885,6 @@ fn run_own(
         },
         tx,
     );
-}
-
-pub(crate) fn act(
-    state: &mut State,
-    command: &str,
-    id: &str,
-    until: Option<String>,
-    tx: &mut Tx,
-) -> Result<(), String> {
-    let Some(session) = (state.facts.sessions.iter())
-        .find(|s| s.id == id && in_profile(&state.facts, &s.profile_id))
-        .cloned()
-    else {
-        return Err(format!("No agent {id} in this profile"));
-    };
-    let name = crate::sidebar::display_name(&session, &state.facts.harnesses);
-    let now_ms = state.wall_ms();
-    let can = queue::actions(&state.facts, &session, now_ms);
-    let offline = crate::outpost::offline(&session, &state.facts);
-    let away = || format!("{name} is on a machine attn cannot reach");
-    match command {
-        "open" => crate::sidebar::open_agent(state, id, tx),
-        "settle" if offline => return Err(away()),
-        "settle" if !can.settle => return Err(format!("{name} owes no turn to settle")),
-        "settle" => actions::settle(state, id),
-        "snooze" if offline => return Err(away()),
-        "snooze" if !can.snooze => {
-            return Err(format!(
-                "Snoozing {name} needs the attention queue flow, and an agent that is not snoozed"
-            ));
-        }
-        "snooze" => match until {
-            None => snooze::open(state, id, name, None, tx),
-            Some(until) => {
-                let until = until_of(&until, now_ms).ok_or_else(|| format!(
-                    "until is an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday or monday, not {until}"
-                ))?;
-                let _ = state.daemon.send(&SnoozeTurnMessage {
-                    session_id: id.to_owned(),
-                    until,
-                    ..SnoozeTurnMessage::new()
-                });
-            }
-        },
-        "unsnooze" if !queue::is_snoozed(session.turn_snoozed_until.as_deref(), now_ms) => {
-            return Err(format!("{name} is not snoozed"));
-        }
-        "unsnooze" => actions::wake(state, id),
-        _ => {
-            return Err(format!(
-                "attn.run(\"{command}\"): a screen runs open, settle, snooze or unsnooze"
-            ));
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Option<bool> {

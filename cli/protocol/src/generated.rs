@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a3e1cedfcf70";
+pub const PROTOCOL_VERSION: &str = "b4a777f2ef6a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3042,6 +3042,8 @@ pub struct CalloutStep {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CancelCountdownMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -3049,6 +3051,7 @@ impl Default for CancelCountdownMessage {
     fn default() -> Self {
         Self {
             cmd: "cancel_countdown".to_string(),
+            request_id: Default::default(),
             session_id: Default::default(),
         }
     }
@@ -4697,6 +4700,33 @@ impl Default for CommandErrorMessage {
 }
 
 impl CommandErrorMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+pub type CommandOutcome = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandOutcomeEvent {
+    pub event: String,
+    pub outcome: CommandOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub request_id: String,
+}
+
+impl Default for CommandOutcomeEvent {
+    fn default() -> Self {
+        Self {
+            event: "command_outcome".to_string(),
+            outcome: Default::default(),
+            reason: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl CommandOutcomeEvent {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -16109,6 +16139,8 @@ pub struct ReloadSessionMessage {
     pub cmd: String,
     pub cols: i64,
     pub id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub rows: i64,
 }
 
@@ -16118,6 +16150,7 @@ impl Default for ReloadSessionMessage {
             cmd: "reload_session".to_string(),
             cols: Default::default(),
             id: Default::default(),
+            request_id: Default::default(),
             rows: Default::default(),
         }
     }
@@ -16229,6 +16262,8 @@ impl RenameResultMessage {
 pub struct RenameSessionMessage {
     pub cmd: String,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -16237,6 +16272,7 @@ impl Default for RenameSessionMessage {
         Self {
             cmd: "rename_session".to_string(),
             label: Default::default(),
+            request_id: Default::default(),
             session_id: Default::default(),
         }
     }
@@ -21005,6 +21041,8 @@ impl SetSessionContextWindowCapMessage {
 pub struct SetSessionPriorityMessage {
     pub cmd: String,
     pub priority: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -21013,6 +21051,7 @@ impl Default for SetSessionPriorityMessage {
         Self {
             cmd: "set_session_priority".to_string(),
             priority: Default::default(),
+            request_id: Default::default(),
             session_id: Default::default(),
         }
     }
@@ -21404,6 +21443,8 @@ impl SettingsUpdatedMessage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettleTurnMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -21411,6 +21452,7 @@ impl Default for SettleTurnMessage {
     fn default() -> Self {
         Self {
             cmd: "settle_turn".to_string(),
+            request_id: Default::default(),
             session_id: Default::default(),
         }
     }
@@ -21476,6 +21518,8 @@ pub struct SnoozeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
     pub until: String,
 }
@@ -21485,6 +21529,7 @@ impl Default for SnoozeTurnMessage {
         Self {
             caller_session_id: Default::default(),
             cmd: "snooze_turn".to_string(),
+            request_id: Default::default(),
             session_id: Default::default(),
             until: Default::default(),
         }
@@ -23059,6 +23104,8 @@ pub struct UnregisterMessage {
     pub closed_by: Option<String>,
     pub cmd: String,
     pub id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
 }
 
 impl Default for UnregisterMessage {
@@ -23068,6 +23115,7 @@ impl Default for UnregisterMessage {
             closed_by: Default::default(),
             cmd: "unregister".to_string(),
             id: Default::default(),
+            request_id: Default::default(),
         }
     }
 }
@@ -24414,6 +24462,8 @@ pub struct WakeTurnMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller_session_id: Option<SessionID>,
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -24422,6 +24472,7 @@ impl Default for WakeTurnMessage {
         Self {
             caller_session_id: Default::default(),
             cmd: "wake_turn".to_string(),
+            request_id: Default::default(),
             session_id: Default::default(),
         }
     }

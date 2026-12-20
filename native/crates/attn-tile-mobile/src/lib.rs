@@ -21,6 +21,9 @@ mod android;
 mod ios;
 
 const TILE: &str = "phone";
+const OPEN_AGENT: &str = "agent.open";
+/// What `mobile/app/src/ModuleScreen.ts` opens an agent on.
+const PHONE_OPENS: &str = "open";
 
 /// A module's screen: the script that starts it among the module's files.
 struct Module {
@@ -108,14 +111,19 @@ impl Phone {
             _ => None,
         };
         match (command.as_str(), id) {
-            ("open", Some(id)) if self.fed.contains(&session_path(&id)) => {
-                self.asked.push(Ask::Run { command, args });
+            (OPEN_AGENT, Some(id)) if self.fed.contains(&session_path(&id)) => {
+                self.asked.push(Ask::Run {
+                    command: PHONE_OPENS.into(),
+                    args,
+                });
                 outcome.ok();
             }
-            ("open", Some(id)) => outcome.refused(format!("No agent {id} on this phone")),
-            ("open", None) => outcome.refused("attn.run(\"open\") needs id, the session's id"),
+            (OPEN_AGENT, Some(id)) => outcome.refused(format!("No agent {id} on this phone")),
+            (OPEN_AGENT, None) => {
+                outcome.refused(format!("attn.run(\"{OPEN_AGENT}\") needs id, the agent's id"))
+            }
             _ => outcome.refused(format!(
-                "attn.run(\"{command}\"): on the phone a screen runs open; settle and snooze on the desktop"
+                "attn.run(\"{command}\"): on the phone a screen runs {OPEN_AGENT}; the rest of attn's commands run on the desktop"
             )),
         }
     }

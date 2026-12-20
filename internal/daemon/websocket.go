@@ -1210,37 +1210,42 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdClearWarnings:
 		d.handleClearWarningsWS()
 	case protocol.CmdSetSessionPriority:
-		if err := d.setSessionPriority(msg.(*protocol.SetSessionPriorityMessage)); err != nil {
+		priority := msg.(*protocol.SetSessionPriorityMessage)
+		err := d.setSessionPriority(priority)
+		if !d.answerCommand(client, priority.RequestID, err) && err != nil {
 			d.sendCommandError(client, protocol.CmdSetSessionPriority, err.Error())
 		}
 	case protocol.CmdSettleTurn:
 		settle := msg.(*protocol.SettleTurnMessage)
 		d.inSessionOrder(client, settle.SessionID, func() {
-			if err := d.handleSettleTurn(settle); err != nil {
+			err := d.handleSettleTurn(settle)
+			if err != nil {
 				d.logf("settle rejected: %v", err)
-				if d.sessionHost(settle.SessionID) != "" {
-					d.sendCommandError(client, protocol.CmdSettleTurn, err.Error())
-				}
+			}
+			if !d.answerCommand(client, settle.RequestID, err) && err != nil && d.sessionHost(settle.SessionID) != "" {
+				d.sendCommandError(client, protocol.CmdSettleTurn, err.Error())
 			}
 		})
 	case protocol.CmdSnoozeTurn:
 		snooze := msg.(*protocol.SnoozeTurnMessage)
 		d.inSessionOrder(client, snooze.SessionID, func() {
-			if err := d.handleSnoozeTurn(snooze); err != nil {
+			err := d.handleSnoozeTurn(snooze)
+			if err != nil {
 				d.logf("snooze rejected: %v", err)
-				if d.sessionHost(snooze.SessionID) != "" {
-					d.sendCommandError(client, protocol.CmdSnoozeTurn, err.Error())
-				}
+			}
+			if !d.answerCommand(client, snooze.RequestID, err) && err != nil && d.sessionHost(snooze.SessionID) != "" {
+				d.sendCommandError(client, protocol.CmdSnoozeTurn, err.Error())
 			}
 		})
 	case protocol.CmdWakeTurn:
 		wake := msg.(*protocol.WakeTurnMessage)
 		d.inSessionOrder(client, wake.SessionID, func() {
-			if err := d.handleWakeTurn(wake); err != nil {
+			err := d.handleWakeTurn(wake)
+			if err != nil {
 				d.logf("unsnooze rejected: %v", err)
-				if d.sessionHost(wake.SessionID) != "" {
-					d.sendCommandError(client, protocol.CmdWakeTurn, err.Error())
-				}
+			}
+			if !d.answerCommand(client, wake.RequestID, err) && err != nil && d.sessionHost(wake.SessionID) != "" {
+				d.sendCommandError(client, protocol.CmdWakeTurn, err.Error())
 			}
 		})
 	case protocol.CmdWaitSession:
@@ -1254,11 +1259,12 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdCancelCountdown:
 		cancel := msg.(*protocol.CancelCountdownMessage)
 		d.inSessionOrder(client, cancel.SessionID, func() {
-			if err := d.handleCancelCountdown(cancel); err != nil {
+			err := d.handleCancelCountdown(cancel)
+			if err != nil {
 				d.logf("cancel countdown rejected: %v", err)
-				if d.sessionHost(cancel.SessionID) != "" {
-					d.sendCommandError(client, protocol.CmdCancelCountdown, err.Error())
-				}
+			}
+			if !d.answerCommand(client, cancel.RequestID, err) && err != nil && d.sessionHost(cancel.SessionID) != "" {
+				d.sendCommandError(client, protocol.CmdCancelCountdown, err.Error())
 			}
 		})
 
@@ -1646,6 +1652,26 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.sendCommandError(client, cmd, "unsupported command")
 	}
 	return nil
+}
+
+// answerCommand tells the client that sent a command with a request_id how it
+// ended: ok, or refused with err. It reports whether the command carried one,
+// so the caller sends no command_error the client would match by name.
+func (d *Daemon) answerCommand(client *wsClient, requestID *string, err error) bool {
+	if requestID == nil || *requestID == "" {
+		return false
+	}
+	answer := &protocol.CommandOutcomeEvent{
+		Event:     protocol.EventCommandOutcome,
+		RequestID: *requestID,
+		Outcome:   protocol.CommandOutcomeOk,
+	}
+	if err != nil {
+		answer.Outcome = protocol.CommandOutcomeRefused
+		answer.Reason = protocol.Ptr(protocol.CLIText(err.Error()))
+	}
+	d.sendToClient(client, answer)
+	return true
 }
 
 func (d *Daemon) sendCommandError(client *wsClient, cmd, errMsg string) {

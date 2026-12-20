@@ -30,11 +30,14 @@ func (d *Daemon) handleUnregisterWS(client *wsClient, msg *protocol.UnregisterMe
 	d.logf("Unregistering session %s via WebSocket", msg.ID)
 	closing, err := d.beginSessionCloseAsUser(msg.ID, unregisterSessionClose(msg, client.caller), client)
 	if err != nil {
-		d.sendCommandError(client, protocol.CmdUnregister, err.Error())
+		if !d.answerCommand(client, msg.RequestID, err) {
+			d.sendCommandError(client, protocol.CmdUnregister, err.Error())
+		}
 		d.answerSessionClose(client, msg.ID, err)
 		return
 	}
 	d.answerSessionClose(client, msg.ID, nil)
+	d.answerCommand(client, msg.RequestID, nil)
 	if done := d.finishSessionClose(msg.ID, closing); done != nil && d.sessionHost(msg.ID) != "" {
 		<-done
 	}

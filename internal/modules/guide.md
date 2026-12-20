@@ -40,7 +40,7 @@ local agents = kept.list("attn.sessions", {
 	row = function(s, read, at)
 		return ui.row({ key = s.id, h = 28, px = 8, fill = if at.selected then "selected" else nil,
 			role = "listitem", label = "Open " .. (s.label or s.id),
-			onPress = function() attn.run("open", { id = s.id }) end }, {
+			onPress = function() attn.run("agent.open", { id = s.id }) end }, {
 			ui.text(s.label or s.id, { size = 13, truncate = true }),
 		})
 	end,
@@ -50,7 +50,7 @@ return {
 	render = function()
 		return ui.col({ grow = 1, minH = 0 }, {
 			ui.text(agents:count("waiting") .. " waiting", { size = 13, weight = "semibold" }),
-			ui.list({ key = "agents", from = agents, onOpen = function(e) attn.run("open", { id = e.key }) end }),
+			ui.list({ key = "agents", from = agents, onOpen = function(e) attn.run("agent.open", { id = e.key }) end }),
 		})
 	end,
 }
@@ -65,7 +65,7 @@ return {
 - Items, and every value `read` returns, are read-only. A write stops the function with an error.
 - `ui.list({ from, key, sections, folded, scrollY, onOpen, rowHeight })` shows a list. `sections` shows only the items of the sections it names, in the order it names them, so a screen orders its groups apart from their names. `folded` names sections whose head shows without their items. The list scrolls on its own, so keep it the last child of a column that has `grow = 1` and `minH = 0`. With `scrollY = false` it scrolls with the part around it that has `scrollY = true`, so other parts, and other lists from the same kept list, sit above, between and below it in one scroll. ↑ and ↓ move one cursor over the items of every `ui.list` the screen draws from one kept list, in the order it draws them, and ↩ calls the `onOpen` of the list that draws the row.
 - `list:sections()` names the sections that hold an item, in the list's order. `list:count(section)` and `list:len()` count placed items. `list:items(section, n)` returns placed items in the list's order, read-only: of one section, or of all when `section` is nil, and the first `n`, or all when `n` is nil. None of them builds rows.
-- `attn.run(command, args)` runs a command and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`, with a reason when the home gave one. It runs only from the person's own press or key. attn's own commands are `open`, `settle`, `snooze` and `unsnooze` on the agent `args.id` names, and `desktop` on the desktop `args.id` names. Their names will change when attn names its commands by action id. `data.put` and `data.remove` change the module's own data. Any other name runs the module's own `[command.<name>]`.
+- `attn.run(command, args)` runs a command and returns `{ outcome, reason }`: `ok`, `refused` with a reason, or `unknown`, with a reason when the home gave one. It runs only from the person's own press or key. attn's own commands are its actions, named by action id, as attn's keymap names them. These take the agent `args.id` names: `agent.open`, `session.settle`, `session.snooze` (`args.until`: an RFC 3339 instant or one of `30m`, `1h`, `2h`, `4h`, `8h`, `tomorrow`, `saturday`, `monday`; without it attn asks the person), `session.unsnooze`, `session.priority` (`args.on`; without it the priority flips), `session.rename` (`args.name`; without it attn asks the person), `session.reload`, `session.close` and `session.cancelCountdown`. `desktop.goTo` takes the desktop `args.id` names. These run as their keys would: `session.goToDashboard`, `session.jumpToWaiting`, `session.nextRun`, `sidebar.agentList`, `desktop.overview`, `ui.actionMenu` and `session.toggleSidebar`. A command that changes the home gives its outcome once the home answers. On the phone a screen runs only `agent.open`; the others refuse with their reason. `data.put` and `data.remove` change the module's own data. Any other name runs the module's own `[command.<name>]`.
 - `attn.now()` is the time as RFC 3339, for a handler to stamp what it writes.
 - A screen in a tile takes the keyboard when its tile does: once the person moves to the tile with attn's keys, the first part of the screen that takes the keyboard has it, so the screen's keys work at once. Escape leaves the screen and gives attn its keys back, so the screen's own keys never get Escape in a tile, though an open popover with `onDismiss` still closes on it first; ↩ on the tile goes back in. A part the screen gave the keyboard with `attn.focus` keeps it.
 - `attn.focus(key)` hands the keyboard to the screen's `ui.field`, `ui.list` or `ui.keys` keyed `key` once the handler's change is drawn, so a key can move the person from a list into a field and back. When the screen draws no part with that key, the keyboard stays where it is. A key names one part in the whole window, so when one screen is drawn twice in a window, such as in two tiles, `attn.focus` can hand the keyboard to the other drawing's part.

@@ -2826,6 +2826,9 @@ type CancelCountdownMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 }
@@ -4183,6 +4186,25 @@ type CommandErrorMessage struct {
 	// TerminalID corresponds to the JSON schema field "terminal_id".
 	TerminalID *string `json:"terminal_id,omitempty,omitzero"`
 }
+
+type CommandOutcome string
+
+type CommandOutcomeEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome CommandOutcome `json:"outcome"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+const CommandOutcomeOk CommandOutcome = "ok"
+const CommandOutcomeRefused CommandOutcome = "refused"
 
 type CommandRefusal struct {
 	// Code corresponds to the JSON schema field "code".
@@ -13613,6 +13635,9 @@ type ReloadSessionMessage struct {
 	// ID corresponds to the JSON schema field "id".
 	ID SessionID `json:"id"`
 
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
 	// Rows corresponds to the JSON schema field "rows".
 	Rows int `json:"rows"`
 }
@@ -13670,6 +13695,9 @@ type RenameSessionMessage struct {
 
 	// Label corresponds to the JSON schema field "label".
 	Label string `json:"label"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -18481,6 +18509,9 @@ type SetSessionPriorityMessage struct {
 	// Priority corresponds to the JSON schema field "priority".
 	Priority bool `json:"priority"`
 
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 }
@@ -18744,6 +18775,9 @@ type SettleTurnMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
 
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 }
@@ -18813,6 +18847,9 @@ type SnoozeTurnMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
@@ -20123,6 +20160,9 @@ type UnregisterMessage struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID SessionID `json:"id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 }
 
 type UpdateChangedMessage struct {
@@ -21639,6 +21679,9 @@ type WakeTurnMessage struct {
 
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`

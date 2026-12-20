@@ -442,7 +442,8 @@ fn in_app(command: &'static AttnCommand, scope: &Scope<'_>, from: Option<&str>) 
                 crate::garden::hand_over(state, &id, tx);
             }
             "settle" | "snooze" => {
-                if let Err(why) = crate::module::act(state, command.name, &id, None, tx) {
+                let action = format!("session.{}", command.name);
+                if let Err(why) = crate::module::commands::act(state, &action, &id, tx) {
                     state.window.notify(why, tx);
                 }
             }
