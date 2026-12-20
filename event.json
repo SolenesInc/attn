@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "make generate-types fails to link scripts/harnessdoc: harness adapters now link attnd's Rust library, which generate-types and the Generated types CI job did not provide",
+  "at": "2026-12-20T19:35:33.900Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "Makefile",
+    "line": 546
+  },
+  "culprit": "fd380966552263cdb296bfe809cea10105bc21a9"
+}
