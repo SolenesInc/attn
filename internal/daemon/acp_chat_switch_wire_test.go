@@ -318,7 +318,7 @@ func TestCancellingAPendingHarnessSwitchWithAnEmptyModelKeepsTheCurrentHarnessMo
 	held, release := acpChatFake(fakeagent.Claude).held(t)
 	working := sendToChat(t, app, session, "words-1", held)
 	w.AwaitACPRead(acpPrompt)
-	testworld.AwaitSessionSince(app, working, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+	replying := testworld.AwaitSessionSince(app, working, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 
 	requireTalked(t, "pick Codex while Claude replies", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
 	cancel := protocol.ChatModelMessage{Cmd: protocol.CmdChatModel, RequestID: "model-2", SessionID: protocol.SessionID(session), Harness: protocol.Ptr(string(fakeagent.Claude)), Effort: protocol.Ptr("high")}
@@ -328,7 +328,7 @@ func TestCancellingAPendingHarnessSwitchWithAnEmptyModelKeepsTheCurrentHarnessMo
 	}
 
 	release()
-	idleRows(t, app, session, working)
+	testworld.AwaitStateAfter(app, replying, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	if got := listedState(t, w, session).Agent; got != string(fakeagent.Claude) {
 		t.Fatalf("after the held reply ended the chat runs on %s, want Claude", got)
 	}
