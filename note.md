@@ -1,0 +1,1 @@
+A chat harness downloaded from the model picker on an outpost now lists its models: the picker asks the machine again after a download, sign-out or removal instead of keeping the "executable file not found" error from before.
