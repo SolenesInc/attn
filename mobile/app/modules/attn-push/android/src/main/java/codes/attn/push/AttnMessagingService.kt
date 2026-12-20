@@ -15,6 +15,7 @@ import codes.attn.crypto.PushSeal
 import codes.attn.keychain.SealedFiles
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -120,6 +121,15 @@ class AttnMessagingService : FirebaseMessagingService() {
           if (note.sessionId.isEmpty()) return
           builder.addAction(textReplyAction(context, notificationTag, note, "waiting_text", ""))
         }
+        "needs_approval" -> {
+          val approval = note.approval ?: return
+          if (note.sessionId.isEmpty()) return
+          builder.addAction(approvalAction(context, notificationTag, note, approval, "now", "Now"))
+          if (approval.patterns.isNotEmpty()) {
+            builder.addAction(approvalAction(context, notificationTag, note, approval, "always", "Always"))
+          }
+          builder.addAction(approvalAction(context, notificationTag, note, approval, "refuse", "Refuse"))
+        }
         "ask" -> {
           val ask = note.ask ?: return
           if (!ask.inlineReply || ask.questionCount != 1 || note.askId.isEmpty()) return
@@ -152,6 +162,36 @@ class AttnMessagingService : FirebaseMessagingService() {
           }
         }
       }
+    }
+
+    private fun approvalAction(
+      context: Context,
+      notificationTag: String,
+      note: PushNote,
+      approval: PushApproval,
+      choice: String,
+      title: String,
+    ): NotificationCompat.Action {
+      val intent = Intent(context, InlineReplyReceiver::class.java).apply {
+        setPackage(context.packageName)
+        data = Uri.parse("attn-push://reply/${Uri.encode(notificationTag)}/approval/$choice")
+        InlineReply.putActionExtras(this, notificationTag, note, "approval", "", choice, approval.call, approval.patternsJson)
+      }
+      val refuse = choice == "refuse"
+      val pending = PendingIntent.getBroadcast(
+        context,
+        "$notificationTag#approval#$choice".hashCode(),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or if (refuse) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
+      )
+      val action = NotificationCompat.Action.Builder(0, title, pending)
+        .setShowsUserInterface(false)
+        .setAuthenticationRequired(true)
+      if (refuse) {
+        action.addRemoteInput(RemoteInput.Builder(InlineReply.remoteInputKey).setLabel("Why (optional)…").build())
+          .setAllowGeneratedReplies(false)
+      }
+      return action.build()
     }
 
     private fun textReplyAction(
@@ -386,6 +426,27 @@ class PushAskMeta(
   }
 }
 
+class PushApproval(
+  val call: String,
+  val patterns: List<String>,
+) {
+  val patternsJson: String get() = JSONArray(patterns).toString()
+
+  companion object {
+    fun from(json: JSONObject?): PushApproval? {
+      val call = json?.optionalString("call") ?: return null
+      val raw = json.optJSONArray("patterns")
+      val patterns = ArrayList<String>(raw?.length() ?: 0)
+      if (raw != null) {
+        for (i in 0 until raw.length()) {
+          (raw.opt(i) as? String)?.ifEmpty { null }?.let { patterns.add(it) }
+        }
+      }
+      return PushApproval(call, patterns)
+    }
+  }
+}
+
 class PushNote(json: JSONObject) {
   val type: String? = json.optionalString("type")
   val id: String? = json.optionalString("id")
@@ -402,6 +463,7 @@ class PushNote(json: JSONObject) {
   val rawText: String = json.getString("text")
   val askId: String = json.optString("ask_id", "")
   val ask: PushAskMeta? = PushAskMeta.from(json.optJSONObject("ask"))
+  val approval: PushApproval? = PushApproval.from(json.optJSONObject("approval"))
   val subText: String? = listOf(homeName, profileName).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
   val body: String = run {
     val label = when (kind) {
@@ -413,6 +475,10 @@ class PushNote(json: JSONObject) {
     if (rawText.isEmpty()) label else "$label: $rawText"
   }
   val expandedBody: String = run {
+    val shownApproval = approval
+    if (kind == "needs_approval" && !truncated && inlineReply && shownApproval != null && shownApproval.patterns.isNotEmpty()) {
+      return@run body + "\nAlways allows: " + shownApproval.patterns.joinToString(", ")
+    }
     val meta = ask
     if (kind != "ask" || truncated || !inlineReply || meta == null || !meta.inlineReply) {
       return@run body

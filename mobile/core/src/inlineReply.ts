@@ -24,6 +24,16 @@ export type InlineReplyAction =
       readonly sessionId: string
       readonly text: string
     }
+  | {
+      readonly kind: 'approval'
+      readonly sessionId: string
+      readonly call: string
+      readonly choice: ApprovalAction
+      readonly patterns: ReadonlyArray<string>
+      readonly words: string
+    }
+
+export type ApprovalAction = 'now' | 'always' | 'refuse'
 
 export type InlineReplyOutcome =
   | { readonly status: 'ok' }
@@ -83,10 +93,36 @@ export const inlineReplyCommand = (
         },
       }
     }
+    case 'approval': {
+      const sessionId = action.sessionId.trim()
+      const call = action.call.trim()
+      const words = action.words.trim()
+      if (sessionId === '' || call === '')
+        return { ok: false, message: 'the notification is missing the call' }
+      if (action.choice === 'always' && action.patterns.length === 0)
+        return { ok: false, message: 'the notification offers no lasting choice' }
+      return {
+        ok: true,
+        command: {
+          cmd: 'chat_approve',
+          session_id: sessionId,
+          call,
+          choice: action.choice,
+          ...(action.choice === 'always' ? { patterns: action.patterns } : {}),
+          ...(action.choice === 'refuse' && words !== '' ? { words } : {}),
+        },
+      }
+    }
   }
 }
 
 export const interpretInlineReply = (action: InlineReplyAction, reply: Reply): InlineReplyOutcome => {
+  if (action.kind === 'approval') {
+    if (reply.event !== 'chat_approve_result') {
+      return { status: 'error', message: `the home answered ${reply.event}` }
+    }
+    return reply.error === undefined ? { status: 'ok' } : { status: 'error', message: reply.error }
+  }
   if (action.kind === 'waiting_text') {
     if (reply.event !== 'submit_result') {
       return { status: 'error', message: `the home answered ${reply.event}` }

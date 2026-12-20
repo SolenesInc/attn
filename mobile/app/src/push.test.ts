@@ -141,6 +141,8 @@ const makeInlineReply = (overrides: Partial<NativeInlineReply> = {}): NativeInli
   action_kind: 'ask_choice',
   question_key: 'q1',
   choice: 'Yes',
+  call: '',
+  patterns: '',
   text: '',
   title: 'Fix auth',
   ...overrides,
@@ -248,6 +250,130 @@ describe('background inline notification replies', () => {
     assert.deepStrictEqual(JSON.parse(keychain.get('push-keys') ?? '{}'), {
       AAECAwQFBgc: { key: cloudRelay.pushKey.key, pairing: pairing.id },
     })
+  })
+
+  it("answers a chat's approval notification with chat_approve: Now, Always with the shown patterns, Refuse with and without words", async () => {
+    const cloudRelay = new FakeCloudRelay()
+    cloudRelay.onCommand = (socket, message) => {
+      if (message.cmd === 'chat_approve') {
+        socket.toPhone({
+          event: 'chat_approve_result',
+          request_id: message.request_id,
+          ...(message.call === 'call-gone' ? { error: 'call call-gone waits on no answer' } : {}),
+        })
+      }
+    }
+    vi.stubGlobal('WebSocket', socketsOf(cloudRelay))
+    const pairing: Pairing = {
+      id: pairingId('home', 'p'),
+      cloud: 'https://cloud.example',
+      homeId: 'home',
+      homeNoisePub: toBase64Url(cloudRelay.homeNoisePub),
+      homeName: 'Mac',
+      profileId: 'p',
+      profileName: 'personal',
+      pairedAt: 0,
+    }
+    const keychain = new Map<string, string>([
+      ['pairings', JSON.stringify([pairing])],
+      [
+        'device-keys',
+        JSON.stringify({
+          sign: toBase64Url(signSecret),
+          noise: toBase64Url(x25519.utils.randomSecretKey()),
+        }),
+      ],
+    ])
+    const completed: Array<{ replyId: string; status: string; message: string }> = []
+    stubInlineModules(keychain, completed)
+    const approval = (overrides: Partial<NativeInlineReply>) =>
+      makeInlineReply({
+        notification_id: 'home/s:s-1',
+        ask_id: '',
+        question_key: '',
+        action_kind: 'approval',
+        call: 'call-1',
+        patterns: JSON.stringify(['git push *']),
+        ...overrides,
+      })
+
+    assert.deepStrictEqual(await handleInlineReply(approval({ reply_id: 'now', choice: 'now' })), {
+      status: 'ok',
+    })
+    assert.deepStrictEqual(await handleInlineReply(approval({ reply_id: 'always', choice: 'always' })), {
+      status: 'ok',
+    })
+    assert.deepStrictEqual(
+      await handleInlineReply(
+        approval({ reply_id: 'refuse-words', choice: 'refuse', text: '  use make clean ' }),
+      ),
+      { status: 'ok' },
+    )
+    assert.deepStrictEqual(
+      await handleInlineReply(approval({ reply_id: 'refuse', choice: 'refuse', text: '' })),
+      {
+        status: 'ok',
+      },
+    )
+    assert.deepStrictEqual(
+      await handleInlineReply(approval({ reply_id: 'gone', choice: 'now', call: 'call-gone' })),
+      { status: 'error', message: 'call call-gone waits on no answer' },
+    )
+    assert.deepStrictEqual(
+      cloudRelay.commands
+        .filter((c) => c.cmd === 'chat_approve')
+        .map(({ request_id, ...command }): Record<string, unknown> => ({
+          ...command,
+          sent: typeof request_id,
+        })),
+      [
+        { cmd: 'chat_approve', session_id: 's-1', call: 'call-1', choice: 'now', sent: 'string' },
+        {
+          cmd: 'chat_approve',
+          session_id: 's-1',
+          call: 'call-1',
+          choice: 'always',
+          patterns: ['git push *'],
+          sent: 'string',
+        },
+        {
+          cmd: 'chat_approve',
+          session_id: 's-1',
+          call: 'call-1',
+          choice: 'refuse',
+          words: 'use make clean',
+          sent: 'string',
+        },
+        { cmd: 'chat_approve', session_id: 's-1', call: 'call-1', choice: 'refuse', sent: 'string' },
+        { cmd: 'chat_approve', session_id: 's-1', call: 'call-gone', choice: 'now', sent: 'string' },
+      ],
+    )
+    assert.deepStrictEqual(completed, [
+      { replyId: 'now', status: 'ok', message: '' },
+      { replyId: 'always', status: 'ok', message: '' },
+      { replyId: 'refuse-words', status: 'ok', message: '' },
+      { replyId: 'refuse', status: 'ok', message: '' },
+      { replyId: 'gone', status: 'error', message: 'call call-gone waits on no answer' },
+    ])
+  })
+
+  it('refuses an Always that carries no patterns and an approval with no call without opening a socket', async () => {
+    const cloudRelay = new FakeCloudRelay()
+    vi.stubGlobal('WebSocket', socketsOf(cloudRelay))
+    const completed: Array<{ replyId: string; status: string; message: string }> = []
+    stubInlineModules(new Map(), completed)
+    const approval = (overrides: Partial<NativeInlineReply>) =>
+      makeInlineReply({ action_kind: 'approval', ask_id: '', question_key: '', call: 'call-1', ...overrides })
+
+    assert.deepStrictEqual(await handleInlineReply(approval({ choice: 'always', patterns: '' })), {
+      status: 'error',
+      message: 'the notification offers no lasting choice',
+    })
+    assert.deepStrictEqual(await handleInlineReply(approval({ choice: 'now', call: '' })), {
+      status: 'error',
+      message: 'the notification is missing the call',
+    })
+    assert.strictEqual(cloudRelay.sockets.length, 0)
   })
 
   it('rejects empty text, unknown pairings, and missing keys without creating keys or opening a socket', async () => {

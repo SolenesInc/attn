@@ -18,6 +18,11 @@ struct PushAskMeta: Decodable {
   let inline_reply: Bool?
 }
 
+struct PushApproval: Decodable {
+  let call: String
+  let patterns: [String]?
+}
+
 struct PushNote: Decodable {
   let type: String?
   let id: String?
@@ -34,6 +39,7 @@ struct PushNote: Decodable {
   let text: String
   let ask_id: String?
   let ask: PushAskMeta?
+  let approval: PushApproval?
 }
 
 struct StoredPushKey: Decodable {
@@ -100,6 +106,8 @@ class NotificationService: UNNotificationServiceExtension {
   private static let categoryTextReply = "ATTN_TEXT_REPLY"
   private static let categoryAskYesNo = "ATTN_ASK_YES_NO"
   private static let categoryAskRecommended = "ATTN_ASK_RECOMMENDED"
+  private static let categoryApproval = "ATTN_APPROVAL"
+  private static let categoryApprovalOnce = "ATTN_APPROVAL_ONCE"
   private static let maxInlineChoices = 3
 
   override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
@@ -149,6 +157,15 @@ class NotificationService: UNNotificationServiceExtension {
       guard !note.session_id.isEmpty else { return }
       content.categoryIdentifier = categoryTextReply
       userInfo["inline_action_kind"] = "waiting_text"
+    case "needs_approval":
+      guard !note.session_id.isEmpty, let approval = note.approval, !approval.call.isEmpty else { return }
+      let patterns = approval.patterns ?? []
+      content.categoryIdentifier = patterns.isEmpty ? categoryApprovalOnce : categoryApproval
+      userInfo["inline_action_kind"] = "approval"
+      userInfo["call"] = approval.call
+      if !patterns.isEmpty, let encoded = try? JSONEncoder().encode(patterns) {
+        userInfo["patterns"] = String(decoding: encoded, as: UTF8.self)
+      }
     case "ask":
       guard let askId = note.ask_id, !askId.isEmpty,
         let ask = note.ask,
@@ -216,6 +233,10 @@ class NotificationService: UNNotificationServiceExtension {
     case "ask": label = "asks"
     case "run_failed": label = "run failed"
     default: label = "waiting"
+    }
+    if categoryIdentifier == categoryApproval, let patterns = note.approval?.patterns, !patterns.isEmpty {
+      let shown = note.text.isEmpty ? label : label + ": " + note.text
+      return shown + "\nAlways allows: " + patterns.joined(separator: ", ")
     }
     guard note.kind == "ask",
       note.truncated != true,

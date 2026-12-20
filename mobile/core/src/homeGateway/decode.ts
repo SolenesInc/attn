@@ -23,6 +23,7 @@ import {
   type HomeGatewayAskImageError,
   type HomeGatewayAskSeedMentionsResult,
   type HomeGatewayAsks,
+  type HomeGatewayChatApproveResult,
   type HomeGatewayCrewStartResult,
   type HomeGatewayGarden,
   type HomeGatewayGardenSeeds,
@@ -72,6 +73,7 @@ export type HomeGatewayEvent =
   | TerminalError
   | TerminalEnded
   | SubmitResult
+  | HomeGatewayChatApproveResult
   | HomeGatewayGardenSeeds
   | HomeGatewayGarden
   | HomeGatewaySeedBodyChunk
@@ -300,6 +302,8 @@ export function decodeHomeGatewayEvent(frame: string): HomeGatewayEvent | null {
       return Convert.toHomeGatewaySeedResult(frame)
     case 'crew_start_result':
       return Convert.toHomeGatewayCrewStartResult(frame)
+    case 'chat_approve_result':
+      return Convert.toHomeGatewayChatApproveResult(frame)
     case 'pairing_revoke_result':
       return Convert.toHomeGatewayPairingRevokeResult(frame)
     case 'push_prefs':
