@@ -1,0 +1,1 @@
+A Claude chat whose settings name no permissions.defaultMode starts its claude in auto mode again, as the old claude-agent-acp chat did, instead of default mode where attn allows every tool call unchecked; a mode named in the user's or folder's settings still wins, and the CLI falls back to default itself where auto is unavailable.

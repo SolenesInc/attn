@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "bb76b67881b8f223e813f66935f25c75fce19e7c",
+  "head": "ad9730a4f39dbe0c539883dd2a58040ccd157a6c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 98.793,
+    "ranOn": "ad9730a4f39dbe0c539883dd2a58040ccd157a6c"
+  },
+  "noMediaReason": "no visible surface: the change is a launch flag, verified by argv and the CLI init line",
+  "recordings": []
+}
