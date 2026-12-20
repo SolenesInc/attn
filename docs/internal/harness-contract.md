@@ -2,11 +2,13 @@
 
 Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
-`internal/harness/internal/{claude,codex,opencode,chat,acp,chatdef,plugin}`
+`internal/harness/internal/{claude,codex,opencode,chat,acp,streamjson,chatdef,plugin}`
 (shared marks live in `internal/harness/internal/marks`). Chat harnesses run
-on one chat engine (`chat`), with one mapper per protocol (`acp`) behind
-`chat.Mapper`. Code holding a session resolves its adapter by harness and
-kind; sessionless code names the kind or walks every adapter.
+on one chat engine (`chat`), with one mapper per protocol behind
+`chat.Mapper`: `acp` for ACP harnesses, and `streamjson` for Claude Code's
+stream-json through the Claude Agent SDK port (`internal/claudesdk`). Code
+holding a session resolves its adapter by harness and kind; sessionless code
+names the kind or walks every adapter.
 
 ## Leak policy
 
@@ -14,9 +16,11 @@ Generic daemon, session monitor, PTY, CLI, and app code must not branch on a
 harness id or assume single-harness behavior (`make lint-harness`,
 `make lint-harness-apps`). Nor may it import or reach into adapter code:
 `make lint-harness` treats `internal/harness/internal/` and
-`internal/claudesdk/` (the Claude Agent SDK port) as adapter roots, which only
-the importers `adapterImporters` names in `scripts/harnesslint/main.go` may
-use.
+`internal/claudesdk/` as adapter roots, which only the importers
+`adapterImporters` names in `scripts/harnesslint/main.go` may use. The SDK
+port is Claude adapter code: the stream-json mapper, the Claude adapter's
+headless paths and `cmd/attnd/vision_check.go` use it, and
+`internal/sdkparity` tests it.
 
 - **Approved leaks:**
   - **Leak 1:** single-implementer optional Go interfaces asserted via
@@ -46,13 +50,15 @@ Prefer a plugin (`driver.register`; see
 [Writing a harness plugin](../guide/reference/writing-harness-plugins.md))
 unless the harness must ship built-in. For a built-in harness:
 
-1. Implement the contract under `internal/harness/internal/<name>/` (or, for an
-   ACP chat harness, add its `chatdef.Definition` with `Protocol` `ACP` —
-   including its `Efforts` probe mode — in `internal/harness/internal/chatdef`
-   and let the chat engine run it through the ACP mapper). Read
-   `internal/harness/{harness,chat}.go` for `Harness`, `Adapter`,
-   `ChatAdapter`, `Provider`, and `Options` flags (`ModelEfforts`,
-   `AutoApproveUnreviewed`, `AutoApprove`).
+1. Implement the contract under `internal/harness/internal/<name>/`. For a
+   chat harness, add its `chatdef.Definition` in
+   `internal/harness/internal/chatdef` instead. The definition names its
+   `Protocol`, and `chatAdapters` in `internal/harness/builtin/builtin.go`
+   runs it on the chat engine through that protocol's mapper. A new chat
+   harness speaks `ACP` and names its `Efforts` source. `StreamJSON` is
+   Claude Code's alone. Read `internal/harness/{harness,chat}.go` for
+   `Harness`, `Adapter`, `ChatAdapter`, `Provider`, and `Options` flags
+   (`ModelEfforts`, `AutoApproveUnreviewed`, `AutoApprove`).
 2. Register in `internal/harness/builtin/builtin.go` (`All`) and
    `internal/harness/builtinfacts`.
 3. If hook-based, add `cli/attn/src/hooks/<name>.rs` emitting existing neutral
@@ -61,7 +67,7 @@ unless the harness must ship built-in. For a built-in harness:
    `internal/daemon/harness_conformance_wire_test.go`.
 5. Run `make generate-types` (updates `docs/guide/reference/harnesses.md` via
    `scripts/harnessdoc`).
-6. Record probed external behavior in `docs/internal/harnesses/<name>.md` (one
-   part per session kind) and link it from `docs/internal/harnesses.md`.
+6. Record probed external behavior in `docs/internal/harnesses/<name>.md`, laid
+   out as `docs/internal/harnesses.md` says, and link it from there.
 7. Run `make lint-harness`, `make check-types`, conformance wire tests, and the
    `verify-harness` skill.
