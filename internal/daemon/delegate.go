@@ -147,6 +147,25 @@ func (d *Daemon) validateHarnessModelEffort(agent string, kind harness.Kind, mod
 	return h.Accept(d.factsOrNone(h.ID, kind), harness.Request{Model: model != "", Effort: effort != ""})
 }
 
+func (d *Daemon) requireChatModel(msg *resolvedDelegationLaunch, agent, model string) error {
+	catalog, err := Call[protocol.AgentCatalogResult](context.Background(), d.router(), protocol.AgentCatalogMessage{Cmd: protocol.CmdAgentCatalog, Host: protocol.Deref(msg.Host), ModelsFor: &agent, ModelsKind: protocol.Ptr(harness.Chat), ProfileID: msg.ProfileID})
+	if err != nil {
+		return err
+	}
+	var offered []string
+	for _, m := range catalog.Models {
+		if m.ID == model {
+			return nil
+		}
+		offered = append(offered, m.ID)
+	}
+	h, err := d.harness(agent)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("%s offers no model %q in a chat; pick one of %s", h.DisplayName, model, strings.Join(offered, ", "))
+}
+
 func (d *Daemon) defaultDelegationEffort(msg *resolvedDelegationLaunch, agent string, kind harness.Kind, model string) string {
 	options := d.factsOrNone(agent, kind).Options
 	if !options.EffortPin {
@@ -362,6 +381,11 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	effort := strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Effort)))
 	if err := d.validateHarnessModelEffort(agent, kind, model, effort); err != nil {
 		return nil, err
+	}
+	if kind == harness.Chat && model != "" {
+		if err := d.requireChatModel(msg, agent, model); err != nil {
+			return nil, err
+		}
 	}
 	if resolved == nil && msg.Effort == nil {
 		effort = d.defaultDelegationEffort(msg, agent, kind, model)

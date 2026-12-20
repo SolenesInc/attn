@@ -39,6 +39,32 @@ func TestAttnDelegateWithChatStartsTheNamedHarnessInAChat(t *testing.T) {
 	}
 }
 
+func TestAttnDelegateToAClaudeChatTakesOnlyAModelItsClaudeOffers(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	setSetting(t, w.App(), "chat_agents_enabled", "true")
+	registerSessions(t, w, w.Client(), "lead")
+	if err := os.MkdirAll(w.Path("api"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var refused struct {
+		State string `json:"state"`
+		Error string `json:"error"`
+	}
+	if err := w.Client().RunCommand("delegate", "lead", map[string]any{"cwd": w.Path("api"), "brief": "# Discount field", "agent": "claude", "chat": true, "model": "claude-nope"}, &refused); err != nil {
+		t.Fatal(err)
+	}
+	if refused.State != "failed" || !strings.Contains(refused.Error, "claude-nope") || !strings.Contains(refused.Error, "claude-sonnet-fake") {
+		t.Fatalf("attn delegate --agent claude --chat --model claude-nope answered %+v, want a failure that names the model and the ones Claude Code offers", refused)
+	}
+
+	delegatedSession(t, w, "lead", map[string]any{"agent": "claude", "chat": true, "model": "claude-sonnet-fake"})
+	task := w.HeadlessTask()
+	if task.Model != "claude-sonnet-fake" {
+		t.Fatalf("the delegated chat's first turn ran on %q, want claude-sonnet-fake", task.Model)
+	}
+	task.Answer("on it")
+}
+
 func TestADelegationFromAChatThatNamesNoHarnessStartsAChatOnTheCallersHarness(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
