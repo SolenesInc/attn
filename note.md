@@ -1,0 +1,1 @@
+Fix for bug 989d71e (review of 58154c619, seed s-ps8xkx): a focused scrollY=false ui.list that empties lost the keyboard for good. Regression test: attn-tile tests/screens.rs a_focused_list_that_empties_hands_the_keys_to_another_list_of_its_kept_list_and_back (fails without the fix; a mutation of the hand-back branch fails it too). Behind modules_enabled.
