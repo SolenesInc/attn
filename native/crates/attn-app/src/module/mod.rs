@@ -310,9 +310,9 @@ pub(crate) fn held(state: &State) -> Option<String> {
     }
     let holder = state.window.keyboard.as_ref()?;
     module_tiles(&state.facts)
-        .map(|(key, _)| key)
-        .find(|key| key.desktop == holder.desktop && key.tile == holder.pane)
-        .map(|key| key.tile)
+        .find(|(key, _)| key.desktop == holder.desktop && key.tile == holder.pane)
+        .filter(|(_, params)| tile_screen(&state.facts, params).is_ok())
+        .map(|(key, _)| key.tile)
 }
 
 fn in_profile(facts: &Facts, profile_id: &str) -> bool {

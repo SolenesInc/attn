@@ -142,7 +142,10 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
             desk.refusals.keys(),
             reaches(state, desktop),
         ),
-        facts.tile_contents.revision,
+        (
+            facts.tile_contents.revision,
+            std::sync::Arc::as_ptr(&facts.modules) as usize,
+        ),
         (
             outpost_names(&facts.outposts),
             state.pictures.revision,

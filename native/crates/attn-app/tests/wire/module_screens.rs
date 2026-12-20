@@ -252,6 +252,37 @@ fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_bind
     );
 }
 
+/// The reply screen in a tile that holds the keyboard, its module arriving after the desktop shows.
+fn reply_holding_the_keyboard_before_it_arrives() -> World {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let named = serde_json::json!({"module": "reply", "screen": "reply"});
+    let tile = serde_json::json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+        "tile_params": named.to_string()});
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "module-tile".into();
+    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    world.open_desktop();
+    world.settle();
+    world.daemon.emit(the_reply_module());
+    world.settle_until("the reply screen draws once its module arrives", |world| {
+        says(world, "reply.said").as_deref() == Some("chat 1, browsing")
+    });
+    world
+}
+
+#[test]
+fn a_module_screens_tile_that_held_the_keyboard_before_its_module_arrived_hands_it_over_once_drawn()
+{
+    let mut world = reply_holding_the_keyboard_before_it_arrives();
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing")
+    );
+}
+
 /// `module`'s first screen in a tile on the right of the desktop's agent, which holds the
 /// keyboard, with attn's own sidebar.
 fn in_a_tile_beside_an_agent(module: ModuleSourceEvent) -> World {
