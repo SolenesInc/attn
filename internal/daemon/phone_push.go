@@ -13,10 +13,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/ask"
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -91,23 +93,29 @@ type phonePushAskMeta struct {
 	InlineReply   bool                 `json:"inline_reply,omitempty"`
 }
 
+type phonePushApproval struct {
+	Call     string   `json:"call"`
+	Patterns []string `json:"patterns,omitempty"`
+}
+
 type phonePushNote struct {
-	V           int               `json:"v"`
-	Type        string            `json:"type"`
-	ID          string            `json:"id"`
-	Time        int64             `json:"time"`
-	HomeID      string            `json:"home_id"`
-	HomeName    string            `json:"home_name"`
-	ProfileID   string            `json:"profile_id"`
-	ProfileName string            `json:"profile_name"`
-	SessionID   string            `json:"session_id"`
-	Title       string            `json:"title"`
-	Kind        string            `json:"kind"`
-	Text        string            `json:"text"`
-	AskID       string            `json:"ask_id,omitempty"`
-	Ask         *phonePushAskMeta `json:"ask,omitempty"`
-	InlineReply bool              `json:"inline_reply,omitempty"`
-	Truncated   bool              `json:"truncated,omitempty"`
+	V           int                `json:"v"`
+	Type        string             `json:"type"`
+	ID          string             `json:"id"`
+	Time        int64              `json:"time"`
+	HomeID      string             `json:"home_id"`
+	HomeName    string             `json:"home_name"`
+	ProfileID   string             `json:"profile_id"`
+	ProfileName string             `json:"profile_name"`
+	SessionID   string             `json:"session_id"`
+	Title       string             `json:"title"`
+	Kind        string             `json:"kind"`
+	Text        string             `json:"text"`
+	AskID       string             `json:"ask_id,omitempty"`
+	Ask         *phonePushAskMeta  `json:"ask,omitempty"`
+	Approval    *phonePushApproval `json:"approval,omitempty"`
+	InlineReply bool               `json:"inline_reply,omitempty"`
+	Truncated   bool               `json:"truncated,omitempty"`
 
 	freshUntil       time.Time
 	episode          string
@@ -860,10 +868,15 @@ func phonePushCollapseID(profileID, id string) string {
 
 func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kind, episode string) phonePushNote {
 	var text string
+	var approval *phonePushApproval
 	inlineReply := false
-	if kind == phonePushWaiting {
+	switch {
+	case kind == phonePushWaiting:
 		text = lastParagraphTail(d.lastAssistantMessage(ctx, session.ID), phonePushWaitingTextRunes)
 		inlineReply = d.sessionInlineReplyEligible(session)
+	case kind == phonePushNeedsApproval && d.chat(session):
+		text, approval = d.waitingApproval(ctx, session.ID)
+		inlineReply = approval != nil
 	}
 	return phonePushNote{
 		ID:          "s:" + string(session.ID),
@@ -872,9 +885,42 @@ func (d *Daemon) sessionNote(ctx context.Context, session *protocol.Session, kin
 		Title:       strings.TrimSpace(d.phoneSessionTitle(session)),
 		Kind:        kind,
 		Text:        text,
+		Approval:    approval,
 		InlineReply: inlineReply,
 		episode:     episode,
 	}
+}
+
+func (d *Daemon) waitingApproval(ctx context.Context, session protocol.SessionID) (string, *phonePushApproval) {
+	read, err := Call[chatRows](ctx, d.router(), protocol.ChatRowsMessage{Cmd: protocol.CmdChatRows, SessionID: session, Waiting: protocol.Ptr(true)})
+	if err != nil {
+		d.logf("phone push: reading the calls %s waits on: %v", session, err)
+		return "", nil
+	}
+	raw, err := courier.Inflate(read.Page)
+	if err != nil {
+		d.logf("phone push: reading the calls %s waits on: %v", session, err)
+		return "", nil
+	}
+	var page struct {
+		Rows []protocol.ChatCallRow `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil {
+		d.logf("phone push: reading the calls %s waits on: %v", session, err)
+		return "", nil
+	}
+	for _, row := range page.Rows {
+		waiting := row.Approval
+		if row.Tag != "call" || waiting == nil || waiting.State != protocol.ChatCallApprovalStateWaiting {
+			continue
+		}
+		approval := &phonePushApproval{Call: row.ID}
+		if pick := int(protocol.Deref(waiting.Pick)); pick < len(waiting.Choices) {
+			approval.Patterns = approvaljudge.Patterns(waiting.Commands, waiting.Choices[pick])
+		}
+		return lastParagraphTail(protocol.Deref(row.Subject), phonePushWaitingTextRunes), approval
+	}
+	return "", nil
 }
 
 func (d *Daemon) sessionInlineReplyEligible(session *protocol.Session) bool {
@@ -1032,8 +1078,8 @@ func clonePhonePushAsk(note phonePushNote) phonePushNote {
 }
 
 func clearPhonePushInlineReply(note *phonePushNote) bool {
-	changed := note.InlineReply
-	note.InlineReply = false
+	changed := note.InlineReply || note.Approval != nil
+	note.InlineReply, note.Approval = false, nil
 	if note.Ask != nil && note.Ask.InlineReply {
 		note.Ask.InlineReply = false
 		changed = true

@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -11,9 +12,13 @@ type Query struct {
 	From, To int64
 	Limit    int
 	Work     string
+	Waiting  bool
 }
 
 func ReadRows(ctx context.Context, chat *chatlog.Chat, q Query) (Page, error) {
+	if q.Waiting {
+		return waitingRows(ctx, chat)
+	}
 	over, err := endsAfter(ctx, chat, q.To)
 	if err != nil {
 		return Page{}, err
@@ -95,4 +100,31 @@ func endsAfter(ctx context.Context, chat *chatlog.Chat, to int64) (bool, error) 
 		return false, nil
 	}
 	return chat.EndsAfter(ctx, to)
+}
+
+func waitingRows(ctx context.Context, chat *chatlog.Chat) (Page, error) {
+	held, err := chat.Held(ctx)
+	if err != nil {
+		return Page{}, err
+	}
+	var rows []Row
+	for _, h := range held {
+		if h.Answer.Choice != "" {
+			continue
+		}
+		e, found, err := chat.Entry(ctx, h.Call)
+		if err != nil {
+			return Page{}, err
+		}
+		d, ok := e.Data.(chatlog.Call)
+		if !found || !ok || d.Approval == nil || d.Approval.State != chatlog.ApprovalWaiting {
+			continue
+		}
+		raw, err := json.Marshal(callRow(e, d, false))
+		if err != nil {
+			return Page{}, err
+		}
+		rows = append(rows, Row{ID: e.ID, JSON: raw})
+	}
+	return Page{Rows: rows}, nil
 }

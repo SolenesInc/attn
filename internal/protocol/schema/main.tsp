@@ -12927,6 +12927,9 @@ model ChatRowsMessage {
   to?: int32;
   limit?: int32;
   work?: string;
+  // The calls that wait on an answer, oldest first, a subagent's calls among
+  // them; from, to, limit and work are ignored.
+  waiting?: boolean;
 }
 
 // A chat_rows read that failed, and why.

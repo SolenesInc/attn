@@ -637,6 +637,47 @@ type HomeGatewayAttnData struct {
 	Event string `json:"event"`
 }
 
+type HomeGatewayChatApprovalChoice string
+
+const HomeGatewayChatApprovalChoiceAlways HomeGatewayChatApprovalChoice = "always"
+const HomeGatewayChatApprovalChoiceNow HomeGatewayChatApprovalChoice = "now"
+const HomeGatewayChatApprovalChoiceRefuse HomeGatewayChatApprovalChoice = "refuse"
+const HomeGatewayChatApprovalChoiceSession HomeGatewayChatApprovalChoice = "session"
+
+type HomeGatewayChatApprove struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Choice corresponds to the JSON schema field "choice".
+	Choice HomeGatewayChatApprovalChoice `json:"choice"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Patterns corresponds to the JSON schema field "patterns".
+	Patterns []string `json:"patterns,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID string `json:"session_id"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words *string `json:"words,omitempty,omitzero"`
+}
+
+type HomeGatewayChatApproveResult struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewayCheckState string
 
 const HomeGatewayCheckStateConfirmed HomeGatewayCheckState = "confirmed"

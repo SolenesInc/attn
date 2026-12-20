@@ -216,7 +216,7 @@ func (h *Harness) Rows(ctx context.Context, s harness.SessionID, q harness.RowsQ
 	if err != nil {
 		return nil, err
 	}
-	page, err := timeline.ReadRows(ctx, c.log, timeline.Query{From: int64(deref(q.From)), To: int64(deref(q.To)), Limit: deref(q.Limit), Work: protocol.Deref(q.Work)})
+	page, err := timeline.ReadRows(ctx, c.log, timeline.Query{From: int64(deref(q.From)), To: int64(deref(q.To)), Limit: deref(q.Limit), Work: protocol.Deref(q.Work), Waiting: q.Waiting})
 	if err != nil {
 		return nil, err
 	}

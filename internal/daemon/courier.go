@@ -253,7 +253,7 @@ func (d *Daemon) readChatRows(ctx context.Context, msg protocol.ChatRowsMessage)
 	if err != nil {
 		return chatRows{}, err
 	}
-	page, err := chat.Rows(ctx, msg.SessionID, harness.RowsQuery{From: msg.From, To: msg.To, Limit: msg.Limit, Work: msg.Work})
+	page, err := chat.Rows(ctx, msg.SessionID, harness.RowsQuery{From: msg.From, To: msg.To, Limit: msg.Limit, Work: msg.Work, Waiting: protocol.Deref(msg.Waiting)})
 	if err != nil {
 		return chatRows{}, err
 	}
