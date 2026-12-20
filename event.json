@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: stepclock Hub.AwaitIdle judged idle before reading busy reports a process had already sent, so awaitJobsSettled returned before queued jobs ran",
+  "at": "2026-12-20T20:34:13.121Z",
+  "fixesBug": "45a1a9c36a4ef39161b0f6d110596326039c80c4"
+}
