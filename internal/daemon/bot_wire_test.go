@@ -241,3 +241,25 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 		})
 	}
 }
+
+func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	setSetting(t, app, "bots_enabled", "false")
+	closing := outcomeOf(app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: made.SessionID, RequestID: protocol.Ptr("close-bot-chat")}, "close-bot-chat")
+	if closing.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("with bots off, closing the bot chat = %+v, want it closed", closing)
+	}
+
+	setSetting(t, app, "bots_enabled", "true")
+	if listed := runBot[protocol.BotListResult](t, cli, "bot ls", command.BotLsArgs{}); len(listed.Bots) != 0 {
+		t.Fatalf("after its chat closed with bots off, bot ls = %+v, want no bot", listed.Bots)
+	}
+	if info, err := os.Stat(made.Folder); err != nil || !info.IsDir() {
+		t.Fatalf("the bot folder %s after its chat closed: %v, want it kept", made.Folder, err)
+	}
+}
