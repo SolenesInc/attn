@@ -61,6 +61,9 @@ func (d *Daemon) workerBot(worker *protocol.Session) protocol.SessionID {
 }
 
 func (d *Daemon) workerTitle(worker *protocol.Session) string {
+	if decorated := d.sessionForBroadcast(worker); decorated != nil {
+		worker = decorated
+	}
 	if seedID := protocol.Deref(worker.SeedID); seedID != "" {
 		if seed, _, err := d.readSeed(seedID); err == nil && seed.Title != "" {
 			return seed.Title
@@ -378,7 +381,7 @@ func workerStopNote(title, agent, screen string) string {
 }
 
 func (d *Daemon) workerAboutToHarvest(c command.Caller) func(reason string) {
-	worker := d.store.Get(c.Session)
+	worker := d.sessionForBroadcast(d.store.Get(c.Session))
 	bot := d.workerBot(worker)
 	if bot == "" || protocol.Deref(worker.SeedID) == "" {
 		return nil
