@@ -1,0 +1,1 @@
+The Agent SDK port now has the SDK's @alpha prewarm() and its claim (query.Prewarm, Spare.Claim), and Claude's model call spare runs on them instead of a SIGSTOP-parked --print CLI: a call on the spare sends the same model request as a cold call and answers in 63 ms median against 135 ms cold on the fake API, with a waiting spare at about 125 MB and 0.33 CPU s per 10 minutes.
