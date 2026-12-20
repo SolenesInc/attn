@@ -10,6 +10,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 attnd-approval = { path = "approval" }
+attnd-bridge-transport = { path = "bridge-transport" }
 
 [profile.release]
 panic = "unwind"

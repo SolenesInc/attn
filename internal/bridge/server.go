@@ -20,6 +20,7 @@ type ServerConfig struct {
 	Logf        func(string, ...any)
 	OnError     func(error)
 	Handlers    Handlers
+	linked      bool
 }
 
 func Serve(ctx context.Context, listener net.Listener, cfg ServerConfig, onConn func(*Conn)) error {
@@ -69,7 +70,13 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
 		return err
 	}
-	transport, err := serveSSH(raw, keys)
+	var transport transport
+	var err error
+	if cfg.linked {
+		transport, err = serveLinked(raw, keys)
+	} else {
+		transport, err = serveSSH(raw, keys)
+	}
 	if err != nil {
 		return fmt.Errorf("bridge SSH authentication: %w", err)
 	}

@@ -20,7 +20,7 @@ func TestBridgeHelloTranscript(t *testing.T) {
 		{"matching", "2", `,"instance":"default"`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := pair(t)
+			w := pair(t, "ssh")
 			answer := `{"bridge":` + tc.version + `,"daemon_id":"d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","name":"outpost","build":{"version":"test","source_fingerprint":"unknown","protocol_version":"test"}` + tc.instance + `}`
 			observed := frozenOutpost(t, w, answer)
 			conn, _, err := bridge.Dial(w.ctx, bridge.DialConfig{Conn: dialPipe(t, w), Self: home})

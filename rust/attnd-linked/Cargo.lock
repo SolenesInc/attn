@@ -31,6 +31,7 @@ name = "attnd-linked"
 version = "0.0.0"
 dependencies = [
  "attnd-approval",
+ "attnd-bridge-transport",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -26,6 +27,7 @@ func PublicHostKey(path string) (string, error) {
 type bridgeHostKeys struct {
 	mldsa   ssh.Signer
 	ed25519 ssh.Signer
+	pkcs8   [][]byte
 }
 
 func (k bridgeHostKeys) signers() []ssh.Signer {
@@ -52,10 +54,22 @@ func hostKeys(path string) (bridgeHostKeys, error) {
 		if block, rest = pem.Decode(rest); block == nil {
 			break
 		}
-		signer, err := ssh.ParsePrivateKey(pem.EncodeToMemory(block))
+		raw, err := ssh.ParseRawPrivateKey(pem.EncodeToMemory(block))
 		if err != nil {
 			return bridgeHostKeys{}, fmt.Errorf("bridge host key %s: %w", path, err)
 		}
+		if key, ok := raw.(*ed25519.PrivateKey); ok {
+			raw = *key
+		}
+		signer, err := ssh.NewSignerFromKey(raw)
+		if err != nil {
+			return bridgeHostKeys{}, fmt.Errorf("bridge host key %s: %w", path, err)
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(raw)
+		if err != nil {
+			return bridgeHostKeys{}, fmt.Errorf("bridge host key %s: %w", path, err)
+		}
+		keys.pkcs8 = append(keys.pkcs8, der)
 		switch signer.PublicKey().Type() {
 		case ssh.KeyAlgoMLDSA65:
 			keys.mldsa = signer
@@ -79,6 +93,7 @@ func hostKeys(path string) (bridgeHostKeys, error) {
 	if err := replaceFile(path, append(data, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})...)); err != nil {
 		return bridgeHostKeys{}, err
 	}
+	keys.pkcs8 = append(keys.pkcs8, der)
 	keys.mldsa, err = ssh.NewSignerFromKey(key)
 	return keys, err
 }
