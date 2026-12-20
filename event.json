@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Timeline test still expected a waiting call's approval without its command",
+  "at": "2026-12-20T23:22:22.044Z",
+  "severity": "p1",
+  "source": "ci",
+  "location": {
+    "path": "internal/timeline/timeline_test.go",
+    "line": 242
+  },
+  "culprit": "904fcfddf3d258041d31aa63db5e74d5142242b1"
+}
