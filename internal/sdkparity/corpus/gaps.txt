@@ -657,12 +657,6 @@ branch outbound_settings.go callUpdateSettings: return fmt.Errorf("claudesdk: up
 branch outbound_turns.go callStreamInput: return fmt.Errorf("claudesdk: streamInput takes a list of user messages: %w", err)
 	reason: Query.Call's check of a method's arguments (an attn addition); each typed Query method passes what the method takes, and sdk.d.ts types every argument, so no reference scenario can pass one that fails
 
-branch run.go runCeiling: if ms, err := strconv.ParseInt(value, 10, 64); err == nil && ms > 0 {
-	request: a slow scenario whose env sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (1000 measured with timings, run.go's RunCeilingEnv), and one where it is not a positive integer, so the ceiling override has a recording in force
-
-branch run.go runCeiling: return time.Duration(ms) * time.Millisecond
-	request: a slow scenario whose env sets CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS (1000 measured with timings, run.go's RunCeilingEnv), and one where it is not a positive integer, so the ceiling override has a recording in force
-
 branch run.go State.runResult: return nil
 	request: a run-end probe where the CLI writes session_state_changed idle after running with no result frame in the run
 
