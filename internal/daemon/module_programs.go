@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -32,6 +33,12 @@ import (
 // group. It is the grace the plugin reaper gives a plugin (plugins.runtimeTerminationGrace); the test
 // adapter exits within milliseconds of its stdin closing.
 const moduleProgramStopGrace = 3 * time.Second
+
+// A program's stdout line is at most this long; attn ends a program that writes a longer one, as a
+// broken program. Glance's telegram program writes the longest lines, its first put of every chat it
+// shows: 4.3 KB on its fake's four chats, and 2.0 MB on ten chats of fifteen messages each at its own
+// limits (300 four-byte characters, five 2 KB links and six reactions a message).
+const moduleProgramLineMax = 16 << 20
 
 const (
 	moduleProgramStopTimer  stepclock.Name = "module-program-stop"
@@ -232,11 +239,22 @@ func (p *programProcess) readLines(out *os.File) {
 	defer close(p.read)
 	defer out.Close()
 	reader := bufio.NewReader(out)
+	var line []byte
 	for {
-		line, err := reader.ReadBytes('\n')
+		chunk, err := reader.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > moduleProgramLineMax {
+			p.complain("a line longer than %d bytes, so attn ends the program", moduleProgramLineMax)
+			p.end(false)
+			return
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
 		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
 			p.d.programSaid(p, trimmed)
 		}
+		line = nil
 		if err != nil {
 			return
 		}

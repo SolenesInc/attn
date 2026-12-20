@@ -45,6 +45,8 @@ func AgentAttributionSpans(ops []attndoc.Op) [][2]int {
 
 func (w *WireDaemon) Harnesses() []harness.Harness { return w.d.harnesses() }
 
+const ModuleProgramLineMax = moduleProgramLineMax
+
 func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener, terminals *testworld.Terminals, nativeWatch bool, clock *stepclock.Clock, gardenClock func() time.Time, bridgeDialer func(context.Context, string, string) (net.Conn, error), outpostSSH func(string) OutpostRemote) (*WireDaemon, error) {
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }

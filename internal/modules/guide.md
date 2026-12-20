@@ -85,6 +85,18 @@ return {
 | `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start`: `"always"`, or `every`: `"1m"`. |
 | `[command.<name>]` | A command that `attn module run` hands to a program. `effect`: `read`, `record` or `act`. `by`: `["person"]`, `["agent"]` or both. `program`: the program that runs it. |
 
+## Programs
+
+A program is a process at the home that keeps the module's data and runs its commands. attn starts it only once the person starts it, and `attn module programs` says how each runs and names the file that holds its standard error. It runs in a fresh copy of the applied version's files, so it keeps what must outlast it, such as caches and journals, in the folder `ATTN_MODULE_FILES` names. attn closes its standard input to stop it.
+
+A program writes one JSON object a line to its standard output:
+
+- `{"put": ["inbox", "chats", "111"], "value": {...}}` sets the value at a path in the module's data. The path starts with a `[data.<name>]`. A map's keys are a keyed list that a screen reads with `kept.list("<module>.inbox.chats")`. After the first put of a map, put its items one by one, so each screen hears only what changed.
+- `{"remove": ["inbox", "chats", "111"]}` takes the value at the path away.
+- `{"done": "<call>", "outcome": "ok"}` answers a call. The outcome is `ok`, `refused` with a `reason`, or `unknown` with a `reason` when the program cannot tell whether it acted, such as a send the service never confirmed.
+
+It reads `{"call": "<run id>", "command": "<name>", "args": {...}}` from its standard input for each run of a command it runs, and answers each call once, in any order. A call the program never answers ends `unknown` when the program ends. attn never hands a run id to a program twice, so a program that sends the run id with a side effect, such as an id for a message to a service that drops a repeated one, acts at most once. A line longer than 16 MiB ends the program as broken.
+
 ## When it goes wrong
 
 - A refused apply names the file and the problem. Fix it and apply again.

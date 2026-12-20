@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
@@ -333,6 +334,40 @@ func TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval(t *testing.T) {
 	asPerson[protocol.ModuleProgramResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
 	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateStopped || got.NextStartAt != nil {
 		t.Fatalf("after the stop module programs shows %+v, want stopped with no next run", got)
+	}
+}
+
+func TestAProgramThatWritesALineOverTheCapIsEndedAndItsLogSaysWhy(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+	writeModuleFiles(t, folder, map[string]string{"adapter": fmt.Sprintf(`#!/bin/sh
+echo $$ >> %q/pids
+printf '{"put":["inbox","big"],"value":"'
+head -c %d /dev/zero | tr '\0' a
+printf '"}\n{"put":["inbox","after"],"value":1}\n'
+cat >/dev/null
+`, ctl, daemon.ModuleProgramLineMax)})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+
+	armings := w.clock.Armings()
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	w.awaitArmedSince(stepclock.Name(supervise.TimerRestart), armings)
+	listed := feedProgram(t, cli)
+	log, err := os.ReadFile(listed.Log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("a line longer than %d bytes, so attn ends the program", daemon.ModuleProgramLineMax); !strings.Contains(string(log), want) {
+		t.Fatalf("the program's log reads %q, want it to say %q", log, want)
+	}
+	for _, path := range []string{"inbox/big", "inbox/after"} {
+		if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: path}); got.Value != nil {
+			t.Fatalf("%s holds %d bytes after a line over the cap, want nothing: attn read nothing past it", path, len(fmt.Sprint(got.Value)))
+		}
 	}
 }
 
