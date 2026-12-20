@@ -1,0 +1,1 @@
+A module screen's text field now takes a pasted screenshot: ⌘V of a picture runs the field's onPaste with the PNG attn wrote, as a view's onPaste does, so Glance's reply box can send a screenshot (behind modules_enabled).
