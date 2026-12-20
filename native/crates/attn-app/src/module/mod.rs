@@ -9,6 +9,7 @@ use attn_protocol::{
 use attn_tile::kept::Change;
 use attn_tile::{Called, Data};
 use attn_ui::Tokens;
+use attn_ui::blocks::Reader;
 use rune::{El, Tx, col};
 
 use crate::State;
@@ -16,8 +17,10 @@ use crate::setting;
 
 mod app_data;
 mod escape;
+mod programs;
 
 pub(crate) use escape::unfocused as escape_unfocused;
+pub(crate) use programs::{Refusals, notices_read, unfocused as start_unfocused};
 pub(crate) mod commands;
 mod pastes;
 use crate::sidebar::{actions, snooze};
@@ -360,7 +363,15 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
             };
             let subject = tile_subject(params).map_or(Data::Nil, |s| crate::view::data_of(&s));
             let drawn = screen.draw(state, &key, leaf, subject, t);
-            escape::order(drawn, key, escape::Last::LeaveTile)
+            let notice = programs::notice(state, &screen.module, leaf, t);
+            let body = col()
+                .key(format!("module.{leaf}.body"))
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .children(notice.map(|notice| Reader::new().push_all([notice]).bare(t)))
+                .child(escape::order(drawn, key.clone(), escape::Last::LeaveTile));
+            programs::keys(body, key)
         }
         Err(why) => col()
             .key(format!("module.{leaf}.missing"))

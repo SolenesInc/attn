@@ -170,6 +170,7 @@ pub struct State {
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
     module_pastes: module::Pastes,
+    module_starts: module::Refusals,
 }
 
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;

@@ -239,6 +239,7 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
         Press::Unbound => {
             (ev.key != Key::Escape
                 && (crate::view::on_key(state, ev, tx)
+                    || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
                     || crate::markdown::reading_key(state, ev, tx)))
                 || send_to_terminal(state, terminal, ev, trace, tx)
         }

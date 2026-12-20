@@ -145,6 +145,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         (
             facts.tile_contents.revision,
             std::sync::Arc::as_ptr(&facts.modules) as usize,
+            crate::module::notices_read(state),
         ),
         (
             outpost_names(&facts.outposts),
