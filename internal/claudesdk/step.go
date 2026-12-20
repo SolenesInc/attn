@@ -96,10 +96,10 @@ func Begin(l Launch, b Beginning, to Effects) State {
 	s := State{d: stateData{Schema: StateSchema, Begun: true, Seed: b.Seed, Startup: b.Startup, StringPrompt: b.StringPrompt}}
 	s.d.Lifecycle = newLifecycle(l, b)
 	s.d.Interrupt.Start = b.At
-	s.d.WaitsForIdle = l.options.CanUseTool != nil
 	s.d.Turns.Verbatim = l.options.VerbatimPrompts.Or(false)
 	s.d.Hooks.CallbackIDs = slices.Sorted(maps.Keys(HookCallbacks(l.options)))
 	s.d.Mcp = newMcpState(&l.options)
+	s.d.WaitsForIdle = l.options.CanUseTool != nil || len(s.d.Hooks.CallbackIDs) > 0 || len(s.d.Mcp.SdkServers) > 0 || s.d.Mcp.Elicits || s.d.Mcp.Dialogs
 	s.d.Frames.Ceiling = runCeiling(l.Env)
 	id := s.mint()
 	s.d.Calls = append(s.d.Calls, pendingCall{ID: id, Ref: InitializeRef})

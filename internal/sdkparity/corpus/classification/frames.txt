@@ -46,10 +46,6 @@ member:SDKSessionStateChangedMessage.*         passthrough     decoded raw: Mess
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line
-scenario:frames/run-end-waits-with-hooks  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
-scenario:frames/run-end-waits-with-sdk-mcp-server  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
-scenario:frames/run-end-waits-with-on-elicitation  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
-scenario:frames/run-end-waits-with-on-user-dialog  planned  s-m6qrzy C-f: the port waits for idle only when canUseTool is set, so it ends stdin at the result
 scenario:frames/ceiling-cleared-by-requires-action  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
 scenario:frames/ceiling-cleared-by-assistant  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
 scenario:frames/ceiling-cleared-by-stream-event  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
