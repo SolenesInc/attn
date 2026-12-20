@@ -1,0 +1,1 @@
+The inbox ring-budget test (`TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart`) failed on main now and then: it sent mail before the daemon had applied the "working" state it had just reported, so the first ring missed the seed's mail and that mail got a 4th ring. The test now waits for the state to settle first. No product change.
