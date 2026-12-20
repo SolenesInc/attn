@@ -85,6 +85,8 @@ load_recipe() {
       workspace=rust/attnd-linked binary=libattnd_linked.a depinfo=libattnd_linked.d profile=release
       cargo_args=(--release)
       roots=(rust/attnd-linked)
+      # rustc 1.100's own target for aarch64-apple-darwin; without it cc builds C for the SDK's 26.2 and ld warns against Go's 26.0.
+      [[ "$triple" != *-apple-darwin ]] || declared=("MACOSX_DEPLOYMENT_TARGET=11.0")
       ;;
     *) die "unknown recipe '$recipe'"$'\n'"$usage" ;;
   esac

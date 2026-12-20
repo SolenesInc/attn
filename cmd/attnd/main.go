@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -20,22 +19,14 @@ import (
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/daemonctl"
-	"github.com/victorarias/attn/internal/linked"
 	"github.com/victorarias/attn/internal/probetui"
 	"github.com/victorarias/attn/internal/protocol"
 	"golang.org/x/sys/unix"
 )
 
 func main() {
-	crossIntoLinkedRust()
 	run()
 	exit(0)
-}
-
-func crossIntoLinkedRust() {
-	if got := linked.Echo("attnd"); got != "attnd" {
-		panic("the linked Rust library echoed " + strconv.Quote(got) + ", not \"attnd\"")
-	}
 }
 
 func maybePrintInstanceBanner() {

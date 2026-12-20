@@ -1,0 +1,9 @@
+[package]
+name = "attnd-approval"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tree-sitter = "0.25.10"
+tree-sitter-bash = "0.25"

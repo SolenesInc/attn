@@ -8,6 +8,9 @@ publish = false
 name = "attnd_linked"
 crate-type = ["staticlib"]
 
+[dependencies]
+attnd-approval = { path = "approval" }
+
 [profile.release]
 panic = "unwind"
 opt-level = 3
