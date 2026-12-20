@@ -1166,6 +1166,7 @@ fn surface<S: 'static, K>(
         }
         tile.screen.rendering();
         let (el, cpu_ms) = entered(&tile.doors, || script.render_uncached::<S>("render", dark));
+        tile.screen.rendered();
         tile.doors.borrow_mut().root = el.key_ref().map(str::to_owned);
         let el = el.key(id);
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);

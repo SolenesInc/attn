@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
+    ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent, ModuleScreen,
+    ModuleSourceEvent, RunModuleCommandResultEvent,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -793,5 +794,133 @@ fn a_field_that_lost_the_keyboard_as_it_left_the_screen_does_not_take_it_back_wh
         says(&world, "chats.said").as_deref(),
         Some("chat 1, browsing"),
         "chat 1's reply, drawn again, leaves the keyboard with the chats"
+    );
+}
+
+/// A screen that draws a value only its render reads, and counts its draws.
+const WATCH: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local draws = 0
+return {
+	render = function()
+		draws += 1
+		local said = kept.read.value("watch", "status", "said") or "nothing"
+		local mac = kept.read.value("watch", "mac")
+		local cpu = if mac then mac.cpu else "?"
+		return ui.row({ gap = 4 }, {
+			ui.text(`KEY {said} cpu {cpu}`, { key = "KEY.said" }),
+			ui.text(`{draws}`, { key = "KEY.draws" }),
+		})
+	end,
+}
+"#;
+
+fn the_watch_module() -> ModuleSourceEvent {
+    let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        name: name.into(),
+        place: place.into(),
+        script: format!("{name}.luau"),
+        at: at.map(str::to_owned),
+    };
+    ModuleSourceEvent {
+        module: "watch".into(),
+        profile_id: "work".into(),
+        files: ["panel", "top"]
+            .into_iter()
+            .map(|name| (format!("{name}.luau"), WATCH.replace("KEY", name)))
+            .collect(),
+        screens: vec![
+            screen("panel", "tile", None),
+            screen("top", "title-bar", Some("end")),
+        ],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn watch_data(path: &[&str], value: serde_json::Value) -> ModuleDataChangedEvent {
+    ModuleDataChangedEvent {
+        module: "watch".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: path.iter().map(|part| (*part).to_owned()).collect(),
+            value: Some(value),
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
+}
+
+fn draws(world: &World, screen: &str) -> u64 {
+    says(world, &format!("{screen}.draws"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_module_screen_draws_again_for_a_change_to_a_value_its_render_read_and_not_for_one_it_did_not()
+{
+    let mut world = in_a_tile_beside_an_agent(the_watch_module());
+    world.daemon.emit(watch_data(
+        &["status"],
+        serde_json::json!({"said": "one", "other": "a"}),
+    ));
+    world
+        .daemon
+        .emit(watch_data(&["mac"], serde_json::json!({"cpu": 10})));
+    world.settle_until("both screens draw the first values", |world| {
+        ["panel", "top"].iter().all(|screen| {
+            says(world, &format!("{screen}.said")) == Some(format!("{screen} one cpu 10"))
+        })
+    });
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    let before = (draws(&world, "panel"), draws(&world, "top"));
+
+    world
+        .daemon
+        .emit(watch_data(&["status", "other"], serde_json::json!("b")));
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    assert_eq!(
+        (draws(&world, "panel"), draws(&world, "top")),
+        before,
+        "a change to a value neither render read draws neither screen again"
+    );
+
+    world
+        .daemon
+        .emit(watch_data(&["status", "said"], serde_json::json!("two")));
+    world.settle_until(
+        "a change to the value render read shows with no input",
+        |world| {
+            ["panel", "top"].iter().all(|screen| {
+                says(world, &format!("{screen}.said")) == Some(format!("{screen} two cpu 10"))
+            })
+        },
+    );
+
+    world
+        .daemon
+        .emit(watch_data(&["mac", "cpu"], serde_json::json!(55)));
+    world.settle_until(
+        "a change under a value render read shows with no input",
+        |world| {
+            ["panel", "top"].iter().all(|screen| {
+                says(world, &format!("{screen}.said")) == Some(format!("{screen} two cpu 55"))
+            })
+        },
+    );
+
+    world.daemon.emit(watch_data(
+        &["status"],
+        serde_json::json!({"said": "three"}),
+    ));
+    world.settle_until(
+        "a change above a value render read shows with no input",
+        |world| {
+            ["panel", "top"].iter().all(|screen| {
+                says(world, &format!("{screen}.said")) == Some(format!("{screen} three cpu 55"))
+            })
+        },
     );
 }

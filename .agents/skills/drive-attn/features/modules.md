@@ -58,7 +58,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 ### Triggers
 
-- None. A change to attn's data or a module's data reaches each screen as a keyed change the next frame; on the phone, the home sends it on the next state push (`homeGatewaySendModules`, `internal/daemon/home_gateway_modules.go`).
+- None. A change to attn's data or a module's data reaches each screen as a keyed change the next frame, and draws a screen again when its last `render` read a path at, under or above it; on the phone, the home sends it on the next state push (`homeGatewaySendModules`, `internal/daemon/home_gateway_modules.go`).
 
 ## Driving it
 
@@ -89,7 +89,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `internal/daemon/module_screen_reports_wire_test.go` (module show's shown and problems, per profile), `native/crates/attn-app/tests/wire/module_data.rs` (the Tasks module from `internal/modules/testdata/tasks/` in a tile), `internal/daemon/module_data_wire_test.go`, `native/crates/attn-app/tests/wire/modules.rs` (includes the check that `attn.d.luau` names every field the app feeds), `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover; the keyboard of a screen in a tile; a handler's error reaches the home with its line and version), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
+- Wire: `internal/daemon/module_screen_reports_wire_test.go` (module show's shown and problems, per profile), `native/crates/attn-app/tests/wire/module_data.rs` (the Tasks module from `internal/modules/testdata/tasks/` in a tile), `internal/daemon/module_data_wire_test.go`, `native/crates/attn-app/tests/wire/modules.rs` (includes the check that `attn.d.luau` names every field the app feeds), `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover; the keyboard of a screen in a tile; a handler's error reaches the home with its line and version; a tile and a title-bar screen drawn again for a change render read and not for one it did not), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
 - Phone: `mobile/app/src/Modules.play.test.ts`.
 - Screens: `native/crates/attn-tile/tests/screens.rs`.
 

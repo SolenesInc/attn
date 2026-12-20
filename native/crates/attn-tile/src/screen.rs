@@ -413,6 +413,7 @@ pub(crate) struct Screen {
     lists: RefCell<Vec<List>>,
     before: RefCell<Vec<List>>,
     reads: RefCell<Vec<Path>>,
+    render_reads: RefCell<Vec<Path>>,
     wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
     building: RefCell<Option<(usize, String, bool)>>,
@@ -458,6 +459,7 @@ impl Screen {
             lists: RefCell::default(),
             before: RefCell::default(),
             reads: RefCell::default(),
+            render_reads: RefCell::default(),
             wake_at: RefCell::default(),
             read_clock: Cell::new(false),
             building: RefCell::default(),
@@ -498,13 +500,17 @@ impl Screen {
     }
 
     /// Takes the paths a change of kept data touched: the items they affect wait to be placed
-    /// again, and the rows that read them are built again.
+    /// again, the rows that read them are built again, and the screen draws again when its
+    /// last render read one of them, a path under it or a path above it.
     pub(crate) fn touched(&self, touched: &Touched) {
         if touched.paths.is_empty() {
             return;
         }
         let kept = self.shared.kept.borrow();
-        let mut moved = false;
+        let mut moved = (touched.paths.iter()).any(|path| {
+            (self.render_reads.borrow().iter())
+                .any(|read| read.starts_with(path) || path.starts_with(read))
+        });
         for list in self.lists.borrow_mut().iter_mut() {
             let affected = list.ordered.affected(&kept, touched);
             let mut redraw = BTreeSet::new();
@@ -567,12 +573,19 @@ impl Screen {
         }
     }
 
-    /// Forgets which lists the last render drew, before the script renders again.
+    /// Forgets which lists the last render drew and what it read, before the script renders
+    /// again.
     pub(crate) fn rendering(&self) {
         for list in self.lists.borrow_mut().iter_mut() {
             list.shown = false;
             list.drawn.clear();
         }
+        self.reads.borrow_mut().clear();
+    }
+
+    /// Keeps what the render that just ran read, so a change to it draws the screen again.
+    pub(crate) fn rendered(&self) {
+        *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
     }
 
     pub(crate) fn waiting(&self) -> bool {
