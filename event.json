@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "stepclock Hub.AwaitIdle judged idle before reading busy reports a process had already sent, so awaitJobsSettled returned before queued jobs ran",
+  "at": "2026-12-20T20:34:08.969Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/stepclock/hub.go"
+  },
+  "culprit": "db8199aefd6b58251f0a1e9f7b0005e93afabc66"
+}
