@@ -121,6 +121,133 @@ fn says(world: &World, key: &str) -> Option<String> {
     node.name.or(node.value)
 }
 
+const REPLY: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local chat = 1
+local mode = "browsing"
+return {
+	render = function()
+		return ui.keys({ key = "reply.chats", keys = { { "Enter", "reply" }, { "Down", "next chat" } }, onKey = function(e)
+			if e.name == "Enter" then
+				attn.focus("reply.field")
+			else
+				chat += 1
+			end
+		end }, {
+			ui.col({ grow = 1, minH = 0 }, {
+				ui.text(`chat {chat}, {mode}`, { key = "reply.said" }),
+				ui.field({ key = "reply.field", label = "Reply", keys = { { "Down", "next chat" }, { "Backspace", "back to chats" } }, whenEmpty = { "Backspace" },
+					onKey = function(e)
+						if e.name == "Down" then
+							chat += 1
+						end
+						attn.focus("reply.chats")
+					end,
+					onFocus = function(e)
+						mode = if e.focused then "replying" else "browsing"
+					end }),
+			}),
+		})
+	end,
+}
+"#;
+
+fn the_reply_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "reply".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("reply.luau".to_owned(), REPLY.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "reply".into(),
+            place: "sidebar".into(),
+            script: "reply.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn reply_field(world: &World) -> Node {
+    (world
+        .screen()
+        .descendants(Target::key("reply.field"))
+        .into_iter())
+    .find(|node| node.role == "text-input")
+    .expect("the reply field holds a text input")
+}
+
+#[test]
+fn a_screen_hands_the_keyboard_between_its_keys_and_its_field_and_the_field_binds_keys_of_its_own()
+{
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "reply/reply".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(the_reply_module());
+    world.settle_until("the reply screen draws", |world| {
+        says(world, "reply.said").as_deref() == Some("chat 1, browsing")
+    });
+    world.gesture(|app| app.click(Target::key("reply.said")));
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing")
+    );
+
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("Enter hands the keyboard to the field", |world| {
+        reply_field(world).is("focused")
+    });
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, replying")
+    );
+
+    world.gesture(|app| app.type_text("hi"));
+    world.gesture(|app| app.press("backspace"));
+    assert_eq!(
+        (
+            reply_field(&world).value.as_deref(),
+            reply_field(&world).is("focused")
+        ),
+        (Some("h"), true),
+        "Backspace edits a field that holds text"
+    );
+    world.gesture(|app| app.press("backspace"));
+    world.gesture(|app| app.press("backspace"));
+    world.settle_until(
+        "Backspace on the empty field hands the keyboard back",
+        |world| !reply_field(world).is("focused"),
+    );
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing")
+    );
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 3, browsing"),
+        "the screen's keys have the keyboard again"
+    );
+
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("the field takes the keyboard again", |world| {
+        reply_field(world).is("focused")
+    });
+    world.gesture(|app| app.type_text("draft"));
+    world.gesture(|app| app.press("down"));
+    world.settle_until(
+        "Down in the field moves on and hands the keyboard back",
+        |world| says(world, "reply.said").as_deref() == Some("chat 4, browsing"),
+    );
+    assert_eq!(
+        reply_field(&world).value.as_deref(),
+        Some("draft"),
+        "the field keeps the text a bound key left"
+    );
+}
+
 #[test]
 fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_new_source() {
     let world = World::start(

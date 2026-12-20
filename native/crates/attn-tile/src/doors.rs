@@ -23,6 +23,8 @@ pub(crate) struct Doors {
     pub(crate) passive: bool,
     pub(crate) asks: Vec<Ask>,
     pub(crate) calls: Vec<Call>,
+    pub(crate) focus: Option<String>,
+    pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) drawn: Rc<Cell<usize>>,
     pub(crate) animate: bool,
@@ -212,7 +214,8 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
 /// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time `now`
-/// gives.
+/// gives; `attn.focus(key)` hands the keyboard to the screen's part keyed `key` once the
+/// handler's change is drawn.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -220,6 +223,14 @@ pub(crate) fn bind_attn(
 ) -> mlua::Result<()> {
     let m = host.lua().create_table()?;
     m.raw_set("now", host.lua().create_function(move |_, ()| Ok(now()))?)?;
+    let d = doors.clone();
+    m.raw_set(
+        "focus",
+        host.lua().create_function(move |_, key: String| {
+            d.borrow_mut().focus = Some(key);
+            Ok(())
+        })?,
+    )?;
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
         let command = match args.next() {

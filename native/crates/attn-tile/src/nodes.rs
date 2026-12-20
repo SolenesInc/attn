@@ -254,6 +254,28 @@ fn field<S: 'static>(
                     p.run(s, tx, event);
                 });
             }
+            let keys = TileKeys {
+                bound: Rc::new(bound(args.data("keys"))),
+                press: args.press_later("onKey"),
+                text: None,
+                paste: None,
+            };
+            let empty_only = bound(args.data("whenEmpty"));
+            if keys.press.is_some() {
+                let (name, key) = (name.clone(), key.clone());
+                input = input.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                    let Some(named) = keys.bound_name(k) else {
+                        return false;
+                    };
+                    if empty_only.contains(&named.to_lowercase())
+                        && !fields(s).edit(&name, &key).text.is_empty()
+                    {
+                        return false;
+                    }
+                    keys.run(s, named, k, tx);
+                    true
+                });
+            }
             let clears = args.flag("clears");
             if let Some(p) = args.press_later("onSubmit") {
                 input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
@@ -264,6 +286,11 @@ fn field<S: 'static>(
                     p.run(s, tx, event);
                 });
             }
+        }
+        if let Some(p) = args.press_later("onFocus") {
+            input = input.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
+                p.run(s, tx, vec![("focused", Data::Bool(focused))]);
+            });
         }
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes) {
             input = input.on_input_paste(
@@ -283,7 +310,16 @@ fn field<S: 'static>(
     .props(|n| {
         matches!(
             n,
-            "label" | "placeholder" | "clears" | "onChange" | "onSubmit" | "onPaste"
+            "label"
+                | "placeholder"
+                | "clears"
+                | "onChange"
+                | "onSubmit"
+                | "onPaste"
+                | "onFocus"
+                | "keys"
+                | "whenEmpty"
+                | "onKey"
         )
     })
 }
@@ -411,20 +447,25 @@ impl TileKeys {
     }
 }
 
+/// The key names a `keys` list binds, `{ { "Up", "previous" }, ... }`, or a list of names,
+/// `{ "Backspace" }`, lowercased.
+fn bound(keys: Option<Data>) -> Vec<String> {
+    let Some(Data::List(list)) = keys else {
+        return Vec::new();
+    };
+    (list.iter())
+        .filter_map(|k| match k {
+            Data::List(pair) => pair.first().and_then(Data::as_str),
+            name => name.as_str(),
+        })
+        .map(str::to_lowercase)
+        .collect()
+}
+
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     HostNode::new("keys", move |args| {
-        let mut bound = Vec::new();
-        if let Some(Data::List(list)) = args.data("keys") {
-            for k in list {
-                if let Data::List(pair) = k
-                    && let Some(name) = pair.first().and_then(Data::as_str)
-                {
-                    bound.push(name.to_lowercase());
-                }
-            }
-        }
         let keys = TileKeys {
-            bound: Rc::new(bound),
+            bound: Rc::new(bound(args.data("keys"))),
             press: args.press_later("onKey"),
             text: args.press_later("onText"),
             paste: args.press_later("onPaste"),

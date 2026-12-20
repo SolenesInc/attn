@@ -718,6 +718,23 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             }));
         }
         for tile in &tiles {
+            let (asked, root) = {
+                let mut doors = tile.doors.borrow_mut();
+                (doors.focus.take(), doors.root.clone())
+            };
+            if let Some(key) = asked {
+                let name = tile.name.borrow();
+                tx.focus(
+                    if root == Some(key.clone()) {
+                        rendered(&name)
+                    } else {
+                        key
+                    },
+                    false,
+                );
+            }
+        }
+        for tile in &tiles {
             let asks = std::mem::take(&mut tile.doors.borrow_mut().asks);
             follow.asked.extend(asks.into_iter().map(|ask| Asked {
                 tile: tile.key.borrow().clone(),
@@ -1102,7 +1119,7 @@ fn surface<S: 'static, K>(
         hash = tile.drawn.get();
     }
     tile.drawn.set(hash);
-    let id = format!("tile.{}.render", tile.name.borrow());
+    let id = rendered(&tile.name.borrow());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
         {
@@ -1112,9 +1129,9 @@ fn surface<S: 'static, K>(
             doors.typed = typed;
         }
         tile.screen.rendering();
-        let (el, cpu_ms) = entered(&tile.doors, || {
-            script.render_uncached::<S>("render", dark).key(id)
-        });
+        let (el, cpu_ms) = entered(&tile.doors, || script.render_uncached::<S>("render", dark));
+        tile.doors.borrow_mut().root = el.key_ref().map(str::to_owned);
+        let el = el.key(id);
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
         account.worst_entry_ms = account.worst_entry_ms.max(cpu_ms);
@@ -1127,6 +1144,11 @@ fn surface<S: 'static, K>(
         *tile.render_error.borrow_mut() = failed;
         el
     })
+}
+
+/// The key the drawing of the screen drawn under `name` takes, in place of its root's own.
+fn rendered(name: &str) -> String {
+    format!("tile.{name}.render")
 }
 
 fn entered<T>(doors: &SharedDoors, f: impl FnOnce() -> T) -> (T, f64) {
