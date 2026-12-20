@@ -219,6 +219,9 @@ func TestASubagentsCallsStandUnderTheCallThatStartedItWhichChatRowsUnfolds(t *te
 	if got := tags(readRows(t, chat, timeline.Query{From: 2, To: 5, Work: "c2"})); got != "call:c3 call:c5" {
 		t.Fatalf("the subagent's row stands for %s", got)
 	}
+	if got := tags(readRows(t, chat, timeline.Query{From: 3, To: 5})); got != "assistant:a4" {
+		t.Fatalf("without the call that started the subagent, its calls read as %s, want no rows of their own", got)
+	}
 	s.matches()
 }
 

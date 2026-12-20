@@ -45,21 +45,16 @@ func Rows(entries []chatlog.Entry, o Options) []Row {
 	return out
 }
 
-// place makes each entry's row. A call a subagent made is held under the call that started the subagent, when that
-// call is among the entries, and is not a row of its own.
+// place makes each entry's row. A call a subagent made is never a row of its own: it is held under the call that
+// started the subagent, when that call is among the entries.
 func place(entries []chatlog.Entry, o Options) (items []placed, held map[string][]placed) {
 	lastEnd := -1
-	parents := map[string]*protocol.ChatCallRow{}
 	for i, e := range entries {
-		switch d := e.Data.(type) {
-		case chatlog.End:
+		if _, ok := e.Data.(chatlog.End); ok {
 			lastEnd = i
-		case chatlog.Call:
-			if d.Parent == "" {
-				parents[e.ID] = nil
-			}
 		}
 	}
+	parents := map[string]*protocol.ChatCallRow{}
 	held = map[string][]placed{}
 	items = make([]placed, 0, len(entries))
 	for i, e := range entries {
@@ -78,9 +73,11 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 		case chatlog.Call:
 			row := callRow(e, d, runOver)
 			p.row, p.call, p.began, p.endedAt = &row, &d, d.Started, d.Ended
-			if _, ok := parents[d.Parent]; ok && d.Parent != "" {
-				held[d.Parent] = append(held[d.Parent], p)
-				holdCall(parents[d.Parent], d, e.Seq)
+			if d.Parent != "" {
+				if parent := parents[d.Parent]; parent != nil {
+					held[d.Parent] = append(held[d.Parent], p)
+					holdCall(parent, d, e.Seq)
+				}
 				continue
 			}
 			p.folds = true
