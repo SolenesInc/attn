@@ -958,11 +958,13 @@ fn divider(split: String, direction: Direction, live: bool) -> El {
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn leaf_title(
     desktop: &Desktop,
     sessions: &[Session],
     harnesses: &[attn_protocol::Harness],
     contents: &attn_client::TileContents,
+    modules: &crate::module::Modules,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
     (garden, notebook, artifacts): (
         Option<&crate::garden::Garden>,
@@ -980,6 +982,7 @@ pub(crate) fn leaf_title(
             crate::sidebar::model::tile_title_with_draft(
                 kind,
                 params.as_deref().unwrap_or(""),
+                modules,
                 contents.get(&key).map(|c| &*c.message),
                 notebook.and_then(|n| n.tile_document_title(&leaf.id)),
                 seeds,
@@ -1047,6 +1050,7 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         cx.sessions,
         cx.seeds.harnesses,
         cx.contents,
+        &cx.state.facts.modules,
         cx.seeds.seeds,
         (
             Some(cx.seeds.garden),

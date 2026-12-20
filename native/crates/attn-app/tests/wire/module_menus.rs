@@ -92,6 +92,7 @@ fn with_the_menus_sidebar(mut message: InitialStateMessage) -> InitialStateMessa
 fn the_menus_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "menus".into(),
+        title: "Menus".into(),
         profile_id: "work".into(),
         version: 0,
         files: BTreeMap::from([("menus.luau".to_owned(), MENUS.to_owned())]),

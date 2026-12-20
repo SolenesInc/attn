@@ -47,6 +47,7 @@ fn the_runs_module() -> ModuleSourceEvent {
 fn runs_of(script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "runs".into(),
+        title: "Runs".into(),
         profile_id: "work".into(),
         version: 0,
         files: BTreeMap::from([("runs.luau".to_owned(), script.to_owned())]),

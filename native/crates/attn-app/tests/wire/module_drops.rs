@@ -57,6 +57,7 @@ return {
 fn module(version: i64) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "drops".into(),
+        title: "Drops".into(),
         profile_id: "work".into(),
         version,
         files: BTreeMap::from([("drops.luau".to_owned(), DROPS.to_owned())]),

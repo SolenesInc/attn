@@ -261,9 +261,11 @@ fn tab_lines(desktop: &str, leaf: &crate::desktop::layout::Leaf) -> impl Iterato
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn tile_title_with_draft(
     kind: &str,
     params: &str,
+    modules: &crate::module::Modules,
     content: Option<&attn_protocol::DesktopTileContentMessage>,
     draft_title: Option<&str>,
     seeds: &[std::sync::Arc<attn_protocol::Seed>],
@@ -294,7 +296,7 @@ pub(crate) fn tile_title_with_draft(
         "seed" => "seed".into(),
         "browser" if !params.is_empty() => web_site(params),
         crate::machines::KIND => "Machines".into(),
-        crate::module::KIND => crate::module::tile_title(params),
+        crate::module::KIND => crate::module::tile_title(modules, params),
         crate::artifact::tile::KIND => crate::artifact::tile::title(artifacts, params),
         "notebook" => crate::notebook::Params::parse(params)
             .path
@@ -752,6 +754,7 @@ pub fn desktop_lines(
                         title: tile_title_with_draft(
                             kind,
                             params,
+                            &facts.modules,
                             facts
                                 .tile_contents
                                 .get(&attn_client::TileKey {

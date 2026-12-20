@@ -27,6 +27,7 @@ fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMe
 fn the_sessions_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
+        title: "Sessions".into(),
         profile_id: "work".into(),
         version: 0,
         files: BTreeMap::from([
@@ -42,6 +43,7 @@ fn the_sessions_module() -> ModuleSourceEvent {
                 ..ModuleScreen::default()
             },
             ModuleScreen {
+                title: None,
                 name: "bar".into(),
                 place: "title-bar".into(),
                 script: "bar.luau".into(),

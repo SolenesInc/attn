@@ -117,7 +117,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	for _, screen := range source.Manifest.Screens {
 		declared := moduleScreen(screen)
 		shown, problems := d.moduleScreenState(profile, moduleScreenRun{module: a.Module, screen: screen.Name, version: source.Version})
-		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Script: declared.Script, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ViewProblem{}, problems...)})
+		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Title: declared.Title, Script: declared.Script, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ViewProblem{}, problems...)})
 	}
 	for _, data := range source.Manifest.Data {
 		shown := protocol.ModuleData{Name: data.Name, Keep: data.Keep, By: []protocol.ModuleCaller{}}
@@ -315,7 +315,7 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 	for _, screen := range source.Manifest.Screens {
 		screens = append(screens, moduleScreen(screen))
 	}
-	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Version: source.Version, Files: files, Screens: screens}
+	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Title: source.Manifest.Title, Version: source.Version, Files: files, Screens: screens}
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {
@@ -377,6 +377,9 @@ func parseModuleScreen(value string) (module, screen string, err error) {
 
 func moduleScreen(screen modules.Screen) protocol.ModuleScreen {
 	shown := protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)}
+	if screen.Title != "" {
+		shown.Title = protocol.Ptr(screen.Title)
+	}
 	if screen.At != "" {
 		at := protocol.ModuleAt(screen.At)
 		shown.At = &at

@@ -19,6 +19,7 @@ const SCREEN: &str = include_str!("../../../../../internal/modules/testdata/task
 fn the_tasks_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "tasks".into(),
+        title: "Tasks".into(),
         profile_id: "work".into(),
         version: 1,
         files: BTreeMap::from([

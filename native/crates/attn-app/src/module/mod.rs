@@ -52,6 +52,7 @@ pub(crate) fn enabled(facts: &Facts) -> bool {
 pub(crate) struct Screen {
     pub(crate) module: String,
     pub(crate) name: String,
+    pub(crate) title: String,
     pub(crate) place: String,
     at: At,
     entry: String,
@@ -59,10 +60,6 @@ pub(crate) struct Screen {
 }
 
 impl Screen {
-    pub(crate) fn title(&self) -> String {
-        title_of(&self.name)
-    }
-
     pub(crate) fn named(&self) -> String {
         format!("{}/{}", self.module, self.name)
     }
@@ -92,6 +89,7 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
             source.screens.iter().map(|screen| Screen {
                 module: module.clone(),
                 name: screen.name.clone(),
+                title: titled(source, screen),
                 place: screen.place.clone(),
                 at: At::of(screen.at.as_deref()),
                 entry: screen.script.clone(),
@@ -266,13 +264,34 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
 }
 
-pub(crate) fn tile_title(params: &str) -> String {
+/// The title of a tile that shows a module screen: the screen's title while its module runs.
+pub(crate) fn tile_title(modules: &Modules, params: &str) -> String {
     let named: serde_json::Value = serde_json::from_str(params).unwrap_or_default();
-    let name = named
-        .get("screen")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("Module");
-    title_of(name)
+    let field = |name: &str| named.get(name).and_then(serde_json::Value::as_str);
+    let name = field("screen").unwrap_or("Module");
+    let source = field("module").and_then(|module| modules.get(module));
+    (source.and_then(|source| {
+        let screen = source.screens.iter().find(|s| s.name == name)?;
+        Some(titled(source, screen))
+    }))
+    .unwrap_or_else(|| title_of(name))
+}
+
+/// The modules of the selected profile, by name, as the home sent them.
+pub(crate) type Modules = BTreeMap<String, Arc<attn_client::ModuleSource>>;
+
+/// What a module screen is called on its tile and its palette command: the module's title alone
+/// when the module has one screen that opens in a tile, and `<module title>: <screen title>`
+/// otherwise, where a screen's title is the one module.toml gives it, or its name.
+fn titled(source: &attn_client::ModuleSource, screen: &attn_protocol::ModuleScreen) -> String {
+    let in_tiles = (source.screens.iter())
+        .filter(|s| s.place == TILE_PLACE || s.place == SIDEBAR_PLACE)
+        .count();
+    if in_tiles == 1 {
+        return source.title.clone();
+    }
+    let own = (screen.title.clone()).unwrap_or_else(|| title_of(&screen.name));
+    format!("{}: {own}", source.title)
 }
 
 fn title_of(name: &str) -> String {

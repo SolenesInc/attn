@@ -11708,6 +11708,9 @@ type ModuleScreen struct {
 
 	// Script corresponds to the JSON schema field "script".
 	Script string `json:"script"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
 }
 
 type ModuleScreenReportMessage struct {
@@ -11757,6 +11760,9 @@ type ModuleScreenShown struct {
 
 	// Shown corresponds to the JSON schema field "shown".
 	Shown bool `json:"shown"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
 }
 
 type ModuleShowResult struct {
@@ -11791,6 +11797,9 @@ type ModuleSourceEvent struct {
 
 	// Screens corresponds to the JSON schema field "screens".
 	Screens []ModuleScreen `json:"screens"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
 
 	// Version corresponds to the JSON schema field "version".
 	Version int `json:"version"`

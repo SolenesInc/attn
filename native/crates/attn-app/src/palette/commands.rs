@@ -531,7 +531,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             commands.push(
                 Command::new(
                     &format!("module-tile-{}", screen.named()),
-                    &format!("Show {} in a tile", screen.title()),
+                    &format!("Show {} in a tile", screen.title),
                     &["module", "screen", "tile", "dock", &screen.module, &screen.name],
                     Action::ShowModuleScreen {
                         module: screen.module.clone(),
@@ -549,7 +549,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             let (title, value) = match shown {
                 true => ("Show attn's own sidebar".to_owned(), String::new()),
                 false => (
-                    format!("Show {} in the sidebar", screen.title()),
+                    format!("Show {} in the sidebar", screen.title),
                     screen.named(),
                 ),
             };

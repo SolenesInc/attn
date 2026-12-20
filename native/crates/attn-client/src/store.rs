@@ -260,6 +260,7 @@ impl SessionRevisions {
 /// declares.
 #[derive(Clone, Debug)]
 pub struct ModuleSource {
+    pub title: String,
     pub version: i64,
     pub files: Arc<BTreeMap<String, String>>,
     pub screens: Vec<ModuleScreen>,
@@ -1368,6 +1369,7 @@ impl Store {
                 return Slices::NONE;
             }
             let source = ModuleSource {
+                title: event.title,
                 version: event.version,
                 files: Arc::new(event.files),
                 screens: event.screens,

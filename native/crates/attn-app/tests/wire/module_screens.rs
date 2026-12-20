@@ -80,6 +80,7 @@ return {
 fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "notes".into(),
+        title: "Notes".into(),
         profile_id: "work".into(),
         version,
         files: BTreeMap::from([
@@ -94,6 +95,7 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
                 ..ModuleScreen::default()
             },
             ModuleScreen {
+                title: None,
                 name: "save".into(),
                 place: "title-bar".into(),
                 script: "save.luau".into(),
@@ -174,6 +176,7 @@ return {
 fn the_reply_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "reply".into(),
+        title: "Reply".into(),
         profile_id: "work".into(),
         files: BTreeMap::from([("reply.luau".to_owned(), REPLY.to_owned())]),
         screens: vec![ModuleScreen {
@@ -628,6 +631,7 @@ return {
 
 fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
     let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        title: None,
         name: name.into(),
         place: place.into(),
         script: format!("{name}.luau"),
@@ -635,6 +639,7 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
     };
     ModuleSourceEvent {
         module: "probe".into(),
+        title: "Probe".into(),
         profile_id: "work".into(),
         version,
         files: ["side", "top", "panel"]
@@ -757,6 +762,7 @@ return {
 fn the_chats_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "chats".into(),
+        title: "Chats".into(),
         profile_id: "work".into(),
         files: BTreeMap::from([("chats.luau".to_owned(), CHATS.to_owned())]),
         screens: vec![ModuleScreen {
@@ -829,6 +835,7 @@ return {
 
 fn the_watch_module() -> ModuleSourceEvent {
     let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        title: None,
         name: name.into(),
         place: place.into(),
         script: format!("{name}.luau"),
@@ -836,6 +843,7 @@ fn the_watch_module() -> ModuleSourceEvent {
     };
     ModuleSourceEvent {
         module: "watch".into(),
+        title: "Watch".into(),
         profile_id: "work".into(),
         files: ["panel", "top"]
             .into_iter()
@@ -956,9 +964,11 @@ return {
 fn the_runs_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "runs".into(),
+        title: "Runs".into(),
         profile_id: "work".into(),
         files: BTreeMap::from([("runs.luau".to_owned(), RUNS.to_owned())]),
         screens: vec![ModuleScreen {
+            title: None,
             name: "runs".into(),
             place: "title-bar".into(),
             script: "runs.luau".into(),
@@ -1025,4 +1035,67 @@ fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_con
         Some(format!("unknown {second}")),
         "an unanswered run still names its run"
     );
+}
+
+const STILL: &str = r#"
+local ui = require("@rune/ui")
+return { render = function() return ui.text("still", {}) end }
+"#;
+
+fn titled_module(module: &str, title: &str, screens: &[(&str, Option<&str>)]) -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: module.into(),
+        title: title.into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("still.luau".to_owned(), STILL.to_owned())]),
+        screens: (screens.iter())
+            .map(|(name, title)| ModuleScreen {
+                name: (*name).into(),
+                title: title.map(str::to_owned),
+                place: "tile".into(),
+                script: "still.luau".into(),
+                ..ModuleScreen::default()
+            })
+            .collect(),
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn offered(world: &mut World) -> Vec<String> {
+    world
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    world.gesture(|app| app.key(super::sidebar::chord(Action::UiCommandPalette)));
+    world.gesture(|app| app.type_text("in a tile"));
+    let titles = super::palette::titles(world);
+    world.gesture(|app| app.press("escape"));
+    titles
+}
+
+#[test]
+fn a_module_screens_tile_and_palette_command_carry_the_modules_title() {
+    let glance = titled_module(
+        "glance",
+        "Glance",
+        &[("inbox", Some("Inbox")), ("unread-list", None)],
+    );
+    let mut world = in_a_tile_beside_an_agent(glance);
+    world
+        .daemon
+        .emit(titled_module("pad", "Scratch pad", &[("pad", None)]));
+    world.settle_until(
+        "the tile carries the module's and the screen's titles",
+        |world| world.screen().to_string().contains("Glance: Inbox"),
+    );
+    let titles = offered(&mut world);
+    for want in [
+        "Show Glance: Inbox in a tile",
+        "Show Glance: Unread list in a tile",
+        "Show Scratch pad in a tile",
+    ] {
+        assert!(
+            titles.iter().any(|t| t == want),
+            "the palette offers {want:?}: {titles:?}"
+        );
+    }
 }

@@ -58,6 +58,7 @@ type Manifest struct {
 
 type Screen struct {
 	Name   string
+	Title  string
 	Script string
 	Place  Place
 	At     At
@@ -101,6 +102,7 @@ type rawManifest struct {
 }
 
 type rawScreen struct {
+	Title  string `toml:"title"`
 	Script string `toml:"script"`
 	Place  string `toml:"place"`
 	At     string `toml:"at"`
@@ -161,7 +163,7 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Screen) {
 		screen, at := raw.Screen[key], "screen."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Screen{Name: key, Script: path.Clean(strings.TrimSpace(screen.Script)), Place: Place(strings.TrimSpace(screen.Place))}
+		parsed := Screen{Name: key, Title: strings.TrimSpace(screen.Title), Script: path.Clean(strings.TrimSpace(screen.Script)), Place: Place(strings.TrimSpace(screen.Place))}
 		switch {
 		case strings.TrimSpace(screen.Script) == "":
 			problems = append(problems, at+": script is required")
