@@ -238,8 +238,12 @@ func (d *Daemon) programAnswered(p *programProcess, runID, outcome, reason strin
 	ended := protocol.ModuleCommandOutcome(outcome)
 	switch ended {
 	case protocol.ModuleCommandOutcomeOk, protocol.ModuleCommandOutcomeRefused:
+	case protocol.ModuleCommandOutcomeUnknown:
+		if reason == "" {
+			reason = "the program could not tell whether it ran"
+		}
 	default:
-		reason = fmt.Sprintf("the program answered with outcome %q, which is not ok or refused", outcome)
+		reason = fmt.Sprintf("the program answered with outcome %q, which is not ok, refused or unknown", outcome)
 		ended = protocol.ModuleCommandOutcomeUnknown
 	}
 	d.endCommandRun(run, ended, reason)

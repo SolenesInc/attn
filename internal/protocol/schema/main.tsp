@@ -5107,7 +5107,7 @@ model ModuleProgramSetResultEvent {
 }
 
 // How a run of a module's command ended. ok: the program did it; refused: the program declined, saying why;
-// unknown: the program ended, or the home restarted, before it answered, so it may or may not have acted.
+// unknown: the program answered that it cannot tell, or it ended, or the home restarted, before it answered, so it may or may not have acted.
 enum ModuleCommandOutcome {
   ok,
   refused,

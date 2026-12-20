@@ -16,14 +16,16 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-// deskAdapter answers each call by its text: "refuse" is refused, "die" makes it crash before it
-// answers, "hang" never answers but puts the run id in its data, and anything else is done.
+// deskAdapter answers each call by its text: "refuse" is refused, "unsure" is unknown with the
+// adapter's own reason, as when the service it sends to never confirmed, "die" makes it crash before
+// it answers, "hang" never answers but puts the run id in its data, and anything else is done.
 const deskAdapter = `#!/bin/sh
 while IFS= read -r line; do
   id=$(printf '%%s\n' "$line" | sed 's/.*"call":"\([^"]*\)".*/\1/')
   printf '%%s\n' "$line" >> %[1]q/calls
   case "$line" in
     *'"text":"refuse"'*) printf '{"done":"%%s","outcome":"refused","reason":"no such chat"}\n' "$id" ;;
+    *'"text":"unsure"'*) printf '{"done":"%%s","outcome":"unknown","reason":"Telegram did not confirm the send"}\n' "$id" ;;
     *'"text":"die"'*) exit 3 ;;
     *'"text":"hang"'*) printf '{"put":["inbox","hanging"],"value":"%%s"}\n' "$id" ;;
     *) printf '{"done":"%%s","outcome":"ok"}\n' "$id" ;;
@@ -101,6 +103,7 @@ func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing
 
 	ranAs(t, runReply(app, profile, "r-ok", "on my way"), protocol.ModuleCommandOutcomeOk, "")
 	ranAs(t, runReply(app, profile, "r-refused", "refuse"), protocol.ModuleCommandOutcomeRefused, "no such chat")
+	ranAs(t, runReply(app, profile, "r-unsure", "unsure"), protocol.ModuleCommandOutcomeUnknown, "Telegram did not confirm the send")
 	ranAs(t, runReply(app, profile, "r-ok", "on my way"), protocol.ModuleCommandOutcomeOk, "")
 	if n := callsOf(t, calls, "r-ok"); n != 1 {
 		t.Fatalf("the program received run r-ok %d times, want once: a repeated run id answers from its record", n)
