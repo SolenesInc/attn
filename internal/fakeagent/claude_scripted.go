@@ -18,8 +18,9 @@ import (
 // control request, whose answer a later expect of a control_response reads; cancel cancels the last ask. ignore_eof
 // keeps the CLI running after stdin ends, and ignore_sigterm records SIGTERM and carries on. An expect of stdin_end
 // waits for stdin to end, and sleep waits, on the bubble's clock in process. After the last step it reads stdin to
-// its end and exits 0. As the executable it records its own process log, and its exit observer
-// records its death.
+// its end and exits 0. An exit step exits as the step before it writes, so the process log holds nothing that reaches
+// the process after that write. As the executable it records its own process log, and its exit observer records its
+// death.
 func ScriptClaude(sc sdkparity.Scenario) *ClaudeCLI {
 	return &ClaudeCLI{program: func(int) cliProgram {
 		return func(p *cliProcess) cliEnd {
@@ -46,6 +47,9 @@ type scripted struct {
 func (s *scripted) run(steps []sdkparity.CLIStep) cliEnd {
 	for i, step := range steps {
 		var err error
+		if i+1 < len(steps) && steps[i+1].Exit != nil {
+			s.p.lastWrite()
+		}
 		switch {
 		case step.Expect == sdkparity.ExpectStdinEnd:
 			line, end, done := s.read()

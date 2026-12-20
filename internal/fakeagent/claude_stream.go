@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -99,6 +100,20 @@ type cliProcess struct {
 	eof     bool
 	bubble  bool
 	gate    io.Reader
+	// exiting stops the record of what reaches the process from then on.
+	exiting func()
+	last    bool
+}
+
+// lastWrite marks the next write as the program's last before it exits: the caller's answer to that write reaches a
+// CLI that has already exited, so it is not recorded, however soon it comes.
+func (p *cliProcess) lastWrite() { p.last = true }
+
+func (p *cliProcess) beforeWrite() {
+	if p.last {
+		p.last = false
+		p.exiting()
+	}
 }
 
 // next is the next stdin line, stdin end or signal; after stdin ends only signals come. It returns false once the
@@ -201,6 +216,7 @@ func (p *cliProcess) write(e sdkparity.WireEvent) error {
 		text = []byte(*e.Raw)
 	}
 	p.record(sdkparity.WireEvent{Dir: sdkparity.DirOut, Line: e.Line, Raw: e.Raw, Unterminated: e.Unterminated})
+	p.beforeWrite()
 	if !e.Unterminated {
 		text = append(append([]byte(nil), text...), '\n')
 	}
@@ -267,6 +283,7 @@ type claudeProcess struct {
 	events                []sdkparity.WireEvent
 	partial               []byte
 	stdinClosed           bool
+	exiting               bool
 	dying                 bool
 	ended                 bool
 	exit                  sdkparity.ProcessExit
@@ -298,6 +315,11 @@ func (c *claudeProcess) run(program cliProgram) {
 	p := &cliProcess{
 		start: c.start, record: c.record, stdout: pipeWriter{c.stdout}, stderr: pipeWriter{c.stderr},
 		lines: make(chan cliEvent), signals: c.signals, killed: c.killed, bubble: true,
+		exiting: func() {
+			c.mu.Lock()
+			c.exiting = true
+			c.mu.Unlock()
+		},
 	}
 	stopReading := make(chan struct{})
 	reading := make(chan struct{})
@@ -340,11 +362,14 @@ func (c *claudeProcess) Wait() sdkparity.ProcessExit {
 // Signal records the signal as the process receiving it; SIGKILL ends the process at once and records its death.
 func (c *claudeProcess) Signal(sig syscall.Signal) error {
 	c.mu.Lock()
-	gone := c.ended || c.dying
+	gone, exiting := c.ended || c.dying, c.exiting
 	c.dying = c.dying || sig == syscall.SIGKILL
 	c.mu.Unlock()
 	if gone {
 		return os.ErrProcessDone
+	}
+	if exiting && sig != syscall.SIGKILL {
+		return nil
 	}
 	if sig == syscall.SIGKILL {
 		c.record(sdkparity.WireEvent{Dir: sdkparity.DirDeath})
@@ -370,6 +395,10 @@ func (w stdinWriter) Write(b []byte) (int, error) {
 		w.c.mu.Unlock()
 		return 0, syscall.EPIPE
 	}
+	if w.c.exiting {
+		w.c.mu.Unlock()
+		return w.c.stdin.write(b)
+	}
 	w.c.partial = append(w.c.partial, b...)
 	var lines [][]byte
 	for {
@@ -389,7 +418,7 @@ func (w stdinWriter) Write(b []byte) (int, error) {
 
 func (w stdinWriter) Close() error {
 	w.c.mu.Lock()
-	closed, partial := w.c.stdinClosed || w.c.ended || w.c.dying, w.c.partial
+	closed, partial := w.c.stdinClosed || w.c.ended || w.c.dying || w.c.exiting, w.c.partial
 	w.c.stdinClosed, w.c.partial = true, nil
 	w.c.mu.Unlock()
 	if closed {
@@ -535,9 +564,11 @@ func runClaudeStream(cfg config) int {
 		return 2
 	}
 	signal.Ignore(syscall.SIGPIPE)
+	var exiting atomic.Bool
 	p := &cliProcess{
 		start: start, record: log.Record, stdout: os.Stdout, stderr: io.MultiWriter(os.Stderr, stderrLog),
 		lines: make(chan cliEvent), signals: make(chan syscall.Signal, pendingSignals), killed: make(chan struct{}),
+		exiting: func() { exiting.Store(true) },
 	}
 	if stream.Gate != "" {
 		gate, err := os.Open(stream.Gate)
@@ -548,12 +579,18 @@ func runClaudeStream(cfg config) int {
 		defer gate.Close()
 		p.gate = gate
 	}
-	go readStdin(os.Stdin, log.Record, p.lines, nil)
+	go readStdin(os.Stdin, func(e sdkparity.WireEvent) {
+		if !exiting.Load() {
+			log.Record(e)
+		}
+	}, p.lines, nil)
 	received := make(chan os.Signal, pendingSignals)
 	signal.Notify(received, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
 		for sig := range received {
-			log.RecordSignal(os.Stdin, sig.(syscall.Signal))
+			if !exiting.Load() {
+				log.RecordSignal(os.Stdin, sig.(syscall.Signal))
+			}
 			p.signals <- sig.(syscall.Signal)
 		}
 	}()

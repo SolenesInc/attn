@@ -251,22 +251,26 @@ type run struct {
 	ended   bool
 	lastAs  chan struct{}
 
-	mu       sync.Mutex
-	seen     map[string]int
-	awaited  map[string]int
-	changed  chan struct{}
-	paused   bool
-	returned bool
-	waiting  map[string][]waiter
-	done     chan struct{}
-	quit     chan struct{}
-	session  string
-	tasks    []string
-	entered  int
-	reading  bool
-	parked   bool
-	wake     func() bool
-	pending  []waiter
+	mu      sync.Mutex
+	seen    map[string]int
+	awaited map[string]int
+	changed chan struct{}
+	paused  bool
+	// returned breaks the message loop at once, where the reader idles after the message that woke the steps;
+	// returnNext breaks it after the message the reader is pulling, as a break in the reference's loop body does.
+	returned   bool
+	returnNext bool
+	pulling    bool
+	waiting    map[string][]waiter
+	done       chan struct{}
+	quit       chan struct{}
+	session    string
+	tasks      []string
+	entered    int
+	reading    bool
+	parked     bool
+	wake       func() bool
+	pending    []waiter
 }
 
 func (r *run) stream(yield func(claudesdk.UserMessage, error) bool) {
@@ -314,7 +318,8 @@ func (r *run) read() {
 		}
 		m, err, ok := next()
 		r.mu.Lock()
-		r.reading = true
+		r.reading, r.pulling = true, false
+		returnNow := r.returnNext
 		r.mu.Unlock()
 		if !ok {
 			break
@@ -332,6 +337,10 @@ func (r *run) read() {
 		}
 		if m.Type == "result" {
 			r.event("result")
+		}
+		if returnNow {
+			r.q.Close()
+			break
 		}
 	}
 	r.event("end")
@@ -431,6 +440,8 @@ func (r *run) await(name string) {
 	r.mu.Unlock()
 }
 
+// quiescent waits until the steps wait, as the reference's reader asks for the next message only then, and marks the
+// reader as pulling it in the same lock, before any callback the next message brings can run.
 func (r *run) quiescent() {
 	r.mu.Lock()
 	r.reading = false
@@ -441,6 +452,7 @@ func (r *run) quiescent() {
 		<-changed
 		r.mu.Lock()
 	}
+	r.pulling = true
 	r.mu.Unlock()
 }
 
@@ -531,7 +543,11 @@ func (r *run) end(kind sdkparity.EndKind) error {
 		r.abort()
 	case sdkparity.EndReturn:
 		r.mu.Lock()
-		r.returned = true
+		if r.pulling {
+			r.returnNext = true
+		} else {
+			r.returned = true
+		}
 		r.mu.Unlock()
 	}
 	return nil
