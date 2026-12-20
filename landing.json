@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "da6ef2d708acf17cc8fbeae0540dd10ec97e4298",
+  "head": "d8e9954578e3bd9a615f354a1c494423fb34073d",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 69.19,
+    "ranOn": "58783f26fc5b903ea925198de99c7ca7e14444ca"
+  },
+  "acknowledgedFlake": {
+    "test": "TestAnOutpostFollowsTheAttnStackSettingOfItsHome",
+    "owner": "s-945cff"
+  },
+  "recordings": []
+}
