@@ -1221,6 +1221,117 @@ fn the_model_picker_offers_to_download_a_harness_and_hides_one_that_cannot_be_in
 }
 
 #[test]
+fn a_finished_download_asks_again_for_the_models_its_missing_program_could_not_list() {
+    let chat_only = |id: &str, name: &str| {
+        let mut harness = attn_testkit::built_in_harnesses()[0].clone();
+        harness.id = id.into();
+        harness.name = name.into();
+        harness.terminal.as_mut().unwrap().options.discovery = true;
+        harness.chat = harness.terminal.take();
+        harness
+    };
+    let daemon = Daemon::scripted().harnesses(vec![
+        chat_only("opencode", "OpenCode"),
+        chat_only("pi", "Pi"),
+    ]);
+    let installed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let models_installed = installed.clone();
+    daemon.on("harness_models", move |request| {
+        let pi = request["harness"] == "pi";
+        if pi && !models_installed.load(std::sync::atomic::Ordering::SeqCst) {
+            return message(attn_protocol::HarnessModelsResultMessage {
+                success: false,
+                error: Some(
+                    "ask Pi for its models: exec: \"pi-acp\": executable file not found in $PATH"
+                        .into(),
+                ),
+                ..attn_protocol::HarnessModelsResultMessage::new()
+            });
+        }
+        let (harness, model) = if pi {
+            ("pi", "pi/model-p")
+        } else {
+            ("opencode", "script/model-a")
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models: vec![super::settings::harness_catalogs::model(
+                harness,
+                model,
+                model,
+                None,
+                &[],
+            )],
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    let providers_installed = installed.clone();
+    daemon.on("chat_providers", move |request| {
+        let agent = request["agent"].as_str().unwrap_or_default();
+        let account = match agent {
+            "pi" if !providers_installed.load(std::sync::atomic::Ordering::SeqCst) => {
+                ChatProvider {
+                    can_install: Some(true),
+                    ..account_of("pi", "Pi", "not_installed")
+                }
+            }
+            "pi" => account_of("pi", "Pi", "ready"),
+            _ => script("ready"),
+        };
+        message(ChatProvidersResultMessage {
+            host: String::new(),
+            agent: agent.into(),
+            provider: Some(account),
+            success: true,
+            ..ChatProvidersResultMessage::new()
+        })
+    });
+    daemon.answer_in_turn("chat_install", [attn_testkit::Answer::Hold]);
+    let mut world = start_as(daemon, chat_session(None));
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    super::chat_tile::press_chord(&mut world, "mod+shift+m");
+    super::chat_tile::press_chord(&mut world, "mod+down");
+    assert!(
+        (sent(&world, "harness_models").iter()).any(|r| r["harness"] == "pi"),
+        "the picker asked Pi for its models before the download"
+    );
+    press(&mut world, Key::Enter);
+    let asked = sent(&world, "chat_install");
+    assert_eq!(asked.len(), 1, "Return downloads it");
+
+    installed.store(true, std::sync::atomic::Ordering::SeqCst);
+    world.daemon.emit(message(ChatInstallResultMessage {
+        request_id: asked[0]["request_id"].as_str().unwrap_or_default().into(),
+        agent: "pi".into(),
+        install: Some(ChatInstall {
+            provider: "pi".into(),
+            phase: "succeeded".into(),
+            message: None,
+        }),
+        provider: Some(account_of("pi", "Pi", "ready")),
+        success: true,
+        ..ChatInstallResultMessage::new()
+    }));
+    world.settle();
+
+    let refreshed = (sent(&world, "harness_models").iter())
+        .filter(|r| r["harness"] == "pi" && r["refresh"] == true)
+        .count();
+    assert_eq!(refreshed, 1, "the download asks for Pi's models again");
+    assert!(
+        !shows(&world, "settings.route-picker.error"),
+        "{}",
+        world.screen()
+    );
+    assert_eq!(
+        named(&world, "settings.route-picker.source.pi.setup"),
+        None,
+        "a downloaded harness offers no download"
+    );
+}
+
+#[test]
 fn left_in_the_setup_stops_it_and_the_chat_s_own_ready_harness_sends() {
     let mut world = pi_signed_out();
     super::chat_tile::press_chord(&mut world, "mod+shift+m");

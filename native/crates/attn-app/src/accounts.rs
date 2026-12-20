@@ -276,15 +276,7 @@ pub(crate) fn list(state: &mut State, harness: Harness, refresh: bool, tx: &mut 
             accounts.listed.insert(harness.clone(), account);
             accounts.changed();
             if refresh {
-                crate::settings::discover_models_at(
-                    state,
-                    &harness.host,
-                    false,
-                    &harness.agent,
-                    crate::harness::catalog::CHAT_KIND,
-                    true,
-                    tx,
-                );
+                rediscover_models(state, &harness, tx);
             }
             follow_ready(state, tx);
             crate::chat::set_up_new(state, tx);
@@ -355,6 +347,9 @@ fn ask_account(
                         wait_in_shell(state, harness, sign_out, tx);
                         return;
                     }
+                    accounts.changed();
+                    rediscover_models(state, &harness, tx);
+                    return;
                 }
                 _ => {
                     let why = answer.outcome().err().unwrap_or_default();
@@ -394,7 +389,7 @@ pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
     state.ask_as(
         message.request_id.clone(),
         &message,
-        move |state: &mut State, answer: Answer, _tx: &mut Tx| {
+        move |state: &mut State, answer: Answer, tx: &mut Tx| {
             let result = answer.parse::<ChatInstallResultMessage>();
             let accounts = accounts(state);
             if let Some(listed) = result.as_ref().and_then(|r| r.provider.clone()) {
@@ -418,10 +413,26 @@ pub(crate) fn install(state: &mut State, harness: Harness, tx: &mut Tx) {
                 Some(why) => {
                     accounts.installs.insert(harness, Install::Failed(why));
                 }
-                None => {}
+                None => {
+                    accounts.changed();
+                    rediscover_models(state, &harness, tx);
+                    return;
+                }
             }
             accounts.changed();
         },
+        tx,
+    );
+}
+
+fn rediscover_models(state: &mut State, harness: &Harness, tx: &mut Tx) {
+    crate::settings::discover_models_at(
+        state,
+        &harness.host,
+        false,
+        &harness.agent,
+        crate::harness::catalog::CHAT_KIND,
+        true,
         tx,
     );
 }
