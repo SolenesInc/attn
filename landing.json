@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "97b48e1158e1842769ef5085640e04f01029bb1c",
+  "head": "7b4dee648140442e19bf2ae5655f43c306433b71",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 302.136,
+    "ranOn": "74270f03479d784283d42aef4985810518b6b332"
+  },
+  "acknowledgedFlake": {
+    "test": "TestAHarnessOnlyTheLoginPathHasStaysSelectableAfterAFailedCapture",
+    "owner": "s-5rejhk"
+  },
+  "recordings": []
+}
