@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "92be0214276d5b89c1a9160be672adfb61593b38",
+  "head": "97b48e1158e1842769ef5085640e04f01029bb1c",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 131.023,
+    "ranOn": "97b48e1158e1842769ef5085640e04f01029bb1c"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./cmd/attnd TestAReverseOutpostDialsItsHomeAndRedialsAfterEitherRestarts",
+    "owner": "s-3cdza3"
+  },
+  "recordings": []
+}

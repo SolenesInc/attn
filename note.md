@@ -1,0 +1,1 @@
+A picture pasted into a module screen's text field now goes to the home, wherever it runs, instead of a temporary folder on the app's Mac. It lands as `pasted/<id>.png` in the module's files folder for its programs, shows at once from the bytes the app holds, and a command the screen runs waits for it, refused with the reason when the upload failed. Behind `modules_enabled`.
