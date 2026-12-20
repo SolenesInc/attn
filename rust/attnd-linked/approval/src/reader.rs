@@ -70,8 +70,12 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
     let mut stack = vec![root];
     let mut command_nodes = Vec::new();
     let mut quoted = Vec::new();
+    let mut covered = Vec::new();
     while let Some(node) = stack.pop() {
         let kind = node.kind();
+        if node.child_count() == 0 {
+            covered.push(node.byte_range());
+        }
         if node.is_named() {
             if !ALLOWED_KINDS.contains(&kind) {
                 return None;
@@ -102,6 +106,11 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
     if !backslashes_only_continue_lines(src, &quoted) {
         return None;
     }
+    covered.extend(quoted.iter().cloned());
+    covered.sort_by_key(|range| range.start);
+    if !skipped_only_blank(src, &covered) {
+        return None;
+    }
 
     command_nodes.sort_by_key(Node::start_byte);
 
@@ -121,6 +130,22 @@ fn backslashes_only_continue_lines(src: &str, quoted: &[Range<usize>]) -> bool {
                     .checked_sub(1)
                     .is_none_or(|before| matches!(bytes[before], b' ' | b'\t' | b'\n')))
     })
+}
+
+fn skipped_only_blank(src: &str, covered: &[Range<usize>]) -> bool {
+    let blank = |text: &[u8]| {
+        text.iter()
+            .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\\'))
+    };
+    let bytes = src.as_bytes();
+    let mut at = 0;
+    for range in covered {
+        if range.start > at && !blank(&bytes[at..range.start]) {
+            return false;
+        }
+        at = at.max(range.end);
+    }
+    blank(&bytes[at..])
 }
 
 fn inside(sorted: &[Range<usize>], at: usize) -> bool {
