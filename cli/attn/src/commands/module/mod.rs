@@ -52,6 +52,7 @@ impl Family for Module {
     ) -> Result<(), Stop> {
         let result = command::result(reply);
         let out = match cmd.name {
+            "guide" => command::decode::<String>(run, self, cmd, &result)?,
             "ls" => {
                 let listed: ModuleListResult = command::decode(run, self, cmd, &result)?;
                 table(&listed.modules)
