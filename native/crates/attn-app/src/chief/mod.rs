@@ -21,6 +21,19 @@ pub(crate) enum Phase {
     BetweenSessions,
 }
 
+impl Phase {
+    pub(crate) fn wire(self) -> &'static str {
+        match self {
+            Phase::Unconfigured => "unconfigured",
+            Phase::Configuring => "configuring",
+            Phase::Starting => "starting",
+            Phase::InSession => "in_session",
+            Phase::Closing => "closing",
+            Phase::BetweenSessions => "between_sessions",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pending {
     Configuring,

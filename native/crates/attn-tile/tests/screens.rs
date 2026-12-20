@@ -236,7 +236,20 @@ fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
 }
 
 const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
-const AGENTS: &str = include_str!("../../../../internal/modules/builtin/sessions/agents.luau");
+const BESIDE: [(&str, &str); 3] = [
+    (
+        "rules.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/rules.luau"),
+    ),
+    (
+        "groups.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/groups.luau"),
+    ),
+    (
+        "row.luau",
+        include_str!("../../../../internal/modules/builtin/sessions/row.luau"),
+    ),
+];
 
 fn session(id: &str, hidden: bool) -> Change {
     Change::put(
@@ -259,7 +272,7 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
     let setting = |key: &str, on: bool| {
         Change::put(path(&["attn", "settings", key]), Data::from(on.to_string()))
     };
-    let mut window = Window::screen_beside("sessions", SESSIONS, &[("agents.luau", AGENTS)]);
+    let mut window = Window::screen_beside("sessions", SESSIONS, &BESIDE);
     window.update(|world| {
         world.scripts.apply(vec![
             session("placed", false),
@@ -305,17 +318,28 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
 }
 
 #[test]
-fn a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_runs() {
-    let before_menus = SESSIONS.replacen(
-        "local ui = require(\"@rune/ui\")",
-        "local ui = table.clone(require(\"@rune/ui\"))\nui.menu = nil",
-        1,
-    );
+fn the_shipped_sessions_screen_draws_simple_rows_on_a_kernel_without_its_desktop_parts_and_a_tap_opens_with_the_command_its_phone_build_runs()
+ {
+    let before_desktop_parts = SESSIONS
+        .replacen(
+            "local ui = require(\"@rune/ui\")",
+            "local ui = table.clone(require(\"@rune/ui\"))\nfor _, part in { \"drop\", \"field\", \"icon\", \"logo\", \"menu\", \"popover\", \"well\" } do ui[part] = nil end",
+            1,
+        )
+        .replacen(
+            "local attn = require(\"@attn/attn\")",
+            "local attn = table.clone(require(\"@attn/attn\"))\nattn.focus = nil\nattn.setText = nil",
+            1,
+        );
     for (kernel, source, command) in [
-        ("with ui.menu", SESSIONS.to_owned(), "agent.open"),
-        ("before ui.menu", before_menus, "open"),
+        (
+            "with the desktop's parts",
+            SESSIONS.to_owned(),
+            "agent.open",
+        ),
+        ("before the desktop's parts", before_desktop_parts, "open"),
     ] {
-        let mut window = Window::screen_beside("sessions", &source, &[("agents.luau", AGENTS)]);
+        let mut window = Window::screen_beside("sessions", &source, &BESIDE);
         window.update(|world| {
             world.scripts.apply(vec![
                 Change::put(
@@ -324,6 +348,7 @@ fn a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_r
                         [
                             ("id".to_owned(), Data::from("placed")),
                             ("label".to_owned(), Data::from("placed")),
+                            ("agent".to_owned(), Data::from("claude")),
                             ("state".to_owned(), Data::from("waiting_input")),
                             ("turn_owed".to_owned(), Data::Bool(true)),
                         ]
@@ -343,6 +368,10 @@ fn a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_r
             ])
         });
         window.frames(3);
+        let tree = said(&window);
+        assert!(tree.contains("Open placed"), "{kernel}: {tree}");
+        assert!(tree.contains("1 waiting"), "{kernel}: {tree}");
+        assert!(!tree.contains("script failed"), "{kernel}: {tree}");
         let (x, y) = window.rt.find("placed").expect("the agent's row is drawn");
         window.rt.pointer_down(x, y);
         window.rt.pointer_up(x, y);

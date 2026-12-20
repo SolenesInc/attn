@@ -2,7 +2,7 @@
 //! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
-//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface]... [--reps N]
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|shipped|nested|surface]... [--reps N]
 //!
 //! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
 //! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
@@ -377,8 +377,14 @@ fn hidden() {
     }
 }
 
-fn modules(cases: &[attn_tile::timing::Case], reps: usize) {
-    let report = attn_tile::timing::run(cases, reps, &mut |case| eprintln!("timing {case}"));
+fn modules(
+    sidebars: &[attn_tile::timing::Sidebar],
+    cases: &[attn_tile::timing::Case],
+    reps: usize,
+) {
+    let report = attn_tile::timing::run_on(sidebars, cases, reps, &mut |case| {
+        eprintln!("timing {case}")
+    });
     let machine = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
     println!("\n{}", report.markdown(&machine));
 }
@@ -400,7 +406,7 @@ fn main() {
     let run = |name: &str| all || asked.iter().any(|a| a == name);
     if asked.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "measure [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface]... [--reps N]: prints markdown tables; no section runs all"
+            "measure [frames|hostile|twenty|desktop|ops|hidden|list|shipped|nested|surface]... [--reps N]: prints markdown tables; no section runs all"
         );
         return;
     }
@@ -425,12 +431,20 @@ fn main() {
     if run("surface") {
         surfaces::surfaces(reps);
     }
-    use attn_tile::timing::Case;
+    use attn_tile::timing::{Case, Sidebar};
+    let sidebars: Vec<Sidebar> = [(Sidebar::Copy, "list"), (Sidebar::Shipped, "shipped")]
+        .into_iter()
+        .filter(|(_, name)| run(name))
+        .map(|(sidebar, _)| sidebar)
+        .collect();
     let cases: Vec<Case> = Case::ALL
         .into_iter()
-        .filter(|c| run(if *c == Case::Nested { "nested" } else { "list" }))
+        .filter(|c| match c {
+            Case::Nested => run("nested"),
+            _ => !sidebars.is_empty(),
+        })
         .collect();
     if !cases.is_empty() {
-        modules(&cases, reps);
+        modules(&sidebars, &cases, reps);
     }
 }

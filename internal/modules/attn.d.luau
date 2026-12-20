@@ -33,6 +33,7 @@ export type Desktop = {
 	id: string, -- what attn.run("desktop.goTo", { id }) takes
 	name: string, -- the title attn's sidebar shows
 	home: boolean, -- true for the profile's home desktop
+	listed: boolean, -- true for a desktop attn's sidebar lists, as its desktop strip does
 	current: boolean, -- true for the desktop the app shows
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
@@ -45,6 +46,7 @@ export type Shown = {
 export type Crew = {
 	name: string,
 	chief: boolean, -- true for the profile's Chief
+	phase: string?, -- the Chief's alone: unconfigured, configuring, starting, in_session, closing or between_sessions
 	session: string?, -- the member's session while it is in session
 }
 

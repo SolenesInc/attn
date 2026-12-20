@@ -637,6 +637,32 @@ pub struct AutomationSection {
     pub needing: usize,
 }
 
+/// Which desktops attn's sidebar lists: all but the home, a desktop of automation runs alone,
+/// and an empty ephemeral or crew launch desktop the person is not on.
+pub(crate) struct Listing<'a> {
+    sessions: HashMap<&'a str, &'a Session>,
+    crew_launch: HashSet<&'a str>,
+}
+
+impl<'a> Listing<'a> {
+    pub(crate) fn of(facts: &'a Facts) -> Self {
+        Listing {
+            sessions: (facts.sessions.iter())
+                .map(|s| (s.id.as_str(), s))
+                .collect(),
+            crew_launch: crew_launch_desktops(facts),
+        }
+    }
+
+    pub(crate) fn lists(&self, desktop: &Desktop, current: bool) -> bool {
+        !desktop.is_home()
+            && !is_automation_desktop(desktop, &self.sessions)
+            && (current
+                || !(is_empty_ephemeral_desktop(desktop)
+                    || is_empty_crew_launch_desktop(desktop, &self.crew_launch)))
+    }
+}
+
 pub(crate) fn crew_launch_desktops(facts: &Facts) -> HashSet<&str> {
     let selected = &facts.profiles.selected;
     facts

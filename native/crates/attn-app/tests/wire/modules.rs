@@ -4,17 +4,22 @@ use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
     InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage,
-    PhonePairing, PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
+    PhonePairing, PhonesUpdatedMessage, Seed, Session, SessionDelegationRole,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
 
-use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn};
+use super::queue::{
+    changes, crew, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn,
+};
 use super::sidebar::{chord, desktop, pane, session, state};
 
 const SESSIONS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
-const AGENTS: &str = include_str!("../../../../../internal/modules/builtin/sessions/agents.luau");
+const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
+const GROUPS: &str = include_str!("../../../../../internal/modules/builtin/sessions/groups.luau");
+const ROW: &str = include_str!("../../../../../internal/modules/builtin/sessions/row.luau");
 const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions/bar.luau");
 
 fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
@@ -24,7 +29,7 @@ fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMe
     message
 }
 
-fn the_sessions_module() -> ModuleSourceEvent {
+pub(super) fn the_sessions_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "sessions".into(),
         title: "Sessions".into(),
@@ -32,7 +37,9 @@ fn the_sessions_module() -> ModuleSourceEvent {
         version: 0,
         files: BTreeMap::from([
             ("sessions.luau".to_owned(), SESSIONS.to_owned()),
-            ("agents.luau".to_owned(), AGENTS.to_owned()),
+            ("rules.luau".to_owned(), RULES.to_owned()),
+            ("groups.luau".to_owned(), GROUPS.to_owned()),
+            ("row.luau".to_owned(), ROW.to_owned()),
             ("bar.luau".to_owned(), BAR.to_owned()),
         ]),
         screens: vec![
@@ -153,7 +160,7 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
         |world| says(world, "Settled a"),
     );
 
-    world.gesture(|app| app.click(Target::role("button").name("Show every agent in this profile")));
+    world.gesture(|app| app.click(Target::role("button").name("2 more agents")));
     assert_eq!(rows(&world), ["b", "a", "w1", "s1"]);
     world.daemon.on("wake_turn", |request| {
         vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
@@ -173,6 +180,105 @@ fn the_sessions_sidebar_orders_agents_steps_through_them_and_says_what_its_comma
     );
     world.gesture(|app| app.click(Target::role("menu-item").name("For an hour")));
     assert_eq!(sent_ids(&world, "snooze_turn"), ["w1"]);
+}
+
+fn drawn(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+#[test]
+fn the_sessions_sidebar_draws_attn_s_sidebar_parts_from_the_home_s_data() {
+    let builder = Session {
+        delegation_role: Some(SessionDelegationRole {
+            builtin: Some("builder".into()),
+            name: "Builder".into(),
+            ..SessionDelegationRole::default()
+        }),
+        ..session("b1", "working")
+    };
+    let run = Session {
+        automations_queue: Some(true),
+        automation: Some(AutomationProvenance {
+            definition_id: 7,
+            definition_name: "Nightly".into(),
+            ..AutomationProvenance::default()
+        }),
+        ..session("r1", "working")
+    };
+    let mut state = queue(one_desktop(vec![
+        turn("a", 30),
+        session("w1", "working"),
+        snoozed("s1", 60),
+        builder,
+        crew("c1", "scout", false),
+        run,
+    ]));
+    state.crew = Some(vec![CrewMember {
+        id: "scout".into(),
+        name: "Scout".into(),
+        profile_id: "work".into(),
+        binding_session: Some("c1".into()),
+        ..CrewMember::default()
+    }]);
+    let mut world = started_with(state);
+    world.daemon.emit(NotificationsUpdatedMessage {
+        unread_count: 1,
+        unread_critical_count: 1,
+        critical_title: Some("Plugin stopped".into()),
+        ..NotificationsUpdatedMessage::new()
+    });
+    world.settle_until("the screen draws the critical strip", |world| {
+        drawn(world, "sidebar.critical")
+    });
+    for key in [
+        "sidebar.home",
+        "sidebar.rule.crew",
+        "sidebar.crew",
+        "queue.chips",
+        "queue.chip.all",
+        "queue.chip.builders",
+        "queue.waiting-well",
+        "queue.agents-toggle",
+        "queue.runs",
+        "queue.strip",
+        "queue.desktop.1",
+        "queue.desktop-overview",
+    ] {
+        assert!(drawn(&world, key), "the screen draws {key}");
+    }
+    assert!(says(&world, "1 waiting"));
+    assert!(
+        says(&world, "Open Scout"),
+        "the crew pill opens its member's agent"
+    );
+    assert_eq!(
+        rows(&world),
+        ["a", "r1"],
+        "the waiting well, then the automation's run"
+    );
+
+    world.gesture(|app| app.click(Target::key("queue.agents-toggle")));
+    assert!(drawn(&world, "queue.filter.field"));
+    assert!(says(&world, "Crew 1") && says(&world, "Builders 1") && says(&world, "Sessions 2"));
+    assert_eq!(rows(&world), ["a", "c1", "b1", "w1", "s1", "r1"]);
+
+    world.gesture(|app| app.click(Target::role("button").name("Actions for a")));
+    assert!(
+        world
+            .screen()
+            .find(Target::role("menu").name("Actions for a"))
+            .is_some()
+    );
+    world.gesture(|app| app.click(Target::role("menu-item").name("Rename session")));
+    assert!(
+        drawn(&world, "session.rename.field"),
+        "the rename popover holds its field"
+    );
+    assert!(
+        !(sidebar(&world).into_iter())
+            .any(|node| node.name.is_some_and(|name| name.contains("script failed"))),
+        "the script draws without an error"
+    );
 }
 
 #[test]
@@ -501,9 +607,14 @@ local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs", "phones" }
 local fed: { [string]: string } = {}
-local function fields(item): string
-	local names = {}
+local seen: { [string]: { [string]: boolean } } = {}
+local function fields(list: string, item): string
+	seen[list] = seen[list] or {}
 	for name in item do
+		seen[list][name] = true
+	end
+	local names = {}
+	for name in seen[list] do
 		table.insert(names, name)
 	end
 	table.sort(names)
@@ -512,7 +623,7 @@ end
 for _, name in LISTS do
 	kept.list("attn." .. name, {
 		order = function(item, read)
-			fed[name] = fields(item)
+			fed[name] = fields(name, item)
 			return { "all" }
 		end,
 		row = function()
@@ -626,13 +737,22 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ..session("r", "idle")
     };
     let mut state = queue(one_desktop(vec![staked("a", "s-1"), run.clone()]));
-    state.crew = Some(vec![CrewMember {
-        id: "scout".into(),
-        name: "Scout".into(),
-        profile_id: "work".into(),
-        binding_session: Some("a".into()),
-        ..CrewMember::default()
-    }]);
+    state.crew = Some(vec![
+        CrewMember {
+            id: "scout".into(),
+            name: "Scout".into(),
+            profile_id: "work".into(),
+            binding_session: Some("a".into()),
+            ..CrewMember::default()
+        },
+        CrewMember {
+            id: "chief".into(),
+            name: "Chief".into(),
+            profile_id: "work".into(),
+            chief: Some(true),
+            ..CrewMember::default()
+        },
+    ]);
     state.asks = Some(vec![super::asks::ask(
         "ask-1",
         "a",

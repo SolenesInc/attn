@@ -1,0 +1,889 @@
+//! Every part and action of attn's own sidebar with the attention queue flow on, run once on attn's
+//! sidebar and once on the Sessions module's screen that replaces it: the same request leaves the
+//! app, or the same change shows, and what the home answers reaches the screen only once it does.
+
+use attn_protocol::{
+    AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting, ModuleDataChange,
+    ModuleDataChangedEvent, NotificationsUpdatedMessage, PhonePairing, PhonesUpdatedMessage,
+    Session, SessionDelegationRole, SessionPushBell, SettingsUpdatedMessage,
+};
+use std::collections::BTreeMap;
+
+use attn_testkit::{Daemon, Target, World, message};
+use rune::Key;
+use serde_json::{Value, json};
+
+use super::modules::the_sessions_module;
+use super::queue::{ago, crew, daemon_shows, one_desktop, plain, queue, slotted, snoozed, turn};
+use super::sidebar::{desktop, pane, session, state};
+
+const MODULE_SCREEN: &str = "sessions/sessions";
+const REFUSED: &str = "the home refused it";
+
+/// One action of attn's sidebar: the world it starts from, what leads up to it, the person's
+/// press, what it changes, and the command whose outcome the home answers, if any.
+struct Act {
+    name: &'static str,
+    world: fn() -> InitialStateMessage,
+    prepare: fn(&mut World),
+    press: fn(&mut World),
+    seen: fn(&World) -> Value,
+    home: Option<&'static str>,
+}
+
+fn started(mut initial: InitialStateMessage, screen: &str) -> World {
+    let settings = initial.settings.get_or_insert_with(Default::default);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), screen.into());
+    let world = World::start(Daemon::scripted().state(initial));
+    world.daemon.on("change_module_data", |request| {
+        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap_or_default();
+        vec![
+            json!({"event": "change_module_data_result", "success": true,
+                "result": {"module": "sessions", "path": path.clone(), "changed": true}}),
+            message(ModuleDataChangedEvent {
+                module: "sessions".into(),
+                profile_id: "work".into(),
+                changes: vec![ModuleDataChange {
+                    path,
+                    value: request.get("value").cloned(),
+                }],
+                ..ModuleDataChangedEvent::new()
+            }),
+        ]
+    });
+    world.daemon.emit(the_sessions_module());
+    let mut world = world;
+    let module = !screen.is_empty();
+    world.settle_until("the sidebar draws its queue", |world| {
+        has(world, "module.sidebar") == module && has(world, "sidebar.queue")
+    });
+    world
+}
+
+fn has(world: &World, key: &str) -> bool {
+    world.screen().find(Target::key(key)).is_some()
+}
+
+fn name(world: &World, key: &str) -> Option<String> {
+    world.screen().find(Target::key(key)).and_then(|n| n.name)
+}
+
+fn click(world: &mut World, key: &str) {
+    let key = key.to_owned();
+    world.gesture(|app| app.click(Target::key(key)));
+}
+
+fn pick(world: &mut World, item: &str) {
+    let item = item.to_owned();
+    world.gesture(|app| app.click(Target::role("menu-item").name(item)));
+}
+
+fn actions_then(world: &mut World, row: &str, item: &str) {
+    click(world, &format!("{row}.actions"));
+    pick(world, item);
+}
+
+/// The `fields` of every `cmd` the app sent, in order, an instant written with or without
+/// milliseconds alike.
+fn sent(world: &World, cmd: &str, fields: &[&str]) -> Value {
+    (world.daemon.sent_of(cmd).iter())
+        .map(|request| {
+            (fields.iter())
+                .map(|field| ((*field).to_owned(), instant(&request[*field])))
+                .collect::<serde_json::Map<_, _>>()
+        })
+        .collect()
+}
+
+fn instant(value: &Value) -> Value {
+    match value.as_str() {
+        Some(at) if at.ends_with(".000Z") => json!(at.replace(".000Z", "Z")),
+        _ => value.clone(),
+    }
+}
+
+/// The queue's agent rows top to bottom, by name.
+fn rows(world: &World) -> Value {
+    (world
+        .screen()
+        .descendants(Target::key("sidebar.queue"))
+        .into_iter())
+    .filter(|node| node.role == "list-item")
+    .filter_map(|node| node.name)
+    .collect()
+}
+
+fn open_row(world: &mut World, id: &str) {
+    let row = format!("Open {id}");
+    world.gesture(|app| app.click(Target::role("list-item").name(row)));
+}
+
+/// The words a refusal the app made itself shows: attn's notice, or the screen's own line.
+fn refusal(world: &World) -> Option<String> {
+    name(world, "notice.text").or_else(|| name(world, "said"))
+}
+
+/// The outcome the screen shows of a command it ran.
+fn outcome(world: &World) -> Option<String> {
+    name(world, "said").or_else(|| name(world, "session.rename.refused"))
+}
+
+fn nothing(_: &mut World) {}
+
+fn role(builtin: &str, name: &str) -> Option<SessionDelegationRole> {
+    Some(SessionDelegationRole {
+        builtin: Some(builtin.into()),
+        name: name.into(),
+        ..SessionDelegationRole::default()
+    })
+}
+
+fn member(id: &str, name: &str) -> CrewMember {
+    CrewMember {
+        id: id.into(),
+        name: name.into(),
+        profile_id: "work".into(),
+        revision: 1,
+        resolved_agent: "claude".into(),
+        ..CrewMember::default()
+    }
+}
+
+fn chief(configured: bool) -> CrewMember {
+    CrewMember {
+        chief: Some(true),
+        agent: configured.then(|| "claude".into()),
+        model: configured.then(|| "opus".into()),
+        effort: configured.then(|| "low".into()),
+        ..member("chief-key", "Captain")
+    }
+}
+
+fn the_queue_agents() -> [Session; 4] {
+    [
+        turn("a", 30),
+        turn("b", 10),
+        session("w1", "working"),
+        snoozed("s1", 60),
+    ]
+}
+
+fn the_queue() -> InitialStateMessage {
+    queue(one_desktop(the_queue_agents().to_vec()))
+}
+
+fn with_roles() -> InitialStateMessage {
+    queue(one_desktop(vec![
+        turn("a", 30),
+        Session {
+            delegation_role: role("builder", "Builder"),
+            ..turn("tb", 20)
+        },
+        Session {
+            delegation_role: role("builder", "Builder"),
+            ..session("b1", "working")
+        },
+        session("w1", "working"),
+    ]))
+}
+
+fn with_a_muted_bell() -> InitialStateMessage {
+    queue(one_desktop(vec![Session {
+        push_bell: Some(SessionPushBell {
+            level: "none".into(),
+            until: None,
+        }),
+        ..turn("a", 30)
+    }]))
+}
+
+fn with_crew() -> InitialStateMessage {
+    InitialStateMessage {
+        crew: Some(vec![member("scout", "Scout"), member("keel", "Keel")]),
+        ..queue(one_desktop(vec![
+            turn("a", 30),
+            crew("sess-keel", "keel", false),
+        ]))
+    }
+}
+
+fn with_a_chief(configured: bool) -> InitialStateMessage {
+    InitialStateMessage {
+        crew: Some(vec![chief(configured)]),
+        ..queue(one_desktop(vec![turn("a", 30)]))
+    }
+}
+
+fn configured_chief() -> InitialStateMessage {
+    with_a_chief(true)
+}
+
+fn unconfigured_chief() -> InitialStateMessage {
+    with_a_chief(false)
+}
+
+fn run(run: &str) -> AutomationProvenance {
+    AutomationProvenance {
+        definition_id: 7,
+        definition_name: "Review main".into(),
+        run_id: run.into(),
+        trigger_type: "manual".into(),
+        ..AutomationProvenance::default()
+    }
+}
+
+fn with_runs() -> InitialStateMessage {
+    let needing = Session {
+        automations_queue: Some(true),
+        automation: Some(run("r-review")),
+        ..turn("auto-root", 30)
+    };
+    let finished = Session {
+        automations_queue: Some(true),
+        automation: Some(run("r-old")),
+        state_since: ago(60),
+        ..session("auto-done", "idle")
+    };
+    queue(state(
+        vec![turn("a", 30), needing, finished],
+        vec![
+            slotted(desktop("d1", "a", "Work", vec![pane("d1", "p-a", "a")]), 1),
+            desktop(
+                "d-auto",
+                "b",
+                "Review main",
+                vec![
+                    pane("d-auto", "p-root", "auto-root"),
+                    pane("d-auto", "p-done", "auto-done"),
+                ],
+            ),
+        ],
+    ))
+}
+
+fn unlisted_desktops() -> InitialStateMessage {
+    let mut ephemeral = desktop("d4", "d", "Launch", vec![]);
+    ephemeral.ephemeral = Some(true);
+    let mut message = three_desktops();
+    let desktops = message.desktops.get_or_insert_default();
+    desktops.extend([ephemeral, desktop("d5", "e", "Chief", vec![])]);
+    message.crew = Some(vec![CrewMember {
+        launch_desktop: Some(LaunchDesktopSetting {
+            desktop_id: Some("d5".into()),
+            ..LaunchDesktopSetting::default()
+        }),
+        ..member("chief", "Chief")
+    }]);
+    message
+}
+
+fn three_desktops() -> InitialStateMessage {
+    queue(state(
+        vec![turn("a", 30), turn("b", 10), session("c", "working")],
+        vec![
+            slotted(desktop("d1", "a", "One", vec![pane("d1", "p0", "a")]), 1),
+            slotted(desktop("d2", "b", "Two", vec![pane("d2", "p1", "b")]), 2),
+            desktop("d3", "c", "Scratch", vec![pane("d3", "p2", "c")]),
+        ],
+    ))
+}
+
+fn a_phone(world: &mut World) {
+    world.daemon.emit(PhonesUpdatedMessage {
+        pairings: vec![PhonePairing {
+            device_id: "phone-1".into(),
+            name: "Pocket".into(),
+            profile_id: "work".into(),
+            connected: true,
+            ..PhonePairing::default()
+        }],
+        ..PhonesUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+fn snooze_menu(world: &mut World) {
+    click(world, "queue-turn.a.snooze");
+}
+
+fn more_agents(world: &mut World) {
+    click(world, "queue.agents-toggle");
+}
+
+const ACTS: &[Act] = &[
+    Act {
+        name: "a row opens its agent",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| open_row(w, "b"),
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "the waiting head opens the oldest turn",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| click(w, "queue.waiting-head"),
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "a row's settle settles its turn",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| click(w, "queue-turn.a.settle"),
+        seen: |w| sent(w, "settle_turn", &["session_id"]),
+        home: Some("settle_turn"),
+    },
+    Act {
+        name: "the snooze menu snoozes for an hour",
+        world: the_queue,
+        prepare: snooze_menu,
+        press: |w| pick(w, "For an hour"),
+        seen: |w| sent(w, "snooze_turn", &["session_id", "until"]),
+        home: Some("snooze_turn"),
+    },
+    Act {
+        name: "the snooze menu snoozes until tomorrow",
+        world: the_queue,
+        prepare: snooze_menu,
+        press: |w| pick(w, "Until tomorrow"),
+        seen: |w| sent(w, "snooze_turn", &["session_id", "until"]),
+        home: Some("snooze_turn"),
+    },
+    Act {
+        name: "the snooze menu turns to waiting",
+        world: the_queue,
+        prepare: snooze_menu,
+        press: |w| pick(w, "Wait until…"),
+        seen: |w| {
+            json!(
+                w.screen()
+                    .all(Target::role("menu-item"))
+                    .into_iter()
+                    .filter_map(|n| n.name)
+                    .collect::<Vec<_>>()
+            )
+        },
+        home: None,
+    },
+    Act {
+        name: "the wait menu waits for 2 hours",
+        world: the_queue,
+        prepare: |w| {
+            snooze_menu(w);
+            pick(w, "Wait until…");
+        },
+        press: |w| pick(w, "For 2 hours"),
+        seen: |w| sent(w, "wait_session", &["session_id", "until"]),
+        home: Some("wait_session"),
+    },
+    Act {
+        name: "a snoozed row unsnoozes",
+        world: the_queue,
+        prepare: more_agents,
+        press: |w| click(w, "queue-snoozed.s1.unsnooze"),
+        seen: |w| sent(w, "wake_turn", &["session_id"]),
+        home: Some("wake_turn"),
+    },
+    Act {
+        name: "the actions menu marks priority",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| actions_then(w, "queue-turn.a", "Mark priority"),
+        seen: |w| sent(w, "set_session_priority", &["session_id", "priority"]),
+        home: Some("set_session_priority"),
+    },
+    Act {
+        name: "the actions menu renames",
+        world: the_queue,
+        prepare: |w| actions_then(w, "queue-turn.a", "Rename session"),
+        press: |w| {
+            w.gesture(|app| app.type_text("store"));
+            w.gesture(|app| app.press("enter"));
+        },
+        seen: |w| sent(w, "rename_session", &["session_id", "label"]),
+        home: Some("rename_session"),
+    },
+    Act {
+        name: "the actions menu moves to a desktop",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| actions_then(w, "queue-turn.a", "Move to desktop…"),
+        seen: |w| json!(name(w, "palette.dialog")),
+        home: None,
+    },
+    Act {
+        name: "the actions menu sets phone notifications",
+        world: the_queue,
+        prepare: |w| {
+            a_phone(w);
+            actions_then(w, "queue-turn.a", "Phone notifications…");
+        },
+        press: |w| pick(w, "Attention only"),
+        seen: |w| {
+            sent(
+                w,
+                "session_push_bell_set",
+                &["session_id", "level", "until"],
+            )
+        },
+        home: Some("session_push_bell_set"),
+    },
+    Act {
+        name: "the actions menu mutes phone notifications for an hour",
+        world: the_queue,
+        prepare: |w| {
+            a_phone(w);
+            actions_then(w, "queue-turn.a", "Phone notifications…");
+        },
+        press: |w| pick(w, "Mute 1h"),
+        seen: |w| {
+            sent(
+                w,
+                "session_push_bell_set",
+                &["session_id", "level", "until"],
+            )
+        },
+        home: Some("session_push_bell_set"),
+    },
+    Act {
+        name: "the actions menu resets phone notifications",
+        world: with_a_muted_bell,
+        prepare: |w| {
+            a_phone(w);
+            actions_then(w, "queue-turn.a", "Phone notifications…");
+        },
+        press: |w| pick(w, "Reset"),
+        seen: |w| sent(w, "session_push_bell_clear", &["session_id"]),
+        home: Some("session_push_bell_clear"),
+    },
+    Act {
+        name: "the actions menu reloads",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| actions_then(w, "queue-turn.a", "Reload session"),
+        seen: |w| sent(w, "reload_session", &["id", "cols", "rows"]),
+        home: Some("reload_session"),
+    },
+    Act {
+        name: "the actions menu closes",
+        world: the_queue,
+        prepare: nothing,
+        press: |w| actions_then(w, "queue-turn.b", "Close session"),
+        seen: |w| sent(w, "unregister", &["id"]),
+        home: Some("unregister"),
+    },
+    Act {
+        name: "a crew member's close is refused by attn",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| actions_then(w, "sidebar.crew.keel", "Close session"),
+        seen: |w| json!({"closes": sent(w, "unregister", &["id"]), "says": refusal(w)}),
+        home: None,
+    },
+    Act {
+        name: "the actions menu asks a crew member to close",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| {
+            click(w, "sidebar.crew.keel.actions");
+            click(w, "session.menu.ask-close");
+        },
+        seen: |w| sent(w, "crew_close", &["member"]),
+        home: Some("crew_close"),
+    },
+    Act {
+        name: "a crew member's menu names the member it asks to close",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.crew.keel.actions"),
+        seen: |w| json!(name(w, "session.menu.ask-close")),
+        home: None,
+    },
+    Act {
+        name: "a crew member in session opens its agent",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.crew.keel"),
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "a crew member between sessions arms its start",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.crew.scout"),
+        seen: |w| json!({"starts": sent(w, "crew_start", &["member"]), "says": name(w, "sidebar.crew.scout")}),
+        home: None,
+    },
+    Act {
+        name: "an armed crew member starts",
+        world: with_crew,
+        prepare: |w| click(w, "sidebar.crew.scout"),
+        press: |w| click(w, "sidebar.crew.scout"),
+        seen: |w| sent(w, "crew_start", &["member"]),
+        home: Some("crew_start"),
+    },
+    Act {
+        name: "a crew member's menu shows its details",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| actions_then(w, "sidebar.crew.scout", "Member details"),
+        seen: |w| json!([has(w, "crew.page"), has(w, "crew.roster.scout")]),
+        home: None,
+    },
+    Act {
+        name: "the crew heading manages the crew",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.rule.crew.manage"),
+        seen: |w| json!(has(w, "crew.page")),
+        home: None,
+    },
+    Act {
+        name: "the chief starts on one press",
+        world: configured_chief,
+        prepare: nothing,
+        press: |w| w.gesture(|app| app.click(Target::role("list-item").name("Start Captain"))),
+        seen: |w| sent(w, "crew_start", &["member"]),
+        home: Some("crew_start"),
+    },
+    Act {
+        name: "the chief's setup pill opens its setup",
+        world: unconfigured_chief,
+        prepare: nothing,
+        press: |w| w.gesture(|app| app.click(Target::role("button").name("Set up Captain"))),
+        seen: |w| json!(has(w, "chief-setup")),
+        home: None,
+    },
+    Act {
+        name: "the home row goes home",
+        world: the_queue,
+        prepare: |w| {
+            open_row(w, "a");
+            let agents = the_queue_agents();
+            daemon_shows(w, &agents.iter().collect::<Vec<_>>(), "a");
+        },
+        press: |w| click(w, "sidebar.home"),
+        seen: |w| json!(has(w, "home")),
+        home: None,
+    },
+    Act {
+        name: "the critical strip opens the notifications",
+        world: the_queue,
+        prepare: |w| {
+            w.daemon.emit(NotificationsUpdatedMessage {
+                unread_count: 1,
+                unread_critical_count: 1,
+                critical_title: Some("Plugin stopped".into()),
+                ..NotificationsUpdatedMessage::new()
+            });
+            w.settle_until("the critical strip shows", |w| has(w, "sidebar.critical"));
+        },
+        press: |w| click(w, "sidebar.critical"),
+        seen: |w| {
+            json!([
+                has(w, "notifications.panel"),
+                w.daemon.sent_of("notification_list").len()
+            ])
+        },
+        home: None,
+    },
+    Act {
+        name: "a role chip narrows the queue",
+        world: with_roles,
+        prepare: nothing,
+        press: |w| click(w, "queue.chip.builders"),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "a role heading folds its agents",
+        world: with_roles,
+        prepare: more_agents,
+        press: |w| click(w, "queue.role.builders"),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "the agents toggle lists every agent",
+        world: the_queue,
+        prepare: nothing,
+        press: more_agents,
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "typing filters the agents",
+        world: with_roles,
+        prepare: more_agents,
+        press: |w| w.gesture(|app| app.type_text("w")),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "down from the filter and return opens the first agent it lists",
+        world: with_roles,
+        prepare: |w| {
+            more_agents(w);
+            w.gesture(|app| app.type_text("w"));
+        },
+        press: |w| {
+            w.gesture(|app| app.key(plain(Key::Down)));
+            w.gesture(|app| app.key(plain(Key::Enter)));
+        },
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "the automations heading opens automations",
+        world: with_runs,
+        prepare: nothing,
+        press: |w| click(w, "queue.runs.all"),
+        seen: |w| {
+            json!([
+                has(w, "automations.sheet"),
+                w.daemon.sent_of("automation_definitions_get").len()
+            ])
+        },
+        home: None,
+    },
+    Act {
+        name: "the needing pill opens the oldest run waiting",
+        world: with_runs,
+        prepare: nothing,
+        press: |w| click(w, "queue.runs.needing"),
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "the finished toggle lists finished runs",
+        world: with_runs,
+        prepare: nothing,
+        press: |w| click(w, "sidebar.automations.finished"),
+        seen: rows,
+        home: None,
+    },
+    Act {
+        name: "a desktop chip goes to its desktop",
+        world: three_desktops,
+        prepare: nothing,
+        press: |w| click(w, "queue.desktop.2"),
+        seen: |w| sent(w, "desktop_set_current", &["desktop_id"]),
+        home: None,
+    },
+    Act {
+        name: "the extras chip opens the desktop overview",
+        world: three_desktops,
+        prepare: nothing,
+        press: |w| click(w, "queue.desktop-extras"),
+        seen: |w| json!(has(w, "overview")),
+        home: None,
+    },
+    Act {
+        name: "the overview action opens the desktop overview",
+        world: three_desktops,
+        prepare: nothing,
+        press: |w| click(w, "queue.desktop-overview"),
+        seen: |w| json!(has(w, "overview")),
+        home: None,
+    },
+    Act {
+        name: "a working row snoozes",
+        world: the_queue,
+        prepare: |w| {
+            more_agents(w);
+            click(w, "queue-settled.w1.snooze");
+        },
+        press: |w| pick(w, "For 30 minutes"),
+        seen: |w| sent(w, "snooze_turn", &["session_id", "until"]),
+        home: Some("snooze_turn"),
+    },
+    Act {
+        name: "a run's settle settles its turn",
+        world: with_runs,
+        prepare: nothing,
+        press: |w| click(w, "queue-run.auto-root.settle"),
+        seen: |w| sent(w, "settle_turn", &["session_id"]),
+        home: Some("settle_turn"),
+    },
+    Act {
+        name: "a crew member's session menu shows its details",
+        world: with_crew,
+        prepare: nothing,
+        press: |w| actions_then(w, "sidebar.crew.keel", "Member details"),
+        seen: |w| json!([has(w, "crew.page"), has(w, "crew.roster.keel")]),
+        home: None,
+    },
+    Act {
+        name: "the chief's menu changes its harness and model",
+        world: configured_chief,
+        prepare: nothing,
+        press: |w| {
+            w.gesture(|app| app.click(Target::role("button").name("Actions for Captain")));
+            pick(w, "Harness and model…");
+        },
+        seen: |w| json!(has(w, "chief-setup")),
+        home: None,
+    },
+    Act {
+        name: "the chief's menu edits its charter",
+        world: configured_chief,
+        prepare: nothing,
+        press: |w| {
+            w.gesture(|app| app.click(Target::role("button").name("Actions for Captain")));
+            pick(w, "Edit charter");
+        },
+        seen: |w| json!(has(w, "crew.page")),
+        home: None,
+    },
+    Act {
+        name: "the chief's menu starts it",
+        world: configured_chief,
+        prepare: nothing,
+        press: |w| {
+            w.gesture(|app| app.click(Target::role("button").name("Actions for Captain")));
+            pick(w, "Start Captain");
+        },
+        seen: |w| sent(w, "crew_start", &["member"]),
+        home: Some("crew_start"),
+    },
+];
+
+fn acted(act: &Act, screen: &str) -> (Value, Value) {
+    let mut world = started((act.world)(), screen);
+    (act.prepare)(&mut world);
+    let before = (act.seen)(&world);
+    (act.press)(&mut world);
+    (before, (act.seen)(&world))
+}
+
+#[test]
+fn every_action_of_attn_s_sidebar_sends_the_same_request_or_shows_the_same_change_from_the_sessions_screen()
+ {
+    let mut differences = Vec::new();
+    for act in ACTS {
+        let (before, native) = acted(act, "");
+        assert_ne!(
+            before, native,
+            "{}: attn's sidebar changes nothing",
+            act.name
+        );
+        let (_, module) = acted(act, MODULE_SCREEN);
+        if module != native {
+            differences.push(format!(
+                "{}:\n  attn's sidebar: {native}\n  the screen:     {module}",
+                act.name
+            ));
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+fn held(world: &World) -> Value {
+    json!({
+        "rows": rows(world),
+        "open": has(world, "queue.filter"),
+        "typed": world.screen().find(Target::role("text-input")).and_then(|n| n.value),
+        "chip": world.screen().find(Target::key("queue.chip.builders")).map(|n| (n.name, n.states, n.value)),
+    })
+}
+
+fn sidebar_screen(world: &mut World, screen: &str) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".to_owned(), "true".to_owned()),
+            ("queue_mode_enabled".to_owned(), "true".to_owned()),
+            ("sidebar.screen".to_owned(), screen.to_owned()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle_until("the sidebar shows the screen named", |world| {
+        has(world, "module.sidebar") == !screen.is_empty() && has(world, "sidebar.queue")
+    });
+}
+
+#[test]
+fn the_sessions_screen_keeps_its_open_list_folds_role_choice_and_filter_across_a_reconnect_and_a_switch()
+ {
+    let mut world = started(with_roles(), MODULE_SCREEN);
+    more_agents(&mut world);
+    click(&mut world, "queue.role.builders");
+    click(&mut world, "queue.chip.builders");
+    world.gesture(|app| app.click(Target::role("text-input")));
+    world.gesture(|app| app.type_text("b"));
+    let before = held(&world);
+
+    world.reconnect();
+    world.daemon.emit(the_sessions_module());
+    for change in world.daemon.sent_of("change_module_data") {
+        let path: Vec<String> = serde_json::from_value(change["path"].clone()).unwrap_or_default();
+        world.daemon.emit(ModuleDataChangedEvent {
+            module: "sessions".into(),
+            profile_id: "work".into(),
+            changes: vec![ModuleDataChange {
+                path,
+                value: change.get("value").cloned(),
+            }],
+            ..ModuleDataChangedEvent::new()
+        });
+    }
+    world.settle_until("the screen draws again", |world| {
+        has(world, "module.sidebar")
+    });
+    assert_eq!(
+        held(&world),
+        before,
+        "a reconnect keeps what the screen held"
+    );
+
+    sidebar_screen(&mut world, "");
+    sidebar_screen(&mut world, MODULE_SCREEN);
+    assert_eq!(
+        held(&world),
+        before,
+        "showing attn's own sidebar and back keeps it"
+    );
+}
+
+#[test]
+fn the_sessions_screen_counts_only_the_desktops_attn_s_sidebar_lists() {
+    let extras = |screen| {
+        name(
+            &started(unlisted_desktops(), screen),
+            "queue.desktop-extras",
+        )
+    };
+    assert_eq!(extras(""), Some("1 more desktop without a shortcut".into()));
+    assert_eq!(extras(MODULE_SCREEN), extras(""));
+}
+
+#[test]
+fn the_sessions_screen_shows_what_the_home_answered_only_once_it_answered() {
+    for act in ACTS {
+        let Some(cmd) = act.home else { continue };
+        let mut world = started((act.world)(), MODULE_SCREEN);
+        (act.prepare)(&mut world);
+        (act.press)(&mut world);
+        let asked = world.daemon.sent_of(cmd);
+        let asked = asked
+            .last()
+            .unwrap_or_else(|| panic!("{}: nothing asked {cmd}", act.name));
+        assert_eq!(
+            outcome(&world),
+            None,
+            "{}: the screen shows an outcome before the home answered",
+            act.name
+        );
+        world.daemon.reply_to(
+            asked,
+            json!({"event": "command_outcome", "outcome": "refused", "reason": REFUSED}),
+        );
+        world.settle_until(&format!("{} shows the home's refusal", act.name), |w| {
+            outcome(w).as_deref() == Some(REFUSED)
+        });
+    }
+}

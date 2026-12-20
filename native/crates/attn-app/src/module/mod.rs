@@ -254,21 +254,24 @@ fn sidebar_in_view(state: &State, tx: &Tx) -> Option<Screen> {
 
 pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
     let screen = sidebar_drawn(state)?;
-    Some(
-        col()
-            .key("module.sidebar")
-            .role("navigation")
-            .label("Sidebar")
-            .w(crate::sidebar::width::of(state))
-            .h_full()
-            .fill(t.bg_panel)
-            .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
-            .child(escape::order(
-                screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
-                sidebar_key(&screen),
-                escape::Last::GiveBack,
-            )),
-    )
+    let islands = crate::desktop::shows_islands(state);
+    let column = col()
+        .key("module.sidebar")
+        .role("navigation")
+        .label("Sidebar")
+        .w(crate::sidebar::width::of(state))
+        .h_full()
+        .fill(t.bg_panel)
+        .border_sides(
+            [0.0, crate::sidebar::line_against_tiles(islands), 0.0, 0.0],
+            t.border,
+        )
+        .child(escape::order(
+            screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
+            sidebar_key(&screen),
+            escape::Last::GiveBack,
+        ));
+    Some(crate::sidebar::frame(state, t, column))
 }
 
 fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
@@ -392,7 +395,21 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
         })
 }
 
-pub(crate) fn places(state: &State) -> Vec<TileKey> {
+/// The places of module screens to keep. Each state the home sends empties the module list until
+/// its module sources follow, so until then the places held for the profile stay, and a reconnect
+/// keeps each screen with what it holds.
+pub(crate) fn held_places(state: &mut State) -> Vec<TileKey> {
+    let selected = state.facts.profiles.selected.clone();
+    let sourcing = enabled(&state.facts) && state.facts.modules.is_empty();
+    if sourcing && state.modules.held.0 == selected {
+        return state.modules.held.1.clone();
+    }
+    let places = places(state);
+    state.modules.held = (selected, places.clone());
+    places
+}
+
+fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
     if !enabled(facts) {
         return Vec::new();
@@ -451,6 +468,7 @@ pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
 #[derive(Default)]
 pub(crate) struct Feed {
     profile: Option<String>,
+    held: (String, Vec<TileKey>),
     sessions_at: usize,
     revisions_at: usize,
     desktops_at: usize,
@@ -467,6 +485,7 @@ pub(crate) struct Feed {
     shown: (Option<String>, Vec<String>),
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
+    chief: Option<(String, crate::chief::Phase)>,
     harnesses_at: usize,
     phones_at: usize,
     phones_asked: bool,
@@ -481,6 +500,7 @@ pub(crate) struct Seen<'a> {
     tiles: Vec<String>,
     keymap: &'a Arc<crate::Keymap>,
     drag: Option<(String, Option<String>)>,
+    chief: Option<(String, crate::chief::Phase)>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -565,6 +585,7 @@ impl Feed {
         let current_desktop = facts.current_desktop().map(|d| d.id.clone());
         if sessions_moved
             || at(&facts.desktops) != self.desktops_at
+            || at(&facts.crew) != self.crew_at
             || current_desktop != self.current_desktop
         {
             self.desktops_at = at(&facts.desktops);
@@ -634,9 +655,11 @@ impl Feed {
             self.slice("drag", app_data::drag(seen.drag.as_ref()), &mut changes);
             self.drag = Some(seen.drag);
         }
-        if at(&facts.crew) != self.crew_at {
+        if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);
-            self.slice("crew", app_data::crew(facts), &mut changes);
+            let crew = app_data::crew(facts, seen.chief.as_ref());
+            self.slice("crew", crew, &mut changes);
+            self.chief = seen.chief;
         }
         if at(&facts.harnesses) != self.harnesses_at {
             self.harnesses_at = at(&facts.harnesses);
@@ -729,6 +752,7 @@ fn desktops_and_placements(
         .filter(|d| in_profile(facts, &d.profile_id))
         .collect();
     let current = facts.current_desktop().map(|d| d.id.as_str());
+    let listing = crate::sidebar::model::Listing::of(facts);
     let desktops = (ours.iter())
         .map(|d| {
             let fields = BTreeMap::from([
@@ -747,6 +771,10 @@ fn desktops_and_placements(
                     Data::Bool(current == Some(d.id.as_str())),
                 ),
                 ("home".to_owned(), Data::Bool(d.is_home())),
+                (
+                    "listed".to_owned(),
+                    Data::Bool(listing.lists(d, current == Some(d.id.as_str()))),
+                ),
             ]);
             (d.id.clone(), Data::Map(fields))
         })
@@ -844,6 +872,9 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
             .unwrap_or_default(),
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
+        chief: crate::chief::member(state)
+            .zip(crate::chief::view(state))
+            .map(|(member, view)| (member.id.clone(), view.phase)),
     };
     let changes = state.modules.feed(&state.facts, seen);
     if state.facts.phones.is_none()

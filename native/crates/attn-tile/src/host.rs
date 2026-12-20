@@ -805,6 +805,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 (doors.focus.take(), doors.root.clone())
             };
             if let Some((key, ring)) = asked {
+                tile.screen.cursor_into(&key);
                 let name = tile.name.borrow();
                 tx.focus(
                     if root == Some(key.clone()) {

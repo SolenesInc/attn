@@ -122,7 +122,8 @@ pub(crate) fn nodes<S: 'static>(
 }
 
 fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
-    attn_ui::icon::named(name).ok_or_else(|| {
+    let role = name.strip_prefix("role-").and_then(attn_ui::icon::role);
+    attn_ui::icon::named(name).or(role).ok_or_else(|| {
         format!("no icon \"{name}\": name one of attn's icons, such as \"garden\" or \"bell\"")
     })
 }
@@ -407,6 +408,8 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
                     IconSize::Regular,
                     t.text_secondary,
                 ));
+            } else if let Some(mark) = field("glyph") {
+                entry = entry.lead(attn_ui::system::glyph(mark, IconSize::Regular, t.text_secondary));
             }
             if let Some(p) = pick.clone() {
                 entry = entry.on_select_tx(move |s: &mut S, tx: &mut Tx| {

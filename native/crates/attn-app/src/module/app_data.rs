@@ -70,7 +70,10 @@ pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
-pub(super) fn crew(facts: &Facts) -> BTreeMap<String, Data> {
+pub(super) fn crew(
+    facts: &Facts,
+    chief: Option<&(String, crate::chief::Phase)>,
+) -> BTreeMap<String, Data> {
     (facts.crew.iter())
         .filter(|m| super::in_profile(facts, &m.profile_id))
         .map(|m| {
@@ -80,6 +83,9 @@ pub(super) fn crew(facts: &Facts) -> BTreeMap<String, Data> {
             ]);
             if let Some(session) = m.binding_session.as_deref().filter(|s| !s.is_empty()) {
                 fields.insert("session".to_owned(), Data::from(session));
+            }
+            if let Some((_, phase)) = chief.filter(|(id, _)| *id == m.id) {
+                fields.insert("phase".to_owned(), Data::from(phase.wire()));
             }
             (m.id.clone(), Data::Map(fields))
         })

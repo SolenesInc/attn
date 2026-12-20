@@ -78,30 +78,13 @@ fn visible_user_chips<'a>(
     waiting_on: impl IntoIterator<Item = &'a str>,
 ) -> Vec<Chip> {
     let facts = &state.facts;
-    let by_id: HashMap<&str, &attn_protocol::Session> =
-        facts.sessions.iter().map(|s| (s.id.as_str(), s)).collect();
-    let crew_launch = super::model::crew_launch_desktops(facts);
+    let listing = super::model::Listing::of(facts);
     let desktop_by_id: HashMap<&str, &attn_client::Desktop> =
         facts.desktops.iter().map(|d| (d.id.as_str(), d)).collect();
     chips(state, waiting_on)
         .into_iter()
         .filter(|c| {
-            let Some(desktop) = desktop_by_id.get(c.desktop.as_str()) else {
-                return true;
-            };
-            if desktop.is_home() {
-                return false;
-            }
-            if super::model::is_automation_desktop(desktop, &by_id) {
-                return false;
-            }
-            if !c.current
-                && (super::model::is_empty_ephemeral_desktop(desktop)
-                    || super::model::is_empty_crew_launch_desktop(desktop, &crew_launch))
-            {
-                return false;
-            }
-            true
+            (desktop_by_id.get(c.desktop.as_str())).is_none_or(|d| listing.lists(d, c.current))
         })
         .collect()
 }
