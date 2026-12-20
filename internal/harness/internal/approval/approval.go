@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
 
@@ -29,13 +31,67 @@ type Port interface {
 
 func On(host harness.Host) bool { return setting.ParseBool(host.Setting(setting.ChatApprovalsEnabled)) }
 
-func Ask(st *chat.Step, on bool, call string, request json.RawMessage, port Port) {
-	if !on {
-		port.Answer(request, AllowOnce{})
-		return
+func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, asked chatlog.Call, request json.RawMessage, port Port) {
+	subject := judged(asked)
+	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting, Tool: subject.Tool}
+	if rules, kept := host.ApprovalRules(); kept {
+		in, err := rules.InScope(session)
+		if err == nil {
+			waiting, err = judge(subject, in, waiting)
+		}
+		if err != nil {
+			host.Logf("approval: judging call %s of %s: %v", call, session, err)
+		}
+		if waiting.State == chatlog.ApprovalAllowed {
+			port.Answer(request, AllowOnce{})
+			port.Show(call, waiting)
+			return
+		}
 	}
 	st.Hold(call, request)
-	port.Show(call, chatlog.Approval{State: chatlog.ApprovalWaiting})
+	port.Show(call, waiting)
+}
+
+func judge(call approvaljudge.Call, rules []protocol.ApprovalRule, waiting chatlog.Approval) (chatlog.Approval, error) {
+	judging := make([]approvaljudge.Rule, len(rules))
+	for i, r := range rules {
+		judging[i] = approvaljudge.Rule{Tool: r.Tool, Pattern: r.Pattern}
+	}
+	verdict, err := approvaljudge.Judge(call, judging)
+	if err != nil {
+		return waiting, err
+	}
+	for i := range judging {
+		if verdict.Rule == &judging[i] {
+			return chatlog.Approval{State: chatlog.ApprovalAllowed, Rule: &rules[i]}, nil
+		}
+	}
+	waiting.Commands, waiting.Choices, waiting.Pick = verdict.Commands, verdict.Choices, verdict.Pick
+	return waiting, nil
+}
+
+func judged(c chatlog.Call) approvaljudge.Call {
+	switch c.Tool {
+	case chatlog.ToolExecute:
+		return approvaljudge.Call{Tool: approvaljudge.Shell, Command: inputText(c.Input, "command", "CommandLine")}
+	case chatlog.ToolFetch:
+		return approvaljudge.Call{Tool: approvaljudge.Fetch, URL: inputText(c.Input, "url")}
+	}
+	return approvaljudge.Call{Tool: c.Name}
+}
+
+func inputText(input json.RawMessage, keys ...string) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(input, &fields) != nil {
+		return ""
+	}
+	for _, key := range keys {
+		var text string
+		if json.Unmarshal(fields[key], &text) == nil && text != "" {
+			return text
+		}
+	}
+	return ""
 }
 
 func Answer(st *chat.Step, port Port) {
@@ -44,9 +100,9 @@ func Answer(st *chat.Step, port Port) {
 		if h.Answer.Choice == "" || st.Released(h.Call) {
 			continue
 		}
-		shown := chatlog.Approval{Choice: h.Answer.Choice, Words: h.Answer.Words}
+		shown := chatlog.Approval{Choice: h.Answer.Choice, Words: h.Answer.Words, Rule: h.Answer.Rule}
 		switch h.Answer.Choice {
-		case chatlog.ChoiceNow:
+		case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways:
 			port.Answer(h.Request, AllowOnce{})
 			shown.State = chatlog.ApprovalAllowed
 		case chatlog.ChoiceRefuse:

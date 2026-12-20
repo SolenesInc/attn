@@ -256,6 +256,7 @@ type Answer struct {
 	Call   string
 	Choice ApprovalChoice
 	Words  string
+	Rule   *protocol.ApprovalRule
 }
 
 // Line is one line attn owes the agent.
@@ -415,8 +416,12 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 		changed = true
 	}
 	for _, a := range b.Answers {
+		rule, err := jsonText(a.Rule)
+		if err != nil {
+			return false, err
+		}
 		if err := w.one(fmt.Sprintf("call %s waits on no answer", a.Call),
-			`UPDATE held SET choice = ?, words = ? WHERE chat = ? AND call = ? AND choice = ''`, string(a.Choice), a.Words, w.chat, a.Call); err != nil {
+			`UPDATE held SET choice = ?, words = ?, rule = ? WHERE chat = ? AND call = ? AND choice = ''`, string(a.Choice), a.Words, rule, w.chat, a.Call); err != nil {
 			return false, err
 		}
 		changed = true
@@ -595,23 +600,29 @@ func (w *writer) one(conflict, query string, args ...any) error {
 
 var turnNames = map[harness.TurnUse]string{harness.Queue: "queue", harness.Steer: "steer", harness.Interrupt: "interrupt"}
 
-func ringText(ring *protocol.InboxRingRecord) (string, error) {
-	if ring == nil {
+func ringText(ring *protocol.InboxRingRecord) (string, error) { return jsonText(ring) }
+
+func ringOf(text string) (*protocol.InboxRingRecord, error) {
+	return jsonOf[protocol.InboxRingRecord](text, "an input's ring")
+}
+
+func jsonText[T any](v *T) (string, error) {
+	if v == nil {
 		return "", nil
 	}
-	b, err := json.Marshal(ring)
+	b, err := json.Marshal(v)
 	return string(b), err
 }
 
-func ringOf(text string) (*protocol.InboxRingRecord, error) {
+func jsonOf[T any](text, what string) (*T, error) {
 	if text == "" {
 		return nil, nil
 	}
-	var ring protocol.InboxRingRecord
-	if err := json.Unmarshal([]byte(text), &ring); err != nil {
-		return nil, fmt.Errorf("chatlog: an input's ring: %w", err)
+	var v T
+	if err := json.Unmarshal([]byte(text), &v); err != nil {
+		return nil, fmt.Errorf("chatlog: %s: %w", what, err)
 	}
-	return &ring, nil
+	return &v, nil
 }
 
 func turnName(t harness.TurnUse) (string, error) {
@@ -954,7 +965,7 @@ func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 }
 
 func (c *Chat) Held(ctx context.Context) ([]Hold, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT call, request, choice, words FROM held WHERE chat = ? ORDER BY rowid`, c.id)
+	rows, err := c.log.read.QueryContext(ctx, `SELECT call, request, choice, words, rule FROM held WHERE chat = ? ORDER BY rowid`, c.id)
 	if err != nil {
 		return nil, err
 	}
@@ -963,8 +974,11 @@ func (c *Chat) Held(ctx context.Context) ([]Hold, error) {
 	for rows.Next() {
 		var h Hold
 		var request []byte
-		var choice string
-		if err := rows.Scan(&h.Call, &request, &choice, &h.Answer.Words); err != nil {
+		var choice, rule string
+		if err := rows.Scan(&h.Call, &request, &choice, &h.Answer.Words, &rule); err != nil {
+			return nil, err
+		}
+		if h.Answer.Rule, err = jsonOf[protocol.ApprovalRule](rule, "a held call's rule"); err != nil {
 			return nil, err
 		}
 		h.Request, h.Answer.Call, h.Answer.Choice = request, h.Call, ApprovalChoice(choice)

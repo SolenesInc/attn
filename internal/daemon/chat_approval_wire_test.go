@@ -3,8 +3,11 @@ package daemon_test
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
@@ -22,7 +25,7 @@ type heard struct {
 type approvalFake struct {
 	name    string
 	harness fakeagent.Harness
-	ask     func(t *testing.T, w *world, app *testworld.Peer, session string)
+	ask     func(t *testing.T, w *world, app *testworld.Peer, session, command string)
 	heard   func(t *testing.T, w *world) heard
 }
 
@@ -31,9 +34,10 @@ func approvalFakes() []approvalFake {
 		{
 			name:    string(fakeagent.Claude),
 			harness: fakeagent.Claude,
-			ask: func(t *testing.T, w *world, app *testworld.Peer, session string) {
-				requireTalked(t, "a send", talkToChat(app, "clean-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "clean-1", SessionID: protocol.SessionID(session), Text: "clean the build"}))
-				w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": "rm -rf build"}})
+			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
+				request := uuid.NewString()
+				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "run " + command}))
+				w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": command}})
 			},
 			heard: func(t *testing.T, w *world) heard {
 				task := w.HeadlessTask()
@@ -56,8 +60,9 @@ func approvalFakes() []approvalFake {
 		{
 			name:    string(fakeagent.Codex),
 			harness: fakeagent.Codex,
-			ask: func(t *testing.T, w *world, app *testworld.Peer, session string) {
-				requireTalked(t, "a send", talkToChat(app, "ask-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "ask-1", SessionID: protocol.SessionID(session), Text: "ask"}))
+			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
+				request := uuid.NewString()
+				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask " + command}))
 				w.AwaitACPRead(acpPrompt)
 			},
 			heard: func(t *testing.T, w *world) heard {
@@ -77,21 +82,45 @@ func approvalFakes() []approvalFake {
 	}
 }
 
-// heldChat is an idle chat with approvals on whose agent asked to run a call, which waits.
+// heldChat is an idle chat with approvals on whose agent asked to run rm -rf build, which waits.
 func heldChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen, chatRow) {
+	t.Helper()
+	session, screen := approvingChat(t, w, app, fake)
+	return session, screen, awaitHeld(t, w, app, fake, screen, session, "rm -rf build")
+}
+
+// approvingChat is an idle chat with approvals on, and a screen watching it.
+func approvingChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen) {
 	t.Helper()
 	setSetting(t, app, "chat_approvals_enabled", "true")
 	session := acpChat(t, w, app, fake.harness, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-	asking := len(app.Log())
-	fake.ask(t, w, app, session)
-	testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-	screen := watchChat(t, app, session, "screen-"+session, nil)
-	call := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Approval != nil })
-	if call.Approval.State != "waiting" {
-		t.Fatalf("the call the agent asked about shows %+v, want it waiting", *call.Approval)
+	return session, watchChat(t, app, session, "screen-"+session, nil)
+}
+
+// askedAbout has the chat's agent ask to run command, and returns the call's row once attn answered it or holds it.
+func askedAbout(t *testing.T, w *world, app *testworld.Peer, fake approvalFake, screen *chatScreen, session, command string) chatRow {
+	t.Helper()
+	var before []string
+	for _, r := range screen.rows {
+		before = append(before, r.ID)
 	}
-	return session, screen, call
+	fake.ask(t, w, app, session, command)
+	return screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "call" && r.Subject == command && r.Approval != nil && !slices.Contains(before, r.ID)
+	})
+}
+
+// awaitHeld has the chat's agent ask to run command and waits until the call waits on a card.
+func awaitHeld(t *testing.T, w *world, app *testworld.Peer, fake approvalFake, screen *chatScreen, session, command string) chatRow {
+	t.Helper()
+	asking := len(app.Log())
+	call := askedAbout(t, w, app, fake, screen, session, command)
+	if call.Approval.State != "waiting" {
+		t.Fatalf("the call to %q shows %+v, want it waiting", command, *call.Approval)
+	}
+	testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	return call
 }
 
 func approve(t *testing.T, app *testworld.Peer, session, call, request, choice, words string) protocol.ChatResultMessage {
@@ -192,7 +221,7 @@ func TestWithApprovalsOffAChatAllowsItsAgentsRequestAtOnce(t *testing.T) {
 			session := acpChat(t, w, app, fake.harness, "")
 			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 			asking := len(app.Log())
-			fake.ask(t, w, app, session)
+			fake.ask(t, w, app, session, "rm -rf build")
 			if got := fake.heard(t, w); !got.allowed {
 				t.Fatalf("with approvals off the agent heard %+v, want its call allowed", got)
 			}

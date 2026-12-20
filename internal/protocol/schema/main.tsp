@@ -13065,22 +13065,44 @@ model ChatCallRow {
 }
 
 // waiting: the agent waits for the user's answer, which chat_approve gives.
-// allowed and refused: the user answered with choice. cancelled: a stop
-// answered it, or its agent stopped waiting.
+// allowed: the user answered with choice, or rule allowed it with no answer.
+// refused: the user answered with choice. cancelled: a stop answered it, or
+// its agent stopped waiting.
 enum ChatCallApprovalState { waiting, allowed, refused, cancelled }
 
 enum ChatApprovalChoice { now, session, always, refuse }
 
 model ChatCallApproval {
   state: ChatCallApprovalState;
-  // While waiting: the pattern choices the card offers, the exact command
-  // first; empty until attn reads commands, and when it cannot read the call.
-  choices?: string[][];
+  // While waiting: the words patterns are made of. Each shell command no rule
+  // covers yet as its words in shell text, a fetch's site as one word, or one
+  // empty command for any other tool; empty when attn cannot read the call.
+  commands?: string[][];
+  // While waiting: per choice, for each command, 0 for the command exact or k
+  // for its first k words plus " *"; the exact choice first.
+  choices?: int32[][];
   // While waiting: the choice the card starts on.
   pick?: int32;
   choice?: ChatApprovalChoice;
+  // The rule that allowed the call, or the first rule the answer made.
+  rule?: ApprovalRule;
   // refuse's: the user's words.
   words?: string;
+}
+
+enum ApprovalRuleScope { session, always }
+
+// A lasting yes: calls of tool that pattern matches run with no card. A
+// shell pattern is words with an optional trailing " *"; a fetch's is its
+// site; any other tool's is empty and matches every call. session holds in
+// made_in until it closes; always in every chat of the profile until revoked.
+model ApprovalRule {
+  id: string;
+  tool: string;
+  pattern: string;
+  scope: ApprovalRuleScope;
+  made_in: SessionID;
+  made_at: string;
 }
 
 // Two or more calls that a run that is over made in a row, with what the
@@ -13213,9 +13235,10 @@ model ChatStopMessage {
 }
 
 // Answers the request a chat's agent sent before it runs the call: now lets
-// it run this once; refuse refuses it, with the user's words. A chat
-// answers a call once: the same answer again changes nothing, and another
-// is refused. session and always are refused until attn keeps rules.
+// it run this once; session and always also keep a rule for each of
+// patterns, which must be one of the card's choices rendered; refuse refuses
+// it, with the user's words. A chat answers a call once: the same answer
+// again changes nothing, and another is refused.
 @extension("x-on", #{ session: "session_id" })
 model ChatApproveMessage {
   cmd: "chat_approve";
@@ -13252,12 +13275,29 @@ model ChatModelMessage {
   effort?: string;
 }
 
-// Answers chat_send, chat_stop, chat_approve, chat_continue and chat_model.
+// Answers chat_send, chat_stop, chat_approve, chat_continue, chat_model,
+// approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;
   success: boolean;
   error?: string;
+  // approval_rules': the rules of the client's profile, oldest first.
+  rules?: ApprovalRule[];
+}
+
+// Lists the approval rules of the client's profile.
+model ApprovalRulesMessage {
+  cmd: "approval_rules";
+  request_id: string;
+}
+
+// Deletes one approval rule of the client's profile, so the calls it allowed
+// wait for an answer again.
+model ApprovalRuleRevokeMessage {
+  cmd: "approval_rule_revoke";
+  request_id: string;
+  id: string;
 }
 
 // What a chat harness's provider needs on a machine, as the harness lists

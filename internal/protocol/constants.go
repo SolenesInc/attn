@@ -124,6 +124,8 @@ const (
 	CmdChatSend                   = "chat_send"
 	CmdChatStop                   = "chat_stop"
 	CmdChatApprove                = "chat_approve"
+	CmdApprovalRules              = "approval_rules"
+	CmdApprovalRuleRevoke         = "approval_rule_revoke"
 	CmdChatContinue               = "chat_continue"
 	CmdChatModel                  = "chat_model"
 	CmdChatProviders              = "chat_providers"

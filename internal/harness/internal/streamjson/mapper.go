@@ -516,11 +516,12 @@ func (fx *effects) Ask(a claudesdk.Ask) {
 		fx.answers = append(fx.answers, claudesdk.Answer{ID: a.ID, Err: err.Error()})
 		return
 	}
-	on, call := approval.On(fx.m.h.host), ""
-	if on {
-		call = fx.heldCall(ask)
+	if !approval.On(fx.m.h.host) {
+		port{fx}.Answer(request, approval.AllowOnce{})
+		return
 	}
-	approval.Ask(fx.st, on, call, request, port{fx})
+	call, asked := fx.heldCall(ask)
+	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, asked, request, port{fx})
 }
 
 type heldAsk struct {
@@ -528,12 +529,13 @@ type heldAsk struct {
 	Input json.RawMessage `json:"input,omitempty"`
 }
 
-func (fx *effects) heldCall(ask claudesdk.CanUseToolRequest) string {
+func (fx *effects) heldCall(ask claudesdk.CanUseToolRequest) (string, chatlog.Call) {
 	toolUse := ask.Options.ToolUseID
 	if _, known := fx.call(toolUse); !known {
 		fx.callInput(toolUse, ask.ToolName, ask.ToolInput, "")
 	}
-	return callID(fx.m.agent.ID, toolUse)
+	id := callID(fx.m.agent.ID, toolUse)
+	return id, fx.m.view.calls[id]
 }
 
 func (fx *effects) Cancel(c claudesdk.Cancel) {

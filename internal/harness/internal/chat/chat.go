@@ -12,10 +12,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -511,10 +513,12 @@ func (c *Chat) approve(ctx context.Context, call string, a harness.Approval) err
 	switch a.Choice {
 	case harness.ApproveNow:
 		answer.Choice = chatlog.ChoiceNow
+	case harness.ApproveSession:
+		answer.Choice = chatlog.ChoiceSession
+	case harness.ApproveAlways:
+		answer.Choice = chatlog.ChoiceAlways
 	case harness.ApproveRefuse:
 		answer.Choice = chatlog.ChoiceRefuse
-	case harness.ApproveSession, harness.ApproveAlways:
-		return fmt.Errorf("a chat keeps no lasting rules yet: answer %s or %s", harness.ApproveNow, harness.ApproveRefuse)
 	default:
 		return fmt.Errorf("a chat takes no answer %q", a.Choice)
 	}
@@ -527,12 +531,47 @@ func (c *Chat) approve(ctx context.Context, call string, a harness.Approval) err
 		if i < 0 || held[i].Answer.Choice != "" {
 			return c.answered(ctx, call, answer.Choice)
 		}
+		if answer.Rule == nil && (answer.Choice == chatlog.ChoiceSession || answer.Choice == chatlog.ChoiceAlways) {
+			if answer.Rule, err = c.keepRules(ctx, call, protocol.ApprovalRuleScope(a.Choice), a.Patterns); err != nil {
+				return err
+			}
+		}
 		_, err = c.log.Commit(ctx, chatlog.Batch{Answers: []chatlog.Answer{answer}})
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue
 		}
 		return err
 	}
+}
+
+func (c *Chat) keepRules(ctx context.Context, call string, scope protocol.ApprovalRuleScope, patterns []string) (*protocol.ApprovalRule, error) {
+	rules, kept := c.h.host.ApprovalRules()
+	if !kept {
+		return nil, fmt.Errorf("attn keeps approval rules only at the home: answer %s or %s", harness.ApproveNow, harness.ApproveRefuse)
+	}
+	e, found, err := c.log.Entry(ctx, call)
+	if err != nil {
+		return nil, err
+	}
+	d, ok := e.Data.(chatlog.Call)
+	if !found || !ok || d.Approval == nil || d.Approval.State != chatlog.ApprovalWaiting {
+		return nil, fmt.Errorf("call %s waits on no answer", call)
+	}
+	if !offered(d.Approval, patterns) {
+		return nil, fmt.Errorf("the card for call %s offers no choice %q", call, patterns)
+	}
+	made, err := rules.Keep(c.id, scope, d.Approval.Tool, patterns)
+	if err != nil {
+		return nil, err
+	}
+	return &made[0], nil
+}
+
+func offered(a *chatlog.Approval, patterns []string) bool {
+	return slices.ContainsFunc(a.Choices, func(choice []int) bool {
+		shown := approvaljudge.Patterns(a.Commands, choice)
+		return len(shown) == len(patterns) && !slices.ContainsFunc(patterns, func(p string) bool { return !slices.Contains(shown, p) })
+	})
 }
 
 func (c *Chat) answered(ctx context.Context, call string, choice chatlog.ApprovalChoice) error {

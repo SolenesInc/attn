@@ -3,6 +3,8 @@ package chatlog
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 type Kind string
@@ -100,14 +102,21 @@ type ApprovalChoice string
 
 const (
 	ChoiceNow       ApprovalChoice = "now"
+	ChoiceSession   ApprovalChoice = "session"
+	ChoiceAlways    ApprovalChoice = "always"
 	ChoiceRefuse    ApprovalChoice = "refuse"
 	ChoiceCancelled ApprovalChoice = "cancelled"
 )
 
 type Approval struct {
-	State  ApprovalState  `json:"state"`
-	Choice ApprovalChoice `json:"choice,omitempty"`
-	Words  string         `json:"words,omitempty"`
+	State    ApprovalState          `json:"state"`
+	Tool     string                 `json:"tool,omitempty"`
+	Commands [][]string             `json:"commands,omitempty"`
+	Choices  [][]int                `json:"choices,omitempty"`
+	Pick     int                    `json:"pick,omitempty"`
+	Choice   ApprovalChoice         `json:"choice,omitempty"`
+	Rule     *protocol.ApprovalRule `json:"rule,omitempty"`
+	Words    string                 `json:"words,omitempty"`
 }
 
 type Diff struct {

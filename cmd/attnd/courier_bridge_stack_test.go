@@ -15,9 +15,13 @@ import (
 )
 
 type courierRow struct {
-	Tag   string `json:"_tag"`
-	ID    string `json:"id"`
-	Entry int64  `json:"entry"`
+	Tag      string `json:"_tag"`
+	ID       string `json:"id"`
+	Entry    int64  `json:"entry"`
+	Approval *struct {
+		State   string  `json:"state"`
+		Choices [][]int `json:"choices"`
+	} `json:"approval"`
 }
 
 type courierItem struct {

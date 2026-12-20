@@ -1,3 +1,5 @@
+CREATE INDEX approval_rules_by_session ON approval_rules(made_in) WHERE scope = 'session';
+CREATE UNIQUE INDEX approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern);
 CREATE INDEX attachments_by_owner ON attachments(profile_id, owner_kind, owner_id);
 CREATE UNIQUE INDEX desktops_one_home ON desktops(profile_id) WHERE kind = 'home';
 CREATE INDEX idx_analytics_outbox_at ON analytics_outbox(at);
@@ -67,6 +69,7 @@ CREATE TABLE adapter_terminals ( terminal_id TEXT PRIMARY KEY, owner TEXT NOT NU
 CREATE TABLE analytics_builds ( id INTEGER PRIMARY KEY, build TEXT NOT NULL UNIQUE );
 CREATE TABLE analytics_outbox ( id INTEGER PRIMARY KEY, stream TEXT NOT NULL, seq INTEGER NOT NULL, at TEXT NOT NULL, record TEXT NOT NULL, sent_at TEXT, build_id INTEGER REFERENCES analytics_builds(id), UNIQUE (stream, seq) );
 CREATE TABLE analytics_sequences ( stream TEXT PRIMARY KEY, seq INTEGER NOT NULL );
+CREATE TABLE approval_rules ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, tool TEXT NOT NULL, pattern TEXT NOT NULL, scope TEXT NOT NULL CHECK (scope IN ('session', 'always')), made_in TEXT NOT NULL, made_at TEXT NOT NULL );
 CREATE TABLE artifact_versions ( artifact_id TEXT NOT NULL REFERENCES artifacts(id), version INTEGER NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, states TEXT NOT NULL, width INTEGER NOT NULL, published_by TEXT NOT NULL, published_at_ms INTEGER NOT NULL, PRIMARY KEY (artifact_id, version) );
 CREATE TABLE artifacts ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, owner_seed_id TEXT, owner_session_id TEXT, name TEXT NOT NULL, created_at_ms INTEGER NOT NULL, withdrawn_at_ms INTEGER, CHECK ((owner_seed_id IS NULL) != (owner_session_id IS NULL)) );
 CREATE TABLE ask_amendments ( ask_id TEXT NOT NULL, seq INTEGER NOT NULL, markdown TEXT NOT NULL, amended_at TEXT NOT NULL, PRIMARY KEY (ask_id, seq) );

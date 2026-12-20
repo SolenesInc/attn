@@ -64,7 +64,8 @@ const RecordedPrompt = "recorded"
 //	subagent <fifo>  starts a call of a background subagent and holds the turn until attn cancels it. Once it has
 //	                 answered the cancel, it waits for a writer to open fifo, then sends words of the stopped work and
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
-//	ask              asks attn's permission and answers with the option attn chose
+//	ask [command]    asks attn's permission to run command, rm -rf build when none is named, in a call of its own, and
+//	                 answers with the option attn chose
 //	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
 //	                 printed
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
@@ -592,7 +593,11 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		answer := make(chan json.RawMessage, 1)
 		a.pending[string(ask)] = answer
 		a.mu.Unlock()
-		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": "ask", "title": "rm -rf build", "kind": "execute", "rawInput": map[string]any{"command": "rm -rf build"}}, "options": []any{
+		run, call := "rm -rf build", "ask"
+		if arg != "" {
+			run, call = arg, "ask-"+string(ask)
+		}
+		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "title": run, "kind": "execute", "rawInput": map[string]any{"command": run}}, "options": []any{
 			map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
 			map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
 			map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},

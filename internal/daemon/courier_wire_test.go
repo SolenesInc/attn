@@ -31,10 +31,15 @@ type chatRow struct {
 	From      int64  `json:"from"`
 	To        int64  `json:"to"`
 	RequestID string `json:"requestId"`
+	Subject   string `json:"subject"`
 	Approval  *struct {
-		State  string `json:"state"`
-		Choice string `json:"choice"`
-		Words  string `json:"words"`
+		State    string                 `json:"state"`
+		Commands [][]string             `json:"commands"`
+		Choices  [][]int                `json:"choices"`
+		Pick     *int                   `json:"pick"`
+		Choice   string                 `json:"choice"`
+		Rule     *protocol.ApprovalRule `json:"rule"`
+		Words    string                 `json:"words"`
 	} `json:"approval"`
 	Withdrawn []struct {
 		Text string `json:"text"`

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f6aed6b7d2e0";
+pub const PROTOCOL_VERSION: &str = "6dff48aa0f1a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -492,6 +492,60 @@ impl ApplyMonitorViewMessage {
 pub struct ApplyMonitorViewResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationOutcome>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ApprovalRule {
+    pub id: String,
+    pub made_at: String,
+    pub made_in: SessionID,
+    pub pattern: String,
+    pub scope: ApprovalRuleScope,
+    pub tool: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalRuleRevokeMessage {
+    pub cmd: String,
+    pub id: String,
+    pub request_id: String,
+}
+
+impl Default for ApprovalRuleRevokeMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "approval_rule_revoke".to_string(),
+            id: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl ApprovalRuleRevokeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+pub type ApprovalRuleScope = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalRulesMessage {
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl Default for ApprovalRulesMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "approval_rules".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl ApprovalRulesMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApprovePRMessage {
@@ -3201,9 +3255,13 @@ pub struct ChatCallApproval {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<ChatApprovalChoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub choices: Option<Vec<Vec<String>>>,
+    pub choices: Option<Vec<Vec<i64>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<Vec<String>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pick: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<ApprovalRule>,
     pub state: ChatCallApprovalState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
@@ -3664,6 +3722,8 @@ pub struct ChatResultMessage {
     pub error: Option<String>,
     pub event: String,
     pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<Vec<ApprovalRule>>,
     pub success: bool,
 }
 
@@ -3673,6 +3733,7 @@ impl Default for ChatResultMessage {
             error: Default::default(),
             event: "chat_result".to_string(),
             request_id: Default::default(),
+            rules: Default::default(),
             success: Default::default(),
         }
     }

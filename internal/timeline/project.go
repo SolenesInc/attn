@@ -148,10 +148,13 @@ func presentApproval(a *chatlog.Approval) *protocol.ChatCallApproval {
 	if a == nil {
 		return nil
 	}
-	shown := &protocol.ChatCallApproval{State: protocol.ChatCallApprovalState(a.State), Words: optional(a.Words)}
+	shown := &protocol.ChatCallApproval{State: protocol.ChatCallApprovalState(a.State), Rule: a.Rule, Words: optional(a.Words)}
 	switch a.Choice {
-	case chatlog.ChoiceNow, chatlog.ChoiceRefuse:
+	case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways, chatlog.ChoiceRefuse:
 		shown.Choice = protocol.Ptr(protocol.ChatApprovalChoice(a.Choice))
+	}
+	if a.State == chatlog.ApprovalWaiting && len(a.Choices) > 0 {
+		shown.Commands, shown.Choices, shown.Pick = a.Commands, a.Choices, protocol.Ptr(a.Pick)
 	}
 	return shown
 }

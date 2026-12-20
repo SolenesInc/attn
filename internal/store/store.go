@@ -576,6 +576,7 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 		{"sessions", "DELETE FROM sessions WHERE id = ?", []any{id}},
 		{"session_pull_requests", `DELETE FROM session_pull_requests WHERE session_id=? AND NOT EXISTS(SELECT 1 FROM pull_request_watches w WHERE w.session_id=session_pull_requests.session_id AND w.pr_id=session_pull_requests.pr_id AND w.address NOT LIKE 'session:%')`, []any{id}},
 		{"pull_request_watches", `DELETE FROM pull_request_watches WHERE address=?`, []any{"session:" + id}},
+		{"approval_rules", "DELETE FROM approval_rules WHERE scope = 'session' AND made_in = ?", []any{id}},
 	}
 	for _, table := range sessionOwnedTables {
 		statements = append(statements, struct {

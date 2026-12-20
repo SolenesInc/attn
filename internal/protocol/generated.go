@@ -581,6 +581,50 @@ type ApplyMonitorViewResult struct {
 	Outcome *ConversationOutcome `json:"outcome,omitempty,omitzero"`
 }
 
+type ApprovalRule struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// MadeAt corresponds to the JSON schema field "made_at".
+	MadeAt string `json:"made_at"`
+
+	// MadeIn corresponds to the JSON schema field "made_in".
+	MadeIn SessionID `json:"made_in"`
+
+	// Pattern corresponds to the JSON schema field "pattern".
+	Pattern string `json:"pattern"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope ApprovalRuleScope `json:"scope"`
+
+	// Tool corresponds to the JSON schema field "tool".
+	Tool string `json:"tool"`
+}
+
+type ApprovalRuleRevokeMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type ApprovalRuleScope string
+
+const ApprovalRuleScopeAlways ApprovalRuleScope = "always"
+const ApprovalRuleScopeSession ApprovalRuleScope = "session"
+
+type ApprovalRulesMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type ApprovePRMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -2933,10 +2977,16 @@ type ChatCallApproval struct {
 	Choice *ChatApprovalChoice `json:"choice,omitempty,omitzero"`
 
 	// Choices corresponds to the JSON schema field "choices".
-	Choices [][]string `json:"choices,omitempty,omitzero"`
+	Choices [][]int `json:"choices,omitempty,omitzero"`
+
+	// Commands corresponds to the JSON schema field "commands".
+	Commands [][]string `json:"commands,omitempty,omitzero"`
 
 	// Pick corresponds to the JSON schema field "pick".
 	Pick *int `json:"pick,omitempty,omitzero"`
+
+	// Rule corresponds to the JSON schema field "rule".
+	Rule *ApprovalRule `json:"rule,omitempty,omitzero"`
 
 	// State corresponds to the JSON schema field "state".
 	State ChatCallApprovalState `json:"state"`
@@ -3364,6 +3414,9 @@ type ChatResultMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
+
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []ApprovalRule `json:"rules,omitempty,omitzero"`
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`

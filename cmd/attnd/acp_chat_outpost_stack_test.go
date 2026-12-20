@@ -356,3 +356,47 @@ func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDurin
 		t.Fatalf("the chat on the outpost reads %s, want %q", raw, want)
 	}
 }
+
+func TestAChatOnAnOutpostKeepsNoLastingRuleAndItsCardOffersOnlyNowAndRefuse(t *testing.T) {
+	t.Parallel()
+	pair := acpChatOutpostPair(t)
+	app, outpostApp := pair.App, pair.Outpost.App()
+	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "chat_approvals_enabled", Value: "true", RequestID: protocol.Ptr("approvals-on")},
+		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "approvals-on" })
+	testworld.Await(outpostApp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["chat_approvals_enabled"] == "true" })
+	session := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	screen := watchCourier(t, app, session, "screen-1", nil)
+	screen.next()
+	screen.ack()
+	sendToChat(t, app, session, "ask-1", "ask git push origin main")
+	pair.Outpost.AwaitACPRead(acpPrompt)
+	waiting := func(r courierRow) bool { return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" }
+	screen.awaitRows(func(rows []courierRow) bool { return slices.ContainsFunc(rows, waiting) })
+	call := screen.rows[slices.IndexFunc(screen.rows, waiting)]
+	if len(call.Approval.Choices) != 0 {
+		t.Fatalf("the card on the outpost offers choices %v, want none: attn keeps rules only at the home", call.Approval.Choices)
+	}
+
+	approve := func(request string, choice protocol.ChatApprovalChoice, patterns ...string) protocol.ChatResultMessage {
+		return testworld.Request(app, protocol.ChatApproveMessage{Cmd: protocol.CmdChatApprove, RequestID: request, SessionID: protocol.SessionID(session), Call: call.ID, Choice: choice, Patterns: patterns},
+			protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
+	}
+	for _, choice := range []protocol.ChatApprovalChoice{protocol.ChatApprovalChoiceSession, protocol.ChatApprovalChoiceAlways} {
+		if r := approve("lasting-"+string(choice), choice, "git push *"); r.Success || !strings.Contains(protocol.Deref(r.Error), "only at the home") {
+			t.Fatalf("%s on the outpost's card answered success=%v %q, want it refused saying rules are kept only at the home", choice, r.Success, protocol.Deref(r.Error))
+		}
+	}
+	if r := approve("now-1", protocol.ChatApprovalChoiceNow); !r.Success {
+		t.Fatalf("now on the outpost's card: %s", protocol.Deref(r.Error))
+	}
+	var answer struct {
+		Outcome struct {
+			OptionID string `json:"optionId"`
+		} `json:"outcome"`
+	}
+	if read := pair.Outpost.AwaitACPRead(fakeagent.ACPPermission); json.Unmarshal([]byte(read.Text), &answer) != nil || answer.Outcome.OptionID != "once" {
+		t.Fatalf("after now the outpost's agent read %q, want its call allowed once", read.Text)
+	}
+}

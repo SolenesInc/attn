@@ -315,6 +315,7 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"analytics_builds":                  true,
 		"analytics_outbox":                  true,
 		"analytics_sequences":               true,
+		"approval_rules":                    true,
 		"artifact_versions":                 true,
 		"artifacts":                         true,
 		"ask_amendments":                    true,

@@ -59,8 +59,12 @@ func (h adapterHost) Records() harness.ServerRecords           { return hostReco
 func (h adapterHost) Clock() harness.Clock                     { return hostClock(h) }
 func (h adapterHost) Notifications() harness.HostNotifications { return hostNotifications(h) }
 func (h adapterHost) Profiles() harness.HostProfiles           { return hostProfiles(h) }
-func (h adapterHost) DataDir() string                          { return h.d.dataRoot }
-func (h adapterHost) DaemonSocket() string                     { return h.d.socketPath }
+
+func (h adapterHost) ApprovalRules() (harness.HostApprovalRules, bool) {
+	return hostApprovalRules(h), !h.d.enrollmentStatus().IsOutpost()
+}
+func (h adapterHost) DataDir() string      { return h.d.dataRoot }
+func (h adapterHost) DaemonSocket() string { return h.d.socketPath }
 
 func (h adapterHost) ListenAgentSocket(path string) (net.Listener, error) {
 	return h.d.listenAgentSocket(path)
@@ -512,6 +516,32 @@ func (h hostNotifications) Resolve(id string) error {
 		h.d.announceCommitted()
 	}
 	return nil
+}
+
+type hostApprovalRules adapterHost
+
+func (h hostApprovalRules) InScope(s harness.SessionID) ([]protocol.ApprovalRule, error) {
+	profile, err := h.profileOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return h.d.store.ApprovalRulesInScope(profile, s)
+}
+
+func (h hostApprovalRules) Keep(s harness.SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string) ([]protocol.ApprovalRule, error) {
+	profile, err := h.profileOf(s)
+	if err != nil {
+		return nil, err
+	}
+	return h.d.store.KeepApprovalRules(profile, s, scope, tool, patterns, time.Now())
+}
+
+func (h hostApprovalRules) profileOf(s harness.SessionID) (string, error) {
+	session := h.d.store.Get(s)
+	if session == nil {
+		return "", fmt.Errorf("session %s is not open", s)
+	}
+	return session.ProfileID, nil
 }
 
 type hostProfiles adapterHost
