@@ -2,18 +2,26 @@ use std::sync::Arc;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, WebPkiSupportedAlgorithms, aws_lc_rs};
-use rustls::pki_types::{
-    CertificateDer, PrivatePkcs8KeyDer, ServerName, SubjectPublicKeyInfoDer, UnixTime,
-};
+pub use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::pki_types::{CertificateDer, ServerName, SubjectPublicKeyInfoDer, UnixTime};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
+use rustls::time_provider::TimeProvider;
 use rustls::{
     ClientConfig, ClientConnection, CommonState, DigitallySignedStruct, Error, PeerMisbehaved,
     ServerConfig, ServerConnection, SignatureScheme,
 };
 
+mod frame;
+mod transport;
+
+pub use transport::{Command, Event, MAX_FRAME, Side, Transport, WINDOWS, Windows};
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod simulation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyKind {
@@ -67,7 +75,7 @@ fn answering_with(
     provider: Arc<CryptoProvider>,
     keys: Arc<dyn ResolvesServerCert>,
 ) -> Result<Arc<ServerConfig>, Error> {
-    let mut config = ServerConfig::builder_with_provider(provider)
+    let mut config = ServerConfig::builder_with_details(provider, Arc::new(FixedTime))
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()
         .with_cert_resolver(keys);
@@ -76,19 +84,22 @@ fn answering_with(
 }
 
 pub fn dialing(order: &[KeyKind]) -> Result<Arc<ClientConfig>, Error> {
-    let provider = provider();
+    dialing_with(provider(), order).map(Arc::new)
+}
+
+fn dialing_with(provider: Arc<CryptoProvider>, order: &[KeyKind]) -> Result<ClientConfig, Error> {
     let verifier = ProofOfKey {
         order: order.iter().map(|kind| kind.scheme()).collect(),
         algorithms: provider.signature_verification_algorithms,
     };
-    let mut config = ClientConfig::builder_with_provider(provider)
+    let mut config = ClientConfig::builder_with_details(provider, Arc::new(FixedTime))
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
     config.enable_sni = false;
     config.resumption = rustls::client::Resumption::disabled();
-    Ok(Arc::new(config))
+    Ok(config)
 }
 
 pub fn dial(config: Arc<ClientConfig>) -> Result<ClientConnection, Error> {
@@ -107,6 +118,15 @@ pub fn peer_key(connection: &CommonState) -> Option<&[u8]> {
         .peer_certificates()?
         .first()
         .map(|key| key.as_ref())
+}
+
+#[derive(Debug)]
+struct FixedTime;
+
+impl TimeProvider for FixedTime {
+    fn current_time(&self) -> Option<UnixTime> {
+        Some(UnixTime::since_unix_epoch(std::time::Duration::ZERO))
+    }
 }
 
 #[derive(Debug)]
