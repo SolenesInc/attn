@@ -39,6 +39,11 @@ func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *te
 	})
 }
 
+func exitedSince(app *testworld.Peer, mark int, session string) {
+	app.T.Helper()
+	testworld.AwaitSince(app, mark, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })
+}
+
 func peekExit(t *testing.T, cli *client.Client, session, showing string) (protocol.AgentPeekExit, string) {
 	t.Helper()
 	peek, err := cli.AgentPeek(session)
@@ -61,7 +66,9 @@ func TestASpawnThatExitsImmediatelyKeepsItsNewScreenAcrossRestart(t *testing.T) 
 			term.PaintScreen("Cannot start: missing credentials")
 			term.Exit(1)
 		})
+		mark := app.EventCount()
 		session := w.Spawn(app, fakeagent.Claude, w.Path("quick-exit"))
+		exitedSince(app, mark, session)
 		for _, restart := range []bool{false, true} {
 			if restart {
 				w.restart()
@@ -76,9 +83,11 @@ func TestASpawnThatExitsImmediatelyKeepsItsNewScreenAcrossRestart(t *testing.T) 
 			term.Exit(1)
 		})
 		app = w.App()
+		mark = app.EventCount()
 		w.Spawn(app, fakeagent.Claude, w.Path("quick-exit"), func(m *protocol.SpawnSessionMessage) {
 			m.ID = protocol.SessionID(session)
 		})
+		exitedSince(app, mark, session)
 		for _, restart := range []bool{false, true} {
 			if restart {
 				w.restart()
