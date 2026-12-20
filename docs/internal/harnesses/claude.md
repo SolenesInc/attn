@@ -1,7 +1,9 @@
 # Claude Code
 
 Claude Code runs in a terminal session and, behind `chat_agents_enabled`, in
-a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
+a chat. attn also starts it with no session, for model discovery, one-shots,
+the vision check and the model call spare. Rules for adding claims:
+[Harness behavior](../harnesses.md).
 
 ## Terminal
 
@@ -365,6 +367,220 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
   - Compact boundary entries flush to the transcript JSONL only on exit
     (SIGTERM) `[2.1.318]`.
 
+## Chat
+
+The chat adapter runs the `claude` installed on the chat's machine over
+stream-json. Its mapper, `internal/harness/internal/streamjson`, drives the
+CLI through attn's port of the Claude Agent SDK (`internal/claudesdk`), which
+mirrors Agent SDK 0.3.353 and the Claude Code it pairs with, 2.1.353
+(`claudesdk.Pinned`). [SDK parity](../sdk-parity.md) says how the port is checked
+against the SDK, and the [SDK contract](../sdk-contract/) pages say what the SDK at
+the pin does. [attn chat](../sdk-contract/attn-chat.md) covers the options attn
+passes, so this part links it instead of repeating it. Versions in this part
+are Claude Code's. A claim with a version and no probe date rests on the
+recording or contract page it names.
+
+### Handshake and sessions
+
+- **Install:** attn downloads no Claude Code. On a machine without `claude`,
+  the chat's harness says "Claude Code is not installed on <machine>" and
+  gives Anthropic's install command (https://code.claude.com/docs/en/setup).
+  Removing it is left to the user.
+- **Identity:** `claude.Identity` removes the variables of a Claude Code
+  session attn runs inside, sets `CLAUDE_CODE_ENTRYPOINT=attn`, and sets
+  `CLAUDE_CODE_ARTIFACT=0` unless the environment names it. Chats, model
+  discovery, one-shots, the vision check and the spare all start Claude Code
+  with it. The entrypoint changes the `user-agent`, the built-in agents and
+  the context in the first message. Argv, stdin and the stdout frames stay as
+  they are under the SDK's own entrypoint
+  ([attn's entrypoint](../sdk-contract/attn-chat.md#attns-entrypoint))
+  `[2.1.353]`.
+- **Start:** the port turns attn's options into argv, environment and the
+  `initialize` request, and attn writes the first prompt only after the CLI
+  answers `initialize` ([Start](../sdk-contract/attn-chat.md#start))
+  `[2.1.353]`.
+- **Floor:** attn drives Claude Code 2.1.349 (`claudesdk.Floor`) or newer.
+  A chat reads `claude_code_version` from the `initialize` answer, and on an
+  older CLI it fails the waiting prompts as unsent ("attn could not start the
+  agent") and stops the CLI. Health names the version each machine runs beside
+  the floor and the pin, and an older one as too old. The
+  [nightly matrix](../sdk-parity.md#the-nightly-matrix) runs the floor each
+  night beside the pin and the newest CLI.
+- **Resume:** a chat's claude started again gets `--resume` with the
+  `session_id` of its last `system/init`, and the next request carries the
+  whole conversation (probe on 2026-12-20: 8 messages after a switch to
+  Codex and back) `[2.1.353]`. A resume the CLI refuses ends the run with a
+  reset notice, and the next prompt starts a new conversation
+  ([Resume](../sdk-contract/attn-chat.md#resume)).
+- **Daemon restart:** the CLI runs in the harness host, so `attn daemon
+  stop` and `ensure` leave it running, and the next words went to the same
+  process (probe on 2026-12-20) `[2.1.353]`.
+- **Close:** attn ends stdin, waits `claudesdk.CloseGrace` (2 s), sends
+  SIGTERM, and SIGKILL after `claudesdk.KillAfter` (5 s), as the SDK does.
+  On a closed chat the CLI exited 0, 113 ms after its stdin ended, with no
+  signal (probe on 2026-12-20) `[2.1.353]`.
+- **Title:** attn passes `title: "attn chat"` on a new session and titles
+  the chat itself from its first prompt. Without the title the CLI asked a
+  small model for one on some turns: three turns made 1, 3 and 1 model
+  requests, and 1, 1 and 1 with it (probe on 2026-12-20, fake API)
+  `[2.1.353]`.
+
+### attn's tools and instructions
+
+- **Both in `initialize`:** attn appends its launch instructions to the
+  `claude_code` system prompt preset. When the chat gets attn's tools, attn
+  also names its `/mcp` as the HTTP server `attn`, with the header
+  `Authorization: Bearer ${ATTN_AGENT_CREDENTIAL}`. Both travel in the
+  `initialize` request, and the CLI expands the credential from its own
+  environment, where attn puts it
+  ([Start](../sdk-contract/attn-chat.md#start)) `[2.1.353]`.
+- **On every start:** attn passes both each time it starts the chat's claude,
+  a resume included, so a claude started again has attn's tools and
+  instructions too.
+
+### Work it starts by itself
+
+- **Own turns:** when background work ends, the CLI starts a turn with
+  nothing on stdin. Work that ends during a turn starts the next run right
+  after that turn's `result`
+  ([Background work](../sdk-contract/attn-chat.md#background-work))
+  `[2.1.353]`. attn shows each as a run of its own that ends at its
+  `result`, and first notes which work ended, such as "Build in the
+  background finished" (`attn-chat/background-command`).
+- **Kept running:** attn does not stop an idle chat's claude while the CLI
+  reports a background task, so the task's end can still start its turn.
+- **Input during a run:** attn holds a prompt until the run's `result`. When
+  background work then keeps the run open, attn sends the prompt at
+  `priority: "later"` and shows its reply in that run. The CLI starts it at
+  once as a turn of its own, without waiting for the background work
+  ([turns](../sdk-contract/turns.md), `turns/priority-later-during-subagent`)
+  `[2.1.353]`.
+- **Subagents:** an `Agent` call runs its subagent in the background, and
+  the subagent's messages carry `parent_tool_use_id`
+  ([Background work](../sdk-contract/attn-chat.md#background-work))
+  `[2.1.353]`. attn shows the subagent as the `Agent` call that started it,
+  with the subagent's calls under it. The call takes its title from
+  `task_progress` and its status, report and duration from
+  `task_notification` (`attn-chat/subagent`).
+- **Stopping:** attn sends `interrupt` once per run, and never before the
+  `initialize` answer. The stopped run's `result` carries a
+  `terminal_reason` such as `aborted_tools`, and the CLI exits 1 once its
+  stdin ends ([Compaction and interrupt](../sdk-contract/attn-chat.md#compaction-and-interrupt))
+  `[2.1.353]`. attn ends a run it stopped as interrupted when the reason
+  starts with `aborted_`, and does not read that exit as a failure.
+
+### Usage and calls
+
+- **Cost:** a `result`'s `total_cost_usd` is the session's cost so far, and
+  it grows across a resume in a new process: `attn-chat/resume` reported
+  0.00484 USD after its first run and 0.00968 after its second, in a second
+  process `[2.1.353]`. attn records that total on each run's end, and
+  reports each run's own share, the difference, as the chat's spend.
+- **Tokens and context:** a `result`'s `usage` holds the run's tokens. attn
+  shows how full the run's last model call left the context: that call's
+  tokens, from its `message_start` and `message_delta` stream events,
+  against the `contextWindow` in the `result`'s `modelUsage` `[2.1.353]`.
+  A `/compact` run calls no model, so its end shows no context
+  (`attn-chat/compaction`).
+- **Calls:** with `includePartialMessages`, text and thinking arrive as
+  `stream_event` deltas. A call opens at its `tool_use`
+  `content_block_start`, gets its input from the `assistant` message, and
+  ends at its `tool_result` in a `user` message, failed when `is_error` is
+  set ([A turn](../sdk-contract/attn-chat.md#a-turn)) `[2.1.353]`. attn picks
+  a call's kind from the tool name and shows the diff of an `Edit` or a
+  `Write`.
+- **Compaction:** attn shows "Claude compacted the context" in place of
+  `/compact`'s replayed output
+  ([Compaction and interrupt](../sdk-contract/attn-chat.md#compaction-and-interrupt))
+  `[2.1.353]`.
+- **Claude Code's own lines:** attn shows a `system/informational` line of a
+  level other than `info`, and a `system/model_refusal_fallback` line, as a
+  notice. A refused reply showed "Opus 5.5's safeguards stopped the response
+  above · continuing once with that noted" (`attn-chat/refusal-retry`)
+  `[2.1.353]`.
+- **Signed out:** a 401 ends the run failed, and attn marks it signed out
+  ([Model errors](../sdk-contract/attn-chat.md#model-errors)) `[2.1.353]`.
+- **Usage limits:** `rate_limit_event`, and an `assistant` reply whose
+  `error` is `rate_limit`, carry `sdk.d.ts`'s `SDKRateLimitInfo`. attn holds
+  a `rejected` limit that no overage covers, and a run that then fails names
+  the limit, such as "Five-hour limit", and when it resets. No recording shows
+  one: on the fake API a 429 only retries
+  ([Model errors](../sdk-contract/attn-chat.md#model-errors)).
+
+### Permissions
+
+- **Every call allowed:** attn answers each `can_use_tool` at once, allowing
+  the call with its input unchanged, and refuses every other callback. A call
+  the session's permission mode allows sends no `can_use_tool`
+  ([A turn](../sdk-contract/attn-chat.md#a-turn)) `[2.1.353]`. attn
+  disallows `AskUserQuestion`.
+- **Starting mode:** a chat starts in the mode a settings file names, or in
+  auto when none does ([Start](../sdk-contract/attn-chat.md#start))
+  `[2.1.353]`. `claude.SettingsNameAMode` reads the files the CLI reads.
+
+### Model and sign-in
+
+- **Models and account:** the chat's model list and sign-in status come from
+  [model discovery](#model-discovery), and a chat delegation's `--model` must
+  be one of those models.
+- **Starting model:** a chat whose person picked a model starts claude with
+  that `model` and `effort`. Otherwise attn passes neither. Each
+  `system/init` reports the model the CLI runs `[2.1.353]`, and attn takes
+  it as the chat's model.
+- **Switching:** attn sends a pick made in a running chat before its next
+  prompt: `set_model` for a model, and `apply_flag_settings` with
+  `effortLevel` for an effort ([control](../sdk-contract/control.md),
+  [settings](../sdk-contract/settings.md)). When Claude Code refuses, the chat
+  says it could not switch the model, and the prompt still goes.
+- **Sign-in and sign-out:** attn runs `claude auth login` and `claude auth
+  logout` in a terminal on the chat's machine, then discovers again. It
+  offers sign-out when the `account`'s `tokenSource` names a source.
+
+## Headless
+
+Model discovery, one-shots, the vision check and the model call spare start
+Claude Code through the port with no chat. [Headless](../sdk-contract/headless.md)
+says what the SDK at the pin does with their options. None of them passes
+`--print`.
+
+### Model discovery
+
+`[2.1.353]`
+
+- **One `initialize`:** discovery runs `query.Startup` in a scratch
+  `attn-model-discovery-*` folder with no tools, no MCP servers, no session
+  persistence and `disableAllHooks`, and closes the CLI after the
+  `initialize` answer and one `get_settings` (`Query.Settings`, an
+  [attn addition](../sdk-parity.md#attn-additions)). It takes about 0.11 s
+  (probe on 2026-12-20, with an API key).
+- **What it reads:** `claude_code_version`, which Health shows, so no
+  `claude --version` runs beside it. The `models` (`default`, `opus`,
+  `fable`, `sonnet` and `haiku`), each with `supportsEffort` and
+  `supportedEffortLevels`, and no default effort, per model or for the list
+  (also on 2.1.337). The `account`: `apiProvider`, `apiKeySource`,
+  `tokenSource`, and the email or organization once signed in.
+- **Signed in:** with no sign-in and no key, the `account` answers
+  `tokenSource` `none`, no `apiKeySource` and `apiProvider` `firstParty`.
+  attn takes the CLI as signed in when a token or key source is named, or the
+  provider is not `firstParty`.
+- **Defaults:** attn lists `default` as an alias of the model it resolves to,
+  marks the model the `get_settings` answer applies as the default, and gives
+  each model that offers it the applied effort as its default effort.
+
+### One-shots and the vision check
+
+`[2.1.353]`
+
+- **One-shots:** `RunHeadlessTask` runs `query.Start` with
+  `claudeHeadlessOptions`: permission mode `dontAsk`, no setting sources,
+  strict MCP config, no session persistence and `title: "attn one-shot"`.
+  The title keeps the CLI from asking the model a second time for a session
+  title ([Headless](../sdk-contract/headless.md)).
+- **Vision check:** `cmd/attnd/vision_check.go` sends the question and the
+  image as one message of a stream prompt through `query.Start`, with no
+  tools, no setting sources, one turn and `title: "attn vision-check"`
+  ([Vision check](../sdk-contract/headless.md#vision-check)).
+
 ### Model call spare
 
 `[2.1.353]`
@@ -398,53 +614,3 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
   difference is mostly start-up network and sign-in work, which the fake API
   cannot show. The spare should do that work before the claim; this is not
   measured on the real API.
-- **Model list:** the `initialize` answer's `models` give `supportsEffort` and
-  `supportedEffortLevels` per model, and no default effort, per model or for
-  the list `[2.1.337]`.
-
-## Chat
-
-The chat adapter runs the `claude` installed on the chat's machine over
-stream-json, through attn's port of the Claude Agent SDK
-(`internal/claudesdk`). [attn-chat.md](../sdk-contract/attn-chat.md) holds
-what the SDK at the pin does with attn's options. Versions in this part are
-Claude Code's.
-
-### Install, version and sign-in
-
-- **Install:** attn downloads no Claude Code. On a machine without `claude`,
-  the chat's harness says so and gives Anthropic's install command
-  (https://code.claude.com/docs/en/setup).
-- **Floor:** attn drives Claude Code 2.1.349 or newer, verified on 2.1.353
-  with Agent SDK 0.3.353. Health names the version each machine runs beside
-  both, and an older one as too old.
-- **Models and account:** the `initialize` answer lists `models`, each
-  with `supportsEffort` and `supportedEffortLevels`, and the `account`:
-  `apiProvider`, `apiKeySource`, `tokenSource`, and the email or
-  organization once signed in `[2.1.353]`. Discovery reads both from one
-  `initialize` in a scratch folder, in about 0.11 s (probe on 2026-12-20,
-  with an API key: `default`, `opus`, `fable`, `sonnet` and `haiku`).
-  The chat's model list and sign-in status come from it, and a chat
-  delegation's `--model` must be one of those models.
-- **Sign-in and sign-out:** attn runs `claude auth login` and `claude auth
-  logout` in a terminal on the chat's machine, then discovers again.
-
-### Sessions
-
-- **Resume:** a chat's claude started again gets `--resume` with the
-  `session_id` of its last `system/init`, and the next request carries the
-  whole conversation (probe on 2026-12-20: 8 messages after a switch to
-  Codex and back) `[2.1.353]`. A resume the CLI refuses ends the run with a
-  reset notice (`attn-chat/lost-session`).
-- **Daemon restart:** the CLI runs in the harness host, so `attn daemon
-  stop` and `ensure` leave it running, and the next words went to the same
-  process (probe on 2026-12-20) `[2.1.353]`.
-- **Close:** attn ends stdin, waits `claudesdk.CloseGrace` (2 s), sends
-  SIGTERM, and SIGKILL after `claudesdk.KillAfter` (5 s), as the SDK does.
-  On a closed chat the CLI exited 0, 113 ms after its stdin ended, with no
-  signal (probe on 2026-12-20) `[2.1.353]`.
-- **Title:** attn passes `title: "attn chat"` on a new session and titles
-  the chat itself from its first prompt. Without the title the CLI asked a
-  small model for one on some turns: three turns made 1, 3 and 1 model
-  requests, and 1, 1 and 1 with it (probe on 2026-12-20, fake API)
-  `[2.1.353]`.

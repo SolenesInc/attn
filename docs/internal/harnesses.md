@@ -7,11 +7,13 @@ findings rather than appending probe logs.
 
 ## Per-harness references
 
-One file per harness, with a part per session kind it runs in:
+One file per harness, with a part per session kind it runs in, and one for
+what it runs with no session:
 
 - [Claude Code](harnesses/claude.md): terminal (hooks, idle compaction, trust,
-  skills, OSC 7501, MCP, mods, agent view, spare) and chat (the user's `claude`
-  over stream-json, through attn's SDK port).
+  skills, OSC 7501, MCP, mods, agent view), chat (the user's `claude` over
+  stream-json, through attn's SDK port), and headless (model discovery,
+  one-shots, the vision check, the spare).
 - [Codex](harnesses/codex.md): terminal (hooks, skills, `/side`, rollouts, local
   memories, updates, `codex exec`, shared app-server) and chat (`codex-acp` over
   ACP).
