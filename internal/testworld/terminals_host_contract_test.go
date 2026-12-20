@@ -76,7 +76,7 @@ func TestServedTerminalsAreAPTYHostToTheDaemonsBackend(t *testing.T) {
 	_ = stream.Close()
 	_ = first.Shutdown(ctx)
 
-	second, exits, _ := daemon()
+	second, _, _ := daemon()
 	if report, err := second.Recover(ctx); err != nil || report.Recovered != 1 {
 		t.Fatalf("recover after a daemon restart = %+v, %v; want the one terminal", report, err)
 	}
@@ -87,14 +87,27 @@ func TestServedTerminalsAreAPTYHostToTheDaemonsBackend(t *testing.T) {
 	if err != nil || screen.Screen == nil || !strings.Contains(screen.Screen.Text, "fix the build") {
 		t.Fatalf("screen after the restart = %+v, %v; want the prompt", screen, err)
 	}
+	stall := term.Stall(true, nil)
+	third, exits, _ := daemon()
+	if report, err := third.Recover(ctx); err != nil || report.Missing != 1 {
+		t.Fatalf("recover while the terminal stalls = %+v, %v; want it missing", report, err)
+	}
+	if alive, err := third.SessionLikelyAlive(ctx, "t1"); !alive || err != nil {
+		t.Fatalf("the stalled terminal likely alive = %v, %v; want alive", alive, err)
+	}
+	stall.Await()
+	stall.Release()
+	if report, err := third.Recover(ctx); err != nil || report.Recovered != 1 {
+		t.Fatalf("recover once the terminal answers = %+v, %v; want it recovered", report, err)
+	}
 	term.Exit(3)
 	if exit := <-exits; exit.ID != "t1" || exit.ExitCode != 3 {
 		t.Fatalf("exit = %+v, want t1 with code 3", exit)
 	}
-	if err := second.Remove(ctx, "t1"); err != nil {
+	if err := third.Remove(ctx, "t1"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
-	if alive, err := second.SessionLikelyAlive(ctx, "t1"); alive || err != nil {
+	if alive, err := third.SessionLikelyAlive(ctx, "t1"); alive || err != nil {
 		t.Fatalf("a removed terminal likely alive = %v, %v; want gone", alive, err)
 	}
 	terms.OnNextSpawn(func(quick *testworld.Terminal) { quick.Exit(1) })

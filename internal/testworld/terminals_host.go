@@ -254,6 +254,9 @@ func (c *hostConn) handle(req ptyworker.RequestEnvelope) bool {
 		}
 		return c.reply(req.ID, info)
 	case ptyworker.MethodHealth:
+		if c.server.terms.stalled(id) {
+			return c.stalledHealth(ctx, req.ID, id)
+		}
 		info, err := c.server.info(ctx, id)
 		if err != nil {
 			return c.failWith(req.ID, err)
@@ -366,6 +369,18 @@ func (c *hostConn) closed() {
 	c.server.unwatch(c)
 	for _, id := range c.pending {
 		c.server.abandon(id)
+	}
+}
+
+func (c *hostConn) stalledHealth(ctx context.Context, reqID string, id harness.TerminalID) bool {
+	alive, err := c.server.terms.SessionLikelyAlive(ctx, id)
+	switch {
+	case err != nil:
+		return c.fail(reqID, ptyworker.ErrIO, err.Error())
+	case !alive:
+		return c.fail(reqID, ptyworker.ErrSessionNotFound, "session not found")
+	default:
+		return c.reply(reqID, map[string]bool{"ok": true, "running": true})
 	}
 }
 
@@ -571,6 +586,9 @@ func (s *terminalsHost) info(ctx context.Context, id harness.TerminalID) (ptywor
 	}
 	if probe := hosted.probe; probe != nil {
 		return ptyworker.InfoResult{Running: true, Agent: hosted.params.Agent, Cols: probe.cols, Rows: probe.rows, WorkerPID: hosted.host.PID}, nil
+	}
+	if s.terms.stalled(id) {
+		return ptyworker.InfoResult{}, fmt.Errorf("terminal %s is temporarily unavailable", id)
 	}
 	info, err := s.terms.SessionInfo(ctx, id)
 	if err != nil {

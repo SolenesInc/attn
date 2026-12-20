@@ -334,6 +334,13 @@ func (b *Terminals) Recover(ctx context.Context) (ptybackend.RecoveryReport, err
 	return report, nil
 }
 
+func (b *Terminals) stalled(id harness.TerminalID) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	term := b.terminals[id]
+	return term != nil && term.stall != nil
+}
+
 func (b *Terminals) SessionLikelyAlive(_ context.Context, id harness.TerminalID) (bool, error) {
 	b.mu.Lock()
 	term := b.terminals[id]
