@@ -47,13 +47,13 @@ func (fx *effects) callStarted(id, name string) {
 	}
 }
 
-func (fx *effects) callInput(id, name string, input json.RawMessage) {
+func (fx *effects) callInput(id, name string, input json.RawMessage, parent string) {
 	if id == "" {
 		return
 	}
 	call, known := fx.call(id)
 	if !known {
-		call = chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: fx.at()}
+		call = chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: fx.at(), Parent: parent}
 	}
 	if len(input) > 0 && string(input) != "{}" {
 		call.Input = input
@@ -93,7 +93,7 @@ func (fx *effects) toolResults(u claudesdk.User) {
 		Content json.RawMessage `json:"content"`
 	}
 	var results []toolResult
-	if u.ParentToolUseID != nil || json.Unmarshal(u.Message, &m) != nil || json.Unmarshal(m.Content, &results) != nil {
+	if json.Unmarshal(u.Message, &m) != nil || json.Unmarshal(m.Content, &results) != nil {
 		return
 	}
 	for _, r := range results {
@@ -101,7 +101,7 @@ func (fx *effects) toolResults(u claudesdk.User) {
 			continue
 		}
 		call, known := fx.call(r.ToolUseID)
-		if !known {
+		if !known || call.Task != "" {
 			continue
 		}
 		running := call.Status == chatlog.CallRunning

@@ -102,12 +102,16 @@ func (fx *effects) assistant(a claudesdk.Assistant) {
 		ID      string  `json:"id"`
 		Content []block `json:"content"`
 	}
-	if a.ParentToolUseID != nil || a.Error != "" || json.Unmarshal(a.Message, &m) != nil {
+	if a.Error != "" || json.Unmarshal(a.Message, &m) != nil {
+		return
+	}
+	if a.ParentToolUseID != nil {
+		fx.subagentCalls(*a.ParentToolUseID, m.Content)
 		return
 	}
 	for i, b := range m.Content {
 		if b.Type == "tool_use" {
-			fx.callInput(b.ID, b.Name, b.Input)
+			fx.callInput(b.ID, b.Name, b.Input, "")
 			continue
 		}
 		kind, text, ok := b.said()
@@ -125,6 +129,14 @@ func (fx *effects) assistant(a claudesdk.Assistant) {
 	}
 }
 
+func (fx *effects) subagentCalls(parent string, content []block) {
+	for _, b := range content {
+		if b.Type == "tool_use" {
+			fx.callInput(b.ID, b.Name, b.Input, fx.parentOf(parent))
+		}
+	}
+}
+
 var commandOutputTags = []string{"local-command-stdout", "local-command-stderr"}
 
 func (fx *effects) replayed(u claudesdk.User) {
@@ -132,7 +144,7 @@ func (fx *effects) replayed(u claudesdk.User) {
 		Content json.RawMessage `json:"content"`
 	}
 	var text string
-	if !u.IsReplay || u.ParentToolUseID != nil || json.Unmarshal(u.Message, &m) != nil || json.Unmarshal(m.Content, &text) != nil {
+	if !u.IsReplay || u.ParentToolUseID != nil || compacted(u.Raw) || json.Unmarshal(u.Message, &m) != nil || json.Unmarshal(m.Content, &text) != nil {
 		return
 	}
 	if out, ok := commandOutput(text); ok {

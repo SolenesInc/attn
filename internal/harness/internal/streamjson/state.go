@@ -19,6 +19,7 @@ type saved struct {
 	Switching   *model
 	Stream      stream
 	Tokens      tokens
+	Limit       *limit
 }
 
 type model struct {
@@ -36,10 +37,11 @@ type savedJSON struct {
 	Switching   *model          `json:"switching,omitzero"`
 	Stream      stream          `json:"stream,omitzero"`
 	Tokens      tokens          `json:"tokens,omitzero"`
+	Limit       *limit          `json:"limit,omitzero"`
 }
 
 func (s saved) encode() ([]byte, error) {
-	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens})
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
 }
 
 func decodeSaved(b []byte) (saved, error) {
@@ -56,5 +58,5 @@ func decodeSaved(b []byte) (saved, error) {
 	if err != nil {
 		return saved{}, err
 	}
-	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens}, nil
+	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
 }

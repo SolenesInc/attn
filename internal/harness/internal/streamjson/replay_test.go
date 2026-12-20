@@ -274,15 +274,15 @@ func (r *replay) worldText(got sdkparity.Recording) sdkparity.Recording {
 
 // runs is how each recording's runs read in the chat: its prompts, its interrupts and resets, and how each run ended.
 var runs = map[string][]string{
-	"attn-chat/background-command":    {"user start the build in the background", "end answered completed", "end answered completed"},
+	"attn-chat/background-command":    {"user start the build in the background", "end answered completed", "notice background", "end answered completed"},
 	"attn-chat/catch-up":              {"user Continue.", "end answered completed"},
-	"attn-chat/compaction":            {"user say hello", "end answered completed", "user /compact", "end answered"},
+	"attn-chat/compaction":            {"user say hello", "end answered completed", "user /compact", "notice compacted", "end answered"},
 	"attn-chat/edit":                  {"user finish the notes", "end answered completed"},
 	"attn-chat/failed-tool":           {"user list the missing folder", "end answered completed"},
 	"attn-chat/interrupt-during-tool": {"user run the slow check", "notice interrupted", "end interrupted aborted_tools"},
 	"attn-chat/lost-session":          {"user continue where we left off", "end failed unsent", "notice reset"},
 	"attn-chat/rate-limit":            {"user answer despite the rate limit", "end answered completed"},
-	"attn-chat/refusal-retry":         {"user write the risky summary", "end answered completed"},
+	"attn-chat/refusal-retry":         {"user write the risky summary", "notice info", "end answered completed"},
 	"attn-chat/resume":                {"user remember the word kestrel", "end answered completed", "user which word did I give you", "end answered completed"},
 	"attn-chat/signed-out":            {"user answer while signed out", "end failed api_error signed_out"},
 	"attn-chat/subagent":              {"user ask a subagent about the readme", "end answered completed"},
@@ -613,6 +613,71 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 			if want := []float64{0.00484, 0.00484}; !slices.Equal(spent, want) {
 				t.Errorf("attn was told the runs spent %v USD, want each run's own %v", spent, want)
 			}
+		},
+	}
+	for _, e := range attnChatRecordings(t) {
+		check, ok := checks[e.Name]
+		if !ok {
+			continue
+		}
+		t.Run(e.Name, func(t *testing.T) {
+			r := newReplay(t, e, standFor(t, e))
+			r.run()
+			check(t, r)
+		})
+	}
+}
+
+func noticesOf(r *replay, event chatlog.NoticeEvent) []string {
+	var out []string
+	for _, n := range dataOf[chatlog.Notice](r.w.entries()) {
+		if n.Event == event {
+			out = append(out, n.Text)
+		}
+	}
+	return out
+}
+
+// TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat holds the rows the SDK's frames add to a chat (D11): a subagent as
+// the one Agent call that started it, its status, report and duration from the task frames; a notice before a turn
+// Claude starts after its background work ends; a compaction notice in place of /compact's replayed output; and the
+// lines Claude Code shows of itself, such as why it retried a refused response.
+func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
+	checks := map[string]func(t *testing.T, r *replay){
+		"attn-chat/subagent": func(t *testing.T, r *replay) {
+			calls := dataOf[chatlog.Call](r.w.entries())
+			if len(calls) != 1 {
+				t.Fatalf("the chat holds calls %s, want the one Agent call", jsonOf(t, calls))
+			}
+			agent := calls[0]
+			want := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Subject: "Inspect the readme", Status: chatlog.CallDone, Output: chatlog.Output{Text: "The readme is one line long."}, Task: "a8a54617024ef02d4"}
+			if got := shown(agent); !reflect.DeepEqual(got, want) {
+				t.Errorf("the subagent shows %s, want %s", jsonOf(t, got), jsonOf(t, want))
+			}
+			if took := agent.Ended - agent.Started; took != 84 {
+				t.Errorf("the subagent ran %d ms, want the 84 ms its task_notification counts", took)
+			}
+		},
+		"attn-chat/background-command": func(t *testing.T, r *replay) {
+			if got, want := noticesOf(r, chatlog.NoticeBackground), []string{"Build in the background finished"}; !slices.Equal(got, want) {
+				t.Errorf("the chat notes %q, want %q before Claude's own turn", got, want)
+			}
+			if calls := dataOf[chatlog.Call](r.w.entries()); len(calls) != 1 || calls[0].Status != chatlog.CallDone || calls[0].Task != "" {
+				t.Errorf("the chat holds calls %s, want the one command, done once it went to the background", jsonOf(t, calls))
+			}
+		},
+		"attn-chat/compaction": func(t *testing.T, r *replay) {
+			if got, want := noticesOf(r, chatlog.NoticeCompacted), []string{"Claude compacted the context"}; !slices.Equal(got, want) {
+				t.Errorf("the chat notes %q, want %q", got, want)
+			}
+			requireSaid(t, r, "assistant Hello from the scripted model.")
+		},
+		"attn-chat/refusal-retry": func(t *testing.T, r *replay) {
+			want := []string{"Opus 5.5's safeguards stopped the response above · continuing once with that noted"}
+			if got := noticesOf(r, chatlog.NoticeInfo); !slices.Equal(got, want) {
+				t.Errorf("the chat notes %q, want %q", got, want)
+			}
+			requireSaid(t, r, "assistant I can't help with that.", "assistant Noted.")
 		},
 	}
 	for _, e := range attnChatRecordings(t) {

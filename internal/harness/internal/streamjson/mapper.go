@@ -440,11 +440,15 @@ func (fx *effects) Yield(y claudesdk.Yield) {
 		fx.systemInit(m.Raw)
 		return
 	}
+	if fx.task(m) || fx.notice(m) || fx.rateLimit(m) {
+		return
+	}
 	if p, ok := m.PartialAssistant(); ok {
 		fx.streamed(p)
 		return
 	}
 	if a, ok := m.Assistant(); ok {
+		fx.limitedReply(a)
 		fx.assistant(a)
 		return
 	}
@@ -637,8 +641,8 @@ func (fx *effects) RunOpened(claudesdk.RunOpened) {
 }
 
 func (fx *effects) RunEnded(e claudesdk.RunEnded) {
-	lastCall := fx.s.Tokens
-	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Tokens, fx.dirty = 0, false, false, tokens{}, true
+	lastCall, held := fx.s.Tokens, fx.s.Limit
+	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Tokens, fx.s.Limit, fx.dirty = 0, false, false, tokens{}, nil, true
 	if !fx.m.view.open {
 		return
 	}
@@ -648,6 +652,7 @@ func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 		end = fx.exitEnd()
 	case e.Result != nil:
 		end = fx.resultEnd(e.Result.Raw, lastCall)
+		held.reason(&end)
 	default:
 		end = chatlog.End{Outcome: chatlog.Failed, StopReason: string(e.By), Message: "Claude Code ended the run without a result"}
 	}

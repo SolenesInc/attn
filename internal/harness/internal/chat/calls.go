@@ -51,7 +51,7 @@ func Diff(old, new string) *chatlog.Diff {
 	return d
 }
 
-var subjectKeys = []string{"command", "file_path", "notebook_path", "path", "pattern", "url", "query"}
+var subjectKeys = []string{"command", "file_path", "notebook_path", "path", "pattern", "url", "query", "description"}
 
 func Subject(input json.RawMessage) string {
 	var args map[string]any

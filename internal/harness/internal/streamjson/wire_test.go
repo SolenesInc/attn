@@ -586,3 +586,167 @@ func TestARunsEndShowsHowFullItsOwnLastModelCallLeftTheContext(t *testing.T) {
 		t.Fatalf("the runs end with context %s, want %s", jsonOf(t, got), jsonOf(t, want))
 	}
 }
+
+func taskFrame(subtype string, fields map[string]any) step {
+	fields["type"], fields["subtype"] = "system", subtype
+	return emit(fields)
+}
+
+func subagentSaid(parent string, content map[string]any) step {
+	return emit(map[string]any{"type": "assistant", "parent_tool_use_id": parent, "message": map[string]any{
+		"id": "msg_sub_" + parent, "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+		"content": []any{content}, "stop_reason": nil, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
+	}})
+}
+
+func subagentResult(parent, id, text string) step {
+	return emit(map[string]any{"type": "user", "parent_tool_use_id": parent, "message": map[string]any{
+		"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": text, "is_error": false}},
+	}})
+}
+
+func entryOf(t *testing.T, w *world, name string) chatlog.Entry {
+	t.Helper()
+	for _, e := range w.entries() {
+		if c, ok := e.Data.(chatlog.Call); ok && c.Name == name {
+			return e
+		}
+	}
+	t.Fatalf("the chat holds no %s call", name)
+	return chatlog.Entry{}
+}
+
+// TestASubagentIsTheAgentCallThatStartedItWithItsCallsUnderIt drives the Agent call from the task frames, as
+// background/task-progress records them: it stays running past the placeholder result a background subagent's call
+// returns, shows the task's progress line, and ends with the task's status, report and duration, while each call the
+// subagent makes is recorded under it.
+func TestASubagentIsTheAgentCallThatStartedItWithItsCallsUnderIt(t *testing.T) {
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		toolUse("toolu_agent", "Agent", map[string]any{"description": "Read the readme", "prompt": "read the readme", "subagent_type": "general-purpose"}),
+		taskFrame("task_started", map[string]any{"task_id": "task-1", "tool_use_id": "toolu_agent", "description": "Read the readme", "subagent_type": "general-purpose", "is_backgrounded": true, "task_type": "local_agent"}),
+		toolResult("toolu_agent", "Async agent launched successfully."),
+		subagentSaid("toolu_agent", map[string]any{"type": "tool_use", "id": "toolu_read", "name": "Read", "input": map[string]any{"file_path": "README.md"}}),
+		taskFrame("task_progress", map[string]any{"task_id": "task-1", "tool_use_id": "toolu_agent", "description": "Reading README.md", "summary": "Reading the readme",
+			"usage": map[string]any{"total_tokens": 1213, "tool_uses": 1, "duration_ms": 21}, "last_tool_name": "Read"}),
+		subagentResult("toolu_agent", "toolu_read", "A file the subagent reads."),
+		taskFrame("task_notification", map[string]any{"task_id": "task-1", "tool_use_id": "toolu_agent", "status": "completed", "output_file": "",
+			"summary": "The readme is one line long.", "usage": map[string]any{"duration_ms": 84, "tool_uses": 1, "total_tokens": 1202}}),
+		assistant("Noted."), result("Noted.", 0.01), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "ask a subagent about the readme", harness.VoiceUser)
+	w.release(6)
+	w.until("the subagent's call returns its placeholder", "", func(j journalRead) bool { return j.written >= 6 })
+	if agent := entryOf(t, w, "Agent").Data.(chatlog.Call); agent.Status != chatlog.CallRunning || agent.Task != "task-1" || agent.Output.Text != "" {
+		t.Fatalf("the subagent shows %s while it works, want it running as task-1 with no output yet", jsonOf(t, agent))
+	}
+	w.release(7)
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 13 })
+	requireKinds(t, w, "user ask a subagent about the readme", "call", "call", "assistant", "end answered completed")
+	parent := entryOf(t, w, "Agent")
+	agent := parent.Data.(chatlog.Call)
+	want := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Title: "Reading the readme", Subject: "Read the readme", Status: chatlog.CallDone, Output: chatlog.Output{Text: "The readme is one line long."}, Task: "task-1"}
+	if got := shown(agent); !reflect.DeepEqual(got, want) {
+		t.Errorf("the subagent shows %s, want %s", jsonOf(t, got), jsonOf(t, want))
+	}
+	if took := agent.Ended - agent.Started; took != 84 {
+		t.Errorf("the subagent ran %d ms, want the 84 ms its task_notification counts", took)
+	}
+	read := shown(entryOf(t, w, "Read").Data.(chatlog.Call))
+	if wantRead := (chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "README.md", Status: chatlog.CallDone, Output: chatlog.Output{Text: "A file the subagent reads."}, Parent: parent.ID}); !reflect.DeepEqual(read, wantRead) {
+		t.Errorf("the subagent's read shows %s, want %s", jsonOf(t, read), jsonOf(t, wantRead))
+	}
+}
+
+// TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo shows the line Claude Code writes when it retries a refused response
+// on its fallback model, in the frame errors/refusal-fallback records.
+func TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo(t *testing.T) {
+	said := "Opus 5.5's safeguards flagged this message. This sometimes happens with safe, normal conversations. Switched to Opus 5. You can learn more: https://support.claude.com/en/articles/8106465"
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		assistant("Still cannot."),
+		emit(map[string]any{"type": "system", "subtype": "model_refusal_fallback", "trigger": "refusal", "direction": "retry", "scope": "session",
+			"original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "request_id": nil, "api_refusal_category": nil, "api_refusal_explanation": nil,
+			"retracted_message_uuids": []any{"4cec6fdf-6b69-4afb-ac4e-d9d63b6eaeda"}, "refused_user_message_uuid": "7f9f1de9-9573-4c85-b126-78c7f952e50d",
+			"content": said, "uuid": "268d3b48-00aa-4a3a-86ca-710f316a6217"}),
+		assistant("Noted."), result("Noted.", 0.01), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "write the risky summary", harness.VoiceUser)
+	w.release(8)
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 8 })
+	requireKinds(t, w, "user write the risky summary", "assistant", "notice info", "assistant", "end answered completed")
+	if got := dataOf[chatlog.Notice](w.entries()); got[0].Text != said {
+		t.Fatalf("the chat notes %q, want Claude Code's own line %q", got[0].Text, said)
+	}
+}
+
+func limitResult() step {
+	return emit(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": "Usage limit reached", "num_turns": 1,
+		"terminal_reason": "api_error", "api_error_status": 429, "api_error_type": "rate_limit_error", "total_cost_usd": 0,
+		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0}, "modelUsage": map[string]any{}, "permission_denials": []any{}})
+}
+
+func limitEvent(info map[string]any) step {
+	return emit(map[string]any{"type": "rate_limit_event", "rate_limit_info": info, "uuid": "00000000-0000-4000-8000-000000000003"})
+}
+
+func limitedReply(info map[string]any) step {
+	return emit(map[string]any{"type": "assistant", "parent_tool_use_id": nil, "error": "rate_limit", "is_api_error_message": true,
+		"api_error_params": map[string]any{"rate_limit_info": info}, "message": map[string]any{
+			"id": "msg_limited", "type": "message", "role": "assistant", "model": "<synthetic>",
+			"content": []any{map[string]any{"type": "text", "text": "Usage limit reached"}}, "stop_reason": "stop_sequence"}})
+}
+
+// TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets names, in the end of a run that failed, the limit a rejected
+// status reported and when it resets, as D11 reads the rate_limit_event of errors/rate-limit-event and an assistant
+// error's rate_limit_info: only when overage neither is allowed nor in use, and not after an allowed status for the same
+// limit. No other failure, and no later run, gets the reason.
+func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
+	fiveHour := func(extra map[string]any) map[string]any {
+		info := map[string]any{"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}
+		for k, v := range extra {
+			info[k] = v
+		}
+		return info
+	}
+	named := &chatlog.RateLimit{Type: "five_hour", ResetsAt: 4102444800}
+	cases := []struct {
+		name   string
+		signal []step
+		want   *chatlog.RateLimit
+	}{
+		{"a rejected status", []step{limitEvent(fiveHour(nil))}, named},
+		{"an assistant error carrying the limit", []step{limitedReply(map[string]any{"status": "rejected", "resetsAt": 4102444900, "rateLimitType": "seven_day"})}, &chatlog.RateLimit{Type: "seven_day", ResetsAt: 4102444900}},
+		{"overage allowed", []step{limitEvent(fiveHour(map[string]any{"overageStatus": "allowed_warning"}))}, nil},
+		{"overage in use", []step{limitEvent(fiveHour(map[string]any{"overageInUse": true}))}, nil},
+		{"an allowed status after it", []step{limitEvent(fiveHour(nil)), limitEvent(map[string]any{"status": "allowed", "rateLimitType": "five_hour"})}, nil},
+		{"an allowed status of another limit", []step{limitEvent(fiveHour(nil)), limitEvent(map[string]any{"status": "allowed", "rateLimitType": "seven_day"})}, named},
+		{"no signal", nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit()}
+			steps = append(steps, c.signal...)
+			steps = append(steps, limitResult(), state("idle"), expect("user"), state("running"), limitResult(), state("idle"))
+			w := scripted(t, steps...)
+			first := 5 + len(c.signal)
+			w.deliver("first", "answer despite the limit", harness.VoiceUser)
+			w.release(first)
+			w.until("the turn ends", "", func(j journalRead) bool { return j.written >= first })
+			w.deliver("second", "try again", harness.VoiceUser)
+			w.release(3)
+			w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= first+3 })
+			ends := dataOf[chatlog.End](w.entries())
+			if len(ends) != 2 || ends[0].Outcome != chatlog.Failed || ends[1].Outcome != chatlog.Failed {
+				t.Fatalf("the runs end %s, want two failed runs", jsonOf(t, ends))
+			}
+			if got := ends[0].RateLimit; !reflect.DeepEqual(got, c.want) {
+				t.Errorf("the run's end names limit %s, want %s", jsonOf(t, got), jsonOf(t, c.want))
+			}
+			if wantReason := map[bool]string{true: chatlog.ReasonRateLimited}[c.want != nil]; ends[0].Reason != wantReason {
+				t.Errorf("the run's end gives reason %q, want %q", ends[0].Reason, wantReason)
+			}
+			if ends[1].Reason != "" || ends[1].RateLimit != nil {
+				t.Errorf("the next run's end %s names a limit its own run never reported", jsonOf(t, ends[1]))
+			}
+		})
+	}
+}
