@@ -109,7 +109,7 @@ async function panelPoint(target, at = [0.5, 0.5]) {
 }
 async function clickPanel(target) {
   const { x, y } = await panelPoint(target);
-  await driver.runInputDriver(['click', '--window-title', PANEL_TITLE, '--relative-x', String(x), '--relative-y', String(y)]);
+  await driver.runInputDriver(['click', '--no-activate', '--window-title', PANEL_TITLE, '--relative-x', String(x), '--relative-y', String(y)]);
 }
 async function captureStack() {
   const lookup = await driver.runInputDriverCapture(['windowid', '--window-title', PANEL_TITLE]).catch(error => error.message);
@@ -404,6 +404,7 @@ try {
     const before = await state();
     await clickPanel({ key: 'capture.message' });
     await state({ nativeFocused: true, focused: true });
+    assert.equal(await fixture.frontmostBundleId(), fixtureId, 'A click in Quick Capture leaves the origin app in front');
     await typeText(' after editor click');
     const priorText = before.text + ' after editor click';
     await state({ text: priorText });
@@ -419,6 +420,17 @@ try {
     await key('a', ['command']);
     await typeText(before.text);
     await state({ text: before.text });
+  });
+  await runner.step('switch_to_attn_then_escape_returns_origin', async () => {
+    assert.equal(await fixture.frontmostBundleId(), fixtureId);
+    await driver.activateApp();
+    await driver.runInputDriver(['wait_frontmost']);
+    await key('escape');
+    await fixture.runInputDriver(['wait_frontmost']);
+    const dismissed = await hidden();
+    assert.equal(dismissed.handBack, 'returned', 'Escape after a switch to attn hands the keyboard back to the origin app');
+    assert.equal(await fixture.frontmostBundleId(), fixtureId);
+    await openCapture();
   });
   await runner.step('native_undo_and_redo_restore_typing', async () => {
     const before = (await state()).text;

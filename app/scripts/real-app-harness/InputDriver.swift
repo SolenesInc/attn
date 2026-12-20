@@ -45,6 +45,7 @@ struct Options {
     var windowTitle: String?
     var steps: Int = 1
     var centre: CGPoint?
+    var activates = true
 }
 
 func parseOptions() throws -> Options {
@@ -90,6 +91,8 @@ func parseOptions() throws -> Options {
             options.bundleId = args[index]
         case "--prompt-accessibility":
             options.promptAccessibility = true
+        case "--no-activate":
+            options.activates = false
         case "--text":
             index += 1
             guard index < args.count else {
@@ -174,6 +177,10 @@ func parseOptions() throws -> Options {
             --window-title matches windows owned by --bundle-id whose title CONTAINS the given
             substring (case-insensitive), such as a secondary panel; without it, the largest
             layer-0 onscreen window is used.
+
+            --no-activate makes text, key, keycode, move and the clicks post their input
+            without first bringing --bundle-id to the front, so a click on a nonactivating
+            panel leaves the app in front where it was.
             """)
         default:
             throw DriverError.invalidArgument("Unknown argument: \(arg)")
@@ -1136,8 +1143,12 @@ do {
     // HID-based commands must run against a frontmost app; AX-based and
     // observation-only commands must NOT activate (that is the whole point).
     switch options.command {
-    case "activate", "text", "key", "keycode", "move", "click", "right_click", "middle_click":
+    case "activate":
         try activateApp(bundleId: options.bundleId)
+    case "text", "key", "keycode", "move", "click", "right_click", "middle_click":
+        if options.activates {
+            try activateApp(bundleId: options.bundleId)
+        }
     default:
         break
     }
