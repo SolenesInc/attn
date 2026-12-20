@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "432e960de652357cf907d49c0caeb21698bdf25b",
+  "head": "95116dbfaeb60f78f308884c052b845493923121",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 227.63,
+    "ranOn": "6ac84f746c100499620e8a2b0670c5cfcbb6f77e"
+  },
+  "noMediaReason": "daemon wire fix with no visible surface",
+  "recordings": []
+}
