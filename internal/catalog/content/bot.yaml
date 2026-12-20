@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Make, change or remove a bot", tools: [bot_new]}
     doc: |
-      A bot is a permanent agent that the person messages at any time. Each bot has one bot chat, which ends only when the bot is removed, instructions that attn gives its agent with its own, and a bot folder in the profile's Notebook, where it works. A bot is named by its name in your profile, compared without case, or by its id. The bot chat's label is always the bot's name, so renaming the chat renames the bot. Requires the experimental settings `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
+      A bot is a permanent agent that the person can message at any time. Each bot has instructions, the text attn gives the bot; one bot chat, which ends only when the bot is removed; and a bot folder, the folder in the profile where they work. A bot is named by its name in your profile, compared without case, or by its id. The bot chat's label is always the bot's name, so renaming the chat renames the bot.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the bots of this profile; required outside attn when several profiles exist"}
     sections:
@@ -61,7 +61,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. New `instructions` replace the old ones and reach the bot's agent with its next message, in the same conversation. `model` and `effort` change the bot chat's model, as a pick in the chat does.
+      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. Passing `instructions` replaces the old ones and reach the bot's agent with its next message, in the same conversation. `model` and `effort` change the bot chat's model, as a pick in the chat does.
     args:
       - {name: bot, type: bot, required: true, cli: pos}
       - {name: name, type: text, cli: "--name", doc: "the bot's new name, unique in its profile"}
