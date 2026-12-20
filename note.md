@@ -1,0 +1,1 @@
+Fixes a flaky auto-settle Wire test (sheriff seed s-cw4c0t). In program mode `advance(0)` waits only for the job runner, so the test's read of the app's last-shown session raced the WebSocket broadcast of the steer's working state (~1 in 20 runs). `autoSettleSteer` now waits for the app to be shown working.
