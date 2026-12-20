@@ -1,0 +1,1 @@
+The scripted CLI stand-in now keeps recording stdin lines after its exit mark and drops only the stdin end, so a port that writes a line after a refused initialize no longer passes the out-of-process tier. The parity port driver also waits for the spare process's claimed record before returning, which removes a data race and an occasional missing "claimed" line.
