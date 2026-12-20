@@ -1,0 +1,1 @@
+The landing gate and CI's Native jobs now run the Rust tests of the crates under `rust/attnd-linked` (Linux and macOS), so a failing `#[test]` in linked Rust fails `land` instead of passing unseen. A change under `rust/attnd-linked/` selects the new `attnd-linked` landing group.
