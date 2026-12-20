@@ -28,6 +28,9 @@ mutant drop-argv capture.argv:--await-claim
 mutant swap-argv capture.argv:--settings+ capture.argv:--await-claim
 	reason: argvAwaitClaim is the lifecycle family's planned stub for prewarm() (s-4hq103) and writes nothing until that family ports it
 
+branch spare.go ClaimSessionRequest.Subtype: return "claim_session" }
+	reason: ClaimSessionRequest is the lifecycle family's planned stub for prewarm()'s claim (s-4hq103); no judge scenario sends claim_session until that family ports it
+
 mutant swap-argv capture.argv:--thinking= capture.argv:--max-thinking-tokens=
 	request: a sweep case with thinking and a maxThinkingTokens that writes --max-thinking-tokens= on its own (such as {type: 'adaptive'} with 1024), to show whether the SDK writes both tokens and in which order; maxThinkingTokens+thinking#0 uses 0, which writes no token of its own
 
