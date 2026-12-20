@@ -439,7 +439,7 @@ class PushApproval(
       val patterns = ArrayList<String>(raw?.length() ?: 0)
       if (raw != null) {
         for (i in 0 until raw.length()) {
-          (raw.opt(i) as? String)?.ifEmpty { null }?.let { patterns.add(it) }
+          (raw.opt(i) as? String)?.let { patterns.add(it) }
         }
       }
       return PushApproval(call, patterns)
@@ -477,7 +477,7 @@ class PushNote(json: JSONObject) {
   val expandedBody: String = run {
     val shownApproval = approval
     if (kind == "needs_approval" && !truncated && inlineReply && shownApproval != null && shownApproval.patterns.isNotEmpty()) {
-      return@run body + "\nAlways allows: " + shownApproval.patterns.joinToString(", ")
+      return@run body + "\nAlways allows: " + shownApproval.patterns.joinToString(", ") { it.ifEmpty { "every call of this tool" } }
     }
     val meta = ask
     if (kind != "ask" || truncated || !inlineReply || meta == null || !meta.inlineReply) {

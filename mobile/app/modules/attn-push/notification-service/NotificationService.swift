@@ -236,7 +236,7 @@ class NotificationService: UNNotificationServiceExtension {
     }
     if categoryIdentifier == categoryApproval, let patterns = note.approval?.patterns, !patterns.isEmpty {
       let shown = note.text.isEmpty ? label : label + ": " + note.text
-      return shown + "\nAlways allows: " + patterns.joined(separator: ", ")
+      return shown + "\nAlways allows: " + patterns.map { $0.isEmpty ? "every call of this tool" : $0 }.joined(separator: ", ")
     }
     guard note.kind == "ask",
       note.truncated != true,
