@@ -232,6 +232,22 @@ fn a_steppers_minus_and_plus_are_small_marks_on_square_buttons_in_its_tab_order(
 mod roles {}
 
 #[test]
+fn a_compaction_line_wraps_a_long_failure_between_its_rules_in_the_narrowest_chat() {
+    for dark in [true, false] {
+        let rt = story(dark, "Blocks/Chat", "Smallest long");
+        let (done, failed) = (
+            element(&rt, "chat.compaction").rect,
+            element(&rt, "chat.compaction.failed").rect,
+        );
+        assert!(
+            failed[3] > done[3],
+            "the long failure {failed:?} wraps onto more lines than the one-line line {done:?}"
+        );
+        assert_eq!(failed[2], done[2], "both lines span the chat");
+    }
+}
+
+#[test]
 fn an_approval_cards_answers_wrap_inside_it_in_the_narrowest_chat() {
     for dark in [true, false] {
         let rt = story(dark, "Blocks/Chat", "Smallest long");

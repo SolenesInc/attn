@@ -2,7 +2,9 @@ use rune::{El, col, row};
 use rune_kit::ScrollBar;
 
 use crate::Tokens;
-use crate::system::{IconSize, Radius, Space, Type, door, icon, layers, tonal_chip, words};
+use crate::system::{
+    IconSize, Radius, Space, Type, door, icon, layers, meter_of, meter_ticked, tonal_chip, words,
+};
 
 pub const CHAT_MEASURE: f32 = 736.0;
 pub const MINIMAP_GUTTER: f32 = 48.0;
@@ -19,6 +21,8 @@ const MINIMAP_PREVIEW_W: f32 = 260.0;
 const MINIMAP_PREVIEW_REPLY_MAX_H: f32 = 54.0;
 const MINIMAP_TICK_H: f32 = 8.0;
 const MINIMAP_TICK_HIT_W: f32 = 32.0;
+/// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
+const CONTEXT_METER: f32 = 44.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RowGap {
@@ -98,6 +102,47 @@ pub fn folded_body(body: El, folded: bool) -> El {
 
 pub fn chat_notice(said: impl Into<String>, ink: rune::Color) -> El {
     words(said.into(), Type::Small, ink).w_full().wrap()
+}
+
+/// A compaction as a divider across the chat: the compaction mark and `said` in `ink`, then
+/// `at`, the time it happened, when there is one.
+pub fn chat_compaction(said: String, at: Option<String>, ink: rune::Color, t: &Tokens) -> El {
+    let rule = || {
+        rune::el()
+            .h(1.0)
+            .grow(1.0)
+            .min_w(Space::S16.pt())
+            .fill(t.border_subtle)
+    };
+    door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .child(rule())
+        .child(icon(&crate::icon::COMPACTION, IconSize::Small, ink))
+        .child(words(said, Type::Small, ink).wrap().shrink().min_w(0.0))
+        .children(at.map(|at| words(at, Type::Small, t.text_dimmed).single_line()))
+        .child(rule())
+}
+
+/// How full a chat's context is: a meter with `used` of it filled and a tick at `limit`, both
+/// shares of the window, beside `said`.
+pub fn chat_meter(
+    key: impl Into<String>,
+    (used, limit): (f32, Option<f32>),
+    said: String,
+    t: &Tokens,
+) -> El {
+    let used = used.clamp(0.0, 1.0);
+    let parts = [(used, t.text_secondary), (1.0 - used, t.border)];
+    let bar = match limit {
+        Some(at) => meter_ticked(CONTEXT_METER, parts, (at, t.text_tertiary)),
+        None => meter_of(CONTEXT_METER, parts),
+    };
+    let key = key.into();
+    door::gap(row().items_center(), Space::S8)
+        .key(key.clone())
+        .label(said.clone())
+        .child(bar.key(format!("{key}.bar")))
+        .child(words(said, Type::Mono, t.text_tertiary).single_line())
 }
 
 pub fn thought_row(open: bool, streaming: bool, lead: String, body: Option<El>, t: &Tokens) -> El {

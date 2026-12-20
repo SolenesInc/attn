@@ -316,7 +316,10 @@ fn row_visible(row: &Row, detail: DetailPreset) -> bool {
         Some(RowKind::Reasoning) => {
             matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
         }
-        Some(RowKind::Notice) => matches!(detail, DetailPreset::Compact | DetailPreset::Detailed),
+        Some(RowKind::Notice) => {
+            rows::compaction(row).is_some()
+                || matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
+        }
         None => false,
     }
 }

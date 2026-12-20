@@ -1,6 +1,6 @@
 use attn_client::{Chat, Connection, Facts, Live, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{chat_state, chat_state_aside, chat_state_part};
+use attn_ui::blocks::{chat_meter, chat_state, chat_state_aside, chat_state_part};
 use attn_ui::system::{Button, Look, Size};
 use rune::El;
 use serde_json::Value;
@@ -30,15 +30,14 @@ pub(super) fn build(
         };
         said.push(chat_state_part(key("live"), why, t.warning));
     }
+    let busy = |doing: &str| match state.get("since").and_then(Value::as_f64) {
+        Some(since) => format!("{doing} for {}", elapsed(now_ms - since as i64)),
+        None => doing.to_owned(),
+    };
     let (status, ink) = match state.get("status").and_then(Value::as_str) {
         Some("working") if super::approval::waits(tile) => ("Needs your OK".to_owned(), t.warning),
-        Some("working") => match state.get("since").and_then(Value::as_f64) {
-            Some(since) => (
-                format!("Working for {}", elapsed(now_ms - since as i64)),
-                t.state_working,
-            ),
-            None => ("Working".to_owned(), t.state_working),
-        },
+        Some("working") => (busy("Working"), t.state_working),
+        Some("compacting") => (busy("Compacting"), t.state_working),
         _ => ("Ready".to_owned(), t.text_tertiary),
     };
     said.push(chat_state_part(key("status"), status, ink));
@@ -77,6 +76,9 @@ pub(super) fn build(
     if let Some(model) = model.or_else(|| model_id(&state)) {
         aside.push(chat_state_aside(key("model"), model, t));
     }
+    if let Some(meter) = meter(&state, key("meter"), t) {
+        aside.push(meter);
+    }
     if let Some(tokens) = state.get("tokens").and_then(Value::as_f64) {
         aside.push(chat_state_aside(
             key("tokens"),
@@ -85,6 +87,24 @@ pub(super) fn build(
         ));
     }
     chat_state(key("state"), said, aside, t)
+}
+
+fn meter(state: &Value, key: String, t: &Tokens) -> Option<El> {
+    let count = |field: &str| state.get(field).and_then(Value::as_f64);
+    let used = count("context")?;
+    let window = count("contextWindow").filter(|window| *window > 0.0)?;
+    let said = format!(
+        "{} / {}",
+        crate::desktop::usage::compact_count(used as i64),
+        crate::desktop::usage::compact_count(window as i64)
+    );
+    let share = |tokens: f64| (tokens / window) as f32;
+    Some(chat_meter(
+        key,
+        (share(used), count("compactThreshold").map(share)),
+        said,
+        t,
+    ))
 }
 
 pub(super) fn names_a_model(chat: &Chat) -> bool {
@@ -164,8 +184,10 @@ fn working_next_change(state: &State, now_ms: i64) -> Option<i64> {
             .filter(|_| !super::approval::waits(tile))
             .and_then(|chat| chat.state())
             .is_some_and(|state| {
-                state.get("status").and_then(Value::as_str) == Some("working")
-                    && state.get("since").and_then(Value::as_f64).is_some()
+                matches!(
+                    state.get("status").and_then(Value::as_str),
+                    Some("working" | "compacting")
+                ) && state.get("since").and_then(Value::as_f64).is_some()
             })
     });
     working.then(|| (now_ms / 1000 + 1) * 1000)

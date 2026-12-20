@@ -62,6 +62,10 @@ pub(crate) fn dollars(cost: f64) -> String {
 }
 
 pub(crate) fn compact_tokens(tokens: i64) -> String {
+    format!("{} tokens", compact_count(tokens))
+}
+
+pub(crate) fn compact_count(tokens: i64) -> String {
     let compact = |divisor: f64, unit: &str| {
         let scaled = tokens as f64 / divisor;
         let digits = if scaled >= 100.0 || scaled.fract() == 0.0 {
@@ -70,16 +74,13 @@ pub(crate) fn compact_tokens(tokens: i64) -> String {
             1
         };
         let number = format!("{scaled:.digits$}");
-        format!(
-            "{}{unit} tokens",
-            number.strip_suffix(".0").unwrap_or(&number)
-        )
+        format!("{}{unit}", number.strip_suffix(".0").unwrap_or(&number))
     };
     match tokens {
         t if t >= 1_000_000_000 => compact(1e9, "b"),
         t if t >= 1_000_000 => compact(1e6, "m"),
         t if t >= 1_000 => compact(1e3, "k"),
-        t => format!("{} tokens", grouped(t)),
+        t => grouped(t),
     }
 }
 

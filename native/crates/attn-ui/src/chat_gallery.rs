@@ -1,15 +1,17 @@
 //! The gallery's story for a chat's rows: a person's message, a work row open on its calls, an
-//! open call with its change and output (cut short in `Cut`), a notice, the strip under them, and
+//! open call with its change and output (cut short in `Cut`), a notice, a compaction's line, the
+//! strip under them with its context meter, and
 //! the dock over its composer.
 
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
     CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, approval_answers, approval_card,
-    call_detail, chat_composer, chat_dock, chat_field, chat_footer, chat_notice, chat_queue_tray,
-    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state,
-    chat_state_aside, chat_state_part, folded_body, minimap_preview, minimap_tick, person_said,
-    spaced_row, status_lane, thought_row, within_work, work_line, work_rail,
+    call_detail, chat_compaction, chat_composer, chat_dock, chat_field, chat_footer, chat_meter,
+    chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
+    chat_stash_shoulder, chat_state, chat_state_aside, chat_state_part, folded_body,
+    minimap_preview, minimap_tick, person_said, spaced_row, status_lane, thought_row, within_work,
+    work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, Look, Size, Type, keys_hint, words};
@@ -149,6 +151,30 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         .w(s.width.points())
         .child(spaced_row(
             chat_notice("Switched to Opus 5.5", t.text_tertiary),
+            RowGap::Large,
+        ))
+        .child(spaced_row(
+            chat_compaction(
+                "Compacted while idle · 412k → 38k tokens".to_owned(),
+                Some("22:39".to_owned()),
+                t.text_tertiary,
+                &t,
+            )
+            .key("chat.compaction"),
+            RowGap::Medium,
+        ))
+        .child(spaced_row(
+            chat_compaction(
+                if s.long {
+                    format!("Compaction failed: {LONG_SUBJECT}")
+                } else {
+                    "Compaction failed: prompt is too long".to_owned()
+                },
+                Some("14:06".to_owned()),
+                t.warning,
+                &t,
+            )
+            .key("chat.compaction.failed"),
             RowGap::Large,
         ))
         .child(spaced_row(
@@ -349,6 +375,12 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         vec![
             button("Compact", "chat.detail", Look::Quiet),
             chat_state_aside("chat.model", "Opus 5.5 · high".to_owned(), &t),
+            chat_meter(
+                "chat.meter",
+                (0.82, Some(0.95)),
+                "212k / 258k".to_owned(),
+                &t,
+            ),
             chat_state_aside("chat.tokens", "48.2k tokens".to_owned(), &t),
         ],
         &t,

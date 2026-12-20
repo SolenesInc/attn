@@ -9211,6 +9211,64 @@ fn chat_tile(dark: bool) {
     snap(&mut world, "chat-tile", dark);
 }
 
+fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {
+    json!({"_tag": "notice", "id": "k1", "entry": 5, "event": event, "text": text,
+           "at": attn_testkit::WALL_START_MS - ago_ms})
+}
+
+fn chat_quiet(world: &mut World) {
+    for _ in 0..2 {
+        world.gesture(|app| app.press("mod+alt+v"));
+        world.settle();
+    }
+}
+
+fn chat_compaction_claude(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Can you book the dentist for Tuesday morning? Dr Lind, same as last time."},
+        {"_tag": "assistant", "id": "a2", "entry": 2, "text": "Booked with Dr Lind for Tuesday at 10:00, with a reminder at 09:15."},
+        {"_tag": "user", "id": "u3", "entry": 3, "text": "Thanks. And remind me that the bins go out Wednesday from now on, not Tuesday."},
+        {"_tag": "assistant", "id": "a4", "entry": 4, "text": "Noted: bins go out on Wednesday evenings from now on. I'll remind you at 19:00 each Wednesday."},
+        compaction_line("compacted", "Compacted while idle · 412k → 38k tokens", (11 * 60 + 21) * 60_000),
+        {"_tag": "user", "id": "u6", "entry": 6, "text": "What's on Tuesday?"},
+        {"_tag": "assistant", "id": "a7", "entry": 7, "text": "The dentist with Dr Lind at 10:00. I'll remind you at 09:15."},
+    ]);
+    let state = json!({"status": "idle", "model": {"harness": "claude", "model": "opus-5-5", "effort": "high"},
+                       "tokens": 2_400_000, "context": 38_000, "contextWindow": 1_000_000, "compactThreshold": 967_000});
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    chat_quiet(&mut world);
+    snap(&mut world, "chat-compaction-claude", dark);
+}
+
+fn chat_compacting_codex(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Find me a train to Gothenburg on Friday that gets in before 10."},
+        {"_tag": "assistant", "id": "a2", "entry": 2, "text": "The 07:05 from Stockholm Central arrives 10:08; the 06:10 arrives 09:12. I'd take the 06:10. Want me to hold a seat?"},
+        compaction_line("compacting", "Compacting when full…", 18_000),
+    ]);
+    let state = json!({"status": "compacting", "since": attn_testkit::WALL_START_MS - 18_000,
+                       "model": {"harness": "codex", "model": "gpt-5.5", "effort": "high"},
+                       "tokens": 1_100_000, "context": 212_000, "contextWindow": 258_400, "compactThreshold": 244_800});
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    chat_quiet(&mut world);
+    snap(&mut world, "chat-compacting-codex", dark);
+}
+
+fn chat_compaction_agy(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Anything new from the school?"},
+        {"_tag": "assistant", "id": "a2", "entry": 2, "text": "One message: the Friday trip moved to next week. Nothing else."},
+        compaction_line("compacted", "Compacted on request · from 412k tokens", 45 * 60_000),
+        {"_tag": "user", "id": "u6", "entry": 6, "text": "Thanks. Is Monday clear?"},
+        {"_tag": "assistant", "id": "a7", "entry": 7, "text": "Monday is clear; nothing new in the inbox."},
+    ]);
+    let state = json!({"status": "idle", "model": {"harness": "agy", "model": "gemini-4-neon-high"},
+                       "tokens": 3_000_000, "context": 29_000, "contextWindow": 1_000_000});
+    let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
+    chat_quiet(&mut world);
+    snap(&mut world, "chat-compaction-agy", dark);
+}
+
 fn serve_marks(daemon: &Daemon) {
     daemon.on("harness_logo", |r: &Request| {
         let (view, body) = match r["hash"].as_str().unwrap_or_default() {
@@ -11963,6 +12021,9 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("markdown_missing", || markdown_missing(dark));
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
+        scene("chat_compaction_claude", || chat_compaction_claude(dark));
+        scene("chat_compacting_codex", || chat_compacting_codex(dark));
+        scene("chat_compaction_agy", || chat_compaction_agy(dark));
         scene("chat_approval_one", || chat_approval_one(dark));
         scene("chat_approval_two", || chat_approval_two(dark));
         scene("chat_approval_refused", || chat_approval_refused(dark));

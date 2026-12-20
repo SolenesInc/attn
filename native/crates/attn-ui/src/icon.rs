@@ -28,6 +28,12 @@ outline!(
 );
 outline!(CHECK, 16.0, "1.6", r#"<path d="m3.2 8.4 3 3 6.6-6.8"/>"#);
 outline!(
+    COMPACTION,
+    16.0,
+    "1.4",
+    r#"<path d="M2.7 9.3h4v4"/><path d="M13.3 6.7h-4v-4"/><path d="M9.3 6.7 14 2"/><path d="M2 14l4.7-4.7"/>"#
+);
+outline!(
     GARDEN,
     16.0,
     "1.4",

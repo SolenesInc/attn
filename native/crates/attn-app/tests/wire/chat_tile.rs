@@ -1540,7 +1540,7 @@ fn detail_presets_filter_timeline_via_menu_chord_and_palette_while_always_keepin
         {"_tag": "work", "id": "w1", "from": 3, "to": 3, "ms": 2000, "calls": {"edit": 1}, "files": 1},
         {"_tag": "call", "id": "ok1", "entry": 4, "kind": "read", "name": "read", "status": "done", "subject": "README.md"},
         {"_tag": "call", "id": "fail1", "entry": 5, "kind": "execute", "name": "bash", "status": "failed", "subject": "cargo test"},
-        {"_tag": "notice", "id": "n1", "entry": 6, "text": "Compacted context"},
+        {"_tag": "notice", "id": "n1", "entry": 6, "event": "model", "text": "Switched to Opus 5.5"},
         {"_tag": "assistant", "id": "a1", "entry": 7, "text": "Tests failed."},
         {"_tag": "end", "id": "e1", "entry": 8, "outcome": "error", "message": "rate limit reached"},
     ]);
@@ -2126,4 +2126,209 @@ fn new_turn_top_anchors_through_reasoning_and_short_answer_then_releases_on_tool
         "tail-follow keeps the newly added work row in view at the bottom: work={work_rect:?} view={view_rect:?}"
     );
     assert!(world.runtime_is_at_rest());
+}
+
+/// Whether the element keyed `key` draws a pixel in the ink `of` picks from the window's scheme.
+fn drawn_in(world: &mut World, key: &str, of: fn(&attn_ui::Tokens) -> rune::Color) -> bool {
+    let dark = world.runtime().env.system_dark;
+    let ink = of(&attn_ui::colors::scheme_for(None).colors(dark).ui);
+    let want = [ink.r, ink.g, ink.b].map(|c| (rune::theme::srgb_encode(c) * 255.0).round() as i32);
+    let pixels = world.pixels_when(key, |_| true);
+    pixels.rgba().as_chunks::<4>().0.iter().any(|[r, g, b, a]| {
+        *a == 255
+            && [*r, *g, *b]
+                .iter()
+                .zip(want)
+                .all(|(got, want)| (i32::from(*got) - want).abs() <= 2)
+    })
+}
+
+/// Where the meter's tick stands along its bar, as a share of the bar from 0 to 1: the middle of
+/// the columns drawn in the rows that the bar itself leaves empty.
+fn tick_at(world: &mut World) -> Option<f32> {
+    let pixels = world.pixels_when("tile.c.chat.meter.bar", |_| true);
+    let (width, height) = pixels.size();
+    let rgba = pixels.rgba();
+    let drawn = |y: u32| -> Vec<u32> {
+        (0..width)
+            .filter(|x| rgba[((y * width + x) * 4 + 3) as usize] > 128)
+            .collect()
+    };
+    let tick: Vec<u32> = (0..height)
+        .map(drawn)
+        .filter(|row| !row.is_empty() && (row.len() as u32) < width / 2)
+        .flatten()
+        .collect();
+    let (first, last) = (tick.iter().min()?, tick.iter().max()?);
+    Some((first + last + 1) as f32 / 2.0 / width as f32)
+}
+
+#[test]
+fn a_compaction_shows_as_its_line_in_every_detail_preset_in_the_ink_of_how_it_went() {
+    let mut world = start(Daemon::scripted());
+    let compaction = |event: &str, text: &str| json!({"_tag": "notice", "id": "k1", "entry": 3, "event": event, "text": text, "at": 1_766_232_000_000i64});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Book the dentist"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Booked for Tuesday."},
+        compaction("compacted", "Compacted while idle · 412k → 38k tokens"),
+        {"_tag": "notice", "id": "n4", "entry": 4, "event": "model", "text": "Switched to Opus 5.5"},
+        {"_tag": "user", "id": "u5", "entry": 5, "text": "What's on Tuesday?"},
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+
+    let line = row("k1");
+    for (preset, other_notice) in [
+        ("Compact", true),
+        ("Detailed", true),
+        ("Quiet", false),
+        ("Text only", false),
+    ] {
+        assert!(says(&world, preset), "{}", world.screen());
+        let shown = shown(&world);
+        assert!(
+            shown.contains(&"k1".to_owned()),
+            "{preset} shows the compaction's line: {shown:?}"
+        );
+        assert_eq!(
+            shown.contains(&"n4".to_owned()),
+            other_notice,
+            "{preset} keeps today's filtering of other notices: {shown:?}"
+        );
+        press_chord(&mut world, "mod+alt+v");
+    }
+    assert!(says(&world, "Compacted while idle · 412k → 38k tokens"));
+    let clock = world
+        .screen()
+        .descendants(Target::key(line.clone()))
+        .into_iter()
+        .filter_map(|node| node.name)
+        .find(|said| {
+            said.split_once(':').is_some_and(|(hours, rest)| {
+                hours.parse::<u8>().is_ok()
+                    && rest.get(..2).is_some_and(|m| m.parse::<u8>().is_ok())
+            })
+        });
+    assert!(
+        clock.is_some(),
+        "the line says when it happened: {}",
+        world.screen()
+    );
+    assert!(
+        drawn_in(&mut world, &line, |t| t.text_tertiary),
+        "a compaction that ended is grey"
+    );
+    assert!(!drawn_in(&mut world, &line, |t| t.state_working));
+
+    change(
+        &mut world,
+        2,
+        json!([[
+            "s",
+            ["rows", 2],
+            compaction("compacting", "Compacting when full…")
+        ]]),
+    );
+    assert!(says(&world, "Compacting when full…"));
+    assert!(
+        drawn_in(&mut world, &line, |t| t.state_working),
+        "a running compaction takes the working ink"
+    );
+
+    change(
+        &mut world,
+        3,
+        json!([[
+            "s",
+            ["rows", 2],
+            compaction("compaction_failed", "Compaction failed: prompt is too long")
+        ]]),
+    );
+    assert!(says(&world, "Compaction failed: prompt is too long"));
+    assert!(
+        drawn_in(&mut world, &line, |t| t.warning),
+        "a failed compaction takes the warning ink"
+    );
+    assert!(!drawn_in(&mut world, &line, |t| t.state_working));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn the_strip_shows_how_full_the_context_is_beside_the_tokens_spent_and_counts_a_compaction_s_seconds()
+ {
+    let mut world = start(Daemon::scripted());
+    let mut state = idle();
+    state["tokens"] = json!(2_400_000);
+    state["context"] = json!(38_000);
+    state["contextWindow"] = json!(1_000_000);
+    state["compactThreshold"] = json!(967_000);
+    emit(&mut world, 1, true, timeline(rows(), state));
+
+    assert!(says(&world, "38k / 1m"), "{}", world.screen());
+    assert!(says(&world, "2.4m tokens"));
+    let (meter, tokens) = (
+        world.rect("tile.c.chat.meter"),
+        world.rect("tile.c.chat.tokens"),
+    );
+    assert!(
+        meter[0] + meter[2] <= tokens[0],
+        "the meter {meter:?} stands left of the tokens spent {tokens:?}"
+    );
+    let tick = tick_at(&mut world).expect("the meter marks where the chat compacts itself");
+    assert!(
+        (tick - 0.967).abs() < 0.04,
+        "the tick stands at {tick} of the bar"
+    );
+    assert!(
+        world.runtime_is_at_rest(),
+        "an idle chat with its meter shown draws nothing"
+    );
+
+    change(&mut world, 2, json!([["d", ["state", "compactThreshold"]]]));
+    assert!(says(&world, "38k / 1m"));
+    assert_eq!(
+        tick_at(&mut world),
+        None,
+        "a chat whose harness keeps its compaction point to itself has no tick"
+    );
+
+    change(
+        &mut world,
+        3,
+        json!([
+            ["s", ["state", "status"], "compacting"],
+            ["s", ["state", "since"], 0]
+        ]),
+    );
+    assert!(says(&world, "Compacting for"), "{}", world.screen());
+    assert!(drawn_in(&mut world, "tile.c.chat.status", |t| t.state_working));
+    let now = world.now().as_secs_f64();
+    let rt = world.runtime();
+    let wake = rt
+        .wake_deadline()
+        .expect("the strip counts the compaction's seconds");
+    assert!(!rt.animating, "nothing animates while a chat compacts");
+    assert!(
+        wake - now > 0.0 && wake - now <= 1.0,
+        "the strip next draws {}s from now, within a second",
+        wake - now
+    );
+    let said = |world: &World| world.screen().get(Target::key("tile.c.chat.status")).name;
+    let before = said(&world);
+    world.advance(Duration::from_secs(1));
+    assert_ne!(said(&world), before, "a second later the count moved on");
+
+    change(
+        &mut world,
+        4,
+        json!([
+            ["s", ["state", "status"], "idle"],
+            ["d", ["state", "since"]]
+        ]),
+    );
+    assert!(says(&world, "Ready"));
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_is_at_rest(),
+        "the strip stops counting once the compaction ends"
+    );
 }

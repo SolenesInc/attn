@@ -5,6 +5,10 @@ use super::{Radius, Space, Type, door};
 /// A meter's length and height, kept from the garden's plot bar.
 const METER: f32 = 160.0;
 const METER_HIGH: f32 = 3.0;
+/// A meter tick's width and height, standing past the bar on both sides as pictures 6–8 on
+/// s-0yca5z draw it.
+const METER_TICK_WIDE: f32 = 1.0;
+const METER_TICK_HIGH: f32 = 9.0;
 
 /// A sparkline's bar width and height, sized to sit on one line of `Small` text.
 const SPARK_BAR: f32 = 3.0;
@@ -90,6 +94,29 @@ pub fn meter_of(length: f32, parts: impl IntoIterator<Item = (f32, Color)>) -> E
             .map(|(count, ink)| el().h_full().grow(count).fill(ink)),
     );
     door::gap(door::clip_corner(bar, Radius::Tag), Space::S2)
+}
+
+/// A [`meter_of`] with a tick in `ink` at `at`, a share of its length from 0 to 1, as a
+/// limit on the whole is marked.
+pub fn meter_ticked(
+    length: f32,
+    parts: impl IntoIterator<Item = (f32, Color)>,
+    (at, ink): (f32, Color),
+) -> El {
+    let x =
+        (at.clamp(0.0, 1.0) * length - METER_TICK_WIDE / 2.0).clamp(0.0, length - METER_TICK_WIDE);
+    row()
+        .w(length)
+        .h(METER_TICK_HIGH)
+        .items_center()
+        .a11y_hidden()
+        .child(meter_of(length, parts))
+        .child(
+            el().w(METER_TICK_WIDE)
+                .h(METER_TICK_HIGH)
+                .fill(ink)
+                .absolute(x, 0.0),
+        )
 }
 
 /// `said` as `kind` in `ink`, with each byte range of `marks` drawn in `mark` at `Name` weight,

@@ -1,8 +1,8 @@
 use attn_client::{Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    CallLine, CallMark, DiffSign, Kept, call_detail, chat_notice, chat_row, folded_body,
-    person_said, spaced_row, thought_row, within_work, work_line, work_rail,
+    CallLine, CallMark, DiffSign, Kept, call_detail, chat_compaction, chat_notice, chat_row,
+    folded_body, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Size};
 use rune::{El, Tx, col, memo};
@@ -244,9 +244,49 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             t,
         ),
         Some(RowKind::Work) => work(value, ctx.open, ctx.reading, t),
-        Some(RowKind::Notice) => chat_notice(text(value, "text"), t.text_tertiary),
+        Some(RowKind::Notice) => match compaction(ctx.row) {
+            Some(stage) => chat_compaction(
+                text(value, "text").to_owned(),
+                value
+                    .get("at")
+                    .and_then(Value::as_i64)
+                    .map(crate::calendar::clock),
+                stage.ink(t),
+                t,
+            ),
+            None => chat_notice(text(value, "text"), t.text_tertiary),
+        },
         Some(RowKind::End) => ended(value, t),
         None => rune::el(),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Compaction {
+    Running,
+    Done,
+    Failed,
+}
+
+impl Compaction {
+    fn ink(self, t: &Tokens) -> rune::Color {
+        match self {
+            Compaction::Running => t.state_working,
+            Compaction::Done => t.text_tertiary,
+            Compaction::Failed => t.warning,
+        }
+    }
+}
+
+pub(super) fn compaction(row: &Row) -> Option<Compaction> {
+    if row.kind() != Some(RowKind::Notice) {
+        return None;
+    }
+    match text(row.value(), "event") {
+        "compacting" => Some(Compaction::Running),
+        "compacted" => Some(Compaction::Done),
+        "compaction_failed" => Some(Compaction::Failed),
+        _ => None,
     }
 }
 
