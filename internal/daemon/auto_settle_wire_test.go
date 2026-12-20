@@ -482,15 +482,14 @@ func autoSettleOwingSession(t *testing.T, w *world) (*testworld.Peer, *client.Cl
 
 func autoSettleSteer(t *testing.T, w *world, app *testworld.Peer, cli *client.Client, prompt string) time.Time {
 	t.Helper()
+	steering := len(app.Log())
 	app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(app.Terminal("s1")), Data: prompt + "\r"})
 	w.advance(0)
 	if err := cli.UpdateStateFromHookEvidence(protocol.TerminalID(app.Terminal("s1")), protocol.StateWorking, "", "user_prompt_submit", prompt); err != nil {
 		t.Fatalf("report the prompt taken: %v", err)
 	}
 	w.advance(0)
-	if state := sessionStateLastShown(t, app).State; state != protocol.SessionStateWorking {
-		t.Fatalf("after the steer the session is %s, want working", state)
-	}
+	testworld.AwaitSessionSince(app, steering, "s1", func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	return time.Now()
 }
 
