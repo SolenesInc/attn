@@ -1,0 +1,1 @@
+Fixes the red main push run 50608784742 (Daemon (1), internal/claudesdk/query out-of-process replay of hooks/startup-on-failure-block-unsupported). Test harness only: the replay now waits on each process log lock, as the parity scripts already did. Forced repro: 5/5 fail before, 0/5 after.
