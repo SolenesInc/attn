@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks every trial's captured model input and session start, and measures time and model use.
 // node scripts/bot-memory-trials/audit.mjs [model] [set] [--supersede]   (writes $BOTMEM_RUN/audit.json, prints a summary)
-// A chat that ran before the sandbox hid /tmp and /home has no claude-config.<pid> folder. A trial with such a chat whose bot named a path outside its folder, or any trial whose tool output names the user or host (ls -l printed the login name before the sandbox had its own accounts), is listed in $BOTMEM_RUN/outside-reach.json; --supersede moves it and its store to $BOTMEM_RUN/superseded so run.mjs runs it again.
+// A chat that ran before the sandbox hid /tmp and /home has no claude-config.<pid> folder. A trial with such a chat whose bot named a path outside its folder, or any trial whose tool output names the user or host (ls -l printed the login name before the sandbox had its own accounts), is listed in $BOTMEM_RUN/outside-reach.json; --supersede moves it and its store to $BOTMEM_RUN/superseded/<n>, the first n not holding that trial, so run.mjs runs it again.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -75,13 +75,20 @@ console.log('trials with a chat in the old sandbox:', rows.filter((r) => r.loose
 if (SUPERSEDE) {
   for (const r of reach) {
     const rel = path.join(r.model, r.set, r.run, r.item);
-    await fs.mkdir(path.dirname(path.join(RUN, 'superseded', 'trials', rel)), { recursive: true });
-    await fs.rename(path.join(RUN, 'trials', rel), path.join(RUN, 'superseded', 'trials', rel));
+    const exists = (p) => fs.stat(p).then(() => true, () => false);
+    let n = 1;
+    while (await exists(path.join(RUN, 'superseded', String(n), 'trials', rel))) n++;
+    const into = path.join(RUN, 'superseded', String(n));
+    await fs.mkdir(path.dirname(path.join(into, 'trials', rel)), { recursive: true });
+    await fs.rename(path.join(RUN, 'trials', rel), path.join(into, 'trials', rel));
     const store = path.join(RUN, 'store', rel);
-    if (await fs.stat(store).then(() => true, () => false)) {
-      await fs.mkdir(path.dirname(path.join(RUN, 'superseded', 'store', rel)), { recursive: true });
-      await fs.rename(store, path.join(RUN, 'superseded', 'store', rel));
+    if (await exists(store)) {
+      await fs.mkdir(path.dirname(path.join(into, 'store', rel)), { recursive: true });
+      await fs.rename(store, path.join(into, 'store', rel));
     }
+    const reasons = path.join(into, 'reasons.json');
+    const prev = JSON.parse(await fs.readFile(reasons, 'utf8').catch(() => '[]'));
+    await fs.writeFile(reasons, JSON.stringify([...prev, { trial: rel, outside_calls: r.loose_chats ? r.outside_calls : [], naming_calls: r.naming_calls }], null, 2));
     console.log('superseded', rel);
   }
 }

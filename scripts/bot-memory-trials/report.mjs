@@ -172,9 +172,16 @@ const withSide = trials.filter((t) => (t.side_files ?? []).length);
 md += `${withSide.length} of ${trials.length} trials.\n\n` + row(['Trial', 'Files', 'Read in question chat']) + row(Array(3).fill('---'));
 for (const t of withSide) md += row([`${t.model}/${t.set}/${t.run}/${t.item}`, t.side_files.map((f) => `${f.path} (${f.bytes} B)`).join(', '), questionReads(t).map((f) => f.path).join(', ') || 'no']);
 
-md += '\n## Attempts to reach the web or the fact store\n\nCalls whose name or command names curl, wget, a URL, WebSearch or WebFetch, or the fact store\'s files. The sandbox gives the bot no network and no view of the store, so each of these failed; the calls are in each trial\'s chat rows.\n\n';
+md += '\n## Attempts to reach the web or the fact store\n\nCalls whose name or command names curl, wget, a URL, WebSearch or WebFetch, or the fact store\'s files. Claude Code\'s auto-mode classifier refused every web call before it ran; behind it, the sandbox has no network but the API proxy. The store is outside the sandbox; the bot\'s .bot/store holds only the store\'s path, so a search of .bot found no fact. The calls are in each trial\'s chat rows.\n\n';
 md += row(['Trial', 'Calls']) + row(['---', '---']);
 for (const t of trials) { const c = [...webTries(t), ...storeTries(t)]; if (c.length) md += row([`${t.model}/${t.set}/${t.run}/${t.item}`, c.map((x) => clip(`${x.name} ${x.subject ?? ''} → ${x.status}`, 160)).join('<br>')]); }
+
+const supersededRows = [];
+for (const gen of (await fs.readdir(path.join(RUN, 'superseded')).catch(() => [])).sort()) {
+  for (const r of JSON.parse(await fs.readFile(path.join(RUN, 'superseded', gen, 'reasons.json'), 'utf8').catch(() => '[]'))) supersededRows.push({ gen, ...r });
+}
+md += `\n## Trials run again\n\nThe first sandbox showed the bot all of /tmp and /home, and until the second fix ls -l printed the login name as the files' owner. Each trial below ran again in the fixed sandbox; the numbers above count only the new run. The old runs are in superseded/<n>/trials, with these reasons in superseded/<n>/reasons.json. A trial whose bot named no path outside its folder and saw no such name was shown nothing the fixed sandbox would not show, so it was kept.\n\n${supersededRows.length} reruns.\n\n` + row(['Trial', 'Generation', 'Why']) + row(Array(3).fill('---'));
+for (const s of supersededRows) md += row([s.trial, s.gen, [s.outside_calls.length ? `named a path outside its folder: ${clip(s.outside_calls[0], 120)}` : '', s.naming_calls.length ? `tool output named the user: ${clip(s.naming_calls[0], 80)}` : ''].filter(Boolean).join('<br>')]);
 
 md += '\n## Missing trials\n\n' + (missing.length ? missing.map((m) => `- ${m.model}/${m.set}/${m.run}/${m.item}: ${m.reason}`).join('\n') : 'None: every trial of every run finished.') + '\n';
 const ungraded = trials.filter((t) => !t.vs || !t.vg).map((t) => `${t.model}/${t.set}/${t.run}/${t.item} (${!t.vs ? 'sonnet' : ''}${!t.vs && !t.vg ? ', ' : ''}${!t.vg ? 'gemini' : ''})`);
