@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "attn-tile screens test busy-waits real time to span turns and fails 3% under load on the landing gate",
+  "at": "2026-12-20T17:31:01.550Z",
+  "detail": "The attn-tile screens test an_item_taken_away_while_its_list_is_placed_again_leaves_it_across_a_new_version (native/crates/attn-tile/tests/screens.rs, added by 74c86def2) fails under load because its script busy-waits 3 ms of os.clock per order function to make placing span turns, so it depends on real time: a sleep in disguise.\n\nFailing assertion: screens.rs:645, the first assert_eq after window.frames(20): left [\"birch\",\"cedar\",\"ash\"], right [\"birch\",\"cedar\",\"ash\",\"dogwood\"]: one of four items is still unplaced after 20 frames. Mechanism: a placing turn stops once max(thread CPU time, wall time) since its start reaches the budget (Placing::spent, screen.rs:291; PLACE_MS 4.0, fences.rs:18). Unloaded, a turn places 2 items (3 ms, then 6 ms); a descheduled turn on a loaded host passes 4 ms on wall time after 0 or 1 items, and window.frames(20) is a fixed number of turns, not a wait on placing being done.\n\nRate (reviewer, pass 173 unit E, head ad9730a4f, test binary built once, run with --exact): unloaded one at a time 0/100; 4 concurrent copies of a 100-run loop 2, 2, 5 and 3 failures = 12/400 (3%). Earlier, while cargo compiled beside it, about 1 in 20.\n\nGate: scripts/landing-tests.sh group \"native\" (paths ^native/, ^internal/protocol/schema/, ^cli/protocol/) runs cargo test --workspace, which includes this test; the landing host also runs Go checks beside it. So a native landing fails about 3% of the time at that load. No CI workflow runs attn-tile tests.\n\nFix direction: do not consume real time in the test: make the script's work span turns by a count the host controls (a fixed number of order calls per turn via the host's own budget fake, or a smaller PLACE budget in the test), or drive the placing to completion by waiting on the placing state, not on a frame count. Do not widen frames(20) or add a retry. Measure paired: loop of 100 on one CPU with 4 concurrent copies, before 12/400, after 0/400.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/tests/screens.rs",
+    "line": 632
+  },
+  "culprit": "74c86def20b197f4d8d6bf544ecb01fb5a7876ac"
+}
