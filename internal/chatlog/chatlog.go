@@ -200,6 +200,11 @@ type Set struct {
 	Data Data
 }
 
+type Place struct {
+	ID   string
+	Card Card
+}
+
 type NoteModel struct {
 	ID     string
 	Notice Notice
@@ -210,6 +215,7 @@ func (Add) change()       {}
 func (Append) change()    {}
 func (Set) change()       {}
 func (NoteModel) change() {}
+func (Place) change()     {}
 
 type InputChange interface{ inputChange() }
 
@@ -340,6 +346,14 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 				continue
 			}
 			ch = Add{ID: note.ID, Data: note.Notice}
+		}
+		if place, ok := ch.(Place); ok {
+			run, err := w.openRun()
+			if err != nil {
+				return false, err
+			}
+			place.Card.Run = run
+			ch = Add{ID: place.ID, Data: place.Card}
 		}
 		if err := w.entry(ch); err != nil {
 			return false, err
@@ -513,6 +527,16 @@ func (w *writer) modelNoticeAfter(seen int64) (bool, error) {
 	err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND changed > ? AND changed < ? AND kind = ? AND json_extract(data, '$.model') IS NOT NULL LIMIT 1)`,
 		w.chat, seen, w.at, KindNotice).Scan(&found)
 	return found > 0, err
+}
+
+func (w *writer) openRun() (string, error) {
+	var id string
+	err := w.tx.QueryRowContext(w.ctx, `SELECT id FROM entry WHERE chat = ? AND seq > (SELECT COALESCE(MAX(seq), 0) FROM entry WHERE chat = ? AND kind = ?) AND kind NOT IN (?, ?, ?) ORDER BY seq LIMIT 1`,
+		w.chat, w.chat, KindEnd, KindEnd, KindNotice, KindCard).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 func (w *writer) nextSeq() (int64, error) {
@@ -870,8 +894,8 @@ func (c *Chat) EndsAfter(ctx context.Context, after int64) (bool, error) {
 }
 
 func (c *Chat) RunFrom(ctx context.Context, after, before int64) (Read, error) {
-	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?) ORDER BY seq LIMIT 1`,
-		c.id, after, before, KindEnd, KindNotice)
+	return c.readEntries(ctx, `SELECT seq, id, kind, data, changed FROM entry WHERE chat = ? AND seq > ? AND seq < ? AND kind NOT IN (?, ?, ?) ORDER BY seq LIMIT 1`,
+		c.id, after, before, KindEnd, KindNotice, KindCard)
 }
 
 func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read, error) {

@@ -66,6 +66,12 @@ types:
   name:
     json: {type: string, minLength: 1}
     placeholder: "<name>"
+  card:
+    json: {type: string, pattern: "^[^/]+/[^/]+$"}
+    placeholder: "<module>/<screen>"
+  subject:
+    json: {type: object}
+    placeholder: "<json>"
   path:
     json: {type: string, minLength: 1}
     doc: "A path on the caller's machine."

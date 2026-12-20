@@ -65,7 +65,7 @@ func runOpen(ctx context.Context, log *chatlog.Chat) (bool, error) {
 			switch page.Entries[i].Data.(type) {
 			case chatlog.End:
 				return false, nil
-			case chatlog.Notice:
+			case chatlog.Notice, chatlog.Card:
 			default:
 				return true, nil
 			}

@@ -149,6 +149,8 @@ func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) 
 		if !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.Ended), Kind: transcript.EventKindToolResult, ToolName: d.Name, ToolCallID: e.ID, Text: d.Output.Text, IsError: d.Status != chatlog.CallDone})
 		}
+	case chatlog.Card:
+		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindCard, Text: d.Text})
 	case chatlog.End:
 		if d.Outcome == chatlog.Failed || d.Outcome == chatlog.CutShort {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindError, Text: endText(d)})

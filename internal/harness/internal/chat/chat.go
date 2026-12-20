@@ -450,6 +450,14 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 	}
 }
 
+func (c *Chat) place(ctx context.Context, card harness.Card) (string, error) {
+	id := "card/" + rand.Text()
+	_, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Place{ID: id, Card: chatlog.Card{
+		Module: card.Module, Screen: card.Screen, Subject: card.Subject, Text: card.Text, At: c.Now(),
+	}}}})
+	return id, err
+}
+
 func (c *Chat) serve(ctx context.Context) error {
 	err := c.start(ctx, "", nil)
 	if err != nil {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "d225425b4386";
+pub const PROTOCOL_VERSION: &str = "0e8595be5080";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3376,6 +3376,41 @@ impl ChatCallRow {
 }
 pub type ChatCallStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatCardRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    pub entry: i64,
+    pub id: String,
+    pub module: String,
+    pub screen: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
+    pub text: String,
+}
+
+impl Default for ChatCardRow {
+    fn default() -> Self {
+        Self {
+            _tag: "card".to_string(),
+            at: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            module: Default::default(),
+            screen: Default::default(),
+            subject: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
+impl ChatCardRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
@@ -3587,6 +3622,10 @@ impl ChatNoticeRow {
     pub fn new() -> Self {
         Self::default()
     }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatPlaceResult {
+    pub id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {

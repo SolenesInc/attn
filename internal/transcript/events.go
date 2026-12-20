@@ -25,6 +25,7 @@ const (
 	EventKindToolCall   = "tool_call"
 	EventKindToolResult = "tool_result"
 	EventKindError      = "error"
+	EventKindCard       = "card"
 
 	defaultEventPageSize = 200
 	cursorVersion        = "v1"

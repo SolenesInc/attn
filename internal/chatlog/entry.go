@@ -16,6 +16,7 @@ const (
 	KindCall      Kind = "call"
 	KindNotice    Kind = "notice"
 	KindEnd       Kind = "end"
+	KindCard      Kind = "card"
 )
 
 type Data interface{ Kind() Kind }
@@ -247,6 +248,15 @@ type Cost struct {
 	Currency string  `json:"currency"`
 }
 
+type Card struct {
+	Module  string          `json:"module"`
+	Screen  string          `json:"screen"`
+	Subject json.RawMessage `json:"subject,omitempty"`
+	Text    string          `json:"text"`
+	Run     string          `json:"run,omitempty"`
+	At      int64           `json:"at"`
+}
+
 type Context struct {
 	Used int64 `json:"used"`
 	Size int64 `json:"size"`
@@ -258,6 +268,7 @@ func (Reasoning) Kind() Kind { return KindReasoning }
 func (Call) Kind() Kind      { return KindCall }
 func (Notice) Kind() Kind    { return KindNotice }
 func (End) Kind() Kind       { return KindEnd }
+func (Card) Kind() Kind      { return KindCard }
 
 func decodeData(kind Kind, raw []byte) (Data, error) {
 	switch kind {
@@ -273,6 +284,8 @@ func decodeData(kind Kind, raw []byte) (Data, error) {
 		return decodeAs[Notice](raw)
 	case KindEnd:
 		return decodeAs[End](raw)
+	case KindCard:
+		return decodeAs[Card](raw)
 	}
 	return nil, fmt.Errorf("unknown entry kind %q", kind)
 }

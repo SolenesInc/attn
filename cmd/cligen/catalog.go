@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"github.com/victorarias/attn/internal/artifactsnap"
 	"os"
@@ -418,6 +419,9 @@ func (g *generator) example(cmd *catalog.Command, values map[string]any) string 
 				words = append(words, a.CLI, shellWord(fmt.Sprint(item)))
 			}
 		case a.CLI == "-m+":
+		case g.valueKind(a) == valueJSON:
+			raw, _ := json.Marshal(value)
+			words = append(words, a.CLI, "'"+string(raw)+"'")
 		default:
 			words = append(words, a.CLI, shellWord(fmt.Sprint(value)))
 		}

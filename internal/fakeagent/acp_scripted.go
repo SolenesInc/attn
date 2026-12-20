@@ -71,6 +71,7 @@ const RecordedPrompt = "recorded"
 //	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
 //	                 printed
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
+//	record <script>  calls attn's attn_record tool with script, as presence does, and answers with its result
 //	edit <path>      writes path with an edit call
 //	pr <url>         opens the pull request at url with an execute call
 //	background       starts a call that returns with a command left running, as Claude's backgrounded Bash does
@@ -482,7 +483,7 @@ func (a *scriptedACP) session(l acpLine, made string) string {
 	return read.Session
 }
 
-func (a *scriptedACP) presence() string {
+func (a *scriptedACP) record(script string) string {
 	a.mu.Lock()
 	servers := a.servers
 	a.mu.Unlock()
@@ -490,9 +491,9 @@ func (a *scriptedACP) presence() string {
 		if s.Name != "attn" || s.Type != "http" {
 			continue
 		}
-		result, err := callMCPTool(httpMCPServer{url: s.URL, authorization: s.Authorization}, "attn_record", map[string]any{"script": "return presence()"}, nil)
+		result, err := callMCPTool(httpMCPServer{url: s.URL, authorization: s.Authorization}, "attn_record", map[string]any{"script": script}, nil)
 		if err != nil {
-			return "presence failed: " + err.Error()
+			return "attn_record failed: " + err.Error()
 		}
 		return result.Text
 	}
@@ -636,7 +637,10 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.say(session, "allowed "+strings.Join(chosen, ", "))
 		ended("end_turn")
 	case "presence":
-		a.say(session, a.presence())
+		a.say(session, a.record("return presence()"))
+		ended("end_turn")
+	case "record":
+		a.say(session, a.record(arg))
 		ended("end_turn")
 	case "run":
 		printed, err := exec.Command("/bin/sh", "-c", arg).CombinedOutput()

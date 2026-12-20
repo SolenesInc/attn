@@ -54,6 +54,7 @@ var CommandRuns = map[string]Locator{
 	"browser pdf":             LocatorHome,
 	"callout anchors":         LocatorHome,
 	"callout show":            LocatorHome,
+	"chat place":              LocatorHome,
 	"crew list":               LocatorHome,
 	"crew create":             LocatorHome,
 	"crew start":              LocatorHome,

@@ -51,7 +51,7 @@ program = "send"
 		{"the name of attn's own data", "name = \"attn\"\ntitle = \"Board\"\n", []string{`name "attn" is where screens read attn's own data`}},
 		{"an unknown key", head + "colour = \"red\"\n", []string{"colour is not a key module.toml takes"}},
 		{"a screen without a script or a known place", head + "[screen.board]\nplace = \"window\"\n", []string{
-			"screen.board: script is required", `screen.board: place "window" is not tile, sidebar or title-bar`}},
+			"screen.board: script is required", `screen.board: place "window" is not tile, sidebar, title-bar or chat`}},
 		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{
 			`screen.a: script "gone.luau" is not in the module's folder`, `screen.b: script "b.lua" is not a .luau file`}},
 		{"a name that is not lowercase", head + "[data.Cards]\n", []string{`data.Cards: "Cards" is not a name of lowercase letters, digits and dashes`}},

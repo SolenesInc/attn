@@ -51,6 +51,26 @@ type chatRow struct {
 	Of struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"of"`
+	Module string `json:"module"`
+	Screen string `json:"screen"`
+	CardSubject json.RawMessage `json:"-"`
+}
+
+func (r *chatRow) UnmarshalJSON(raw []byte) error {
+	type plain chatRow
+	var shape struct {
+		plain
+		Subject json.RawMessage `json:"subject"`
+	}
+	if err := json.Unmarshal(raw, &shape); err != nil {
+		return err
+	}
+	*r = chatRow(shape.plain)
+	if len(shape.Subject) > 0 && shape.Subject[0] == '"' {
+		return json.Unmarshal(shape.Subject, &r.Subject)
+	}
+	r.CardSubject = shape.Subject
+	return nil
 }
 
 type chatScreen struct {

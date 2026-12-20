@@ -2,4 +2,4 @@
 
 package protocol
 
-const ProtocolVersion = "d225425b4386"
+const ProtocolVersion = "0e8595be5080"

@@ -33,6 +33,7 @@ func (d *Daemon) commandLayer() *command.Layer {
 			reading.Handlers(commandRules),
 			d.agentCommands(),
 			d.turnCommands(),
+			d.chatCommands(),
 			d.ventCommands(),
 			d.onboardingCommands(),
 			d.presenceCommands(),
