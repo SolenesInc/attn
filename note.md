@@ -1,0 +1,1 @@
+The approval reader now treats any source byte that no token covers, and that bash does not treat as whitespace, as unreadable. Before, a leading byte-order mark was skipped by the parser but is part of the first word in bash, so a rule "./scripts/test *" allowed a call that ran a different file.
