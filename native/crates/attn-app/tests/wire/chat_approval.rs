@@ -139,6 +139,37 @@ fn a_waiting_call_shows_its_card_and_return_allows_it_now_and_its_row_says_so() 
     assert!(says(&world, "you allowed it once"));
 }
 
+/// What the row carries of a waiting call: its subject cut to the first line and 240 characters, and its whole command.
+fn asking_whole(id: &str, entry: i64, command: &str) -> Value {
+    let first_line = command.lines().next().unwrap_or_default();
+    let mut shown: String = first_line.chars().take(239).collect();
+    if shown != first_line {
+        shown.push('…');
+    }
+    let mut call = asking(id, entry, &shown);
+    call["approval"]["command"] = json!(command);
+    call
+}
+
+#[test]
+fn a_waiting_call_draws_the_whole_command_return_allows() {
+    let long = format!("echo {} && tail -n 1 notes", "x".repeat(300));
+    let world = waiting_on(&[
+        asking_whole("c1", 2, "git status\nrm -rf ~/work"),
+        asking_whole("c2", 3, &long),
+    ]);
+    assert!(
+        says(&world, "rm -rf ~/work"),
+        "the card shows the line after the first:\n{}",
+        world.screen()
+    );
+    assert!(
+        says(&world, "&& tail -n 1 notes"),
+        "the card shows the end of a command longer than its row's subject:\n{}",
+        world.screen()
+    );
+}
+
 #[test]
 fn escape_refuses_the_waiting_call_instead_of_stopping_the_run() {
     let mut world = waiting_on(&[asking("c1", 2, "rm -rf build")]);
