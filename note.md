@@ -1,0 +1,3 @@
+The bridge's TLS 1.3 setup now exists as a Rust crate, `rust/attnd-linked/bridge-transport`, on rustls with the aws-lc-rs provider: X25519MLKEM768 only, a raw ML-DSA-65 or Ed25519 key on the answering side, and Go still deciding whether the key is the pinned one. It is the first slice of the SSH bridge in Rust (seed s-gzcmj7). Nothing in attnd calls it yet, so attnd's bytes and build are unchanged; the transport slice (s-95w2tc) wires it in.
+
+`scripts/build-attnd-linked.sh` now keeps Go's `CC`/`CXX` (zig, exported by `make build-linux-*`) out of the Rust build store. aws-lc-sys declares them as inputs, so without this the store refused the cross build as soon as anything linked the crate.
