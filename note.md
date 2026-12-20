@@ -1,0 +1,1 @@
+attn now imports its sync engine as `github.com/victorarias/attnsync` v0.1.14, the fork's new name (it was `github.com/victorarias/syncthing`). The engine code is identical to v0.1.13, so notebook sync behaves as before.

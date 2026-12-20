@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "c017642a093211b418751c16d1607676341904aa",
+  "head": "31c2141e1a02af2e76ed7a31d2e2dd205ad0632b",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 71.858,
+    "ranOn": "31c2141e1a02af2e76ed7a31d2e2dd205ad0632b"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt",
+    "owner": "aaf4ee1f4f"
+  },
+  "recordings": []
+}
