@@ -1,0 +1,3 @@
+Stopgap, approved by the Orchestrator of s-ps8xkx: the built-in Sessions sidebar screen opens an agent with "open" where ui.menu is nil (the installed iPhone build, 40c7fb11c, whose kernel runs only "open") and "agent.open" elsewhere. Fixes the regression from c51b98609: since that rename a tap on the phone's Sessions screen showed a refusal. Built-in Sessions module only; not a pattern for the guide. Removed when a phone build that runs agent.open ships.
+
+Checks: attn-tile tests including the new screens::a_tap_on_the_shipped_sessions_screen_opens_with_the_command_its_phone_build_runs (runs the shipped screen with and without ui.menu; fails with agent.open alone, measured), wire 1720/1720, clippy, ./internal/modules/....

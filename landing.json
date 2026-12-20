@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "1d438540d8aae308e558465d01dea10d5343e7d2",
+  "head": "1df3c51fd75df9af766e185d9226ead93ff04ed9",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 134.423,
+    "ranOn": "1df3c51fd75df9af766e185d9226ead93ff04ed9"
+  },
+  "noMediaReason": "a Luau stopgap in the Sessions screen and a kernel test; no UI change on the Mac",
+  "recordings": []
+}
