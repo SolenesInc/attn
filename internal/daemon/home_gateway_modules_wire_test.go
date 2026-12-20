@@ -88,6 +88,9 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if screens := modules[0].Screens; len(screens) != 2 || screens[1].Name != "sessions" || screens[1].Place != "sidebar" {
 		t.Fatalf("sessions screens = %+v, want the title bar's bar and sessions in the sidebar", screens)
 	}
+	if _, sent := modules[0].Files["bar.luau"]; sent {
+		t.Fatal("the phone got bar.luau, the script of the title bar's screen, which a phone never shows")
+	}
 
 	data := phoneAttnData{}
 	phone.keepUntil(data, func(d phoneAttnData) bool {
@@ -144,7 +147,7 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
 		t.Fatalf("after applying board the phone got modules %+v, want board version 1 beside sessions", modules)
 	}
-	writeModuleFiles(t, board, map[string]string{"board.luau": changedModuleScript + "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"})
+	writeModuleFiles(t, board, map[string]string{"words.luau": "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"})
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
 	if modules := phone.moduleSources(); len(modules) != 1 || modules[0].Name != "sessions" {
 		t.Fatalf("after board grew past a frame the phone got modules %+v, want sessions alone", modules)

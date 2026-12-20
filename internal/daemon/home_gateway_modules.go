@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
@@ -71,9 +72,18 @@ func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayM
 	out := make([]homegateway.HomeGatewayModule, 0, len(sources))
 	size := 0
 	for _, source := range sources {
+		onPhone, offPhone := map[string]bool{}, map[string]bool{}
+		for _, screen := range source.Manifest.Screens {
+			onPhone[screen.Script] = onPhone[screen.Script] || screen.Place == modules.PlaceSidebar
+		}
+		for _, screen := range source.Manifest.Screens {
+			offPhone[screen.Script] = !onPhone[screen.Script]
+		}
 		files := homegateway.RecordString{}
 		for name, content := range source.Files.Wire() {
-			files[name] = content
+			if !offPhone[name] {
+				files[name] = content
+			}
 		}
 		screens := []homegateway.HomeGatewayModuleScreen{}
 		for _, screen := range source.Manifest.Screens {
