@@ -666,3 +666,80 @@ fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version
         |world| side_reports(world).last() == Some(&(3, true, None, None)),
     );
 }
+
+/// Chats, each with its own reply field: Enter in the chats hands the keyboard to the chat's
+/// field, and Up or Down in a field moves to another chat and hands the keyboard back to the chats.
+const CHATS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local chat = 1
+local mode = "browsing"
+return {
+	render = function()
+		return ui.keys({ key = "chats", keys = { { "Enter", "reply" }, { "Up", "previous chat" }, { "Down", "next chat" } }, onKey = function(e)
+			if e.name == "Enter" then
+				attn.focus(`reply.{chat}`)
+			elseif e.name == "Up" then
+				chat = math.max(1, chat - 1)
+			else
+				chat += 1
+			end
+		end }, {
+			ui.col({ grow = 1, minH = 0 }, {
+				ui.text(`chat {chat}, {mode}`, { key = "chats.said" }),
+				ui.field({ key = `reply.{chat}`, label = "Reply", keys = { { "Up", "previous chat" }, { "Down", "next chat" } },
+					onKey = function(e)
+						chat = if e.name == "Up" then math.max(1, chat - 1) else chat + 1
+						attn.focus("chats")
+					end,
+					onFocus = function(e)
+						mode = if e.focused then "replying" else "browsing"
+					end }),
+			}),
+		})
+	end,
+}
+"#;
+
+fn the_chats_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "chats".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("chats.luau".to_owned(), CHATS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "chats".into(),
+            place: "tile".into(),
+            script: "chats.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+#[test]
+fn a_field_that_lost_the_keyboard_as_it_left_the_screen_does_not_take_it_back_when_drawn_again() {
+    let mut world = in_a_tile_beside_an_agent(the_chats_module());
+    world.settle_until("the chats screen draws in its tile", |world| {
+        says(world, "chats.said").is_some()
+    });
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("Enter hands chat 1's reply the keyboard", |world| {
+        says(world, "chats.said").as_deref() == Some("chat 1, replying")
+    });
+
+    world.gesture(|app| app.press("down"));
+    world.settle();
+    assert_eq!(
+        says(&world, "chats.said").as_deref(),
+        Some("chat 2, browsing")
+    );
+    world.gesture(|app| app.press("up"));
+    world.settle();
+    assert_eq!(
+        says(&world, "chats.said").as_deref(),
+        Some("chat 1, browsing"),
+        "chat 1's reply, drawn again, leaves the keyboard with the chats"
+    );
+}

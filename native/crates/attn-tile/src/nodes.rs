@@ -241,6 +241,7 @@ fn field<S: 'static>(
         let shown_as = key.clone();
         let name = doors.borrow().name.clone();
         let screen = name.clone();
+        let focus_of = (name.clone(), key.clone());
         let edit = doors.borrow().typed.get(&key).cloned().unwrap_or_default();
         let t = tokens(args.dark());
         let mut input = TextInput::new(&edit)
@@ -292,11 +293,17 @@ fn field<S: 'static>(
                 });
             }
         }
-        if let Some(p) = args.press_later("onFocus") {
-            input = input.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
+        let on_focus = args.press_later("onFocus");
+        input = input.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
+            if let Some(fields) = fields
+                && !focused
+            {
+                fields(s).edit(&focus_of.0, &focus_of.1).focused = false;
+            }
+            if let Some(p) = &on_focus {
                 p.run(s, tx, vec![("focused", Data::Bool(focused))]);
-            });
-        }
+            }
+        });
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes) {
             input = input.on_input_paste(
                 move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
