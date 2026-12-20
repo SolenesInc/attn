@@ -276,6 +276,8 @@ func (m *mapper) Working(ctx context.Context) (bool, error) {
 	return err == nil && s.Core.RunOpen(), nil
 }
 
+func (m *mapper) InstructionsAtSpawn() bool { return true }
+
 func (m *mapper) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	return c.Model, c.Models

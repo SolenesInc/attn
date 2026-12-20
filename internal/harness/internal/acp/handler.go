@@ -43,6 +43,8 @@ type handler struct {
 	compaction       *chat.Compaction
 	awaitingSize     bool
 	owesInstructions bool
+	given            int
+	sent             int
 }
 
 type openRun struct {
@@ -181,6 +183,8 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 	return slices.ContainsFunc(waiting, func(w chatlog.Wait) bool { return w.Method == acpconn.MethodSessionPrompt }), nil
 }
 
+func (h *handler) InstructionsAtSpawn() bool { return false }
+
 func (h *handler) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	models := c.option(acpconn.CategoryModel)
@@ -274,11 +278,13 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatl
 		s.session = session.SessionID
 		s.SetAgentSession(session.SessionID)
 		h.unprompted = true
+		h.gaveInSession(s, got.At)
 		h.startup = metaText(m.Result, h.harness.def.StartupMeta)
 		h.started(s, got, session.ConfigOptions)
 	case acpconn.MethodSessionResume, acpconn.MethodSessionLoad:
 		if m.Error == nil {
 			if loaded, err := acpconn.DecodeResult[acpconn.LoadSessionResult](m); err == nil {
+				h.gaveInSession(s, got.At)
 				h.started(s, got, loaded.ConfigOptions)
 			}
 			return nil
@@ -332,6 +338,7 @@ func (h *handler) instructions(tools []acpconn.MCPServer) (*acpconn.SystemPrompt
 		return nil, nil
 	}
 	path := h.harness.def.InstructionsMeta
+	h.sent = h.c.InstructionsVersion()
 	text := h.harness.host.Sessions().Instructions(h.c.ID(), len(tools) > 0)
 	if text == "" {
 		return nil, nil
@@ -350,15 +357,27 @@ func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.harness.def.InstructionsMeta) > 0
 }
 
-func (h *handler) promptInstructions() []acpconn.ContentBlock {
-	if !(h.unprompted || h.owesInstructions) || h.takesInstructionsInSession() {
+func (h *handler) promptInstructions(s *step) []acpconn.ContentBlock {
+	want := h.c.InstructionsVersion()
+	if (!(h.unprompted || h.owesInstructions) || h.takesInstructionsInSession()) && want <= h.given {
 		return nil
 	}
 	text := h.harness.host.Sessions().Instructions(h.c.ID(), len(h.tools()) > 0)
 	if text == "" {
 		return nil
 	}
+	if want > h.given {
+		s.Change(chat.GaveInstructions(h.agent.ID, want, h.c.Now()))
+		h.given = want
+	}
 	return []acpconn.ContentBlock{acpconn.TextBlock(text)}
+}
+
+func (h *handler) gaveInSession(s *step, at int64) {
+	if h.sent > h.given {
+		s.Change(chat.GaveInstructions(h.agent.ID, h.sent, at))
+		h.given = h.sent
+	}
 }
 
 func (h *handler) tools() []acpconn.MCPServer {
@@ -739,7 +758,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
 		in = *interrupt
 	}
-	prompt := h.promptInstructions()
+	prompt := h.promptInstructions(s)
 	if owed := s.Head.Owed; owed != nil {
 		told, err := h.catchUp(h.harness.host.Life().Context(), *owed)
 		if err != nil {
@@ -843,6 +862,9 @@ func (h *handler) load(ctx context.Context) error {
 		return err
 	}
 	h.model = model
+	if h.given, err = chat.InstructionsOf(ctx, h.c.Log()); err != nil {
+		return err
+	}
 	var run []chatlog.Entry
 	ended := false
 	before := int64(0)
@@ -925,6 +947,9 @@ func (h *handler) observe(e chatlog.Entry) {
 		h.unprompted = h.unprompted || d.Event == chatlog.NoticeReset
 		if d.Model != nil {
 			h.model = h.model.Then(*d.Model)
+		}
+		if d.Instructions != nil {
+			h.given = *d.Instructions
 		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {

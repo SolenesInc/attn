@@ -40,6 +40,7 @@ type Mapper interface {
 	Step(st *Step) error
 	Working(ctx context.Context) (bool, error)
 	Offered(agentConfig string) (current string, offered []string)
+	InstructionsAtSpawn() bool
 }
 
 type Spawning struct {

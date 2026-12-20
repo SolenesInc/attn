@@ -144,6 +144,7 @@ const (
 	NoticeInfo             NoticeEvent = "info"
 	NoticeCompacting       NoticeEvent = "compacting"
 	NoticeCompactionFailed NoticeEvent = "compaction_failed"
+	NoticeInstructions     NoticeEvent = "instructions"
 )
 
 type CompactTrigger string
@@ -163,14 +164,15 @@ type Compaction struct {
 }
 
 type Notice struct {
-	Event      NoticeEvent `json:"event"`
-	Author     *Author     `json:"author,omitempty"`
-	Text       string      `json:"text"`
-	RequestID  string      `json:"request_id,omitempty"`
-	Withdrawn  []Withdrawn `json:"withdrawn,omitempty"`
-	Model      *Model      `json:"model,omitempty"`
-	Compaction *Compaction `json:"compaction,omitempty"`
-	At         int64       `json:"at"`
+	Event        NoticeEvent `json:"event"`
+	Author       *Author     `json:"author,omitempty"`
+	Text         string      `json:"text"`
+	RequestID    string      `json:"request_id,omitempty"`
+	Withdrawn    []Withdrawn `json:"withdrawn,omitempty"`
+	Model        *Model      `json:"model,omitempty"`
+	Compaction   *Compaction `json:"compaction,omitempty"`
+	Instructions *int        `json:"instructions,omitempty"`
+	At           int64       `json:"at"`
 }
 
 func (n Notice) Compacting() bool { return n.Event == NoticeCompacting && n.Compaction != nil }
@@ -190,7 +192,9 @@ func (m *Model) Then(next Model) *Model {
 	return &next
 }
 
-func (n Notice) Quiet() bool { return n.Model != nil && n.Author == nil && n.Text == "" }
+func (n Notice) Quiet() bool {
+	return (n.Model != nil || n.Instructions != nil) && n.Author == nil && n.Text == ""
+}
 
 type Withdrawn struct {
 	Input  string `json:"input"`

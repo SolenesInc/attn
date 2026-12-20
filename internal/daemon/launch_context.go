@@ -39,5 +39,8 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		return launch, nil, err
 	}
 	launch.Crew = block
+	if b, ok := d.botOfSession(sessionID); ok {
+		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: b.Folder, Instructions: b.Instructions}
+	}
 	return launch, member.AwarenessDirs, nil
 }

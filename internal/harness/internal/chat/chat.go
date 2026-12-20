@@ -70,6 +70,9 @@ func (c *Chat) Log() *chatlog.Chat { return c.log }
 func (c *Chat) epoch() string { return string(c.id) }
 
 func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
+	if len(inputs) > 0 {
+		c.refreshInstructions(ctx)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -108,6 +111,7 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 			dir = session.Directory
 		}
 	}
+	version := c.InstructionsVersion()
 	spawn, err := c.h.mapper(c).Spawn(ctx, Spawning{Dir: dir})
 	if err != nil {
 		return err
@@ -121,7 +125,7 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
 	agent := Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Entries: c.givenAtSpawn(ctx, id, version), Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State}); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}
@@ -335,6 +339,9 @@ func (c *Chat) report(position int64, working, turned, waiting bool) {
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
+	}
+	if turn == harness.TurnEnded {
+		c.h.host.Life().Go("chatInstructions", func() { c.refreshInstructions(c.h.host.Life().Context()) })
 	}
 }
 

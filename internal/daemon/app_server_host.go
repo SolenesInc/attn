@@ -240,6 +240,13 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 		Unprompted:    route == launchcontract.ApprovalRouteBypass || !intent.UnattendedLaunch.IsZero(),
 	}
 }
+func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
+	if b, ok := h.d.botOfSession(protocol.SessionID(id)); ok {
+		return b.InstructionsVersion
+	}
+	return 0
+}
+
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string {
 	launch, _, err := h.d.prepareLaunchContext(id, false, agentTools)
 	if err != nil {

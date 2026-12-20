@@ -1,0 +1,88 @@
+package daemon_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func botSetInstructions(t *testing.T, s *testworld.Stack, bot, text string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "instructions.md")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if set := s.Attn("bot", "set", bot, "--instructions-file", path); set.Code != 0 {
+		t.Fatalf("attn bot set: %s%s", set.Stdout, set.Stderr)
+	}
+}
+
+func resumes(task *fakeagent.HeadlessTask) bool {
+	return slices.ContainsFunc(task.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") })
+}
+
+func TestABotsAgentStartsWithItsInstructionsTakesNewOnesWhenIdleAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	app := s.App()
+	turnBotsOn(t, app)
+	var made protocol.Bot
+	s.Attn("bot", "new", "Ledger", "--json").JSON(t, &made)
+	session := string(made.SessionID)
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	botSetInstructions(t, s, "Ledger", "Answer in rhymes.")
+
+	screen := watchChat(t, app, session, "screen-1", nil)
+	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
+	first := s.HeadlessTask()
+	if !strings.Contains(first.Instructions, "You are Ledger") || !strings.Contains(first.Instructions, "Answer in rhymes.") {
+		t.Fatalf("the bot's agent started with %q, want its name and its instructions", first.Instructions)
+	}
+	first.Answer("hello, fellow")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "hello, fellow" })
+
+	botSetInstructions(t, s, "Ledger", "Answer in one word.")
+	first.AwaitExited()
+	requireTalked(t, "a send after the change", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "and now?"}))
+	second := s.HeadlessTask()
+	if !resumes(second) || !strings.Contains(second.Instructions, "Answer in one word.") || strings.Contains(second.Instructions, "Answer in rhymes.") {
+		t.Fatalf("after the change the agent started as %q with %q, want it resuming the chat with the new instructions", second.Argv, second.Instructions)
+	}
+	second.Answer("fine")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "fine" })
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	var listed protocol.BotListResult
+	s.Attn("bot", "ls", "--json").JSON(t, &listed)
+	if len(listed.Bots) != 1 || listed.Bots[0].ID != made.ID || string(listed.Bots[0].SessionID) != session {
+		t.Fatalf("after the restart attn bot ls = %+v, want Ledger with its chat %s", listed.Bots, session)
+	}
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | assistant: fine"; got != want {
+		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
+	}
+
+	s.AwaitArmed(harness.ChatIdleTimer)
+	s.FirePending(harness.ChatIdleTimer)
+	second.AwaitExited()
+	requireTalked(t, "a send after the restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
+	third := s.HeadlessTask()
+	if !resumes(third) || third.Session != second.Session {
+		t.Fatalf("after the restart the next words reached %q in session %q, want the chat's session %q resumed", third.Argv, third.Session, second.Session)
+	}
+	third.Answer("yes")
+	watchChat(t, app, session, "screen-2", nil).awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "yes" })
+}

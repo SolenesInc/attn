@@ -422,17 +422,15 @@ apply                   puts a member's saved settings into their current
 ```
 
 ```text
-bot                     a permanent agent that the user messages at any time;
-│                       like a personal assistant. Bots stand beside the crew
-│                       and share nothing with them
-├─ instructions (1)     the text attn gives the bot's agent with its own;
-│                       like a system prompt
-├─ bot chat (1)         the bot's one chat with the user; it ends only when
-│                       the bot is removed
-├─ bot page (1)         the bot's profile and instructions, shown beside the
-│                       bot chat
-└─ bot folder (1)       the folder in the profile's Notebook where the bot
-                        works; it stays when the bot is removed
+bot                     a permanent agent the user can message at any time;
+│                       like a personal assistant. A bot is not a crew member
+├─ instructions (1)     the text attn gives the bot; like a system prompt
+├─ bot chat (1)         their one chat with the user; like a direct message.
+│                       It lasts as long as the bot and cannot be closed
+├─ bot page (1)         the page with their details and instructions, shown
+│                       beside the bot chat; like a contact card
+└─ bot folder (1)       the folder in the profile where they work; like a
+                        working directory. It stays when they are removed
 ```
 
 ```text

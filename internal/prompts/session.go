@@ -22,6 +22,9 @@ var (
 	viewsEnabled           = FlagField("views_enabled", "List views when the session launched with views_enabled on.")
 	modulesEnabled         = FlagField("modules_enabled", "List modules when the session launched with modules_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
+	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
+	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
+	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the user wrote them."))
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -172,6 +175,10 @@ var session = Recipient{
 		On("launch", "launch_instructions",
 			"hooks.Launch.Instructions: Claude appends system instructions; Codex sets developer instructions; capable plugins receive launch instructions. Triggering and delivery remain with the existing adapters.",
 			Compose(
+				When(Present(botName), Compose(
+					Use("session.bot", "content/session/bot.md", Bind("name", Input(botName)), Bind("folder", Input(botFolder))),
+					When(Present(botInstructions), Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions)))),
+				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
 				agentGuidance,
@@ -226,8 +233,15 @@ type Launch struct {
 	Modules                bool
 	Artifacts              bool
 	Crew                   string
+	Bot                    LaunchBot
 	AgentTools             bool
 	ClaudeCodePeerTools    bool
+}
+
+type LaunchBot struct {
+	Name         string
+	Folder       string
+	Instructions string
 }
 
 func (l Launch) Values() Values {
@@ -243,6 +257,9 @@ func (l Launch) Values() Values {
 		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
 		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
 		crewPriming.Name:            l.Crew,
+		botName.Name:                l.Bot.Name,
+		botFolder.Name:              l.Bot.Folder,
+		botInstructions.Name:        l.Bot.Instructions,
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),
 	}

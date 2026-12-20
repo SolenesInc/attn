@@ -32,6 +32,8 @@ func GardenGuidance() string { return prompts.RenderText("session", "garden-guid
 
 type Launch = prompts.Launch
 
+type LaunchBot = prompts.LaunchBot
+
 func Generate(sessionID, socketPath, wrapperPath string, env map[string]string, allow []string) string {
 	wrapper := strings.TrimSpace(wrapperPath)
 	if wrapper == "" {

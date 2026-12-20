@@ -12,6 +12,7 @@ import (
 
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -260,7 +261,19 @@ func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 	d.answerCommand(client, &requestID, err)
 }
 
-func (d *Daemon) botInstructionsChanged(bot.Bot) {}
+type instructionsChanged interface {
+	InstructionsChanged(ctx context.Context, s harness.SessionID)
+}
+
+func (d *Daemon) botInstructionsChanged(b bot.Bot) {
+	session := d.store.Get(protocol.SessionID(b.SessionID))
+	if session == nil {
+		return
+	}
+	if chat, ok := harness.As[instructionsChanged](d.adapterOf(string(session.Agent), harness.Chat)); ok {
+		chat.InstructionsChanged(d.life.Context(), harness.SessionID(b.SessionID))
+	}
+}
 
 func (d *Daemon) botOfSession(id protocol.SessionID) (bot.Bot, bool) {
 	if d.store == nil {
