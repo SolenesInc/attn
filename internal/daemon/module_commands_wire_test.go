@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/supervise"
@@ -81,7 +82,11 @@ func runReply(app *testworld.Peer, profile, runID, text string) protocol.RunModu
 func ranAs(t *testing.T, ran protocol.RunModuleCommandResultEvent, outcome protocol.ModuleCommandOutcome, reason string) {
 	t.Helper()
 	if !ran.Success || ran.Result == nil || ran.Result.Outcome != outcome || protocol.Deref(ran.Result.Reason) != reason {
-		t.Fatalf("the run answered %+v (%s), want %s with reason %q", ran.Result, protocol.Deref(ran.Error), outcome, reason)
+		var got protocol.ModuleCommandRunResult
+		if ran.Result != nil {
+			got = *ran.Result
+		}
+		t.Fatalf("the run answered %s with reason %q (%s), want %s with reason %q", got.Outcome, protocol.Deref(got.Reason), protocol.Deref(ran.Error), outcome, reason)
 	}
 }
 
@@ -136,7 +141,13 @@ func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/hanging" && m.Changes[0].Value == "r-hang"
 	})
-	w.restart()
+	storeClosing, programEnded := w.PauseAt(pausepoint.DaemonStoreClosing), w.PassesOf(pausepoint.ModuleProgramEnded)
+	stopped := w.beginStop(t)
+	storeClosing.Await()
+	<-programEnded
+	storeClosing.Release()
+	stopped()
+	w.start()
 	app = w.App()
 	ranAs(t, runReply(app, profile, "r-hang", "hang"), protocol.ModuleCommandOutcomeUnknown, "attn restarted while it ran")
 	if n := callsOf(t, calls, "r-hang"); n != 1 {

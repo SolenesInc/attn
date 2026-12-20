@@ -57,6 +57,8 @@ const (
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"
 	PRPollSaving                   = "pr-poll-saving"
 	DaemonStartupRecovery          = "daemon-startup-recovery"
+	DaemonStoreClosing             = "daemon-store-closing"
+	ModuleProgramEnded             = "module-program-ended"
 	DaemonGitHubHostDiscovery      = "daemon-github-host-discovery"
 	DaemonGitHubHostRegistered     = "daemon-github-host-registered"
 	AutomationRecoveryAwaitsGitHub = "automation-recovery-awaits-github"

@@ -21,6 +21,7 @@ import (
 
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/modules"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -202,6 +203,7 @@ func (p *programProcess) Wait() supervise.Exit {
 	}
 	ps.mu.Unlock()
 	p.d.endUnansweredRuns(p)
+	pausepoint.At(pausepoint.ModuleProgramEnded)
 	close(p.exited)
 	return exit
 }
