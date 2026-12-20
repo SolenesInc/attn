@@ -198,6 +198,7 @@ func (d *Daemon) settleCommandRun(run *commandRun, err error) {
 func (d *Daemon) endUnansweredRuns(p *programProcess) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
+	homeClosing := ps.closing
 	var unanswered []*commandRun
 	for _, run := range ps.runs {
 		if run.process == p && !run.ending {
@@ -207,8 +208,17 @@ func (d *Daemon) endUnansweredRuns(p *programProcess) {
 	}
 	ps.mu.Unlock()
 	for _, run := range unanswered {
+		if homeClosing {
+			d.leaveRunToTheNextHome(run)
+			continue
+		}
 		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, "the program ended before it answered")
 	}
+}
+
+func (d *Daemon) leaveRunToTheNextHome(run *commandRun) {
+	run.result.Outcome, run.result.Reason = protocol.ModuleCommandOutcomeUnknown, optionalReason(runEndedWithTheHome)
+	d.settleCommandRun(run, nil)
 }
 
 func (p *programProcess) say(line any) error {
