@@ -73,10 +73,15 @@ impl Screen {
     }
 
     fn draw(&self, state: &State, key: &TileKey, name: &str, t: &Tokens) -> El {
-        state
-            .views
-            .scripts
-            .draw_screen(key, name, &self.entry, &self.files, t.dark)
+        let pictures = (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
+        (state.views.scripts).draw_screen(
+            key,
+            name,
+            &self.entry,
+            &self.files,
+            t.dark,
+            Some(&pictures),
+        )
     }
 }
 

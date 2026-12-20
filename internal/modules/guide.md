@@ -86,6 +86,7 @@ return {
 - `ui.button({ label, look, disabled, onPress })` is attn's button, with `look` one of `primary`, `quiet` or `danger`. With `icon` and `key`, it draws attn's icon of that name as an icon button, with `label` as its name.
 - `ui.icon(name, { size, color })` draws one of attn's icons, with `size` `"small"` or regular and `color` one of attn's palette names.
 - `ui.well({ key }, children)` holds its children in the tonal well attn's sidebar holds the agents that owe a turn in, such as a head and a `ui.list` with `scrollY = false`.
+- `ui.image({ key, src, w, h, fit, radius, alt, help, onPress })` draws a picture the module's programs wrote into its files folder, the folder `ATTN_MODULE_FILES` names. `src` is the picture's path inside that folder, such as `photos/12-345.jpg`. `w` and `h` are required, in points: the part keeps that size while the picture comes, so nothing moves when it arrives. By default the whole picture sits inside the box; `fit = "fill"` covers the box and crops what overflows. `alt` says what the picture is, and shows in the box when attn cannot show the picture: a missing file, a file that is not a PNG, JPEG, GIF, WebP, AVIF, BMP, ICO or SVG picture, or one over about 6 MB. The phone shows `alt`. An animation shows its first frame. Programs write the pictures (see Programs).
 
 ## A module's own data
 
@@ -121,6 +122,8 @@ An agent writes the same data from the command line with `attn module data put <
 ## Programs
 
 A program is a process at the home that keeps the module's data and runs its commands. attn starts it only once the person starts it, and `attn module programs` says how each runs and names the file that holds its standard error. It runs in a fresh copy of the applied version's files, so it keeps what must outlast it, such as caches and journals, in the folder `ATTN_MODULE_FILES` names. A version that changes only screens, data or commands leaves it running. A version that changes its `[program.<name>]` entry, or any file but `module.toml` and the screens' Luau files, the `.luau` and `.luaurc` files no program's `run` names, stops it until the person starts it again; `attn module programs` shows it `changed`. The person starts or stops every program of the module at once by naming none. attn closes its standard input to stop it, and ends it 3 seconds later. What it writes until it exits still counts, so a program can mark what it was still doing, unless attn has started it again by then.
+
+A picture for `ui.image` goes in that folder too. Write the whole file under another name in the folder and rename it, and only then put its name into the module's data, so a screen never reads half a file. attn reads a picture once while a screen shows it, so give a changed picture a new name.
 
 A program writes one JSON object a line to its standard output:
 

@@ -17,6 +17,7 @@ use crate::fields::{Fields, FieldsOf, PastesOf};
 use crate::kept::Change;
 use crate::kinds;
 use crate::nodes::{self, Dragged};
+use crate::pictures::{Drawn, Pictures};
 use crate::screen::{self, Screen, Shared};
 use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
@@ -385,11 +386,19 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         version: u64,
         given: impl FnOnce() -> Given,
     ) -> El {
-        self.draw_source(key, name, Source::View(script.clone()), version, given)
+        self.draw_source(
+            key,
+            name,
+            Source::View(script.clone()),
+            version,
+            None,
+            given,
+        )
     }
 
     /// The body of a module's screen drawn at `key`, its script `entry` among `files`, as
-    /// [`Scripts::draw`] draws a view's tile.
+    /// [`Scripts::draw`] draws a view's tile, its `ui.image` parts showing `pictures`: none
+    /// where the host shows no pictures.
     pub fn draw_screen(
         &self,
         key: &K,
@@ -397,12 +406,13 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         entry: &str,
         files: &Arc<BTreeMap<String, String>>,
         dark: bool,
+        pictures: Option<&Pictures>,
     ) -> El {
         let source = Source::Module {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        self.draw_source(key, name, source, u64::from(dark), || Given {
+        self.draw_source(key, name, source, u64::from(dark), pictures, || Given {
             dark,
             ..Given::default()
         })
@@ -414,9 +424,11 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         name: &str,
         source: Source,
         version: u64,
+        pictures: Option<&Pictures>,
         given: impl FnOnce() -> Given,
     ) -> El {
         let tile = self.tile(key, name, source, version, given);
+        tile.screen.give_pictures(pictures);
         let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
         tile.script.borrow().set_reduced_motion(reduced_motion);
         let body = match tile.life.borrow().clone() {
@@ -630,6 +642,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 tile.hidden_at.set(now);
                 tile.last_frame.set(None);
                 tile.doors.borrow_mut().held.clear();
+                tile.screen.give_pictures(None);
             }
             tile.shown.set(here);
             if here {
@@ -891,6 +904,28 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             tx.wake_after(Duration::from_secs(s.max(1) as u64));
         }
         (waiting, placed_any)
+    }
+
+    /// A count that moves whenever a screen comes to show another set of pictures, so a host
+    /// asks [`Scripts::pictures`] again only then.
+    pub fn pictures_drawn(&self) -> u64 {
+        self.shared.pictures_drawn()
+    }
+
+    /// How many decoded pictures the screens hold, the shown ones' alone once each hidden screen let
+    /// go of its own.
+    pub fn pictures_held(&self) -> usize {
+        (self.tiles.borrow().values())
+            .map(|tile| tile.screen.pictures_held())
+            .sum()
+    }
+
+    /// The pictures the screen at `key` shows, each at the widest it draws, while its script runs.
+    pub fn pictures(&self, key: &K) -> Drawn {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .map(|tile| tile.screen.pictures_drawn())
+            .unwrap_or_default()
     }
 
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.

@@ -11,6 +11,7 @@ mod kinds;
 pub mod module;
 mod nodes;
 pub mod order;
+mod pictures;
 pub mod screen;
 mod surface;
 mod times;
@@ -21,5 +22,6 @@ pub use host::{
     Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, screen_names,
 };
 pub use nodes::TileKeys;
+pub use pictures::{Drawn, Pictures};
 pub use rune_luau::Data;
 pub use times::ChangeSummary;

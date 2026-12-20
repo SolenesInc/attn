@@ -334,7 +334,8 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     crate::module::feed(state, tx);
     let mut shown = shown(state, tx);
-    shown.extend(crate::module::shown(state, tx));
+    let modules = crate::module::shown(state, tx);
+    shown.extend(modules.iter().cloned());
     hand_keyboard(state, &shown, tx);
     for place in &shown {
         if let Some(content) = scripted(state, place) {
@@ -354,6 +355,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
+    crate::markdown::images::follow_modules(state, &modules, tx);
     for report in state.views.scripts.reports() {
         let line = report.line.map(i64::from);
         let _ = match crate::module::running_at(state, &report.tile) {

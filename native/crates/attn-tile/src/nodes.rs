@@ -9,6 +9,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, PastesOf};
+use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
 
 pub(crate) fn tokens(dark: bool) -> Tokens {
@@ -107,6 +108,7 @@ pub(crate) fn nodes<S: 'static>(
     if let Some(screen) = screen {
         nodes.extend([
             icon(),
+            image(screen.clone()),
             well(),
             list::<S>(screen.clone()),
             popover::<S>(doors.clone()),
@@ -192,6 +194,41 @@ fn logo(screen: Rc<Screen>) -> HostNode {
         })
     })
     .props(|n| matches!(n, "harness" | "state" | "label"))
+}
+
+/// A script's `ui.image({ src = "photos/12-345.jpg", w = 240, h = 180, alt = "Photo from Mika" })`:
+/// the picture at `src` in the module's files folder, `w` by `h` points, whole inside that box
+/// or, with `fit = "fill"`, covering it. A quiet box of its size while the picture comes, and the
+/// box with `alt` in it when attn cannot show it.
+fn image(screen: Rc<Screen>) -> HostNode {
+    HostNode::new("image", move |args| {
+        let src = args.string("src").ok_or(
+            "ui.image needs src = a picture's path in the module's files folder, such as photos/1.jpg",
+        )?;
+        let (Some(w), Some(h)) = (args.number("w"), args.number("h")) else {
+            return Err("ui.image needs w and h, its size in points, so nothing moves as the picture arrives".into());
+        };
+        let fit = match args.string("fit") {
+            None | Some("fit") => rune::SurfaceFit::Fit,
+            Some("fill") => rune::SurfaceFit::Fill,
+            Some(other) => return Err(format!("fit is fit or fill, not {other}")),
+        };
+        let alt = args.string("alt").unwrap_or_default().to_owned();
+        let (w, h) = (w as f32, h as f32);
+        let t = tokens(args.dark());
+        let mut frame = el().w(w).h(h).min_w(w).min_h(h).role("image");
+        if !alt.is_empty() {
+            frame = frame.label(alt.clone());
+        }
+        Ok(match screen.picture(src, w) {
+            Shown::Image(image) => frame.pixels_fit(image.pixels(), fit),
+            Shown::Coming => frame.fill(t.bg_tile),
+            Shown::Missing => frame.fill(t.bg_tile).clip_soft(0.0).center().child(
+                attn_ui::system::words(alt, attn_ui::system::Type::Small, t.text_muted),
+            ),
+        })
+    })
+    .props(|n| matches!(n, "src" | "fit" | "alt"))
 }
 
 /// A script's `ui.well({ key }, { ... })`: its children held in the quiet tonal well attn's

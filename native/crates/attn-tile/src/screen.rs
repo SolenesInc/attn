@@ -17,6 +17,7 @@ use crate::doors::SharedDoors;
 use crate::fences;
 use crate::kept::{Change, Kept, Path, Touched};
 use crate::order::{Ordered, Part, Position, Readers, Run};
+use crate::pictures::{self, Drawn, Pictures, Shown};
 use crate::surface::Surfaces;
 
 const KEPT: &str = r#"
@@ -92,6 +93,7 @@ pub struct Shared {
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
     surfaces: Cell<bool>,
+    drew: Cell<u64>,
 }
 
 /// Each harness's logo by harness id, and the logo of a harness the host does not know.
@@ -141,6 +143,15 @@ impl Shared {
         self.now_s.get()
     }
 
+    /// A count that moves whenever a screen comes to show another set of pictures.
+    pub(crate) fn pictures_drawn(&self) -> u64 {
+        self.drew.get()
+    }
+
+    fn drew_others(&self) {
+        self.drew.set(self.drew.get().wrapping_add(1));
+    }
+
     /// The time rows took to build since the last call.
     pub(crate) fn take_row_ms(&self) -> f64 {
         self.row_ms.replace(0.0)
@@ -169,6 +180,7 @@ struct List {
     waiting: BTreeSet<String>,
     rows: Readers,
     row_reads: HashMap<String, Vec<Path>>,
+    pictured: HashMap<String, Drawn>,
     versions: HashMap<String, u64>,
     clocked: HashSet<String>,
     shown: bool,
@@ -197,6 +209,7 @@ impl List {
             path,
             rows: Readers::default(),
             row_reads: HashMap::new(),
+            pictured: HashMap::new(),
             versions: HashMap::new(),
             clocked: HashSet::new(),
             shown: false,
@@ -391,6 +404,7 @@ impl List {
             if let Some(reads) = self.row_reads.remove(&key) {
                 self.rows.remove(&key, &reads);
             }
+            self.pictured.remove(&key);
             self.versions.remove(&key);
         }
     }
@@ -443,6 +457,10 @@ pub(crate) struct Screen {
     revision: Cell<u64>,
     minute: Cell<i64>,
     surfaces: RefCell<Surfaces>,
+    pictures: RefCell<Option<Pictures>>,
+    drew: RefCell<Drawn>,
+    drew_before: RefCell<Drawn>,
+    drawing: RefCell<Drawn>,
 }
 
 /// A turn of placing: when it started, what it may spend, what it placed, and the item whose order
@@ -492,6 +510,10 @@ impl Screen {
             revision: Cell::new(0),
             minute: Cell::new(0),
             surfaces: RefCell::default(),
+            pictures: RefCell::default(),
+            drew: RefCell::default(),
+            drew_before: RefCell::default(),
+            drawing: RefCell::default(),
         })
     }
 
@@ -522,6 +544,78 @@ impl Screen {
         *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
         *self.script.borrow_mut() = Weak::new();
         self.moved();
+        self.shared.drew_others();
+    }
+
+    /// Takes the pictures the host gives the screen, before it draws: the drawings that showed a
+    /// picture that now shows otherwise draw again, a row of a list included. `None` when the
+    /// host gives none, as the phone does: each `ui.image` shows its `alt`.
+    pub(crate) fn give_pictures(&self, now: Option<&Pictures>) {
+        let mut held = self.pictures.borrow_mut();
+        let same = match (held.as_ref(), now) {
+            (Some(before), Some(now)) => Rc::ptr_eq(before, now),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        let moved = |src: &String| pictures::moved(held.as_ref(), now, src);
+        let mut changed = self.drew.borrow().keys().any(moved);
+        for list in self.lists.borrow_mut().iter_mut() {
+            let redraw: Vec<String> = (list.pictured.iter())
+                .filter(|(_, drawn)| drawn.keys().any(moved))
+                .map(|(key, _)| key.clone())
+                .collect();
+            changed |= !redraw.is_empty();
+            for key in &redraw {
+                list.redraw(key);
+            }
+        }
+        *held = now.cloned();
+        drop(held);
+        if changed {
+            self.moved();
+        }
+    }
+
+    pub(crate) fn pictures_held(&self) -> usize {
+        (self.pictures.borrow().as_ref()).map_or(0, |held| held.values().flatten().count())
+    }
+
+    /// The picture `src` as the host gave it, for a `ui.image` `w` points wide in the drawing
+    /// running now, which records that it shows it.
+    pub(crate) fn picture(&self, src: &str, w: f32) -> Shown {
+        let in_a_row = self.building.borrow().is_some() || self.heading.borrow().is_some();
+        let mut drawn = match in_a_row {
+            true => self.drawing.borrow_mut(),
+            false => self.drew.borrow_mut(),
+        };
+        pictures::draw(&mut drawn, src, w);
+        pictures::shown(self.pictures.borrow().as_ref(), src)
+    }
+
+    /// Every picture the screen's last drawing shows, its lists' rows included, each at the
+    /// widest it draws.
+    pub(crate) fn pictures_drawn(&self) -> Drawn {
+        let mut all = self.drew.borrow().clone();
+        for list in self.lists.borrow().iter().filter(|list| list.shown) {
+            for (src, w) in list.pictured.values().flatten() {
+                pictures::draw(&mut all, src, *w);
+            }
+        }
+        all
+    }
+
+    fn pictured(&self, list: &mut List, key: &str) {
+        let drawn = std::mem::take(&mut *self.drawing.borrow_mut());
+        let before = match drawn.is_empty() {
+            true => list.pictured.remove(key),
+            false => list.pictured.insert(key.to_owned(), drawn.clone()),
+        };
+        if before.unwrap_or_default() != drawn {
+            self.shared.drew_others();
+        }
     }
 
     pub(crate) fn attach(&self, script: &Rc<Script>) {
@@ -628,12 +722,17 @@ impl Screen {
         }
         self.reads.borrow_mut().clear();
         self.read_box.set(false);
+        *self.drew_before.borrow_mut() = std::mem::take(&mut *self.drew.borrow_mut());
     }
 
-    /// Keeps what the render that just ran read, so a change to it draws the screen again.
+    /// Keeps what the render that just ran read, so a change to it draws the screen again, and
+    /// tells the window when the render came to show other pictures.
     pub(crate) fn rendered(&self) {
         *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
         self.render_read_box.set(self.read_box.take());
+        if *self.drew.borrow() != *self.drew_before.borrow() {
+            self.shared.drew_others();
+        }
     }
 
     pub(crate) fn read_box(&self) {
@@ -734,6 +833,9 @@ impl Screen {
             if let Some(reads) = list.row_reads.remove(key) {
                 list.rows.remove(key, &reads);
             }
+            if list.pictured.remove(key).is_some() {
+                self.shared.drew_others();
+            }
             list.versions.remove(key);
             list.clocked.remove(key);
             if list.cursor.as_deref() == Some(key) {
@@ -824,6 +926,7 @@ impl Screen {
             return rune::el();
         };
         self.reads.borrow_mut().clear();
+        self.drawing.borrow_mut().clear();
         self.read_clock.set(false);
         *self.building.borrow_mut() = Some((id, key.to_owned(), selected));
         let dark = self.doors.borrow().dark;
@@ -843,6 +946,7 @@ impl Screen {
             }
             list.rows.add(key, &reads);
             list.row_reads.insert(key.to_owned(), reads);
+            self.pictured(list, key);
             match self.read_clock.get() {
                 true => list.clocked.insert(key.to_owned()),
                 false => list.clocked.remove(key),
@@ -858,6 +962,7 @@ impl Screen {
             return rune::el();
         };
         self.reads.borrow_mut().clear();
+        self.drawing.borrow_mut().clear();
         *self.heading.borrow_mut() = Some((id, section.to_owned()));
         let dark = self.doors.borrow().dark;
         self.doors.borrow_mut().drawing = true;
@@ -874,6 +979,7 @@ impl Screen {
                 list.rows.remove(&key, &old);
             }
             list.rows.add(&key, &reads);
+            self.pictured(list, &key);
             list.row_reads.insert(key, reads);
         }
         el

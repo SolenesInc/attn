@@ -63,13 +63,14 @@ impl Hooks<State> for AppHooks {
             }),
             "settings" => crate::settings::automation_state(state),
             "automations" => crate::automations::automation_state(state),
+            "pictures" => crate::markdown::images::automation_state(state),
             "capture-shortcut" => json!({
                 "binding": state.capture_shortcut.active.clone().unwrap_or_default(),
                 "error": state.capture_shortcut.error,
             }),
             "build" => build_identity()?,
             _ => {
-                return Err("slices: connection, sessions, desktops, outposts, profiles, window, settings, automations, capture-shortcut, build, input-trace, terminal:<runtime id>, terminal-view:<runtime id>".into());
+                return Err("slices: connection, sessions, desktops, outposts, profiles, window, settings, automations, pictures, capture-shortcut, build, input-trace, terminal:<runtime id>, terminal-view:<runtime id>".into());
             }
         }))
     }

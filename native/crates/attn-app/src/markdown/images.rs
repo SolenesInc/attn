@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -29,6 +30,7 @@ pub(super) enum Reader {
     Ask(String),
     Seed(String),
     Notebook { root: Option<String> },
+    Module { profile: String, module: String },
 }
 
 enum Load {
@@ -70,6 +72,20 @@ pub struct Pictures {
     logo: Option<Image>,
     zoom: ImageZoom,
     pub(crate) window: [f32; 2],
+    modules: Modules,
+}
+
+/// What module screens draw with `ui.image`: the pictures they draw now, each at its widest, and
+/// those they drew before while the screen that last drew one still shows, the least recently
+/// drawn first to go once the kept ones pass [`KEPT_BYTES`].
+#[derive(Default)]
+struct Modules {
+    followed: Option<(u64, String, usize)>,
+    shown: HashSet<TileKey>,
+    drawn: HashMap<Source, f32>,
+    drawn_at: HashMap<Source, (u64, TileKey)>,
+    turn: u64,
+    given: RefCell<HashMap<(String, String), attn_tile::Pictures>>,
 }
 
 enum Shown {
@@ -403,10 +419,9 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 .insert(Shows::Tile(tile));
         }
         state.pictures.notebook_changes = seen;
-        state
-            .pictures
-            .loads
-            .retain(|source, _| wanted.contains_key(source));
+        state.pictures.loads.retain(|source, _| {
+            wanted.contains_key(source) || matches!(source.reader, Reader::Module { .. })
+        });
         let fetch: Vec<Source> = (wanted.keys())
             .filter(|s| !state.pictures.loads.contains_key(*s) || changed.contains(*s))
             .cloned()
@@ -439,7 +454,8 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         _ => None,
     };
     let mut changed = false;
-    for load in pictures.loads.values_mut().chain(whole) {
+    let loads = (pictures.loads.iter_mut()).map(|(source, load)| (Some(source), load));
+    for (source, load) in loads.chain(whole.map(|load| (None, load))) {
         if let Load::Decoding(image, previous) = load
             && image.is_ready()
         {
@@ -448,6 +464,9 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 Some(_) => Load::failed(previous.take()),
             };
             changed = true;
+            if let Some(source) = source {
+                pictures.modules.moved(source);
+            }
         }
     }
     if changed {
@@ -459,6 +478,15 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
 fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, zoom: f32) -> f32 {
     let column = match &source.reader {
         Reader::Notebook { root } => notes.get(root).copied(),
+        Reader::Module { .. } => Some(
+            state
+                .pictures
+                .modules
+                .drawn
+                .get(source)
+                .copied()
+                .unwrap_or(0.0),
+        ),
         Reader::Tile { .. } | Reader::Seed(_) | Reader::Ask(_) => (state.pictures.shown_in)
             .get(source)
             .into_iter()
@@ -555,6 +583,25 @@ pub(super) fn fetch(
             },
             tx,
         ),
+        Reader::Module { profile, module } => state.ask(
+            |id| attn_protocol::ModulePictureReadMessage {
+                profile_id: profile,
+                module,
+                path,
+                request_id: Some(id),
+                ..attn_protocol::ModulePictureReadMessage::new()
+            },
+            move |state, answer: Answer, _| {
+                let bytes = answer
+                    .outcome()
+                    .ok()
+                    .and_then(|reply| reply.parse::<attn_protocol::ModulePictureReadResultEvent>())
+                    .and_then(|result| result.data_uri)
+                    .and_then(|uri| decoded(&uri));
+                then(state, source, bytes);
+            },
+            tx,
+        ),
         Reader::Ask(ask_id) => state.ask(
             |id| AskImageMessage {
                 ask_id,
@@ -587,7 +634,9 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     let load = match (bytes, &state.pictures.cache) {
         (Some(bytes), Some(cache)) => Load::Decoding(
             match source.reader {
-                Reader::Ask(_) => cache.load_across_still(bytes, width, crate::PICTURE_SCALE),
+                Reader::Ask(_) | Reader::Module { .. } => {
+                    cache.load_across_still(bytes, width, crate::PICTURE_SCALE)
+                }
                 _ => cache.load_across(bytes, width, crate::PICTURE_SCALE),
             },
             previous,
@@ -597,7 +646,165 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     if matches!(load, Load::Failed) {
         state.pictures.revision += 1;
     }
+    state.pictures.modules.moved(&source);
     state.pictures.loads.insert(source, load);
+}
+
+/// Decoded bytes the pictures module screens drew before and no longer draw may hold, together.
+/// Glance's inline photos decode to 1.9 MB (800×450) and 2.6 MB (600×800) with their mipmaps
+/// (pictures slice, 2026-12-20), and a chat keeps at most 15, about 38 MB: one chat's photos stay
+/// whole while another chat shows.
+const KEPT_BYTES: usize = 64 << 20;
+
+impl Modules {
+    fn moved(&self, source: &Source) {
+        if let Reader::Module { profile, module } = &source.reader {
+            self.given
+                .borrow_mut()
+                .remove(&(profile.clone(), module.clone()));
+        }
+    }
+}
+
+impl Pictures {
+    /// The pictures the screens of `module` in `profile` draw, for `ui.image`: the same map
+    /// until one of them changes.
+    pub(crate) fn of_module(&self, profile: &str, module: &str) -> attn_tile::Pictures {
+        let at = (profile.to_owned(), module.to_owned());
+        let reader = Reader::Module {
+            profile: at.0.clone(),
+            module: at.1.clone(),
+        };
+        (self.modules.given.borrow_mut().entry(at))
+            .or_insert_with(|| Rc::new(self.read_by(&reader)))
+            .clone()
+    }
+}
+
+/// Asks the home for the pictures the module screens in `shown` draw, and keeps those they drew
+/// before up to [`KEPT_BYTES`]. Costs nothing while no screen comes to draw other pictures.
+pub(crate) fn follow_modules(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
+    let profile = state.facts.profiles.selected.clone();
+    let followed = (
+        state.views.scripts.pictures_drawn(),
+        profile.clone(),
+        std::sync::Arc::as_ptr(&state.facts.modules) as usize,
+    );
+    let modules = &state.pictures.modules;
+    if modules.followed.as_ref() == Some(&followed) && modules.shown == *shown {
+        return;
+    }
+    let mut drawn: HashMap<Source, f32> = HashMap::new();
+    let mut drawn_by: HashMap<Source, TileKey> = HashMap::new();
+    for key in shown {
+        let Some((screen, _)) = crate::module::running_at(state, key) else {
+            continue;
+        };
+        for (path, w) in state.views.scripts.pictures(key) {
+            let source = Source {
+                reader: Reader::Module {
+                    profile: profile.clone(),
+                    module: screen.module.clone(),
+                },
+                path,
+            };
+            drawn_by.insert(source.clone(), key.clone());
+            let widest = drawn.entry(source).or_insert(w);
+            *widest = widest.max(w);
+        }
+    }
+    let installed = state.facts.modules.clone();
+    let pictures = &mut state.pictures;
+    let modules = &mut pictures.modules;
+    modules.followed = Some(followed);
+    modules.shown.clone_from(shown);
+    modules.turn += 1;
+    for (source, key) in drawn_by {
+        modules.drawn_at.insert(source, (modules.turn, key));
+    }
+    modules.drawn = drawn;
+    let ours = |source: &Source| match &source.reader {
+        Reader::Module { profile: p, module } => *p == profile && installed.contains_key(module),
+        _ => true,
+    };
+    pictures.loads.retain(|source, _| ours(source));
+    modules.drawn_at.retain(|source, _| ours(source));
+    modules
+        .given
+        .borrow_mut()
+        .retain(|(p, module), _| *p == profile && installed.contains_key(module));
+    let undrawn: Vec<Source> = (pictures.loads.keys())
+        .filter(|source| matches!(source.reader, Reader::Module { .. }))
+        .filter(|source| !modules.drawn.contains_key(*source))
+        .cloned()
+        .collect();
+    let mut kept: Vec<(u64, Source, usize)> = Vec::new();
+    for source in undrawn {
+        match modules.drawn_at.get(&source) {
+            Some((at, key)) if shown.contains(key) => {
+                let bytes = pictures.loads[&source]
+                    .shown()
+                    .map_or(0, Image::decoded_bytes);
+                kept.push((*at, source, bytes));
+            }
+            _ => {
+                pictures.loads.remove(&source);
+                modules.drawn_at.remove(&source);
+                modules.moved(&source);
+            }
+        }
+    }
+    kept.sort_by_key(|(at, _, _)| *at);
+    let mut held: usize = kept.iter().map(|(_, _, bytes)| bytes).sum();
+    for (_, source, bytes) in kept {
+        if held <= KEPT_BYTES {
+            break;
+        }
+        held -= bytes;
+        pictures.loads.remove(&source);
+        modules.drawn_at.remove(&source);
+        modules.moved(&source);
+    }
+    let fetch: Vec<Source> = (modules.drawn.keys())
+        .filter(|source| !pictures.loads.contains_key(*source))
+        .cloned()
+        .collect();
+    for source in fetch {
+        read(state, source, tx);
+    }
+}
+
+/// The pictures module screens hold, for the automation's `pictures` slice: each with whether a
+/// screen draws it now and the bytes it holds decoded, and how many the screens themselves hold.
+pub(crate) fn automation_state(state: &State) -> serde_json::Value {
+    let modules = &state.pictures.modules;
+    let mut held: Vec<serde_json::Value> = (state.pictures.loads.iter())
+        .filter_map(|(source, load)| match &source.reader {
+            Reader::Module { module, .. } => Some(serde_json::json!({
+                "module": module,
+                "path": source.path,
+                "drawn": modules.drawn.contains_key(source),
+                "state": match load {
+                    Load::Asked(_) => "asked",
+                    Load::Decoding(..) => "decoding",
+                    Load::Ready(_) | Load::Kept(_) => "ready",
+                    Load::Failed => "failed",
+                },
+                "bytes": load.shown().map_or(0, Image::decoded_bytes),
+            })),
+            _ => None,
+        })
+        .collect();
+    held.sort_by(|a, b| {
+        (a["module"].as_str(), a["path"].as_str()).cmp(&(b["module"].as_str(), b["path"].as_str()))
+    });
+    let bytes: u64 = held.iter().filter_map(|p| p["bytes"].as_u64()).sum();
+    serde_json::json!({
+        "module": held,
+        "bytes": bytes,
+        "kept_budget": KEPT_BYTES,
+        "in_screens": state.views.scripts.pictures_held(),
+    })
 }
 
 fn hash(value: &impl std::hash::Hash) -> u64 {

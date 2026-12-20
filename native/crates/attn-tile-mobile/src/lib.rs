@@ -184,6 +184,7 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             &module.entry,
             &module.files,
             phone.given.dark,
+            None,
         )),
         (None, Some(script)) => Some(phone.scripts.draw(
             &(),
