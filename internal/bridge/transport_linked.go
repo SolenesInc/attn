@@ -20,6 +20,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/victorarias/attn/internal/linked"
@@ -69,6 +70,9 @@ const (
 	linkedReadSize = 64 << 10
 	// The largest step answer in that run was 57,437 bytes; a larger event grows it through eventNeed.
 	linkedOutput = 64 << 10
+	// A close in the middle of a Conn.Bulk run drained in at most 1.0 ms locally and 3.7 ms on attn-linux (200 closes
+	// each over loopback), and 8.5 ms through a socket that writes 2 MB/s (30 closes).
+	linkedClosingDrain = 10 * time.Second
 )
 
 var errLinkedClosed = errors.New("bridge transport closed")
@@ -92,6 +96,7 @@ type linkedTransport struct {
 	toSocket   chan []byte
 	written    chan error
 	closing    chan struct{}
+	writerDone chan struct{}
 	closeOnce  sync.Once
 	done       chan struct{}
 	err        error
@@ -135,6 +140,7 @@ func newLinkedTransport(raw net.Conn, side uint64, setup []byte) (*linkedTranspo
 		written:    make(chan error, 1),
 		closing:    make(chan struct{}),
 		done:       make(chan struct{}),
+		writerDone: make(chan struct{}),
 		peerKey:    make(chan []byte, 1),
 		side:       side,
 		channels:   map[uint64]*linkedChannel{},
@@ -252,6 +258,7 @@ func (t *linkedTransport) Close() error {
 
 func (t *linkedTransport) Wait() {
 	<-t.done
+	<-t.writerDone
 	t.stopOnce.Do(func() { close(t.stopPumps) })
 	t.pumps.Wait()
 }
@@ -275,6 +282,7 @@ func (t *linkedTransport) readSocket() {
 }
 
 func (t *linkedTransport) writeSocket() {
+	defer close(t.writerDone)
 	defer t.raw.Close()
 	for wire := range t.toSocket {
 		_, err := t.raw.Write(wire)
@@ -450,6 +458,7 @@ func (t *linkedTransport) channelEvent(tag byte, channel *linkedChannel, r *link
 }
 
 func (t *linkedTransport) teardown(cause error) {
+	_ = t.raw.SetWriteDeadline(time.Now().Add(linkedClosingDrain))
 	t.err = io.EOF
 	var ended *transportEnded
 	if errors.As(cause, &ended) {

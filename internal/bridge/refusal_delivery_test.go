@@ -161,6 +161,18 @@ func TestRefusalAfterSendRunsOnlyAfterDialerReadsRefusal(t *testing.T) {
 	})
 }
 
+// slowSocket models a socket whose every write is slower than everything else the machine does: a Write runs only
+// once every other goroutine of the bubble is blocked. Only the linked transport writes from a goroutine of its own;
+// SSH writes from its caller while holding a lock that its other goroutines wait on, so a held write would stall it.
+type slowSocket struct {
+	net.Conn
+}
+
+func (c slowSocket) Write(data []byte) (int, error) {
+	synctest.Wait()
+	return c.Conn.Write(data)
+}
+
 func TestARefusalFromRecognizeReachesTheAnsweringSide(t *testing.T) {
 	eachTransport(t, func(t *testing.T, transport string) {
 		synctest.Test(t, func(t *testing.T) {
@@ -173,9 +185,18 @@ func TestARefusalFromRecognizeReachesTheAnsweringSide(t *testing.T) {
 				}
 			}
 			w.start()
-			_, _, err := w.dialConfig(bridge.DialConfig{Self: home, Recognize: func(string) (bridge.Recognized, *bridge.Refusal) {
+			raw, err := w.network.Dial(w.ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := bridge.DialConfig{Self: home, Conn: raw, Recognize: func(string) (bridge.Recognized, *bridge.Refusal) {
 				return bridge.Recognized{}, &bridge.Refusal{Reason: "unknown", Detail: "this home does not know you"}
-			}})
+			}}
+			if w.linked {
+				cfg.Conn = slowSocket{raw}
+				bridge.UseLinkedTransport(&cfg, nil)
+			}
+			_, _, err = bridge.Dial(w.ctx, cfg)
 			var refusal *bridge.Refusal
 			if !errors.As(err, &refusal) || refusal.Reason != "unknown" {
 				t.Fatalf("dial = %v, want the refusal it sent", err)
