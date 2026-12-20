@@ -57,7 +57,16 @@ type modulePrograms struct {
 	keys      map[string]programKey
 	processes map[programKey]*programProcess
 	every     map[programKey]*everyProgram
+	onCall    map[programKey]*onCallProgram
 	runs      map[runKey]*commandRun
+}
+
+type onCallProgram struct {
+	source   modules.Source
+	program  modules.Program
+	stopped  bool
+	process  *programProcess
+	starting chan struct{}
 }
 
 type everyProgram struct {
@@ -84,6 +93,7 @@ func (d *Daemon) modulePrograms() *modulePrograms {
 			keys:      map[string]programKey{},
 			processes: map[programKey]*programProcess{},
 			every:     map[programKey]*everyProgram{},
+			onCall:    map[programKey]*onCallProgram{},
 			runs:      map[runKey]*commandRun{},
 		}
 		d.programs.sup = supervise.New(supervise.Options{
@@ -338,6 +348,10 @@ func (d *Daemon) runProgram(key programKey, source modules.Source, program modul
 		d.runEvery(key, source, program)
 		return
 	}
+	if program.OnCall {
+		d.runOnCall(key, source, program)
+		return
+	}
 	start := func(req supervise.StartRequest) (supervise.Process, error) {
 		return d.launchProgram(key, source, program)
 	}
@@ -365,6 +379,98 @@ func (d *Daemon) runEvery(key programKey, source modules.Source, program modules
 		return
 	}
 	d.everyRun(key, e)
+}
+
+func (d *Daemon) runOnCall(key programKey, source modules.Source, program modules.Program) {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	o := ps.onCall[key]
+	if o == nil {
+		o = &onCallProgram{}
+		ps.onCall[key] = o
+	}
+	o.source, o.program = source, program
+}
+
+var errCallProgramStopped = errors.New("the program stopped before it received the call")
+
+func (d *Daemon) callProcess(ctx context.Context, key programKey, run *commandRun) error {
+	ps := d.modulePrograms()
+	for {
+		ps.mu.Lock()
+		o := ps.onCall[key]
+		if o == nil || ps.closing {
+			ps.mu.Unlock()
+			return errCallProgramStopped
+		}
+		if ps.processes[key] != o.process {
+			o.process = nil
+		}
+		var wait <-chan struct{}
+		switch {
+		case o.process != nil && !o.process.stopped.Load():
+			run.process = o.process
+			ps.mu.Unlock()
+			return nil
+		case o.process != nil:
+			wait = o.process.exited
+		case o.starting != nil:
+			wait = o.starting
+		case ps.processes[key] != nil:
+			wait = ps.processes[key].exited
+		}
+		if wait != nil {
+			ps.mu.Unlock()
+			pausepoint.At(pausepoint.ModuleCallAwaitsEnd)
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		starting := make(chan struct{})
+		o.starting = starting
+		source, program := o.source, o.program
+		ps.mu.Unlock()
+		p, err := d.launchProgram(key, source, program)
+		ps.mu.Lock()
+		o.starting = nil
+		close(starting)
+		if err != nil {
+			ps.mu.Unlock()
+			return fmt.Errorf("attn could not start the program: %w", err)
+		}
+		if o.stopped || ps.closing {
+			closing := ps.closing
+			ps.mu.Unlock()
+			p.end(closing)
+			goTransport(func() { p.Wait() })
+			return errCallProgramStopped
+		}
+		o.process, run.process = p, p
+		ps.mu.Unlock()
+		goTransport(func() { p.Wait() })
+		return nil
+	}
+}
+
+func (d *Daemon) endIdleCallProcess(p *programProcess) {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	o := ps.onCall[p.key]
+	idle := o != nil && o.process == p && !ps.closing && !p.stopped.Load()
+	for _, run := range ps.runs {
+		idle = idle && run.process != p
+	}
+	if idle {
+		p.stopped.Store(true)
+	}
+	ps.mu.Unlock()
+	if idle {
+		p.end(false)
+	}
 }
 
 func (d *Daemon) everyRun(key programKey, e *everyProgram) {
@@ -415,18 +521,25 @@ func (d *Daemon) stopProgram(key programKey) {
 	ps.mu.Lock()
 	e := ps.every[key]
 	delete(ps.every, key)
-	var running *programProcess
+	var running []*programProcess
 	if e != nil {
 		e.stopped = true
 		if e.timer != nil {
 			e.timer.Stop()
 			e.timer = nil
 		}
-		running = e.process
+		running = append(running, e.process)
+	}
+	if o := ps.onCall[key]; o != nil {
+		delete(ps.onCall, key)
+		o.stopped = true
+		running = append(running, o.process)
 	}
 	ps.mu.Unlock()
-	if running != nil {
-		_ = running.Kill()
+	for _, p := range running {
+		if p != nil {
+			_ = p.Kill()
+		}
 	}
 }
 
@@ -460,6 +573,7 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 	for _, key := range others {
 		d.stopProgram(key)
 	}
+	d.sendModulePrograms(profile, module)
 }
 
 func (d *Daemon) startModulePrograms() {
@@ -502,6 +616,11 @@ func (d *Daemon) leaveModulePrograms() {
 			running = append(running, e.process)
 		}
 	}
+	for _, o := range ps.onCall {
+		if o.process != nil {
+			running = append(running, o.process)
+		}
+	}
 	ps.mu.Unlock()
 	ps.sup.Shutdown()
 	for _, p := range running {
@@ -540,6 +659,7 @@ func (d *Daemon) notifyProgramParked(child string, snapshot supervise.Snapshot) 
 		detail = snapshot.LastExit.String()
 	}
 	d.logf("module %s program %s parked after %d restarts: %s", key.module, key.program, snapshot.RestartAttempt, detail)
+	d.sendModulePrograms(key.profile, key.module)
 	if d.store == nil {
 		return
 	}
@@ -629,6 +749,11 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 	case started == "":
 	case started != source.ProgramHash(program):
 		listing.State = protocol.ModuleProgramStateChanged
+	case program.OnCall:
+		listing.State = protocol.ModuleProgramStateWaiting
+		if o := ps.onCall[key]; o != nil && o.process != nil && ps.processes[key] == o.process {
+			listing.State = protocol.ModuleProgramStateRunning
+		}
 	case program.Every > 0:
 		listing.State = protocol.ModuleProgramStateWaiting
 		if e := ps.every[key]; e != nil {
@@ -661,6 +786,39 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 	return listing
 }
 
+var screenProgramStatus = map[protocol.ModuleProgramState]protocol.ModuleProgramStatus{
+	protocol.ModuleProgramStateStopped: protocol.ModuleProgramStatusStopped,
+	protocol.ModuleProgramStateChanged: protocol.ModuleProgramStatusChanged,
+	protocol.ModuleProgramStateParked:  protocol.ModuleProgramStatusCrashed,
+}
+
+func (d *Daemon) moduleProgramsEvent(profile string, source modules.Source) protocol.ModuleProgramsEvent {
+	starts, err := d.modules.Starts(profile, source.Name)
+	if err != nil {
+		d.logf("module %s: reading its programs' starts: %v", source.Name, err)
+	}
+	event := protocol.ModuleProgramsEvent{Event: protocol.EventModulePrograms, ProfileID: profile, Module: source.Name, Programs: []protocol.ModuleScreenProgram{}}
+	for _, program := range source.Manifest.Programs {
+		state, ok := screenProgramStatus[d.programListing(profile, source, program, starts[program.Name]).State]
+		if !ok {
+			state = protocol.ModuleProgramStatusStarted
+		}
+		event.Programs = append(event.Programs, protocol.ModuleScreenProgram{Program: program.Name, State: state})
+	}
+	return event
+}
+
+func (d *Daemon) sendModulePrograms(profile, module string) {
+	if !d.on(setting.ModulesEnabled) {
+		return
+	}
+	source, err := d.modules.Running(profile, module)
+	if err != nil {
+		return
+	}
+	d.toProfileClients(profile, d.moduleProgramsEvent(profile, source))
+}
+
 func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.ModuleStartArgs) (any, error) {
 	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
@@ -681,6 +839,7 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 		d.runProgram(programKey{profile, a.Module, program.Name}, source, program, true)
 		result.Programs = append(result.Programs, d.programListing(profile, source, program, hash))
 	}
+	d.sendModulePrograms(profile, a.Module)
 	return result, nil
 }
 
@@ -697,6 +856,7 @@ func (d *Daemon) runModuleStop(_ context.Context, c command.Caller, a command.Mo
 		d.stopProgram(programKey{profile, a.Module, program.Name})
 		result.Programs = append(result.Programs, d.programListing(profile, source, program, ""))
 	}
+	d.sendModulePrograms(profile, a.Module)
 	return result, nil
 }
 

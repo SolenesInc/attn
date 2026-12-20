@@ -5085,6 +5085,7 @@ model ModuleProgram {
   name: string;
   run: string[];
   always: boolean; // Started with the home and kept running
+  on_call: boolean; // Runs a process only while a call for one of its commands is open
   every?: string; // Run this often, as a Go duration such as 1m0s
 }
 
@@ -5105,6 +5106,27 @@ model ModuleSourceEvent {
   version: int32; // 0: a built-in as it ships
   files: Record<string>; // module.toml and the scripts, by path in the module's folder
   screens: ModuleScreen[]; // The screens module.toml declares, so an app draws them without reading TOML
+}
+
+// A program as a screen reads it in attn.programs.
+model ModuleScreenProgram {
+  program: string;
+  state: ModuleProgramStatus;
+}
+
+// What a screen reads of a program in attn.programs. stopped: the person has not started it, or stopped it; changed:
+// started on files the running version no longer has; crashed: it kept crashing, so attn stopped restarting it;
+// started: the person started it, whether a process of it runs now or not.
+enum ModuleProgramStatus { stopped, changed, crashed, started }
+
+// The state of each program of a module, sent to the profile's apps on connect, when they switch to the profile, and
+// when one of its programs starts, stops or crashes for good, or a version is applied, while modules_enabled is on.
+// Nothing is sent as a program that runs every so often starts and ends its runs.
+model ModuleProgramsEvent {
+  event: "module_programs";
+  profile_id: string;
+  module: string;
+  programs: ModuleScreenProgram[];
 }
 
 // A profile's own module was removed.
@@ -12496,6 +12518,7 @@ alias DaemonEvent =
   | KeptConversationsChangedEvent
   | ModuleSourceEvent
   | ModuleRemovedEvent
+  | ModuleProgramsEvent
   | ModuleDataChangedEvent
   | ModuleProgramSetResultEvent
   | RunModuleCommandResultEvent

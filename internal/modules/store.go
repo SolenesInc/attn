@@ -370,6 +370,9 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 	if err != nil {
 		return Module{}, false, err
 	}
+	if err := manifest.refuseCallsToTimedPrograms(); err != nil {
+		return Module{}, false, err
+	}
 	if h.Running == 0 && BuiltIn(name) {
 		shipped, err := s.runningFiles(profile, name, 0)
 		if err != nil {

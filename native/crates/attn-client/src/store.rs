@@ -6,10 +6,10 @@ use crate::layout::{Leaf, Node};
 use attn_protocol::{
     Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
     GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
-    ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent, OutpostInfo, PR, PairedSender,
-    PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed, SenderPairingRequest,
-    SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState, TerminalBinding,
-    UpdateRun, Vent, Worktree, WorktreeSweepEntry,
+    ModuleDataChangedEvent, ModuleProgramsEvent, ModuleScreen, ModuleSourceEvent, OutpostInfo, PR,
+    PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
+    SenderPairingRequest, SendersUpdatedMessage, Session, SessionLedgerEntry, SharedCodexState,
+    TerminalBinding, UpdateRun, Vent, Worktree, WorktreeSweepEntry,
 };
 
 /// A desktop as the daemon sent it, with its layout tree and its panes read once on arrival.
@@ -150,6 +150,9 @@ pub struct Facts {
     /// Each module's own data for the selected profile, by module: a map by the top-level name the
     /// module declares.
     pub module_data: Arc<BTreeMap<String, Arc<ModuleData>>>,
+    /// Each program's state as screens read it, by module and then program, for the selected
+    /// profile.
+    pub module_programs: Arc<BTreeMap<String, BTreeMap<String, String>>>,
     pub desktops: Arc<Vec<Desktop>>,
     /// The tiles the last arrangement moved between the selected profile's desktops, each from
     /// where it was to where it is, as the daemon said; each arrangement replaces them.
@@ -1029,6 +1032,7 @@ impl Store {
             ));
             facts.modules = Arc::default();
             facts.module_data = Arc::default();
+            facts.module_programs = Arc::default();
             facts.shared_codex = Arc::new(Some(SharedCodex {
                 profile_id: state.selected_profile_id.clone().unwrap_or_default(),
                 state: state.shared_codex,
@@ -1392,6 +1396,25 @@ impl Store {
             }
             Arc::make_mut(&mut facts.modules).remove(module);
             Arc::make_mut(&mut facts.module_data).remove(module);
+            if facts.module_programs.contains_key(module) {
+                Arc::make_mut(&mut facts.module_programs).remove(module);
+            }
+            Slices::MODULES
+        });
+    }
+
+    pub(crate) fn set_module_programs(&self, event: ModuleProgramsEvent) {
+        self.change(|facts| {
+            if event.profile_id != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            let programs: BTreeMap<String, String> = (event.programs.into_iter())
+                .map(|program| (program.program, program.state))
+                .collect();
+            if facts.module_programs.get(&event.module) == Some(&programs) {
+                return Slices::NONE;
+            }
+            Arc::make_mut(&mut facts.module_programs).insert(event.module, programs);
             Slices::MODULES
         });
     }
@@ -1581,6 +1604,7 @@ impl Store {
                 facts.home_paths = Arc::default();
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
+                facts.module_programs = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
                     | Slices::VENTS

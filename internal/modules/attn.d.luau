@@ -21,6 +21,7 @@
 --   attn.notifications                  unread: number, critical: number, and critical_title: string
 --                                       while a critical notification is unread
 --   attn.phones      key: device id     Phone: each phone paired with the profile
+--   attn.programs    key: module/program  Program: each program of the profile's modules
 --   attn.drag                           from: string and to: string, the desktops of a tile dragged now
 
 export type Placement = {
@@ -55,6 +56,12 @@ export type Run = {
 	automation: string, -- the automation's name
 	definition: number, -- the automation's id
 	superseded: boolean, -- true once a newer run of the automation replaced it
+}
+
+export type Program = {
+	module: string,
+	program: string,
+	state: string, -- stopped, changed, crashed when attn stopped restarting it, or started while the person has it started
 }
 
 export type Phone = {

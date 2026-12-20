@@ -127,7 +127,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Data = append(result.Data, shown)
 	}
 	for _, program := range source.Manifest.Programs {
-		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.Always}
+		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.Always, OnCall: program.OnCall}
 		if program.Every > 0 {
 			shown.Every = protocol.Ptr(program.Every.String())
 		}
@@ -334,6 +334,7 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 	for _, source := range sources {
 		d.sendToClient(client, moduleSourceEvent(profile, source))
 		d.sendModuleData(client, profile, source.Manifest)
+		d.sendToClient(client, d.moduleProgramsEvent(profile, source))
 	}
 }
 

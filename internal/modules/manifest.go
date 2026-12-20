@@ -74,6 +74,7 @@ type Program struct {
 	Name   string
 	Run    []string
 	Always bool
+	OnCall bool
 	Every  time.Duration
 }
 
@@ -213,10 +214,12 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 			problems = append(problems, at+": give start or every, not both")
 		case start == "always":
 			parsed.Always = true
+		case start == "on-call":
+			parsed.OnCall = true
 		case start != "":
-			problems = append(problems, fmt.Sprintf("%s: start %q is not always", at, program.Start))
+			problems = append(problems, fmt.Sprintf("%s: start %q is not always or on-call", at, program.Start))
 		case every == "":
-			problems = append(problems, at+": give start = \"always\" or every, such as every = \"1m\"")
+			problems = append(problems, at+": give start = \"always\", start = \"on-call\" or every, such as every = \"1m\"")
 		default:
 			interval, err := time.ParseDuration(every)
 			if err != nil || interval <= 0 {
@@ -288,6 +291,19 @@ func (m Manifest) CommandNamed(name string) (Command, bool) {
 		}
 	}
 	return Command{}, false
+}
+
+func (m Manifest) refuseCallsToTimedPrograms() error {
+	var problems []string
+	for _, command := range m.Commands {
+		if program, ok := m.ProgramNamed(command.Program); ok && program.Every > 0 {
+			problems = append(problems, fmt.Sprintf("command.%s: program %q runs every %s and takes no calls; give it start = \"on-call\" to start it for each call, or start = \"always\"", command.Name, program.Name, program.Every))
+		}
+	}
+	if len(problems) > 0 {
+		return refused(CodeBadManifest, "%s: %s", ManifestName, strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 func badKey(at, key string) []string {

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "518fedcadf29";
+pub const PROTOCOL_VERSION: &str = "e29fbff407d4";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13643,6 +13643,7 @@ pub struct ModuleProgram {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<String>,
     pub name: String,
+    pub on_call: bool,
     #[serde(deserialize_with = "null_as_default")]
     pub run: Vec<String>,
 }
@@ -13725,6 +13726,33 @@ impl ModuleProgramSetResultEvent {
     }
 }
 pub type ModuleProgramState = String;
+pub type ModuleProgramStatus = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleProgramsEvent {
+    pub event: String,
+    pub module: String,
+    pub profile_id: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub programs: Vec<ModuleScreenProgram>,
+}
+
+impl Default for ModuleProgramsEvent {
+    fn default() -> Self {
+        Self {
+            event: "module_programs".to_string(),
+            module: Default::default(),
+            profile_id: Default::default(),
+            programs: Default::default(),
+        }
+    }
+}
+
+impl ModuleProgramsEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleProgramsResult {
     #[serde(deserialize_with = "null_as_default")]
@@ -13770,6 +13798,11 @@ pub struct ModuleScreen {
     pub script: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleScreenProgram {
+    pub program: String,
+    pub state: ModuleProgramStatus,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModuleScreenReportMessage {

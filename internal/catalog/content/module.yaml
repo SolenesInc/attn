@@ -150,7 +150,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one whose `[program.<name>]` entry, or any file but `module.toml` and the screens' scripts, differs in the running version from the one it was started on is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`.
+      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one whose `[program.<name>]` entry, or any file but `module.toml` and the screens' scripts, differs in the running version from the one it was started on is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`; one that starts on a call is `waiting` while no call is open.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -164,7 +164,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts a program the running version of the module declares, or every program it declares when no program is named, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version that changes what it runs from: its `[program.<name>]` entry, or any file but `module.toml` and the screens' Luau files, which are the `.luau` and `.luaurc` files no program's `run` names. A version that changes only screens, data or commands leaves it running. Returns each program it started, as `module_programs` lists them.
+      Starts a program the running version of the module declares, or every program it declares when no program is named, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, one with `start = "on-call"` runs a process only while a call for one of its commands is open, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version that changes what it runs from: its `[program.<name>]` entry, or any file but `module.toml` and the screens' Luau files, which are the `.luau` and `.luaurc` files no program's `run` names. A version that changes only screens, data or commands leaves it running. Returns each program it started, as `module_programs` lists them.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
@@ -198,7 +198,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. attn records each run before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome recorded for that run. A caller may run the command only when the command's `by` in `module.toml` names it, and only while its program runs.
+      Hands one of the module's commands, with `args` as a JSON object, to the program that runs it, and waits for the program's answer. The outcome is `ok`, `refused` with the program's reason, or `unknown`, when the program answers that it cannot tell or when it ended, or the home restarted, before it answered: it may or may not have acted. attn records each run before the program receives it and when it ends, and never runs it again by itself. Passing the same `--run` id again runs nothing and returns the outcome recorded for that run. A caller may run the command only when the command's `by` in `module.toml` names it, and only while its program runs, or, for a program that starts on a call, once the person started it.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: command, type: name, required: true, cli: pos, placeholder: "<command>"}

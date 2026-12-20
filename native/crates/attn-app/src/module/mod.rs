@@ -470,6 +470,7 @@ pub(crate) struct Feed {
     harnesses_at: usize,
     phones_at: usize,
     phones_asked: bool,
+    programs_at: usize,
     keymap_at: usize,
     drag: Option<Option<(String, Option<String>)>>,
 }
@@ -644,6 +645,10 @@ impl Feed {
         if at(&facts.phones) != self.phones_at {
             self.phones_at = at(&facts.phones);
             self.slice("phones", app_data::phones(facts), &mut changes);
+        }
+        if at(&facts.module_programs) != self.programs_at {
+            self.programs_at = at(&facts.module_programs);
+            self.slice("programs", app_data::programs(facts), &mut changes);
         }
         if at(seen.keymap) != self.keymap_at {
             self.keymap_at = at(seen.keymap);

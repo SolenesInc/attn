@@ -86,6 +86,23 @@ pub(super) fn crew(facts: &Facts) -> BTreeMap<String, Data> {
         .collect()
 }
 
+pub(super) fn programs(facts: &Facts) -> BTreeMap<String, Data> {
+    (facts.module_programs.iter())
+        .flat_map(|(module, programs)| {
+            programs.iter().map(move |(program, state)| {
+                (
+                    format!("{module}/{program}"),
+                    map([
+                        ("module", Data::from(module.as_str())),
+                        ("program", Data::from(program.as_str())),
+                        ("state", Data::from(state.as_str())),
+                    ]),
+                )
+            })
+        })
+        .collect()
+}
+
 pub(super) fn harnesses(facts: &Facts) -> BTreeMap<String, Data> {
     (facts.harnesses.iter())
         .map(|h| (h.id.clone(), map([("name", Data::from(h.name.as_str()))])))

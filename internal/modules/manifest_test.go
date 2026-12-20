@@ -32,10 +32,19 @@ start = "always"
 run = ["./poll.sh", "--quiet"]
 every = "5m"
 
+[program.send]
+run = ["./send.sh"]
+start = "on-call"
+
 [command.archive]
 effect = "act"
 by = ["person", "agent"]
 program = "sync"
+
+[command.reply]
+effect = "act"
+by = ["person"]
+program = "send"
 `, nil},
 		{"the folder's name differs", "name = \"other\"\ntitle = \"Board\"\n", []string{`name is "other", but the folder is "board"`}},
 		{"no title", "name = \"board\"\n", []string{"title is required"}},
@@ -47,8 +56,8 @@ program = "sync"
 			`screen.a: script "gone.luau" is not in the module's folder`, `screen.b: script "b.lua" is not a .luau file`}},
 		{"a name that is not lowercase", head + "[data.Cards]\n", []string{`data.Cards: "Cards" is not a name of lowercase letters, digits and dashes`}},
 		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nstart = \"always\"\nevery = \"1m\"\n", []string{"program.sync: give start or every, not both"}},
-		{"a program with neither start nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give start = \"always\" or every"}},
-		{"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
+		{"a program with neither start nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give start = \"always\", start = \"on-call\" or every"}},
+		{"a start that is neither always nor on-call", head + "[program.sync]\nrun = [\"x\"]\nstart = \"lazy\"\n", []string{`program.sync: start "lazy" is not always or on-call`}}, {"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
 			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
 		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nby = [\"robot\"]\nprogram = \"none\"\n", []string{
 			`command.go: effect "write" is not read, record or act`, `command.go: by "robot" is not person or agent`, `command.go: program "none" is not declared`}},

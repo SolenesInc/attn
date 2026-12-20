@@ -117,7 +117,8 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		return awaitCommandRun(ctx, run)
 	}
 	program := programKey{profile, module, declared.Program}
-	if d.runningProgram(program) == nil {
+	decl, _ := source.Manifest.ProgramNamed(declared.Program)
+	if !d.takesCalls(program, decl) {
 		d.settleCommandRun(run, command.Refuse(modules.CodeNotRunning, "program %s of %s, which runs command %s, is not running", declared.Program, module, name))
 		return awaitCommandRun(ctx, run)
 	}
@@ -128,21 +129,34 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		d.settleCommandRun(run, err)
 		return awaitCommandRun(ctx, run)
 	}
-	ps.mu.Lock()
-	run.process = ps.processes[program]
-	if run.process != nil && run.process.stopped.Load() {
-		run.process = nil
+	unhanded := errCallProgramStopped
+	if decl.OnCall {
+		unhanded = d.callProcess(ctx, program, run)
+	} else {
+		ps.mu.Lock()
+		if p := ps.processes[program]; p != nil && !p.stopped.Load() {
+			run.process, unhanded = p, nil
+		}
+		ps.mu.Unlock()
 	}
-	run.ending = run.process == nil
-	ps.mu.Unlock()
-	if run.process == nil {
-		d.endCommandRun(run, protocol.ModuleCommandOutcomeRefused, "the program stopped before it received the call")
+	if unhanded != nil && d.claimCommandEnd(run) {
+		d.endCommandRun(run, protocol.ModuleCommandOutcomeRefused, unhanded.Error())
 		return awaitCommandRun(ctx, run)
 	}
 	if err := run.process.say(programCall{Call: runID, Command: name, Args: args}); err != nil && d.claimCommandEnd(run) {
 		d.endCommandRun(run, protocol.ModuleCommandOutcomeUnknown, fmt.Sprintf("attn could not hand the call to the program: %v", err))
 	}
 	return awaitCommandRun(ctx, run)
+}
+
+func (d *Daemon) takesCalls(key programKey, program modules.Program) bool {
+	if !program.OnCall {
+		return d.runningProgram(key) != nil
+	}
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	return ps.onCall[key] != nil
 }
 
 func (d *Daemon) runningProgram(key programKey) *programProcess {
@@ -191,6 +205,9 @@ func (d *Daemon) settleCommandRun(run *commandRun, err error) {
 	ps.mu.Lock()
 	delete(ps.runs, run.key)
 	ps.mu.Unlock()
+	if run.process != nil {
+		d.endIdleCallProcess(run.process)
+	}
 	close(run.done)
 }
 

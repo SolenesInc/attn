@@ -11628,6 +11628,9 @@ type ModuleProgram struct {
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 
+	// OnCall corresponds to the JSON schema field "on_call".
+	OnCall bool `json:"on_call"`
+
 	// Run corresponds to the JSON schema field "run".
 	Run []string `json:"run"`
 }
@@ -11711,6 +11714,27 @@ const ModuleProgramStateStarting ModuleProgramState = "starting"
 const ModuleProgramStateStopped ModuleProgramState = "stopped"
 const ModuleProgramStateWaiting ModuleProgramState = "waiting"
 
+type ModuleProgramStatus string
+
+const ModuleProgramStatusChanged ModuleProgramStatus = "changed"
+const ModuleProgramStatusCrashed ModuleProgramStatus = "crashed"
+const ModuleProgramStatusStarted ModuleProgramStatus = "started"
+const ModuleProgramStatusStopped ModuleProgramStatus = "stopped"
+
+type ModuleProgramsEvent struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// Programs corresponds to the JSON schema field "programs".
+	Programs []ModuleScreenProgram `json:"programs"`
+}
+
 type ModuleProgramsResult struct {
 	// Programs corresponds to the JSON schema field "programs".
 	Programs []ModuleProgramListing `json:"programs"`
@@ -11752,6 +11776,14 @@ type ModuleScreen struct {
 
 	// Title corresponds to the JSON schema field "title".
 	Title *string `json:"title,omitempty,omitzero"`
+}
+
+type ModuleScreenProgram struct {
+	// Program corresponds to the JSON schema field "program".
+	Program string `json:"program"`
+
+	// State corresponds to the JSON schema field "state".
+	State ModuleProgramStatus `json:"state"`
 }
 
 type ModuleScreenReportMessage struct {

@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use attn_app::Action;
 use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, ModuleCommandRunResult,
-    ModuleDataChange, ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent,
-    RunModuleCommandResultEvent,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, RunModuleCommandResultEvent,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -1158,6 +1158,114 @@ fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_con
         Some(format!("unknown {second}")),
         "an unanswered run still names its run"
     );
+}
+
+const PROGRAMS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local programs = kept.list("attn.programs", {
+	order = function(p, read)
+		return { "all", p.module, p.program }
+	end,
+	row = function(p, read, at)
+		return ui.text(`{p.module}/{p.program} {p.state}`, { key = "programs." .. at.key, h = 20 })
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, { ui.list({ key = "programs.list", from = programs }) })
+	end,
+}
+"#;
+
+fn the_programs_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "watch".into(),
+        title: "Watch".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("panel.luau".to_owned(), PROGRAMS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "panel".into(),
+            place: "tile".into(),
+            script: "panel.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn programs_of(profile: &str, module: &str, states: &[(&str, &str)]) -> ModuleProgramsEvent {
+    ModuleProgramsEvent {
+        module: module.into(),
+        profile_id: profile.into(),
+        programs: (states.iter())
+            .map(|(program, state)| ModuleScreenProgram {
+                program: (*program).into(),
+                state: (*state).into(),
+            })
+            .collect(),
+        ..ModuleProgramsEvent::new()
+    }
+}
+
+fn programs_shown(world: &World) -> Vec<String> {
+    ["other/sync", "watch/actions", "watch/feed"]
+        .iter()
+        .filter_map(|key| says(world, key))
+        .collect()
+}
+
+#[test]
+fn a_module_screen_reads_each_program_s_state_as_the_home_sends_it_until_its_module_goes() {
+    let mut world = in_a_tile_beside_an_agent(the_programs_module());
+    world.daemon.emit(titled_module("other", "Other", &[]));
+    world.daemon.emit(programs_of(
+        "work",
+        "watch",
+        &[("feed", "stopped"), ("actions", "started")],
+    ));
+    world
+        .daemon
+        .emit(programs_of("work", "other", &[("sync", "started")]));
+    world.settle_until("the screen lists every program's state", |world| {
+        programs_shown(world)
+            == [
+                "other/sync started",
+                "watch/actions started",
+                "watch/feed stopped",
+            ]
+    });
+
+    world.daemon.emit(programs_of(
+        "work",
+        "watch",
+        &[("feed", "crashed"), ("actions", "started")],
+    ));
+    world.daemon.emit(programs_of(
+        "home",
+        "watch",
+        &[("feed", "started"), ("actions", "started")],
+    ));
+    world.settle_until(
+        "a crash shows, and another profile's states do not",
+        |world| {
+            programs_shown(world)
+                == [
+                    "other/sync started",
+                    "watch/actions started",
+                    "watch/feed crashed",
+                ]
+        },
+    );
+
+    world.daemon.emit(ModuleRemovedEvent {
+        module: "other".into(),
+        profile_id: "work".into(),
+        ..ModuleRemovedEvent::new()
+    });
+    world.settle_until("a removed module's programs leave the list", |world| {
+        programs_shown(world) == ["watch/actions started", "watch/feed crashed"]
+    });
 }
 
 const STILL: &str = r#"

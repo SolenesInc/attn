@@ -59,6 +59,7 @@ const (
 	DaemonStartupRecovery          = "daemon-startup-recovery"
 	DaemonStoreClosing             = "daemon-store-closing"
 	ModuleProgramEnded             = "module-program-ended"
+	ModuleCallAwaitsEnd            = "module-call-awaits-end"
 	DaemonGitHubHostDiscovery      = "daemon-github-host-discovery"
 	DaemonGitHubHostRegistered     = "daemon-github-host-registered"
 	AutomationRecoveryAwaitsGitHub = "automation-recovery-awaits-github"
