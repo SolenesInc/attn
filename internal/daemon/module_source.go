@@ -102,7 +102,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	}
 	result := protocol.ModuleShowResult{
 		Module:   d.moduleListing(profile, m),
-		Screens:  []protocol.ModuleScreen{},
+		Screens:  []protocol.ModuleScreenShown{},
 		Data:     []protocol.ModuleData{},
 		Programs: []protocol.ModuleProgram{},
 		Commands: []protocol.ModuleCommand{},
@@ -115,7 +115,9 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		return nil, refusedModule(err)
 	}
 	for _, screen := range source.Manifest.Screens {
-		result.Screens = append(result.Screens, moduleScreen(screen))
+		declared := moduleScreen(screen)
+		shown, problems := d.moduleScreenState(profile, moduleScreenRun{module: a.Module, screen: screen.Name, version: source.Version})
+		result.Screens = append(result.Screens, protocol.ModuleScreenShown{Name: declared.Name, Script: declared.Script, Place: declared.Place, At: declared.At, Shown: shown, Problems: append([]protocol.ViewProblem{}, problems...)})
 	}
 	for _, data := range source.Manifest.Data {
 		shown := protocol.ModuleData{Name: data.Name, Keep: data.Keep, By: []protocol.ModuleCaller{}}

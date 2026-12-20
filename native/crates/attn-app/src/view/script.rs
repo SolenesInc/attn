@@ -5,7 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use attn_client::TileKey;
-use attn_protocol::{ViewAnswer, ViewCommandCall, ViewDocument, ViewPart, ViewScriptReportMessage};
+use attn_protocol::{
+    ModuleScreenReportMessage, ViewAnswer, ViewCommandCall, ViewDocument, ViewPart,
+    ViewScriptReportMessage,
+};
 use attn_tile::{Ask, Asked, Data, Given};
 use attn_ui::blocks::Block;
 use rune::{ClipboardImage, El, Key, KeyEvent, Tx};
@@ -346,19 +349,29 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     for called in follow.called {
         crate::module::carry_out(state, called, tx);
     }
-    let reports = state.views.scripts.reports();
-    for report in reports
-        .into_iter()
-        .filter(|report| !crate::module::owns(&state.facts, &report.tile))
-    {
-        let _ = state.daemon.send(&ViewScriptReportMessage {
-            desktop_id: report.tile.desktop,
-            tile_id: report.tile.tile,
-            runs: report.runs,
-            problem: report.problem,
-            line: report.line.map(i64::from),
-            ..ViewScriptReportMessage::new()
-        });
+    for report in state.views.scripts.reports() {
+        let line = report.line.map(i64::from);
+        let _ = match crate::module::running_at(state, &report.tile) {
+            Some((screen, version)) => state.daemon.send(&ModuleScreenReportMessage {
+                desktop_id: report.tile.desktop,
+                tile_id: report.tile.tile,
+                module: screen.module,
+                screen: screen.name,
+                version,
+                runs: report.runs,
+                problem: report.problem,
+                line,
+                ..ModuleScreenReportMessage::new()
+            }),
+            None => state.daemon.send(&ViewScriptReportMessage {
+                desktop_id: report.tile.desktop,
+                tile_id: report.tile.tile,
+                runs: report.runs,
+                problem: report.problem,
+                line,
+                ..ViewScriptReportMessage::new()
+            }),
+        };
     }
     follow.changed
 }

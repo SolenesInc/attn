@@ -1397,6 +1397,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 		d.handleArtifactComment(client, msg.(*protocol.ArtifactCommentMessage))
 	case protocol.CmdViewScriptReport:
 		d.handleViewScriptReport(client, msg.(*protocol.ViewScriptReportMessage))
+	case protocol.CmdModuleScreenReport:
+		d.handleModuleScreenReport(client, msg.(*protocol.ModuleScreenReportMessage))
 	case protocol.CmdAsksViewShow:
 		d.handleAsksViewShow(client, msg.(*protocol.AsksViewShowMessage))
 	case protocol.CmdReviewFile:

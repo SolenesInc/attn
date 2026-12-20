@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "20604bffc127";
+pub const PROTOCOL_VERSION: &str = "8de6cac73818";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13515,6 +13515,54 @@ pub struct ModuleScreen {
     pub place: ModulePlace,
     pub script: String,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModuleScreenReportMessage {
+    pub cmd: String,
+    pub desktop_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i64>,
+    pub module: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    pub runs: bool,
+    pub screen: String,
+    pub tile_id: String,
+    pub version: i64,
+}
+
+impl Default for ModuleScreenReportMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "module_screen_report".to_string(),
+            desktop_id: Default::default(),
+            line: Default::default(),
+            module: Default::default(),
+            problem: Default::default(),
+            runs: Default::default(),
+            screen: Default::default(),
+            tile_id: Default::default(),
+            version: Default::default(),
+        }
+    }
+}
+
+impl ModuleScreenReportMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleScreenShown {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ModuleAt>,
+    pub name: String,
+    pub place: ModulePlace,
+    #[serde(deserialize_with = "null_as_default")]
+    pub problems: Vec<ViewProblem>,
+    pub script: String,
+    pub shown: bool,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleShowResult {
     #[serde(deserialize_with = "null_as_default")]
@@ -13525,7 +13573,7 @@ pub struct ModuleShowResult {
     #[serde(deserialize_with = "null_as_default")]
     pub programs: Vec<ModuleProgram>,
     #[serde(deserialize_with = "null_as_default")]
-    pub screens: Vec<ModuleScreen>,
+    pub screens: Vec<ModuleScreenShown>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModuleSourceEvent {

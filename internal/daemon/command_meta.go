@@ -181,6 +181,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdViewSend:                   commandMetadata(false, true),
 	protocol.CmdArtifactComment:            commandMetadata(false, true),
 	protocol.CmdViewScriptReport:           commandMetadata(false, false),
+	protocol.CmdModuleScreenReport:         commandMetadata(false, false),
 	protocol.CmdAsksViewShow:               commandMetadata(false, false),
 	protocol.CmdViewResponsesWrite:         commandMetadata(false, true),
 	protocol.CmdViewFolderRead:             commandMetadata(false, false),

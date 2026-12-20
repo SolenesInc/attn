@@ -77,6 +77,7 @@ const (
 	CmdViewSend                   = "view_send"
 	CmdArtifactComment            = "artifact_comment"
 	CmdViewScriptReport           = "view_script_report"
+	CmdModuleScreenReport         = "module_screen_report"
 	CmdAsksViewShow               = "asks_view_show"
 	CmdViewResponsesWrite         = "view_responses_write"
 	CmdViewFolderRead             = "view_folder_read"

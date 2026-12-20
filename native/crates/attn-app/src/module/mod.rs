@@ -343,10 +343,18 @@ pub(crate) fn places(state: &State) -> Vec<TileKey> {
         .collect()
 }
 
-pub(crate) fn owns(facts: &Facts, key: &TileKey) -> bool {
-    key.desktop == SIDEBAR
-        || key.desktop == TITLE_BAR
-        || module_tiles(facts).any(|(tile, _)| &tile == key)
+/// The module screen drawn at `key` and the module version it runs, while its module runs.
+pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> {
+    let facts = &state.facts;
+    let screen = match key.desktop.as_str() {
+        SIDEBAR | TITLE_BAR => screen(facts, &key.tile)?,
+        _ => {
+            let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
+            tile_screen(facts, params).ok()?
+        }
+    };
+    let version = facts.modules.get(&screen.module)?.version;
+    Some((screen, version))
 }
 
 pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {

@@ -441,3 +441,118 @@ fn a_screenshot_pasted_into_a_module_field_reaches_its_on_paste_as_a_png_its_com
     );
     assert_eq!(world.daemon.sent_of("run_module_command").len(), 1);
 }
+
+const PROBE: &str = r#"
+local ui = require("@rune/ui")
+local broken = false
+return {
+	render = function()
+		if broken then
+			error("draw went wrong")
+		end
+		return ui.row({ gap = 4 }, {
+			ui.button({ key = "KEY.handler", label = "Handler KEY", onPress = function()
+				error("handler went wrong")
+			end }),
+			ui.button({ key = "KEY.draw", label = "Draw KEY", onPress = function()
+				broken = true
+			end }),
+			ui.text("SAID", { key = "KEY.said" }),
+		})
+	end,
+}
+"#;
+
+fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
+    let screen = |name: &str, place: &str, at: Option<&str>| ModuleScreen {
+        name: name.into(),
+        place: place.into(),
+        script: format!("{name}.luau"),
+        at: at.map(str::to_owned),
+    };
+    ModuleSourceEvent {
+        module: "probe".into(),
+        profile_id: "work".into(),
+        version,
+        files: ["side", "top", "panel"]
+            .into_iter()
+            .map(|name| (format!("{name}.luau"), script.replace("KEY", name)))
+            .collect(),
+        screens: vec![
+            screen("side", "sidebar", None),
+            screen("top", "title-bar", Some("end")),
+            screen("panel", "tile", None),
+        ],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+/// What the app told the home about the probe's sidebar screen, newest last: the module version
+/// it runs, whether it runs it, and its problem and line.
+fn side_reports(world: &World) -> Vec<(i64, bool, Option<String>, Option<i64>)> {
+    (world.daemon.sent_of("module_screen_report").iter())
+        .filter(|r| r["desktop_id"] == "module.sidebar" && r["tile_id"] == "probe/side")
+        .map(|r| {
+            assert_eq!(
+                (&r["module"], &r["screen"]),
+                (&serde_json::json!("probe"), &serde_json::json!("side"))
+            );
+            (
+                r["version"].as_i64().unwrap_or_default(),
+                r["runs"] == true,
+                r["problem"].as_str().map(str::to_owned),
+                r["line"].as_i64(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version_the_screen_runs() {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "probe/side".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world
+        .daemon
+        .emit(the_probe_module(1, &PROBE.replace("SAID", "one")));
+    world.settle_until(
+        "the home hears the sidebar screen runs version 1",
+        |world| side_reports(world).last() == Some(&(1, true, None, None)),
+    );
+    assert!(
+        world.daemon.sent_of("view_script_report").is_empty(),
+        "a module screen's report is not a view's"
+    );
+
+    world.gesture(|app| app.click(Target::key("side.handler")));
+    world.settle_until("the home hears the handler's error", |world| {
+        matches!(side_reports(world).last(), Some((1, true, Some(_), _)))
+    });
+    let failed = side_reports(&world);
+    assert!(
+        matches!(failed.last(), Some((1, true, Some(why), Some(11))) if why.contains("side.luau:11: handler went wrong")),
+        "{failed:?}"
+    );
+
+    world.daemon.emit(the_probe_module(
+        2,
+        &PROBE
+            .replace("error(\"handler went wrong\")", "")
+            .replace("SAID", "one"),
+    ));
+    world.settle_until("the home hears the corrected version runs well", |world| {
+        side_reports(world).last() == Some(&(2, true, None, None))
+    });
+
+    world.daemon.emit(the_probe_module(
+        3,
+        &PROBE
+            .replace("error(\"handler went wrong\")", "")
+            .replace("SAID", "two"),
+    ));
+    world.settle_until(
+        "the home hears the next version runs, though nothing else changed",
+        |world| side_reports(world).last() == Some(&(3, true, None, None)),
+    );
+}

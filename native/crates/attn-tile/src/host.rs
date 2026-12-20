@@ -513,6 +513,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         *tile.account.borrow_mut() = Account::default();
         *tile.life.borrow_mut() = Life::Running;
         *tile.render_error.borrow_mut() = None;
+        *tile.reported.borrow_mut() = None;
         tile.missed.borrow_mut().clear();
         tile.drawn.set(0);
         tile.last_frame.set(None);

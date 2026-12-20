@@ -11535,6 +11535,55 @@ type ModuleScreen struct {
 	Script string `json:"script"`
 }
 
+type ModuleScreenReportMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Line corresponds to the JSON schema field "line".
+	Line *int `json:"line,omitempty,omitzero"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Problem corresponds to the JSON schema field "problem".
+	Problem *string `json:"problem,omitempty,omitzero"`
+
+	// Runs corresponds to the JSON schema field "runs".
+	Runs bool `json:"runs"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen string `json:"screen"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+
+	// Version corresponds to the JSON schema field "version".
+	Version int `json:"version"`
+}
+
+type ModuleScreenShown struct {
+	// At corresponds to the JSON schema field "at".
+	At *ModuleAt `json:"at,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// Place corresponds to the JSON schema field "place".
+	Place ModulePlace `json:"place"`
+
+	// Problems corresponds to the JSON schema field "problems".
+	Problems []ViewProblem `json:"problems"`
+
+	// Script corresponds to the JSON schema field "script".
+	Script string `json:"script"`
+
+	// Shown corresponds to the JSON schema field "shown".
+	Shown bool `json:"shown"`
+}
+
 type ModuleShowResult struct {
 	// Commands corresponds to the JSON schema field "commands".
 	Commands []ModuleCommand `json:"commands"`
@@ -11549,7 +11598,7 @@ type ModuleShowResult struct {
 	Programs []ModuleProgram `json:"programs"`
 
 	// Screens corresponds to the JSON schema field "screens".
-	Screens []ModuleScreen `json:"screens"`
+	Screens []ModuleScreenShown `json:"screens"`
 }
 
 type ModuleSourceEvent struct {

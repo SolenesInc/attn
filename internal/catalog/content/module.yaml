@@ -50,7 +50,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects and callers, from the running version's `module.toml`. Also lists every applied version with the version that ran before it, and says whether the folder holds changes not yet applied.
+      Reads a module as it runs: its title, its screens with their places, its data, its programs and its commands with their effects and callers, from the running version's `module.toml`. For each screen it says whether a window shows it now, and lists each problem its script hit there, such as an error in a draw or a handler, with its line and how to fix it. A problem goes once the app runs a version without it. Also lists every applied version with the version that ran before it, and says whether the folder holds changes not yet applied.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleShowResult

@@ -5036,7 +5036,7 @@ model ModuleRemoveResult {
 
 model ModuleShowResult {
   module: ModuleListing;
-  screens: ModuleScreen[];
+  screens: ModuleScreenShown[];
   data: ModuleData[];
   programs: ModuleProgram[];
   commands: ModuleCommand[];
@@ -5047,6 +5047,12 @@ model ModuleScreen {
   script: string; // Its path in the module's folder
   place: ModulePlace;
   at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
+}
+
+model ModuleScreenShown {
+  ...ModuleScreen;
+  shown: boolean; // A window runs this screen of the running version now
+  problems: ViewProblem[]; // What each window that shows it last said went wrong in its script, with the line and how to fix it
 }
 
 model ModuleData {
@@ -5862,9 +5868,33 @@ model ViewScriptReportMessage {
   desktop_id: string;
   tile_id: string;
   // False while no window shows the tile, or once it closed: the app runs
-  // none of its script.
+  // none of its script. The home forgets the place's report, a module
+  // screen's too, as the app no longer knows what a closed place showed.
   runs: boolean;
   // Why the script failed or was stopped; absent while it runs well.
+  problem?: string;
+  // The line of the script the problem is at, when it names one.
+  line?: int32;
+}
+
+// The app started the script of a module screen it shows, the script failed
+// or was stopped, or the screen was hidden. The home keeps the last report of
+// each place while the app stays connected, for a module of the profile the
+// app shows, and module show says from it whether a window shows each screen
+// of the running version and lists its problems.
+model ModuleScreenReportMessage {
+  cmd: "module_screen_report";
+  // Where the app draws the screen: a tile's desktop and tile, or
+  // module.sidebar or module.title-bar with <module>/<screen>.
+  desktop_id: string;
+  tile_id: string;
+  module: string;
+  screen: string;
+  version: int32; // The module version whose script the place runs
+  // False while no window shows the place: the app runs none of its script.
+  runs: boolean;
+  // Why the script failed, was stopped, or an entry into it such as a handler
+  // raised an error; absent while it runs well.
   problem?: string;
   // The line of the script the problem is at, when it names one.
   line?: int32;
