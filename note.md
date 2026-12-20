@@ -1,0 +1,1 @@
+internal/bridge now has its own channel types (`Channel`, `NewChannel`, `Request`, `RejectReason`) and a small transport interface with today's SSH use behind it, so the daemon no longer names x/crypto/ssh channel types. Behaviour is unchanged; this is the first step of the Rust bridge transport (plot s-gzcmj7, D5).
