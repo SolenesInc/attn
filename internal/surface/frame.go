@@ -48,12 +48,16 @@ type Surface struct {
 	kids   map[string][]string
 	before map[string]*Node
 	order  []string
+	strays map[string]*Node
 }
 
-// Load reads the nodes a surface keeps, the value at <data>/nodes.
+// Load reads the nodes a surface keeps, the value at <data>/nodes. A kept node whose parents do
+// not lead to the top, such as one under a missing node or in a loop of parents, is a stray: the
+// surface does not hold it, and a whole surface sent again removes it.
 func Load(stored any) *Surface {
-	s := &Surface{nodes: map[string]*Node{}, kids: map[string][]string{}, before: map[string]*Node{}}
+	s := &Surface{nodes: map[string]*Node{}, kids: map[string][]string{}, before: map[string]*Node{}, strays: map[string]*Node{}}
 	nodes, _ := stored.(map[string]any)
+	byParent := map[string][]string{}
 	for id, raw := range nodes {
 		fields, _ := raw.(map[string]any)
 		node := &Node{}
@@ -61,8 +65,19 @@ func Load(stored any) *Surface {
 		node.Props, _ = fields["p"].(map[string]any)
 		node.Parent, _ = fields["parent"].(string)
 		node.At, _ = fields["at"].(string)
-		s.nodes[id] = node
-		s.kids[node.Parent] = append(s.kids[node.Parent], id)
+		s.strays[id] = node
+		if goodID(id) == nil {
+			byParent[node.Parent] = append(byParent[node.Parent], id)
+		}
+	}
+	for reached := []string{Root}; len(reached) > 0; reached = reached[1:] {
+		parent := reached[0]
+		for _, id := range byParent[parent] {
+			s.nodes[id] = s.strays[id]
+			delete(s.strays, id)
+			s.kids[parent] = append(s.kids[parent], id)
+			reached = append(reached, id)
+		}
 	}
 	for parent := range s.kids {
 		s.sortKids(parent)
@@ -560,12 +575,17 @@ func (s *Surface) move(id, parent, before string) error {
 	if err := s.holder(parent); err != nil {
 		return fmt.Errorf("move %s: %w", id, err)
 	}
-	for at := parent; at != Root; at = s.nodes[at].Parent {
-		if at == id {
+	for at, steps := parent, 0; at != Root; steps++ {
+		above, held := s.nodes[at]
+		if at == id || !held || steps > len(s.nodes) {
 			return fmt.Errorf("move %s: %s is %s itself or under it", id, parent, id)
 		}
+		at = above.Parent
 	}
 	if before == id {
+		if node.Parent != parent {
+			return fmt.Errorf("move %s: %s is not a child of %s", id, before, nameOf(parent))
+		}
 		return nil
 	}
 	at, err := s.place(parent, before, id)
@@ -636,12 +656,7 @@ func (s *Surface) Replace(raw json.RawMessage) []Refusal {
 		}
 		walk(node, Root)
 	}
-	for _, id := range slices.Sorted(maps.Keys(s.nodes)) {
-		if _, keep := wanted[id]; !keep {
-			s.touch(id)
-			delete(s.nodes, id)
-		}
-	}
+	placedBy := map[string][]string{}
 	parents := slices.Sorted(maps.Keys(order))
 	for _, parent := range parents {
 		ids := order[parent]
@@ -672,12 +687,26 @@ func (s *Surface) Replace(raw json.RawMessage) []Refusal {
 			}
 			spread, err := Spread(lo, hi, j-i)
 			if err != nil {
-				refused = append(refused, Refusal{ID: ids[i], Reason: err.Error()})
-				return refused
+				return append(refused, Refusal{ID: ids[i], Reason: fmt.Sprintf("the surface was not changed: no position fits %s among its siblings: %v", ids[i], err)})
 			}
 			copy(placed[i:j], spread)
 			i = j
 		}
+		placedBy[parent] = placed
+	}
+	for _, id := range slices.Sorted(maps.Keys(s.strays)) {
+		s.order = append(s.order, id)
+		s.before[id] = s.strays[id]
+	}
+	s.strays = map[string]*Node{}
+	for _, id := range slices.Sorted(maps.Keys(s.nodes)) {
+		if _, keep := wanted[id]; !keep {
+			s.touch(id)
+			delete(s.nodes, id)
+		}
+	}
+	for _, parent := range parents {
+		ids, placed := order[parent], placedBy[parent]
 		for i, id := range ids {
 			w := wanted[id]
 			next := Node{Kind: w.node.Kind, Props: nonEmpty(w.node.Props), Parent: parent, At: placed[i]}
