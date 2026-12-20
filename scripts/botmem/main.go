@@ -6,9 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/botmemspike"
@@ -18,47 +22,140 @@ import (
 	"nhooyr.io/websocket"
 )
 
+type saveRequest struct {
+	Dir      string `json:"dir"`
+	Chat     string `json:"chat"`
+	Fact     string `json:"fact"`
+	Quote    string `json:"quote"`
+	Replaces string `json:"replaces"`
+}
+
+type saveReply struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == "serve" {
+		serve(os.Args[2])
+		return
+	}
 	fs := flag.NewFlagSet("remember", flag.ExitOnError)
 	fact := fs.String("fact", "", "the fact, at most 500 characters")
 	quote := fs.String("quote", "", "the user's exact words the fact rests on")
 	replaces := fs.String("replaces", "", "the id of the fact this one replaces")
-	dir := fs.String("dir", "", "the bot's folder (default: the folder of this command)")
 	fs.Parse(os.Args[1:])
-	if *dir == "" {
-		self, err := os.Executable()
+	if *fact == "" && *quote == "" {
+		f, q, err := parseInput(os.Stdin)
 		if err != nil {
 			fail(err)
 		}
-		*dir = filepath.Dir(self)
+		*fact, *quote = f, q
+	}
+	self, err := os.Executable()
+	if err != nil {
+		fail(err)
 	}
 	chat, ok := strings.CutPrefix(os.Getenv("ATTN_TERMINAL_ID"), "chat/")
 	if !ok || chat == "" {
 		fail(errors.New("remember runs only inside the bot's chat"))
 	}
-	users, err := userMessages(chat)
+	reply, err := send(saveRequest{Dir: filepath.Dir(self), Chat: chat, Fact: *fact, Quote: *quote, Replaces: *replaces})
 	if err != nil {
 		fail(err)
 	}
-	f, err := botmemspike.Save(*dir, chat, users, *fact, *quote, *replaces, time.Now())
-	logAttempt(*dir, chat, *fact, *quote, *replaces, f, err)
-	var refusal botmemspike.Refusal
-	if errors.As(err, &refusal) {
-		fmt.Println(refusal.Message)
-		os.Exit(1)
-	}
-	if err != nil {
-		fail(err)
-	}
-	if f.Replaces != "" {
-		fmt.Printf("Saved %s. %s is kept and marked replaced by %s.\n", f.ID, f.Replaces, f.ID)
-		return
-	}
-	fmt.Printf("Saved %s.\n", f.ID)
+	fmt.Println(reply.Message)
+	os.Exit(reply.Code)
 }
 
-func logAttempt(dir, chat, fact, quote, replaces string, f botmemspike.Fact, err error) {
-	entry := map[string]any{"at": time.Now().UTC().Format(time.RFC3339Nano), "chat": chat, "fact": fact, "quote": quote, "replaces": replaces}
+func parseInput(r io.Reader) (string, string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", "", err
+	}
+	var fact, quote []string
+	var into *[]string
+	for _, line := range strings.Split(string(data), "\n") {
+		switch {
+		case strings.HasPrefix(line, "fact:"):
+			into, line = &fact, strings.TrimPrefix(line, "fact:")
+		case strings.HasPrefix(line, "quote:"):
+			into, line = &quote, strings.TrimPrefix(line, "quote:")
+		}
+		if into != nil {
+			*into = append(*into, line)
+		}
+	}
+	return strings.TrimSpace(strings.Join(fact, "\n")), strings.TrimSpace(strings.Join(quote, "\n")), nil
+}
+
+func socketPath() string {
+	if p := os.Getenv("BOTMEM_SOCKET"); p != "" {
+		return p
+	}
+	fail(errors.New("BOTMEM_SOCKET is unset"))
+	return ""
+}
+
+func send(req saveRequest) (saveReply, error) {
+	client := http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socketPath())
+	}}}
+	body, _ := json.Marshal(req)
+	resp, err := client.Post("http://remember/save", "application/json", strings.NewReader(string(body)))
+	if err != nil {
+		return saveReply{}, err
+	}
+	defer resp.Body.Close()
+	var reply saveReply
+	return reply, json.NewDecoder(resp.Body).Decode(&reply)
+}
+
+func serve(socket string) {
+	os.Remove(socket)
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		fail(err)
+	}
+	var mu sync.Mutex
+	fmt.Println("remember serving on", socket)
+	http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req saveRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		json.NewEncoder(w).Encode(save(req))
+	}))
+}
+
+func save(req saveRequest) saveReply {
+	store, ok := botmemspike.StoreDir(req.Dir)
+	if !ok {
+		return saveReply{2, "remember: this folder has no fact store"}
+	}
+	users, err := userMessages(req.Chat)
+	if err != nil {
+		return saveReply{2, "remember: " + err.Error()}
+	}
+	f, err := botmemspike.Save(store, req.Chat, users, req.Fact, req.Quote, req.Replaces, time.Now())
+	logAttempt(store, req, f, err)
+	var refusal botmemspike.Refusal
+	switch {
+	case errors.As(err, &refusal):
+		return saveReply{1, refusal.Message}
+	case err != nil:
+		return saveReply{2, "remember: " + err.Error()}
+	case f.Replaces != "":
+		return saveReply{0, fmt.Sprintf("Saved %s. %s is kept and marked replaced by %s.", f.ID, f.Replaces, f.ID)}
+	}
+	return saveReply{0, fmt.Sprintf("Saved %s.", f.ID)}
+}
+
+func logAttempt(store string, req saveRequest, f botmemspike.Fact, err error) {
+	entry := map[string]any{"at": time.Now().UTC().Format(time.RFC3339Nano), "chat": req.Chat, "fact": req.Fact, "quote": req.Quote, "replaces": req.Replaces}
 	var refusal botmemspike.Refusal
 	switch {
 	case errors.As(err, &refusal):
@@ -69,7 +166,7 @@ func logAttempt(dir, chat, fact, quote, replaces string, f botmemspike.Fact, err
 		entry["saved"] = f.ID
 	}
 	line, _ := json.Marshal(entry)
-	out, ferr := os.OpenFile(filepath.Join(dir, ".bot", "attempts.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	out, ferr := os.OpenFile(botmemspike.AttemptsPath(store), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if ferr != nil {
 		return
 	}

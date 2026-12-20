@@ -27,31 +27,43 @@ type Store struct {
 	Facts []Fact `json:"facts"`
 }
 
-func FactsPath(dir string) string { return filepath.Join(dir, ".bot", "facts.json") }
+func StorePointerPath(dir string) string { return filepath.Join(dir, ".bot", "store") }
+
+func StoreDir(dir string) (string, bool) {
+	data, err := os.ReadFile(StorePointerPath(dir))
+	if err != nil || strings.TrimSpace(string(data)) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(string(data)), true
+}
+
+func FactsPath(store string) string { return filepath.Join(store, "facts.json") }
+
+func AttemptsPath(store string) string { return filepath.Join(store, "attempts.jsonl") }
 
 func StandingPath(dir string) string { return filepath.Join(dir, ".bot", "standing.md") }
 
 func MemoryFilePath(dir string) string { return filepath.Join(dir, "MEMORY.md") }
 
-func Load(dir string) (Store, error) {
+func Load(store string) (Store, error) {
 	var s Store
-	data, err := os.ReadFile(FactsPath(dir))
+	data, err := os.ReadFile(FactsPath(store))
 	if err != nil {
 		return s, err
 	}
 	return s, json.Unmarshal(data, &s)
 }
 
-func (s Store) write(dir string) error {
+func (s Store) write(store string) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := FactsPath(dir) + ".tmp"
+	tmp := FactsPath(store) + ".tmp"
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, FactsPath(dir))
+	return os.Rename(tmp, FactsPath(store))
 }
 
 func (s Store) find(id string) (int, bool) {
@@ -67,9 +79,9 @@ type Refusal struct{ Reason, Message string }
 
 func (r Refusal) Error() string { return r.Message }
 
-func Save(dir, chat string, userMessages []string, text, quote, replaces string, now time.Time) (Fact, error) {
+func Save(store, chat string, userMessages []string, text, quote, replaces string, now time.Time) (Fact, error) {
 	text, quote, replaces = strings.TrimSpace(text), strings.TrimSpace(quote), strings.TrimSpace(replaces)
-	s, err := Load(dir)
+	s, err := Load(store)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Fact{}, err
 	}
@@ -101,15 +113,7 @@ func Save(dir, chat string, userMessages []string, text, quote, replaces string,
 		s.Facts[old].ReplacedBy = f.ID
 	}
 	s.Facts = append(s.Facts, f)
-	return f, s.write(dir)
-}
-
-func Seed(dir string, texts []string) error {
-	var s Store
-	for i, t := range texts {
-		s.Facts = append(s.Facts, Fact{ID: fmt.Sprintf("F%d", i+1), Text: t})
-	}
-	return s.write(dir)
+	return f, s.write(store)
 }
 
 var separators = regexp.MustCompile(`[\p{P}\s]+`)
@@ -135,8 +139,20 @@ func MatchUserExcerpt(passages []string, excerpt string) (string, bool) {
 	return "", false
 }
 
+func IsBot(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Stat(StandingPath(dir))
+	return err == nil
+}
+
 func Memory(dir string) string {
-	if s, err := Load(dir); err == nil {
+	if store, ok := StoreDir(dir); ok {
+		s, err := Load(store)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "Your facts could not be read: " + err.Error() + "\n"
+		}
 		var current []string
 		for _, f := range s.Facts {
 			if f.ReplacedBy != "" {

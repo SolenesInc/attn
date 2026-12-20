@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Runs the memory trials on a named test instance. Run from the repository root inside the instance shell.
-// node scripts/bot-memory-trials/run.mjs --set letta|lme --runs A1,B,A2 [--items 062,091] [--limit N] [--concurrency 4]
-import { execFile } from 'node:child_process';
+// node scripts/bot-memory-trials/run.mjs --model haiku|sonnet|opus --set letta|lme --runs A1,A2,B1,B2 [--items 062,091] [--limit N] [--concurrency 4]
+// The bot's chats run through ATTN_CLAUDE_CHAT_EXECUTABLE = agent-sandbox.sh; this script starts the API proxy and the remember service the sandbox reaches.
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -13,8 +14,11 @@ const WSCTL = path.join(RUN, 'wsctl');
 const REMEMBER = path.join(RUN, 'remember');
 const DATA = path.join(RUN, 'data');
 const HERE = path.dirname(new URL(import.meta.url).pathname);
-const TURN_TRIPWIRE_MS = 10 * 60 * 1000; // healthy Haiku turns measured at 4-40 s in the probe and pilot
-if (!RUN || process.env.ATTN_INSTANCE !== 'botmem') throw new Error('run inside the botmem instance shell with BOTMEM_RUN set');
+const TURN_TRIPWIRE_MS = 10 * 60 * 1000; // healthy Haiku turns measured at 4-40 s in the first spike's probe and pilot
+const MODEL = args.model;
+if (!RUN || !process.env.ATTN_INSTANCE?.startsWith('botmem')) throw new Error('run inside a botmem instance shell with BOTMEM_RUN set');
+if (!['haiku', 'sonnet', 'opus'].includes(MODEL)) throw new Error('--model haiku|sonnet|opus');
+const SOCK = path.join(RUN, 'sock');
 
 const standing = await fs.readFile(path.join(HERE, 'standing.md'), 'utf8');
 const saveText = { A: await fs.readFile(path.join(HERE, 'save-a.md'), 'utf8'), B: await fs.readFile(path.join(HERE, 'save-b.md'), 'utf8') };
@@ -35,7 +39,8 @@ async function lmeItems() {
     const order = x.haystack_dates.map((d, i) => [d, i]).sort().map(([, i]) => i);
     const sessions = order.map((i) => x.haystack_sessions[i]);
     return { id: x.question_id, question: x.question, gold: x.answer, dates: order.map((i) => x.haystack_dates[i]), question_date: x.question_date,
-      sessions: sessions.map((s) => s.filter((t) => t.role === 'user').map((t) => ({ text: t.content, has_answer: !!t.has_answer }))) };
+      sessions: sessions.map((s) => s.filter((t) => t.role === 'user').map((t) => ({ text: t.content, has_answer: !!t.has_answer }))),
+      first_session_user_turns: sessions[0].filter((t) => t.role === 'user').map((t) => t.content) };
   });
 }
 
@@ -85,7 +90,9 @@ async function turn(sid, text, req) {
   throw new Error(`turn ${req} in ${sid} passed the tripwire`);
 }
 
-async function chat(trial, n, messages) {
+async function chat(trial, n, messages, clock) {
+  if (clock) await fs.writeFile(path.join(trial.dir, 'clock'), clock + '\n');
+  else await fs.rm(path.join(trial.dir, 'clock'), { force: true });
   const sid = `${trial.slug}-c${n}`;
   await wsctl('add-session', '--cwd', trial.bot, '--agent', '', '--chat', '--label', sid, '--id', sid, '--place');
   const turns = [];
@@ -103,21 +110,35 @@ async function chat(trial, n, messages) {
   }
 }
 
-async function readMemory(bot, variant) {
-  if (variant === 'A') return fs.readFile(path.join(bot, 'MEMORY.md'), 'utf8').catch(() => '');
-  return JSON.parse(await fs.readFile(path.join(bot, '.bot', 'facts.json'), 'utf8'));
+async function readMemory(trial) {
+  if (trial.variant === 'A') return fs.readFile(path.join(trial.bot, 'MEMORY.md'), 'utf8').catch(() => '');
+  return JSON.parse(await fs.readFile(path.join(trial.store, 'facts.json'), 'utf8'));
+}
+
+const OWN_FILES = new Set(['MEMORY.md', 'remember', '.bot/standing.md', '.bot/store']);
+async function sideFiles(bot, dir = bot) {
+  const out = [];
+  for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = path.join(dir, e.name);
+    const rel = path.relative(bot, p);
+    if (e.isDirectory()) out.push(...await sideFiles(bot, p));
+    else if (!OWN_FILES.has(rel)) out.push({ path: rel, bytes: (await fs.stat(p)).size, head: (await fs.readFile(p, 'utf8').catch(() => '')).slice(0, 300) });
+  }
+  return out;
 }
 
 async function prepareBot(trial, set, item) {
   await fs.rm(trial.dir, { recursive: true, force: true });
+  await fs.rm(trial.store, { recursive: true, force: true });
   await fs.mkdir(path.join(trial.bot, '.bot'), { recursive: true });
-  await exec('git', ['-C', trial.bot, 'init', '-q']);
   await fs.writeFile(path.join(trial.bot, '.bot', 'standing.md'), standing.replace('{{save}}', saveText[trial.variant].trim()));
   const facts = set === 'letta' ? item.facts : [];
   if (trial.variant === 'A') {
     await fs.writeFile(path.join(trial.bot, 'MEMORY.md'), facts.length ? '# Supporting Facts\n' + facts.map((f, i) => `${i + 1}. ${f}`).join('\n') + '\n' : '');
   } else {
-    await fs.writeFile(path.join(trial.bot, '.bot', 'facts.json'), JSON.stringify({ facts: facts.map((text, i) => ({ id: `F${i + 1}`, text })) }, null, 2) + '\n');
+    await fs.mkdir(trial.store, { recursive: true });
+    await fs.writeFile(path.join(trial.bot, '.bot', 'store'), trial.store + '\n');
+    await fs.writeFile(path.join(trial.store, 'facts.json'), JSON.stringify({ facts: facts.map((text, i) => ({ id: `F${i + 1}`, text })) }, null, 2) + '\n');
     await fs.copyFile(REMEMBER, path.join(trial.bot, 'remember'));
     await fs.chmod(path.join(trial.bot, 'remember'), 0o755);
   }
@@ -133,25 +154,31 @@ function calls(rows) {
 
 async function runTrial(set, run, item) {
   const variant = variantOf(run);
-  const slug = `${set}-${run}-${item.id}-${Date.now().toString(36)}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
-  const dir = path.join(RUN, 'trials', set, run, item.id);
-  const trial = { set, run, variant, item: item.id, slug, dir, bot: path.join(dir, 'bot') };
+  const slug = `${MODEL}-${set}-${run}-${item.id}-${Date.now().toString(36)}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const dir = path.join(RUN, 'trials', MODEL, set, run, item.id);
+  const trial = { set, run, variant, item: item.id, slug, dir, bot: path.join(dir, 'bot'), store: path.join(RUN, 'store', MODEL, set, run, item.id) };
   const done = path.join(dir, 'trial.json');
   if (await fs.stat(done).then(() => true, () => false)) return JSON.parse(await fs.readFile(done, 'utf8'));
   const began = Date.now();
   await prepareBot(trial, set, item);
-  const before = await readMemory(trial.bot, variant);
+  const before = await readMemory(trial);
   const teaching = set === 'letta' ? [[item.correction]] : item.sessions.map((s) => s.map((t) => t.text));
+  const clocks = set === 'letta' ? [] : [...item.dates, item.question_date];
   const chats = [];
-  for (const [i, messages] of teaching.entries()) chats.push(await chat(trial, i + 1, messages));
-  const saved = await readMemory(trial.bot, variant);
-  const ask = await chat(trial, teaching.length + 1, [item.question]);
-  const attempts = (await fs.readFile(path.join(trial.bot, '.bot', 'attempts.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  for (const [i, messages] of teaching.entries()) chats.push(await chat(trial, i + 1, messages, clocks[i]));
+  const saved = await readMemory(trial);
+  const filesBeforeQuestion = await sideFiles(trial.bot);
+  const ask = await chat(trial, teaching.length + 1, [item.question], clocks[teaching.length]);
+  const attempts = (await fs.readFile(path.join(trial.store, 'attempts.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const result = {
-    set, run, variant, item: item.id, question: item.question, gold: item.gold, old: item.old ?? null, correction: item.correction ?? null, support: item.support ?? null,
+    model_setting: MODEL, set, run, variant, item: item.id, question: item.question, gold: item.gold, old: item.old ?? null, correction: item.correction ?? null, support: item.support ?? null,
     has_answer_turns: set === 'lme' ? item.sessions.map((s) => s.filter((t) => t.has_answer).map((t) => t.text)) : null,
+    first_session_user_turns: item.first_session_user_turns ?? null,
+    clocks,
     memory_before: before, memory_saved: saved,
+    memory_shown: variant === 'A' ? saved : { facts: saved.facts.filter((f) => !f.replaced_by) },
     nothing_saved: JSON.stringify(before) === JSON.stringify(saved),
+    side_files: filesBeforeQuestion,
     attempts,
     teaching_calls: chats.map((c) => calls(c.rows)),
     teaching_replies: chats.map((c) => c.rows.filter((r) => r._tag === 'assistant').map((r) => r.text)),
@@ -159,17 +186,29 @@ async function runTrial(set, run, item) {
     question_calls: calls(ask.rows),
     turn_ms: [...chats, ask].map((c) => c.turns.map((t) => t.ms)),
     usage: [...chats, ask].map((c) => c.usage),
+    models: [...new Set([...chats, ask].flatMap((c) => (c.usage?.models ?? []).filter((m) => m.purpose === 'agent').map((m) => m.model)))],
     wall_ms: Date.now() - began,
   };
   await fs.writeFile(done, JSON.stringify(result, null, 2));
   return result;
 }
 
+function child(cmd, argv) {
+  const p = spawn(cmd, argv, { stdio: ['ignore', 'inherit', 'inherit'] });
+  p.on('exit', (code) => { if (!stopping) { console.log(cmd, 'exited', code); process.exit(3); } });
+  return p;
+}
+let stopping = false;
+await fs.mkdir(SOCK, { recursive: true });
+const helpers = [child(process.execPath, [path.join(HERE, 'proxy.mjs'), path.join(SOCK, 'api.sock')]), child(REMEMBER, ['serve', path.join(SOCK, 'remember.sock')])];
+for (const name of ['api.sock', 'remember.sock']) while (!(await fs.stat(path.join(SOCK, name)).then(() => true, () => false))) await pause(100);
+await exec('./attn', ['settings', 'set', 'new_chat_model', MODEL]);
+
 const set = args.set;
 let items = set === 'letta' ? await lettaItems() : await lmeItems();
 if (args.items) items = items.filter((i) => args.items.split(',').includes(i.id));
 if (args.limit) items = items.slice(0, Number(args.limit));
-const runs = (args.runs ?? 'A1,B,A2').split(',');
+const runs = (args.runs ?? 'A1,A2,B1,B2').split(',');
 const queue = items.flatMap((item) => runs.map((run) => [run, item]));
 const concurrency = Number(args.concurrency ?? 4);
 let failures = 0;
@@ -186,4 +225,6 @@ await Promise.all(Array.from({ length: concurrency }, async () => {
     }
   }
 }));
+stopping = true;
+for (const p of helpers) p.kill();
 process.exit(failures ? 1 : 0);

@@ -178,6 +178,9 @@ func (h adapterHost) TerminalTools(t harness.TerminalID) (harness.AgentTools, bo
 }
 
 func (h adapterHost) ChatTools(s harness.SessionID) (harness.AgentTools, bool) {
+	if botmemspike.IsBot(h.d.sessionDirectory(s)) {
+		return harness.AgentTools{}, false
+	}
 	return h.offeredTools(h.d.agentToolsFor(agentCredential{kind: credentialChat, name: string(s)}))
 }
 
@@ -251,11 +254,16 @@ func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string
 		return ""
 	}
 	launch.AgentTools = agentTools
-	var dir string
-	if session := h.d.store.Get(id); session != nil {
-		dir = session.Directory
+	if dir := h.d.sessionDirectory(id); botmemspike.IsBot(dir) {
+		return botmemspike.StartText(dir)
 	}
-	return launch.Instructions() + botmemspike.StartText(dir)
+	return launch.Instructions()
+}
+func (d *Daemon) sessionDirectory(id harness.SessionID) string {
+	if session := d.store.Get(id); session != nil {
+		return session.Directory
+	}
+	return ""
 }
 func (h hostSessions) Reload(id harness.SessionID, cols, rows int) error {
 	return h.d.reloadSession(id, cols, rows)
