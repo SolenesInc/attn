@@ -408,3 +408,20 @@ func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
 		t.Fatalf("module data get kept = %v, want only the batch's card", got.Value)
 	}
 }
+
+func TestTheModuleGuideListsTheSurfaceKindsWhileSurfacesAreOn(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	if _, message := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"}); !strings.Contains(message, "surfaces_enabled") {
+		t.Fatalf("module guide surface while surfaces are off was refused with %q, want it to name surfaces_enabled", message)
+	}
+	setSetting(t, app, "surfaces_enabled", "true")
+	kinds := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
+	for _, kind := range surface.Kinds {
+		if !strings.Contains(kinds, "\n## "+kind+"\n") {
+			t.Fatalf("module guide surface does not list the kind %s:\n%s", kind, kinds)
+		}
+	}
+}

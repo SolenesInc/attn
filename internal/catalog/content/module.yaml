@@ -29,11 +29,11 @@ commands:
     grant: any
     effect: read
     doc: |
-      Returns the module guide: how to change a module and go back, how a screen keeps a list in its own order and draws its rows, `module.toml`, a module's own data, and the `@rune/ui` elements a screen draws with. With `types`, returns the Luau types of the data a screen reads, such as a session, a desktop, a seed and a bed, and of the functions a screen calls. Requires the experimental setting `modules_enabled`.
+      Returns the module guide: how to change a module and go back, how a screen keeps a list in its own order and draws its rows, `module.toml`, a module's own data, and the `@rune/ui` elements a screen draws with. With `types`, returns the Luau types of the data a screen reads, such as a session, a desktop, a seed and a bed, and of the functions a screen calls. With `surface`, returns each kind of node a program's surface draws, with its props and events; it needs the experimental setting `surfaces_enabled`. Requires the experimental setting `modules_enabled`.
     args:
-      - {name: part, type: name, cli: pos, placeholder: "types", doc: "types, for the types of what a screen reads"}
+      - {name: part, type: name, cli: pos, placeholder: "types|surface", doc: "types, for the types of what a screen reads; surface, for the kinds of node a surface draws"}
     errors:
-      - {code: not_found, fix: "Name the part types, or leave the part out."}
+      - {code: not_found, fix: "Name the part types or surface, or leave the part out."}
 
   - name: module ls
     summary: list this profile's modules and the version each runs

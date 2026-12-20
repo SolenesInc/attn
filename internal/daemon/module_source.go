@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/surface"
 )
 
 // The checker compiles a module's scripts and starts each screen once, each start fenced at
@@ -70,8 +71,13 @@ func (d *Daemon) runModuleGuide(_ context.Context, _ command.Caller, a command.M
 		return command.Teaching(modules.Guide()), nil
 	case "types":
 		return command.Teaching(modules.Types()), nil
+	case "surface":
+		if !d.on(setting.SurfacesEnabled) {
+			return nil, setting.SurfacesEnabled.Refusal()
+		}
+		return command.Teaching(surface.Reference()), nil
 	default:
-		return nil, command.Refuse(modules.CodeNotFound, "the module guide has no part %s, only types", a.Part)
+		return nil, command.Refuse(modules.CodeNotFound, "the module guide has no part %s, only types and surface", a.Part)
 	}
 }
 

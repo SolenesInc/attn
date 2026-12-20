@@ -431,10 +431,15 @@ fn a_check_whose_action_runs_ignores_a_second_press_and_shows_a_refusal() {
     );
     let run = runs.remove(0);
     assert_eq!(run.command, "done");
+    assert_eq!(
+        run.owner.as_deref(),
+        Some("kanban"),
+        "the action runs a command of the module that owns the surface"
+    );
     let Data::Map(args) = &run.args else {
         panic!("args are a map: {:?}", run.args)
     };
-    assert_eq!(args.get("surface"), Some(&Data::from("kanban.board")));
+    assert_eq!(args.get("surface"), Some(&Data::from("board")));
     assert_eq!(args.get("id"), Some(&Data::from("c1.done")));
     assert_eq!(args.get("checked"), Some(&Data::Bool(true)));
     assert!(

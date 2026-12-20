@@ -242,7 +242,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"list":                    {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"machine ls":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"machine ps":              {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
-		"module guide":            {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name the part types, or leave the part out."}},
+		"module guide":            {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name the part types or surface, or leave the part out."}},
 		"module ls":               {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"module show":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
 		"module new":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Use lowercase letters, digits and dashes, starting with a letter, and not attn.", "exists": "Pick another {module}, or change the module with module_edit."}},
