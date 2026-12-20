@@ -1,0 +1,1 @@
+The stand-in claude in attn's tests now answers only accounts recorded from the pinned Claude Code with `sdk-parity account-answers`, so a sign-in shape attn misreads fails its tests instead of reaching users.
