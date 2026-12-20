@@ -140,6 +140,7 @@ func (d *driver) prewarm(spec sdkparity.QuerySpec) error {
 		spare.Close()
 	}
 	r.finish()
+	<-recorded
 	d.sessions = append(d.sessions, r.firstSession())
 	return nil
 }
