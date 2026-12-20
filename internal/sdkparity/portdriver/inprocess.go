@@ -35,7 +35,7 @@ func Run(t testing.TB, sc sdkparity.Scenario, cli *fakeagent.ClaudeCLI) sdkparit
 	}
 	rec := cli.Recording(env)
 	rec.Yielded, rec.Callbacks, rec.Calls, rec.Errors = out.Yielded, out.Callbacks, out.Calls, out.Errors
-	return sdkparity.Scrub(sdkparity.Portable(rec, InProcessRoot))
+	return sdkparity.Portable(rec, InProcessRoot)
 }
 
 func WithoutSpawnHook(r sdkparity.Recording) sdkparity.Recording {

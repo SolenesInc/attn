@@ -241,7 +241,7 @@ func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMess
 	mask := sdkparity.MaskRunIDsText(ids)
 	rec.API = model.Requests(func(body []byte) []byte { return []byte(mask(portable(string(body)))) })
 	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey), ids)
-	return sdkparity.Scrub(rec), duration, refused, nil
+	return rec, duration, refused, nil
 }
 
 func writeAndAwaitAnswer(stdin io.Writer, stdout *bufio.Reader, frame json.RawMessage) error {

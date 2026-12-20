@@ -44,7 +44,7 @@ func TestSettingsReadsTheAppliedModelAndEffort(t *testing.T) {
 		if err := q.Err(); err != nil {
 			t.Errorf("the query ended with %v", err)
 		}
-		sdkparity.Compare(t, fixture, sdkparity.Scrub(cli.Recording(portdriver.HostEnv(sc))), sdkparity.Replay)
+		sdkparity.Compare(t, fixture, cli.Recording(portdriver.HostEnv(sc)), sdkparity.Replay)
 	})
 }
 

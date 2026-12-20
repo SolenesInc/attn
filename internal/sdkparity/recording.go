@@ -247,7 +247,7 @@ func walkKeyed(v any, key string, visit func(key, s string)) {
 }
 
 // MaskRunIDs replaces each of ids inside a longer string with RunIDPlaceholder, so prose and paths
-// that repeat an id compare and hash alike across runs. A string that is only an id stays, for
+// that repeat an id compare alike across runs. A string that is only an id stays, for
 // Normalize to number.
 func MaskRunIDs(r Recording, ids []string) Recording {
 	mask := MaskRunIDsText(ids)
@@ -376,6 +376,14 @@ func decodeJSON(raw []byte) (any, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+func mustJSON(v any) json.RawMessage {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return encoded
 }
 
 func encodeJSON(v any) json.RawMessage {

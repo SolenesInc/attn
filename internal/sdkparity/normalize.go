@@ -53,6 +53,10 @@ var (
 	messagingSocket  = regexp.MustCompile(`[^"\s]*/cc-socks/\d+\.sock`)
 	isoTime          = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 	volatileChannels = []Channel{ChannelStdout, ChannelYielded, ChannelCallbacks, ChannelCalls, ChannelErrors}
+	cliTextChannels  = append(slices.Clone(volatileChannels), ChannelStderr, ChannelAPI)
+	hexDigest        = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
+	durationTag      = regexp.MustCompile(`(<\w+_ms>)\d+(</\w+_ms>)`)
+	durationLine     = regexp.MustCompile(`(\b\w+_ms: )\d+`)
 	platformEnv      = []string{"__CF_USER_TEXT_ENCODING"}
 	volatileHeaders  = []string{"x-claude-code-session-id", "x-stainless-retry-count", "x-stainless-runtime-version", "content-length"}
 )
@@ -197,7 +201,7 @@ func (o ordinals) text(s string) string {
 
 func normalizeChannel(c Channel, items []Item) []Item {
 	ids := ordinals{}
-	volatile := slices.Contains(volatileChannels, c)
+	r := rules{volatile: slices.Contains(volatileChannels, c), cliText: slices.Contains(cliTextChannels, c)}
 	out := make([]Item, len(items))
 	process := func(thread, name string) {
 		for i, item := range items {
@@ -209,7 +213,7 @@ func normalizeChannel(c Channel, items []Item) []Item {
 				out[i] = Item{Thread: name, Value: item.Value}
 				continue
 			}
-			v = normalizeValue(v, "", ids, volatile)
+			v = normalizeValue(v, "", ids, r)
 			if c == ChannelAPI {
 				v = dropHeaders(v)
 			}
@@ -262,7 +266,18 @@ func (o ordinals) thread(thread string) string {
 	return kind + ":" + o.text(key)
 }
 
-func normalizeValue(v any, key string, ids ordinals, volatile bool) any {
+type rules struct {
+	volatile bool
+	cliText  bool
+}
+
+func maskCLIText(s string) string {
+	s = durationTag.ReplaceAllString(s, "${1}<volatile>${2}")
+	s = durationLine.ReplaceAllString(s, "${1}<volatile>")
+	return hexDigest.ReplaceAllString(s, "<hex64>")
+}
+
+func normalizeValue(v any, key string, ids ordinals, r rules) any {
 	switch v := v.(type) {
 	case string:
 		if kind, ok := idKeys[key]; ok && v != "" {
@@ -271,22 +286,25 @@ func normalizeValue(v any, key string, ids ordinals, volatile bool) any {
 		if kind, ok := ids.kindOf(v); ok {
 			return ids.of(kind, v)
 		}
-		if volatile && isoTime.MatchString(v) {
+		if r.volatile && isoTime.MatchString(v) {
 			return "<time>"
 		}
-		if volatile {
+		if r.volatile {
 			v = messagingSocket.ReplaceAllString(v, "<sock>")
+		}
+		if r.cliText {
+			v = maskCLIText(v)
 		}
 		return ids.text(v)
 	case json.Number:
-		if volatile && (strings.HasSuffix(key, "_ms") || strings.HasSuffix(key, "Ms")) {
+		if r.volatile && (strings.HasSuffix(key, "_ms") || strings.HasSuffix(key, "Ms")) {
 			return "<volatile>"
 		}
 		return v
 	case []any:
 		out := make([]any, len(v))
 		for i, e := range v {
-			out[i] = normalizeValue(e, key, ids, volatile)
+			out[i] = normalizeValue(e, key, ids, r)
 		}
 		return out
 	case map[string]any:
@@ -297,11 +315,11 @@ func normalizeValue(v any, key string, ids ordinals, volatile bool) any {
 		sort.Strings(keys)
 		out := make(map[string]any, len(v))
 		for _, k := range keys {
-			if volatile && slices.Contains(volatileKeys, k) {
+			if r.volatile && slices.Contains(volatileKeys, k) {
 				out[k] = "<volatile>"
 				continue
 			}
-			out[ids.text(k)] = normalizeValue(v[k], k, ids, volatile)
+			out[ids.text(k)] = normalizeValue(v[k], k, ids, r)
 		}
 		return out
 	}

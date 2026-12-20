@@ -156,7 +156,7 @@ func sweep(t *testing.T, c sweepCase) {
 	for _, line := range started.stdin {
 		rec.Wire = append(rec.Wire, sdkparity.LineEvent(sdkparity.DirIn, line))
 	}
-	ch := sdkparity.Normalize(sdkparity.Scrub(sdkparity.Portable(rec, root)))
+	ch := sdkparity.Normalize(sdkparity.Portable(rec, root))
 	wantArgv, _ := json.Marshal(c.Spawns[0].Argv)
 	sameJSON(t, "argv", wantArgv, ch[sdkparity.ChannelArgv][0].Value)
 	wantEnv := slices.Clone(c.Spawns[0].Env)

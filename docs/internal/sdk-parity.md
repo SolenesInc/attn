@@ -4,7 +4,7 @@ attn drives Claude Code through a Go port of the contract the TypeScript Agent S
 
 | Part | Home |
 | --- | --- |
-| Vocabulary, recording format, scrub, normalizer, diff, manifest, classification | `internal/sdkparity` |
+| Vocabulary, recording format, normalizer, diff, manifest, classification | `internal/sdkparity` |
 | Scenarios, recordings, attn additions' fixtures, pin, deviations, manifest, classification files | `internal/sdkparity/corpus/` |
 | Fetch, tap, orchestrator, record, fixture, compare, manifest, status | `scripts/sdk-parity` |
 | Mutants of the port and its unreached branches, with their notes | `scripts/sdk-parity/mutate.go`, `corpus/gaps.txt` |
@@ -69,22 +69,15 @@ JSON compares by meaning: key order is ignored, array order kept. A causal threa
 | --- | --- |
 | UUIDs, `msg_` and `toolu_` ids, and the values of `request_id`, `task_id`, `parent_task_id`, `waiting_task_ids`, `backgroundTaskId`, `agent_id`, `agentId`, `agentID`, `run_id`, `runId` and the `x-claude-code-agent-id` header become ordinals per kind, by first appearance; the same value under any other key gets the same ordinal | all |
 | `written_at`, `timestamp`, `start_time`, `end_time`, `total_cost_usd`, `costUSD`, `fast_mode_state`, `pid`, `durationSeconds` and numbers under keys ending in `_ms` or `Ms` become `<volatile>`; ISO times become `<time>`; the messaging socket path becomes `<sock>` | stdout, yielded, callbacks, calls, errors |
+| 64-character hex digests in text become `<hex64>`; the number in a `<…_ms>` tag and the number after `…_ms: ` become `<volatile>` | stdout, stderr, yielded, callbacks, calls, errors, api |
 | `__CF_USER_TEXT_ENCODING` leaves the env delta | env |
 | `x-claude-code-session-id`, `x-stainless-retry-count`, `x-stainless-runtime-version` and `content-length` headers leave | api |
 
 Stdin, argv, env and the `initialize` request stay exact. When a recording is written, `sdkparity.Portable` replaces the run root with `<root>` and its slug with `<root-slug>`, the CLI's temp folder `/tmp/claude-<uid>` (where it writes task output; the base environment sets no `TMPDIR`) with `<cli-temp>`, loopback ports with `<port>`, and the fake API key with `<secret>`; `TestEveryRecordingIsPortable` fails on a recording that still holds `/tmp/claude-<uid>` or `/tmp/attn-sdk-parity`. `sdkparity.MaskRunIDs` then replaces each task and agent id the CLI made up with `<run-id>` wherever a longer string repeats it, such as a tool result or an output file path; a string that is only the id stays for `Normalize` to number.
 
-## The scrub
+## Model requests
 
-No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
-
-- In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, and each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes. There the scrub also replaces any `content`, `text`, `message`, `result`, `advice`, `tool_use_result` or `compact_summary` string longer than `ScrubThreshold`, where the CLI writes refusal, denial, hook and compaction prose, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
-- In stderr lines, a line longer than `ScrubThreshold`, the CLI's own error text.
-- In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
-
-Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
-
-`TestEveryRecordingIsScrubbed` fails on any string longer than `ScrubThreshold` that is not a scrub token and not the scenario's own text, and names the file and JSON path. A string that parses as a JSON object or array, such as a tool input streaming in `partial_json`, is checked value by value. Fix a failure by adding the key to the scrub list, or by shortening the scenario's own text. It also fails on any committed line the current scrub would change, so a recording made before a scrub change is re-recorded.
+A recording keeps the CLI's text as the CLI wrote it: the system prompt, tool and command descriptions, messages, and the CLI's own refusals and errors (D18). `sdkparity.SummarizeRequest` keeps each request's whole body and its headers, with `authorization` and `x-api-key` as `<secret>` and the `anthropic-beta` header split into its tokens, so a recording shows which beta changed. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
 
 ## Scenario vocabulary
 
@@ -184,7 +177,7 @@ As executables both write their own process log, as the tap does for the real CL
 
 `corpus/sweep.jsonl` holds what the reference does with every `Options` value, alone and beside each other field, up to the first user line. `scripts/sdk-parity/sweep_generators.go` holds one generator per `member:Options.<field>` row: its values, adversarial ones among them (a leading `-`, commas, `=`, empty strings, non-ASCII, mixed-case env keys), the channels its values reach alone (`argv`, `env`, `initialize`, `user`, `cwd`), and for a delivery field the field it delivers. A value is `Options` JSON with markers `sweep.mjs` turns into what only code makes: `$fn:<name>` for a callback, an abort controller, a session store, an in-process MCP server's instance or the spawn hook, `$claude` and `$missing` for an executable that is there and one that is not, and `$parent:<NAME>`.
 
-The cases are a baseline with no options, one case per value, then one per pair of fields that reach anything but the cwd or choose how another field gets there. A pair takes each field's accepted values in turn. A delivery field takes each of its values, and every combination with the field it delivers. Each case calls `query()` with the string prompt `sweep` against `claude-sweep`, which is the `scripts/sdk-parity` binary under that name. It logs how it was started and each stdin line through the first user line. It answers initialize with the pinned CLI's version, capability fields and confirmations, and answers the user line with a result. A line is `{case, options, spawns: [{argv, env, cwd}], stdin, error}`, made portable, scrubbed and normalized as a recording is.
+The cases are a baseline with no options, one case per value, then one per pair of fields that reach anything but the cwd or choose how another field gets there. A pair takes each field's accepted values in turn. A delivery field takes each of its values, and every combination with the field it delivers. Each case calls `query()` with the string prompt `sweep` against `claude-sweep`, which is the `scripts/sdk-parity` binary under that name. It logs how it was started and each stdin line through the first user line. It answers initialize with the pinned CLI's version, capability fields and confirmations, and answers the user line with a result. A line is `{case, options, spawns: [{argv, env, cwd}], stdin, error}`, made portable and normalized as a recording is.
 
 `sweep` fails before it runs when a `member:Options` row has no generator or a generator has no row, or when a string literal an `Options` value can carry appears in no case at one of its paths. `scripts/sdk-parity/node/options-literals.mjs` walks the property types of `Options` with the pinned compiler, without passing through a function type, and prints each path with its literals: a `Settings` literal has one path under `settings` and one under `managedSettings`, and a member of a union whose objects differ by a literal member, as `thinking` by `type`, has a path per object. After its runs it fails in three cases. The forward and the reversed run, each its own node process, differ on any case. A value marked refused is accepted alone, or an accepted one is refused alone. A field's values alone change other channels than its generator names. On SDK 0.3.353 it runs 2347 cases: 72 fields and 1891 pairs.
 
@@ -269,7 +262,7 @@ Go-only API the TypeScript SDK does not have:
 | `Settings` on the port's `Query` | sends `get_settings`, which `sdk.d.ts` declares but no public method sends, for model discovery (F18); its fixture is `control/get-settings` |
 | `Call` on the port's `Query` | runs a `Query` method by its TypeScript name, so every typed method sends its request and waits for its answer the same way |
 
-An addition's contract is the pinned CLI's answer, kept as a fixture because no reference recording can show it. `corpus/fixtures/<family>/<name>.json` names a base recording and the control requests to send; `fixture` starts the CLI with the base's argv and environment, writes the base's `initialize` line and then each request once the one before it is answered, and writes the recording to `corpus/fixtures/<family>/<name>/`. `status` counts the rows a fixture exercises, and `TestEveryFixtureIsRecordedAndScrubbed` fails when a fixture file changed after its recording or the recording holds unscrubbed prose.
+An addition's contract is the pinned CLI's answer, kept as a fixture because no reference recording can show it. `corpus/fixtures/<family>/<name>.json` names a base recording and the control requests to send; `fixture` starts the CLI with the base's argv and environment, writes the base's `initialize` line and then each request once the one before it is answered, and writes the recording to `corpus/fixtures/<family>/<name>/`. `status` counts the rows a fixture exercises, and `TestEveryFixtureIsRecorded` fails when a fixture file changed after its recording.
 
 ## Commands
 

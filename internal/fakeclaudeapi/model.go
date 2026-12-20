@@ -272,7 +272,7 @@ func (m *Model) RecordRequests() {
 }
 
 // Requests returns a sdkparity.SummarizeRequest summary of each recorded request, with rewrite
-// applied to each body first so run-specific paths and ids hash alike. It runs after the run, when
+// applied to each body first so run-specific paths and ids compare alike. It runs after the run, when
 // every id the CLI made up is known.
 func (m *Model) Requests(rewrite func([]byte) []byte) []json.RawMessage {
 	m.mu.Lock()

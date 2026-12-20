@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"regexp"
 	"slices"
 	"testing"
@@ -108,7 +107,7 @@ func TestEveryScenarioHasItsRecording(t *testing.T) {
 	}
 }
 
-func TestEveryFixtureIsRecordedAndScrubbed(t *testing.T) {
+func TestEveryFixtureIsRecorded(t *testing.T) {
 	names, err := corpus.FixtureNames()
 	if err != nil {
 		t.Fatal(err)
@@ -126,9 +125,6 @@ func TestEveryFixtureIsRecordedAndScrubbed(t *testing.T) {
 		sum := sha256.Sum256(spec)
 		if got := hex.EncodeToString(sum[:]); rec.Meta.ScenarioSHA256 != got || rec.Meta.Scenario != name {
 			t.Errorf("fixtures/%s changed after it was recorded; run go run ./scripts/sdk-parity fixture %s", name, name)
-		}
-		for _, long := range sdkparity.LongStrings(rec, scenarioText(t, spec)) {
-			t.Errorf("fixtures/%s/%s %s holds a %d-byte string the scrub missed: %.80q", name, long.File, long.Path, len(long.Value), long.Value)
 		}
 	}
 }
@@ -278,36 +274,6 @@ func TestEveryRecordingYieldsItsStdout(t *testing.T) {
 	}
 }
 
-func TestEveryRecordingIsScrubbed(t *testing.T) {
-	for _, e := range corpus.Load(t) {
-		if e.Recording == nil {
-			continue
-		}
-		for _, long := range sdkparity.LongStrings(*e.Recording, scenarioText(t, e.Data)) {
-			t.Errorf("recordings/%s/%s %s holds a %d-byte string the scrub missed, longer than sdkparity.ScrubThreshold (%d); add its key to the scrub list: %.80q",
-				e.Name, long.File, long.Path, len(long.Value), sdkparity.ScrubThreshold, long.Value)
-		}
-		scrubbed := sdkparity.Scrub(*e.Recording)
-		for i, ev := range e.Recording.Wire {
-			unscrubbed(t, e.Name, "wire.jsonl", i, ev.Line, scrubbed.Wire[i].Line)
-		}
-		for _, c := range []struct {
-			file          string
-			have, rescrub []json.RawMessage
-		}{
-			{"yielded.jsonl", e.Recording.Yielded, scrubbed.Yielded},
-			{"callbacks.jsonl", e.Recording.Callbacks, scrubbed.Callbacks},
-			{"calls.jsonl", e.Recording.Calls, scrubbed.Calls},
-			{"errors.jsonl", e.Recording.Errors, scrubbed.Errors},
-			{"api.jsonl", e.Recording.API, scrubbed.API},
-		} {
-			for i := range c.have {
-				unscrubbed(t, e.Name, c.file, i, c.have[i], c.rescrub[i])
-			}
-		}
-	}
-}
-
 var machinePath = regexp.MustCompile(`/tmp/(claude-\d+|attn-sdk-parity)`)
 
 func TestEveryRecordingIsPortable(t *testing.T) {
@@ -399,44 +365,4 @@ func keyPaths(t *testing.T, line json.RawMessage) []string {
 	}
 	walk("", v)
 	return paths
-}
-
-func unscrubbed(t *testing.T, name, file string, i int, have, rescrubbed json.RawMessage) {
-	t.Helper()
-	if have == nil {
-		return
-	}
-	var a, b any
-	if json.Unmarshal(have, &a) != nil || json.Unmarshal(rescrubbed, &b) != nil {
-		return
-	}
-	if !reflect.DeepEqual(a, b) {
-		t.Errorf("recordings/%s/%s line %d holds text the scrub now replaces; run go run ./scripts/sdk-parity record %s", name, file, i+1, name)
-	}
-}
-
-func scenarioText(t *testing.T, data []byte) []string {
-	t.Helper()
-	var v any
-	if err := json.Unmarshal(data, &v); err != nil {
-		t.Fatal(err)
-	}
-	var text []string
-	var walk func(any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case string:
-			text = append(text, v)
-		case []any:
-			for _, e := range v {
-				walk(e)
-			}
-		case map[string]any:
-			for _, e := range v {
-				walk(e)
-			}
-		}
-	}
-	walk(v)
-	return text
 }

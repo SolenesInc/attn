@@ -224,7 +224,7 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	}
 	rec.Meta.DurationMS = float64(duration.Milliseconds())
 	rec = sdkparity.MaskRunIDs(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey), ids)
-	return runResult{recording: sdkparity.Scrub(rec), duration: duration, refused: refused, tokens: tokens}, nil
+	return runResult{recording: rec, duration: duration, refused: refused, tokens: tokens}, nil
 }
 
 // driverCommand is the caller the run drives the CLI with: the reference's node driver, or this binary's port-driver.

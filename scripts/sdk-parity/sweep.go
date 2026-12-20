@@ -589,7 +589,7 @@ func runSweep(root string, f fetched, versionDir string, order iter.Seq2[int, sw
 		if len(r.Error) > 0 && string(r.Error) != "null" {
 			rec.Errors = []json.RawMessage{r.Error}
 		}
-		rec = sdkparity.Scrub(sdkparity.Portable(rec, root, fakeclaudeapi.APIKey))
+		rec = sdkparity.Portable(rec, root, fakeclaudeapi.APIKey)
 		ch := sdkparity.Normalize(rec)
 		line := sweepLine{Case: r.ID, Options: byID[r.ID].Options, Error: json.RawMessage("null")}
 		for i, s := range rec.Spawns {

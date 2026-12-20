@@ -2,6 +2,8 @@ package sdkparity_test
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/victorarias/attn/internal/sdkparity"
@@ -61,6 +63,33 @@ group-kill      */*  lifecycle  signal-after-exit  -  reason
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			diffs := sdkparity.Diff("lifecycle/abort", sdkparity.Normalize(c.want), sdkparity.Normalize(c.got), sdkparity.Replay, devs)
+			if len(diffs) != c.differences {
+				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
+			}
+		})
+	}
+}
+
+func TestReferenceRunsAreIdenticalUnlessTheCLIsWordsDiffer(t *testing.T) {
+	notification := func(text string) sdkparity.Recording {
+		line := json.RawMessage(`{"type":"user","message":{"role":"user","content":[{"type":"text","text":` + strconv.Quote(text) + `}]}}`)
+		request := json.RawMessage(`{"body":{"messages":[{"role":"user","content":` + strconv.Quote(text) + `}]}}`)
+		return sdkparity.Recording{Wire: []sdkparity.WireEvent{sdkparity.LineEvent(sdkparity.DirOut, line)}, Yielded: []json.RawMessage{line}, API: []json.RawMessage{request}}
+	}
+	digest := func(c string) string { return strings.Repeat(c, 64) }
+	run := notification("<task-notification><usage><duration_ms>812</duration_ms></usage> wrote " + digest("a") + "</task-notification> elapsed_ms: 40")
+	cases := []struct {
+		name        string
+		other       sdkparity.Recording
+		differences int
+	}{
+		{"the same text", run, 0},
+		{"other durations and another digest", notification("<task-notification><usage><duration_ms>1203</duration_ms></usage> wrote " + digest("b") + "</task-notification> elapsed_ms: 7"), 0},
+		{"other words", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> read " + digest("a") + "</task-notification> elapsed_ms: 40"), 3},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			diffs := sdkparity.Diff("background/task-notification", sdkparity.Normalize(run), sdkparity.Normalize(c.other), sdkparity.Live, nil)
 			if len(diffs) != c.differences {
 				t.Errorf("%d differences, want %d: %v", len(diffs), c.differences, diffs)
 			}

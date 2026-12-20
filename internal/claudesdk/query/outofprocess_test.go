@@ -87,7 +87,7 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 				got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(env, s.Env), Cwd: s.Cwd})
 			}
 			got.Yielded, got.Callbacks, got.Calls, got.Errors = out.Yielded, out.Callbacks, out.Calls, out.Errors
-			got = portdriver.WithoutSpawnHook(sdkparity.Scrub(sdkparity.Portable(got, root)))
+			got = portdriver.WithoutSpawnHook(sdkparity.Portable(got, root))
 			sdkparity.Compare(t, portdriver.WithoutSpawnHook(*e.Recording), got, sdkparity.Replay)
 		})
 	}
