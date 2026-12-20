@@ -235,11 +235,28 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.screens.is_empty() {
         out.push_str("\nscreens:\n");
         for screen in &shown.screens {
+            let seen = if screen.shown {
+                "a window shows it"
+            } else {
+                "no window shows it, so its problems are unknown until one does"
+            };
             let _ = writeln!(
                 out,
-                "  {}: {} in the {}",
+                "  {}: {} in the {}; {seen}",
                 screen.name, screen.script, screen.place
             );
+            for problem in &screen.problems {
+                out.push_str("    problem: ");
+                if problem.line > 0 {
+                    let _ = write!(out, "line {}: ", problem.line);
+                }
+                let _ = writeln!(
+                    out,
+                    "{}\n      {}",
+                    problem.text.replace('\n', "\n      "),
+                    problem.fix
+                );
+            }
         }
     }
     if !shown.data.is_empty() {
