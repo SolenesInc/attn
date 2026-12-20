@@ -305,6 +305,17 @@ describe('background inline notification replies', () => {
     })
     assert.deepStrictEqual(
       await handleInlineReply(
+        approval({
+          reply_id: 'always-tool',
+          choice: 'always',
+          call: 'call-edit',
+          patterns: JSON.stringify(['']),
+        }),
+      ),
+      { status: 'ok' },
+    )
+    assert.deepStrictEqual(
+      await handleInlineReply(
         approval({ reply_id: 'refuse-words', choice: 'refuse', text: '  use make clean ' }),
       ),
       { status: 'ok' },
@@ -339,6 +350,14 @@ describe('background inline notification replies', () => {
         {
           cmd: 'chat_approve',
           session_id: 's-1',
+          call: 'call-edit',
+          choice: 'always',
+          patterns: [''],
+          sent: 'string',
+        },
+        {
+          cmd: 'chat_approve',
+          session_id: 's-1',
           call: 'call-1',
           choice: 'refuse',
           words: 'use make clean',
@@ -351,6 +370,7 @@ describe('background inline notification replies', () => {
     assert.deepStrictEqual(completed, [
       { replyId: 'now', status: 'ok', message: '' },
       { replyId: 'always', status: 'ok', message: '' },
+      { replyId: 'always-tool', status: 'ok', message: '' },
       { replyId: 'refuse-words', status: 'ok', message: '' },
       { replyId: 'refuse', status: 'ok', message: '' },
       { replyId: 'gone', status: 'error', message: 'call call-gone waits on no answer' },
