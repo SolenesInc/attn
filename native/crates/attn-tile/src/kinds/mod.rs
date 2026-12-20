@@ -124,7 +124,10 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         ..
     } = node;
     let el: El = match kind {
-        "row" => Inline::spaced(apart(&props)).key(key).children(children),
+        "row" => Inline::spaced(apart(&props))
+            .items_start()
+            .key(key)
+            .children(children),
         "col" => {
             let head = (props.text("head"))
                 .map(|head| words(head.to_owned(), Type::Label, t.text_secondary));
@@ -153,6 +156,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             ink(&t, props.text("tone")),
         )
         .wrap()
+        .min_w(0.0)
+        .shrink()
         .key(key),
         "md" => Markdown::new(props.text("text").unwrap_or_default())
             .streaming(true)

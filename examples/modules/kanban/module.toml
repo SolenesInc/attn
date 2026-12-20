@@ -1,0 +1,91 @@
+name  = "kanban"
+title = "Kanban"
+
+[screen.board]
+title   = "Board"
+surface = "board"
+place   = "tile"
+
+[data.board]
+
+[data.cards]
+keep = true
+
+[program.board]
+run   = ["python3", "board.py"]
+start = "always"
+
+[command.add]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.move]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.done]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.rename]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.due]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.delete]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.note]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.subtask]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"
+
+[command.tick]
+effect  = "record"
+by      = ["person"]
+program = "board"
+
+[command.open]
+effect  = "read"
+by      = ["person"]
+program = "board"
+
+[command.close]
+effect  = "read"
+by      = ["person"]
+program = "board"
+
+[command.left]
+effect  = "record"
+by      = ["person"]
+program = "board"
+
+[command.right]
+effect  = "record"
+by      = ["person"]
+program = "board"
+
+[command.up]
+effect  = "record"
+by      = ["person"]
+program = "board"
+
+[command.down]
+effect  = "record"
+by      = ["person"]
+program = "board"

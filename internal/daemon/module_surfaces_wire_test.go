@@ -53,6 +53,8 @@ place   = "tile"
 [data.whole]
 [data.heard]
 [data.played]
+[data.kept]
+keep = true
 
 [program.board]
 run   = ["./board"]
@@ -328,5 +330,81 @@ func TestAFrameReachesTheAppAsOneEventAndOpsThatBreakTheTreeAreRefused(t *testin
 	}
 	if got := drawn(tree, "ops"); !slices.Equal(got, []string{`todo col null`, `doing col null`, `  c2 card null`, `    c2.t text {"text":"two"}`}) {
 		t.Fatalf("after the refused ops the app draws %v, want the tree as it was", got)
+	}
+}
+
+func TestAProgramReadsBackItsModulesKeptDataAfterTheHomeRestarts(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newBoardModule(t, app, cli, map[string]string{
+		"get":     `{"get": ["kept"]}`,
+		"nothing": `{"get": ["kept", "none"]}`,
+		"refused": `{"get": ["elsewhere"]}`,
+	})
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: "kept/c1", Value: `{"title": "Write the changelog", "lane": "todo"}`})
+	play(t, app, cli, "get")
+	play(t, app, cli, "nothing")
+	play(t, app, cli, "refused")
+	awaitHeard(app, 3)
+	said := programHeard(held(t, app))
+	const kept = "map[got:[kept] value:map[c1:map[lane:todo title:Write the changelog]]]"
+	if fmt.Sprint(said[0]) != kept {
+		t.Fatalf("the program heard %v, want the kept cards it asked for", said[0])
+	}
+	if fmt.Sprint(said[1]) != "map[got:[kept none]]" {
+		t.Fatalf("the program heard %v, want an answer with neither value nor reason for a path that holds nothing", said[1])
+	}
+	if said[2]["value"] != nil || !strings.Contains(fmt.Sprint(said[2]["reason"]), "elsewhere") {
+		t.Fatalf("the program heard %v, want its get of data its module does not declare refused with the reason", said[2])
+	}
+
+	w.restart()
+	app, cli = w.App(), w.Client()
+	play(t, app, cli, "get")
+	awaitHeard(app, 1)
+	if said := programHeard(held(t, app)); fmt.Sprint(said[0]) != kept {
+		t.Fatalf("after the home restarted the program heard %v, want the cards it kept", said[0])
+	}
+}
+
+func TestAProgramsChangesLineAppliesAllAsOneEventOrNone(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newBoardModule(t, app, cli, map[string]string{
+		"batch": `{"changes": [{"put": ["kept", "c2"], "value": {"title": "Ship the board"}}, {"remove": ["kept", "c1"]}]}`,
+		"half":  `{"changes": [{"put": ["kept", "c3"], "value": {"title": "Tag it"}}, {"put": ["nowhere", "c4"], "value": 1}]}`,
+	})
+	mark := len(app.Log())
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{Module: "board", Path: "kept/c1", Value: `{"title": "Write the changelog"}`})
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "board" && strings.Join(m.Changes[0].Path, "/") == "kept/c1"
+	})
+
+	mark = len(app.Log())
+	play(t, app, cli, "batch")
+	events := dataEvents(t, app, mark)
+	if len(events) != 1 {
+		t.Fatalf("one changes line reached the app as %d events, want one", len(events))
+	}
+	var paths []string
+	for _, change := range events[0].Changes {
+		paths = append(paths, strings.Join(change.Path, "/"))
+	}
+	if strings.Join(paths, " ") != "kept/c2 kept/c1" {
+		t.Fatalf("the event changed %v, want kept/c2 and kept/c1 in the order written", paths)
+	}
+
+	mark = len(app.Log())
+	play(t, app, cli, "half")
+	if events := dataEvents(t, app, mark); len(events) != 0 {
+		t.Fatalf("a changes line with one refused change sent %+v, want nothing applied", events)
+	}
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "board", Path: "kept"})
+	if fmt.Sprint(got.Value) != "map[c2:map[title:Ship the board]]" {
+		t.Fatalf("module data get kept = %v, want only the batch's card", got.Value)
 	}
 }

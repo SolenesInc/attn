@@ -3,6 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/setting"
@@ -77,5 +78,43 @@ func (d *Daemon) programSurface(p *programProcess, data string, ops []json.RawMe
 			p.complain("telling it of a refused op: %v", err)
 			return
 		}
+	}
+}
+
+type programGot struct {
+	Got    []string        `json:"got"`
+	Value  json.RawMessage `json:"value,omitempty"`
+	Reason string          `json:"reason,omitempty"`
+}
+
+// programGet answers each get of a program, in the order asked: with the value its module's data
+// holds at the path, with neither value nor reason when it holds none, or with the reason attn
+// refused, so a program never waits on an answer that does not come.
+func (d *Daemon) programGet(p *programProcess, path []string) {
+	reply := programGot{Got: path, Reason: "the program is no longer the module's own"}
+	d.programWrites(p, func(manifest modules.Manifest) {
+		reply.Reason = ""
+		if _, err := manifest.CheckChange(modules.Change{Path: path}); err != nil {
+			reply.Reason = err.Error()
+			return
+		}
+		d.moduleData.mu.Lock()
+		defer d.moduleData.mu.Unlock()
+		tree, err := d.moduleTreeLocked(p.key.profile, manifest)
+		if err != nil {
+			reply.Reason = err.Error()
+			return
+		}
+		if value, ok := tree.Get(path); ok {
+			if reply.Value, err = json.Marshal(value); err != nil {
+				reply.Reason = err.Error()
+			}
+		}
+	})
+	if reply.Reason != "" {
+		p.complain("get %s: %s", strings.Join(path, "/"), reply.Reason)
+	}
+	if err := p.say(reply); err != nil {
+		p.complain("answering get: %v", err)
 	}
 }

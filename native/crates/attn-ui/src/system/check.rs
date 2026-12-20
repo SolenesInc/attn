@@ -76,6 +76,7 @@ impl Check {
                     .wrap()
                     .a11y_hidden()
             }));
+        let bare = self.name.text().is_empty() && self.note.is_none();
         let line = row()
             .key(self.key)
             .role("checkbox")
@@ -83,11 +84,14 @@ impl Check {
             .description(self.note.map(|note| note.text()).unwrap_or_default())
             .checked(self.checked)
             .focusable(!self.disabled)
-            .w_full()
             .items_start()
             .fill(Color::TRANSPARENT)
-            .child(mark)
-            .child(said);
+            .child(mark);
+        let line = if bare {
+            line
+        } else {
+            line.w_full().child(said)
+        };
         let line = door::gap(line, Space::S8);
         let line = door::hang_left(door::inset(line, size.inset(), Space::S4), size.inset());
         let line = door::corner(line, Radius::Control);

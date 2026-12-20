@@ -594,6 +594,7 @@ impl<S: 'static> Walk<'_, S> {
         let surface = self.place.surface.clone();
         let from = self.place.from.to_owned();
         let tile = self.place.tile.to_owned();
+        let keyed = (event == "key").then(|| self.place.key(id));
         let (id, action, event) = (id.to_owned(), action.to_owned(), event.to_owned());
         Rc::new(
             move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
@@ -633,13 +634,14 @@ impl<S: 'static> Walk<'_, S> {
                     .surfaces_mut()
                     .set_run(&surface, &id, Some(Run::Busy(held)));
                 screen.surface_moved();
-                let (screen, doors_done, surface, id, tile, from) = (
+                let (screen, doors_done, surface, id, tile, from, keyed) = (
                     screen.clone(),
                     doors.clone(),
                     surface.clone(),
                     id.clone(),
                     tile.clone(),
                     from.clone(),
+                    keyed.clone(),
                 );
                 let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
                     let run = (outcome != "ok")
@@ -650,6 +652,9 @@ impl<S: 'static> Walk<'_, S> {
                             .borrow_mut()
                             .cleared
                             .push((tile, format!("{from}/{id}")));
+                    }
+                    if let Some(keyed) = keyed.filter(|_| outcome == "ok") {
+                        doors_done.borrow_mut().focus = Some((keyed, true));
                     }
                     screen.surface_moved();
                 }));

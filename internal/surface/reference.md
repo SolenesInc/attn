@@ -16,7 +16,7 @@ Tones: `normal`, `muted`, `accent`, `success`, `warning`, `error`.
 
 ## row
 
-Its children side by side. It holds children.
+Its children side by side, along their tops. It holds children.
 
 - `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
 - plain form: its children on one line, two spaces apart.

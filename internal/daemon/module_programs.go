@@ -275,13 +275,33 @@ func (p *programProcess) readLines(out *os.File) {
 	}
 }
 
+type programChange struct {
+	Put    []string        `json:"put"`
+	Remove []string        `json:"remove"`
+	Value  json.RawMessage `json:"value"`
+}
+
+func (c programChange) change() (modules.Change, error) {
+	switch {
+	case c.Put != nil && c.Remove == nil:
+		value, err := modules.DecodeValue(c.Value)
+		if err != nil {
+			return modules.Change{}, fmt.Errorf("put %s: %w", strings.Join(c.Put, "/"), err)
+		}
+		return modules.Change{Path: c.Put, Value: value}, nil
+	case c.Remove != nil && c.Put == nil:
+		return modules.Change{Path: c.Remove}, nil
+	}
+	return modules.Change{}, errors.New("a change gives one put or one remove")
+}
+
 type programLine struct {
-	Put     []string          `json:"put"`
-	Remove  []string          `json:"remove"`
-	Value   json.RawMessage   `json:"value"`
+	programChange
+	Changes []programChange   `json:"changes"`
 	Done    string            `json:"done"`
 	Outcome string            `json:"outcome"`
 	Reason  string            `json:"reason"`
+	Get     []string          `json:"get"`
 	Hello   json.RawMessage   `json:"hello"`
 	Surface string            `json:"surface"`
 	Ops     []json.RawMessage `json:"ops"`
@@ -298,6 +318,10 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		d.programAnswered(p, line.Done, line.Outcome, line.Reason)
 		return
 	}
+	if line.Get != nil {
+		d.programGet(p, line.Get)
+		return
+	}
 	if line.Hello != nil {
 		d.programHello(p)
 		return
@@ -306,28 +330,46 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		d.programSurface(p, line.Surface, line.Ops, line.Nodes)
 		return
 	}
-	var change modules.Change
-	switch {
-	case line.Put != nil && line.Remove == nil:
-		value, err := modules.DecodeValue(line.Value)
-		if err != nil {
-			p.complain("put %s: %v", strings.Join(line.Put, "/"), err)
-			return
+	if line.Changes != nil {
+		changes := make([]modules.Change, 0, len(line.Changes))
+		for i, entry := range line.Changes {
+			change, err := entry.change()
+			if err != nil {
+				p.complain("changes: change %d: %v", i, err)
+				return
+			}
+			changes = append(changes, change)
 		}
-		change = modules.Change{Path: line.Put, Value: value}
-	case line.Remove != nil && line.Put == nil:
-		change = modules.Change{Path: line.Remove}
-	default:
-		p.complain("a line with no one put, remove or done: %s", raw)
+		d.programChanges(p, "changes", changes)
 		return
 	}
+	if line.Put == nil && line.Remove == nil {
+		p.complain("a line with no one put, remove, changes or done: %s", raw)
+		return
+	}
+	change, err := line.change()
+	if err != nil {
+		p.complain("%v", err)
+		return
+	}
+	d.programChanges(p, strings.Join(change.Path, "/"), []modules.Change{change})
+}
+
+// programChanges writes a program's changes to its module's data as one: all apply, with one
+// save for each data name and one event, or none does and the program's log says why.
+func (d *Daemon) programChanges(p *programProcess, what string, changes []modules.Change) {
 	d.programWrites(p, func(manifest modules.Manifest) {
-		if err := refuseSurfaceWrite(manifest, change.Path); err != nil {
-			p.complain("%s: %v", strings.Join(change.Path, "/"), err)
-			return
+		for _, change := range changes {
+			if err := refuseSurfaceWrite(manifest, change.Path); err != nil {
+				p.complain("%s: %v", what, err)
+				return
+			}
 		}
-		if _, err := d.changeModuleData(p.key.profile, manifest, change); err != nil {
-			p.complain("%s: %v", strings.Join(change.Path, "/"), err)
+		_, err := d.changeModuleDataWith(p.key.profile, manifest, func(modules.Tree) ([]modules.Change, error) {
+			return changes, nil
+		})
+		if err != nil {
+			p.complain("%s: %v", what, err)
 		}
 	})
 }

@@ -62,7 +62,7 @@ const KeyFields = "`key`, the key's name as `keys` gives it"
 const DropFields = "`dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end"
 
 var Kinds = []Kind{
-	{Name: "row", Summary: "Its children side by side.", Children: true, Props: []Prop{gap}, Plain: "its children on one line, two spaces apart", Rune: true},
+	{Name: "row", Summary: "Its children side by side, along their tops.", Children: true, Props: []Prop{gap}, Plain: "its children on one line, two spaces apart", Rune: true},
 	{Name: "col", Summary: "Its children one below the other, under an optional heading.", Children: true, Props: []Prop{
 		{Name: "head", Type: Text, Doc: "the heading above its children"},
 		gap,

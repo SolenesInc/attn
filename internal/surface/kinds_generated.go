@@ -31,7 +31,7 @@ const (
 	ButtonLookDanger  ButtonLook = "danger"
 )
 
-// RowProps are the props of a row node. Its children side by side.
+// RowProps are the props of a row node. Its children side by side, along their tops.
 type RowProps struct {
 	Gap  Gap               `json:"gap,omitempty"`
 	Drag bool              `json:"drag,omitempty"`
