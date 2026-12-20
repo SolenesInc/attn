@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "469b4acd02eae75236210e3408948cae963f4c12",
+  "head": "d72c325c4c7c263b85844b0a312d7bac03f0c242",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 220.412,
+    "ranOn": "90a0e410c79b736667b2ef3e165c4cd2bb34e8b8"
+  },
+  "acknowledgedFlake": {
+    "test": "TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt",
+    "owner": "s-xfh6w9"
+  },
+  "fixesBugs": [
+    "6091b0f"
+  ],
+  "recordings": []
+}
