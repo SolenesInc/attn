@@ -321,8 +321,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 			receipt.Detail = d.blockTenderResume(a, seed, err.Error())
 			return receipt, nil
 		}
-		receipt.Detail = err.Error()
-		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+		receipt.Detail = d.retryRefusedStartLocked(a, wake, err.Error())
 		return receipt, nil
 	}
 	d.unblockTenderResume(seed.ID)
@@ -385,8 +384,7 @@ func (d *Daemon) chargeFailedResumeLocked(a who.Address, wake *mailboxWake, seed
 	if remaining, err := d.store.InboxAttempt(a); err == nil && remaining.Live == 0 {
 		return d.blockTenderResume(a, seed, failure.Error())
 	}
-	d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
-	return failure.Error()
+	return d.retryRefusedStartLocked(a, wake, failure.Error())
 }
 
 func (d *Daemon) noteUnreturnedWorktree(a who.Address, seed garden.Seed, failure error) {

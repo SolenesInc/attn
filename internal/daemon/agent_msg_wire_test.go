@@ -325,8 +325,10 @@ func TestMailForAMemberWhoseLaunchFailsWaitsForItsNextDay(t *testing.T) {
 	before := paneSessions(w)
 
 	allow := w.RefusePlugLaunches("plug could not start: the model provider is unreachable")
-	if result, err := cli.AgentMsg("keel", protocol.SessionID(sender), "please wake"); err != nil || result.Status != protocol.AgentMsgStatusQueued || !strings.Contains(result.Detail, "provider is unreachable") {
-		t.Fatalf("mail for a Keel that cannot wake = %+v, %v; want the launch failure", result, err)
+	for _, mail := range []string{"please wake", "and read this"} {
+		if result, err := cli.AgentMsg("keel", protocol.SessionID(sender), mail); err != nil || result.Status != protocol.AgentMsgStatusQueued || !strings.Contains(result.Detail, "provider is unreachable") {
+			t.Fatalf("mail %q for a Keel that cannot wake = %+v, %v; want the launch failure", mail, result, err)
+		}
 	}
 	if bound := crewRosterMember(t, cli, "keel").BindingSession; bound != nil {
 		t.Errorf("after its failed wake Keel is bound to %s, want no day", *bound)
@@ -341,7 +343,7 @@ func TestMailForAMemberWhoseLaunchFailsWaitsForItsNextDay(t *testing.T) {
 	day := w.Launched(string(woke.SessionID))
 	day.Prompted()
 	day.Reply("Morning. <!-- attn:state=idle -->")
-	if got := inboxContents(readInbox(t, cli, string(woke.SessionID), 0).Items); got != "please wake the build is green" {
+	if got := inboxContents(readInbox(t, cli, string(woke.SessionID), 0).Items); got != "please wake and read this the build is green" {
 		t.Errorf("Keel's next day reads %q, want the saved mail across its failed wake", got)
 	}
 }

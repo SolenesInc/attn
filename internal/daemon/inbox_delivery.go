@@ -53,6 +53,7 @@ type mailboxWake struct {
 	gate    inboxGate
 	timer   *time.Timer
 	stopped bool
+	refusal string
 }
 
 type doorbell struct {
@@ -290,7 +291,10 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 	_, seedMail := a.TenderOf()
 	if due := inbox.Due(attempt.Last, now); due.After(now) && (attempt.Typed == 0 || seedMail) {
 		d.armMailboxWakeLocked(a, wake, due.Sub(now))
-		receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+		receipt.Detail = wake.refusal
+		if receipt.Detail == "" {
+			receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+		}
 		return receipt, nil
 	}
 	if seedID, seedMail := a.TenderOf(); seedMail {
@@ -377,8 +381,7 @@ func (d *Daemon) startMemberForMailLocked(a who.Address, wake *mailboxWake, memb
 	}
 	if err != nil {
 		d.logf("inbox: mail start for %s refused: %v", a, err)
-		receipt.Detail = err.Error()
-		d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+		receipt.Detail = d.retryRefusedStartLocked(a, wake, err.Error())
 		return receipt, nil
 	}
 	if result.AlreadyInSession {
@@ -906,6 +909,12 @@ func (d *Daemon) logInboxExhaustion(a who.Address) {
 func (d *Daemon) memberStartQueuedDetail(memberID string, sessionID protocol.SessionID) string {
 	return fmt.Sprintf("started %s in session %s; notification queued until it reaches a safe prompt", d.crewMemberName(memberID), shortSessionID(sessionID))
 }
+func (d *Daemon) retryRefusedStartLocked(a who.Address, wake *mailboxWake, refusal string) string {
+	wake.refusal = refusal
+	d.armMailboxWakeLocked(a, wake, inbox.AttemptDelay)
+	return refusal
+}
+
 func (d *Daemon) armMailboxWakeLocked(a who.Address, wake *mailboxWake, delay time.Duration) {
 	if wake.timer != nil {
 		wake.timer.Stop()
