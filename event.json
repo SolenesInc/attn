@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "OpenCode chat tools test reads rows on the queued turn's idle (idleRows mark taken mid-turn)",
+  "at": "2026-12-20T10:38:12.901Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/acp_chat_agents_wire_test.go",
+    "line": 93
+  },
+  "culprit": "0325035d2b1d266aef24551b74ad1e2d2e20e626"
+}
