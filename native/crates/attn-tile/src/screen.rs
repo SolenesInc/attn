@@ -143,13 +143,25 @@ impl List {
     }
 
     /// The list a new VM declares over the same path as `before`: it starts from the order and the
-    /// cursor `before` left, and places every item again with the new VM's functions.
+    /// cursor `before` left, places every item again with the new VM's functions, and takes away
+    /// each placed item that is no longer kept.
     fn after(before: List, headed: bool, kept: &Kept) -> List {
-        List {
+        let mut list = List {
             ordered: before.ordered,
             cursor: before.cursor,
             ..List::new(before.path, headed, kept)
+        };
+        let gone: Vec<String> = (list.ordered.keys())
+            .filter(|key| kept.get(&list.under(key)).is_none())
+            .map(str::to_owned)
+            .collect();
+        for key in &gone {
+            list.ordered.place(key, None);
         }
+        if list.cursor.as_ref().is_some_and(|key| gone.contains(key)) {
+            list.cursor = None;
+        }
+        list
     }
 
     fn redraw(&mut self, key: &str) {
@@ -194,8 +206,27 @@ impl List {
             rows.push(Row::Item(key.clone()));
         }
         let rows: Rc<[Row]> = rows.into();
-        self.rows_by_sections.insert(sections.cloned(), rows.clone());
+        self.rows_by_sections
+            .insert(sections.cloned(), rows.clone());
+        self.forget_heads_of_empty_sections();
         rows
+    }
+
+    fn forget_heads_of_empty_sections(&mut self) {
+        let present: HashSet<&str> = self.ordered.sections().collect();
+        let gone: Vec<String> = (self.row_reads.keys())
+            .filter(|key| {
+                key.strip_prefix(HEAD_ROW)
+                    .is_some_and(|s| !present.contains(s))
+            })
+            .cloned()
+            .collect();
+        for key in gone {
+            if let Some(reads) = self.row_reads.remove(&key) {
+                self.rows.remove(&key, &reads);
+            }
+            self.versions.remove(&key);
+        }
     }
 
     fn under(&self, key: &str) -> Path {
@@ -548,17 +579,28 @@ impl Screen {
         el
     }
 
-    /// The head of `section` in list `id`, as the list's head function builds it.
+    /// The head of `section` in list `id`, as the list's head function builds it, recording what
+    /// it read.
     pub(crate) fn build_head<S: 'static>(&self, id: usize, section: &str) -> El {
         let Some(script) = self.script.borrow().upgrade() else {
             return rune::el();
         };
+        self.reads.borrow_mut().clear();
         *self.heading.borrow_mut() = Some((id, section.to_owned()));
         let dark = self.doors.borrow().dark;
         let (el, ms) = fences::cpu_ms(|| script.render_uncached::<S>(HEAD, dark));
         *self.heading.borrow_mut() = None;
         if let Ok(mut doors) = self.doors.try_borrow_mut() {
             doors.spent_ms += ms;
+        }
+        let reads = std::mem::take(&mut *self.reads.borrow_mut());
+        let key = format!("{HEAD_ROW}{section}");
+        if let Some(list) = self.lists.borrow_mut().get_mut(id) {
+            if let Some(old) = list.row_reads.remove(&key) {
+                list.rows.remove(&key, &old);
+            }
+            list.rows.add(&key, &reads);
+            list.row_reads.insert(key, reads);
         }
         el
     }
@@ -622,8 +664,11 @@ impl Screen {
         };
         let screen = self.clone();
         let head = move |section: &str| {
-            let memo = format!("{head_prefix}{HEAD_ROW}{section}");
-            rune::memo::memo_with_hash(memo.clone(), moved, || {
+            let key = format!("{HEAD_ROW}{section}");
+            let mut h = DefaultHasher::new();
+            (moved, screen.lists.borrow()[id].versions.get(&key)).hash(&mut h);
+            let memo = format!("{head_prefix}{key}");
+            rune::memo::memo_with_hash(memo.clone(), h.finish(), || {
                 screen.build_head::<S>(id, section).key(memo)
             })
         };

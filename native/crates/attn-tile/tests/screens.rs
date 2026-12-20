@@ -624,3 +624,81 @@ fn a_list_with_a_head_function_shows_each_sections_head_in_its_one_scroll() {
     );
     assert!(said(&window).contains("sections odd"), "{}", said(&window));
 }
+
+#[test]
+fn an_item_taken_away_while_its_list_is_placed_again_leaves_it_across_a_new_version() {
+    let placed_over_turns = ITEMS.replace(
+        "if it.hidden then",
+        "local t0 = os.clock()\n\t\twhile os.clock() - t0 < 0.003 do end\n\t\tif it.hidden then",
+    );
+    let mut window = Window::screen("items", &placed_over_turns);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 1),
+            item("cedar", 2),
+            item("dogwood", 4),
+            Change::put(path(&["t", "by"]), Data::from("rank")),
+        ])
+    });
+    window.frames(20);
+    assert_eq!(order(&window), ["birch", "cedar", "ash", "dogwood"]);
+
+    window.update(|world| {
+        world.scripts.apply(vec![
+            Change::put(path(&["t", "by"]), Data::from("name")),
+            Change::remove(path(&["t", "items", "id-dogwood"])),
+        ])
+    });
+    let applied = placed_over_turns.replace("\"item \" .. it.name", "\"entry \" .. it.name");
+    window.update(|world| {
+        world.screens[0].1 = std::sync::Arc::new(std::collections::BTreeMap::from([(
+            world::SCREEN.to_owned(),
+            applied,
+        )]))
+    });
+    window.frames(20);
+    let mut shown = lines(&window);
+    shown.sort();
+    assert_eq!(
+        shown,
+        ["entry ash", "entry birch", "entry cedar"],
+        "{}",
+        said(&window)
+    );
+}
+
+#[test]
+fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
+    let named = HEADED.replace(
+        "\"head \" .. section .. \" \" .. items:count(section)",
+        "\"head \" .. (kept.read.value(\"t\", \"names\", section) or section)",
+    );
+    let mut window = Window::screen("items", &named);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 2),
+            Change::put(path(&["t", "names", "even"]), Data::from("Evens")),
+        ])
+    });
+    window.frames(3);
+    assert!(
+        lines(&window).contains(&"head Evens".to_owned()),
+        "{:?}",
+        lines(&window)
+    );
+
+    window.update(|world| {
+        world.scripts.apply(vec![Change::put(
+            path(&["t", "names", "even"]),
+            Data::from("Pairs"),
+        )])
+    });
+    window.frames(3);
+    assert!(
+        lines(&window).contains(&"head Pairs".to_owned()),
+        "{:?}",
+        lines(&window)
+    );
+}
