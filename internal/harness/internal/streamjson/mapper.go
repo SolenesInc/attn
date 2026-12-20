@@ -614,6 +614,9 @@ func (fx *effects) initialized(answer json.RawMessage) {
 }
 
 func (fx *effects) refuse(err error) {
+	if fx.refused {
+		return
+	}
 	fx.m.logf("the agent cannot run this chat: %v", err)
 	fx.refused = true
 	inputs, entries := chat.Unsent(fx.stored, "attn could not start the agent: "+err.Error(), fx.at())
