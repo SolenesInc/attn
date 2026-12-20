@@ -513,7 +513,9 @@ impl<S: 'static> Walk<'_, S> {
         let held = (self.place.doors.borrow().fields.get(&key).cloned()).unwrap_or_default();
         let shown = if held.typed == 0 && !held.edit.focused && held.edit.text != value {
             let mut doors = self.place.doors.borrow_mut();
-            doors.texts.push((key.clone(), value.clone()));
+            let mut chosen = rune::TextEdit::new(value.clone());
+            chosen.anchor = 0;
+            doors.texts.push((key.clone(), chosen));
             let mut edit = rune::TextEdit::new(value);
             edit.focused = held.edit.focused;
             doors.fields.entry(key.clone()).or_default().edit = edit.clone();

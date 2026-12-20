@@ -10,6 +10,8 @@ local row = require("./row")
 local FULL = ui.menu ~= nil
 local MODULE = "sessions"
 local ARM_SECONDS = 4 -- attn's own crew pill stays armed 4 s (sidebar/crew.rs ARM_SECONDS)
+local PEEK_W = 400 -- attn's own chain peek stands 400 wide (desktop/chain.rs CHAIN_W)
+local PEEK_CLOSES = 0.12 -- attn's own row peek closes 0.12 s after the pointer leaves (desktop/header_pop.rs delays)
 local CHOICES = {
 	{ "30m", "For 30 minutes", 1800 },
 	{ "1h", "For an hour", 3600 },
@@ -118,7 +120,7 @@ end
 
 local OPEN = "agent.open"
 local more_open, finished_open = false, false
-local menu: any, renaming: any, armed: any = nil, nil, nil
+local menu: any, renaming: any, armed: any, peek: any, peek_turn = nil, nil, nil, nil, 0
 
 local function add(list: { any }, item: any)
 	if item then
@@ -200,6 +202,543 @@ local function open_menu(kind: string, s, anchor: string)
 	menu = { kind = kind, s = s, anchor = anchor, opened = attn.now() }
 end
 
+local function trimmed(text: string): string
+	return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
+end
+
+local function peek_stays()
+	peek_turn += 1
+end
+
+local function peek_soon_closes()
+	peek_turn += 1
+	local turn = peek_turn
+	task.delay(PEEK_CLOSES, function()
+		if peek_turn == turn and peek and not peek.pinned then
+			peek = nil
+		end
+	end)
+end
+
+local function chain_links(read)
+	local links, seen = {}, {}
+	for _, s in read.value("attn", "sessions") or {} do
+		seen[s.id] = true
+		table.insert(links, { id = s.id, up = s.dispatcher_session_id, by = s.dispatcher, role = s.delegation_role, live = s })
+	end
+	table.sort(links, function(a, b)
+		return a.id < b.id
+	end)
+	for at = 1, #links do
+		for _, above in links[at].live.closed_dispatchers or {} do
+			if not seen[above.entry.id] then
+				seen[above.entry.id] = true
+				table.insert(links, { id = above.entry.id, up = above.dispatcher_session_id, by = above.dispatcher, role = above.delegation_role, closed = above.entry })
+			end
+		end
+	end
+	return links
+end
+
+local function chain_tree(id: string, read)
+	local by_id, below = {}, {}
+	for _, link in chain_links(read) do
+		by_id[link.id] = link
+		if link.up then
+			below[link.up] = below[link.up] or {}
+			table.insert(below[link.up], link)
+		end
+	end
+	local root, passed = by_id[id], {}
+	if root == nil then
+		return {}, nil
+	end
+	while root.up and not passed[root.up] and by_id[root.up] do
+		passed[root.id] = true
+		root = by_id[root.up]
+	end
+	local missing = if root.up and by_id[root.up] == nil then root.up else nil
+	local earlier = nil
+	if missing or (root.up == nil and root.live and rules.party_dispatched(root.live)) then
+		local by = root.by
+		earlier = if by and string.sub(by.ref, 1, 7) == "member:" and (by.name or "") ~= "" then by.name else "Earlier session"
+	end
+	local tops, pending, rows, seen = if missing then below[missing] else { root }, {}, {}, {}
+	for at = #tops, 1, -1 do
+		table.insert(pending, { tops[at], 0 })
+	end
+	while #pending > 0 do
+		local link, depth = table.unpack(table.remove(pending))
+		if not seen[link.id] then
+			seen[link.id] = true
+			table.insert(rows, { link = link, depth = depth })
+			local under = below[link.id] or {}
+			for at = #under, 1, -1 do
+				table.insert(pending, { under[at], depth + 1 })
+			end
+		end
+	end
+	return rows, earlier
+end
+
+local function held(at: string?): string?
+	if (at or "") == "" then
+		return nil
+	end
+	local seconds = math.max(kept.read.since(at :: string), 0)
+	return if seconds < 60 then nil
+		elseif seconds < 3600 then math.floor(seconds / 60) .. "m"
+		elseif seconds < 86400 then math.floor(seconds / 3600) .. "h"
+		else math.floor(seconds / 86400) .. "d"
+end
+
+local function needs_of(s, read)
+	if s.state == "pending_approval" then
+		return { said = "wants approval", ink = "approval" }
+	elseif s.turn_owed == true and not (s.turn_snoozed_until and not read.passed(s.turn_snoozed_until)) then
+		return { said = "waiting for you", ink = "waiting" }
+	end
+	local open = rules.asks(s, read)
+	return if open > 0 then { said = if open == 1 then "1 ask" else open .. " asks", ink = "waiting", asks = true } else nil
+end
+
+local function link_name(link, read): string
+	if link.live then
+		return rules.name_of(link.live, read)
+	end
+	local entry = link.closed
+	local crewed = entry.member_key and read.value("attn", "crew", entry.member_key)
+	local title = if crewed and crewed.name ~= "" then crewed.name elseif (entry.member_name or "") ~= "" then entry.member_name else entry.label
+	return if title == "" then "untitled session" else title
+end
+
+local function joined(parts: { string? }): string
+	local kept_parts = {}
+	for at = 1, 4 do
+		add(kept_parts, parts[at])
+	end
+	return table.concat(kept_parts, " · ")
+end
+
+local function role_ink(role): string
+	return if role and role.builtin == "orchestrator" then "accent" else "text-3"
+end
+
+local function cap(said: string)
+	return ui.row({ px = 4, radius = 4, border = "border" }, { ui.text(said, { size = 12, mono = true, color = "text-2", role = "none" }) })
+end
+
+local MODIFIERS = { ["⌃"] = true, ["⌥"] = true, ["⇧"] = true, ["⌘"] = true }
+
+local function caps_of(keys: string): { string }
+	if string.find(keys, "+", 1, true) then
+		return string.split(keys, "+")
+	end
+	local caps, rest = {}, ""
+	for _, code in utf8.codes(keys) do
+		local c = utf8.char(code)
+		if rest == "" and MODIFIERS[c] then
+			table.insert(caps, c)
+		else
+			rest ..= c
+		end
+	end
+	add(caps, rest ~= "" and rest)
+	return caps
+end
+
+local function keys_hint(caps: { string }, what: string)
+	local faces = {}
+	for _, said in caps do
+		table.insert(faces, cap(said))
+	end
+	return ui.row({ gap = 6, align = "center", role = "group", label = table.concat(caps, " ") .. " " .. what }, {
+		ui.row({ gap = 2, align = "center" }, faces),
+		ui.text(what, { size = 12, color = "text-3", truncate = true, shrink = true, role = "none" }),
+	})
+end
+
+local function pill(key: string, said: string, ink: string)
+	return ui.box({ h = 20, px = 6, radius = 10, align = "center" }, {
+		row.wash(ink, 0.14, 10),
+		ui.text(said, { key = key, size = 12, weight = "semibold", color = ink, noWrap = true }),
+	})
+end
+
+local function pr_status(pr): (string, string)
+	local ci, review, merge = pr.ci_status, pr.review_status, pr.mergeable_state
+	if pr.state == "merged" then
+		return "merged", "accent"
+	elseif merge == "dirty" then
+		return "conflicts", "error"
+	elseif ci == "failure" then
+		return "checks failed", "error"
+	elseif review == "changes_requested" then
+		return "changes requested", "warning"
+	elseif ci == "pending" then
+		return "checks running", "warning"
+	elseif pr.state == "draft" then
+		return "draft", "text-3"
+	elseif review == "approved" then
+		return if merge == "clean" or merge == "has_hooks" then "ready to merge" else "approved", "success"
+	elseif review == "pending" then
+		return "in review", "text-3"
+	elseif ci == "success" then
+		return "checks passed", "success"
+	end
+	return "open", "text-3"
+end
+
+local function goes(link, read)
+	local s = link.live
+	local found = {}
+	if s == nil then
+		return found
+	end
+	if (s.seed_id or "") ~= "" then
+		local seed = read.item("attn.seeds", s.seed_id)
+		local named = if seed and seed.step_slug ~= "" then seed.step_slug elseif seed and seed.title ~= "" then seed.title else s.seed_id
+		table.insert(found, { letter = "s", label = "Seed " .. named, said = named, mark = ui.icon("garden", { size = "small", color = "text-3" }) })
+	end
+	local pr = nil
+	for _, it in s.pull_requests or {} do
+		local rank = if it.state == "merged" then 1 elseif it.state == "closed" then 2 else 0
+		local best = pr and (if pr.state == "merged" then 1 elseif pr.state == "closed" then 2 else 0)
+		if pr == nil or rank < best or (rank == best and it.created_at > pr.created_at) then
+			pr = it
+		end
+	end
+	if pr and pr.state ~= "closed" then
+		local repo = string.match(pr.repository, "([^/]+)/*$") or pr.repository
+		local said, ink = pr_status(pr)
+		table.insert(found, { letter = "p", label = "Open pull request " .. repo .. "#" .. pr.number .. " on GitHub, " .. said, said = "#" .. pr.number, mark = ui.box({ w = 6, h = 6, radius = 3, fill = ink }), press = function()
+			run("link.open", { url = pr.url })
+		end })
+	end
+	return found
+end
+
+local function go_button(key: string, go, pinned: boolean)
+	local face = {}
+	add(face, pinned and go.press and cap(string.upper(go.letter)))
+	table.insert(face, go.mark)
+	table.insert(face, ui.text(go.said, { size = 12, weight = "semibold", color = "text", truncate = true, shrink = true }))
+	return ui.row({
+		key = key .. "." .. go.letter, h = 26, px = 8, gap = 6, align = "center", radius = 6, fill = if go.press then "button" else nil,
+		border = if go.press then nil else "border", hover = go.press and "hover", shrink = true, minW = 0,
+		role = if go.press then "button" else "group", label = go.label, onPress = go.press,
+	}, face)
+end
+
+local function routes(read): boolean
+	if not (rules.setting(read, "delegation_routing_enabled") and rules.setting(read, "repository_resolver_enabled")) then
+		return false
+	end
+	for host in read.value("attn", "machines") or {} do
+		if host ~= "local" then
+			return true
+		end
+	end
+	return false
+end
+
+local function routing_line(key: string, s, read)
+	local to, routing, source = s.delegates_to, nil, "the global choice"
+	if to and to.set_on == s.id then
+		routing, source = to.routing, "set on this agent"
+	elseif to then
+		local above = read.item("attn.sessions", to.set_on)
+		routing, source = to.routing, "inherited from " .. (if above then rules.name_of(above, read) else "an agent above it")
+	else
+		routing = trimmed(read.value("attn", "settings", "delegation.routing") or "")
+		routing = if routing == "" then "here" else routing
+	end
+	return ui.row({ key = key .. ".routing", gap = 6, align = "center", role = "group", label = "Delegates to " .. routing .. ", " .. source }, {
+		ui.text("Delegates to", { size = 12, color = "text-2" }),
+		ui.row({ px = 6, radius = 4, border = "border" }, { ui.text(string.upper(routing), { size = 12, weight = "semibold", mono = true, color = "text-2" }) }),
+		ui.text(source, { size = 12, color = "text-3", truncate = true, shrink = true }),
+	})
+end
+
+local function who(key: string, link, read)
+	local s, face, about, said, ink, mark = link.live, nil, nil, nil, "text-3", nil
+	if s then
+		local state_ink = row.INK[s.state] or "text-3"
+		face = if rules.setting(read, "sidebar_harness_logos_enabled") then ui.logo({ harness = s.agent, state = s.state }) else ui.box({ w = 8, h = 8, radius = 4, fill = state_ink })
+		about = joined({ s.delegation_role and s.delegation_role.name, rules.harness(s, read) })
+		local needs = needs_of(s, read)
+		said, ink = if needs and not needs.asks then needs.said else row.SPOKEN[s.state] or s.state, if needs and not needs.asks then needs.ink else state_ink
+		local since = held(s.state_since)
+		said = if since then said .. " " .. since else said
+		mark = s.delegation_role and row.role_mark(s.delegation_role, role_ink(s.delegation_role))
+	else
+		local entry = link.closed
+		local harness = read.item("attn.harnesses", entry.agent)
+		face = ui.box({ w = 8, h = 8, radius = 4, border = "muted" })
+		about = joined({ link.role and link.role.name, if harness then harness.name else entry.agent, entry.id })
+		local since = held(entry.closed_at)
+		said = if since then "closed " .. since else "closed"
+		mark = link.role and row.role_mark(link.role, "text-3")
+	end
+	local meta = {}
+	add(meta, mark)
+	table.insert(meta, ui.text(about, { size = 12, color = "text-3", truncate = true, shrink = true }))
+	return ui.row({ gap = 8, align = "start", minW = 0 }, {
+		ui.row({ w = 18, h = 18, align = "center" }, { face }),
+		ui.col({ grow = 1, minW = 0, gap = 4 }, {
+			ui.text(link_name(link, read), { key = key .. ".name", size = 13, weight = "semibold", color = "text", wrap = true }),
+			ui.row({ key = key .. ".about", gap = 4, align = "center", minW = 0 }, meta),
+		}),
+		ui.text(said, { key = key .. ".state", size = 12, color = ink, noWrap = true }),
+	})
+end
+
+local function details(surface: string, rows, picked: number, read)
+	local key = surface .. ".picked"
+	local link = rows[picked].link
+	local parts = { who(key, link, read) }
+	local s = link.live
+	local routed = routes(read)
+	if routed then
+		routed = false
+		for _, it in rows do
+			routed = routed or (it.link.live ~= nil and it.link.live.agent ~= "shell")
+		end
+	end
+	add(parts, routed and s and s.agent ~= "shell" and routing_line(key, s, read))
+	local doing = if s then s.activity elseif link.closed then link.closed.branch else nil
+	add(parts, doing and trimmed(doing) ~= "" and ui.text(doing, { key = key .. ".doing", size = 13, color = "text-2", wrap = true, maxLines = 2 }))
+	local buttons = {}
+	for _, go in goes(link, read) do
+		table.insert(buttons, go_button(key, go, peek.pinned == true))
+	end
+	add(parts, #buttons > 0 and ui.row({ key = key .. ".goes", h = 26, gap = 4, align = "center", minW = 0 }, buttons))
+	return ui.col({ key = key, gap = 8, minW = 0 }, parts)
+end
+
+local function tree_lines(depths: { number }, at: number, picked: boolean)
+	local depth = depths[at]
+	local function goes_on(level: number): boolean
+		for later = at + 1, #depths do
+			if depths[later] < level then
+				return false
+			elseif depths[later] == level then
+				return true
+			end
+		end
+		return false
+	end
+	local function under_lead(level: number): number
+		return 8 + 12 * level + 7.5
+	end
+	local lines = {}
+	if depth == 0 then
+		return lines
+	end
+	for level = 1, depth - 1 do
+		add(lines, goes_on(level) and ui.box({ w = 1, h = 32, fill = "border-hover", pin = { left = under_lead(level - 1), top = 0 } }))
+	end
+	local turn = under_lead(depth - 1)
+	table.insert(lines, ui.box({ w = 1, h = if goes_on(depth) then 32 else 16, fill = "border-hover", pin = { left = turn, top = 0 } }))
+	table.insert(lines, ui.box({ w = under_lead(depth) - 4 - 2 - turn, h = 1, fill = "border-hover", pin = { left = turn, top = 16 } }))
+	return lines
+end
+
+local function select_agent(id: string)
+	peek = nil
+	open_agent(id)
+end
+
+local function tree_row(surface: string, rows, depths, at: number, picked: boolean, read)
+	local item = rows[at]
+	local link = item.link
+	local key = surface .. ".agent." .. (at - 1)
+	local name = link_name(link, read)
+	local shown = name
+	for up = at - 1, 1, -1 do
+		if depths[up] < depths[at] then
+			local above = link_name(rows[up].link, read)
+			local rest = if string.sub(name, 1, #above) == above then string.sub(name, #above + 1) else ""
+			shown = if utf8.len(rest) > 1 and string.find(rest, "^[-_/]") then rest else name
+			break
+		end
+	end
+	local parts = tree_lines(depths, at, picked)
+	if picked then
+		table.insert(parts, row.wash("accent", 0.12, 6))
+		table.insert(parts, ui.box({ w = 2, h = 16, radius = 1, fill = "brand", pin = { left = 0, top = 8 } }))
+	end
+	local s, label, aside, mark = link.live, nil, nil, nil
+	if s then
+		local current = s.id == peek.id
+		label = name .. " · " .. (if s.delegation_role then s.delegation_role.name else rules.harness(s, read)) .. (if current then " · current" else "")
+		table.insert(parts, ui.box({ w = 8, h = 8, radius = 4, fill = row.INK[s.state] or "text-3" }))
+		table.insert(parts, ui.text(shown, { key = key .. ".title", size = 13, weight = if picked then "semibold" else nil, color = "text", truncate = true, shrink = true, grow = 1 }))
+		add(parts, current and not picked and ui.row({ h = 18, px = 6, radius = 4, border = "accent", align = "center" }, {
+			ui.text("HERE", { key = key .. ".here", label = "here", size = 12, weight = "semibold", mono = true, color = "accent" }),
+		}))
+		local needs = needs_of(s, read)
+		add(parts, needs and pill(key .. ".needs", needs.said, needs.ink))
+		mark = s.delegation_role and row.role_mark(s.delegation_role, role_ink(s.delegation_role))
+	else
+		local since = held(link.closed.closed_at)
+		local closed = if since then "closed " .. since else "closed"
+		local harness = read.item("attn.harnesses", link.closed.agent)
+		label = name .. " · " .. (if link.role then link.role.name elseif harness then harness.name else link.closed.agent) .. " · " .. closed
+		table.insert(parts, ui.box({ w = 8, h = 8, radius = 4, border = "muted" }))
+		table.insert(parts, ui.text(shown, { key = key .. ".title", size = 13, weight = if picked then "semibold" else nil, color = if picked then "text" else "text-2", truncate = true, shrink = true, grow = 1 }))
+		aside = ui.text(closed, { size = 12, color = "text-3", noWrap = true })
+		mark = link.role and row.role_mark(link.role, "text-3")
+	end
+	add(parts, aside)
+	table.insert(parts, ui.row({ w = 16, center = true }, { mark }))
+	return ui.box({
+		key = key, h = 32, pl = 8 + 12 * item.depth + 8, pr = 8, gap = 8, align = "center", radius = 6, hover = "hover",
+		role = "listitem", label = label, selected = picked,
+		onHover = function(event)
+			if event.entered and peek then
+				peek.picked = at
+			end
+		end,
+		onPress = function()
+			if s then
+				select_agent(s.id)
+			end
+		end,
+	}, parts)
+end
+
+local VIM = { h = "left", j = "down", k = "up", l = "right" }
+
+local function peek_key(event)
+	if peek == nil then
+		return
+	end
+	local read = kept.read
+	local rows = chain_tree(peek.id, read)
+	if #rows == 0 then
+		return
+	end
+	local depths = {}
+	for at, it in rows do
+		depths[at] = it.depth
+	end
+	local at = math.clamp(peek.picked or 1, 1, #rows)
+	local name = string.lower(event.name)
+	name = (rules.setting(read, "vim_mode_enabled") and VIM[name]) or name
+	if name == "up" then
+		peek.picked = math.max(at - 1, 1)
+	elseif name == "down" then
+		peek.picked = math.min(at + 1, #rows)
+	elseif name == "home" then
+		peek.picked = 1
+	elseif name == "end" then
+		peek.picked = #rows
+	elseif name == "left" then
+		for up = at - 1, 1, -1 do
+			if depths[up] < depths[at] then
+				peek.picked = up
+				break
+			end
+		end
+	elseif name == "right" then
+		peek.picked = if depths[at + 1] == depths[at] + 1 then at + 1 else at
+	elseif name == "enter" then
+		local live = rows[at].link.live
+		if live then
+			select_agent(live.id)
+		end
+	else
+		for _, go in goes(rows[at].link, read) do
+			if go.letter == name and go.press then
+				peek = nil
+				go.press()
+			end
+		end
+	end
+end
+
+local function peek_popover()
+	local read = kept.read
+	local surface = peek.row .. ".chain.popover"
+	local rows, earlier = chain_tree(peek.id, read)
+	if #rows == 0 then
+		return nil
+	end
+	local depths, need, current = {}, 0, 1
+	for at, it in rows do
+		depths[at] = it.depth
+		current = if it.link.id == peek.id then at else current
+		need += if it.link.live and needs_of(it.link.live, read) then 1 else 0
+	end
+	peek.picked = math.clamp(peek.picked or current, 1, #rows)
+	local picked = peek.picked
+	local lone = #rows == 1
+	local sections = { ui.col({ px = 12, gap = 12 }, { details(surface, rows, picked, read) }) }
+	local body = {}
+	add(body, earlier and ui.text("Started by " .. earlier .. ", which attn cannot show.", { key = surface .. ".earlier", size = 12, color = "text-3" }))
+	if not lone then
+		local tree = {}
+		for at = 1, #rows do
+			table.insert(tree, tree_row(surface, rows, depths, at, at == picked, read))
+		end
+		table.insert(body, ui.col({ key = surface .. ".agents", role = "list", label = "Agents in delegation chain" }, tree))
+	end
+	if #body > 0 then
+		table.insert(sections, ui.col({ px = 12 }, { ui.box({ h = 1, fill = "border" }) }))
+		table.insert(sections, ui.col({ key = surface .. ".body", px = 12, gap = 12 }, body))
+	end
+	local hints = {}
+	if peek.pinned then
+		if not lone then
+			local caps = { "↑", "↓", "←", "→" }
+			if rules.setting(read, "vim_mode_enabled") then
+				for _, letter in { "h", "j", "k", "l" } do
+					table.insert(caps, letter)
+				end
+			end
+			table.insert(hints, keys_hint(caps, "move"))
+		end
+		add(hints, rows[picked].link.live and keys_hint({ "↵" }, "open"))
+	else
+		local keys = keys_of("session.details")
+		add(hints, keys and keys_hint(caps_of(keys), "use the keyboard"))
+	end
+	if #hints > 0 or need > 0 then
+		table.insert(hints, ui.spacer())
+		add(hints, need > 0 and ui.text(need .. " need you", { key = surface .. ".needs", size = 12, color = "waiting", noWrap = true }))
+		table.insert(sections, ui.col({ px = 12, gap = 12 }, {
+			ui.box({ h = 1, fill = "border" }),
+			ui.row({ key = surface .. ".actions", gap = 12, align = "center" }, hints),
+		}))
+	end
+	local face = ui.col({ py = 12, gap = 12, minW = 0 }, sections)
+	if peek.pinned then
+		local bound = { { "Up", "previous agent" }, { "Down", "next agent" }, { "Home", "first agent" }, { "End", "last agent" }, { "Left", "its dispatcher" }, { "Right", "its first delegate" }, { "Enter", "open the agent" }, { "p", "open its pull request" } }
+		if rules.setting(read, "vim_mode_enabled") then
+			for letter, arrow in VIM do
+				table.insert(bound, { letter, arrow })
+			end
+		end
+		face = ui.keys({ key = surface .. ".keys", keys = bound, onKey = peek_key }, { face })
+	end
+	return ui.popover({
+		key = surface, anchor = peek.row .. ".ring", open = true, side = "right", align = "start", gap = 4, w = PEEK_W, label = "Delegation chain",
+		onHover = function(event)
+			if peek == nil or peek.pinned then
+				return
+			elseif event.entered then
+				peek_stays()
+			else
+				peek_soon_closes()
+			end
+		end,
+		onDismiss = if peek.pinned then function()
+			peek = nil
+		end else nil,
+	}, { face })
+end
+
 local does = {
 	open = function(s)
 		open_agent(s.id)
@@ -215,6 +754,27 @@ local does = {
 	end,
 	actions = function(s, anchor: string)
 		open_menu("session", s, anchor)
+	end,
+	peek = function(s, row_key: string, entered: boolean)
+		if peek and peek.pinned then
+			return
+		elseif entered then
+			peek_stays()
+			if not (peek and peek.row == row_key) then
+				peek = { id = s.id, row = row_key }
+			end
+		elseif peek and peek.row == row_key then
+			peek_soon_closes()
+		end
+	end,
+	chain = function(s, row_key: string)
+		peek_stays()
+		if peek and peek.pinned and peek.row == row_key then
+			peek = nil
+		else
+			peek = { id = s.id, row = row_key, pinned = true }
+			attn.focus(row_key .. ".chain.popover.keys")
+		end
 	end,
 }
 
@@ -723,9 +1283,12 @@ local function desktop_strip()
 	return ui.col({ key = "queue.strip" }, { ui.box({ h = 1, fill = "border" }), ui.col({ px = 6, py = 2 }, strip) })
 end
 
-local function popup(key: string, label: string, title: string?, items, note: string?, pick)
+-- attn's own: session_menu.rs and snooze.rs at 216, crew.rs at 200
+local WIDE_MENU, MEMBER_MENU = 216, 200
+
+local function popup(key: string, width: number?, label: string, title: string?, items, note: string?, pick)
 	return ui.menu({
-		key = key, anchor = menu.anchor, open = true, label = label, title = title, items = items, note = note,
+		key = key, anchor = menu.anchor, open = true, width = width, label = label, title = title, items = items, note = note,
 		onPick = function(event)
 			local picked = menu
 			menu = nil
@@ -760,7 +1323,7 @@ local function session_menu()
 	local crewed = member and read.value("attn", "crew", member)
 	add(items, member and { key = "ask-close", label = "Ask " .. (if crewed and crewed.name ~= "" then crewed.name else name) .. " to close", icon = "moon" })
 	add(items, not s.chief_of_staff and { key = "close", label = "Close session", glyph = "×" })
-	return popup("session.menu", "Actions for " .. name, nil, items, nil, function(key: string, picked)
+	return popup("session.menu", nil, "Actions for " .. name, nil, items, nil, function(key: string, picked)
 		if key == "route" then
 			run("chief.setup")
 		elseif key == "member-details" then
@@ -804,7 +1367,7 @@ local function phones_menu()
 	end
 	table.insert(items, { key = "back", label = "Back" })
 	local levels = { all = "all", attention = "attention", ["mute-1h"] = "none", ["mute-4h"] = "none", mute = "none", reset = "default" }
-	return popup("session.menu.phones", "Phone notifications for " .. rules.name_of(s, read), "Phone notifications", items, nil, function(key: string, picked)
+	return popup("session.menu.phones", WIDE_MENU, "Phone notifications for " .. rules.name_of(s, read), "Phone notifications", items, nil, function(key: string, picked)
 		if levels[key] then
 			run("session.phoneNotifications", { id = s.id, level = levels[key], ["until"] = soon[key] })
 		else
@@ -826,7 +1389,7 @@ local function snooze_menu()
 		table.insert(items, { key = "wait", label = "Wait until…" })
 	end
 	local note = "↑ ↓ choose · ↵ " .. (if waits then "wait" else "snooze") .. " · esc cancel"
-	return popup(if waits then "snooze.menu.wait" else "snooze.menu.snooze", title, title, items, note, function(key: string, picked)
+	return popup(if waits then "snooze.menu.wait" else "snooze.menu.snooze", WIDE_MENU, title, title, items, note, function(key: string, picked)
 		if key == "wait" then
 			open_menu("wait", s, picked.anchor)
 		else
@@ -841,13 +1404,9 @@ local function member_menu()
 	table.insert(items, { key = "details", label = if menu.chief then "Edit charter" else "Member details", icon = "chief" })
 	add(items, menu.chief and { key = "start", label = "Start " .. menu.name })
 	local member = menu.member
-	return popup("crew-member-menu", "Actions for " .. menu.name, nil, items, nil, function(key: string)
+	return popup("crew-member-menu", MEMBER_MENU, "Actions for " .. menu.name, nil, items, nil, function(key: string)
 		run(if key == "route" then "chief.setup" elseif key == "details" then "crew.details" else "crew.start", { member = member })
 	end)
-end
-
-local function trimmed(text: string): string
-	return (string.gsub(text, "^%s*(.-)%s*$", "%1"))
 end
 
 local function save_name()
@@ -965,6 +1524,7 @@ return {
 		table.insert(column, desktop_strip())
 		add(column, menu and MENUS[menu.kind]())
 		add(column, renaming and rename_popover())
+		add(column, peek and peek_popover())
 		return ui.col({ key = "sidebar", grow = 1, minH = 0, role = "region", label = "Sidebar" }, column)
 	end,
 }

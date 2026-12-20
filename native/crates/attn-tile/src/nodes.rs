@@ -337,7 +337,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
 
 /// A script's `ui.menu({ key = "menu", anchor = "row.actions", open = shown, items = { ... },
 /// onPick = f, onDismiss = g })`: while `open`, attn's row menu beside the element keyed
-/// `anchor`, holding the keyboard on its first item as attn's own menus do. Each item is `{ key, label, detail, icon }`,
+/// `anchor`, at least `width` points wide (190 by default), holding the keyboard on its first item as attn's own menus do. Each item is `{ key, label, detail, icon }`,
 /// or `{ separator = true }` for a line between groups. Return or a press on an item runs
 /// `onPick` with the item's `key`; Escape or a press outside runs `onDismiss`. In place it
 /// draws nothing.
@@ -364,7 +364,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
         let mut built = attn_ui::system::row_menu(part(&key))
             .anchor(part(&anchor))
             .placement(placement)
-            .min_width(190.0)
+            .min_width(args.number("width").map_or(190.0, |w| w as f32))
             .open(true);
         if let Some(label) = args.string("label") {
             built = built.label(label.to_owned());

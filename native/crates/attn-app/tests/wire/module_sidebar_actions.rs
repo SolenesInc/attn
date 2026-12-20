@@ -5,7 +5,7 @@
 use attn_protocol::{
     AutomationProvenance, CrewMember, InitialStateMessage, LaunchDesktopSetting, ModuleDataChange,
     ModuleDataChangedEvent, NotificationsUpdatedMessage, PhonePairing, PhonesUpdatedMessage,
-    Session, SessionDelegationRole, SessionPushBell, SettingsUpdatedMessage,
+    Session, SessionDelegationRole, SessionPullRequest, SessionPushBell, SettingsUpdatedMessage,
 };
 use std::collections::BTreeMap;
 
@@ -232,6 +232,46 @@ fn run(run: &str) -> AutomationProvenance {
         trigger_type: "manual".into(),
         ..AutomationProvenance::default()
     }
+}
+
+fn with_a_chain() -> InitialStateMessage {
+    queue(one_desktop(vec![
+        Session {
+            delegation_role: role("orchestrator", "Orchestrator"),
+            ..session("lead", "working")
+        },
+        Session {
+            delegation_role: role("builder", "Builder"),
+            dispatcher_session_id: Some("lead".into()),
+            pull_requests: Some(vec![SessionPullRequest {
+                repository: "github.com/victorarias/attn".into(),
+                number: 71,
+                url: "https://github.com/victorarias/attn/pull/71".into(),
+                created_at: "2026-08-30T12:00:00Z".into(),
+                state: "open".into(),
+                ci_status: Some("failure".into()),
+                ..SessionPullRequest::default()
+            }]),
+            activity: Some("Landed the fix; main is green".into()),
+            state_since: ago(90),
+            ..turn("tb", 20)
+        },
+        Session {
+            dispatcher_session_id: Some("lead".into()),
+            ..session("w2", "working")
+        },
+    ]))
+}
+
+const PEEK: &str = "queue-turn.tb.chain.popover";
+
+fn texts(world: &World, key: &str) -> Vec<String> {
+    if !has(world, key) {
+        return Vec::new();
+    }
+    (world.screen().descendants(Target::key(key)).into_iter())
+        .filter_map(|n| n.name)
+        .collect()
 }
 
 fn with_runs() -> InitialStateMessage {
@@ -751,6 +791,25 @@ const ACTS: &[Act] = &[
         seen: |w| sent(w, "crew_start", &["member"]),
         home: Some("crew_start"),
     },
+    Act {
+        name: "the chain chip holds the chain, whose arrows and return open the agent picked",
+        world: with_a_chain,
+        prepare: |w| click(w, "queue-turn.tb.chain"),
+        press: |w| {
+            w.gesture(|app| app.key(plain(Key::Up)));
+            w.gesture(|app| app.key(plain(Key::Enter)));
+        },
+        seen: |w| sent(w, "desktop_show_session", &["session_id"]),
+        home: None,
+    },
+    Act {
+        name: "the chain chip shows the chain held for the keyboard",
+        world: with_a_chain,
+        prepare: nothing,
+        press: |w| click(w, "queue-turn.tb.chain"),
+        seen: |w| json!(texts(w, PEEK)),
+        home: None,
+    },
 ];
 
 fn acted(act: &Act, screen: &str) -> (Value, Value) {
@@ -886,4 +945,98 @@ fn the_sessions_screen_shows_what_the_home_answered_only_once_it_answered() {
             outcome(w).as_deref() == Some(REFUSED)
         });
     }
+}
+
+fn rest_on(world: &mut World, target: Target) {
+    let [x, y, w, h] = world
+        .screen()
+        .bounds(target.clone())
+        .unwrap_or_else(|| panic!("{target:?} is on screen"));
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+}
+
+/// What the chain's peek shows while the pointer rests on a row, where it stands beside the row,
+/// whether it stays while the pointer crosses into it, and whether it is gone once the pointer
+/// has been away from both a while.
+fn peeked(screen: &str) -> Value {
+    let mut world = started(with_a_chain(), screen);
+    let row = Target::role("list-item").name("Open tb");
+    rest_on(&mut world, row.clone());
+    let [row_x, row_y, row_w, _] = world.screen().bounds(row).expect("the row is on screen");
+    let name = world
+        .screen()
+        .bounds(Target::key(format!("{PEEK}.picked.name")));
+    let beside = name.map(|[x, y, _, _]| [x - (row_x + row_w), y - row_y]);
+    let shows = texts(&world, PEEK);
+    rest_on(&mut world, Target::key(format!("{PEEK}.picked.name")));
+    world.advance(std::time::Duration::from_secs(1));
+    let stays = has(&world, PEEK);
+    world.gesture(|app| app.move_to((900.0, 700.0)));
+    let lingers = has(&world, PEEK);
+    world.advance(std::time::Duration::from_millis(200));
+    json!({"shows": shows, "beside": beside, "stays": stays, "lingers": lingers, "closes": !has(&world, PEEK)})
+}
+
+#[test]
+fn resting_on_a_row_shows_the_chain_peek_of_attn_s_sidebar_from_the_sessions_screen() {
+    let native = peeked("");
+    assert!(
+        native["shows"]
+            .as_array()
+            .is_some_and(|shown| !shown.is_empty()),
+        "attn's sidebar shows the chain: {native}"
+    );
+    assert_eq!(peeked(MODULE_SCREEN), native);
+}
+
+/// Where the first item of the menu that `open` opens stands against the button that opened it.
+fn menu_beside(
+    initial: fn() -> InitialStateMessage,
+    screen: &str,
+    open: fn(&mut World),
+    anchor: &str,
+    item: &str,
+) -> Value {
+    let mut world = started(initial(), screen);
+    open(&mut world);
+    let [ax, ay, aw, ah] = world
+        .screen()
+        .bounds(Target::key(anchor))
+        .expect("the menu's button is on screen");
+    let shown = world.screen().bounds(Target::role("menu-item").name(item));
+    json!(shown.map(|[x, y, w, _]| [x - ax, y - (ay + ah), x + w - (ax + aw)].map(f32::round)))
+}
+
+#[test]
+fn the_sessions_screen_opens_its_member_and_phone_menus_where_attn_s_sidebar_does() {
+    let member = |screen| {
+        menu_beside(
+            with_crew,
+            screen,
+            |w| click(w, "sidebar.crew.scout.actions"),
+            "sidebar.crew.scout.actions",
+            "Member details",
+        )
+    };
+    let phones = |screen| {
+        menu_beside(
+            the_queue,
+            screen,
+            |w| {
+                a_phone(w);
+                actions_then(w, "queue-turn.a", "Phone notifications…");
+            },
+            "queue-turn.a.actions",
+            "All",
+        )
+    };
+    let native = json!({"member": member(""), "phones": phones("")});
+    assert!(
+        native["member"].is_array() && native["phones"].is_array(),
+        "attn's sidebar opens both menus: {native}"
+    );
+    assert_eq!(
+        json!({"member": member(MODULE_SCREEN), "phones": phones(MODULE_SCREEN)}),
+        native
+    );
 }

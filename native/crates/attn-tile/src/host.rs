@@ -790,10 +790,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
-            for (key, text) in texts {
+            for (key, mut edit) in texts {
                 let held = self.fields.edit(&tile.name.borrow(), &key);
-                let mut edit = rune::TextEdit::new(text);
-                edit.anchor = 0;
                 edit.focused = held.focused;
                 *held = edit;
                 follow.changed = true;

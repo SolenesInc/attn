@@ -29,7 +29,7 @@ pub(crate) struct Doors {
     pub(crate) reveal: Option<String>,
     pub(crate) menus: BTreeSet<String>,
     pub(crate) menus_were: BTreeSet<String>,
-    pub(crate) texts: Vec<(String, String)>,
+    pub(crate) texts: Vec<(String, rune::TextEdit)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) drawn: Rc<Cell<usize>>,
@@ -302,32 +302,43 @@ pub(crate) fn bind_attn(
     let weak = host.lua().create_table()?;
     weak.raw_set("__mode", "k")?;
     at_press.set_metatable(Some(weak))?;
-    let d = doors.clone();
-    let waited = at_press.clone();
-    m.raw_set(
-        "setText",
-        host.lua()
-            .create_function(move |lua, (key, text): (String, String)| {
-                let mut d = d.borrow_mut();
-                if d.drawing {
-                    return Err(mlua::Error::runtime(format!(
-                        "attn.setText(\"{key}\"): a screen changes a field from a handler, not while it draws"
-                    )));
-                }
-                let typed = d.fields.get(&key).map_or(0, |field| field.typed);
-                let typed_then: Option<mlua::Table> = waited.raw_get(lua.current_thread())?;
-                if let Some(then) = typed_then
-                    && then.raw_get::<Option<u64>>(key.as_str())?.unwrap_or(0) != typed
-                {
-                    return Ok(false);
-                }
-                let mut edit = rune::TextEdit::new(text.clone());
-                edit.anchor = 0;
-                d.fields.entry(key.clone()).or_default().edit = edit;
-                d.texts.push((key, text));
-                Ok(true)
-            })?,
-    )?;
+    for (name, append) in [("setText", false), ("appendText", true)] {
+        let d = doors.clone();
+        let waited = at_press.clone();
+        m.raw_set(
+            name,
+            host.lua()
+                .create_function(move |lua, (key, text): (String, String)| {
+                    let mut d = d.borrow_mut();
+                    if d.drawing {
+                        return Err(mlua::Error::runtime(format!(
+                            "attn.{name}(\"{key}\"): a screen changes a field from a handler, not while it draws"
+                        )));
+                    }
+                    let typed = d.fields.get(&key).map_or(0, |field| field.typed);
+                    let typed_then: Option<mlua::Table> = waited.raw_get(lua.current_thread())?;
+                    if let Some(then) = typed_then
+                        && then.raw_get::<Option<u64>>(key.as_str())?.unwrap_or(0) != typed
+                    {
+                        return Ok(false);
+                    }
+                    let edit = match append {
+                        true => {
+                            let was = (d.fields.get(&key)).map_or("", |field| field.edit.text.as_str());
+                            rune::TextEdit::new(format!("{was}{text}"))
+                        }
+                        false => {
+                            let mut edit = rune::TextEdit::new(text);
+                            edit.anchor = 0;
+                            edit
+                        }
+                    };
+                    d.fields.entry(key.clone()).or_default().edit = edit.clone();
+                    d.texts.push((key, edit));
+                    Ok(true)
+                })?,
+        )?;
+    }
     let d = doors.clone();
     m.raw_set(
         "subject",

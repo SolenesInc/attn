@@ -83,17 +83,27 @@ local function run_badge(s, key: string)
 	return ui.row({ key = key .. ".run", role = "img", label = table.concat(said, " · "), gap = 2, align = "center" }, face)
 end
 
-local function chain(s, read, key: string)
+local function role_mark(role, color: string)
+	if role == nil then
+		return ui.icon("role-chain", { size = "small", color = color })
+	end
+	local named = (role.icon or "") ~= "" and role.icon or BUILTIN_MARK[role.builtin or ""]
+	return if named and MARKS[named] then ui.icon("role-" .. named, { size = "small", color = color })
+		else ui.text(string.upper(string.sub(role.name, 1, 1)), { size = 11, weight = "semibold", color = color })
+end
+
+local function chain(s, read, key: string, does)
 	local role = s.delegation_role
-	if role == nil and s.dispatcher_session_id == nil and s.dispatcher == nil then
+	if role == nil and s.dispatcher_session_id == nil and not rules.party_dispatched(s) then
 		return nil
 	end
 	local label = (if role then role.name .. " · " else "") .. "Show delegation chain for " .. rules.name_of(s, read)
-	local named = role and ((role.icon or "") ~= "" and role.icon or BUILTIN_MARK[role.builtin or ""])
-	local face = if role == nil then ui.icon("role-chain", { size = "small", color = "text-3" })
-		elseif named and MARKS[named] then ui.icon("role-" .. named, { size = "small", color = "text-3" })
-		else ui.text(string.upper(string.sub(role.name, 1, 1)), { size = 11, weight = "semibold", color = "text-3" })
-	return ui.row({ key = key .. ".chain", role = "img", label = label, w = 20, h = 20, center = true }, { face })
+	return ui.row({
+		key = key .. ".chain", role = "button", label = label, w = 20, h = 20, center = true, radius = 4, hover = "hover",
+		onPress = function()
+			does.chain(s, key)
+		end,
+	}, { role_mark(role, "text-3") })
 end
 
 local function controls(s, read, key: string, does, right: number)
@@ -147,9 +157,10 @@ local function agent(s, read, at, does)
 		else nil
 	add(parts, time and ui.text(time, { key = key .. ".age", size = 12, mono = true, color = "muted", hoverGroupColor = CLEAR }))
 	add(parts, band == "run" and run_badge(s, key))
-	local chained = chain(s, read, key)
+	local chained = chain(s, read, key, does)
 	table.insert(parts, controls(s, read, key, does, if chained then 30 else 6))
 	add(parts, chained)
+	add(parts, chained and ui.box({ key = key .. ".ring", revealOnHover = true, radius = 6, border = "accent", pin = { left = 0, right = 0, top = 0, bottom = 0 } }))
 	local settling = rules.settling(s, read)
 	add(parts, settling and ui.box({
 		key = key .. ".settling", role = "img", label = if settling == "counting" then "Settling" else "Settling paused",
@@ -161,7 +172,10 @@ local function agent(s, read, at, does)
 		onPress = function()
 			does.open(s)
 		end,
+		onHover = chained and function(event)
+			does.peek(s, key, event.entered)
+		end,
 	}, parts)
 end
 
-return { dot = dot, lead = lead, asks = asks, agent = agent, wash = wash }
+return { INK = INK, SPOKEN = SPOKEN, dot = dot, lead = lead, asks = asks, agent = agent, wash = wash, role_mark = role_mark }

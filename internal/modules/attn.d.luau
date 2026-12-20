@@ -198,6 +198,9 @@ declare attn: {
 	-- An error while drawing. To keep a refused command's text, leave clears out and call
 	-- setText(key, "") once the outcome is ok.
 	setText: (key: string, text: string) -> boolean,
+	-- Adds text at the end of the ui.field keyed key, the caret after it and nothing selected, on
+	-- setText's terms, and returns whether it did.
+	appendText: (key: string, text: string) -> boolean,
 }
 
 -- The props every element takes, such as w, grow, pad, fill and onPress, as the module guide's
@@ -226,7 +229,7 @@ declare ui: {
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { draw, onPointer }: shows a drawing
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside anchor, so its child takes no fill, border or shadow of its own
-	menu: (props: Props) -> any, -- { key, anchor, open, align, label, title, items, note, onPick, onDismiss }: attn's row menu
+	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n
