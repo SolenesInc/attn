@@ -350,3 +350,34 @@ func TestABridgeThatEndsBeforeItsHandlersAreRecordedRunsNoHandler(t *testing.T) 
 		})
 	})
 }
+
+func TestCallsInFlightWhenTheBridgeClosesEndWithoutAPanic(t *testing.T) {
+	eachTransport(t, func(t *testing.T, transport string) {
+		for range 50 {
+			func() {
+				w := pair(t, transport)
+				w.cfg.Handlers = answering("outpost")
+				w.start()
+				client, _, err := w.dialWith(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				<-w.server
+				var callers sync.WaitGroup
+				for range 8 {
+					callers.Go(func() {
+						for range 50 {
+							var reply echo
+							if client.Call(w.ctx, "echo", echo{N: 1}, &reply) != nil {
+								return
+							}
+						}
+					})
+				}
+				_ = client.Close()
+				callers.Wait()
+				<-client.Done()
+			}()
+		}
+	})
+}

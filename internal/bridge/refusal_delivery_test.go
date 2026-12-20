@@ -160,3 +160,29 @@ func TestRefusalAfterSendRunsOnlyAfterDialerReadsRefusal(t *testing.T) {
 		})
 	})
 }
+
+func TestARefusalFromRecognizeReachesTheAnsweringSide(t *testing.T) {
+	eachTransport(t, func(t *testing.T, transport string) {
+		synctest.Test(t, func(t *testing.T) {
+			w := pair(t, transport)
+			served := make(chan error, 1)
+			w.cfg.OnError = func(err error) {
+				select {
+				case served <- err:
+				default:
+				}
+			}
+			w.start()
+			_, _, err := w.dialConfig(bridge.DialConfig{Self: home, Recognize: func(string) (bridge.Recognized, *bridge.Refusal) {
+				return bridge.Recognized{}, &bridge.Refusal{Reason: "unknown", Detail: "this home does not know you"}
+			}})
+			var refusal *bridge.Refusal
+			if !errors.As(err, &refusal) || refusal.Reason != "unknown" {
+				t.Fatalf("dial = %v, want the refusal it sent", err)
+			}
+			if err := <-served; !errors.As(err, &refusal) || refusal.Reason != "unknown" {
+				t.Fatalf("the answering side saw %v, want the dialer's refusal", err)
+			}
+		})
+	})
+}

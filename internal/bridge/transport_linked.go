@@ -98,6 +98,8 @@ type linkedTransport struct {
 	peerKey    chan []byte
 	incoming   *mailbox[NewChannel]
 	pumps      sync.WaitGroup
+	stopPumps  chan struct{}
+	stopOnce   sync.Once
 
 	window      int
 	side        uint64
@@ -108,6 +110,8 @@ type linkedTransport struct {
 	wire        []byte
 	writing     bool
 	wirePending bool
+	draining    bool
+	rest        []byte
 }
 
 func newLinkedTransport(raw net.Conn, side uint64, setup []byte) (*linkedTransport, error) {
@@ -124,9 +128,10 @@ func newLinkedTransport(raw net.Conn, side uint64, setup []byte) (*linkedTranspo
 		handle:     uintptr(r.Uint64()),
 		window:     r.Uint32(),
 		commands:   make(chan linkedCommand),
+		stopPumps:  make(chan struct{}),
 		fromSocket: make(chan []byte),
 		socketFree: make(chan []byte, 2),
-		toSocket:   make(chan []byte),
+		toSocket:   make(chan []byte, 1),
 		written:    make(chan error, 1),
 		closing:    make(chan struct{}),
 		done:       make(chan struct{}),
@@ -136,7 +141,8 @@ func newLinkedTransport(raw net.Conn, side uint64, setup []byte) (*linkedTranspo
 		input:      []byte{0},
 		output:     make([]byte, linkedOutput),
 	}
-	t.incoming = newMailbox[NewChannel](t)
+	t.incoming = newMailbox[NewChannel]()
+	t.startPump(t.incoming)
 	t.socketFree <- make([]byte, linkedReadSize)
 	t.socketFree <- make([]byte, linkedReadSize)
 	go t.readSocket()
@@ -246,6 +252,7 @@ func (t *linkedTransport) Close() error {
 
 func (t *linkedTransport) Wait() {
 	<-t.done
+	t.stopOnce.Do(func() { close(t.stopPumps) })
 	t.pumps.Wait()
 }
 
@@ -268,9 +275,13 @@ func (t *linkedTransport) readSocket() {
 }
 
 func (t *linkedTransport) writeSocket() {
+	defer t.raw.Close()
 	for wire := range t.toSocket {
 		_, err := t.raw.Write(wire)
-		t.written <- err
+		select {
+		case t.written <- err:
+		case <-t.done:
+		}
 	}
 }
 
@@ -292,19 +303,15 @@ func (t *linkedTransport) run() error {
 			t.socketFree <- received[:cap(received)]
 		case command := <-commands:
 			t.input = command.encode(t, t.input)
-		case err := <-t.written:
-			if err != nil {
-				return err
-			}
+		case <-t.written:
 			t.writing = false
-			if !t.wirePending {
-				continue
-			}
 		case <-t.closing:
 			return errLinkedClosed
 		}
-		if err := t.step(); err != nil {
-			return err
+		if t.wirePending || len(t.input) > 1 {
+			if err := t.step(); err != nil {
+				return err
+			}
 		}
 	}
 }
@@ -312,7 +319,7 @@ func (t *linkedTransport) run() error {
 func (t *linkedTransport) step() error {
 	for {
 		t.input[0] = 0
-		if !t.writing {
+		if !t.writing || t.draining {
 			t.input[0] = stepWantsWire
 		}
 		n, err := linked.Fill(unsafe.Pointer(C.attn_bridge_step), t.handle, t.input, t.output)
@@ -327,21 +334,49 @@ func (t *linkedTransport) step() error {
 	}
 }
 
+func (t *linkedTransport) sendWire(wire []byte) {
+	if t.draining {
+		t.rest = append(t.rest, wire...)
+		return
+	}
+	t.wire = append(t.wire[:0], wire...)
+	t.writing = true
+	t.toSocket <- t.wire
+}
+
+func (t *linkedTransport) drain() {
+	t.draining = true
+	for t.wirePending {
+		if err := t.step(); err != nil {
+			return
+		}
+	}
+	if len(t.rest) > 0 {
+		t.toSocket <- t.rest
+	}
+}
+
 func (t *linkedTransport) dispatch(r *linked.Reader) (bool, error) {
+	var wire []byte
+	need := 0
 	for r.Len() > 0 {
 		tag := r.Uint8()
 		switch tag {
 		case eventEnd:
 			flags := r.Uint8()
 			t.wirePending = flags&wirePending != 0
-			return flags&moreEvents != 0 || (t.wirePending && !t.writing), nil
+			if wire != nil {
+				t.sendWire(wire)
+			}
+			if need > 0 {
+				t.output = make([]byte, need)
+				return true, nil
+			}
+			return flags&moreEvents != 0 || (t.wirePending && (!t.writing || t.draining)), nil
 		case eventNeed:
-			t.output = make([]byte, r.Uint32())
-			return true, nil
+			need = r.Uint32()
 		case eventWire:
-			t.wire = append(t.wire[:0], r.Bytes()...)
-			t.writing = true
-			t.toSocket <- t.wire
+			wire = r.Bytes()
 		case eventFailed:
 			return false, &transportEnded{cause: errors.New(r.String())}
 		case eventPeerKey:
@@ -351,6 +386,7 @@ func (t *linkedTransport) dispatch(r *linked.Reader) (bool, error) {
 			channel := t.newChannel(kind, header)
 			channel.id = id
 			t.channels[id] = channel
+			t.startPump(channel.requests)
 			t.incoming.put(linkedNewChannel{channel})
 		default:
 			id := r.Uint64()
@@ -418,13 +454,14 @@ func (t *linkedTransport) teardown(cause error) {
 	var ended *transportEnded
 	if errors.As(cause, &ended) {
 		t.err = ended
+	} else {
+		t.drain()
 	}
 	for _, channel := range t.channels {
 		channel.end(t.err)
 	}
 	t.channels = nil
 	close(t.toSocket)
-	_ = t.raw.Close()
 	_, _ = linked.Call(unsafe.Pointer(C.attn_bridge_free), linked.AppendUint64(nil, uint64(t.handle)))
 	close(t.done)
 	t.incoming.end()
@@ -453,7 +490,7 @@ type linkedChannel struct {
 func (t *linkedTransport) newChannel(kind string, header []byte) *linkedChannel {
 	c := &linkedChannel{t: t, kind: kind, header: header, opened: make(chan error, 1), room: t.window}
 	c.changed.L = &c.mu
-	c.requests = newMailbox[*Request](t)
+	c.requests = newMailbox[*Request]()
 	return c
 }
 
@@ -602,9 +639,7 @@ func (n linkedNewChannel) ChannelType() string { return n.channel.kind }
 func (n linkedNewChannel) ExtraData() []byte   { return n.channel.header }
 
 func (n linkedNewChannel) Accept() (Channel, <-chan *Request, error) {
-	if err := n.channel.t.send(acceptCommand(n)); err != nil {
-		return nil, nil, err
-	}
+	_ = n.channel.t.send(acceptCommand(n))
 	return n.channel, n.channel.requests.out, nil
 }
 
@@ -631,6 +666,7 @@ func (c openCommand) encode(t *linkedTransport, in []byte) []byte {
 	c.channel.id = t.opens<<1 | t.side
 	t.opens++
 	t.channels[c.channel.id] = c.channel
+	t.startPump(c.channel.requests)
 	in = linked.AppendUint64(append(in, stepOpen), c.channel.id)
 	return linked.AppendBytes(linked.AppendString(in, c.channel.kind), c.channel.header)
 }
@@ -751,10 +787,12 @@ type mailbox[T any] struct {
 	out   chan T
 }
 
-func newMailbox[T any](t *linkedTransport) *mailbox[T] {
-	m := &mailbox[T]{wake: make(chan struct{}, 1), out: make(chan T)}
-	t.pumps.Go(func() { m.pump(t.done) })
-	return m
+func newMailbox[T any]() *mailbox[T] {
+	return &mailbox[T]{wake: make(chan struct{}, 1), out: make(chan T)}
+}
+
+func (t *linkedTransport) startPump(m interface{ pump(<-chan struct{}) }) {
+	t.pumps.Go(func() { m.pump(t.stopPumps) })
 }
 
 func (m *mailbox[T]) put(item T) {
@@ -778,7 +816,7 @@ func (m *mailbox[T]) signal() {
 	}
 }
 
-func (m *mailbox[T]) pump(done <-chan struct{}) {
+func (m *mailbox[T]) pump(stop <-chan struct{}) {
 	defer close(m.out)
 	for {
 		m.mu.Lock()
@@ -788,7 +826,7 @@ func (m *mailbox[T]) pump(done <-chan struct{}) {
 		for _, item := range items {
 			select {
 			case m.out <- item:
-			case <-done:
+			case <-stop:
 				return
 			}
 		}
@@ -798,7 +836,7 @@ func (m *mailbox[T]) pump(done <-chan struct{}) {
 		if len(items) == 0 {
 			select {
 			case <-m.wake:
-			case <-done:
+			case <-stop:
 				return
 			}
 		}
