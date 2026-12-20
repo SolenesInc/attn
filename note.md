@@ -1,0 +1,3 @@
+Fixes the intermittent red on main in TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice (CI run 50646532521, Daemon (4)).
+
+When the home stopped, it closed each module program's stdin. If a program exited before the home closed its database, any run the program had left unanswered was recorded as "the program ended before it answered". When the database closed first, the next home recorded "attn restarted while it ran". A closing home now writes nothing for those runs and leaves them to the next home, the same as when a home is killed. The test now uses two new pause points to force the order that used to fail, so it fails on every run without the fix (300/300) and passes every run with it (0/300 failures).
