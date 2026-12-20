@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "40c7fb11cd2780e7792cfc4e8e9b61a8886dac62",
+  "head": "235ddaba1ee50b0dd8179dc05ec65560f75da58a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 60.151,
+    "ranOn": "235ddaba1ee50b0dd8179dc05ec65560f75da58a"
+  },
+  "noMediaReason": "CLI and CI-only change: a parity mutation command, its nightly job and a port driver fix; no visual surface",
+  "recordings": []
+}
