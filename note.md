@@ -1,0 +1,1 @@
+Moves the last Wire tests that refused database commits in-process (exit, backup, lagging garden consumer) to program mode and deletes store.RefuseCommits, WireDaemon.RefuseDatabaseCommits and the in-process branch of world.RefuseDatabaseCommits (seed s-bkcg5h, C76). An outside hold the test armed but never reached no longer hangs teardown.
