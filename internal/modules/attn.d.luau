@@ -18,7 +18,10 @@ export type Placement = {
 }
 
 export type Desktop = {
+	id: string, -- what attn.run("desktop", { id }) takes
 	name: string, -- the title attn's sidebar shows
+	home: boolean, -- true for the profile's home desktop
+	current: boolean, -- true for the desktop the app shows
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
 }
@@ -53,7 +56,7 @@ export type Read = {
 	value: (...string) -> any?, -- the value at a path, such as read.value("attn", "settings", "x")
 	passed: (at: string) -> boolean, -- whether an RFC 3339 time has passed; runs again when it does
 	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row runs again each minute
-	clock: (at: string) -> string, -- a time as attn's sidebar writes it, such as "14:05" or "Mon 09:00"
+	clock: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"
 }
 
 -- A position is a list compared part by part. Its first part names the item's section.
@@ -67,6 +70,7 @@ export type List = {
 	count: (self: List, section: string) -> number, -- items placed in that section
 	len: (self: List) -> number, -- items placed
 	sections: (self: List) -> { string }, -- the sections that hold an item, in the list's order
+	items: (self: List, section: string?, n: number?) -> { any }, -- placed items in order, read-only: of one section or all, the first n or all
 }
 
 export type Outcome = {
@@ -89,13 +93,16 @@ declare kept: {
 
 -- local attn = require("@attn/attn")
 declare attn: {
-	-- Runs one of attn's commands on an agent, only from the person's own press or key:
+	-- Runs a command, only from the person's own press or key, and returns how it ended.
+	-- attn's own commands:
 	--   open      { id }           shows the agent
 	--   settle    { id }           settles the agent's owed turn
 	--   snooze    { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday,
 	--                              monday; without until, opens attn's snooze menu
 	--   unsnooze  { id }           wakes a snoozed agent
-	run: (command: string, args: { id: string, ["until"]: string? }) -> Outcome,
+	--   desktop   { id }           shows the desktop with that id in attn.desktops
+	-- Any other name runs the module's own [command.<name>] with args as given.
+	run: (command: string, args: { [string]: any }?) -> Outcome,
 }
 
 -- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.

@@ -21,8 +21,8 @@ var keptTypes string
 // guide's script page, which module screens share with tile scripts, after how a screen draws.
 func Guide() string {
 	ui := strings.Replace(catalog.ScriptSection("@rune/ui"), "#### @rune/ui", "## Draw with @rune/ui", 1)
-	draws, rest, _ := strings.Cut(guide, "## module.toml")
-	return draws + strings.TrimRight(ui, "\n") + "\n\n## module.toml" + rest
+	draws, rest, _ := strings.Cut(guide, "## attn's elements in a screen")
+	return draws + strings.TrimRight(ui, "\n") + "\n\n## attn's elements in a screen" + rest
 }
 
 // Types is the Luau types of the data a module screen reads: attn.d.luau, then Session and the
