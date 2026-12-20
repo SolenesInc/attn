@@ -3,7 +3,7 @@
 //! draws one with `ui.surface({ from = "<data>" })`: each node is a memo of its own, built again
 //! only when it, a node under it, or what the person did to it changed.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -102,48 +102,74 @@ impl Tree {
     }
 
     fn touched(&mut self, kept: &Kept, touched: &Touched) {
+        let mut ids: Vec<&str> = Vec::new();
         for path in &touched.paths {
             if self.nodes.starts_with(path) {
                 self.rebuild(kept);
                 return;
             }
             if path.len() > self.nodes.len() && path.starts_with(&self.nodes) {
-                self.refresh(kept, &path[self.nodes.len()]);
+                ids.push(&path[self.nodes.len()]);
             }
         }
+        ids.sort_unstable();
+        ids.dedup();
+        self.refresh(kept, &ids);
     }
 
-    fn refresh(&mut self, kept: &Kept, id: &str) {
+    /// Places each node of `ids` as the kept data holds it now, and sorts each list of siblings
+    /// it changed once, so a frame that re-places a whole lane costs one sort, not one per node.
+    fn refresh(&mut self, kept: &Kept, ids: &[&str]) {
+        let mut gone: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut came: Vec<(String, String, String)> = Vec::new();
+        let mut drawn: Vec<String> = Vec::new();
         let mut path = self.nodes.clone();
-        path.push(id.to_owned());
-        let now = kept.get(&path).map(place_of);
-        let before = self.at.get(id).cloned();
-        if now != before {
-            if let Some((parent, at)) = before {
-                if let Some(list) = self.children.get_mut(&parent)
-                    && let Ok(i) = list.binary_search(&(at, id.to_owned()))
-                {
-                    list.remove(i);
-                }
-                self.touch(&parent);
+        path.push(String::new());
+        for &id in ids {
+            if let Some(last) = path.last_mut() {
+                id.clone_into(last);
             }
-            match &now {
-                Some((parent, at)) => {
-                    let list = self.children.entry(parent.clone()).or_default();
-                    let entry = (at.clone(), id.to_owned());
-                    let i = list.partition_point(|e| *e < entry);
-                    list.insert(i, entry);
-                    self.at.insert(id.to_owned(), (parent.clone(), at.clone()));
+            let now = kept.get(&path).map(place_of);
+            let before = self.at.get(id).cloned();
+            if now != before {
+                if let Some((parent, _)) = before {
+                    gone.entry(parent).or_default().insert(id.to_owned());
                 }
-                None => {
-                    self.at.remove(id);
+                match now {
+                    Some((parent, at)) => {
+                        self.at.insert(id.to_owned(), (parent.clone(), at.clone()));
+                        came.push((parent, at, id.to_owned()));
+                    }
+                    None => {
+                        self.at.remove(id);
+                        self.version.remove(id);
+                    }
                 }
+            }
+            if self.at.contains_key(id) {
+                drawn.push(id.to_owned());
             }
         }
-        if now.is_some() {
+        let mut lists: HashSet<String> = gone.keys().cloned().collect();
+        for (parent, ids) in &gone {
+            if let Some(list) = self.children.get_mut(parent) {
+                list.retain(|(_, id)| !ids.contains(id));
+            }
+        }
+        for (parent, at, id) in came {
+            self.children
+                .entry(parent.clone())
+                .or_default()
+                .push((at, id));
+            lists.insert(parent);
+        }
+        for parent in &lists {
+            if let Some(list) = self.children.get_mut(parent) {
+                list.sort();
+            }
+        }
+        for id in lists.iter().chain(&drawn) {
             self.touch(id);
-        } else {
-            self.version.remove(id);
         }
     }
 
@@ -496,6 +522,19 @@ impl<S: 'static> Walk<'_, S> {
             Ok(el) => el,
             Err(error) => words(error, Type::Small, tokens(self.place.dark).error),
         };
+        let bound: Vec<(String, On<S>)> = match props.as_ref().and_then(|p| p.get("keys")) {
+            Some(Data::Map(keys)) => (keys.iter())
+                .filter_map(|(key, action)| {
+                    Some((key.clone(), self.action(id, action.as_str()?, "key", false)))
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let el = if bound.is_empty() {
+            el
+        } else {
+            kinds::keyed(el, bound)
+        };
         let el = match props.as_ref().and_then(|p| p.get("drag")) {
             Some(Data::Bool(true)) => kinds::carry(el, &self.place.carried, id),
             _ => el,
@@ -580,8 +619,9 @@ impl<S: 'static> Walk<'_, S> {
                     },
                     _ => Held::Nothing,
                 };
+                let (owner, data) = from.split_once('.').unwrap_or(("", from.as_str()));
                 let mut args = BTreeMap::from([
-                    ("surface".to_owned(), Data::from(from.clone())),
+                    ("surface".to_owned(), Data::from(data)),
                     ("id".to_owned(), Data::from(id.clone())),
                 ]);
                 args.extend(
@@ -614,6 +654,7 @@ impl<S: 'static> Walk<'_, S> {
                     screen.surface_moved();
                 }));
                 doors.borrow_mut().calls.push(Call {
+                    owner: Some(owner.to_owned()),
                     command: action.clone(),
                     args: Data::Map(args),
                     done,

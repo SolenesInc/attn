@@ -103,6 +103,7 @@ mod wire {
     mod module_pictures;
     mod module_screens;
     mod module_subjects;
+    mod module_surfaces;
     mod modules;
     mod new_agent;
     mod notebook;

@@ -1,0 +1,17 @@
+name  = "board"
+title = "Board"
+
+[screen.board]
+surface = "board"
+place   = "sidebar"
+
+[data.board]
+
+[program.board]
+run   = ["./board"]
+start = "always"
+
+[command.add]
+effect  = "record"
+by      = ["person", "agent"]
+program = "board"

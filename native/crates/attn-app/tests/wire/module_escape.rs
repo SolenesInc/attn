@@ -23,7 +23,7 @@ fn placed(name: &str, source: &str, place: &str) -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "screen".into(),
             place: place.into(),
-            script: "screen.luau".into(),
+            script: Some("screen.luau".into()),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

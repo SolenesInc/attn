@@ -101,14 +101,16 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
             ModuleScreen {
                 name: "notes".into(),
                 place: "sidebar".into(),
-                script: "notes.luau".into(),
+                script: Some("notes.luau".into()),
+                surface: None,
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 title: None,
                 name: "save".into(),
                 place: "title-bar".into(),
-                script: "save.luau".into(),
+                script: Some("save.luau".into()),
+                surface: None,
                 at: Some("end".into()),
             },
         ],
@@ -192,7 +194,8 @@ fn the_reply_module() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "reply".into(),
             place: "sidebar".into(),
-            script: "reply.luau".into(),
+            script: Some("reply.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -757,7 +760,8 @@ fn the_probe_module(version: i64, script: &str) -> ModuleSourceEvent {
         title: None,
         name: name.into(),
         place: place.into(),
-        script: format!("{name}.luau"),
+        script: Some(format!("{name}.luau")),
+        surface: None,
         at: at.map(str::to_owned),
     };
     ModuleSourceEvent {
@@ -891,7 +895,8 @@ fn the_chats_module() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "chats".into(),
             place: "tile".into(),
-            script: "chats.luau".into(),
+            script: Some("chats.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -961,7 +966,8 @@ fn the_watch_module() -> ModuleSourceEvent {
         title: None,
         name: name.into(),
         place: place.into(),
-        script: format!("{name}.luau"),
+        script: Some(format!("{name}.luau")),
+        surface: None,
         at: at.map(str::to_owned),
     };
     ModuleSourceEvent {
@@ -1094,7 +1100,8 @@ fn the_runs_module() -> ModuleSourceEvent {
             title: None,
             name: "runs".into(),
             place: "title-bar".into(),
-            script: "runs.luau".into(),
+            script: Some("runs.luau".into()),
+            surface: None,
             at: Some("end".into()),
         }],
         ..ModuleSourceEvent::new()
@@ -1187,7 +1194,7 @@ fn the_programs_module() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "panel".into(),
             place: "tile".into(),
-            script: "panel.luau".into(),
+            script: Some("panel.luau".into()),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -1284,7 +1291,8 @@ fn titled_module(module: &str, title: &str, screens: &[(&str, Option<&str>)]) ->
                 name: (*name).into(),
                 title: title.map(str::to_owned),
                 place: "tile".into(),
-                script: "still.luau".into(),
+                script: Some("still.luau".into()),
+                surface: None,
                 ..ModuleScreen::default()
             })
             .collect(),

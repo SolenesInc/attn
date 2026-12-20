@@ -61,8 +61,9 @@ pub(crate) struct Doors {
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
 
 /// An attn command a screen ran with `attn.run`, or an action a surface's node ran, and what
-/// takes its outcome.
+/// takes its outcome. A surface's action names the module that owns the surface.
 pub(crate) struct Call {
+    pub(crate) owner: Option<String>,
     pub(crate) command: String,
     pub(crate) args: Data,
     pub(crate) done: Done,
@@ -369,6 +370,7 @@ pub(crate) fn bind_attn(
         }
         at_press.raw_set(lua.current_thread(), typed)?;
         d.calls.push(Call {
+            owner: None,
             command,
             args,
             done: Done::Script(done),

@@ -71,13 +71,13 @@ fn the_pages_module() -> ModuleSourceEvent {
             ModuleScreen {
                 name: "index".into(),
                 place: "tile".into(),
-                script: "index.luau".into(),
+                script: Some("index.luau".into()),
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 name: "page".into(),
                 place: "tile".into(),
-                script: "page.luau".into(),
+                script: Some("page.luau".into()),
                 ..ModuleScreen::default()
             },
         ],

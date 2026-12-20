@@ -50,7 +50,7 @@ fn album(pages: &str) -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "album".into(),
             place: "sidebar".into(),
-            script: "album.luau".into(),
+            script: Some("album.luau".into()),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

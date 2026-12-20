@@ -99,7 +99,8 @@ fn the_menus_module() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "menus".into(),
             place: "sidebar".into(),
-            script: "menus.luau".into(),
+            script: Some("menus.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -291,7 +292,8 @@ fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed
         screens: vec![ModuleScreen {
             name: "texts".into(),
             place: "sidebar".into(),
-            script: "texts.luau".into(),
+            script: Some("texts.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

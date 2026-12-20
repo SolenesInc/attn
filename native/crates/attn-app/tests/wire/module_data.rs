@@ -29,7 +29,8 @@ fn the_tasks_module() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "tasks".into(),
             place: "tile".into(),
-            script: "tasks.luau".into(),
+            script: Some("tasks.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

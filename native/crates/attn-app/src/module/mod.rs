@@ -25,6 +25,7 @@ pub(crate) use pastes::{Pastes, pasted};
 
 pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
+pub(crate) const SURFACES: &str = "surfaces_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
 const TITLE_BAR: &str = "module.title-bar";
@@ -60,8 +61,15 @@ pub(crate) struct Screen {
     pub(crate) title: String,
     pub(crate) place: String,
     at: At,
-    entry: String,
+    draws: Draws,
     files: Arc<BTreeMap<String, String>>,
+}
+
+/// What a screen runs: its Luau script, or the surface its module keeps under a data name.
+#[derive(Clone)]
+enum Draws {
+    Script(String),
+    Surface(String),
 }
 
 impl Screen {
@@ -74,20 +82,23 @@ impl Screen {
     }
 
     fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
-        let pictures = (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
-        let given = attn_tile::Given {
-            dark: t.dark,
-            subject,
-            ..attn_tile::Given::default()
-        };
-        (state.views.scripts).draw_screen(
-            key,
-            name,
-            &self.entry,
-            &self.files,
-            Some(&pictures),
-            given,
-        )
+        let scripts = &state.views.scripts;
+        match &self.draws {
+            Draws::Script(entry) => {
+                let pictures =
+                    (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
+                let given = attn_tile::Given {
+                    dark: t.dark,
+                    subject,
+                    ..attn_tile::Given::default()
+                };
+                scripts.draw_screen(key, name, entry, &self.files, Some(&pictures), given)
+            }
+            Draws::Surface(data) => {
+                let from = format!("{}.{data}", self.module);
+                scripts.draw_surface_screen(key, name, &from, t.dark)
+            }
+        }
     }
 }
 
@@ -95,16 +106,24 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
     if !enabled(facts) {
         return Vec::new();
     }
+    let surfaces = setting::on(&facts.settings, SURFACES);
     (facts.modules.iter())
         .flat_map(|(module, source)| {
-            source.screens.iter().map(|screen| Screen {
-                module: module.clone(),
-                name: screen.name.clone(),
-                title: titled(source, screen),
-                place: screen.place.clone(),
-                at: At::of(screen.at.as_deref()),
-                entry: screen.script.clone(),
-                files: source.files.clone(),
+            source.screens.iter().filter_map(move |screen| {
+                let draws = match (&screen.script, &screen.surface) {
+                    (Some(script), _) => Draws::Script(script.clone()),
+                    (None, Some(surface)) if surfaces => Draws::Surface(surface.clone()),
+                    _ => return None,
+                };
+                Some(Screen {
+                    module: module.clone(),
+                    name: screen.name.clone(),
+                    title: titled(source, screen),
+                    place: screen.place.clone(),
+                    at: At::of(screen.at.as_deref()),
+                    draws,
+                    files: source.files.clone(),
+                })
             })
         })
         .collect()
@@ -845,6 +864,9 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
     };
+    if setting::on(&state.facts.settings, SURFACES) {
+        state.views.scripts.show_surfaces();
+    }
     let changes = state.modules.feed(&state.facts, seen);
     if state.facts.phones.is_none()
         && !state.modules.phones_asked
@@ -902,10 +924,14 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
     };
     let Called {
         tile,
+        owner,
         command,
         args,
         outcome,
     } = called;
+    if let Some(module) = owner {
+        return run_command(state, module, command, &args, outcome, tx);
+    }
     if command == DATA_PUT || command == DATA_REMOVE {
         return change_data(state, &tile, &command, &args, outcome, tx);
     }
@@ -1036,7 +1062,7 @@ fn run_own(
     key: &TileKey,
     command: String,
     args: &Data,
-    mut outcome: attn_tile::Outcome,
+    outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
     let Some(module) = module_of(&state.facts, key) else {
@@ -1044,6 +1070,19 @@ fn run_own(
             "attn.run(\"{command}\"): the screen's module is gone"
         ));
     };
+    run_command(state, module, command, args, outcome, tx);
+}
+
+/// Runs `module`'s own command on the home, which answers with its outcome: a screen's
+/// `attn.run` of its module's command, or the action of a node of the surface `module` owns.
+fn run_command(
+    state: &mut State,
+    module: String,
+    command: String,
+    args: &Data,
+    mut outcome: attn_tile::Outcome,
+    tx: &mut Tx,
+) {
     let args = match crate::view::value_of(args) {
         serde_json::Value::Object(fields) => Some(fields.into_iter().collect()),
         _ => None,

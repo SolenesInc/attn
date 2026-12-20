@@ -64,7 +64,7 @@ fn children(args: &mut NodeArgs) -> El {
     children.into_iter().fold(col(), El::child)
 }
 
-fn key_name(k: &KeyEvent) -> Option<String> {
+pub(crate) fn key_name(k: &KeyEvent) -> Option<String> {
     use rune::Key;
     Some(
         match &k.key {

@@ -39,14 +39,16 @@ fn the_sessions_module() -> ModuleSourceEvent {
             ModuleScreen {
                 name: "sessions".into(),
                 place: "sidebar".into(),
-                script: "sessions.luau".into(),
+                script: Some("sessions.luau".into()),
+                surface: None,
                 ..ModuleScreen::default()
             },
             ModuleScreen {
                 title: None,
                 name: "bar".into(),
                 place: "title-bar".into(),
-                script: "bar.luau".into(),
+                script: Some("bar.luau".into()),
+                surface: None,
                 at: Some("middle".into()),
             },
         ],

@@ -78,6 +78,9 @@ impl<K> Default for Follow<K> {
 #[derive(Debug)]
 pub struct Called<K = String> {
     pub tile: K,
+    /// The module that owns the surface whose node ran this action, which runs it as its own
+    /// command; none for a command a script ran.
+    pub owner: Option<String>,
     pub command: String,
     pub args: Data,
     pub outcome: Outcome,
@@ -143,7 +146,8 @@ impl std::fmt::Debug for Outcome {
     }
 }
 
-/// A tile's script: a view's one file, or a module's files and the screen that starts them.
+/// A tile's script: a view's one file, a module's files and the screen that starts them, or the
+/// one line a surface screen runs to draw the surface its module keeps under `from`.
 #[derive(Clone)]
 enum Source {
     View(ViewPartScript),
@@ -151,13 +155,19 @@ enum Source {
         entry: String,
         files: Arc<BTreeMap<String, String>>,
     },
+    Surface {
+        from: String,
+    },
 }
+
+const SURFACE_SCREEN: &str = "surface.luau";
 
 impl Source {
     fn file(&self) -> &str {
         match self {
             Source::View(part) => &part.file,
             Source::Module { entry, .. } => entry,
+            Source::Surface { .. } => SURFACE_SCREEN,
         }
     }
 
@@ -169,6 +179,13 @@ impl Source {
                     sources.with(path, text.as_str())
                 })
             }
+            Source::Surface { from } => Sources::new().with(
+                SURFACE_SCREEN,
+                format!(
+                    "local ui = require(\"@rune/ui\")\nreturn {{ render = function() return ui.surface({{ from = {from:?} }}) end }}\n"
+                )
+                .as_str(),
+            ),
         }
         .entry(self.file())
     }
@@ -186,6 +203,7 @@ impl Source {
                     files: fb,
                 },
             ) => a == b && (Arc::ptr_eq(fa, fb) || fa == fb),
+            (Source::Surface { from: a }, Source::Surface { from: b }) => a == b,
             _ => false,
         }
     }
@@ -415,6 +433,18 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             files: files.clone(),
         };
         self.draw_source(key, name, source, u64::from(given.dark), pictures, || given)
+    }
+
+    /// The body of a module's surface screen drawn at `key`: the surface the module keeps under
+    /// `from`, `<module>.<data>`, drawn as a screen whose script is `ui.surface` alone.
+    pub fn draw_surface_screen(&self, key: &K, name: &str, from: &str, dark: bool) -> El {
+        let source = Source::Surface {
+            from: from.to_owned(),
+        };
+        self.draw_source(key, name, source, u64::from(dark), None, || Given {
+            dark,
+            ..Given::default()
+        })
     }
 
     fn draw_source(
@@ -728,7 +758,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                             script.fire("changed", [Data::from("box"), Data::Nil])
                         });
                     }
-                    Source::Module { .. } => tile.screen.resized(),
+                    Source::Module { .. } | Source::Surface { .. } => tile.screen.resized(),
                 }
                 follow.changed = true;
             }
@@ -780,6 +810,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
             follow.called.extend(calls.into_iter().map(|call| Called {
                 tile: tile.key.borrow().clone(),
+                owner: call.owner,
                 command: call.command,
                 args: call.args,
                 outcome: Outcome {
@@ -1160,7 +1191,7 @@ fn start<S: 'static>(
     fields: Option<FieldsOf<S>>,
     pastes: Option<Paste<S>>,
 ) -> Script {
-    let screen = matches!(source, Source::Module { .. }).then_some(screen);
+    let screen = matches!(source, Source::Module { .. } | Source::Surface { .. }).then_some(screen);
     let options = options::<S>(source.file(), doors, screen, fields, pastes);
     Script::with_options(key, source.sources(), options)
 }

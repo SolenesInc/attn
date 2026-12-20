@@ -64,7 +64,8 @@ fn module(version: i64) -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "drops".into(),
             place: "sidebar".into(),
-            script: "drops.luau".into(),
+            script: Some("drops.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

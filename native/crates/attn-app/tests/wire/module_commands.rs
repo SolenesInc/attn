@@ -54,7 +54,8 @@ fn runs_of(script: &str) -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "runs".into(),
             place: "sidebar".into(),
-            script: "runs.luau".into(),
+            script: Some("runs.luau".into()),
+            surface: None,
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()

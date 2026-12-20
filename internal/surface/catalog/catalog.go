@@ -52,7 +52,7 @@ var gap = Prop{Name: "gap", Type: Choice, Choices: Gaps, Doc: "the room between 
 var Common = []Prop{
 	{Name: "drag", Type: Flag, Doc: "the person may drag the node onto a node that takes a drop. attn draws the drag"},
 	{Name: "drop", Type: Action, Doc: "the action a drop on the node runs"},
-	{Name: "keys", Type: Keys, Doc: "maps a key, such as `Backspace`, `Space`, `Return` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it"},
+	{Name: "keys", Type: Keys, Doc: "maps a key, such as `Backspace`, `Space`, `Enter`, `Left` or `e`, to the action it runs while the node has the keyboard; the node takes the keyboard when the person presses it or tabs to it"},
 }
 
 // KeyFields is what a key's action hears.

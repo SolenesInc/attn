@@ -9,8 +9,10 @@ use std::sync::Arc;
 
 use attn_ui::Tokens;
 use attn_ui::blocks::{Apart, Card, Inline, Stack};
-use attn_ui::system::{Button, Check, FieldState, Look, Type, line_box, tinted_pill, words};
-use rune::{Color, DragPayload, El, Tx};
+use attn_ui::system::{
+    Button, Check, FieldState, ListRow, Look, Type, line_box, tinted_pill, words,
+};
+use rune::{Color, DragPayload, El, KeyEvent, Tx};
 use rune_kit::TextInput;
 use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
@@ -126,10 +128,20 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         "col" => {
             let head = (props.text("head"))
                 .map(|head| words(head.to_owned(), Type::Label, t.text_secondary));
-            Stack::spaced(apart(&props))
-                .key(key)
+            let stack = Stack::spaced(apart(&props))
+                .key(key.clone())
                 .children(head)
-                .children(children)
+                .children(children);
+            let col = if props.flag("well") {
+                ListRow::well(format!("{key}.well"), true, &t).child(stack)
+            } else {
+                stack
+            };
+            if props.flag("grow") {
+                col.grow_from(1.0, 0.0)
+            } else {
+                col
+            }
         }
         "card" => {
             let card = Card::new(key).push_all(children).build(&t);
@@ -226,6 +238,27 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             .child(words(said, Type::Small, t.error).wrap()),
         None => el,
     })
+}
+
+/// A node that takes the keyboard when pressed or tabbed to, and runs the action each of its
+/// bound keys names, with the key's name.
+pub(crate) fn keyed<S: 'static>(el: El, bound: Vec<(String, On<S>)>) -> El {
+    el.focusable(true)
+        .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+            let Some(name) = crate::nodes::key_name(k) else {
+                return false;
+            };
+            match bound
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(&name))
+            {
+                Some((key, on)) => {
+                    on(s, tx, vec![("key", Data::from(key.clone()))]);
+                    true
+                }
+                None => false,
+            }
+        })
 }
 
 /// What a drag carries: the node's id, and the surface or tile it came from, so only that one
