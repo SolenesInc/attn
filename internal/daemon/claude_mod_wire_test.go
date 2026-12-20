@@ -305,9 +305,7 @@ func TestLosingTheModReturnsWhatItHeldInTheOrderItAcceptedIt(t *testing.T) {
 		{"a reload", func(w *world, run *fakeagent.Run) { run.ModReload() }},
 		{"a mod that stops polling until it reloads", func(w *world, run *fakeagent.Run) {
 			waits := w.PauseAt(pausepoint.ReturnedInputWaits)
-			run.ModStopPolling()
-			w.awaitTimer(claudemod.ReachTimer)
-			w.advance(claudeModReachWindow)
+			modLost(w, run)
 			waits.Await()
 			waits.Release()
 			run.ModReload()
