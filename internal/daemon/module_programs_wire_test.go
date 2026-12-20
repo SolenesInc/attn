@@ -26,7 +26,8 @@ import (
 // feedAdapter is a module program as a person writes one: it records its pid, leaves a cache beside
 // itself as Python does, puts its pid into the module's data, and exits when its stdin closes. A file named crash in its control folder makes it
 // exit at once; one named stubborn makes it outlive its stdin, as an adapter that holds a session
-// file would.
+// file would; one named farewell makes it put a last value once its stdin closes, as an adapter
+// that marks what it was still sending.
 const feedAdapter = `#!/bin/sh
 ctl=%q
 echo $$ >> "$ctl/pids"
@@ -35,6 +36,7 @@ mkdir -p __pycache__ && echo cache > __pycache__/adapter.pyc
 printf '{"put":["inbox","files"],"value":"%%s"}\n' "$ATTN_MODULE_FILES"
 printf '{"put":["inbox","pid"],"value":%%s}\n' "$$"
 while IFS= read -r line; do :; done
+[ -f "$ctl/farewell" ] && printf '{"put":["inbox","last"],"value":"stopped while sending"}\n'
 [ -f "$ctl/stubborn" ] && exec sleep 86400
 exit 0
 `
@@ -368,6 +370,29 @@ cat >/dev/null
 		if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: path}); got.Value != nil {
 			t.Fatalf("%s holds %d bytes after a line over the cap, want nothing: attn read nothing past it", path, len(fmt.Sprint(got.Value)))
 		}
+	}
+}
+
+func TestWhatAProgramPutsAfterItIsStoppedCountsUntilItExits(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	ctl := newFeedModule(t, w, cli)
+	if err := os.WriteFile(filepath.Join(ctl, "farewell"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	awaitAdapterPID(app, mark)
+
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramResult](t, cli, "module stop", command.ModuleStopArgs{Module: "feed", Program: "adapter"})
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/last" && m.Changes[0].Value == "stopped while sending"
+	})
+	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/last"}); got.Value != "stopped while sending" {
+		t.Fatalf("module data get feed inbox/last = %v, want what the program put as it stopped", got.Value)
 	}
 }
 

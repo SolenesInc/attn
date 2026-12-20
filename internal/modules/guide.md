@@ -109,7 +109,7 @@ An agent writes the same data from the command line with `attn module data put <
 
 ## Programs
 
-A program is a process at the home that keeps the module's data and runs its commands. attn starts it only once the person starts it, and `attn module programs` says how each runs and names the file that holds its standard error. It runs in a fresh copy of the applied version's files, so it keeps what must outlast it, such as caches and journals, in the folder `ATTN_MODULE_FILES` names. attn closes its standard input to stop it.
+A program is a process at the home that keeps the module's data and runs its commands. attn starts it only once the person starts it, and `attn module programs` says how each runs and names the file that holds its standard error. It runs in a fresh copy of the applied version's files, so it keeps what must outlast it, such as caches and journals, in the folder `ATTN_MODULE_FILES` names. attn closes its standard input to stop it, and ends it 3 seconds later. What it writes until it exits still counts, so a program can mark what it was still doing, unless attn has started it again by then.
 
 A program writes one JSON object a line to its standard output:
 

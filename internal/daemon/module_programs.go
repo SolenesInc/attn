@@ -280,9 +280,6 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		d.programAnswered(p, line.Done, line.Outcome, line.Reason)
 		return
 	}
-	if p.stopped.Load() {
-		return
-	}
 	var change modules.Change
 	switch {
 	case line.Put != nil && line.Remove == nil:
@@ -298,7 +295,21 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		p.complain("a line with no one put, remove or done: %s", raw)
 		return
 	}
-	if _, err := d.changeModuleData(p.key.profile, p.source.Manifest, change); err != nil {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if ps.processes[p.key] != p {
+		return
+	}
+	manifest := p.source.Manifest
+	if p.stopped.Load() {
+		source, err := d.modules.Running(p.key.profile, p.key.module)
+		if err != nil {
+			return
+		}
+		manifest = source.Manifest
+	}
+	if _, err := d.changeModuleData(p.key.profile, manifest, change); err != nil {
 		p.complain("%s: %v", strings.Join(change.Path, "/"), err)
 	}
 }
