@@ -8,7 +8,7 @@ Change a module only when the person asks for a change to what attn shows. A mod
 
 1. Run `attn module ls` to find the module, and `attn module show <module>` to see its screens and places.
 2. Run `attn module edit <module>`. It prints the module's folder. The first edit of a built-in module copies it into your profile.
-3. Read the screen's script in that folder. Run `attn module guide types` for every field of the data a screen reads.
+3. Read the screen's script in that folder. Run `attn module guide types` for every field of the data a screen reads. On the desktop a screen also reads what only the app knows: the agents on screen, crew members, harness names, automation runs, the keys bound to attn's actions and unread critical notifications. The phone feeds none of these, so a screen draws without them there.
 4. Edit the script. Keep the first argument of each `kept.list` call and the `key` of each `ui.list` as they are (see "How a screen draws"). attn matches the new version's lists to the old ones by them, so the person's cursor and scroll position stay where they were.
 5. Run `attn module apply <module>`. attn checks the folder, starts each screen once against empty data, and refuses a folder with a problem, naming it. The running version stays until an apply succeeds.
 6. Run `attn module show <module>` once the person has used the screen. It lists, for each screen, the errors its draw or handlers raised, with the line. Fix each one and apply again. A screen that no window shows has no problems listed, so ask the person to open it first.

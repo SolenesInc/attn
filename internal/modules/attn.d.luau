@@ -11,6 +11,15 @@
 --   attn.beds        key: bed id        Bed: every bed of the profile
 --   attn.settings    key: setting name  string: "true" or "false" for a switch, read with
 --                                       read.value("attn", "settings", name)
+-- On the desktop only, not on the phone:
+--   attn.shown       key: session id    Shown: each agent in a tile on screen, and the one the person acts on
+--   attn.crew        key: member id     Crew: each crew member of the profile
+--   attn.harnesses   key: harness id    Harness: each harness a session's agent names
+--   attn.runs        key: session id    Run: each agent an automation started, itself or through
+--                                       the agents that delegated to it
+--   attn.keys        key: action id     string: the keys bound to the action, as attn's menus write them
+--   attn.notifications                  unread: number, critical: number, and critical_title: string
+--                                       while a critical notification is unread
 
 export type Placement = {
 	desktop: string, -- the id of the desktop the agent is on
@@ -24,6 +33,26 @@ export type Desktop = {
 	current: boolean, -- true for the desktop the app shows
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
+}
+
+export type Shown = {
+	on_screen: boolean, -- true for the agent the person acts on
+}
+
+export type Crew = {
+	name: string,
+	chief: boolean, -- true for the profile's Chief
+	session: string?, -- the member's session while it is in session
+}
+
+export type Harness = {
+	name: string, -- the name attn shows for the harness
+}
+
+export type Run = {
+	automation: string, -- the automation's name
+	definition: number, -- the automation's id
+	superseded: boolean, -- true once a newer run of the automation replaced it
 }
 
 export type Machine = {

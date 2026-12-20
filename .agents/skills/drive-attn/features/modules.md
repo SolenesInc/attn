@@ -13,6 +13,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 ## Sub-features
 
 - `module-commands`: `attn module ls|show|new|edit|apply|undo|restore|remove`, each script checked by `attn-module-check` before the app receives it.
+- `app-data`: on the desktop only, `attn.shown` (agents in tiles on screen, `on_screen` for the one acted on), `attn.crew`, `attn.harnesses`, `attn.runs` (the automation behind each agent), `attn.keys` (keys by action id) and `attn.notifications` (`unread`, `critical`, `critical_title`).
 - `module-guide`: `attn module guide` teaches agents to write or change a module. `attn module guide types` gives the Luau types of what a screen reads: `internal/modules/attn.d.luau`, which also lists every list attn feeds a screen, and `Session` reflected from `protocol.Session`.
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of attn's sidebar.
 - `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.

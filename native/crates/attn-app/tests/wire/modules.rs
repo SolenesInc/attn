@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use attn_app::Action;
+use attn_app::{Action, Keymap};
 use attn_protocol::{
-    GardenBed, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
-    Seed, Session,
+    AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, Seed,
+    Session,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -493,7 +494,7 @@ const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
 const FIELDS: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
-local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds" }
+local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs" }
 local fed: { [string]: string } = {}
 local function fields(item): string
 	local names = {}
@@ -524,6 +525,60 @@ return {
 	end,
 }
 "#;
+
+const HINTS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local agents = kept.list("attn.sessions", {
+	order = function(s)
+		return { "all", s.id }
+	end,
+	row = function(s, read)
+		local keys = read.value("attn", "keys", "session.jumpToWaiting") or "none"
+		local critical = read.value("attn", "notifications", "critical") or 0
+		local title = read.value("attn", "notifications", "critical_title") or "none"
+		return ui.text(`keys={keys} critical={critical} title={title}`, { key = "hint." .. s.id })
+	end,
+})
+return {
+	render = function()
+		return ui.list({ key = "hints", from = agents })
+	end,
+}
+"#;
+
+#[test]
+fn a_screen_reads_the_keys_of_attns_actions_and_the_unread_critical_notifications() {
+    let mut world = started(vec![turn("a", 5)]);
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), HINTS.to_owned())]),
+        ..the_sessions_module()
+    });
+    let keymap = Keymap::from_setting(None, attn_testkit::platform());
+    let keys = (keymap.binding(&Action::SessionJumpToWaiting))
+        .map(|binding| keymap.label(binding))
+        .expect("jump to waiting has keys by default");
+    let says = |world: &World, critical: i64, title: &str| {
+        let want = format!("keys={keys} critical={critical} title={title}");
+        (sidebar(world).into_iter()).any(|node| node.name.as_deref() == Some(want.as_str()))
+    };
+    world.settle_until("the row shows the keys", |world| says(world, 0, "none"));
+    world.daemon.emit(NotificationsUpdatedMessage {
+        unread_count: 3,
+        unread_critical_count: 1,
+        critical_title: Some("Plugin stopped".into()),
+        ..NotificationsUpdatedMessage::new()
+    });
+    world.settle_until("the row shows the critical notification", |world| {
+        says(world, 1, "Plugin stopped")
+    });
+    world.daemon.emit(NotificationsUpdatedMessage {
+        unread_count: 2,
+        ..NotificationsUpdatedMessage::new()
+    });
+    world.settle_until("the row shows it read", |world| says(world, 0, "none"));
+}
 
 fn declared(luau_type: &str) -> Vec<String> {
     let head = format!("export type {luau_type} = {{\n");
@@ -557,7 +612,22 @@ fn fed(world: &World, list: &str) -> Vec<String> {
 
 #[test]
 fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
-    let mut state = queue(one_desktop(vec![staked("a", "s-1")]));
+    let run = Session {
+        automation: Some(AutomationProvenance {
+            definition_id: 7,
+            definition_name: "Nightly".into(),
+            ..AutomationProvenance::default()
+        }),
+        ..session("r", "idle")
+    };
+    let mut state = queue(one_desktop(vec![staked("a", "s-1"), run.clone()]));
+    state.crew = Some(vec![CrewMember {
+        id: "scout".into(),
+        name: "Scout".into(),
+        profile_id: "work".into(),
+        binding_session: Some("a".into()),
+        ..CrewMember::default()
+    }]);
     state.asks = Some(vec![super::asks::ask(
         "ask-1",
         "a",
@@ -575,6 +645,11 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         files: BTreeMap::from([("sessions.luau".to_owned(), FIELDS.to_owned())]),
         ..the_sessions_module()
     });
+    world.daemon.emit(HarnessCatalogMessage {
+        harnesses: attn_testkit::built_in_harnesses(),
+        ..HarnessCatalogMessage::new()
+    });
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
     let lists = [
         ("placements", "Placement"),
         ("desktops", "Desktop"),
@@ -582,6 +657,10 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("asks", "Asks"),
         ("seeds", "Seed"),
         ("beds", "Bed"),
+        ("shown", "Shown"),
+        ("crew", "Crew"),
+        ("harnesses", "Harness"),
+        ("runs", "Run"),
     ];
     world.settle_until("the screen saw an item of every list", |world| {
         lists.iter().all(|(list, _)| !fed(world, list).is_empty())

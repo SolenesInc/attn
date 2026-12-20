@@ -14,6 +14,7 @@ use rune::{El, Tx, col};
 use crate::State;
 use crate::setting;
 
+mod app_data;
 pub(crate) mod commands;
 use crate::sidebar::{actions, snooze};
 
@@ -413,6 +414,18 @@ pub(crate) struct Feed {
     module_data_at: usize,
     module_data: BTreeMap<String, Arc<ModuleData>>,
     second: Option<i64>,
+    shown: (Option<String>, Vec<String>),
+    notifications: Option<attn_client::Notifications>,
+    crew_at: usize,
+    harnesses_at: usize,
+    keymap_at: usize,
+}
+
+/// What the app alone knows, fed beside the home's data.
+pub(crate) struct Seen<'a> {
+    on_screen: Option<String>,
+    tiles: Vec<String>,
+    keymap: &'a Arc<crate::Keymap>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -442,7 +455,7 @@ impl Feed {
         *old = now;
     }
 
-    fn feed(&mut self, facts: &Facts) -> Vec<Change> {
+    fn feed(&mut self, facts: &Facts, seen: Seen) -> Vec<Change> {
         let mut changes = Vec::new();
         let profile = facts.profiles.selected.clone();
         if self.profile.as_ref() != Some(&profile) {
@@ -544,6 +557,35 @@ impl Feed {
             let (seeds, beds) = seeds_and_beds(facts, &mine);
             self.slice("seeds", seeds, &mut changes);
             self.slice("beds", beds, &mut changes);
+        }
+        if sessions_moved {
+            self.slice("runs", app_data::runs(facts, &mine), &mut changes);
+        }
+        let shown = (seen.on_screen, seen.tiles);
+        if shown != self.shown {
+            self.slice(
+                "shown",
+                app_data::shown(shown.0.as_deref(), &shown.1),
+                &mut changes,
+            );
+            self.shown = shown;
+        }
+        if self.notifications.as_ref() != Some(&facts.notifications) {
+            self.notifications = Some(facts.notifications.clone());
+            let notifications = app_data::notifications(&facts.notifications);
+            self.slice("notifications", notifications, &mut changes);
+        }
+        if at(&facts.crew) != self.crew_at {
+            self.crew_at = at(&facts.crew);
+            self.slice("crew", app_data::crew(facts), &mut changes);
+        }
+        if at(&facts.harnesses) != self.harnesses_at {
+            self.harnesses_at = at(&facts.harnesses);
+            self.slice("harnesses", app_data::harnesses(facts), &mut changes);
+        }
+        if at(seen.keymap) != self.keymap_at {
+            self.keymap_at = at(seen.keymap);
+            self.slice("keys", app_data::keys(seen.keymap), &mut changes);
         }
         if at(&facts.module_data) != self.module_data_at {
             self.module_data_at = at(&facts.module_data);
@@ -719,11 +761,23 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
     machines
 }
 
-pub(crate) fn feed(state: &mut State) {
+pub(crate) fn feed(state: &mut State, tx: &Tx) {
     if !enabled(&state.facts) {
         return;
     }
-    let changes = state.modules.feed(&state.facts);
+    let seen = Seen {
+        on_screen: state.window.on_screen(&state.facts),
+        tiles: (crate::desktop::bodies_on_screen(state, tx))
+            .map(|(desktop, leaves)| {
+                (desktop.panes.iter())
+                    .filter(|pane| leaves.contains(&pane.pane_id))
+                    .map(|pane| pane.session_id.clone())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        keymap: &state.keymap,
+    };
+    let changes = state.modules.feed(&state.facts, seen);
     if !changes.is_empty() {
         state.views.scripts.apply(changes);
     }

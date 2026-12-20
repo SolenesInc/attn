@@ -332,7 +332,7 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
 }
 
 pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    crate::module::feed(state);
+    crate::module::feed(state, tx);
     let mut shown = shown(state, tx);
     shown.extend(crate::module::shown(state, tx));
     hand_keyboard(state, &shown, tx);

@@ -32,7 +32,7 @@ fn phase(run: &Session, facts: &Facts, now_ms: i64) -> u8 {
     }
 }
 
-fn started_by<'a>(
+pub(crate) fn started_by<'a>(
     session: &'a Session,
     by_id: &HashMap<&str, &'a Session>,
 ) -> Option<&'a AutomationProvenance> {
