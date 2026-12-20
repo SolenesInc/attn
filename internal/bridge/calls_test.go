@@ -14,7 +14,6 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"golang.org/x/crypto/ssh"
 )
 
 type echo struct {
@@ -24,7 +23,7 @@ type echo struct {
 
 func answering(self string) bridge.Handlers {
 	return bridge.Handlers{
-		"echo": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		"echo": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			go bridge.Answer(incoming, func(_ context.Context, request []byte) (any, error) {
 				var in echo
 				if err := json.Unmarshal(request, &in); err != nil {
@@ -33,7 +32,7 @@ func answering(self string) bridge.Handlers {
 				return echo{From: self, N: in.N}, nil
 			})
 		},
-		"refuse": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		"refuse": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			go bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) { return nil, errors.New("terminal t-1 is not here") })
 		},
 	}
@@ -99,7 +98,7 @@ func TestBridgeCallsCarryRequestsLargerThanTheOpenPayload(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)
 		kind := strings.Repeat("k", 64)
-		w.cfg.Handlers = bridge.Handlers{kind: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{kind: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			go bridge.Answer(incoming, func(_ context.Context, request []byte) (any, error) { return len(request), nil })
 		}}
 		w.start()
@@ -124,7 +123,7 @@ func TestBridgeHandlersSeeCallsInSendOrder(t *testing.T) {
 		w := pair(t)
 		var arrived []int
 		release := make(chan struct{})
-		w.cfg.Handlers = bridge.Handlers{"write": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{"write": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			var in echo
 			if err := json.Unmarshal(incoming.ExtraData(), &in); err != nil {
 				t.Error(err)
@@ -162,18 +161,18 @@ func TestBridgeHandlersSeeCallsInSendOrder(t *testing.T) {
 func TestBridgeChannelsEndWithTheTransport(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)
-		served := make(chan ssh.Channel, 1)
+		served := make(chan bridge.Channel, 1)
 		w.cfg.Handlers = bridge.Handlers{
-			"stream": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			"stream": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				channel, requests, err := incoming.Accept()
 				if err != nil {
 					t.Error(err)
 					return
 				}
-				go ssh.DiscardRequests(requests)
+				go bridge.DiscardRequests(requests)
 				served <- channel
 			},
-			"hang": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			"hang": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				go bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) { <-w.ctx.Done(); return nil, nil })
 			},
 		}
@@ -183,7 +182,7 @@ func TestBridgeChannelsEndWithTheTransport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		go ssh.DiscardRequests(requests)
+		go bridge.DiscardRequests(requests)
 		remote := <-served
 		pending := make(chan error, 1)
 		go func() { pending <- client.Call(context.Background(), "hang", echo{}, nil) }()
@@ -193,7 +192,7 @@ func TestBridgeChannelsEndWithTheTransport(t *testing.T) {
 		synctest.Wait()
 		<-client.Done()
 		<-server.Done()
-		for side, channel := range map[string]ssh.Channel{"home": opened, "outpost": remote} {
+		for side, channel := range map[string]bridge.Channel{"home": opened, "outpost": remote} {
 			if _, err := channel.Read(make([]byte, 1)); err != io.EOF {
 				t.Fatalf("%s channel read after the transport ended: %v", side, err)
 			}
@@ -250,13 +249,13 @@ func TestBridgeCallEndsWithTheTransportWhileItsChannelOpenHasNotReturned(t *test
 func TestBridgeIdleChannelKeepsHeartbeats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)
-		w.cfg.Handlers = bridge.Handlers{"stream": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{"stream": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			channel, requests, err := incoming.Accept()
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			go ssh.DiscardRequests(requests)
+			go bridge.DiscardRequests(requests)
 			go func() { <-w.ctx.Done(); _ = channel.Close() }()
 		}}
 		w.start()
@@ -265,7 +264,7 @@ func TestBridgeIdleChannelKeepsHeartbeats(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		go ssh.DiscardRequests(requests)
+		go bridge.DiscardRequests(requests)
 		defer channel.Close()
 		time.Sleep(time.Minute)
 		synctest.Wait()
@@ -283,7 +282,7 @@ func TestBridgeCallCancellationEndsItsHandler(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)
 		entered, ended := make(chan struct{}), make(chan struct{})
-		w.cfg.Handlers = bridge.Handlers{"wait": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{"wait": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			go bridge.Answer(incoming, func(ctx context.Context, _ []byte) (any, error) {
 				close(entered)
 				<-ctx.Done()
@@ -311,9 +310,9 @@ func TestABridgeThatEndsBeforeItsHandlersAreRecordedRunsNoHandler(t *testing.T) 
 		w.start()
 		ran := make(chan struct{}, 1)
 		never := make(chan struct{})
-		client, _, err := w.dialConfig(bridge.DialConfig{Self: home, HandlersAfter: never, Handlers: bridge.Handlers{"echo": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		client, _, err := w.dialConfig(bridge.DialConfig{Self: home, HandlersAfter: never, Handlers: bridge.Handlers{"echo": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			ran <- struct{}{}
-			_ = incoming.Reject(ssh.Prohibited, "ran")
+			_ = incoming.Reject(bridge.Prohibited, "ran")
 		}}})
 		if err != nil {
 			t.Fatal(err)

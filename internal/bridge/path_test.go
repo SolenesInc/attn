@@ -19,7 +19,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
-	"golang.org/x/crypto/ssh"
 )
 
 func TestBridgeOutputFollowsThePath(t *testing.T) {
@@ -47,10 +46,10 @@ func TestBridgeOutputFollowsThePath(t *testing.T) {
 					accepted := make(chan *bridge.BulkStream, 1)
 					source := newTerminalOutput()
 					w.cfg.Handlers = bridge.Handlers{
-						"input": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+						"input": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 							go bridge.Answer(incoming, func(context.Context, []byte) (any, error) { return nil, nil })
 						},
-						"bulk": func(c *bridge.Conn, incoming ssh.NewChannel) {
+						"bulk": func(c *bridge.Conn, incoming bridge.NewChannel) {
 							go func() {
 								channel, requests, err := incoming.Accept()
 								if err == nil {
@@ -58,7 +57,7 @@ func TestBridgeOutputFollowsThePath(t *testing.T) {
 								}
 							}()
 						},
-						bridge.AttachChannel: func(c *bridge.Conn, incoming ssh.NewChannel) {
+						bridge.AttachChannel: func(c *bridge.Conn, incoming bridge.NewChannel) {
 							go c.ServeAttach(w.ctx, incoming, func(bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 								return ptybackend.AttachInfo{}, source, nil
 							})
@@ -112,7 +111,7 @@ func TestBridgeOutputFollowsThePath(t *testing.T) {
 							t.Fatal(err)
 						}
 						defer stream.Close()
-						go ssh.DiscardRequests(requests)
+						go bridge.DiscardRequests(requests)
 						reader := bufio.NewReader(stream)
 						commandDone := make(chan struct{})
 						if _, err := reader.ReadBytes('\n'); err != nil {
@@ -211,7 +210,7 @@ func TestReturningHeldOutputDoesNotPauseTyping(t *testing.T) {
 		w.network = memnet.Listen(memnet.Rate(10_000_000), memnet.Delay(27*time.Millisecond/2))
 		held, flood, echo := newTerminalOutput(), newTerminalOutput(), newTerminalOutput()
 		w.cfg.Handlers = bridge.Handlers{
-			bridge.AttachChannel: func(c *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.AttachChannel: func(c *bridge.Conn, incoming bridge.NewChannel) {
 				go c.ServeAttach(w.ctx, incoming, func(r bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 					source := echo
 					if r.Terminal == "held" {
@@ -223,7 +222,7 @@ func TestReturningHeldOutputDoesNotPauseTyping(t *testing.T) {
 					return ptybackend.AttachInfo{}, source, nil
 				})
 			},
-			"input": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			"input": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				go bridge.Answer(incoming, func(context.Context, []byte) (any, error) {
 					echo.write(ptybackend.OutputEvent{Kind: ptybackend.OutputEventKindOutput, Data: []byte("echo")})
 					return nil, nil

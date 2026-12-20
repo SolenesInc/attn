@@ -10,7 +10,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"golang.org/x/crypto/ssh"
 )
 
 const courierLeftProfile = "the chat is not in the selected profile"
@@ -138,7 +137,7 @@ func (d *Daemon) carryCourier(session protocol.SessionID, id string, resume *int
 	return channel, nil
 }
 
-func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming bridge.NewChannel) {
 	if !d.life.Go("bridgeCourier", func() {
 		if err := conn.ServeCourier(d.life.Context(), incoming, func(req bridge.CourierRequest, screen courier.Screen) (bridge.CourierHold, error) {
 			if err := d.awaitRecovered(); err != nil {
@@ -149,7 +148,7 @@ func (d *Daemon) courierBridgeHandler(conn *bridge.Conn, incoming ssh.NewChannel
 			d.logf("outpost courier: %v", err)
 		}
 	}) {
-		_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+		_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 	}
 }
 

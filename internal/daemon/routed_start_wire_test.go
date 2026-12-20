@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
@@ -46,7 +45,7 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 	o.cores.Store(4)
 	o.clones.Store(&[]protocol.RepositoryCheckout{})
 	o.far = startFarOutpostWith(t, w, nil, bridge.Handlers{
-		daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
 				var msg struct{ Cmd string }
 				if err := json.Unmarshal(raw, &msg); err != nil {

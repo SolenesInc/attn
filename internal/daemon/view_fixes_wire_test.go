@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/command"
@@ -470,7 +469,7 @@ func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *
 			case farConnCh <- c:
 			default:
 			}
-		}, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		}, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var call struct {
 					Cmd       string   `json:"cmd"`
@@ -547,7 +546,7 @@ func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *
 		if err != nil {
 			t.Fatalf("open forward channel: %v", err)
 		}
-		go ssh.DiscardRequests(reqs)
+		go bridge.DiscardRequests(reqs)
 		if _, err := ch.Write(append(frame, '\n')); err != nil {
 			t.Fatalf("write forward frame: %v", err)
 		}

@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -548,7 +546,7 @@ func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
 	homeRepo := newRepo(t, "billing")
 	outpostRepo := filepath.Join(t.TempDir(), "shop")
 	outpostSubdir := filepath.Join(outpostRepo, "web")
-	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, payload []byte) (any, error) {
 			var inspect protocol.CheckoutInspectMessage
 			if err := json.Unmarshal(payload, &inspect); err != nil {
@@ -570,7 +568,7 @@ func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
 		}
 		defer channel.Close()
 		defer context.AfterFunc(ctx, func() { _ = channel.Close() })()
-		go ssh.DiscardRequests(requests)
+		go bridge.DiscardRequests(requests)
 		raw, err := json.Marshal(args)
 		if err != nil {
 			t.Fatal(err)

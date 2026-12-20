@@ -11,7 +11,6 @@ import (
 
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/protocol"
-	"golang.org/x/crypto/ssh"
 )
 
 const CourierChannel = "courier"
@@ -57,7 +56,7 @@ type courierReturn struct {
 }
 
 type CourierStream struct {
-	channel ssh.Channel
+	channel Channel
 	mu      sync.Mutex
 	enc     *json.Encoder
 	left    bool
@@ -72,7 +71,7 @@ func (c *Conn) Courier(ctx context.Context, request CourierRequest, screen couri
 	if err != nil {
 		return nil, err
 	}
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	s := &CourierStream{channel: channel, enc: json.NewEncoder(channel)}
 	go s.deliver(bufio.NewReader(channel), screen, c.peer.Name)
 	return s, nil
@@ -120,16 +119,16 @@ func (s *CourierStream) Close() {
 	s.Leave()
 }
 
-func (c *Conn) ServeCourier(parent context.Context, incoming ssh.NewChannel, carry func(CourierRequest, courier.Screen) (CourierHold, error)) error {
+func (c *Conn) ServeCourier(parent context.Context, incoming NewChannel, carry func(CourierRequest, courier.Screen) (CourierHold, error)) error {
 	var request CourierRequest
 	if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {
-		_ = incoming.Reject(ssh.Prohibited, err.Error())
+		_ = incoming.Reject(Prohibited, err.Error())
 		return err
 	}
 	out := newCourierOutbox()
 	hold, err := carry(request, out.screen())
 	if err != nil {
-		_ = incoming.Reject(ssh.Prohibited, err.Error())
+		_ = incoming.Reject(Prohibited, err.Error())
 		return err
 	}
 	channel, requests, err := incoming.Accept()
@@ -138,7 +137,7 @@ func (c *Conn) ServeCourier(parent context.Context, incoming ssh.NewChannel, car
 		return err
 	}
 	defer channel.Close()
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = channel.Close() })

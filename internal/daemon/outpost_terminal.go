@@ -8,30 +8,29 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/protocol"
-	"golang.org/x/crypto/ssh"
 )
 
 const bridgeCall = "call"
 
 var errOutpostBridgeReplaced = errors.New("outpost bridge was replaced")
 
-func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*bridge.Conn, ssh.NewChannel) {
-	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*bridge.Conn, bridge.NewChannel) {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		var header struct {
 			Cmd string `json:"cmd"`
 		}
 		if err := json.Unmarshal(bridge.CallHeader(incoming), &header); err != nil {
-			_ = incoming.Reject(ssh.Prohibited, err.Error())
+			_ = incoming.Reject(bridge.Prohibited, err.Error())
 			return
 		}
 		part, ok := d.router().here[header.Cmd]
 		if !ok {
-			_ = incoming.Reject(ssh.UnknownChannelType, fmt.Sprintf("no machine part runs %s", header.Cmd))
+			_ = incoming.Reject(bridge.UnknownChannelType, fmt.Sprintf("no machine part runs %s", header.Cmd))
 			return
 		}
 		msg, err := part.decode(bridge.CallHeader(incoming))
 		if err != nil {
-			_ = incoming.Reject(ssh.Prohibited, err.Error())
+			_ = incoming.Reject(bridge.Prohibited, err.Error())
 			return
 		}
 		execute := func() {
@@ -68,13 +67,13 @@ func (d *Daemon) callBridgeHandler(host string, order *terminalOrder) func(*brid
 				order.runQueued(terminal)
 			}
 		} else if !d.life.Go("bridgeTerminal", execute) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }
 
-func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, ssh.NewChannel) {
-	return func(_ *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, bridge.NewChannel) {
+	return func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		if !d.life.Go("bridgeInput", func() {
 			bridge.ServeInput(incoming, func(raw json.RawMessage, answer func(error)) {
 				var header struct {
@@ -110,7 +109,7 @@ func (d *Daemon) inputBridgeHandler(order *terminalOrder) func(*bridge.Conn, ssh
 				}
 			})
 		}) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }

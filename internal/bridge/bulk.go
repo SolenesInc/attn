@@ -7,8 +7,6 @@ import (
 	"net"
 	"sync"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 const bulkChunkBytes = 8 << 10
@@ -17,7 +15,7 @@ const BulkCredit = 1024 << 10
 const bulkAcknowledgment = "attn-consumed"
 
 type BulkStream struct {
-	ssh.Channel
+	Channel
 	ctx           context.Context
 	cancel        context.CancelFunc
 	credit        *outputCredit
@@ -33,7 +31,7 @@ func (c *Conn) sender() *outputCredit {
 	return c.output
 }
 
-func (c *Conn) Bulk(ctx context.Context, channel ssh.Channel, requests <-chan *ssh.Request) *BulkStream {
+func (c *Conn) Bulk(ctx context.Context, channel Channel, requests <-chan *Request) *BulkStream {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &BulkStream{Channel: channel, ctx: ctx, cancel: cancel, credit: c.sender(), flow: &outputFlow{window: BulkCredit, bulk: true}, local: c.transport.LocalAddr(), remote: c.transport.RemoteAddr()}
 	s.stop = context.AfterFunc(ctx, func() { _ = channel.Close() })
@@ -44,7 +42,7 @@ func (c *Conn) Bulk(ctx context.Context, channel ssh.Channel, requests <-chan *s
 				s.credit.returned(s.flow, int(binary.BigEndian.Uint32(request.Payload)))
 			}
 			if request.WantReply {
-				_ = request.Reply(false, nil)
+				_ = request.Reply(false)
 			}
 		}
 	}()

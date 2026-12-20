@@ -10,7 +10,6 @@ import (
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/protocol"
-	"golang.org/x/crypto/ssh"
 )
 
 func TestBridgeInputStreamsInOrderAndMatchesAnswers(t *testing.T) {
@@ -19,7 +18,7 @@ func TestBridgeInputStreamsInOrderAndMatchesAnswers(t *testing.T) {
 		var received []string
 		var answers []func(error)
 		opened := 0
-		w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			opened++
 			w.workers.Go(func() {
 				bridge.ServeInput(incoming, func(data json.RawMessage, answer func(error)) {
@@ -94,7 +93,7 @@ func TestBridgeInputEndsEveryUnansweredSend(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := pair(t)
 				var answers []func(error)
-				w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+				w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 					if phase == "opening" {
 						return
 					}
@@ -104,7 +103,7 @@ func TestBridgeInputEndsEveryUnansweredSend(t *testing.T) {
 							t.Error(err)
 							return
 						}
-						go ssh.DiscardRequests(requests)
+						go bridge.DiscardRequests(requests)
 						return
 					}
 					w.workers.Go(func() {

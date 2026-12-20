@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-
-	"golang.org/x/crypto/ssh"
 )
 
 const InputChannel = "input"
@@ -67,7 +65,7 @@ func (c *Conn) sendInput() {
 	if err != nil {
 		return
 	}
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	written := make(chan struct{})
 	go func() {
 		defer close(written)
@@ -127,12 +125,12 @@ func (s *inputSender) finish() {
 	}
 }
 
-func ServeInput(incoming ssh.NewChannel, run func(json.RawMessage, func(error))) {
+func ServeInput(incoming NewChannel, run func(json.RawMessage, func(error))) {
 	channel, requests, err := incoming.Accept()
 	if err != nil {
 		return
 	}
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	defer channel.Close()
 	decoder := json.NewDecoder(channel)
 	encoder := json.NewEncoder(channel)

@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 )
 
@@ -80,7 +79,7 @@ func (r *Router) Forward(ctx context.Context, frame []byte, caller forwardReques
 				done = true
 			}
 			if request.WantReply {
-				_ = request.Reply(request.Type == forwardComplete, nil)
+				_ = request.Reply(request.Type == forwardComplete)
 			}
 		}
 		completed <- done
@@ -119,26 +118,26 @@ func (r *Router) Forward(ctx context.Context, frame []byte, caller forwardReques
 	}
 }
 
-func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, ssh.NewChannel) {
-	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, bridge.NewChannel) {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		if !d.life.Go("forwardConnection", func() {
 			var request forwardRequest
 			if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {
-				_ = incoming.Reject(ssh.Prohibited, err.Error())
+				_ = incoming.Reject(bridge.Prohibited, err.Error())
 				return
 			}
 			if !d.isOutpostConn(host, conn) {
-				_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+				_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
 				return
 			}
 			row, err := d.machineByID(host)
 			if err != nil {
-				_ = incoming.Reject(ssh.Prohibited, err.Error())
+				_ = incoming.Reject(bridge.Prohibited, err.Error())
 				return
 			}
 			server, relay, err := socketPair()
 			if err != nil {
-				_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+				_ = incoming.Reject(bridge.ResourceShortage, err.Error())
 				return
 			}
 			defer server.Close()
@@ -156,7 +155,7 @@ func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, ssh.NewCha
 						end(errScriptCallLimit)
 					}
 					if request.WantReply {
-						_ = request.Reply(false, nil)
+						_ = request.Reply(false)
 					}
 				}
 			})
@@ -184,7 +183,7 @@ func (d *Daemon) forwardBridgeHandler(host string) func(*bridge.Conn, ssh.NewCha
 			_ = relay.Close()
 			<-inputEnded
 		}) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/bridge"
@@ -220,27 +219,27 @@ func refusalReason(err error) string {
 	return ""
 }
 
-func (d *Daemon) appRelayHandler(machine string) func(*bridge.Conn, ssh.NewChannel) {
-	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) appRelayHandler(machine string) func(*bridge.Conn, bridge.NewChannel) {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		if !d.life.Go("appRelay", func() { d.serveRelayedApp(machine, conn, incoming) }) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }
 
-func (d *Daemon) serveRelayedApp(machine string, conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) serveRelayedApp(machine string, conn *bridge.Conn, incoming bridge.NewChannel) {
 	var credentials appRelayCredentials
 	switch {
 	case json.Unmarshal(incoming.ExtraData(), &credentials) != nil || credentials.ClientToken == "":
-		_ = incoming.Reject(ssh.Prohibited, "an app relay carries the app machine's client token")
+		_ = incoming.Reject(bridge.Prohibited, "an app relay carries the app machine's client token")
 		return
 	case !d.isOutpostConn(machine, conn):
-		_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+		_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
 		return
 	}
 	served, relay, err := socketPair()
 	if err != nil {
-		_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+		_ = incoming.Reject(bridge.ResourceShortage, err.Error())
 		return
 	}
 	defer relay.Close()
@@ -250,7 +249,7 @@ func (d *Daemon) serveRelayedApp(machine string, conn *bridge.Conn, incoming ssh
 		return
 	}
 	defer channel.Close()
-	goTransport(func() { ssh.DiscardRequests(requests) })
+	goTransport(func() { bridge.DiscardRequests(requests) })
 	stop := context.AfterFunc(conn.Context(), func() { _ = relay.Close() })
 	defer stop()
 	received := make(chan struct{})

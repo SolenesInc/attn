@@ -9,8 +9,6 @@ import (
 	"net"
 	"sync"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 const controlChannel = "attn-control"
@@ -71,33 +69,27 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 	if err := raw.SetDeadline(time.Now().Add(AnswerWithin)); err != nil {
 		return err
 	}
-	sshConfig := &ssh.ServerConfig{NoClientAuth: true}
-	for _, key := range keys.signers() {
-		sshConfig.AddHostKey(key)
-	}
-	transport, channels, requests, err := ssh.NewServerConn(raw, sshConfig)
+	transport, err := serveSSH(raw, keys)
 	if err != nil {
 		return fmt.Errorf("bridge SSH authentication: %w", err)
 	}
 	defer transport.Wait()
 	defer transport.Close()
 	var drains sync.WaitGroup
-	globalRequests := requests
-	drains.Go(func() { ssh.DiscardRequests(globalRequests) })
 	defer drains.Wait()
 	defer transport.Close()
-	var control ssh.Channel
-	for incoming := range channels {
+	var control Channel
+	for incoming := range transport.Incoming() {
 		if incoming.ChannelType() != controlChannel {
-			_ = incoming.Reject(ssh.UnknownChannelType, "only attn-control is supported")
+			_ = incoming.Reject(UnknownChannelType, "only attn-control is supported")
 			continue
 		}
-		var channelRequests <-chan *ssh.Request
+		var channelRequests <-chan *Request
 		control, channelRequests, err = incoming.Accept()
 		if err != nil {
 			return err
 		}
-		drains.Go(func() { ssh.DiscardRequests(channelRequests) })
+		drains.Go(func() { DiscardRequests(channelRequests) })
 		break
 	}
 	if control == nil {
@@ -146,7 +138,7 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 	if err := raw.SetDeadline(time.Time{}); err != nil {
 		return err
 	}
-	conn := newConn(ctx, transport, channels, cfg.Handlers, nil, control, decoder, home.Identity)
+	conn := newConn(ctx, transport, cfg.Handlers, nil, control, decoder, home.Identity)
 	onConn(conn)
 	<-conn.Done()
 	return nil

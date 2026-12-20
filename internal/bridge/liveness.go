@@ -10,7 +10,6 @@ import (
 
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/stepclock"
-	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -55,7 +54,7 @@ type Conn struct {
 	input        *inputSender
 	heartbeatGap atomic.Int64
 	peer         Identity
-	transport    ssh.Conn
+	transport    transport
 	states       chan State
 	done         chan struct{}
 	cancel       context.CancelFunc
@@ -71,15 +70,12 @@ func (c *Conn) Done() <-chan struct{}    { return c.done }
 func (c *Conn) Err() error               { <-c.done; return c.err }
 func (c *Conn) Close() error             { c.cancel(); <-c.done; return nil }
 
-func newConn(ctx context.Context, transport ssh.Conn, channels <-chan ssh.NewChannel, handlers Handlers, handlersAfter <-chan struct{}, channel ssh.Channel, decoder *json.Decoder, peer Identity, drains ...<-chan struct{}) *Conn {
+func newConn(ctx context.Context, transport transport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder, peer Identity) *Conn {
 	ctx, cancel := context.WithCancel(ctx)
 	c := &Conn{ctx: ctx, peer: peer, transport: transport, states: make(chan State, 1), done: make(chan struct{}), cancel: cancel}
 	go func() {
 		defer close(c.done)
-		c.run(ctx, transport, channels, handlers, handlersAfter, channel, decoder)
-		for _, drain := range drains {
-			<-drain
-		}
+		c.run(ctx, transport, handlers, handlersAfter, channel, decoder)
 	}()
 	return c
 }
@@ -92,13 +88,13 @@ func (c *Conn) publish(state State) {
 	c.states <- state
 }
 
-func (c *Conn) run(ctx context.Context, transport ssh.Conn, channels <-chan ssh.NewChannel, handlers Handlers, handlersAfter <-chan struct{}, channel ssh.Channel, decoder *json.Decoder) {
+func (c *Conn) run(ctx context.Context, transport transport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder) {
 	defer close(c.states)
 	defer c.cancel()
 	life := make(chan struct{})
 	failed := make(chan error, 1)
 	var workers sync.WaitGroup
-	workers.Go(func() { c.dispatch(channels, handlers, handlersAfter) })
+	workers.Go(func() { c.dispatch(transport.Incoming(), handlers, handlersAfter) })
 	echoes := make(chan struct{}, 1)
 	workers.Go(func() {
 		for {
@@ -195,6 +191,6 @@ running:
 	c.cancel()
 	_ = transport.Close()
 	workers.Wait()
-	_ = transport.Wait()
+	transport.Wait()
 	c.publish(StateLost)
 }

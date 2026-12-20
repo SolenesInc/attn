@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
@@ -29,7 +28,7 @@ type countedOutpostCalls struct {
 	watched chan []string
 }
 
-func (c *countedOutpostCalls) answer(_ *bridge.Conn, incoming ssh.NewChannel) {
+func (c *countedOutpostCalls) answer(_ *bridge.Conn, incoming bridge.NewChannel) {
 	bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 		var call struct {
 			Cmd       string   `json:"cmd"`
@@ -126,7 +125,7 @@ func (f *editableOutpostFile) edit(content string) {
 	f.content, f.version = content, f.version+1
 }
 
-func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming ssh.NewChannel) {
+func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming bridge.NewChannel) {
 	bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 		var call struct {
 			Cmd       string   `json:"cmd"`
@@ -249,7 +248,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 		}
 		var farMu sync.Mutex
 		farVersion := 1
-		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var head struct {
 					Cmd string `json:"cmd"`

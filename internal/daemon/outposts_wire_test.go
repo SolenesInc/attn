@@ -18,8 +18,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/buildinfo"
@@ -87,7 +85,7 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 	return o
 }
 
-func answerBridgeCall(_ *bridge.Conn, incoming ssh.NewChannel) {
+func answerBridgeCall(_ *bridge.Conn, incoming bridge.NewChannel) {
 	bridge.Answer(incoming, func(context.Context, []byte) (any, error) { return struct{}{}, nil })
 }
 

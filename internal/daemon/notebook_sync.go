@@ -31,7 +31,6 @@ import (
 	syncconfig "github.com/victorarias/syncthing/lib/config"
 	"github.com/victorarias/syncthing/lib/events"
 	syncprotocol "github.com/victorarias/syncthing/lib/protocol"
-	"golang.org/x/crypto/ssh"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -1195,10 +1194,10 @@ func (d *Daemon) notebookSyncEngine() *notebookSyncRun {
 	return d.notebookSync.run
 }
 
-func (d *Daemon) serveNotebookSync(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) serveNotebookSync(conn *bridge.Conn, incoming bridge.NewChannel) {
 	run := d.notebookSyncEngine()
 	if run == nil {
-		_ = incoming.Reject(ssh.ResourceShortage, "Notebook sync engine is not running")
+		_ = incoming.Reject(bridge.ResourceShortage, "Notebook sync engine is not running")
 		return
 	}
 	channel, requests, err := incoming.Accept()

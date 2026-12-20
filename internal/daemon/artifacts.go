@@ -21,8 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/victorarias/attn/internal/artifactsnap"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bus"
@@ -529,7 +527,7 @@ func (d *Daemon) serveArtifactEvents(w http.ResponseWriter, r *http.Request, id 
 	}
 }
 
-func (d *Daemon) openArtifactChannel(ctx context.Context) (ssh.Channel, error) {
+func (d *Daemon) openArtifactChannel(ctx context.Context) (bridge.Channel, error) {
 	home := d.homeBridge()
 	if home == nil {
 		return nil, errors.New("the home is unreachable, and artifacts are kept there")
@@ -538,7 +536,7 @@ func (d *Daemon) openArtifactChannel(ctx context.Context) (ssh.Channel, error) {
 	if err != nil {
 		return nil, err
 	}
-	goTransport(func() { ssh.DiscardRequests(requests) })
+	goTransport(func() { bridge.DiscardRequests(requests) })
 	return channel, nil
 }
 
@@ -550,7 +548,7 @@ func (d *Daemon) homeArtifactRoundTrip(r *http.Request) (*http.Response, func(),
 	return roundTripOverChannel(channel, r)
 }
 
-func roundTripOverChannel(channel ssh.Channel, r *http.Request) (*http.Response, func(), error) {
+func roundTripOverChannel(channel bridge.Channel, r *http.Request) (*http.Response, func(), error) {
 	stop := context.AfterFunc(r.Context(), func() { _ = channel.Close() })
 	done := func() {
 		stop()
@@ -640,22 +638,22 @@ func (d *Daemon) publishArtifactOnHome(ctx context.Context, p artifactPublish, b
 	return result, json.NewDecoder(answer.Body).Decode(&result)
 }
 
-func (d *Daemon) artifactBridgeHandler(machine string) func(*bridge.Conn, ssh.NewChannel) {
-	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) artifactBridgeHandler(machine string) func(*bridge.Conn, bridge.NewChannel) {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		if !d.life.Go("artifactRelay", func() { d.serveArtifactChannel(machine, conn, incoming) }) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }
 
-func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incoming bridge.NewChannel) {
 	if !d.isOutpostConn(machine, conn) {
-		_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+		_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
 		return
 	}
 	served, relay, err := socketPair()
 	if err != nil {
-		_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+		_ = incoming.Reject(bridge.ResourceShortage, err.Error())
 		return
 	}
 	defer relay.Close()
@@ -665,7 +663,7 @@ func (d *Daemon) serveArtifactChannel(machine string, conn *bridge.Conn, incomin
 		return
 	}
 	defer channel.Close()
-	goTransport(func() { ssh.DiscardRequests(requests) })
+	goTransport(func() { bridge.DiscardRequests(requests) })
 	stop := context.AfterFunc(conn.Context(), func() { _ = relay.Close() })
 	defer stop()
 	received := make(chan struct{})

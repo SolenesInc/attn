@@ -29,7 +29,6 @@ import (
 	"github.com/victorarias/attn/internal/ghosttyvt"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
-	"golang.org/x/crypto/ssh"
 )
 
 func watchedActivityWorld(t *testing.T) (*world, *testworld.Peer, *client.Client, string, *fakeagent.Run) {
@@ -230,7 +229,7 @@ func streamOutbox(t *testing.T, app *testworld.Peer, stream analytics.Stream) []
 const farHome = "/home/far"
 
 // answerTheFarHome answers as an outpost whose home folder is farHome.
-func answerTheFarHome(_ *bridge.Conn, incoming ssh.NewChannel) {
+func answerTheFarHome(_ *bridge.Conn, incoming bridge.NewChannel) {
 	bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 		var request struct{ Cmd string }
 		if err := json.Unmarshal(raw, &request); err != nil {

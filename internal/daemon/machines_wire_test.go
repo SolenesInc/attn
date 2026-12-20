@@ -13,7 +13,6 @@ import (
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
-	"golang.org/x/crypto/ssh"
 )
 
 func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T) {
@@ -22,7 +21,7 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
 		var outpostStalled atomic.Bool
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
-			daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
 					var msg protocol.MachineVitalsMessage
 					if err := json.Unmarshal(raw, &msg); err != nil {

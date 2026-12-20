@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -188,7 +186,7 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 func TestOutpostMarkdownTileNormalizesLegacyModeParams(t *testing.T) {
 	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
-		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var call struct {
 					Cmd string `json:"cmd"`

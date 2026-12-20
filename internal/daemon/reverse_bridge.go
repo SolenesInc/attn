@@ -14,8 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
@@ -124,7 +122,7 @@ func (d *Daemon) joiningHomeHandlers() bridge.Handlers {
 	}
 	joined := bridge.Handlers{}
 	for kind := range d.homeHandlers("") {
-		joined[kind] = func(conn *bridge.Conn, incoming ssh.NewChannel) { forPeer(conn)[kind](conn, incoming) }
+		joined[kind] = func(conn *bridge.Conn, incoming bridge.NewChannel) { forPeer(conn)[kind](conn, incoming) }
 	}
 	return joined
 }

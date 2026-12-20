@@ -8,7 +8,6 @@ import (
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/ptybackend"
-	"golang.org/x/crypto/ssh"
 )
 
 const AttachChannel = "attach"
@@ -20,7 +19,7 @@ type AttachRequest struct {
 }
 
 type attachStream struct {
-	channel     ssh.Channel
+	channel     Channel
 	events      chan ptybackend.OutputEvent
 	done        chan struct{}
 	closeOnce   sync.Once
@@ -49,7 +48,7 @@ func (c *Conn) Attach(ctx context.Context, request AttachRequest) (ptybackend.At
 	if err != nil {
 		return info, nil, err
 	}
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	stop := context.AfterFunc(ctx, func() { _ = channel.Close() })
 	reader := bufio.NewReader(channel)
 	var rawInfo []byte
@@ -93,15 +92,15 @@ func (c *Conn) Attach(ctx context.Context, request AttachRequest) (ptybackend.At
 	return info, stream, nil
 }
 
-func (c *Conn) ServeAttach(parent context.Context, incoming ssh.NewChannel, open func(AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error)) error {
+func (c *Conn) ServeAttach(parent context.Context, incoming NewChannel, open func(AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error)) error {
 	var request AttachRequest
 	if err := json.Unmarshal(incoming.ExtraData(), &request); err != nil {
-		_ = incoming.Reject(ssh.Prohibited, err.Error())
+		_ = incoming.Reject(Prohibited, err.Error())
 		return err
 	}
 	info, stream, err := open(request)
 	if err != nil {
-		_ = incoming.Reject(ssh.Prohibited, err.Error())
+		_ = incoming.Reject(Prohibited, err.Error())
 		return err
 	}
 	defer stream.Close()
@@ -110,7 +109,7 @@ func (c *Conn) ServeAttach(parent context.Context, incoming ssh.NewChannel, open
 		return err
 	}
 	defer channel.Close()
-	go ssh.DiscardRequests(requests)
+	go DiscardRequests(requests)
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = channel.Close() })

@@ -55,16 +55,14 @@ func Dial(ctx context.Context, cfg DialConfig) (*Conn, *Pin, error) {
 	if err != nil {
 		return nil, seen, err
 	}
-	return newConn(ctx, ready.transport, ready.channels, cfg.Handlers, cfg.HandlersAfter, ready.control, ready.decoder, ready.peer, ready.drained), seen, nil
+	return newConn(ctx, ready.transport, cfg.Handlers, cfg.HandlersAfter, ready.control, ready.decoder, ready.peer), seen, nil
 }
 
 type authenticatedPeer struct {
-	transport ssh.Conn
-	channels  <-chan ssh.NewChannel
-	control   ssh.Channel
+	transport transport
+	control   Channel
 	decoder   *json.Decoder
 	peer      Identity
-	drained   <-chan struct{}
 }
 
 func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPeer, *Pin, error) {
@@ -83,8 +81,8 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	if cfg.Pin != nil {
 		pinned = cfg.Pin.HostKey
 	}
-	sshConfig := &ssh.ClientConfig{User: "attn", HostKeyAlgorithms: hostKeyAlgorithms(pinned), HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		seen.HostKey = authorizedKey(key)
+	transport, err := dialSSH(raw, pinned, func(hostKey string) error {
+		seen.HostKey = hostKey
 		if cfg.Recognize != nil {
 			var recognized Recognized
 			if recognized, unrecognized = cfg.Recognize(seen.HostKey); unrecognized == nil {
@@ -102,19 +100,16 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 			return pinErr
 		}
 		return nil
-	}}
-	transport, channels, requests, err := ssh.NewClientConn(raw, cfg.Conn.RemoteAddr().String(), sshConfig)
+	})
 	if err != nil {
 		if pinErr != nil {
 			return nil, seen, pinErr
 		}
 		return nil, seen, err
 	}
-	requestDrain := make(chan struct{})
-	go func() { defer close(requestDrain); ssh.DiscardRequests(requests) }()
 	closeTransport := func() {
 		_ = transport.Close()
-		<-requestDrain
+		transport.Wait()
 	}
 	defer func() {
 		if !success {
@@ -125,7 +120,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	if err != nil {
 		return nil, seen, err
 	}
-	go ssh.DiscardRequests(channelRequests)
+	go DiscardRequests(channelRequests)
 	greeting := greeting(cfg.Self)
 	greeting.Refused = unrecognized
 	if err := json.NewEncoder(control).Encode(greeting); err != nil {
@@ -169,5 +164,5 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 		return nil, seen, handshakeCtx.Err()
 	}
 	success = true
-	return &authenticatedPeer{transport: transport, channels: channels, control: control, decoder: decoder, peer: answer.Identity, drained: requestDrain}, seen, nil
+	return &authenticatedPeer{transport: transport, control: control, decoder: decoder, peer: answer.Identity}, seen, nil
 }

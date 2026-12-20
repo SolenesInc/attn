@@ -14,7 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/courier"
 	"github.com/victorarias/attn/internal/ptybackend"
-	"golang.org/x/crypto/ssh"
 )
 
 type heldCourier struct {
@@ -51,7 +50,7 @@ func (s *homeScreen) screen() courier.Screen {
 }
 
 func courierOwner(w *pairWorld, held chan<- *heldCourier) bridge.Handlers {
-	return bridge.Handlers{bridge.CourierChannel: func(c *bridge.Conn, incoming ssh.NewChannel) {
+	return bridge.Handlers{bridge.CourierChannel: func(c *bridge.Conn, incoming bridge.NewChannel) {
 		go c.ServeCourier(w.ctx, incoming, func(request bridge.CourierRequest, screen courier.Screen) (bridge.CourierHold, error) {
 			hold := newHeldCourier(request, screen)
 			held <- hold
@@ -152,7 +151,7 @@ func TestACourierPassesTheBridgesCreditBesideATerminalAndGoesAheadOfBulk(t *test
 		echo := newTerminalOutput()
 		accepted := make(chan *bridge.BulkStream, 1)
 		w.cfg.Handlers = courierOwner(w, held)
-		w.cfg.Handlers["bulk"] = func(c *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers["bulk"] = func(c *bridge.Conn, incoming bridge.NewChannel) {
 			go func() {
 				channel, requests, err := incoming.Accept()
 				if err == nil {
@@ -160,12 +159,12 @@ func TestACourierPassesTheBridgesCreditBesideATerminalAndGoesAheadOfBulk(t *test
 				}
 			}()
 		}
-		w.cfg.Handlers[bridge.AttachChannel] = func(c *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers[bridge.AttachChannel] = func(c *bridge.Conn, incoming bridge.NewChannel) {
 			go c.ServeAttach(w.ctx, incoming, func(bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 				return ptybackend.AttachInfo{}, echo, nil
 			})
 		}
-		w.cfg.Handlers["input"] = func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers["input"] = func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			go bridge.Answer(incoming, func(context.Context, []byte) (any, error) {
 				echo.write(ptybackend.OutputEvent{Kind: ptybackend.OutputEventKindOutput, Data: []byte("echo")})
 				return nil, nil

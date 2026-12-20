@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/analytics"
 	"github.com/victorarias/attn/internal/bridge"
@@ -1094,17 +1093,17 @@ func (w countedWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel) {
-	answer := func(name string, handle func(context.Context, *bridge.Conn, []byte) (any, error)) func(*bridge.Conn, ssh.NewChannel) {
-		return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, bridge.NewChannel) {
+	answer := func(name string, handle func(context.Context, *bridge.Conn, []byte) (any, error)) func(*bridge.Conn, bridge.NewChannel) {
+		return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 			if !d.life.Go(name, func() {
 				bridge.Answer(incoming, func(ctx context.Context, request []byte) (any, error) { return handle(ctx, conn, request) })
 			}) {
-				_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 			}
 		}
 	}
-	return map[string]func(*bridge.Conn, ssh.NewChannel){
+	return map[string]func(*bridge.Conn, bridge.NewChannel){
 		homeMoveCheckChannel: answer("homeMoveCheck", func(ctx context.Context, _ *bridge.Conn, raw []byte) (any, error) {
 			var request homeMoveCheckRequest
 			if err := json.Unmarshal(raw, &request); err != nil {
@@ -1112,9 +1111,9 @@ func (d *Daemon) homeMoveHandlers() map[string]func(*bridge.Conn, ssh.NewChannel
 			}
 			return d.answerHomeMoveCheck(ctx, request), nil
 		}),
-		homeMoveStageChannel: func(conn *bridge.Conn, incoming ssh.NewChannel) {
+		homeMoveStageChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
 			if !d.life.Go("homeMoveStage", func() { d.receiveHomeMoveStage(conn, incoming) }) {
-				_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+				_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 			}
 		},
 		homeMoveCommitChannel: answer("homeMoveCommit", func(_ context.Context, conn *bridge.Conn, raw []byte) (any, error) {
@@ -1236,7 +1235,7 @@ func (d *Daemon) lingerCheck(ctx context.Context) protocol.HomeMoveCheck {
 	return check("linger", nil)
 }
 
-func (d *Daemon) receiveHomeMoveStage(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) receiveHomeMoveStage(conn *bridge.Conn, incoming bridge.NewChannel) {
 	channel, requests, err := incoming.Accept()
 	if err != nil {
 		return

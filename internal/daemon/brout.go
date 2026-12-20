@@ -22,7 +22,6 @@ import (
 	"github.com/victorarias/brout/gateway"
 	"github.com/victorarias/brout/router"
 	"github.com/victorarias/brout/server"
-	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -436,7 +435,7 @@ func (d *Daemon) forwardBrout(w http.ResponseWriter, r *http.Request) {
 		writeBroutUnavailable(w, d.homeUnreachable(name).Error())
 		return
 	}
-	goTransport(func() { ssh.DiscardRequests(requests) })
+	goTransport(func() { bridge.DiscardRequests(requests) })
 	out := r.Clone(r.Context())
 	out.RequestURI = ""
 	answer, done, err := roundTripOverChannel(channel, out)
@@ -448,16 +447,16 @@ func (d *Daemon) forwardBrout(w http.ResponseWriter, r *http.Request) {
 	relayAnswer(w, answer)
 }
 
-func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, ssh.NewChannel) {
-	return func(conn *bridge.Conn, incoming ssh.NewChannel) {
+func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, bridge.NewChannel) {
+	return func(conn *bridge.Conn, incoming bridge.NewChannel) {
 		if !d.life.Go("broutStream", func() {
 			if !d.isOutpostConn(host, conn) {
-				_ = incoming.Reject(ssh.Prohibited, "outpost bridge was replaced")
+				_ = incoming.Reject(bridge.Prohibited, "outpost bridge was replaced")
 				return
 			}
 			server, relay, err := socketPair()
 			if err != nil {
-				_ = incoming.Reject(ssh.ResourceShortage, err.Error())
+				_ = incoming.Reject(bridge.ResourceShortage, err.Error())
 				return
 			}
 			channel, requests, err := incoming.Accept()
@@ -466,11 +465,11 @@ func (d *Daemon) broutBridgeHandler(host string) func(*bridge.Conn, ssh.NewChann
 				_ = relay.Close()
 				return
 			}
-			goTransport(func() { ssh.DiscardRequests(requests) })
+			goTransport(func() { bridge.DiscardRequests(requests) })
 			d.serveBrout(server, http.HandlerFunc(d.answerBrout))
 			splice(conn.Context(), relay, channel)
 		}) {
-			_ = incoming.Reject(ssh.ResourceShortage, "daemon is stopping")
+			_ = incoming.Reject(bridge.ResourceShortage, "daemon is stopping")
 		}
 	}
 }

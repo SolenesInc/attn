@@ -105,7 +105,7 @@ func TestBridgeLiveness(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := pair(t)
 				received := make(chan string, 1)
-				w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+				w.cfg.Handlers = bridge.Handlers{bridge.InputChannel: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 					w.workers.Go(func() {
 						bridge.ServeInput(incoming, func(data json.RawMessage, answer func(error)) {
 							var key string

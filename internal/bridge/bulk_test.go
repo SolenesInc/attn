@@ -11,7 +11,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/ptybackend"
-	"golang.org/x/crypto/ssh"
 )
 
 func TestDuplexBulkPreservesTerminalEchoAndHeartbeats(t *testing.T) {
@@ -21,7 +20,7 @@ func TestDuplexBulkPreservesTerminalEchoAndHeartbeats(t *testing.T) {
 		accepted := make(chan *bridge.BulkStream, 1)
 		echo := newTerminalOutput()
 		w.cfg.Handlers = bridge.Handlers{
-			"bulk": func(c *bridge.Conn, incoming ssh.NewChannel) {
+			"bulk": func(c *bridge.Conn, incoming bridge.NewChannel) {
 				go func() {
 					channel, requests, err := incoming.Accept()
 					if err == nil {
@@ -29,12 +28,12 @@ func TestDuplexBulkPreservesTerminalEchoAndHeartbeats(t *testing.T) {
 					}
 				}()
 			},
-			bridge.AttachChannel: func(c *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.AttachChannel: func(c *bridge.Conn, incoming bridge.NewChannel) {
 				go c.ServeAttach(w.ctx, incoming, func(bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 					return ptybackend.AttachInfo{}, echo, nil
 				})
 			},
-			"input": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			"input": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				go bridge.Answer(incoming, func(context.Context, []byte) (any, error) {
 					echo.write(ptybackend.OutputEvent{Kind: ptybackend.OutputEventKindOutput, Data: []byte("echo")})
 					return nil, nil
@@ -119,7 +118,7 @@ func TestBulkDrainsBufferedBytesAfterPeerCloses(t *testing.T) {
 		w := pair(t)
 		payload := bytes.Repeat([]byte("buffered"), 32<<10)
 		w.cfg.Handlers = bridge.Handlers{
-			"bulk": func(c *bridge.Conn, incoming ssh.NewChannel) {
+			"bulk": func(c *bridge.Conn, incoming bridge.NewChannel) {
 				go func() {
 					channel, requests, err := incoming.Accept()
 					if err != nil {

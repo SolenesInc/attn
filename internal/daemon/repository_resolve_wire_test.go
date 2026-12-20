@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
@@ -191,7 +190,7 @@ func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotL
 	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
-			daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 				bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 					var msg struct{ Cmd string }
 					if err := json.Unmarshal(raw, &msg); err != nil {

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/ssh"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
@@ -43,7 +42,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 	}
 	farDir := w.Path("far")
 	handlers := bridge.Handlers{
-		daemon.BridgeCall: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var header struct {
 					Cmd        string              `json:"cmd"`
@@ -72,7 +71,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 				}
 			})
 		},
-		daemon.BridgeCallRecovery: func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		daemon.BridgeCallRecovery: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) {
 				mu.Lock()
 				defer mu.Unlock()
@@ -92,7 +91,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 				return report, nil
 			})
 		},
-		"home-move-check": func(_ *bridge.Conn, incoming ssh.NewChannel) {
+		"home-move-check": func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) {
 				mu.Lock()
 				defer mu.Unlock()

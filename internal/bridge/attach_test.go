@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
-	"golang.org/x/crypto/ssh"
 )
 
 type terminalOutput struct {
@@ -43,7 +42,7 @@ func TestBridgeAttachWaitsForAppCreditAndEndsOnSubscriberOverflow(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		w := pair(t)
 		source := newTerminalOutput()
-		w.cfg.Handlers = bridge.Handlers{bridge.AttachChannel: func(conn *bridge.Conn, incoming ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{bridge.AttachChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
 			go conn.ServeAttach(w.ctx, incoming, func(bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 				return ptybackend.AttachInfo{}, source, nil
 			})
@@ -103,7 +102,7 @@ func TestHeldAttachLeavesCreditForAnotherTerminal(t *testing.T) {
 		w.network = memnet.Listen(memnet.Rate(2_800_000))
 		held, echo := newTerminalOutput(), newTerminalOutput()
 		w.cfg.Handlers = bridge.Handlers{
-			bridge.AttachChannel: func(conn *bridge.Conn, incoming ssh.NewChannel) {
+			bridge.AttachChannel: func(conn *bridge.Conn, incoming bridge.NewChannel) {
 				go conn.ServeAttach(w.ctx, incoming, func(req bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 					if req.Terminal == "held" {
 						return ptybackend.AttachInfo{}, held, nil
@@ -111,7 +110,7 @@ func TestHeldAttachLeavesCreditForAnotherTerminal(t *testing.T) {
 					return ptybackend.AttachInfo{}, echo, nil
 				})
 			},
-			"input": func(conn *bridge.Conn, incoming ssh.NewChannel) {
+			"input": func(conn *bridge.Conn, incoming bridge.NewChannel) {
 				go bridge.Answer(incoming, func(_ context.Context, _ []byte) (any, error) {
 					echo.write(ptybackend.OutputEvent{Kind: ptybackend.OutputEventKindOutput, Data: []byte("echo")})
 					return nil, nil
@@ -164,7 +163,7 @@ func TestConcurrentMaximumFramesCanAllFinishBeforeAcknowledgment(t *testing.T) {
 		for i := range sources {
 			sources[i] = newTerminalOutput()
 		}
-		w.cfg.Handlers = bridge.Handlers{bridge.AttachChannel: func(c *bridge.Conn, in ssh.NewChannel) {
+		w.cfg.Handlers = bridge.Handlers{bridge.AttachChannel: func(c *bridge.Conn, in bridge.NewChannel) {
 			go c.ServeAttach(w.ctx, in, func(r bridge.AttachRequest) (ptybackend.AttachInfo, ptybackend.Stream, error) {
 				index, err := strconv.Atoi(string(r.Terminal))
 				if err != nil {

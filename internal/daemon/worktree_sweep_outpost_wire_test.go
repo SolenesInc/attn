@@ -12,8 +12,6 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -23,7 +21,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, ssh.NewChannel)) (string, *bridge.Conn) {
+func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler func(*bridge.Conn, bridge.NewChannel)) (string, *bridge.Conn) {
 	t.Helper()
 	connected := make(chan *bridge.Conn, 1)
 	recovered := w.PauseAt(pausepoint.OutpostRecoveryApplied)
@@ -62,7 +60,7 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming ssh.NewChannel) {
+	host, peer := connectFarOutpost(t, w, app, func(_ *bridge.Conn, incoming bridge.NewChannel) {
 		bridge.Answer(incoming, func(_ context.Context, payload []byte) (any, error) {
 			var envelope struct {
 				Cmd string `json:"cmd"`
