@@ -124,7 +124,7 @@ fn in_queue_flow(
     message
 }
 
-fn with_modules(
+pub(super) fn with_modules(
     mut message: attn_protocol::InitialStateMessage,
 ) -> attn_protocol::InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
@@ -142,7 +142,7 @@ fn field(world: &World) -> Node {
     .expect("the field holds a text input")
 }
 
-fn says(world: &World, key: &str) -> Option<String> {
+pub(super) fn says(world: &World, key: &str) -> Option<String> {
     let node = world.screen().find(Target::key(key))?;
     node.name.or(node.value)
 }
@@ -316,7 +316,7 @@ fn a_module_screens_tile_holding_the_keyboard_as_its_desktop_first_shows_hands_i
 
 /// `module`'s first screen in a tile on the right of the desktop's agent, which holds the
 /// keyboard, with attn's own sidebar.
-fn in_a_tile_beside_an_agent(module: ModuleSourceEvent) -> World {
+pub(super) fn in_a_tile_beside_an_agent(module: ModuleSourceEvent) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
@@ -408,15 +408,17 @@ fn an_open_menu_in_a_module_screens_tile_takes_escape_before_the_tile_does() {
             .find(Target::key("notes.menu.rename"))
             .is_none()
     });
-    assert!(
-        field(&world).is("focused"),
-        "the screen keeps the keyboard once its menu closes"
+    world.settle();
+    assert_eq!(
+        world.screen().focused().and_then(|node| node.key),
+        Some(attn_tile::part_key("module-tile", "notes.agents")),
+        "the screen keeps the keyboard once its menu closes, on the list whose row opened it"
     );
 
     world.gesture(|app| app.press("escape"));
     world.settle();
     assert!(
-        !field(&world).is("focused"),
+        world.screen().focused().is_none(),
         "the next Escape leaves the screen"
     );
 }

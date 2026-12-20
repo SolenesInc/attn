@@ -940,6 +940,17 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .unwrap_or_default()
     }
 
+    /// Where Escape goes in the module screen at `key` while it holds the keyboard; a screen
+    /// that does not run is left.
+    pub fn escape(&self, key: &K, tx: &Tx) -> nodes::Escape {
+        let tiles = self.tiles.borrow();
+        let Some(tile) = tiles.get(key).filter(|tile| tile.running()) else {
+            return nodes::Escape::Leave;
+        };
+        let doors = tile.doors.borrow();
+        nodes::escape(&doors.field_keys, &doors.keys, tx)
+    }
+
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.
     pub fn keys(&self, key: &K) -> Vec<nodes::TileKeys> {
         (self.tiles.borrow().get(key))
@@ -1166,6 +1177,11 @@ pub(crate) fn options<S: 'static>(
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());
+    let lead = match exported {
+        true => lead(&doors.borrow().name),
+        false => String::new(),
+    };
+    doors.borrow_mut().lead.clone_from(&lead);
     let file = file.to_owned();
     let mut options = ScriptOptions::new()
         .time_limit(fences::ENTRY)
@@ -1173,6 +1189,7 @@ pub(crate) fn options<S: 'static>(
         .node_limit(fences::NODES)
         .memory_limit(fences::MEMORY)
         .palette(nodes::palette())
+        .key_prefix(&lead)
         .setup(move |host| match &binds {
             Some(screen) => {
                 doors::bind_attn(host, bound.clone(), screen.clone())?;
@@ -1268,6 +1285,7 @@ fn surface<S: 'static, K>(
         {
             let mut doors = tile.doors.borrow_mut();
             doors.keys.clear();
+            doors.field_keys.clear();
             doors.popovers.clear();
             doors.menus_were = std::mem::take(&mut doors.menus);
             doors.fields = typed;
@@ -1277,7 +1295,17 @@ fn surface<S: 'static, K>(
         let (el, cpu_ms) = entered(&tile.doors, || script.render_uncached::<S>("render", dark));
         tile.doors.borrow_mut().drawing = false;
         tile.screen.rendered();
-        tile.doors.borrow_mut().root = el.key_ref().map(str::to_owned);
+        let root = el.key_ref().map(str::to_owned);
+        {
+            let mut doors = tile.doors.borrow_mut();
+            let doors = &mut *doors;
+            for keys in doors.keys.iter_mut().chain(doors.field_keys.iter_mut()) {
+                if root.as_deref() == Some(&*keys.at) {
+                    keys.at = Rc::from(id.as_str());
+                }
+            }
+            doors.root = root;
+        }
         let el = el.key(id);
         let failed = std::mem::replace(&mut tile.doors.borrow_mut().error, outside);
         let mut account = tile.account.borrow_mut();
@@ -1291,6 +1319,16 @@ fn surface<S: 'static, K>(
         *tile.render_error.borrow_mut() = failed;
         el
     })
+}
+
+/// What leads the key of each part of the module screen drawn under `name`.
+fn lead(name: &str) -> String {
+    format!("tile.{}:", name.replace('/', ":"))
+}
+
+/// The element key of the part a module screen drawn under `drawing` keyed `key`.
+pub fn part_key(drawing: &str, key: &str) -> String {
+    lead(drawing) + key
 }
 
 /// The key the drawing of the screen drawn under `name` takes, in place of its root's own.

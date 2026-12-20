@@ -81,7 +81,7 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
     }
 }
 
-pub(crate) fn escape_leaves(drawn: El) -> El {
+fn escape_leaves(drawn: El) -> El {
     drawn.on_key_preview(leave)
 }
 
@@ -89,9 +89,27 @@ fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != Key::Escape {
         return false;
     }
-    state.views.keyboard.inside = false;
-    tx.blur();
+    leave_tile(state, tx);
     true
+}
+
+/// Leaves the tile holding attn's keyboard: attn's keys work again, and Return goes back in.
+pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
+    state.views.keyboard.inside = false;
+    state.views.keyboard.unfocused = false;
+    tx.blur();
+}
+
+/// Keeps attn's keyboard in its tile with no part of the screen focused, as when a field lets go
+/// with nothing around it to take the keys.
+pub(crate) fn keep_unfocused(state: &mut State, tx: &mut Tx) {
+    tx.blur();
+    state.views.keyboard.unfocused = true;
+}
+
+/// The tile whose screen has attn's keyboard inside it.
+pub(crate) fn inside(state: &State) -> Option<&str> {
+    state.views.keyboard.typing_in()
 }
 
 pub(super) fn key(tile: &str) -> String {
@@ -103,6 +121,7 @@ pub(crate) struct Keyboard {
     holder: Option<String>,
     inside: bool,
     focus_asked: bool,
+    unfocused: bool,
 }
 
 pub(super) fn holder(state: &State) -> Option<String> {
@@ -121,10 +140,19 @@ fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
         keyboard.inside = holder.is_some();
         keyboard.holder = holder;
         keyboard.focus_asked = false;
+        keyboard.unfocused = false;
     }
-    let Some(tile) = keyboard.holder.as_deref().filter(|_| keyboard.inside) else {
+    let Some(tile) =
+        (keyboard.holder.as_deref()).filter(|_| keyboard.inside && !keyboard.unfocused)
+    else {
         return;
     };
+    let layered = (shown.iter())
+        .any(|place| place.tile == tile && !state.views.scripts.popovers(place).is_empty());
+    if layered {
+        state.views.keyboard.focus_asked = false;
+        return;
+    }
     if tx.focused().is_some() {
         keyboard.focus_asked = false;
     } else if !keyboard.focus_asked {
@@ -145,6 +173,7 @@ pub(super) fn step_out(state: &mut State) -> bool {
         return false;
     }
     keyboard.inside = false;
+    keyboard.unfocused = false;
     true
 }
 
@@ -153,6 +182,7 @@ pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -
         return false;
     }
     state.views.keyboard.inside = true;
+    state.views.keyboard.unfocused = false;
     tx.focus(key(tile), true);
     true
 }

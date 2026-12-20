@@ -98,6 +98,7 @@ mod wire {
     mod module_commands;
     mod module_data;
     mod module_drops;
+    mod module_escape;
     mod module_menus;
     mod module_pictures;
     mod module_screens;

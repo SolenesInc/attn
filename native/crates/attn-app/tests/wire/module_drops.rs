@@ -119,7 +119,7 @@ fn shows(world: &World, name: &str) -> bool {
 fn middle_of(world: &World, key: &str) -> (f32, f32) {
     let [x, y, w, h] = world
         .runtime()
-        .presented(key)
+        .presented(&attn_tile::part_key("sidebar", key))
         .unwrap_or_else(|| panic!("the screen draws {key}"))
         .0;
     (x + w / 2.0, y + h / 2.0)

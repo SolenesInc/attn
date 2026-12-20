@@ -1,0 +1,56 @@
+use attn_client::TileKey;
+use attn_tile::Escape;
+use rune::{El, Key, KeyEvent, Tx};
+
+use crate::State;
+
+/// Where Escape ends once nothing in a module screen takes it.
+#[derive(Clone, Copy)]
+pub(super) enum Last {
+    /// The tile is left, and attn's keys work on its desktop again.
+    LeaveTile,
+    /// The sidebar or the title bar gives the keyboard back to attn.
+    GiveBack,
+}
+
+/// `drawn`, the screen at `place`, taking Escape in the module screen's order before attn's
+/// own keys hear it.
+pub(super) fn order(drawn: El, place: TileKey, last: Last) -> El {
+    drawn.on_key_preview(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
+        ev.key == Key::Escape && step(state, &place, last, ev, tx)
+    })
+}
+
+/// Escape while the module tile holding attn's keyboard has none of its parts focused.
+pub(crate) fn unfocused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(tile) = crate::view::script_inside(state).map(str::to_owned) else {
+        return false;
+    };
+    if super::held(state).as_ref() != Some(&tile) {
+        return false;
+    }
+    let Some(desktop) = state.window.keyboard.as_ref().map(|k| k.desktop.clone()) else {
+        return false;
+    };
+    step(state, &TileKey { desktop, tile }, Last::LeaveTile, ev, tx)
+}
+
+fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+        return false;
+    }
+    match state.views.scripts.escape(place, tx) {
+        Escape::Field => return false,
+        Escape::Keys(keys) => _ = keys.press(state, ev, tx),
+        Escape::LetGo(Some(keys)) => tx.focus(keys, false),
+        Escape::LetGo(None) => match last {
+            Last::LeaveTile => crate::view::keep_unfocused(state, tx),
+            Last::GiveBack => tx.blur(),
+        },
+        Escape::Leave => match last {
+            Last::LeaveTile => crate::view::leave_tile(state, tx),
+            Last::GiveBack => tx.blur(),
+        },
+    }
+    true
+}

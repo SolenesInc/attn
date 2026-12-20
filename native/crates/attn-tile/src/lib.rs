@@ -19,9 +19,10 @@ pub mod timing;
 
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
-    Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, screen_names,
+    Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, part_key,
+    screen_names,
 };
-pub use nodes::TileKeys;
+pub use nodes::{Escape, TileKeys};
 pub use pictures::{Drawn, Pictures};
 pub use rune_luau::Data;
 pub use times::ChangeSummary;

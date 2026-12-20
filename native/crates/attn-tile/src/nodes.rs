@@ -109,8 +109,8 @@ pub(crate) fn nodes<S: 'static>(
         nodes.extend([
             icon(),
             image(screen.clone()),
-            well(),
-            list::<S>(screen.clone()),
+            well(doors.clone()),
+            list::<S>(screen.clone(), doors.clone()),
             popover::<S>(doors.clone()),
             menu::<S>(doors.clone()),
             drop_on(doors.clone()),
@@ -158,6 +158,7 @@ fn drop_on(doors: SharedDoors) -> HostNode {
             .string("desktop")
             .ok_or("ui.drop needs desktop = the id of the desktop a tile dropped on it moves to")?
             .to_owned();
+        let key = doors.borrow().part(&key);
         doors.borrow_mut().drops.insert(key.clone(), desktop);
         let children = std::mem::take(&mut args.children);
         Ok(col().child(col().key(key).children(children)))
@@ -233,9 +234,9 @@ fn image(screen: Rc<Screen>) -> HostNode {
 
 /// A script's `ui.well({ key }, { ... })`: its children held in the quiet tonal well attn's
 /// sidebar holds the agents that owe a turn in.
-fn well() -> HostNode {
-    HostNode::new("well", |args| {
-        let key = args.string("key").unwrap_or("well").to_owned();
+fn well(doors: SharedDoors) -> HostNode {
+    HostNode::new("well", move |args| {
+        let key = doors.borrow().part(args.string("key").unwrap_or("well"));
         let t = tokens(args.dark());
         let children = std::mem::take(&mut args.children);
         Ok(ListRow::well(key, true, &t).children(children))
@@ -274,9 +275,12 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
             .string("anchor")
             .ok_or("ui.popover needs anchor = the key of the element it opens beside")?
             .to_owned();
-        let key = args
-            .string("key")
-            .map_or_else(|| format!("{anchor}.popover"), str::to_owned);
+        let key = doors.borrow().part(
+            &args
+                .string("key")
+                .map_or_else(|| format!("{anchor}.popover"), str::to_owned),
+        );
+        let anchor = doors.borrow().part(&anchor);
         let side = side_of(args.string("side"))?;
         let align = align_of(args.string("align"))?;
         let gap = args.number("gap").unwrap_or(0.0) as f32;
@@ -355,8 +359,9 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
             Some("start") => Placement::BottomStart,
             Some(other) => return Err(format!("align is start or end, not {other}")),
         };
-        let mut built = attn_ui::system::row_menu(key.clone())
-            .anchor(anchor)
+        let part = |key: &str| doors.borrow().part(key);
+        let mut built = attn_ui::system::row_menu(part(&key))
+            .anchor(part(&anchor))
             .placement(placement)
             .min_width(190.0)
             .open(true);
@@ -390,7 +395,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
             let (Some(item_key), Some(label)) = (field("key"), field("label")) else {
                 return Err("each item of ui.menu is { key, label } or { separator = true }".into());
             };
-            let entry_key = format!("{key}.{item_key}");
+            let entry_key = part(&format!("{key}.{item_key}"));
             first.get_or_insert_with(|| entry_key.clone());
             let mut entry = MenuItem::new(label).key(entry_key);
             if let Some(detail) = field("detail") {
@@ -447,7 +452,7 @@ fn field<S: 'static>(
             .string("key")
             .ok_or("ui.field needs key = a name for the field, its own on the screen")?
             .to_owned();
-        let shown_as = key.clone();
+        let shown_as = doors.borrow().part(&key);
         let name = doors.borrow().name.clone();
         let focus_of = (name.clone(), key.clone());
         let edit = (doors.borrow().fields.get(&key))
@@ -475,11 +480,13 @@ fn field<S: 'static>(
                 }
             });
             let keys = TileKeys {
+                at: Rc::from(shown_as.as_str()),
                 bound: Rc::new(bound(args.data("keys"))),
                 press: args.press_later("onKey"),
                 text: None,
                 paste: None,
             };
+            doors.borrow_mut().field_keys.push(keys.clone());
             let empty_only = bound(args.data("whenEmpty"));
             if keys.press.is_some() {
                 let (name, key) = (name.clone(), key.clone());
@@ -555,7 +562,7 @@ fn field<S: 'static>(
 
 /// A script's `ui.list({ from = kept.list(...), onOpen = function(event), rowHeight = 28 })`: the
 /// list's items in the order its order function gives, a row each as its row function builds it.
-fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
+fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
     HostNode::new("list", move |args| {
         let id = match args.data("from") {
             Some(Data::Map(fields)) => match fields.get("id") {
@@ -573,7 +580,7 @@ fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
                     .to_owned(),
             );
         }
-        let key = args.string("key").unwrap_or("list").to_owned();
+        let key = doors.borrow().part(args.string("key").unwrap_or("list"));
         let height = args.number("rowHeight").unwrap_or(28.0) as f32;
         let shows = Shows {
             sections: section_names(args, "sections")?,
@@ -613,10 +620,40 @@ fn section_names(args: &NodeArgs, prop: &str) -> Result<Option<Rc<[String]>>, St
     Ok(Some(seen.into()))
 }
 
+/// The part of a module screen holding the keyboard that Escape goes to, in the order D27 of
+/// the modules plot settles: the focused `ui.field` that binds it, else the innermost `ui.keys`
+/// around the focus that binds it, else the focused field lets go, else the screen is left.
+pub enum Escape {
+    Field,
+    Keys(TileKeys),
+    /// The field lets go, and the keyboard goes to the innermost `ui.keys` around it, by key.
+    LetGo(Option<String>),
+    Leave,
+}
+
+/// Where Escape goes in a screen whose `fields` and `keys` were drawn in that order, innermost
+/// first, with the keyboard where `tx` says.
+pub(crate) fn escape(fields: &[TileKeys], keys: &[TileKeys], tx: &Tx) -> Escape {
+    let field = fields.iter().find(|field| tx.focus_within(&field.at));
+    if field.is_some_and(|field| field.binds("escape")) {
+        return Escape::Field;
+    }
+    let focused = tx.focused().is_some();
+    let mut around = keys.iter().filter(|k| !focused || tx.focus_within(&k.at));
+    if let Some(keys) = around.clone().find(|k| k.binds("escape")) {
+        return Escape::Keys(keys.clone());
+    }
+    match field {
+        Some(_) => Escape::LetGo(around.next().map(|k| k.at.to_string())),
+        None => Escape::Leave,
+    }
+}
+
 /// A script's `ui.keys`: the keys it binds and the function it runs on them, the function
 /// that hears the text typed into it, and the one that hears a pasted image.
 #[derive(Clone)]
 pub struct TileKeys {
+    pub(crate) at: Rc<str>,
     bound: Rc<Vec<String>>,
     press: Option<Press>,
     text: Option<Press>,
@@ -631,6 +668,10 @@ fn typed(k: &KeyEvent) -> Option<&str> {
 }
 
 impl TileKeys {
+    fn binds(&self, name: &str) -> bool {
+        self.bound.contains(&name.to_lowercase())
+    }
+
     fn bound_name(&self, k: &KeyEvent) -> Option<String> {
         if k.mods.cmd || k.mods.ctrl || k.mods.alt {
             return None;
@@ -720,7 +761,20 @@ fn bound(keys: Option<Data>) -> Vec<String> {
 
 fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     HostNode::new("keys", move |args| {
+        let at = {
+            let d = doors.borrow();
+            match (args.string("key"), d.lead.is_empty()) {
+                (Some(key), _) => d.part(key),
+                (None, true) => String::new(),
+                (None, false) => {
+                    return Err(
+                        "ui.keys needs key = a name for its part, its own on the screen".into(),
+                    );
+                }
+            }
+        };
         let keys = TileKeys {
+            at: Rc::from(at.as_str()),
             bound: Rc::new(bound(args.data("keys"))),
             press: args.press_later("onKey"),
             text: args.press_later("onText"),
@@ -730,24 +784,28 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let autofocus = args.flag("autofocus");
         let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
         let held = keys.bound.clone();
-        let el = children(args)
-            .focusable(true)
-            .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
-                let Some(name) = keys.bound_name(k) else {
-                    return typed(k).is_some_and(|text| keys.text(s, text, false, tx));
-                };
-                down.borrow_mut().held.insert(name.to_lowercase());
-                keys.run(s, name, k, tx);
-                true
-            })
-            .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {
-                let Some(name) = key_name(k).map(|n| n.to_lowercase()) else {
-                    return false;
-                };
-                tx.live_only();
-                held.contains(&name) && up.borrow_mut().held.remove(&name)
-            })
-            .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
+        let el = children(args);
+        let el = match at.is_empty() {
+            true => el,
+            false => el.key(at),
+        }
+        .focusable(true)
+        .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+            let Some(name) = keys.bound_name(k) else {
+                return typed(k).is_some_and(|text| keys.text(s, text, false, tx));
+            };
+            down.borrow_mut().held.insert(name.to_lowercase());
+            keys.run(s, name, k, tx);
+            true
+        })
+        .on_key_up(move |_: &mut S, k: &KeyEvent, tx: &mut Tx| {
+            let Some(name) = key_name(k).map(|n| n.to_lowercase()) else {
+                return false;
+            };
+            tx.live_only();
+            held.contains(&name) && up.borrow_mut().held.remove(&name)
+        })
+        .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
         Ok(if autofocus { el.autofocus() } else { el })
     })
     .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))

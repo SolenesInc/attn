@@ -776,7 +776,8 @@ impl World {
     }
 
     /// The pixels the element keyed `key` draws once `shown` holds of them, for a picture, which
-    /// draws nothing until its decode wakes the app.
+    /// draws nothing until its decode wakes the app. `key` names an element as [`Target::key`]
+    /// does, a module screen's part included.
     pub fn pixels_when(
         &mut self,
         key: &str,
@@ -785,9 +786,14 @@ impl World {
         loop {
             let seen = self.pulse.count();
             self.settle();
+            let drawn_as = (self
+                .screen()
+                .find(Target::key(key))
+                .and_then(|node| node.key))
+            .unwrap_or_else(|| key.to_owned());
             let drawn = self
                 .runtime
-                .capture_subtree_pixels(key)
+                .capture_subtree_pixels(&drawn_as)
                 .unwrap_or_else(|why| panic!("capture {key}: {why}\n{}", self.screen()));
             if shown(&drawn) {
                 return drawn;

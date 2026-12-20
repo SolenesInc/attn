@@ -2,7 +2,7 @@
 mod world;
 
 use attn_tile::kept::{Change, path};
-use attn_tile::{Data, Report};
+use attn_tile::{Data, Report, part_key};
 use world::Window;
 
 const ITEMS: &str = r#"
@@ -164,7 +164,10 @@ fn a_hidden_screen_keeps_its_order_current_without_drawing_rows() {
 #[test]
 fn a_command_runs_from_the_persons_key_and_the_screen_shows_its_outcome() {
     let mut window = loaded();
-    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "items"))
+        .expect("the list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -517,7 +520,7 @@ fn many(window: &mut Window, n: i64) {
 }
 
 fn list_node(node: &serde_json::Value) -> Option<&serde_json::Value> {
-    if node["key"] == "items" {
+    if node["key"] == part_key("items", "items") {
         return Some(node);
     }
     node["children"].as_array()?.iter().find_map(list_node)
@@ -544,7 +547,10 @@ fn cursor_and_scroll(window: &Window) -> (Option<String>, serde_json::Value) {
 fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
     let mut window = Window::screen("items", ITEMS);
     many(&mut window, 40);
-    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "items"))
+        .expect("the list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -640,7 +646,10 @@ fn a_list_with_a_head_function_shows_each_sections_head_in_its_one_scroll() {
         said(&window)
     );
 
-    let (x, y) = window.rt.find("items").expect("the list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "items"))
+        .expect("the list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -888,7 +897,10 @@ fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_wal
         said(&window)
     );
 
-    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "first"))
+        .expect("the first list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -931,7 +943,10 @@ fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_wal
         said(&window)
     );
 
-    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "first"))
+        .expect("the first list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -954,7 +969,10 @@ fn a_focused_list_that_empties_hands_the_keys_to_another_list_of_its_kept_list_a
         )
     });
     window.frames(3);
-    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("items", "first"))
+        .expect("the first list is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(1);
@@ -1159,7 +1177,10 @@ fn renders(window: &Window) -> u32 {
 fn a_function_given_to_task_delay_runs_once_draws_nothing_while_it_waits_and_its_change_is_drawn() {
     let mut window = Window::screen("delayed", DELAYED);
     window.frames(3);
-    let (x, y) = window.rt.find("go").expect("the button is drawn");
+    let (x, y) = window
+        .rt
+        .find(&part_key("delayed", "go"))
+        .expect("the button is drawn");
     window.rt.pointer_down(x, y);
     window.rt.pointer_up(x, y);
     window.frames(2);
@@ -1251,7 +1272,7 @@ fn find<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Va
 fn scroll_of(window: &Window, screen: &str) -> f64 {
     let tree = window.rt.accessibility_json();
     let cell = find(&tree, &format!("cell.{screen}")).expect("the screen is drawn");
-    let parts = find(cell, "parts").expect("the scrolling column is drawn");
+    let parts = find(cell, &part_key(screen, "parts")).expect("the scrolling column is drawn");
     parts["scroll"][1].as_f64().expect("the column scrolls")
 }
 
@@ -1270,7 +1291,7 @@ fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_dra
     );
     let tree = window.rt.accessibility_json();
     let cell = find(&tree, "cell.b").expect("the second drawing is drawn");
-    let bounds = &find(cell, "reveal").expect("its button is drawn")["bounds"];
+    let bounds = &find(cell, &part_key("b", "reveal")).expect("its button is drawn")["bounds"];
     let at = |i: usize| bounds[i].as_f64().expect("bounds are numbers") as f32;
     let (x, y) = (at(0) + at(2) / 2.0, at(1) + at(3) / 2.0);
     window.rt.pointer_down(x, y);
@@ -1282,6 +1303,28 @@ fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_dra
         "the pressed drawing scrolls part 30 into view: {b}"
     );
     assert_eq!(a, 0.0, "the other drawing of the screen stays where it was");
+}
+
+#[test]
+fn a_module_screen_s_ui_keys_without_a_key_is_refused_with_what_to_give() {
+    let source = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({}, { ui.keys({ keys = { { "Escape", "back" } } }, { ui.text("hi", {}) }) })
+	end,
+}
+"#;
+    let mut window = Window::screen("unkeyed", source);
+    window.frames(2);
+    let reports = window.world_mut().scripts.reports();
+    assert!(
+        reports.iter().any(|report| report
+            .problem
+            .as_deref()
+            .is_some_and(|problem| problem.contains("ui.keys needs key"))),
+        "{reports:?}"
+    );
 }
 
 #[test]

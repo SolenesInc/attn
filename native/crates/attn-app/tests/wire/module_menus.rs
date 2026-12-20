@@ -115,6 +115,10 @@ fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|node| node.key)
 }
 
+fn part(key: &str) -> Option<String> {
+    Some(attn_tile::part_key("sidebar", key))
+}
+
 fn name_field(world: &World) -> Option<attn_testkit::Node> {
     (world
         .screen()
@@ -142,7 +146,7 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
     world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
     world.settle_until(
         "the menu opens holding the keyboard on its first item",
-        |world| focused(world).as_deref() == Some("menus.menu.priority"),
+        |world| focused(world) == part("menus.menu.priority"),
     );
     assert!(
         world
@@ -162,7 +166,7 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
 
     world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
     world.settle_until("the menu opens again", |world| {
-        focused(world).as_deref() == Some("menus.menu.priority")
+        focused(world) == part("menus.menu.priority")
     });
     world.gesture(|app| app.click_at((700.0, 560.0)));
     world.settle_until("a press outside the menu runs onDismiss", |world| {
@@ -174,12 +178,12 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
 
     world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
     world.settle_until("the menu opens once more", |world| {
-        focused(world).as_deref() == Some("menus.menu.priority")
+        focused(world) == part("menus.menu.priority")
     });
     world.gesture(|app| app.press("down"));
     assert_eq!(
-        focused(&world).as_deref(),
-        Some("menus.menu.rename"),
+        focused(&world),
+        part("menus.menu.rename"),
         "Down moves to the next item at once, as in attn's own menus"
     );
     world.gesture(|app| app.press("enter"));

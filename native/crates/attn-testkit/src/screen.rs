@@ -9,6 +9,8 @@ pub enum Target {
 }
 
 impl Target {
+    /// The element keyed `key`, or the part a module screen keyed `key` in the first drawing
+    /// that shows it: attn leads a part's element key with its drawing's, `tile.<drawing>:`.
     pub fn key(key: impl Into<String>) -> Target {
         Target::Key(key.into())
     }
@@ -33,7 +35,12 @@ impl Target {
 
     fn matches(&self, node: &Node) -> bool {
         match self {
-            Target::Key(key) => node.key.as_deref() == Some(key),
+            Target::Key(key) => node.key.as_deref().is_some_and(|k| {
+                k == key
+                    || (k.starts_with("tile.")
+                        && k.strip_suffix(key.as_str())
+                            .is_some_and(|lead| lead.ends_with(':')))
+            }),
             Target::Role { role, name } => {
                 node.role == *role
                     && name

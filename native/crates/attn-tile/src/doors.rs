@@ -36,6 +36,7 @@ pub(crate) struct Doors {
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
+    pub(crate) field_keys: Vec<crate::nodes::TileKeys>,
     pub(crate) popovers: Vec<rune::El>,
     /// Each `ui.drop` drawn since the screen started, by key, kept across renders as a list row
     /// a render reuses runs no node.
@@ -45,6 +46,9 @@ pub(crate) struct Doors {
     /// them since.
     pub(crate) fields: BTreeMap<String, crate::fields::Field>,
     pub(crate) drawing: bool,
+    /// What leads the key of each part a module screen draws, so a key names a part within its
+    /// own drawing; empty for a view.
+    pub(crate) lead: String,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) cleared: Vec<(String, String)>,
     pub(crate) error: Option<String>,
@@ -70,6 +74,11 @@ pub(crate) enum Done {
 }
 
 impl Doors {
+    /// The key of the element of the part the script keyed `key`.
+    pub(crate) fn part(&self, key: &str) -> String {
+        format!("{}{key}", self.lead)
+    }
+
     pub(crate) fn canvas(&mut self, name: &str) -> Option<Shared> {
         if !self.canvases.contains_key(name) && self.canvases.len() >= fences::CANVASES {
             return None;
@@ -270,7 +279,8 @@ pub(crate) fn bind_attn(
     m.raw_set(
         "scrollIntoView",
         host.lua().create_function(move |_, key: String| {
-            d.borrow_mut().reveal = Some(key);
+            let part = d.borrow().part(&key);
+            d.borrow_mut().reveal = Some(part);
             Ok(())
         })?,
     )?;
@@ -278,7 +288,8 @@ pub(crate) fn bind_attn(
     m.raw_set(
         "focus",
         host.lua().create_function(move |_, key: String| {
-            d.borrow_mut().focus = Some((key, false));
+            let mut doors = d.borrow_mut();
+            doors.focus = Some((doors.part(&key), false));
             Ok(())
         })?,
     )?;

@@ -15,6 +15,9 @@ use crate::State;
 use crate::setting;
 
 mod app_data;
+mod escape;
+
+pub(crate) use escape::unfocused as escape_unfocused;
 pub(crate) mod commands;
 mod pastes;
 use crate::sidebar::{actions, snooze};
@@ -153,6 +156,7 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
         .map(|screen| {
             let key = title_bar_key(&screen);
             let drawn = screen.draw(state, &key, &format!("titlebar.{}", screen.named()), t);
+            let drawn = escape::order(drawn, key, escape::Last::GiveBack);
             let drawn = match at {
                 At::Middle => drawn,
                 At::Start | At::End => drawn.w_fit().grow(0.0),
@@ -252,7 +256,11 @@ pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
             .h_full()
             .fill(t.bg_panel)
             .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
-            .child(screen.draw(state, &sidebar_key(&screen), "sidebar", t)),
+            .child(escape::order(
+                screen.draw(state, &sidebar_key(&screen), "sidebar", t),
+                sidebar_key(&screen),
+                escape::Last::GiveBack,
+            )),
     )
 }
 
@@ -318,7 +326,8 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 desktop: desktop.to_owned(),
                 tile: leaf.to_owned(),
             };
-            crate::view::escape_leaves(screen.draw(state, &key, leaf, t))
+            let drawn = screen.draw(state, &key, leaf, t);
+            escape::order(drawn, key, escape::Last::LeaveTile)
         }
         Err(why) => col()
             .key(format!("module.{leaf}.missing"))
