@@ -103,7 +103,7 @@ export function serve(args = process.argv.slice(2)) {
       case 'initialize':
         answer(message.request_id, {
           models: MOCK_CLAUDE_MODELS, claude_code_version: MOCK_CLAUDE_VERSION,
-          account: { email: MOCK_CLAUDE_ACCOUNT, tokenSource: 'claude.ai', apiProvider: 'firstParty' },
+          account: { email: MOCK_CLAUDE_ACCOUNT, organization: `${MOCK_CLAUDE_ACCOUNT}'s Organization`, subscriptionType: 'Claude Max', apiProvider: 'firstParty' },
           ...(Object.keys(request.mcpServers ?? {}).length > 0 ? { mcp_servers_applied: true } : {}),
         });
         break;

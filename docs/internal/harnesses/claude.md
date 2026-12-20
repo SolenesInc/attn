@@ -539,7 +539,8 @@ recording or contract page it names.
   says it could not switch the model, and the prompt still goes.
 - **Sign-in and sign-out:** attn runs `claude auth login` and `claude auth
   logout` in a terminal on the chat's machine, then discovers again. It
-  offers sign-out when the `account`'s `tokenSource` names a source.
+  offers sign-out when the `account` names a `tokenSource`, an email or an
+  organization.
 
 ## Headless
 
@@ -566,8 +567,11 @@ says what the SDK at the pin does with their options. None of them passes
   `tokenSource`, and the email or organization once signed in.
 - **Signed in:** with no sign-in and no key, the `account` answers
   `tokenSource` `none`, no `apiKeySource` and `apiProvider` `firstParty`.
-  attn takes the CLI as signed in when a token or key source is named, or the
-  provider is not `firstParty`.
+  Signed in through claude.ai, it answers `email`, `organization`,
+  `subscriptionType` and `apiProvider` `firstParty`, with no `tokenSource`
+  (probe on oma, 2026-12-20). attn takes the CLI as signed in when a token or
+  key source, an email or an organization is named, or the provider is not
+  `firstParty`.
 - **Defaults:** attn lists `default` as an alias of the model it resolves to,
   marks the model the `get_settings` answer applies as the default, and gives
   each model that offers it the applied effort as its default effort.

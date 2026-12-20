@@ -93,12 +93,13 @@ const ClaudeAccount = "ada@example.com"
 const claudeSignedOut = "claude-signed-out"
 
 // claudeAccount is the account initialize answers with: Claude Code 2.1.353 signed out with no API key answers
-// tokenSource "none" and apiProvider "firstParty"; signed in, the stand-in names ClaudeAccount and a token source other than "none", which no recording has measured.
+// tokenSource "none" and apiProvider "firstParty"; signed in through claude.ai it answers email, organization,
+// subscriptionType and apiProvider "firstParty", with no tokenSource (oma, 2026-12-20).
 func claudeAccount(cfg config) map[string]any {
 	if _, err := os.Stat(filepath.Join(cfg.Bin, claudeSignedOut)); err == nil {
 		return map[string]any{"tokenSource": "none", "apiProvider": "firstParty"}
 	}
-	return map[string]any{"email": ClaudeAccount, "tokenSource": "claude.ai", "apiProvider": "firstParty"}
+	return map[string]any{"email": ClaudeAccount, "organization": ClaudeAccount + "'s Organization", "subscriptionType": "Claude Max", "apiProvider": "firstParty"}
 }
 
 // claudeAuth is claude auth login and logout: each flips whether the stand-in is signed in.

@@ -53,7 +53,7 @@ func (h *Harness) Provider(ctx context.Context, refresh bool) (protocol.ChatProv
 	if p.Status == protocol.ChatProviderStatusReady {
 		p.Account = optional(found.Account.Label())
 	}
-	if found.Account.TokenSource != "" && found.Account.TokenSource != "none" {
+	if found.Account.SignsOut() {
 		p.CanSignOut = protocol.Ptr(true)
 	}
 	return p, nil

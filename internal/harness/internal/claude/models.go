@@ -108,7 +108,14 @@ const (
 // which signs in outside Claude Code. Claude Code 2.1.353 with no sign-in and no key answers tokenSource "none", no
 // apiKeySource and apiProvider "firstParty".
 func (a Account) SignedIn() bool {
-	return a.APIProvider != "" && a.APIProvider != firstParty || named(a.TokenSource) || named(a.APIKeySource)
+	return a.APIProvider != "" && a.APIProvider != firstParty || a.SignsOut() || named(a.APIKeySource)
+}
+
+// SignsOut says claude auth logout has a sign-in to end. Claude Code 2.1.353 signed in through claude.ai answers its
+// email, organization and subscriptionType with no tokenSource (oma, 2026-12-20); signed in with
+// CLAUDE_CODE_OAUTH_TOKEN, it names that tokenSource.
+func (a Account) SignsOut() bool {
+	return named(a.TokenSource) || a.Email != "" || a.Organization != ""
 }
 
 func (a Account) Label() string {
