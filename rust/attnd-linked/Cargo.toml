@@ -19,3 +19,4 @@ lto = true
 strip = "debuginfo"
 
 [workspace]
+members = ["bridge-transport"]
