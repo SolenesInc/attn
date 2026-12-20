@@ -36,7 +36,7 @@ function focusedKey(tree) {
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-ACP-CHAT', tier: 'tier2-local-mock-agent', prefix: 'native-acp-chat',
-  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code over ACP, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord opens on the model the agent\'s "Default (recommended)" runs, with no row named Default, and picks the model and effort before the first turn, which runs on them; a model of another chat harness switches the chat to it behind a dim row, and back; words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
+  metadata: { focus: 'A chat started from the launcher\'s Chat entry opens on Claude Code, the new chat default, and leaves the launcher\'s last harness alone; it is talked to from its tile, all by keyboard: the model chord opens on the model the agent\'s "Default (recommended)" runs, with no row named Default, and picks the model and effort before the first turn, which runs on them; a model of another chat harness switches the chat to it behind a dim row, and back; words sent while it works steer it, Escape stops the run, and the continue chord runs it again' },
 });
 const client = new UiAutomationClient({ appPath: options.appPath });
 const observer = new DaemonObserver({ wsUrl: options.wsUrl });

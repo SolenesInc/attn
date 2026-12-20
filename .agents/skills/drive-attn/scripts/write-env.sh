@@ -12,6 +12,7 @@ mock_github_port=$(./attn instance resolve --field mockGitHubPort)
 tool_home=$(mktemp -d /tmp/drive-attn-toolhome.XXXX)
 mock_agent=$root/app/scripts/real-app-harness/mockAgent.mjs
 mock_acp_codex_agent=$root/app/scripts/real-app-harness/mockAcpCodexAgent.mjs
+mock_claude_chat=$root/app/scripts/real-app-harness/mockClaudeChat.mjs
 pty_host=$root/pty-host/target/release/attn-pty-host
 pty_host_export=
 [ -x "$pty_host" ] && pty_host_export="export ATTN_PTY_HOST_BINARY='$pty_host'"
@@ -20,7 +21,7 @@ cat > "$env_file" <<EOF
 $selection
 cd '$root'
 unset ATTN_ANALYTICS_INGEST_URL ATTN_INSIDE_APP ATTN_TERMINAL_ID ATTN_SESSION_ID ATTN_AGENT ATTN_WRAPPER_PATH ATTN_CODEX_SHARED_PROFILE CODEX_THREAD_ID ATTN_OPENCODE_PROFILE OPENCODE_SESSION_ID
-export ATTN_CLAUDE_EXECUTABLE='$mock_agent' ATTN_CODEX_EXECUTABLE='$mock_agent' ATTN_OPENCODE_EXECUTABLE='$tool_home/absent/opencode' ATTN_CLAUDE_CHAT_EXECUTABLE='$tool_home/absent/claude' ATTN_CODEX_CHAT_EXECUTABLE='$mock_acp_codex_agent' ATTN_HEADLESS_TASKS=off ATTN_TEST_KEYCHAIN=none
+export ATTN_CLAUDE_EXECUTABLE='$mock_agent' ATTN_CODEX_EXECUTABLE='$mock_agent' ATTN_OPENCODE_EXECUTABLE='$tool_home/absent/opencode' ATTN_CLAUDE_CHAT_EXECUTABLE='$mock_claude_chat' ATTN_CODEX_CHAT_EXECUTABLE='$mock_acp_codex_agent' ATTN_HEADLESS_TASKS=off ATTN_TEST_KEYCHAIN=none
 export ATTN_TOOL_HOME=$tool_home ATTN_SCRATCH_TOOL_HOME=1
 export ATTN_AGY_CHAT_EXECUTABLE='$tool_home/absent/agy' ATTN_OPENCODE_CHAT_EXECUTABLE='$tool_home/absent/opencode' ATTN_PI_CHAT_EXECUTABLE='$tool_home/absent/pi-acp'
 $pty_host_export

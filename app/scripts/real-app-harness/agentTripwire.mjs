@@ -3,9 +3,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { harnessArtifactsRoot } from './common.mjs';
-import { MOCK_AGENT_AGENTS, MOCK_AGENT_EXECUTABLE, MOCK_MODEL_CALLS } from './mockAgent.mjs';
-import { MOCK_ACP_AGENT_EXECUTABLE } from './mockAcpAgent.mjs';
+import { MOCK_AGENT_EXECUTABLE, MOCK_MODEL_CALLS } from './mockAgent.mjs';
 import { MOCK_ACP_CODEX_EXECUTABLE } from './mockAcpCodexAgent.mjs';
+import { MOCK_CLAUDE_CHAT_EXECUTABLE } from './mockClaudeChat.mjs';
 import { appCliInTree } from './platform.mjs';
 import { assertFreshWorldTargetSafe } from './freshWorld.mjs';
 import { MOCK_GITHUB_URL_VAR } from './mockGitHub.mjs';
@@ -16,7 +16,7 @@ import {
   instanceCliEnv,
 } from './harnessInstance.mjs';
 
-export const TRIPWIRE_BINARIES = ['claude', 'codex', 'claude-agent-acp', 'codex-acp'];
+export const TRIPWIRE_BINARIES = ['claude', 'codex', 'codex-acp'];
 
 // Not 1 and not 127: an agent binary that fails on its own, or is missing, must
 // stay distinguishable from one the tripwire refused to run.
@@ -37,16 +37,13 @@ const POINTER_FILE = 'current-run';
 const UNATTRIBUTED_LEDGER = 'unattributed.ledger';
 
 const EXECUTABLE_VARS = {
-  claude: 'ATTN_CLAUDE_EXECUTABLE',
-  codex: 'ATTN_CODEX_EXECUTABLE',
-  'claude-agent-acp': 'ATTN_CLAUDE_CHAT_EXECUTABLE',
-  'codex-acp': 'ATTN_CODEX_CHAT_EXECUTABLE',
+  claude: { ATTN_CLAUDE_EXECUTABLE: MOCK_AGENT_EXECUTABLE, ATTN_CLAUDE_CHAT_EXECUTABLE: MOCK_CLAUDE_CHAT_EXECUTABLE },
+  codex: { ATTN_CODEX_EXECUTABLE: MOCK_AGENT_EXECUTABLE },
+  'codex-acp': { ATTN_CODEX_CHAT_EXECUTABLE: MOCK_ACP_CODEX_EXECUTABLE },
 };
 
-function mockExecutable(name) {
-  if (name === 'claude-agent-acp') return MOCK_ACP_AGENT_EXECUTABLE;
-  if (name === 'codex-acp') return MOCK_ACP_CODEX_EXECUTABLE;
-  return MOCK_AGENT_AGENTS.includes(name) ? MOCK_AGENT_EXECUTABLE : null;
+function mocks(name) {
+  return Object.values(EXECUTABLE_VARS[name]);
 }
 
 // One dir for every scenario: the daemon outlives a scenario, so it keeps the
@@ -142,16 +139,17 @@ export function applyTripwireEnv(env, { dir, binaries, mockModelCalls = false })
     delete env[HEADLESS_TASKS_VAR];
   }
   for (const name of TRIPWIRE_BINARIES) {
-    const key = EXECUTABLE_VARS[name];
-    if (binaries.includes(name)) {
-      // A mocked agent pins at the mock, not the shim, so the scenario gets an
-      // agent; its shim stays on PATH, so a name-resolved exec still trips.
-      env[key] = mockExecutable(name) ?? path.join(dir, name);
-      continue;
+    for (const [key, mock] of Object.entries(EXECUTABLE_VARS[name])) {
+      if (binaries.includes(name)) {
+        // A mocked agent pins at the mock, not the shim, so the scenario gets an
+        // agent; its shim stays on PATH, so a name-resolved exec still trips.
+        env[key] = mock;
+        continue;
+      }
+      // An allowed binary must resolve for real, even if an earlier scenario in
+      // this shell pinned it at a shim that is now gone.
+      delete env[key];
     }
-    // An allowed binary must resolve for real, even if an earlier scenario in
-    // this shell pinned it at a shim that is now gone.
-    delete env[key];
   }
   return env;
 }
@@ -165,8 +163,7 @@ export function agentTripwireLaunchEnv(env = process.env) {
   if (env[HEADLESS_TASKS_VAR]) {
     launchEnv[HEADLESS_TASKS_VAR] = env[HEADLESS_TASKS_VAR];
   }
-  for (const name of TRIPWIRE_BINARIES) {
-    const key = EXECUTABLE_VARS[name];
+  for (const key of TRIPWIRE_BINARIES.flatMap((name) => Object.keys(EXECUTABLE_VARS[name]))) {
     if (env[key]) {
       launchEnv[key] = env[key];
     }
@@ -247,8 +244,7 @@ export function armAgentTripwire({
   }
   log(`armed for ${scenarioId}: ${binaries.length > 0 ? binaries.join(', ') : '(nothing)'} — ledger ${ledgerPath}`);
   for (const name of binaries) {
-    const mock = mockExecutable(name);
-    if (mock) log(`${name} runs a mock for ${scenarioId}: ${mock}`);
+    for (const mock of mocks(name)) log(`${name} runs a mock for ${scenarioId}: ${mock}`);
   }
   if (mockModelCalls) {
     log(`${HEADLESS_TASKS_VAR}=on for ${scenarioId}: headless tasks run on the mock, which answers them from ${MOCK_MODEL_CALLS}.`);

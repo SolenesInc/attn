@@ -14,5 +14,5 @@ export const MOCK_ACP_CODEX_MODELS = [
 ];
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === MOCK_ACP_CODEX_EXECUTABLE) {
-  serve({ models: MOCK_ACP_CODEX_MODELS, account: null });
+  serve({ models: MOCK_ACP_CODEX_MODELS });
 }

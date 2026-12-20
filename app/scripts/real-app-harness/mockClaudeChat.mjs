@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+
+// A harness command for scenarios: claude as a Claude chat runs it, over stream-json on stdio, as
+// internal/fakeagent/claude_chat.go does for Go tests. initialize answers MOCK_CLAUDE_MODELS, the version
+// attn pins, a signed-in account and, when it was sent MCP servers, that it applied them; get_settings names the model the alias "default" runs and no effort, as
+// Claude Code 2.1.353 does with no effort set. It answers each turn by the user's words, the last paragraph of
+// the message, after the catch-up attn puts in front when the chat switched to it:
+//
+//   hold <name>     says "holding <name>", then holds the turn until attn interrupts it
+//   model           answers "on <model> at <effort>", the model and effort it runs the turn on
+//   anything else   answers "you said: <words>"
+//
+// Words sent while a turn runs wait for it, and an interrupt drops them, as the CLI does.
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+
+export const MOCK_CLAUDE_CHAT_EXECUTABLE = fileURLToPath(import.meta.url);
+export const MOCK_CLAUDE_VERSION = '2.1.353';
+export const MOCK_CLAUDE_MODELS = [
+  { value: 'default', displayName: 'Default (recommended)', description: 'Opus 5.5', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
+  { value: 'haiku', displayName: 'Haiku 5.5', description: 'Haiku 5.5 · a scripted model', resolvedModel: 'claude-haiku-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
+  { value: 'opus', displayName: 'Opus 5.5', description: 'Opus 5.5 · a scripted model', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
+];
+export const MOCK_CLAUDE_ACCOUNT = 'ada@example.com';
+
+function flag(args, name) {
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === name) return args[i + 1] ?? '';
+    if (args[i].startsWith(`${name}=`)) return args[i].slice(name.length + 1);
+  }
+  return '';
+}
+
+function contentText(content) {
+  if (typeof content === 'string') return content;
+  return (content ?? []).map((block) => (typeof block === 'string' ? block : block?.text ?? '')).join('\n');
+}
+
+export function serve(args = process.argv.slice(2)) {
+  if (args.length === 1 && args[0] === '--version') {
+    process.stdout.write(`${MOCK_CLAUDE_VERSION} (Claude Code)\n`);
+    process.exit(0);
+  }
+  const session = flag(args, '--resume') || crypto.randomUUID();
+  const config = { model: flag(args, '--model') || 'default', effort: flag(args, '--effort') || 'default' };
+  let open = null;
+  let queued = [];
+  let turns = 0;
+  const send = (frame) => process.stdout.write(`${JSON.stringify(frame.type === 'control_response' ? frame : { ...frame, uuid: crypto.randomUUID() })}\n`);
+  const idle = () => send({ type: 'system', subtype: 'session_state_changed', state: 'idle', sdk_host_only: true });
+  const result = (failed, text) => ({
+    type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, result: text, num_turns: 1,
+    total_cost_usd: 0, session_id: session, ...(failed ? {} : { usage: { input_tokens: 10, output_tokens: 5 } }),
+  });
+  const say = (turn, text) => send({
+    type: 'assistant', session_id: session, parent_tool_use_id: null,
+    message: { id: `msg_mock_${turn}`, role: 'assistant', type: 'message', model: config.model, content: [{ type: 'text', text }] },
+  });
+  const turn = (prompt) => {
+    turns += 1;
+    const n = turns;
+    send({ type: 'system', subtype: 'session_state_changed', state: 'running', sdk_host_only: true });
+    send({ type: 'system', subtype: 'init', session_id: session, model: config.model, tools: [], mcp_servers: [] });
+    const words = prompt.split('\n\n').at(-1).trim();
+    const [command, arg] = words.split(' ', 2);
+    if (command === 'hold') {
+      open = n;
+      say(n, `holding ${arg}`);
+      return;
+    }
+    const text = command === 'model' ? `on ${config.model} at ${config.effort}` : `you said: ${words}`;
+    say(n, text);
+    send(result(false, text));
+    idle();
+    if (queued.length > 0) {
+      const next = queued.join('\n');
+      queued = [];
+      turn(next);
+    }
+  };
+  const answer = (requestId, response = {}) => send({ type: 'control_response', response: { subtype: 'success', request_id: requestId, response } });
+
+  const lines = readline.createInterface({ input: process.stdin });
+  lines.on('line', (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.type === 'user') {
+      const prompt = contentText(message.message?.content);
+      if (open !== null) queued.push(prompt);
+      else turn(prompt);
+      return;
+    }
+    if (message.type !== 'control_request') return;
+    const request = message.request ?? {};
+    switch (request.subtype) {
+      case 'initialize':
+        answer(message.request_id, {
+          models: MOCK_CLAUDE_MODELS, claude_code_version: MOCK_CLAUDE_VERSION,
+          account: { email: MOCK_CLAUDE_ACCOUNT, tokenSource: 'claude.ai', apiProvider: 'firstParty' },
+          ...(Object.keys(request.mcpServers ?? {}).length > 0 ? { mcp_servers_applied: true } : {}),
+        });
+        break;
+      case 'get_settings':
+        answer(message.request_id, { applied: { model: MOCK_CLAUDE_MODELS[0].resolvedModel } });
+        break;
+      case 'set_model':
+        config.model = request.model || 'default';
+        answer(message.request_id);
+        break;
+      case 'apply_flag_settings':
+        config.effort = request.settings?.effortLevel || config.effort;
+        answer(message.request_id);
+        break;
+      case 'interrupt':
+        answer(message.request_id, { still_queued: [] });
+        queued = [];
+        if (open !== null) {
+          open = null;
+          send({ ...result(true, ''), terminal_reason: 'aborted_tools' });
+          idle();
+        }
+        break;
+      default:
+        answer(message.request_id);
+    }
+  });
+  lines.on('close', () => process.exit(0));
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === MOCK_CLAUDE_CHAT_EXECUTABLE) {
+  serve();
+}

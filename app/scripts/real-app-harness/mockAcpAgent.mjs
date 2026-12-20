@@ -1,36 +1,20 @@
 #!/usr/bin/env node
 
-// A harness command for scenarios: an ACP agent on stdio that stands in for claude-agent-acp, as
-// internal/fakeagent/acp_scripted.go does for Go tests. Its sessions offer MOCK_ACP_MODELS and
-// MOCK_ACP_EFFORTS as config options and start on the first of each, the stand-ins claude-agent-acp
-// 0.115.1 lists: a model "Default (recommended)" whose description names the model it runs, and an
-// effort "Default" that names none. After each session/new it says
-// who is signed in, MOCK_ACP_ACCOUNT, as claude-agent-acp 0.115.1 does. To a client that declares JetBrains'
-// AIR in initialize, it states MOCK_ACP_EFFORTS without the stand-in as each model's efforts, as claude-agent-acp
-// 0.115.1 states each model's. It answers each prompt by the
-// words of its last block, the user's, after the catch-up attn puts in front when the chat switched to it:
+// An ACP agent on stdio for scenarios, as internal/fakeagent/acp_scripted.go is for Go tests; mockAcpCodexAgent.mjs
+// runs it as codex-acp. Its sessions offer the models it is given and MOCK_ACP_EFFORTS as config options and start on
+// the first of each. After each session/new it says who is signed in, when it is given an account. It answers each
+// prompt by the words of its last block, the user's, after the catch-up attn puts in front when the chat switched to it:
 //
 //   hold <name>     says "holding <name>", then holds the turn until attn cancels it
 //   model           answers "on <model> at <effort>", the config options it runs the turn on
 //   anything else   answers "you said: <words>"
 
-import fs from 'node:fs';
 import readline from 'node:readline';
-import { fileURLToPath } from 'node:url';
 
-export const MOCK_ACP_AGENT_EXECUTABLE = fileURLToPath(import.meta.url);
-export const MOCK_ACP_MODELS = [
-  { value: 'default', name: 'Default (recommended)', description: 'Opus' },
-  { value: 'haiku', name: 'Haiku 5.5', description: 'Haiku 5.5 · a scripted model' },
-  { value: 'opus', name: 'Opus 5.5', description: 'Opus 5.5 · a scripted model' },
-];
 export const MOCK_ACP_EFFORTS = ['default', 'low', 'medium', 'high'];
-export const MOCK_ACP_ACCOUNT = 'Claude subscription';
 
-export function serve({ models = MOCK_ACP_MODELS, account = MOCK_ACP_ACCOUNT } = {}) {
+export function serve({ models, account = null }) {
   const config = { model: models[0].value, effort: MOCK_ACP_EFFORTS[0] };
-  const air = { version: 1, capabilities: [] };
-  let airClient = false;
   let cancel = null;
   const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
   const reply = (id, result) => send({ id, result });
@@ -42,9 +26,7 @@ export function serve({ models = MOCK_ACP_MODELS, account = MOCK_ACP_ACCOUNT } =
   const configOptions = () => [
     {
       id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: config.model,
-      options: airClient
-        ? models.map((m) => ({ ...m, _meta: { jetbrains: { air: { version: 1, reasoningEfforts: { values: MOCK_ACP_EFFORTS.slice(1) } } } } }))
-        : models,
+      options: models,
     },
     {
       id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: config.effort,
@@ -83,10 +65,8 @@ export function serve({ models = MOCK_ACP_MODELS, account = MOCK_ACP_ACCOUNT } =
     const { id, method, params = {} } = message;
     switch (method) {
       case 'initialize':
-        airClient = Boolean(params.clientCapabilities?._meta?.jetbrains?.air);
         reply(id, {
           protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, systemPrompt: {} } }, authMethods: [],
-          ...(airClient ? { _meta: { jetbrains: { air } } } : {}),
         });
         break;
       case 'session/new':
@@ -118,8 +98,4 @@ export function serve({ models = MOCK_ACP_MODELS, account = MOCK_ACP_ACCOUNT } =
     }
   });
   lines.on('close', () => process.exit(0));
-}
-
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === MOCK_ACP_AGENT_EXECUTABLE) {
-  serve();
 }
