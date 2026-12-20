@@ -29,7 +29,7 @@ func resumes(task *fakeagent.HeadlessTask) bool {
 	return slices.ContainsFunc(task.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") })
 }
 
-func TestABotsAgentStartsWithItsInstructionsTakesNewOnesWhenIdleAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
+func TestABotsAgentStartsWithItsInstructionsTakesNewOnesWithTheNextMessageAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -51,8 +51,8 @@ func TestABotsAgentStartsWithItsInstructionsTakesNewOnesWhenIdleAndKeepsItsChatT
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "hello, fellow" })
 
 	botSetInstructions(t, s, "Ledger", "Answer in one word.")
-	first.AwaitExited()
 	requireTalked(t, "a send after the change", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "and now?"}))
+	first.AwaitExited()
 	second := s.HeadlessTask()
 	if !resumes(second) || !strings.Contains(second.Instructions, "Answer in one word.") || strings.Contains(second.Instructions, "Answer in rhymes.") {
 		t.Fatalf("after the change the agent started as %q with %q, want it resuming the chat with the new instructions", second.Argv, second.Instructions)

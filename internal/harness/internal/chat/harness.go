@@ -124,6 +124,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	if err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
+	c.stopIfBehind(ctx)
 	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: took, Ring: in.Ring}}
 	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}

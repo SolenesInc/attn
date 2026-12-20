@@ -16,6 +16,8 @@ CREATE INDEX idx_automation_runs_definition_created ON automation_runs(definitio
 CREATE INDEX idx_automation_runs_seed_created ON automation_runs(seed_id,created_at DESC,id DESC) WHERE seed_id<>'';
 CREATE INDEX idx_automation_runs_session_created ON automation_runs(session_id, created_at DESC, id DESC);
 CREATE INDEX idx_automation_runs_ticket_created ON automation_runs(ticket_id, created_at DESC, id DESC);
+CREATE UNIQUE INDEX idx_bots_name ON bots(profile_id, name COLLATE NOCASE);
+CREATE UNIQUE INDEX idx_bots_session ON bots(session_id);
 CREATE INDEX idx_bus_events_name ON bus_events(name, seq);
 CREATE INDEX idx_bus_events_subject ON bus_events(subject, seq);
 CREATE UNIQUE INDEX idx_crew_members_name ON crew_members(profile_id, name COLLATE NOCASE);
@@ -90,6 +92,7 @@ CREATE TABLE "automation_occurrences" ( id TEXT PRIMARY KEY, definition_id INTEG
 CREATE TABLE "automation_provider_cursors" ( definition_id INTEGER NOT NULL, provider TEXT NOT NULL, scope TEXT NOT NULL, observed_at TEXT NOT NULL, PRIMARY KEY(definition_id, provider, scope), FOREIGN KEY(definition_id) REFERENCES automation_definitions(id) );
 CREATE TABLE "automation_review_request_edges" ( definition_id INTEGER NOT NULL, subject_key TEXT NOT NULL, host TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0, cycle INTEGER NOT NULL DEFAULT 0, last_observed_at TEXT NOT NULL, updated_at TEXT NOT NULL, baseline_cycle INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(definition_id, subject_key), FOREIGN KEY(definition_id) REFERENCES automation_definitions(id) );
 CREATE TABLE "automation_runs" ( id TEXT PRIMARY KEY, definition_id INTEGER NOT NULL, occurrence_id TEXT NOT NULL UNIQUE, definition_revision INTEGER NOT NULL, snapshot_json TEXT NOT NULL, state TEXT NOT NULL, cancel_reason TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', ticket_id TEXT NOT NULL, session_id TEXT NOT NULL, resolved_location_json TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, delivered_at TEXT NOT NULL DEFAULT '', seed_id TEXT NOT NULL DEFAULT '', profile_id TEXT NOT NULL DEFAULT '', launched_at TEXT NOT NULL DEFAULT '', fix_agent TEXT NOT NULL DEFAULT '', fix_directory TEXT NOT NULL DEFAULT '', FOREIGN KEY(definition_id) REFERENCES automation_definitions(id), FOREIGN KEY(occurrence_id) REFERENCES automation_occurrences(id) );
+CREATE TABLE bots ( id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', instructions_version INTEGER NOT NULL DEFAULT 0, folder TEXT NOT NULL, session_id TEXT NOT NULL, last_line TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL );
 CREATE TABLE bus_consumers ( name TEXT PRIMARY KEY, cursor INTEGER NOT NULL DEFAULT 0, filter TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT '' );
 CREATE TABLE bus_events ( seq INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL );
 CREATE TABLE code_nav_setups ( host TEXT NOT NULL, repository TEXT NOT NULL, language TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (host, repository, language) );

@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/victorarias/attn/internal/chatlog"
-	"github.com/victorarias/attn/internal/harness"
 )
 
 func InstructionsOf(ctx context.Context, log *chatlog.Chat) (int, error) {
@@ -51,15 +50,11 @@ func (c *Chat) givenAtSpawn(ctx context.Context, agent string, version int) []ch
 	return []chatlog.Change{GaveInstructions(agent, version, c.Now())}
 }
 
-func (c *Chat) refreshInstructions(ctx context.Context) {
+func (c *Chat) stopIfBehind(ctx context.Context) {
 	if !c.instructionsBehind(ctx) {
 		return
 	}
 	if running, err := runOpen(ctx, c.log); err != nil || running {
-		return
-	}
-	stored, err := c.log.Stored(ctx)
-	if err != nil {
 		return
 	}
 	c.mu.Lock()
@@ -68,14 +63,5 @@ func (c *Chat) refreshInstructions(ctx context.Context) {
 		return
 	}
 	c.stopLocked(*c.agent)
-	c.again = c.again || len(stored) > 0
-}
-
-func (h *Harness) InstructionsChanged(ctx context.Context, s harness.SessionID) {
-	h.mu.Lock()
-	c := h.chats[s]
-	h.mu.Unlock()
-	if c != nil {
-		c.refreshInstructions(ctx)
-	}
+	c.again = true
 }

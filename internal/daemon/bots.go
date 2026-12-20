@@ -12,7 +12,6 @@ import (
 
 	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -67,7 +66,7 @@ func (d *Daemon) runBotLs(_ context.Context, c command.Caller, _ command.BotLsAr
 	if err != nil {
 		return nil, err
 	}
-	return protocol.BotListResult{Bots: botsWire(bots)}, nil
+	return protocol.BotListResult{Bots: d.botsWire(bots)}, nil
 }
 
 func (d *Daemon) runBotShow(_ context.Context, c command.Caller, a command.BotShowArgs) (any, error) {
@@ -79,7 +78,7 @@ func (d *Daemon) runBotShow(_ context.Context, c command.Caller, a command.BotSh
 	if err != nil {
 		return nil, err
 	}
-	return botWire(b), nil
+	return d.botWire(b), nil
 }
 
 func (d *Daemon) runBotNew(_ context.Context, c command.Caller, a command.BotNewArgs) (any, error) {
@@ -91,7 +90,7 @@ func (d *Daemon) runBotNew(_ context.Context, c command.Caller, a command.BotNew
 	if err != nil {
 		return nil, err
 	}
-	return botWire(b), nil
+	return d.botWire(b), nil
 }
 
 func (d *Daemon) runBotSet(ctx context.Context, c command.Caller, a command.BotSetArgs) (any, error) {
@@ -107,7 +106,7 @@ func (d *Daemon) runBotSet(ctx context.Context, c command.Caller, a command.BotS
 	if err != nil {
 		return nil, err
 	}
-	return botWire(b), nil
+	return d.botWire(b), nil
 }
 
 func (d *Daemon) runBotRemove(_ context.Context, c command.Caller, a command.BotRemoveArgs) (any, error) {
@@ -165,7 +164,7 @@ func (d *Daemon) newBot(profile, raw string) (bot.Bot, error) {
 		return bot.Bot{}, fmt.Errorf("make the bot folder: %w", err)
 	}
 	session := protocol.SessionID(uuid.NewString())
-	made := bot.Bot{ID: bot.NewID(), ProfileID: profile, Name: name, Folder: folder, SessionID: string(session)}
+	made := bot.Bot{ID: bot.NewID(), ProfileID: profile, Name: name, Folder: filepath.Base(folder), SessionID: string(session)}
 	_, rejection := d.runSpawnPipelineReporting(&protocol.SpawnSessionMessage{
 		Cmd:       protocol.CmdSpawnSession,
 		ID:        session,
@@ -217,9 +216,6 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 		if changed.Name != current.Name {
 			d.linkRenamed(protocol.SessionID(changed.SessionID), changed.Name)
 		}
-		if changed.InstructionsVersion != current.InstructionsVersion {
-			d.botInstructionsChanged(changed)
-		}
 	}
 	return changed, nil
 }
@@ -261,20 +257,6 @@ func (d *Daemon) handleBotMessage(client *wsClient, msg any) {
 	d.answerCommand(client, &requestID, err)
 }
 
-type instructionsChanged interface {
-	InstructionsChanged(ctx context.Context, s harness.SessionID)
-}
-
-func (d *Daemon) botInstructionsChanged(b bot.Bot) {
-	session := d.store.Get(protocol.SessionID(b.SessionID))
-	if session == nil {
-		return
-	}
-	if chat, ok := harness.As[instructionsChanged](d.adapterOf(string(session.Agent), harness.Chat)); ok {
-		chat.InstructionsChanged(d.life.Context(), harness.SessionID(b.SessionID))
-	}
-}
-
 func (d *Daemon) botOfSession(id protocol.SessionID) (bot.Bot, bool) {
 	if d.store == nil {
 		return bot.Bot{}, false
@@ -305,7 +287,7 @@ func (d *Daemon) botsFor(profile string) []protocol.Bot {
 		d.logf("bots: read the bots of profile %s: %v", profile, err)
 		return nil
 	}
-	return botsWire(bots)
+	return d.botsWire(bots)
 }
 
 func (d *Daemon) projectBots() {
@@ -324,22 +306,22 @@ func (d *Daemon) projectBots() {
 	})
 }
 
-func botsWire(bots []bot.Bot) []protocol.Bot {
+func (d *Daemon) botsWire(bots []bot.Bot) []protocol.Bot {
 	out := make([]protocol.Bot, 0, len(bots))
 	for _, b := range bots {
-		out = append(out, botWire(b))
+		out = append(out, d.botWire(b))
 	}
 	return out
 }
 
-func botWire(b bot.Bot) protocol.Bot {
+func (d *Daemon) botWire(b bot.Bot) protocol.Bot {
 	wire := protocol.Bot{
 		ID:                  b.ID,
 		ProfileID:           b.ProfileID,
 		Name:                b.Name,
 		Instructions:        b.Instructions,
 		InstructionsVersion: b.InstructionsVersion,
-		Folder:              b.Folder,
+		Folder:              d.botFolder(b),
 		SessionID:           protocol.SessionID(b.SessionID),
 	}
 	if b.Description != "" {
@@ -349,4 +331,12 @@ func botWire(b bot.Bot) protocol.Bot {
 		wire.LastLine = protocol.Ptr(b.LastLine)
 	}
 	return wire
+}
+
+func (d *Daemon) botFolder(b bot.Bot) string {
+	root, err := d.notebookRoot(b.ProfileID)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(root, bot.FoldersDir, b.Folder)
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"unicode"
 )
@@ -27,7 +26,10 @@ type Bot struct {
 
 var ErrBadName = errors.New("bad bot name")
 
-var idShape = regexp.MustCompile(`^b-[a-z0-9]{6}$`)
+func idShaped(name string) bool {
+	rest, ok := strings.CutPrefix(name, "b-")
+	return ok && len(rest) == 6 && strings.Trim(rest, "abcdefghijklmnopqrstuvwxyz0123456789") == ""
+}
 
 func NewID() string {
 	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
@@ -46,7 +48,7 @@ func ParseName(raw string) (string, error) {
 		return "", fmt.Errorf("%w: a bot needs a name", ErrBadName)
 	case strings.ContainsAny(name, "\r\n"):
 		return "", fmt.Errorf("%w: %q is more than one line", ErrBadName, name)
-	case idShape.MatchString(strings.ToLower(name)):
+	case idShaped(strings.ToLower(name)):
 		return "", fmt.Errorf("%w: %q looks like a bot id; choose a name that does not", ErrBadName, name)
 	}
 	return name, nil

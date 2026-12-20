@@ -70,9 +70,6 @@ func (c *Chat) Log() *chatlog.Chat { return c.log }
 func (c *Chat) epoch() string { return string(c.id) }
 
 func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
-	if len(inputs) > 0 {
-		c.refreshInstructions(ctx)
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -339,9 +336,6 @@ func (c *Chat) report(position int64, working, turned, waiting bool) {
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
 	if !working {
 		pausepoint.At(pausepoint.ChatRunEndReported)
-	}
-	if turn == harness.TurnEnded {
-		c.h.host.Life().Go("chatInstructions", func() { c.refreshInstructions(c.h.host.Life().Context()) })
 	}
 }
 
