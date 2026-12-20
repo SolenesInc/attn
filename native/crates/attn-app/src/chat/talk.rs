@@ -557,7 +557,7 @@ pub(super) fn dock(
         .chain([
             chat_composer(field(pane, session, talk, waits, t), t)
                 .key(format!("tile.{pane}.chat.composer.frame")),
-            footer(pane, session, chat, chip, t),
+            footer(pane, session, chat, (chip, waits), t),
         ])
         .collect();
     chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
@@ -1275,7 +1275,13 @@ fn composer_keys(
     true
 }
 
-fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &Tokens) -> El {
+fn footer(
+    pane: &str,
+    session: &str,
+    chat: &Chat,
+    (chip, waits): (Option<&ChipWords>, bool),
+    t: &Tokens,
+) -> El {
     let model = chip.map(|said| {
         El::from(crate::settings::route::compact_chip(
             said,
@@ -1304,7 +1310,7 @@ fn footer(pane: &str, session: &str, chat: &Chat, chip: Option<&ChipWords>, t: &
     let mut acts = Vec::new();
     if working(chat) {
         acts.push(act(
-            "Queue",
+            if waits { "Send" } else { "Queue" },
             "send",
             "Return".to_owned(),
             Look::Primary,

@@ -196,6 +196,11 @@ fn a_message_sent_while_a_call_waits_refuses_the_selected_call_with_the_message_
         &world,
         "Write to refuse with a reason, or answer on the card"
     ));
+    assert_eq!(
+        sends(&world),
+        "Send",
+        "a message goes now, as the refusal, so nothing is queued"
+    );
     press(&mut world, Key::Tab);
     world.gesture(|app| app.type_text("deploy to staging first"));
     world.settle();
@@ -235,6 +240,15 @@ fn a_message_sent_while_a_call_waits_refuses_the_selected_call_with_the_message_
         says(&world, "Message the chat"),
         "with no call waiting the composer talks again"
     );
+    assert_eq!(sends(&world), "Queue", "and a working chat queues again");
+}
+
+fn sends(world: &World) -> String {
+    world
+        .screen()
+        .get(Target::key("tile.c.chat.send"))
+        .name
+        .unwrap_or_default()
 }
 
 #[test]
