@@ -25,6 +25,7 @@ var (
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the user wrote them."))
+	botInstructionsCleared = FlagField("bot_instructions_cleared", "The user cleared that bot's instructions after setting some.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -178,6 +179,7 @@ var session = Recipient{
 				When(Present(botName), Compose(
 					Use("session.bot", "content/session/bot.md", Bind("name", Input(botName)), Bind("folder", Input(botFolder))),
 					When(Present(botInstructions), Use("session.bot-instructions", "content/session/bot-instructions.md", Bind("instructions", Input(botInstructions)))),
+					When(Enabled(botInstructionsCleared), Use("session.bot-instructions-cleared", "content/session/bot-instructions-cleared.md")),
 				)),
 				When(Present(crewPriming), Compose(crewCleared, Input(crewPriming), quickCaptureGuidance)),
 				launchAttnMap,
@@ -242,6 +244,7 @@ type LaunchBot struct {
 	Name         string
 	Folder       string
 	Instructions string
+	Cleared      bool
 }
 
 func (l Launch) Values() Values {
@@ -260,6 +263,7 @@ func (l Launch) Values() Values {
 		botName.Name:                l.Bot.Name,
 		botFolder.Name:              l.Bot.Folder,
 		botInstructions.Name:        l.Bot.Instructions,
+		botInstructionsCleared.Name: strconv.FormatBool(l.Bot.Cleared),
 		agentToolsCarried.Name:      strconv.FormatBool(l.AgentTools),
 		claudeCodePeerTools.Name:    strconv.FormatBool(l.ClaudeCodePeerTools),
 	}

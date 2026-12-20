@@ -238,6 +238,11 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 			if third := w.AwaitACPRead(acpPrompt).Text; third != "still there?" {
 				t.Fatalf("with no change the bot's prompt is %q, want the message alone", third)
 			}
+			instruct("")
+			talkUntilIdle(t, app, session, "words-4", "plainly now?")
+			if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "cleared the instructions") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
+				t.Fatalf("after the instructions were cleared the bot's prompt is %q, want word that they were cleared before the message", cleared)
+			}
 		})
 	}
 }

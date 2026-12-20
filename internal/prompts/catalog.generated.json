@@ -90,6 +90,24 @@
                             ]
                           }
                         ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "bot_instructions_cleared",
+                            "kind": "flag",
+                            "description": "The user cleared that bot's instructions after setting some."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "session.bot-instructions-cleared",
+                            "source": "content/session/bot-instructions-cleared.md"
+                          }
+                        ]
                       }
                     ]
                   }
@@ -12603,5 +12621,5 @@
       ]
     }
   ],
-  "definitions_hash": "cd8360ccd3a04ea37a3f914c12021e8a5bfbd4f9d2c4c6e005e77b2a80e25ec7"
+  "definitions_hash": "3c2826e8cf501f7c573141367de02800cc9056e2071924ed62541379abaa7d5f"
 }

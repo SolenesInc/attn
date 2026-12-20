@@ -59,6 +59,15 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndKeep
 	second.Answer("fine")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "fine" })
 
+	botSetInstructions(t, s, "Ledger", "")
+	requireTalked(t, "a send after the clear", talkToChat(app, "words-2b", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2b", SessionID: protocol.SessionID(session), Text: "plainly now?"}))
+	cleared := s.HeadlessTask()
+	if !strings.Contains(cleared.Prompt, "cleared the instructions") || strings.Contains(cleared.Prompt, "Answer in one word.") || !strings.HasSuffix(cleared.Prompt, "plainly now?") {
+		t.Fatalf("after the instructions were cleared the bot's agent was prompted with %q, want word that they were cleared before the message", cleared.Prompt)
+	}
+	cleared.Answer("sure")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "sure" })
+
 	s.Signal(syscall.SIGKILL)
 	s.AwaitCrash()
 	s.Start()
@@ -70,17 +79,17 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndKeep
 		t.Fatalf("after the restart attn bot ls = %+v, want Ledger with its chat %s", listed.Bots, session)
 	}
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | assistant: fine"; got != want {
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | assistant: fine | user: plainly now? | assistant: sure"; got != want {
 		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
 	}
 
 	s.AwaitArmed(harness.ChatIdleTimer)
 	s.FirePending(harness.ChatIdleTimer)
-	second.AwaitExited()
+	cleared.AwaitExited()
 	requireTalked(t, "a send after the restart", talkToChat(app, "words-3", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-3", SessionID: protocol.SessionID(session), Text: "still there?"}))
 	third := s.HeadlessTask()
-	if !resumes(third) || third.Session != second.Session || third.Prompt != "still there?" {
-		t.Fatalf("after the restart the next words reached %q in session %q as %q, want the chat's session %q resumed with the words alone", third.Argv, third.Session, third.Prompt, second.Session)
+	if !resumes(third) || third.Session != cleared.Session || third.Prompt != "still there?" {
+		t.Fatalf("after the restart the next words reached %q in session %q as %q, want the chat's session %q resumed with the words alone", third.Argv, third.Session, third.Prompt, cleared.Session)
 	}
 	third.Answer("yes")
 	screen = watchChat(t, app, session, "screen-2", nil)

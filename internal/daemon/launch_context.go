@@ -40,7 +40,7 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 	}
 	launch.Crew = block
 	if b, ok := d.botOfSession(sessionID); ok {
-		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: d.botFolder(b), Instructions: b.Instructions}
+		launch.Bot = hooks.LaunchBot{Name: b.Name, Folder: d.botFolder(b), Instructions: b.Instructions, Cleared: b.InstructionsVersion > 0 && strings.TrimSpace(b.Instructions) == ""}
 	}
 	return launch, member.AwarenessDirs, nil
 }
