@@ -1,8 +1,6 @@
 package daemon_test
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -10,12 +8,10 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		launched := make(chan *testworld.Terminal, 1)
@@ -25,11 +21,10 @@ func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *te
 		w.settle()
 		restore := w.RefuseDatabaseCommits()
 		defer restore()
+		removal := terminal.HoldRemoval()
 		terminal.Exit(1)
-		w.settle()
-		if _, err := w.terms.SessionInfo(context.Background(), terminal.Options.ID); !errors.Is(err, pty.ErrSessionNotFound) {
-			t.Fatalf("exited runtime remains after storage failure: %v", err)
-		}
+		removal.Await()
+		removal.Release()
 		restore()
 		w.elapse(jobs.DefaultBackoffBase)
 		exited := testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })

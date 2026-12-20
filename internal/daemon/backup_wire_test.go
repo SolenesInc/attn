@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -77,16 +76,13 @@ func backedUpSetting(t *testing.T, path, key string) string {
 }
 
 func TestReadsKeepWorkingAfterABackupWhileTheDatabaseRefusesWrites(t *testing.T) {
-	inProcess(t, needsTrace)
 	points := []string{pausepoint.DatabaseBackupStarting, pausepoint.DatabaseBackupCopied}
 	inBubbleHeldAt(t, points, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		cli := w.Client()
 		starting, copied := held[pausepoint.DatabaseBackupStarting], held[pausepoint.DatabaseBackupCopied]
 		starting.Await()
-		synctest.Wait()
 		starting.Release()
 		copied.Await()
-		synctest.Wait()
 
 		restore := w.RefuseDatabaseCommits()
 		defer restore()
@@ -95,7 +91,6 @@ func TestReadsKeepWorkingAfterABackupWhileTheDatabaseRefusesWrites(t *testing.T)
 		}
 		restore()
 		copied.Release()
-		synctest.Wait()
 	})
 }
 
