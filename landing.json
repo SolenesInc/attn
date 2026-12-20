@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "4c7ad4c713f98f3dae7215690c2f1c21134e5aae",
+  "head": "e9025851df0503275dfc0421e01fb60e764f4cb0",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 139.876,
+    "ranOn": "e9025851df0503275dfc0421e01fb60e764f4cb0"
+  },
+  "noMediaReason": "module sidebar flow gate behind modules_enabled, off by default; the VM pictures of each flow come with landing 4's VM run",
+  "recordings": []
+}
