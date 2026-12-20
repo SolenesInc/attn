@@ -247,18 +247,21 @@ func TestAnOpWithAnUnknownKindIsRefusedWithItsIndexAndTheRestOfTheFrameApplies(t
 		t.Fatalf("with surfaces off the program heard %v, want a hello with no kinds and its frame refused naming surfaces_enabled", said)
 	}
 
+	mark := len(app.Log())
 	setSetting(t, app, "surfaces_enabled", "true")
 	play(t, app, cli, "hello")
 	play(t, app, cli, "mixed")
-	awaitHeard(app, 4)
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "board" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "heard/2"
+	})
 	tree := held(t, app)
 	said := programHeard(tree)
-	if len(said) != 4 || !slices.Contains(anyStrings(said[2]["kinds"]), "card") {
-		t.Fatalf("with surfaces on the program heard %v, want a hello listing the kinds, then one refusal", said)
+	if len(said) != 2 || !slices.Contains(anyStrings(said[0]["kinds"]), "card") {
+		t.Fatalf("with surfaces on, the program started again heard %v, want a hello listing the kinds, then one refusal", said)
 	}
-	refused, _ := said[3]["refused"].(map[string]any)
+	refused, _ := said[1]["refused"].(map[string]any)
 	if refused["surface"] != "ops" || fmt.Sprint(refused["op"]) != "1" || !strings.Contains(fmt.Sprint(refused["reason"]), `"gauge" is not a kind attn draws`) || !strings.Contains(fmt.Sprint(refused["reason"]), "card") {
-		t.Fatalf("the program heard %v, want op 1 of ops refused naming gauge and the kinds attn draws", said[3])
+		t.Fatalf("the program heard %v, want op 1 of ops refused naming gauge and the kinds attn draws", said[1])
 	}
 	if got := drawn(tree, "ops"); !slices.Equal(got, []string{`a text {"text":"first"}`, `b text {"text":"third"}`}) {
 		t.Fatalf("the app draws %v, want the two ops around the refused one", got)
@@ -424,4 +427,59 @@ func TestTheModuleGuideListsTheSurfaceKindsWhileSurfacesAreOn(t *testing.T) {
 			t.Fatalf("module guide surface does not list the kind %s:\n%s", kind, kinds)
 		}
 	}
+}
+
+const drawnProgram = `#!/bin/sh
+printf '%s\n' '{"surface": "board", "nodes": [{"id": "main", "k": "text", "p": {"text": "Drawn"}}]}'
+n=0
+while IFS= read -r line; do
+  n=$((n+1))
+  printf '{"put":["heard","%s"],"value":%s}\n' "$n" "$line"
+done
+`
+
+const drawnManifest = `name  = "drawn"
+title = "Drawn"
+
+[screen.board]
+surface = "board"
+place   = "tile"
+
+[data.board]
+[data.heard]
+
+[program.drawn]
+run   = ["./drawn"]
+start = "always"
+`
+
+func TestTurningSurfacesOnDrawsTheSurfaceOfAProgramAlreadyRunning(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "drawn")
+	if err := os.Remove(filepath.Join(folder, "drawn.luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, folder, map[string]string{"module.toml": drawnManifest, "drawn": drawnProgram})
+	if err := os.Chmod(filepath.Join(folder, "drawn"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mark := len(app.Log())
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "drawn"})
+	awaitModuleSource(app, mark, "drawn", 1)
+	mark = len(app.Log())
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "drawn", Program: "drawn"})
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "drawn" && len(m.Changes) > 0 && m.Changes[0].Path[0] == "heard"
+	})
+
+	mark = len(app.Log())
+	setSetting(t, app, "surfaces_enabled", "true")
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "drawn" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return strings.Join(c.Path, "/") == "board/nodes/main"
+		})
+	})
 }

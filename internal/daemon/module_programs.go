@@ -667,6 +667,27 @@ func (d *Daemon) stopEveryModuleProgram() {
 	}
 }
 
+// restartSurfacePrograms starts each running program of a module that draws a surface again, so
+// it says hello and draws under the surfaces setting it now has.
+func (d *Daemon) restartSurfacePrograms() {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	keys := slices.Collect(maps.Values(ps.keys))
+	ps.mu.Unlock()
+	restarted := map[[2]string]bool{}
+	for _, key := range keys {
+		source, err := d.modules.Running(key.profile, key.module)
+		if err != nil || !slices.ContainsFunc(source.Manifest.Screens, func(s modules.Screen) bool { return s.Surface != "" }) {
+			continue
+		}
+		d.stopProgram(key)
+		restarted[[2]string{key.profile, key.module}] = true
+	}
+	for module := range restarted {
+		d.syncModulePrograms(module[0], module[1])
+	}
+}
+
 // leaveModulePrograms is the home closing: each program's stdin closes, as when the home's process
 // ends, and the next home ends any process that outlives it.
 func (d *Daemon) leaveModulePrograms() {
