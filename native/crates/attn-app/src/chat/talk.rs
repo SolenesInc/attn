@@ -93,7 +93,7 @@ fn status(chat: &Chat) -> Option<&str> {
 }
 
 pub(super) fn working(chat: &Chat) -> bool {
-    status(chat) == Some("working")
+    matches!(status(chat), Some("working" | "compacting"))
 }
 
 pub(super) fn idle(chat: &Chat) -> bool {

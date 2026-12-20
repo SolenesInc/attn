@@ -2301,6 +2301,13 @@ fn the_strip_shows_how_full_the_context_is_beside_the_tokens_spent_and_counts_a_
     );
     assert!(says(&world, "Compacting for"), "{}", world.screen());
     assert!(drawn_in(&mut world, "tile.c.chat.status", |t| t.state_working));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stop"))
+            .is_some(),
+        "a compacting chat can be stopped, as a working one can"
+    );
     let now = world.now().as_secs_f64();
     let rt = world.runtime();
     let wake = rt
@@ -2326,6 +2333,12 @@ fn the_strip_shows_how_full_the_context_is_beside_the_tokens_spent_and_counts_a_
         ]),
     );
     assert!(says(&world, "Ready"));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.stop"))
+            .is_none()
+    );
     world.advance(Duration::from_secs(1));
     assert!(
         world.runtime_is_at_rest(),

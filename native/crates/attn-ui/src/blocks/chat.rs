@@ -138,11 +138,17 @@ pub fn chat_meter(
         None => meter_of(CONTEXT_METER, parts),
     };
     let key = key.into();
-    door::gap(row().items_center(), Space::S8)
+    door::gap(row().items_center().shrink().min_w(0.0), Space::S8)
         .key(key.clone())
         .label(said.clone())
         .child(bar.key(format!("{key}.bar")))
-        .child(words(said, Type::Mono, t.text_tertiary).single_line())
+        .child(
+            words(said, Type::Mono, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
 }
 
 pub fn thought_row(open: bool, streaming: bool, lead: String, body: Option<El>, t: &Tokens) -> El {
