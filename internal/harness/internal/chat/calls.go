@@ -1,0 +1,67 @@
+package chat
+
+import (
+	"encoding/json"
+	"strings"
+
+	"github.com/victorarias/attn/internal/chatlog"
+)
+
+const (
+	// outputMax is the characters of a call's output a call entry keeps: timeline.OutputChars' largest, the 4,096
+	// characters 94.6% of 58,656 Claude Code commands print or fewer.
+	outputMax = 4096
+	// patchLines is the lines of a diff a call entry keeps: timeline.DiffLines, past the 62 lines 99% of 7,387 Claude
+	// Code edits changed.
+	patchLines = 200
+)
+
+func Bound(text string, tail bool) chatlog.Output {
+	r := []rune(text)
+	if len(r) <= outputMax {
+		return chatlog.Output{Text: text}
+	}
+	if tail {
+		return chatlog.Output{Text: string(r[len(r)-outputMax:]), Truncated: true}
+	}
+	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
+}
+
+func Diff(old, new string) *chatlog.Diff {
+	var removed []string
+	if old != "" {
+		removed = strings.Split(strings.TrimSuffix(old, "\n"), "\n")
+	}
+	var added []string
+	if new != "" {
+		added = strings.Split(strings.TrimSuffix(new, "\n"), "\n")
+	}
+	d := &chatlog.Diff{Added: len(added), Removed: len(removed)}
+	var patch []string
+	for _, l := range removed {
+		patch = append(patch, "-"+l)
+	}
+	for _, l := range added {
+		patch = append(patch, "+"+l)
+	}
+	if len(patch) > patchLines {
+		patch, d.Truncated = patch[:patchLines], true
+	}
+	d.Patch = strings.Join(patch, "\n")
+	return d
+}
+
+var subjectKeys = []string{"command", "file_path", "notebook_path", "path", "pattern", "url", "query"}
+
+func Subject(input json.RawMessage) string {
+	var args map[string]any
+	if json.Unmarshal(input, &args) != nil {
+		return ""
+	}
+	for _, key := range subjectKeys {
+		if s, ok := args[key].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}

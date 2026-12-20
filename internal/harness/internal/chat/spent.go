@@ -3,9 +3,12 @@ package chat
 import (
 	"context"
 	"math"
+	"os"
 
 	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/sessioncost"
+	"github.com/victorarias/attn/internal/tooldetect"
 )
 
 // usageSource is the one source of a chat's cost, whichever harness runs it, so a report of any of them replaces the
@@ -53,4 +56,28 @@ func spentBy(entries []chatlog.Entry) []sessioncost.Observation {
 		spent = append(spent, sessioncost.Observation{ObservationID: e.ID, Model: model, Purpose: sessioncost.PurposeAgent, Usage: usage})
 	}
 	return spent
+}
+
+func (c *Chat) ReportTool(call chatlog.Call) {
+	home, _ := os.UserHomeDir()
+	cwd := ""
+	if session := c.h.host.Sessions().Get(c.id); session != nil {
+		cwd = session.Directory
+	}
+	var use harness.ToolUse
+	switch call.Tool {
+	case chatlog.ToolEdit:
+		use.EditedFiles = tooldetect.MarkdownFiles(call.Paths, cwd, home)
+		if len(call.Paths) == 0 {
+			use.EditedFiles = tooldetect.MarkdownEdits("edit", call.Input, cwd, home)
+		}
+	case chatlog.ToolExecute:
+		use.PullRequests = tooldetect.PullRequestsCreated("shell", call.Input, call.Output.Text)
+	}
+	if len(use.EditedFiles) == 0 && len(use.PullRequests) == 0 {
+		return
+	}
+	if err := c.h.host.Events().Tool(c.id, use); err != nil {
+		c.h.host.Logf("%s: chat %s: record what call %s did: %v", c.h.def.ID(), c.id, call.Name, err)
+	}
 }

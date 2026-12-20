@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,12 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
-	"github.com/victorarias/attn/internal/tooldetect"
-)
-
-const (
-	outputMax  = 4096
-	patchLines = 200
 )
 
 var setupMethods = []string{acpconn.MethodInitialize, acpconn.MethodSessionNew, acpconn.MethodSessionResume, acpconn.MethodSessionLoad}
@@ -576,8 +569,8 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
 	h.calls[u.ToolCallID] = call
-	if running && call.Status == chatlog.CallDone {
-		h.reportTool(call)
+	if running && call.Status == chatlog.CallDone && !movesOrDeletes(call) {
+		h.c.ReportTool(call)
 	}
 	h.background = h.background || call.Task != ""
 	if known {
@@ -602,29 +595,6 @@ func (h *handler) call(toolCall string) (chatlog.Call, bool, error) {
 }
 
 func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
-
-func (h *handler) reportTool(call chatlog.Call) {
-	home, _ := os.UserHomeDir()
-	var use harness.ToolUse
-	switch call.Tool {
-	case chatlog.ToolEdit:
-		if call.Name != acpconn.ToolEdit {
-			break
-		}
-		use.EditedFiles = tooldetect.MarkdownFiles(call.Paths, h.cwd(), home)
-		if len(call.Paths) == 0 {
-			use.EditedFiles = tooldetect.MarkdownEdits("edit", call.Input, h.cwd(), home)
-		}
-	case chatlog.ToolExecute:
-		use.PullRequests = tooldetect.PullRequestsCreated("shell", call.Input, call.Output.Text)
-	}
-	if len(use.EditedFiles) == 0 && len(use.PullRequests) == 0 {
-		return
-	}
-	if err := h.harness.host.Events().Tool(h.c.ID(), use); err != nil {
-		h.harness.host.Logf("%s: chat %s: record what call %s did: %v", h.harness.def.ID(), h.c.ID(), call.Name, err)
-	}
-}
 
 func (h *handler) catchUp(ctx context.Context, owed int64) (string, error) {
 	return chat.CatchUp(ctx, h.c.Log(), owed, len(h.tools()) > 0)
@@ -852,7 +822,7 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	}
 	if len(u.RawInput) > 0 && string(u.RawInput) != "{}" {
 		c.Input = u.RawInput
-		if subject := subjectOf(u.RawInput); subject != "" {
+		if subject := chat.Subject(u.RawInput); subject != "" {
 			c.Subject = subject
 		}
 	}
@@ -880,7 +850,7 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	}
 	text, diff := contentOf(u.Content)
 	if text != "" {
-		c.Output = bound(text, c.Tool == chatlog.ToolExecute)
+		c.Output = chat.Bound(text, c.Tool == chatlog.ToolExecute)
 	}
 	if diff != nil {
 		c.Diff = diff
@@ -903,21 +873,6 @@ func toolKind(kind string) chatlog.ToolKind {
 	return chatlog.ToolOther
 }
 
-var subjectKeys = []string{"command", "file_path", "path", "pattern", "url", "query"}
-
-func subjectOf(raw json.RawMessage) string {
-	var args map[string]any
-	if json.Unmarshal(raw, &args) != nil {
-		return ""
-	}
-	for _, key := range subjectKeys {
-		if s, ok := args[key].(string); ok && s != "" {
-			return s
-		}
-	}
-	return ""
-}
-
 func contentOf(content []acpconn.ToolCallContent) (string, *chatlog.Diff) {
 	var text strings.Builder
 	var diff *chatlog.Diff
@@ -933,38 +888,15 @@ func contentOf(content []acpconn.ToolCallContent) (string, *chatlog.Diff) {
 }
 
 func diffOf(c acpconn.ToolCallContent) *chatlog.Diff {
-	var removed []string
-	if c.OldText != nil && *c.OldText != "" {
-		removed = strings.Split(strings.TrimSuffix(*c.OldText, "\n"), "\n")
+	old := ""
+	if c.OldText != nil {
+		old = *c.OldText
 	}
-	var added []string
-	if c.NewText != "" {
-		added = strings.Split(strings.TrimSuffix(c.NewText, "\n"), "\n")
-	}
-	d := &chatlog.Diff{Added: len(added), Removed: len(removed)}
-	var patch []string
-	for _, l := range removed {
-		patch = append(patch, "-"+l)
-	}
-	for _, l := range added {
-		patch = append(patch, "+"+l)
-	}
-	if len(patch) > patchLines {
-		patch, d.Truncated = patch[:patchLines], true
-	}
-	d.Patch = strings.Join(patch, "\n")
-	return d
+	return chat.Diff(old, c.NewText)
 }
 
-func bound(text string, tail bool) chatlog.Output {
-	r := []rune(text)
-	if len(r) <= outputMax {
-		return chatlog.Output{Text: text}
-	}
-	if tail {
-		return chatlog.Output{Text: string(r[len(r)-outputMax:]), Truncated: true}
-	}
-	return chatlog.Output{Text: string(r[:outputMax]), Truncated: true}
+func movesOrDeletes(call chatlog.Call) bool {
+	return call.Name == acpconn.ToolDelete || call.Name == acpconn.ToolMove
 }
 
 func (h *handler) started(s *step, got received, options []acpconn.ConfigOption) {
