@@ -74,8 +74,8 @@ return {
 | `name` | The module's name, the same as its folder. Required. |
 | `title` | The name people see. Required. |
 | `[screen.<name>]` | `script`: a `.luau` file in the folder. `place`: `sidebar` or `tile`. attn accepts `title-bar` too, but no app draws a title-bar screen yet. |
-| `[data.<name>]` | Values the module keeps at the home, read and changed with `attn module data`. `keep = true` saves them across restarts. `by`: who may change them, `["person"]` when absent. |
-| `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start = "always"`, or `every = "1m"`. |
+| `[data.<name>]` | Values the module keeps at the home, read with `attn module data get` and changed with `attn module data put`. `keep = true` saves them across restarts. `by`: who may change them, `["person"]` when absent. |
+| `[program.<name>]` | A process attn runs for the module once the person starts it. `run`: the command and its arguments. `start`: `"always"`, or `every`: `"1m"`. |
 | `[command.<name>]` | A command that `attn module run` hands to a program. `effect`: `read`, `record` or `act`. `by`: `["person"]`, `["agent"]` or both. `program`: the program that runs it. |
 
 ## When it goes wrong
