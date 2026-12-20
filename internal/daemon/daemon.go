@@ -627,9 +627,6 @@ func (d *Daemon) Start() error {
 	_ = os.Unsetenv("ATTN_HARNESS_WS_LISTENER_FD")
 	d.harnessDiagListenerFD = os.Getenv("ATTN_HARNESS_DIAG_LISTENER_FD")
 	_ = os.Unsetenv("ATTN_HARNESS_DIAG_LISTENER_FD")
-	if err := faultpoint.Connect(); err != nil {
-		return err
-	}
 	if d.dataRoot == "" {
 		d.dataRoot = filepath.Dir(d.socketPath)
 	}
@@ -655,6 +652,9 @@ func (d *Daemon) Start() error {
 		}
 		d.Stop()
 	}()
+	if err := faultpoint.Connect(); err != nil {
+		return err
+	}
 	d.loginEnv.Begin()
 	d.initBrout()
 	if d.daemonInstanceID == "" {

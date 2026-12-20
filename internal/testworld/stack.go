@@ -38,6 +38,9 @@ type Stack struct {
 	fileSizeLimitBlocks uint64
 	exited              chan error
 	pauses              *pauseSocket
+	faults              *faults
+	diag                *net.TCPListener
+	diagHost            string
 	clock               *stepclock.Hub
 	wsListener          *net.TCPListener
 	inherit             bool
@@ -103,8 +106,10 @@ func StackOf(world *World, binary string) *Stack {
 		return dialer.DialContext(ctx, "tcp", wsAddr)
 	}
 	s.DialUnix = func() (net.Conn, error) { return net.Dial("unix", s.Socket) }
+	s.faults = listenForFaults(t, s.Dir)
 	s.Vars = append(s.Vars,
 		s.clock.Env(),
+		s.faults.env(),
 		"ATTN_WS_PORT="+port,
 		"ATTN_PTY_SKIP_STARTUP_PROBE=1",
 		"ATTN_MOCK_GH_URL=http://127.0.0.1:1",
@@ -269,6 +274,15 @@ func (s *Stack) spawnProcess(vars ...string) <-chan string {
 	}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, lifeline)
 	cmd.Env = append(cmd.Env, "ATTN_HARNESS_LIFELINE_FD=5")
+	if s.diag != nil {
+		diag, err := s.diag.File()
+		if err != nil {
+			s.T.Fatal(err)
+		}
+		defer diag.Close()
+		cmd.ExtraFiles = append(cmd.ExtraFiles, diag)
+		cmd.Env = append(cmd.Env, "ATTN_HARNESS_DIAG_LISTENER_FD=6", "ATTN_PPROF="+net.JoinHostPort(s.diagHost, s.DiagnosticsPort()))
+	}
 	cmd.Stdout, cmd.Stderr = stderr, stderr
 	err = cmd.Start()
 	signal.Close()

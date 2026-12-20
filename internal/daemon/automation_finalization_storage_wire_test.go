@@ -12,7 +12,6 @@ import (
 )
 
 func TestALaunchedAutomationFinishesSavingAfterDatabaseCommitsRecover(t *testing.T) {
-	inProcess(t, needsSwitchedFault)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	if err := os.MkdirAll(w.Path("check"), 0755); err != nil {

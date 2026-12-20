@@ -313,7 +313,6 @@ func gardenPlotDelegate(app *testworld.Peer, agent fakeagent.Harness, source, re
 }
 
 func TestTheLastChildCloseCapturesAndRingsItsPlotOnce(t *testing.T) {
-	inProcess(t, needsSwitchedFault)
 	inBubble(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "closer", "tender", "watcher")

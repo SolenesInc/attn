@@ -14,6 +14,7 @@ import (
 
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/faultpoint"
 	"github.com/victorarias/attn/internal/harnesshost"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -54,7 +55,6 @@ const (
 	needsFakeTerminals   need = "fake terminals"
 	needsPhoneStream     need = "a phone stream served inside the daemon"
 	needsScriptedOutpost need = "an outpost link scripted inside the daemon"
-	needsSwitchedFault   need = "a fault switched inside the daemon"
 	needsDaemonHook      need = "a hook into the daemon object"
 	needsBubble          need = "the synctest bubble"
 	needsTrace           need = "a trace of why it fails as a program"
@@ -220,7 +220,8 @@ func (w *world) startProgram() {
 	case w.bridgeDialer != nil, w.outpostSSH != nil:
 		w.T.Fatalf("the world scripts the daemon's outpost links: mark the test inProcess(t, %q)", needsScriptedOutpost)
 	case w.diagHost != "":
-		w.T.Fatalf("the world listens for the daemon's diagnostics: mark the test inProcess(t, %q)", needsDaemonHook)
+		w.program().ServeDiagnostics(w.diagHost)
+		w.diagPort = w.program().DiagnosticsPort()
 	}
 	w.program().StartUntilReady(
 		sessionmonitor.EnvSubmitDelay+"="+sessionmonitor.SubmitDelay.String(),
@@ -705,13 +706,14 @@ func (pipeAddr) Network() string { return "pipe" }
 func (pipeAddr) String() string  { return "localhost" }
 
 func (w *world) RefuseDatabaseCommits() func() {
-	w.inProcessOnly("RefuseDatabaseCommits", needsSwitchedFault)
+	if w.stack != nil {
+		return w.stack.Refuse(faultpoint.DatabaseCommits)
+	}
 	return w.daemon.RefuseDatabaseCommits()
 }
 
 func (w *world) RefuseSessionDirectoryReads() func() {
-	w.inProcessOnly("RefuseSessionDirectoryReads", needsSwitchedFault)
-	return w.daemon.RefuseSessionDirectoryReads()
+	return w.stack.Refuse(faultpoint.SessionDirectoryReads)
 }
 
 func (w *world) ReopenWithZeroAdmission(session string) error {
@@ -722,9 +724,4 @@ func (w *world) ReopenWithZeroAdmission(session string) error {
 func (w *world) ReopenWithAnotherSessionsAdmission(session, other string) error {
 	w.inProcessOnly("ReopenWithAnotherSessionsAdmission", needsDaemonHook)
 	return w.daemon.ReopenWithAnotherSessionsAdmission(protocol.SessionID(session), protocol.SessionID(other))
-}
-
-func (w *world) UseFileStat(stat func(string) (os.FileInfo, error)) {
-	w.inProcessOnly("UseFileStat", needsSwitchedFault)
-	w.daemon.UseFileStat(stat)
 }

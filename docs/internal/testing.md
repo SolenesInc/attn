@@ -22,13 +22,18 @@ When a promise cannot be reached from outside, extend the harness (`testworld`,
 the outside world (agent, user, clock, network), never something that sets
 attn's internal state.
 
-The sole exception is `internal/pausepoint` (`pausepoint.At(name)` for a moment,
-`pausepoint.Done(name, err)` for a completed step) and `ATTN_CRASH_AT` to reach
-a point between two steps of one operation:
+There are two exceptions. `internal/pausepoint` (`pausepoint.At(name)` for a
+moment, `pausepoint.Done(name, err)` for a completed step) and `ATTN_CRASH_AT`
+reach a point between two steps of one operation. `internal/faultpoint`
+(`Stack.Refuse(name)`) switches a named storage failure on and off while the
+daemon runs.
+
+For pause points:
 
 - Arm only points that at least one run reaches (unreached points fail cleanup).
-- To fault an operation, hold the operation at its own point, arm the fault,
-  then release—never rely on holding an unrelated step like a fake agent boot.
+- To fault an operation at a point, hold the operation at its own point, arm the
+  fault, then release—never rely on holding an unrelated step like a fake agent
+  boot.
 
 ## Kinds of test
 

@@ -14,9 +14,9 @@ import (
 	"github.com/victorarias/attn/internal/faultpoint"
 )
 
-// Faults is a test's end of the fault socket that a daemon program dials at start. A restarted daemon starts with
-// no fault in force, so a test refuses again after a restart.
-type Faults struct {
+// faults is a stack's end of the fault socket its daemon dials at start. A restarted daemon starts with no fault in
+// force.
+type faults struct {
 	t        testing.TB
 	socket   string
 	accepted chan net.Conn
@@ -25,9 +25,9 @@ type Faults struct {
 	replies  *bufio.Reader
 }
 
-func ListenForFaults(t testing.TB, dir string) *Faults {
+func listenForFaults(t testing.TB, dir string) *faults {
 	t.Helper()
-	f := &Faults{t: t, socket: filepath.Join(dir, "fault.sock"), accepted: make(chan net.Conn, 16)}
+	f := &faults{t: t, socket: filepath.Join(dir, "fault.sock"), accepted: make(chan net.Conn, 16)}
 	listener, err := net.Listen("unix", f.socket)
 	if err != nil {
 		t.Fatalf("listen for faults: %v", err)
@@ -57,17 +57,16 @@ func ListenForFaults(t testing.TB, dir string) *Faults {
 	return f
 }
 
-func (f *Faults) take(conn net.Conn) {
+func (f *faults) take(conn net.Conn) {
 	if f.conn != nil {
 		f.conn.Close()
 	}
 	f.conn, f.replies = conn, bufio.NewReader(conn)
 }
 
-func (f *Faults) Env() string { return faultpoint.EnvSocket + "=" + f.socket }
+func (f *faults) env() string { return faultpoint.EnvSocket + "=" + f.socket }
 
-// Refuse puts the named fault in force in the running daemon and returns the step that lifts it.
-func (f *Faults) Refuse(name string) (lift func()) {
+func (f *faults) refuse(name string) (lift func()) {
 	f.t.Helper()
 	f.send("set " + name)
 	return func() {
@@ -76,7 +75,7 @@ func (f *Faults) Refuse(name string) (lift func()) {
 	}
 }
 
-func (f *Faults) send(request string) {
+func (f *faults) send(request string) {
 	f.t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -103,7 +102,7 @@ func (f *Faults) send(request string) {
 
 // connect takes the newest daemon's connection. With none yet, it waits for one when wait is set; a fault being
 // lifted needs none, because a daemon that is gone took its faults with it.
-func (f *Faults) connect(wait bool) bool {
+func (f *faults) connect(wait bool) bool {
 	f.t.Helper()
 	for drained := false; !drained; {
 		select {
@@ -124,4 +123,10 @@ func (f *Faults) connect(wait bool) bool {
 		f.t.Fatalf("no daemon dialed %s within %s", f.socket, fakeagent.HangGuard)
 		return false
 	}
+}
+
+// Refuse puts the fault name, one of faultpoint's, in force in the running daemon and returns the step that lifts it.
+func (s *Stack) Refuse(name string) (lift func()) {
+	s.T.Helper()
+	return s.faults.refuse(name)
 }

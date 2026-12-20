@@ -131,14 +131,6 @@ func (w *WireDaemon) RefuseDatabaseCommits() func() {
 	return w.d.store.RefuseCommits()
 }
 
-func (w *WireDaemon) RefuseSessionDirectoryReads() func() {
-	return w.d.store.RefuseSessionDirectoryReads()
-}
-
-func (w *WireDaemon) UseFileStat(stat func(string) (os.FileInfo, error)) {
-	w.d.recentFileStat = stat
-}
-
 type OutpostRemote = outpostRemote
 
 func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {

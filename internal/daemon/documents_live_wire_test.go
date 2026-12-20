@@ -463,7 +463,6 @@ func TestDocumentsOverTheCLIClientDeliverResumeAndEnd(t *testing.T) {
 }
 
 func TestASubscriberThatHangsUpReleasesItsLiveQuery(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorldServingDiagnostics(t, "127.0.0.1")
 	defineRequests(t, w.Client(), gateNS)
 	vars := diagVars(w.diagPort)

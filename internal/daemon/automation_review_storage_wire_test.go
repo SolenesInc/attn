@@ -14,7 +14,6 @@ import (
 )
 
 func TestAReviewCheckoutRetriesUntilItsFailureSaves(t *testing.T) {
-	inProcess(t, needsSwitchedFault)
 	r := newAutomationReviewWorld(t)
 	var attempts atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})

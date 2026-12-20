@@ -430,7 +430,6 @@ func diagLiveDocs(t *testing.T, vars string) int {
 }
 
 func TestDroppingAConnectionWritesOutAndEvictsItsDocuments(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorldServingDiagnostics(t, "127.0.0.1")
 	root := fsNotebookRoot(t, w)
 	vars := diagVars(w.diagPort)
@@ -458,7 +457,6 @@ func TestDroppingAConnectionWritesOutAndEvictsItsDocuments(t *testing.T) {
 }
 
 func TestAJournalEntryIsAnOpOnAnOpenJournalAndAPlainWriteOtherwise(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorldServingDiagnostics(t, "127.0.0.1")
 	root := fsNotebookRoot(t, w)
 	vars := diagVars(w.diagPort)
@@ -497,7 +495,6 @@ func TestAJournalEntryIsAnOpOnAnOpenJournalAndAPlainWriteOtherwise(t *testing.T)
 }
 
 func TestAnAgentsAppliedNotebookEditIsInTheFileWhenItAnswersAndLeavesNoDocumentOpen(t *testing.T) {
-	inProcess(t, needsDaemonHook)
 	w := newWorldServingDiagnostics(t, "127.0.0.1")
 	root := fsNotebookRoot(t, w)
 	vars := diagVars(w.diagPort)
@@ -658,7 +655,6 @@ func TestTypingTheDaemonCouldNotWriteOutSurvivesTheClose(t *testing.T) {
 }
 
 func TestTypingAfterAWriteOutWhoseRowWasNotStoredIsNotAnOutsideEdit(t *testing.T) {
-	inProcess(t, needsSwitchedFault)
 	w, root := liveWorld(t)
 	w.closeWatchWindows()
 	app := w.App()

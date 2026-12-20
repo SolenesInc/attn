@@ -841,7 +841,7 @@ type SessionDirectoryUse struct {
 func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() || faultpoint.On(faultpoint.SessionDirectoryReads) {
+	if faultpoint.On(faultpoint.SessionDirectoryReads) {
 		return nil, errors.New("session directory read refused")
 	}
 	if s.db == nil {
