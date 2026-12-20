@@ -15,7 +15,7 @@ target=()
 [[ -z "$cross" && "$platform" == "$(go env GOHOSTOS)_$(go env GOHOSTARCH)" ]] || target=(--target "$triple")
 
 bash "$root/scripts/lib/rust-build-store.sh" ensure-toolchain attnd-linked
-archive="$(bash "$root/scripts/lib/rust-build-store.sh" provide attnd-linked ${target[@]+"${target[@]}"})"
+archive="$(env -u CC -u CXX bash "$root/scripts/lib/rust-build-store.sh" provide attnd-linked ${target[@]+"${target[@]}"})"
 
 generated="$root/internal/linked/native_paths_generated_$platform.go"
 quoted="${archive//\\/\\\\}"
