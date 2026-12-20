@@ -3088,6 +3088,9 @@ type ChatCallRow struct {
 
 	// To corresponds to the JSON schema field "to".
 	To *int `json:"to,omitempty,omitzero"`
+
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting *int `json:"waiting,omitempty,omitzero"`
 }
 
 type ChatCallStatus string

@@ -225,6 +225,32 @@ func TestASubagentsCallsStandUnderTheCallThatStartedItWhichChatRowsUnfolds(t *te
 	s.matches()
 }
 
+func TestTheCallThatStartedASubagentCountsTheSubagentsCallsThatWaitOnAnAnswer(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	agent := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Subject: "Push the branch", Status: chatlog.CallRunning, Started: 1100, Task: "task-1"}
+	push := chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "git push", Status: chatlog.CallRunning, Started: 1200, Parent: "c2",
+		Approval: &chatlog.Approval{State: chatlog.ApprovalWaiting}}
+	commit(t, chat, user("u1", "ask a subagent", 1000), chatlog.Add{ID: "c2", Data: agent},
+		chatlog.Add{ID: "c3", Data: chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "README.md", Status: chatlog.CallDone, Started: 1150, Ended: 1160, Parent: "c2"}},
+		chatlog.Add{ID: "c4", Data: push})
+	s.pull()
+	if got := s.rows()[1]["waiting"]; got != 1.0 {
+		t.Fatalf("the subagent's row counts %v waiting calls, want 1: %v", got, s.rows()[1])
+	}
+	page := readRows(t, chat, timeline.Query{From: 2, To: 4, Work: "c2"})
+	if got := page[1]["approval"]; !reflect.DeepEqual(got, map[string]any{"state": "waiting"}) {
+		t.Fatalf("the held call's approval %v", got)
+	}
+	push.Approval = &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}
+	commit(t, chat, chatlog.Set{ID: "c4", Data: push})
+	s.pull()
+	if got, ok := s.rows()[1]["waiting"]; ok {
+		t.Fatalf("an answered call still counts as waiting: %v", got)
+	}
+	s.matches()
+}
+
 func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()

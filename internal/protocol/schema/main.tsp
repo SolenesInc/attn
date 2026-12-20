@@ -13076,6 +13076,9 @@ model ChatCallRow {
   // from, to and this row's id as work answers those calls.
   calls?: Record<int32>;
   to?: safeint;
+  // A call that started a subagent: how many of the subagent's calls wait on
+  // the person's answer, whose cards show once the row unfolds.
+  waiting?: int32;
   // Set when its agent asked before running it: waiting while the chat
   // holds the request, then how it was answered.
   approval?: ChatCallApproval;

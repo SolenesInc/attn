@@ -113,6 +113,9 @@ func holdCall(parent *protocol.ChatCallRow, d chatlog.Call, seq int64) {
 	n, _ := parent.Calls[string(d.Tool)].(int)
 	parent.Calls[string(d.Tool)] = n + 1
 	parent.To = nonzero(seq)
+	if d.Approval != nil && d.Approval.State == chatlog.ApprovalWaiting {
+		parent.Waiting = protocol.Ptr(protocol.Deref(parent.Waiting) + 1)
+	}
 }
 
 func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow {
