@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: Timeline test still expected a waiting call's approval without its command",
+  "at": "2026-12-20T23:22:24.826Z",
+  "fixesBug": "21c62827a7a27509849d88a45149648d274df2d3"
+}
