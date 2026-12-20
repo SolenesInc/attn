@@ -295,6 +295,10 @@ function answer(callback, input, entry, replacements) {
     write('callbacks', { callback, input, answer: entry.answer });
     throw new Error(entry.answer.throw);
   }
+  if (entry.answer && typeof entry.answer === 'object' && entry.answer.undefined === true) {
+    write('callbacks', { callback, input, answer: entry.answer });
+    return undefined;
+  }
   const value = substitute(entry.answer ?? null, replacements);
   write('callbacks', { callback, input, answer: value });
   return value;

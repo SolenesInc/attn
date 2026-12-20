@@ -1,0 +1,9 @@
+{
+  "scenario": "hooks/null-and-undefined-answers-cli",
+  "scenario_sha256": "60f9f94a588dfe1636696c8917afd3cafe2b6f0f34a754ac216e80f878112a62",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1108,
+  "identical_runs": 10
+}

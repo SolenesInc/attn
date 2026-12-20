@@ -1,0 +1,2 @@
+{"callback":"PreToolUse","input":{"input":{"session_id":"00000000-0000-4000-8000-000000000001","transcript_path":"","cwd":"","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true"},"tool_use_id":"toolu_hook1"},"toolUseID":"toolu_hook1"},"answer":{"undefined":true}}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_ask1","requestId":"a2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}

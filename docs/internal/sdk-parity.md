@@ -79,6 +79,7 @@ Stdin, argv, env and the `initialize` request stay exact. When a recording is wr
 No Anthropic prose lands in attn. `sdkparity.Scrub` runs before a recording reaches disk and replaces a string with `<scrubbed sha256:<12 hex> len:<n>>`:
 
 - In stdout lines and the four driver channels, the values of `description`, `menuDescription`, `argumentHint`, `whenToUse`, `prompt` and `instructions` in objects inside lists, the `content` of a `tool_result` block and each `text` inside it, and each `text` block of a user or assistant message longer than `ScrubThreshold`, which only the CLI writes. There the scrub also replaces any `content`, `text`, `message`, `result`, `advice`, `tool_use_result` or `compact_summary` string longer than `ScrubThreshold`, where the CLI writes refusal, denial, hook and compaction prose, and each string in an `errors` list longer than `ScrubThreshold`, the CLI's own error text.
+- In stderr lines, a line longer than `ScrubThreshold`, the CLI's own error text.
 - In api summaries, every `description` in `tools` (each tool's and each one in its `input_schema`), every system block's `text` except the `x-anthropic-billing-header` attribution line, every `text`, `thinking` and string `content` in `messages`, whatever their length, and every other string longer than `sdkparity.ScrubThreshold`. `sdkparity.SummarizeRequest` keeps every key path, number, boolean, null and other shorter string, so `context_management`, `output_config` and `cache_control` keep their values. It splits the `anthropic-beta` header into its tokens, so a recording shows which beta changed.
 
 Before hashing, the scrub masks UUIDs, `msg_` and `toolu_` ids, 64-character hex digests, the number in a `<…_ms>` tag and the number after `<…>_ms: `, so text that differs only in them hashes alike. The fake API keeps each request in memory and summarizes it after the run, once every `<run-id>` is known.
@@ -111,7 +112,7 @@ A scenario is `corpus/scenarios/<family>/<name>.json`; its folder is its family.
 | `cli` | a script the scripted CLI runs in place of `claude`, in every tier; a scenario has a `model` or a `cli`, not both |
 | `parentEnv` | variables the driver's own environment carries on top of the base, as a host started inside a Claude Code session would, or a variable the SDK reads from its own process, such as `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`. It may replace `CLAUDE_CODE_ENTRYPOINT` and `USER`, never an isolation variable. Each spawn's env delta is against this parent environment. |
 
-An `answer` is the JSON the callback returns: `null` for no answer, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
+An `answer` is the JSON the callback returns: `null` to return `null`, `{"undefined": true}` to return `undefined`, `{"throw": "<message>"}` to throw, and the string `$input` anywhere in it stands for the tool's input. With `wait`, the callback holds its answer until a `resolve` step names the label.
 
 | Step | Does |
 | --- | --- |

@@ -39,6 +39,10 @@ func Scrub(r Recording) Recording {
 		if e.Dir == DirOut && e.Line != nil {
 			e.Line = scrubProse(e.Line)
 		}
+		if e.Dir == DirStderr && e.Raw != nil && len(*e.Raw) > ScrubThreshold {
+			raw := scrubbed(*e.Raw)
+			e.Raw = &raw
+		}
 		out.Wire = append(out.Wire, e)
 	}
 	scrubAll := func(lines []json.RawMessage) []json.RawMessage {
