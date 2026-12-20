@@ -66,20 +66,23 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
         reduced_motion: doors.room.reduced_motion,
     };
     let version = doors.tile.given_version;
-    let drawn = (doors.tile.scripts.draw(
+    let drawn = escape_leaves(doors.tile.scripts.draw(
         doors.tile.place,
         &doors.tile.place.tile,
         script,
         version,
         given,
-    ))
-    .on_key_preview(leave);
+    ));
     let hears_text =
         || (doors.tile.scripts.keys(doors.tile.place).iter()).any(attn_tile::TileKeys::hear_text);
     match doors.tile.typing && hears_text() {
         true => drawn.ime_cursor(),
         false => drawn,
     }
+}
+
+pub(crate) fn escape_leaves(drawn: El) -> El {
+    drawn.on_key_preview(leave)
 }
 
 fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -102,10 +105,12 @@ pub(crate) struct Keyboard {
     focus_asked: bool,
 }
 
+pub(super) fn holder(state: &State) -> Option<String> {
+    (super::keys::held(state).map(|(tile, _)| tile)).or_else(|| crate::module::held(state))
+}
+
 fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
-    let holder = super::keys::held(state)
-        .map(|(tile, _)| tile)
-        .filter(|tile| shown.iter().any(|place| &place.tile == tile));
+    let holder = holder(state).filter(|tile| shown.iter().any(|place| &place.tile == tile));
     let keyboard = &mut state.views.keyboard;
     if keyboard.holder != holder {
         if let Some(left) = keyboard.holder.take()

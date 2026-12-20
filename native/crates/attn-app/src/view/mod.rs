@@ -26,8 +26,8 @@ pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{on_key, send_key};
 pub use script::FrameCost;
 pub(crate) use script::{
-    data as data_of, follow as follow_scripts, paste_image as paste_into_script, pasted,
-    reconnected as scripts_reconnected, type_text as type_into_script, value_of,
+    data as data_of, escape_leaves, follow as follow_scripts, paste_image as paste_into_script,
+    pasted, reconnected as scripts_reconnected, type_text as type_into_script, value_of,
 };
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};

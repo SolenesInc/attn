@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 
+use attn_app::Action;
 use attn_protocol::{
     ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
 };
+use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
 
+use super::browser::press;
 use super::queue::one_desktop;
 use super::sidebar::session;
 use super::views::scripts::paste_screenshot;
@@ -246,6 +249,113 @@ fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_bind
         says(&world, "reply.said").as_deref(),
         Some("chat 4, browsing"),
         "the screen's keys have the keyboard again"
+    );
+}
+
+/// `module`'s first screen in a tile on the right of the desktop's agent, which holds the
+/// keyboard, with attn's own sidebar.
+fn in_a_tile_beside_an_agent(module: ModuleSourceEvent) -> World {
+    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name});
+    let tile = serde_json::json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+        "tile_params": named.to_string()});
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "p0".into();
+    let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    world.daemon.emit(module);
+    world.settle();
+    world.open_desktop();
+    world
+}
+
+fn reply_beside_an_agent() -> World {
+    let mut world = in_a_tile_beside_an_agent(the_reply_module());
+    world.settle_until("the reply screen draws in its tile", |world| {
+        says(world, "reply.said").as_deref() == Some("chat 1, browsing")
+    });
+    world
+}
+
+#[test]
+fn attns_keys_move_into_a_module_screens_tile_and_its_keys_work_until_escape_and_again_after_enter()
+{
+    let mut world = reply_beside_an_agent();
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing"),
+        "the screen's key works as soon as its tile holds the keyboard"
+    );
+
+    world.gesture(|app| app.press("escape"));
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 2, browsing"),
+        "Escape left the screen"
+    );
+
+    world.gesture(|app| app.press("enter"));
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        says(&world, "reply.said").as_deref(),
+        Some("chat 3, browsing"),
+        "Enter went back in"
+    );
+
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("Enter hands the revealed field the keyboard", |world| {
+        replying_in(world, 3)
+    });
+    world.advance(std::time::Duration::from_secs(1));
+    world.settle();
+    assert!(
+        replying_in(&world, 3),
+        "the field the screen gave the keyboard keeps it"
+    );
+}
+
+#[test]
+fn an_open_menu_in_a_module_screens_tile_takes_escape_before_the_tile_does() {
+    let mut world = in_a_tile_beside_an_agent(the_notes_module(0, "one"));
+    world.settle_until("the notes screen draws in its tile", |world| {
+        world.screen().find(Target::key("notes.field")).is_some()
+    });
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    assert!(
+        field(&world).is("focused"),
+        "the screen's first part that takes the keyboard has it"
+    );
+
+    world.gesture(|app| app.click(Target::key("notes.more.a1")));
+    world.settle_until("the menu opens", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_some()
+    });
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("Escape closes the menu", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_none()
+    });
+    assert!(
+        field(&world).is("focused"),
+        "the screen keeps the keyboard once its menu closes"
+    );
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    assert!(
+        !field(&world).is("focused"),
+        "the next Escape leaves the screen"
     );
 }
 

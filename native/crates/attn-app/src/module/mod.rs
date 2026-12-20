@@ -273,7 +273,7 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 desktop: desktop.to_owned(),
                 tile: leaf.to_owned(),
             };
-            screen.draw(state, &key, leaf, t)
+            crate::view::escape_leaves(screen.draw(state, &key, leaf, t))
         }
         Err(why) => col()
             .key(format!("module.{leaf}.missing"))
@@ -301,6 +301,18 @@ pub(crate) fn pasted(
             format!("the image stays on this machine, and the module's programs run on {home}")
         });
     crate::view::pasted(away, screen, image)
+}
+
+/// The module tile holding attn's keyboard, by its id.
+pub(crate) fn held(state: &State) -> Option<String> {
+    if !state.window.tiles_in_front() {
+        return None;
+    }
+    let holder = state.window.keyboard.as_ref()?;
+    module_tiles(&state.facts)
+        .map(|(key, _)| key)
+        .find(|key| key.desktop == holder.desktop && key.tile == holder.pane)
+        .map(|key| key.tile)
 }
 
 fn in_profile(facts: &Facts, profile_id: &str) -> bool {
