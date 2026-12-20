@@ -27,26 +27,30 @@ func (e *TooOldError) Error() string {
 	return "Claude Code " + e.Found + " is older than " + e.Floor + ", the oldest that attn drives. Run claude update."
 }
 
-func (s *State) initialized(res Resolve, to Effects) {
+// initialized applies the initialize answer and returns the Resolve its Ref gets: the CLI's answer, or the refusal
+// that ends the query when the answer does not confirm what initialize sent.
+func (s *State) initialized(res Resolve, to Effects) Resolve {
 	s.stopStartupClock()
 	reads := s.takeReads()
 	if res.Err != nil {
 		for _, ref := range reads {
 			to.Resolve(Resolve{Ref: ref, Err: res.Err})
 		}
-		return
+		return res
 	}
-	if s.d.Mcp.SentServers && !serversApplied(res.Value) {
-		s.refuse(&McpServersNotAppliedError{}, true, reads, to)
-		return
+	var refusal error
+	stop := false
+	switch {
+	case s.d.Mcp.SentServers && !serversApplied(res.Value):
+		refusal, stop = &McpServersNotAppliedError{}, true
+	case s.d.Settings.SentSettings && !settingsApplied(res.Value):
+		refusal = &SettingsNotAppliedError{}
+	case s.d.Hooks.Block && !hooksApplied(res.Value):
+		refusal = &HooksNotAppliedError{}
 	}
-	if s.d.Settings.SentSettings && !settingsApplied(res.Value) {
-		s.refuse(&SettingsNotAppliedError{}, false, reads, to)
-		return
-	}
-	if s.d.Hooks.Block && !hooksApplied(res.Value) {
-		s.refuse(&HooksNotAppliedError{}, false, reads, to)
-		return
+	if refusal != nil {
+		s.refuse(refusal, stop, reads, to)
+		return Resolve{Ref: res.Ref, Err: refusal}
 	}
 	s.d.Control.Answered = true
 	s.d.Control.Answer = res.Value
@@ -60,6 +64,7 @@ func (s *State) initialized(res Resolve, to Effects) {
 		to.Resolve(Resolve{Ref: ref, Value: res.Value})
 	}
 	s.mayCloseInput(to)
+	return res
 }
 
 type McpServersNotAppliedError struct{}

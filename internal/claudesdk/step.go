@@ -291,7 +291,7 @@ func (s *State) matchResponse(m Message, to Effects) {
 			return
 		}
 		if c.Ref == InitializeRef {
-			s.initialized(res, to)
+			res = s.initialized(res, to)
 		}
 		to.Resolve(res)
 		if c.Redeliver && r.Subtype == "success" {

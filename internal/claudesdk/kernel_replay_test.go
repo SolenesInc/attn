@@ -246,8 +246,10 @@ func (k *kernel) started(spec sdkparity.QuerySpec, source string) bool {
 		k.feed()
 	}
 	if k.initErr != nil {
-		line, _ := json.Marshal(portdriver.ErrorLine(source, k.initErr))
-		k.got.Errors = append(k.got.Errors, line)
+		if k.seen["end"] == 0 {
+			line, _ := json.Marshal(portdriver.ErrorLine(source, k.initErr))
+			k.got.Errors = append(k.got.Errors, line)
+		}
 		k.step(claudesdk.Close{At: k.at})
 		k.held = nil
 		for k.feed() {
