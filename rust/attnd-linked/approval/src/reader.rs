@@ -4,6 +4,7 @@
 // carriage return, vertical tab or form feed, and words that only a line
 // continuation separates.
 
+use std::ops::Range;
 use std::path::Path;
 
 use tree_sitter::{Node, Parser, Tree};
@@ -68,6 +69,7 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
     let mut cursor = root.walk();
     let mut stack = vec![root];
     let mut command_nodes = Vec::new();
+    let mut quoted = Vec::new();
     while let Some(node) = stack.pop() {
         let kind = node.kind();
         if node.is_named() {
@@ -79,6 +81,9 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
             }
             if kind == "command" {
                 command_nodes.push(node);
+            }
+            if matches!(kind, "string" | "raw_string") {
+                quoted.push(node.byte_range());
             }
         } else {
             if kind.chars().any(|c| "&;|".contains(c)) && !ALLOWED_PUNCT_TOKENS.contains(&kind) {
@@ -93,6 +98,11 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
         }
     }
 
+    quoted.sort_by_key(|range| range.start);
+    if !backslashes_only_continue_lines(src, &quoted) {
+        return None;
+    }
+
     command_nodes.sort_by_key(Node::start_byte);
 
     command_nodes
@@ -101,14 +111,31 @@ fn try_parse_word_only_commands_sequence(tree: &Tree, src: &str) -> Option<Vec<V
         .collect()
 }
 
+fn backslashes_only_continue_lines(src: &str, quoted: &[Range<usize>]) -> bool {
+    let bytes = src.as_bytes();
+    bytes.iter().enumerate().all(|(at, &byte)| {
+        byte != b'\\'
+            || inside(quoted, at)
+            || (bytes.get(at + 1) == Some(&b'\n')
+                && at
+                    .checked_sub(1)
+                    .is_none_or(|before| matches!(bytes[before], b' ' | b'\t' | b'\n')))
+    })
+}
+
+fn inside(sorted: &[Range<usize>], at: usize) -> bool {
+    let after = sorted.partition_point(|range| range.start <= at);
+    after > 0 && at < sorted[after - 1].end
+}
+
 fn parse_plain_command_from_node(cmd: Node, src: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut cursor = cmd.walk();
     let mut previous_end = None;
     for child in cmd.named_children(&mut cursor) {
         if let Some(end) = previous_end {
-            let gap = src.get(end..child.start_byte())?;
-            if !gap.contains([' ', '\t']) {
+            let gap = src.get(end..child.start_byte())?.replace("\\\n", "");
+            if gap.is_empty() || !gap.chars().all(|c| matches!(c, ' ' | '\t')) {
                 return None;
             }
         }
