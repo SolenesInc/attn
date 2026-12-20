@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Out-of-process replay reads a startup-rejected stand-in's log before it records its exit",
+  "at": "2026-12-20T10:18:47.386Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50608784742",
+  "severity": "p1",
+  "source": "ci",
+  "location": {
+    "path": "internal/claudesdk/query/outofprocess_test.go",
+    "line": 78
+  },
+  "culprit": "5cdaf75ebf199e21b7512a8fec2798bdc5641135"
+}
