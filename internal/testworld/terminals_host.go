@@ -48,7 +48,7 @@ func (b *Terminals) ServePTYHost(t testing.TB) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &terminalsHost{terms: b, listener: listener, sessions: map[harness.TerminalID]*hostedTerminal{}, conns: map[net.Conn]struct{}{}, lifelines: map[string]net.Conn{}}
+	server := &terminalsHost{terms: b, listener: listener, sessions: map[harness.TerminalID]*hostedTerminal{}, conns: map[net.Conn]string{}, lifelines: map[string]net.Conn{}}
 	b.SetExitHandler(server.exited)
 	b.SetStateHandler(server.observed)
 	b.mu.Lock()
@@ -70,7 +70,7 @@ type terminalsHost struct {
 
 	mu        sync.Mutex
 	closed    bool
-	conns     map[net.Conn]struct{}
+	conns     map[net.Conn]string
 	lifelines map[string]net.Conn
 	sessions  map[harness.TerminalID]*hostedTerminal
 	watchers  []*hostConn
@@ -109,7 +109,7 @@ func (s *terminalsHost) accept() {
 			_ = conn.Close()
 			return
 		}
-		s.conns[conn] = struct{}{}
+		s.conns[conn] = ""
 		s.serving.Add(1)
 		s.mu.Unlock()
 		go s.serve(conn)
@@ -123,12 +123,25 @@ func (s *terminalsHost) close() {
 	for conn := range s.conns {
 		conns = append(conns, conn)
 	}
+	lifelines := make(map[net.Conn]bool, len(s.lifelines))
+	for _, lifeline := range s.lifelines {
+		lifelines[lifeline] = true
+	}
 	s.mu.Unlock()
 	_ = s.listener.Close()
 	for _, conn := range conns {
-		_ = conn.Close()
+		if !lifelines[conn] {
+			_ = conn.Close()
+		}
+	}
+	for lifeline := range lifelines {
+		endLifeline(lifeline)
 	}
 	s.serving.Wait()
+}
+
+func endLifeline(lifeline net.Conn) {
+	_ = lifeline.(*net.UnixConn).CloseWrite()
 }
 
 func (s *terminalsHost) serve(conn net.Conn) {
@@ -144,6 +157,9 @@ func (s *terminalsHost) serve(conn net.Conn) {
 	if err := dec.Decode(&header); err != nil {
 		return
 	}
+	s.mu.Lock()
+	s.conns[conn] = header.Host.SocketPath
+	s.mu.Unlock()
 	if header.Kind == fakeptyhost.KindLifeline {
 		s.mu.Lock()
 		s.lifelines[header.Host.SocketPath] = conn
@@ -244,8 +260,9 @@ func (c *hostConn) handle(req ptyworker.RequestEnvelope) bool {
 		c.server.watchAll(c)
 		return true
 	case ptyhost.MethodShutdown:
-		c.server.shutdown(ctx, c.host)
+		c.server.removeAll(ctx, c.host)
 		c.reply(req.ID, map[string]bool{"ok": true})
+		c.server.end(c.host)
 		return false
 	case ptyworker.MethodInfo:
 		info, err := c.server.info(ctx, id)
@@ -670,16 +687,28 @@ func (s *terminalsHost) remove(ctx context.Context, id harness.TerminalID) error
 	return nil
 }
 
-func (s *terminalsHost) shutdown(ctx context.Context, host fakeptyhost.Host) {
+func (s *terminalsHost) removeAll(ctx context.Context, host fakeptyhost.Host) {
 	for _, id := range s.sessionIDs(host) {
 		_ = s.remove(ctx, harness.TerminalID(id))
 	}
+}
+
+func (s *terminalsHost) end(host fakeptyhost.Host) {
 	s.mu.Lock()
 	lifeline := s.lifelines[host.SocketPath]
 	delete(s.lifelines, host.SocketPath)
+	var conns []net.Conn
+	for conn, socket := range s.conns {
+		if socket == host.SocketPath && conn != lifeline {
+			conns = append(conns, conn)
+		}
+	}
 	s.mu.Unlock()
+	for _, conn := range conns {
+		_ = conn.Close()
+	}
 	if lifeline != nil {
-		_ = lifeline.Close()
+		endLifeline(lifeline)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -77,10 +78,13 @@ func run() error {
 	if err := writeRegistry(host, welcome); err != nil {
 		return err
 	}
-	go relayEach(listener, control, host)
+	var relays sync.WaitGroup
+	relays.Add(1)
+	go relayEach(listener, control, host, &relays)
 	_, _ = io.Copy(io.Discard, lifeline)
 	_ = os.Remove(host.RegistryPath)
 	_ = listener.Close()
+	relays.Wait()
 	return nil
 }
 
@@ -153,17 +157,20 @@ func writeRegistry(host Host, welcome Welcome) error {
 	return os.Rename(staged, host.RegistryPath)
 }
 
-func relayEach(listener net.Listener, control string, host Host) {
+func relayEach(listener net.Listener, control string, host Host, relays *sync.WaitGroup) {
+	defer relays.Done()
 	for {
 		daemon, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		go relay(daemon, control, host)
+		relays.Add(1)
+		go relay(daemon, control, host, relays)
 	}
 }
 
-func relay(daemon net.Conn, control string, host Host) {
+func relay(daemon net.Conn, control string, host Host, relays *sync.WaitGroup) {
+	defer relays.Done()
 	defer daemon.Close()
 	test, err := dialTest(control, KindConn, host)
 	if err != nil {
