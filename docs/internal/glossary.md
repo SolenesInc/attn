@@ -133,9 +133,9 @@ harness                 a vendor's agent program that attn runs: Claude Code,
 │  │                    the program, the launch options, how state is
 │  │                    reported, how attn's tools arrive. A harness has a
 │  │                    terminal adapter, a chat adapter, or both
-│  ├─ harness command (at most 1)  the command a chat adapter starts that
-│  │                    speaks ACP for its harness, such as claude-agent-acp
-│  └─ harness definition (at most 1)  the data that tells attn's ACP adapter
+│  ├─ harness command (at most 1)  the command a chat adapter starts for its
+│  │                    harness, such as codex-acp or claude
+│  └─ harness definition (at most 1)  the data that tells a chat adapter
 │                       how to run the harness command: command, arguments,
 │                       environment
 └─ offered              enabled for new sessions (for a harness behind a
