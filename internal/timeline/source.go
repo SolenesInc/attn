@@ -120,7 +120,7 @@ func (v *view) learn(e chatlog.Entry) {
 			v.compactedAt = max(v.compactedAt, e.Seq)
 		}
 		if d.Model != nil {
-			v.model = d.Model
+			v.model = v.model.Then(*d.Model)
 		}
 	default:
 		if v.runStart == 0 {

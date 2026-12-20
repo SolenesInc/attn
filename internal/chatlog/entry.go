@@ -123,6 +123,14 @@ type Model struct {
 	Asked   bool   `json:"asked,omitempty"`
 }
 
+func (m *Model) Then(next Model) *Model {
+	reportOfAHarnessLeft := m != nil && !next.Asked && next.Harness != m.Harness
+	if reportOfAHarnessLeft {
+		return m
+	}
+	return &next
+}
+
 func (n Notice) Quiet() bool { return n.Model != nil && n.Author == nil && n.Text == "" }
 
 type Withdrawn struct {

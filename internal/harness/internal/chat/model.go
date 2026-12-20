@@ -20,7 +20,7 @@ func ModelOf(ctx context.Context, log *chatlog.Chat) (*chatlog.Model, error) {
 	var newest *chatlog.Model
 	for _, e := range marks.Entries {
 		if n, ok := e.Data.(chatlog.Notice); ok && n.Model != nil {
-			newest = n.Model
+			newest = newest.Then(*n.Model)
 		}
 	}
 	return newest, nil

@@ -783,7 +783,7 @@ func (h *handler) observe(e chatlog.Entry) {
 		}
 		h.unprompted = h.unprompted || d.Event == chatlog.NoticeReset
 		if d.Model != nil {
-			h.model = d.Model
+			h.model = h.model.Then(*d.Model)
 		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {

@@ -354,7 +354,7 @@ func (m *mapper) observe(e chatlog.Entry) {
 			m.view.stopped = true
 		}
 		if d.Model != nil {
-			m.view.model = d.Model
+			m.view.model = m.view.model.Then(*d.Model)
 		}
 	}
 }
