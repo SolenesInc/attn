@@ -463,23 +463,14 @@ fn limit_reset(value: &Value) -> Option<String> {
         return None;
     }
     let limit = value.get("rateLimit")?;
-    let kind = text(limit, "type");
-    let name = match kind {
-        "five_hour" => "Five-hour limit",
-        "seven_day" | "seven_day_overage_included" => "Weekly limit",
-        "seven_day_opus" => "Weekly Opus limit",
-        "seven_day_sonnet" => "Weekly Sonnet limit",
-        "overage" => "Extra usage limit",
-        _ => "Usage limit",
-    };
+    let name = Some(text(limit, "name"))
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Usage limit");
     let Some(seconds) = limit.get("resetsAt").and_then(Value::as_i64) else {
         return Some(format!("{name} reached"));
     };
-    let ms = seconds * 1000;
-    let when = if kind == "five_hour" {
-        crate::calendar::clock(ms)
-    } else {
-        crate::calendar::day_and_clock(ms)
-    };
-    Some(format!("{name} resets at {when}"))
+    Some(format!(
+        "{name} resets at {}",
+        crate::calendar::day_and_clock(seconds * 1000)
+    ))
 }

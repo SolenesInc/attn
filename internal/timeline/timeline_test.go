@@ -247,10 +247,10 @@ func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()
 	commit(t, chat, user("u1", "go on", 1000), chatlog.Add{ID: "e2", Data: chatlog.End{Outcome: chatlog.Failed, Message: "Claude Code ended the run: Usage limit reached",
-		Reason: chatlog.ReasonRateLimited, RateLimit: &chatlog.RateLimit{Type: "five_hour", ResetsAt: 4102444800}, At: 1500}})
+		Reason: chatlog.ReasonRateLimited, RateLimit: &chatlog.RateLimit{Name: "Five-hour limit", ResetsAt: 4102444800}, At: 1500}})
 	s.pull()
 	want := map[string]any{"_tag": "end", "id": "e2", "entry": 2.0, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
-		"reason": "rate_limited", "rateLimit": map[string]any{"type": "five_hour", "resetsAt": 4102444800.0}}
+		"reason": "rate_limited", "rateLimit": map[string]any{"name": "Five-hour limit", "resetsAt": 4102444800.0}}
 	if got := s.rows()[1]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("end row %v, want %v", got, want)
 	}

@@ -14,6 +14,17 @@ const (
 
 var limitAllows = map[string]bool{"allowed": true, "allowed_warning": true}
 
+const usageLimit = "Usage limit"
+
+var limitNames = map[string]string{
+	"five_hour":                  "Five-hour limit",
+	"seven_day":                  "Weekly limit",
+	"seven_day_overage_included": "Weekly limit",
+	"seven_day_opus":             "Weekly Opus limit",
+	"seven_day_sonnet":           "Weekly Sonnet limit",
+	"overage":                    "Extra usage limit",
+}
+
 type limit struct {
 	Type     string `json:"type,omitzero"`
 	ResetsAt int64  `json:"resets_at,omitzero"`
@@ -71,5 +82,9 @@ func (l *limit) reason(end *chatlog.End) {
 	if l == nil || end.Outcome != chatlog.Failed {
 		return
 	}
-	end.Reason, end.RateLimit = chatlog.ReasonRateLimited, &chatlog.RateLimit{Type: l.Type, ResetsAt: l.ResetsAt}
+	name := limitNames[l.Type]
+	if name == "" {
+		name = usageLimit
+	}
+	end.Reason, end.RateLimit = chatlog.ReasonRateLimited, &chatlog.RateLimit{Name: name, ResetsAt: l.ResetsAt}
 }

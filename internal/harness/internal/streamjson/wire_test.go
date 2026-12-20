@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/sdkparity"
+	"github.com/victorarias/attn/internal/sdkparity/corpus"
 )
 
 const scriptedSession = "00000000-0000-4000-8000-000000000101"
@@ -657,83 +658,135 @@ func TestASubagentIsTheAgentCallThatStartedItWithItsCallsUnderIt(t *testing.T) {
 	}
 }
 
-// TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo shows the line Claude Code writes when it retries a refused response
-// on its fallback model, in the frame errors/refusal-fallback records.
-func TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo(t *testing.T) {
-	said := "Opus 5.5's safeguards flagged this message. This sometimes happens with safe, normal conversations. Switched to Opus 5. You can learn more: https://support.claude.com/en/articles/8106465"
-	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
-		assistant("Still cannot."),
-		emit(map[string]any{"type": "system", "subtype": "model_refusal_fallback", "trigger": "refusal", "direction": "retry", "scope": "session",
-			"original_model": "claude-opus-5-5", "fallback_model": "claude-opus-5", "request_id": nil, "api_refusal_category": nil, "api_refusal_explanation": nil,
-			"retracted_message_uuids": []any{"4cec6fdf-6b69-4afb-ac4e-d9d63b6eaeda"}, "refused_user_message_uuid": "7f9f1de9-9573-4c85-b126-78c7f952e50d",
-			"content": said, "uuid": "268d3b48-00aa-4a3a-86ca-710f316a6217"}),
-		assistant("Noted."), result("Noted.", 0.01), state("idle")}
-	w := scripted(t, steps...)
-	w.deliver("first", "write the risky summary", harness.VoiceUser)
-	w.release(8)
-	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 8 })
-	requireKinds(t, w, "user write the risky summary", "assistant", "notice info", "assistant", "end answered completed")
-	if got := dataOf[chatlog.Notice](w.entries()); got[0].Text != said {
-		t.Fatalf("the chat notes %q, want Claude Code's own line %q", got[0].Text, said)
+// recorded is what the reference's CLI wrote in a corpus recording once it answered initialize, frame by frame.
+func recorded(t *testing.T, name string) []map[string]any {
+	t.Helper()
+	rec, err := sdkparity.ReadRecording(corpus.FS, "recordings/"+name)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func limitResult() step {
-	return emit(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": "Usage limit reached", "num_turns": 1,
-		"terminal_reason": "api_error", "api_error_status": 429, "api_error_type": "rate_limit_error", "total_cost_usd": 0,
-		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0}, "modelUsage": map[string]any{}, "permission_denials": []any{}})
-}
-
-func limitEvent(info map[string]any) step {
-	return emit(map[string]any{"type": "rate_limit_event", "rate_limit_info": info, "uuid": "00000000-0000-4000-8000-000000000003"})
-}
-
-func limitedReply(info map[string]any) step {
-	return emit(map[string]any{"type": "assistant", "parent_tool_use_id": nil, "error": "rate_limit", "is_api_error_message": true,
-		"api_error_params": map[string]any{"rate_limit_info": info}, "message": map[string]any{
-			"id": "msg_limited", "type": "message", "role": "assistant", "model": "<synthetic>",
-			"content": []any{map[string]any{"type": "text", "text": "Usage limit reached"}}, "stop_reason": "stop_sequence"}})
-}
-
-// TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets names, in the end of a run that failed, the limit a rejected
-// status reported and when it resets, as D11 reads the rate_limit_event of errors/rate-limit-event and an assistant
-// error's rate_limit_info: only when overage neither is allowed nor in use, and not after an allowed status for the same
-// limit. No other failure, and no later run, gets the reason.
-func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
-	fiveHour := func(extra map[string]any) map[string]any {
-		info := map[string]any{"status": "rejected", "resetsAt": 4102444800, "rateLimitType": "five_hour", "utilization": 1, "isUsingOverage": false}
-		for k, v := range extra {
-			info[k] = v
+	var frames []map[string]any
+	for _, e := range outsOf(rec, 0) {
+		if strings.HasPrefix(sdkparity.FrameKind(e.Line), "control_response") {
+			continue
 		}
-		return info
+		var frame map[string]any
+		if err := json.Unmarshal(e.Line, &frame); err != nil {
+			t.Fatal(err)
+		}
+		frames = append(frames, frame)
 	}
-	named := &chatlog.RateLimit{Type: "five_hour", ResetsAt: 4102444800}
+	if len(frames) == 0 {
+		t.Fatalf("%s holds no frame after initialize", name)
+	}
+	return frames
+}
+
+func emitted(frames ...map[string]any) []step {
+	var steps []step
+	for _, f := range frames {
+		steps = append(steps, emit(f))
+	}
+	return steps
+}
+
+func recordedOf(t *testing.T, frames []map[string]any, kind string) map[string]any {
+	t.Helper()
+	for _, f := range frames {
+		if strings.TrimSuffix(fmt.Sprint(f["type"])+"/"+fmt.Sprint(f["subtype"]), "/<nil>") == kind {
+			return f
+		}
+	}
+	t.Fatalf("the recording holds no %s frame", kind)
+	return nil
+}
+
+// TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo plays errors/refusal-fallback's turn to attn's chat: the chat shows
+// the lines Claude Code wrote of itself as it retried the refused response and then switched to its fallback model.
+func TestARefusalFallbackSaysWhatClaudeCodeSwitchedTo(t *testing.T) {
+	turn := recorded(t, "errors/refusal-fallback")
+	want := []string{recordedOf(t, turn, "system/informational")["content"].(string), recordedOf(t, turn, "system/model_refusal_fallback")["content"].(string)}
+	steps := append([]step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}, emitted(turn...)...)
+	w := scripted(t, steps...)
+	w.deliver("first", "ask for something refused", harness.VoiceUser)
+	w.release(len(turn) + 1)
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= len(turn)+1 })
+	var got []string
+	for _, n := range dataOf[chatlog.Notice](w.entries()) {
+		if n.Event == chatlog.NoticeInfo {
+			got = append(got, n.Text)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the chat notes %q, want Claude Code's own lines %q", got, want)
+	}
+	if ends := dataOf[chatlog.End](w.entries()); len(ends) != 1 || ends[0].Outcome != chatlog.Answered {
+		t.Errorf("the run ends %s, want it answered on the fallback model", jsonOf(t, ends))
+	}
+}
+
+// TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets plays errors/rate-limit-event's turn to attn's chat, as it
+// recorded it and with its rate_limit_info changed, and names, in the end of a run that failed, the limit a rejected
+// status reported and when it resets, as D11 reads the rate_limit_event and an assistant error's rate_limit_info: only
+// when overage neither is allowed nor in use, and not after an allowed status for the same limit. No other failure, and
+// no later run, gets the reason.
+func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
+	type turn struct{ event, reply map[string]any }
+	with := func(event map[string]any, info map[string]any) map[string]any {
+		limit := event["rate_limit_info"].(map[string]any)
+		for k, v := range info {
+			limit[k] = v
+		}
+		return event
+	}
+	allowed := func(event map[string]any, limit string) map[string]any {
+		event["rate_limit_info"] = map[string]any{"status": "allowed", "rateLimitType": limit}
+		return event
+	}
+	named := &chatlog.RateLimit{Name: "Five-hour limit", ResetsAt: 4102444800}
 	cases := []struct {
 		name   string
-		signal []step
+		signal func(r turn) []map[string]any
 		want   *chatlog.RateLimit
 	}{
-		{"a rejected status", []step{limitEvent(fiveHour(nil))}, named},
-		{"an assistant error carrying the limit", []step{limitedReply(map[string]any{"status": "rejected", "resetsAt": 4102444900, "rateLimitType": "seven_day"})}, &chatlog.RateLimit{Type: "seven_day", ResetsAt: 4102444900}},
-		{"overage allowed", []step{limitEvent(fiveHour(map[string]any{"overageStatus": "allowed_warning"}))}, nil},
-		{"overage in use", []step{limitEvent(fiveHour(map[string]any{"overageInUse": true}))}, nil},
-		{"an allowed status after it", []step{limitEvent(fiveHour(nil)), limitEvent(map[string]any{"status": "allowed", "rateLimitType": "five_hour"})}, nil},
-		{"an allowed status of another limit", []step{limitEvent(fiveHour(nil)), limitEvent(map[string]any{"status": "allowed", "rateLimitType": "seven_day"})}, named},
-		{"no signal", nil, nil},
+		{"a rejected status", func(r turn) []map[string]any { return []map[string]any{r.event, r.reply} }, named},
+		{"an assistant error carrying the limit", func(r turn) []map[string]any {
+			r.reply["api_error_params"] = map[string]any{"rate_limit_info": map[string]any{"status": "rejected", "resetsAt": 4102444900, "rateLimitType": "seven_day"}}
+			return []map[string]any{r.reply}
+		}, &chatlog.RateLimit{Name: "Weekly limit", ResetsAt: 4102444900}},
+		{"a limit with a type attn has no name for", func(r turn) []map[string]any {
+			r.event["rate_limit_info"] = map[string]any{"status": "rejected", "rateLimitType": "a_new_limit"}
+			return []map[string]any{r.event, r.reply}
+		}, &chatlog.RateLimit{Name: "Usage limit"}},
+		{"overage allowed", func(r turn) []map[string]any {
+			return []map[string]any{with(r.event, map[string]any{"overageStatus": "allowed_warning"}), r.reply}
+		}, nil},
+		{"overage in use", func(r turn) []map[string]any {
+			return []map[string]any{with(r.event, map[string]any{"overageInUse": true}), r.reply}
+		}, nil},
+		{"an allowed status after it", func(r turn) []map[string]any {
+			return []map[string]any{r.event, allowed(recordedOf(t, recorded(t, "errors/rate-limit-event"), "rate_limit_event"), "five_hour"), r.reply}
+		}, nil},
+		{"an allowed status of another limit", func(r turn) []map[string]any {
+			return []map[string]any{r.event, allowed(recordedOf(t, recorded(t, "errors/rate-limit-event"), "rate_limit_event"), "seven_day"), r.reply}
+		}, named},
+		{"no signal", func(r turn) []map[string]any { return []map[string]any{r.reply} }, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			first, again := recorded(t, "errors/rate-limit-event"), recorded(t, "errors/rate-limit-event")
+			signal := c.signal(turn{event: recordedOf(t, first, "rate_limit_event"), reply: recordedOf(t, first, "assistant")})
 			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit()}
-			steps = append(steps, c.signal...)
-			steps = append(steps, limitResult(), state("idle"), expect("user"), state("running"), limitResult(), state("idle"))
+			steps = append(steps, emitted(signal...)...)
+			steps = append(steps, emit(recordedOf(t, first, "result/success")), state("idle"), expect("user"), state("running"), emit(recordedOf(t, again, "result/success")), state("idle"))
 			w := scripted(t, steps...)
-			first := 5 + len(c.signal)
-			w.deliver("first", "answer despite the limit", harness.VoiceUser)
-			w.release(first)
-			w.until("the turn ends", "", func(j journalRead) bool { return j.written >= first })
+			firstLines := 5 + len(signal)
+			w.deliver("first", "answer past the usage limit", harness.VoiceUser)
+			w.release(firstLines)
+			w.until("the turn ends", "", func(j journalRead) bool { return j.written >= firstLines })
 			w.deliver("second", "try again", harness.VoiceUser)
 			w.release(3)
-			w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= first+3 })
+			w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= firstLines+3 })
 			ends := dataOf[chatlog.End](w.entries())
 			if len(ends) != 2 || ends[0].Outcome != chatlog.Failed || ends[1].Outcome != chatlog.Failed {
 				t.Fatalf("the runs end %s, want two failed runs", jsonOf(t, ends))

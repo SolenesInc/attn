@@ -169,7 +169,7 @@ func rateLimit(l *chatlog.RateLimit) *protocol.ChatRateLimit {
 	if l == nil {
 		return nil
 	}
-	return &protocol.ChatRateLimit{Type: optional(l.Type), ResetsAt: nonzero(l.ResetsAt)}
+	return &protocol.ChatRateLimit{Name: optional(l.Name), ResetsAt: nonzero(l.ResetsAt)}
 }
 
 func endMessage(d chatlog.End) string {

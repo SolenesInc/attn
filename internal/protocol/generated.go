@@ -3254,11 +3254,11 @@ type ChatQueuedInput struct {
 }
 
 type ChatRateLimit struct {
+	// Name corresponds to the JSON schema field "name".
+	Name *string `json:"name,omitempty,omitzero"`
+
 	// ResetsAt corresponds to the JSON schema field "resetsAt".
 	ResetsAt *int `json:"resetsAt,omitempty,omitzero"`
-
-	// Type corresponds to the JSON schema field "type".
-	Type *string `json:"type,omitempty,omitzero"`
 }
 
 type ChatReasoningRow struct {

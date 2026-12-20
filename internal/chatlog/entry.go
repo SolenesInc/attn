@@ -176,7 +176,7 @@ type End struct {
 }
 
 type RateLimit struct {
-	Type     string `json:"type,omitempty"`
+	Name     string `json:"name,omitempty"`
 	ResetsAt int64  `json:"resets_at,omitempty"`
 }
 

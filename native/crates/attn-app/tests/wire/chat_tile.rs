@@ -369,7 +369,7 @@ fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_
         {"_tag": "notice", "id": "n7", "entry": 7, "event": "background", "text": "Build in the background finished"},
         {"_tag": "notice", "id": "n8", "entry": 8, "event": "info", "text": "Opus 5.5's safeguards stopped the response above"},
         {"_tag": "end", "id": "e9", "entry": 9, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
-         "reason": "rate_limited", "rateLimit": {"type": "five_hour", "resetsAt": 4102444800i64}},
+         "reason": "rate_limited", "rateLimit": {"name": "Five-hour limit", "resetsAt": 4102444800i64}},
     ]);
     emit(&mut world, 1, true, timeline(rows, idle()));
 

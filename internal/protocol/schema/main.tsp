@@ -13098,8 +13098,8 @@ model ChatEndRow {
 
 // The usage limit a run reached.
 model ChatRateLimit {
-  // Which limit, as the agent names it, such as five_hour or seven_day.
-  type?: string;
+  // Which limit, as a person reads it, such as Five-hour limit.
+  name?: string;
   // When it resets, in seconds since the epoch.
   resetsAt?: safeint;
 }
