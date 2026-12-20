@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "sdk-parity mutate fails at head: gaps.txt names a State.Tasks branch that no longer exists, so the Sunday nightly goes red",
+  "at": "2026-12-20T01:10:25.185Z",
+  "detail": "internal/sdkparity/corpus/gaps.txt:702 names \"branch state.go State.Tasks: return nil }\", but internal/claudesdk/state.go:117 reads \"return slices.Clone(s.d.Background.Tasks) }\" (807c2fd6d changed it before 9206afbd2 landed). The unreached block's key is \"branch state.go State.Tasks: return slices.Clone(s.d.Background.Tasks) }\", which has no note, so go run ./scripts/sdk-parity mutate fails at head (\"mutate: 1 problems ... exit status 2\"; the old note shows as stale). Trigger: the SDK parity mutation job on the Sunday nightly (cron 02:47 UTC, today 2026-12-20) or any workflow_dispatch; Acceptance counts it as it counts the matrix, so main's nightly goes red.\n\nProof (pass 157 unit A): ran the full command on ai-sandbox at 235ddaba1: 211 mutants, 11m38s, 239 of 1,383 blocks unreached, 1 problem, exit status 2. A fresh verifier confirmed from the cover profile (state.go:117.33,117.76 count 0).\nFix: change the key at gaps.txt:702 to \"branch state.go State.Tasks: return slices.Clone(s.d.Background.Tasks) }\"; keep the reason text; rerun mutate to see 0 problems; land with a Fixes-Bug trailer.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/sdkparity/corpus/gaps.txt",
+    "line": 702
+  },
+  "culprit": "9206afbd211842c9134fcb75d85bbd2239d7d18c"
+}
