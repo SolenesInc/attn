@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: module run r-hang recorded program ended when home stopped",
+  "at": "2026-12-20T16:56:41.354Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50646532521",
+  "repairs": "1769cb9e0"
+}
