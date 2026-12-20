@@ -188,7 +188,7 @@ class AttnMessagingService : FirebaseMessagingService() {
         .setShowsUserInterface(false)
         .setAuthenticationRequired(true)
       if (refuse) {
-        action.addRemoteInput(RemoteInput.Builder(InlineReply.remoteInputKey).setLabel("Why (optional)…").build())
+        action.addRemoteInput(RemoteInput.Builder(InlineReply.remoteInputKey).setLabel("Why (optional)…").setChoices(arrayOf("No reason")).build())
           .setAllowGeneratedReplies(false)
       }
       return action.build()

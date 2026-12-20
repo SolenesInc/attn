@@ -192,7 +192,7 @@ internal object InlineReply {
     if (intent.getBooleanExtra(extraTruncated, false)) return null
     val actionKind = intent.getStringExtra(extraActionKind) ?: return null
     val choice = intent.getStringExtra(extraChoice) ?: ""
-    val text = if (takesText(actionKind, choice)) {
+    val text = if (takesText(actionKind, choice) && RemoteInput.getResultsSource(intent) != RemoteInput.SOURCE_CHOICE) {
       RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputKey)?.toString()?.trim() ?: ""
     } else {
       ""
