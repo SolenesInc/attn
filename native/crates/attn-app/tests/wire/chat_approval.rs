@@ -274,6 +274,13 @@ fn a_message_sent_while_a_call_waits_refuses_the_selected_call_with_the_message_
     assert_eq!(sends(&world), "Queue", "and a working chat queues again");
 }
 
+fn row_in_hand(world: &World) -> Option<String> {
+    world
+        .screen()
+        .get(Target::key("tile.c.chat"))
+        .active_descendant
+}
+
 fn sends(world: &World) -> String {
     world
         .screen()
@@ -315,6 +322,26 @@ fn a_subagent_s_waiting_call_unfolds_its_parent_row_where_tab_selects_it_and_a_s
         world.screen()
     );
 
+    for _ in 0..6 {
+        if row_in_hand(&world).as_deref() == Some(&format!("chat.{SESSION}.c2")[..]) {
+            break;
+        }
+        press(&mut world, Key::Up);
+    }
+    assert_eq!(row_in_hand(&world), Some(format!("chat.{SESSION}.c2")));
+    press(&mut world, Key::Text(" ".into()));
+    assert!(
+        shows(&world, &card("c4")) && says(&world, "Needs your OK"),
+        "a row whose subagent waits will not fold its card away:\n{}",
+        world.screen()
+    );
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "with another row in hand, Return is that row's"
+    );
+    press(&mut world, Key::Escape);
+
     press(&mut world, Key::Tab);
     press(&mut world, Key::Tab);
     world.gesture(|app| app.type_text("not from a subagent"));
@@ -324,6 +351,32 @@ fn a_subagent_s_waiting_call_unfolds_its_parent_row_where_tab_selects_it_and_a_s
         approvals(&world),
         [approve("c4", "refuse", Some("not from a subagent"))],
         "the held call above starts selected, Tab selects the next card and comes back"
+    );
+}
+
+#[test]
+fn a_subagent_s_waiting_call_keeps_its_card_in_the_detail_preset_that_shows_text_only() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [asking("c4", 4, "git push")]}))],
+    );
+    let mut world = start_as(daemon, chat_session(None));
+    for _ in 0..3 {
+        press_chord(&mut world, "mod+alt+v");
+    }
+    let parent = json!({"_tag": "call", "id": "c2", "entry": 2, "kind": "agent", "name": "Agent", "status": "running",
+                        "subject": "Push the branch", "calls": {"execute": 1}, "to": 4, "waiting": 1});
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(rows_with(&[parent]), working()),
+    );
+    assert!(
+        shows(&world, &card("c4")),
+        "the parent of a waiting call stays in sight with its card:\n{}",
+        world.screen()
     );
 }
 

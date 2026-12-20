@@ -204,7 +204,6 @@ struct Tile {
     estimate: f32,
     revisions: u64,
     waiting: Vec<String>,
-    on_person: bool,
     selected: Option<String>,
     reason: Option<(String, TextEdit)>,
 }
@@ -299,7 +298,7 @@ fn row_visible(row: &Row, detail: DetailPreset) -> bool {
             DetailPreset::Quiet => is_edit_work(row),
             DetailPreset::TextOnly => false,
         },
-        Some(RowKind::Call) if row.waits() => true,
+        Some(RowKind::Call) if row.waits() || row.holds_waiting() => true,
         Some(RowKind::Call) => match detail {
             DetailPreset::Compact | DetailPreset::Detailed => true,
             DetailPreset::Quiet => {
@@ -369,9 +368,6 @@ impl Tile {
     }
 
     fn default_open(&self, row: &Row) -> bool {
-        if row.value().get("waiting").and_then(Value::as_i64) > Some(0) {
-            return true;
-        }
         if self.detail != DetailPreset::Detailed {
             return false;
         }
@@ -382,6 +378,9 @@ impl Tile {
     }
 
     pub(super) fn is_open(&self, key: &str, row: &Row) -> bool {
+        if row.holds_waiting() {
+            return true;
+        }
         if self.default_open(row) {
             !self.closed.contains(key)
         } else {
@@ -479,7 +478,6 @@ impl Tile {
             self.generation += 1;
             self.items.clear();
             self.waiting.clear();
-            self.on_person = false;
             return;
         };
         let held: HashMap<&str, &Item> = self
@@ -579,7 +577,6 @@ impl Tile {
             .filter(|item| item.row.waits())
             .map(|item| item.key.clone())
             .collect();
-        self.on_person = chat.waits_on_person();
         self.items = raw;
     }
 
@@ -1456,7 +1453,7 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
         return;
     };
     tile.on = Some(key.to_owned());
-    if !rows::opens(&item.row) {
+    if !rows::opens(&item.row) || item.row.holds_waiting() {
         return;
     }
     let was_open = tile.is_open(key, &item.row);

@@ -53,7 +53,8 @@ fn tile_of<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Tile> {
 }
 
 /// The keys of a chat with a waiting call, outside text fields: ⏎ allows the selected call now, Esc
-/// refuses it, R opens its reason line, and Tab selects the next waiting call.
+/// refuses it, R opens its reason line, and Tab selects the next waiting call. A card the row keys
+/// stand on is the one they answer; while they stand on another row, the keys stay that row's.
 pub(super) fn key(
     state: &mut State,
     (pane, session): (&str, &str),
@@ -66,7 +67,13 @@ pub(super) fn key(
     let Some(tile) = state.window.desk.chats.tiles.get(session) else {
         return false;
     };
-    let Some(selected) = selected(tile).map(str::to_owned) else {
+    let on_card = tile
+        .row()
+        .filter(|on| tile.waiting.iter().any(|key| key == on));
+    if tile.row().is_some() && on_card.is_none() {
+        return false;
+    }
+    let Some(selected) = on_card.or_else(|| selected(tile)).map(str::to_owned) else {
         return false;
     };
     match &ev.key {
@@ -114,6 +121,7 @@ fn open_reason(state: &mut State, (pane, session): (&str, &str), key: &str, tx: 
     tile.selected = Some(key.to_owned());
     tile.reason = Some((key.to_owned(), TextEdit::default()));
     chats.revision += 1;
+    tx.scroll_row_into_view_in(super::view_key(pane), key.to_owned());
     tx.focus(reason_key(pane), true);
 }
 
