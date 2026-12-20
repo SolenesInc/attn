@@ -57,6 +57,7 @@ var (
 	hexDigest        = regexp.MustCompile(`\b[0-9a-f]{64}\b`)
 	durationTag      = regexp.MustCompile(`(<\w+_ms>)\d+(</\w+_ms>)`)
 	durationLine     = regexp.MustCompile(`(\b\w+_ms: )\d+`)
+	cliDate          = regexp.MustCompile(`(Today's date is )\d{4}-\d{2}-\d{2}`)
 	platformEnv      = []string{"__CF_USER_TEXT_ENCODING"}
 	volatileHeaders  = []string{"x-claude-code-session-id", "x-stainless-retry-count", "x-stainless-runtime-version", "content-length"}
 )
@@ -274,6 +275,7 @@ type rules struct {
 func maskCLIText(s string) string {
 	s = durationTag.ReplaceAllString(s, "${1}<volatile>${2}")
 	s = durationLine.ReplaceAllString(s, "${1}<volatile>")
+	s = cliDate.ReplaceAllString(s, "${1}<date>")
 	return hexDigest.ReplaceAllString(s, "<hex64>")
 }
 

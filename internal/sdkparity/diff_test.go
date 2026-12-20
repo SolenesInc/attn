@@ -77,15 +77,17 @@ func TestReferenceRunsAreIdenticalUnlessTheCLIsWordsDiffer(t *testing.T) {
 		return sdkparity.Recording{Wire: []sdkparity.WireEvent{sdkparity.LineEvent(sdkparity.DirOut, line)}, Yielded: []json.RawMessage{line}, API: []json.RawMessage{request}}
 	}
 	digest := func(c string) string { return strings.Repeat(c, 64) }
-	run := notification("<task-notification><usage><duration_ms>812</duration_ms></usage> wrote " + digest("a") + "</task-notification> elapsed_ms: 40")
+	today := " Today's date is 2026-12-19."
+	run := notification("<task-notification><usage><duration_ms>812</duration_ms></usage> wrote " + digest("a") + "</task-notification> elapsed_ms: 40" + today)
 	cases := []struct {
 		name        string
 		other       sdkparity.Recording
 		differences int
 	}{
 		{"the same text", run, 0},
-		{"other durations and another digest", notification("<task-notification><usage><duration_ms>1203</duration_ms></usage> wrote " + digest("b") + "</task-notification> elapsed_ms: 7"), 0},
-		{"other words", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> read " + digest("a") + "</task-notification> elapsed_ms: 40"), 3},
+		{"other durations and another digest", notification("<task-notification><usage><duration_ms>1203</duration_ms></usage> wrote " + digest("b") + "</task-notification> elapsed_ms: 7" + today), 0},
+		{"another day", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> wrote " + digest("a") + "</task-notification> elapsed_ms: 40 Today's date is 2026-12-20."), 0},
+		{"other words", notification("<task-notification><usage><duration_ms>812</duration_ms></usage> read " + digest("a") + "</task-notification> elapsed_ms: 40" + today), 3},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
