@@ -51,7 +51,7 @@ return {
 		return ui.row({ align = "center", gap = 4 }, {
 			ui.button({ key = "notes.save", icon = "notebook", label = "Save a note", onPress = function()
 				local result = attn.run("save", { text = "hello" })
-				said = "Saved: " .. result.outcome
+				said = "Saved: " .. result.outcome .. (if result.reason then " (" .. result.reason .. ")" else "")
 			end }),
 			ui.text(said, { key = "notes.said", size = 11 }),
 		})
@@ -148,6 +148,28 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
         ),
         (1, &"notes".into(), &"save".into(), &"hello".into()),
         "the button ran the module's own command on the home"
+    );
+
+    world.daemon.on("run_module_command", |request| {
+        message(RunModuleCommandResultEvent {
+            success: true,
+            result: Some(ModuleCommandRunResult {
+                command: request["command"].as_str().unwrap_or_default().into(),
+                module: request["module"].as_str().unwrap_or_default().into(),
+                outcome: "unknown".into(),
+                reason: Some("the program ended before it answered".into()),
+                run_id: request["run_id"].as_str().unwrap_or_default().into(),
+            }),
+            ..RunModuleCommandResultEvent::default()
+        })
+    });
+    world.gesture(|app| app.click(Target::key("notes.save")));
+    world.settle_until(
+        "an unknown run reaches the screen with the home's reason",
+        |world| {
+            says(world, "notes.said").as_deref()
+                == Some("Saved: unknown (the program ended before it answered)")
+        },
     );
 
     world.settle_until("the notes screen shows its field", |world| {

@@ -859,7 +859,7 @@ fn run_own(
             }) => match run.outcome.as_str() {
                 "ok" => outcome.ok(),
                 "refused" => outcome.refused(run.reason.unwrap_or_default()),
-                _ => drop(outcome),
+                _ => outcome.unknown(run.reason),
             },
             Some(RunModuleCommandResultEvent {
                 success: false,

@@ -91,6 +91,10 @@ impl Outcome {
         self.give("refused", Some(reason.into()));
     }
 
+    pub fn unknown(mut self, reason: Option<String>) {
+        self.give("unknown", reason);
+    }
+
     fn give(&mut self, outcome: &str, reason: Option<String>) {
         if let Some(done) = self.0.take() {
             let mut fields = BTreeMap::from([("outcome".to_owned(), Data::from(outcome))]);
