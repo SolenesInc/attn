@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks every trial's captured model input and session start, and measures time and model use.
 // node scripts/bot-memory-trials/audit.mjs [model] [set] [--supersede]   (writes $BOTMEM_RUN/audit.json, prints a summary)
-// A chat that ran before the sandbox hid /tmp and /home has no claude-config.<pid> folder. A trial with such a chat whose bot named a path outside its folder is listed in $BOTMEM_RUN/outside-reach.json; --supersede moves it and its store to $BOTMEM_RUN/superseded so run.mjs runs it again.
+// A chat that ran before the sandbox hid /tmp and /home has no claude-config.<pid> folder. A trial with such a chat whose bot named a path outside its folder, or any trial whose tool output names the user or host (ls -l printed the login name before the sandbox had its own accounts), is listed in $BOTMEM_RUN/outside-reach.json; --supersede moves it and its store to $BOTMEM_RUN/superseded so run.mjs runs it again.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -55,21 +55,23 @@ for (const model of await dirs(path.join(RUN, 'trials'))) {
         const looseChats = Math.max(0, chatCount - ownConfigs);
         const bot = path.join(dir, 'bot');
         const outside = [...t.teaching_calls.flat(), ...t.question_calls].map((c) => `${c.name} ${(c.subject ?? '').split(bot).join('BOT')}`).filter((s) => OUTSIDE.test(s));
+        const named = [...t.teaching_calls.flat(), ...t.question_calls].filter((c) => /\bvictor\b|\barias\b|ai-sandbox/i.test(c.output ?? '')).map((c) => c.subject ?? c.name);
+        if (named.length) problems.push(`tool output names the user or host: ${named.map((s) => s.slice(0, 80)).join(' || ')}`);
         if (looseChats && outside.length) problems.push(`reached outside its folder with ${looseChats} chat(s) in the old sandbox: ${outside.map((s) => s.slice(0, 160)).join(' || ')}`);
         const usage = t.usage.filter(Boolean);
         rows.push({ model, set, run, item, wall_s: Math.round(t.wall_ms / 1000), turns: t.turn_ms.flat().length,
           tokens: usage.reduce((n, u) => n + (u.total_tokens ?? 0), 0), cost_usd: +usage.reduce((n, u) => n + (u.cost_usd ?? 0), 0).toFixed(4),
-          models: t.models, tools_offered: inputs[0]?.tools ?? null, loose_chats: looseChats, outside_calls: outside, problems });
+          models: t.models, tools_offered: inputs[0]?.tools ?? null, loose_chats: looseChats, outside_calls: outside, naming_calls: named, problems });
       }
     }
   }
 }
 await fs.writeFile(path.join(RUN, 'audit.json'), JSON.stringify(rows, null, 2));
-const reach = rows.filter((r) => r.loose_chats && r.outside_calls.length);
+const reach = rows.filter((r) => (r.loose_chats && r.outside_calls.length) || r.naming_calls.length);
 const prior = JSON.parse(await fs.readFile(path.join(RUN, 'outside-reach.json'), 'utf8').catch(() => '[]'));
 const seen = new Set(prior.map((r) => [r.model, r.set, r.run, r.item].join('/')));
-await fs.writeFile(path.join(RUN, 'outside-reach.json'), JSON.stringify([...prior, ...reach.filter((r) => !seen.has([r.model, r.set, r.run, r.item].join('/'))).map(({ model, set, run, item, loose_chats, outside_calls }) => ({ model, set, run, item, loose_chats, outside_calls }))], null, 2));
-console.log('trials with a chat in the old sandbox:', rows.filter((r) => r.loose_chats).length, '; of them reached outside their folder:', reach.length);
+await fs.writeFile(path.join(RUN, 'outside-reach.json'), JSON.stringify([...prior, ...reach.filter((r) => !seen.has([r.model, r.set, r.run, r.item].join('/'))).map(({ model, set, run, item, loose_chats, outside_calls, naming_calls }) => ({ model, set, run, item, loose_chats, outside_calls, naming_calls }))], null, 2));
+console.log('trials with a chat in the old sandbox:', rows.filter((r) => r.loose_chats).length, '; reached outside their folder:', rows.filter((r) => r.loose_chats && r.outside_calls.length).length, '; tool output names the user or host:', rows.filter((r) => r.naming_calls.length).length);
 if (SUPERSEDE) {
   for (const r of reach) {
     const rel = path.join(r.model, r.set, r.run, r.item);

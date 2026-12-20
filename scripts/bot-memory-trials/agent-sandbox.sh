@@ -17,7 +17,7 @@ port=18080
 tee -a "$log" | exec bwrap --dev-bind / / --tmpfs /tmp --tmpfs /home --tmpfs /var/tmp --tmpfs /run/user \
   --ro-bind "$BOTMEM_NODE_DIR" /tmp/node --ro-bind "$home/acp" "$home/acp" --ro-bind "$home/bin" "$home/bin" \
   --bind "$config" "$home/.claude" --dir "$home/home" --ro-bind "$config.passwd" /etc/passwd --ro-bind "$config.group" /etc/group --bind "$bot" "$bot" --bind "$sock" "$sock" \
-  --unshare-net --unshare-pid --die-with-parent --chdir "$bot" \
+  --unshare-net --unshare-pid --unshare-uts --hostname bot --die-with-parent --chdir "$bot" \
   --clearenv --setenv HOME "$home/home" --setenv USER user --setenv LOGNAME user --setenv SHELL /bin/bash --setenv LANG C.UTF-8 \
   --setenv ATTN_TERMINAL_ID "${ATTN_TERMINAL_ID:-}" \
   --setenv PATH "/tmp/node/bin:/usr/local/bin:/usr/bin:/bin" \
