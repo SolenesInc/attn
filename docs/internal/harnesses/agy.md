@@ -5,8 +5,7 @@ claims: [Harness behavior](../harnesses.md).
 
 ## Chat
 
-Runs `agy acp` over stdio (differences from [Claude Code's chat](claude.md#chat);
-versions are agy's; attn-side config lives in
+Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
 `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: yes.
 
 - **Tools:** `initialize` states no `mcpCapabilities`, yet `session/new`
@@ -32,7 +31,7 @@ versions are agy's; attn-side config lives in
   probe offered only `allow_once` and `reject_once` `[1.5.24]`.
 - **Model and sign-in:** `session/new` offers config options of category
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
-  picks both as a chat on Claude Code does `[1.5.24]`. `thought_level`
+  picks both `[1.5.24]`. `thought_level`
   offers the current model's efforts alone: of 8 models on 2026-12-15, the
   three `gemini-pro-orchestrator` models offer none and `gemini-4-carbon`
   lacks `xhigh` `[1.5.24]`. `models.availableModels` also lists ids such as

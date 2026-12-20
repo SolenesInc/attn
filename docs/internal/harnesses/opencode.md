@@ -129,8 +129,7 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
 
 ## Chat
 
-Runs `opencode acp` over stdio (differences from
-[Claude Code's chat](claude.md#chat); versions are OpenCode's; attn-side config
+Runs `opencode acp` over stdio (versions are OpenCode's; attn-side config
 lives in `internal/harness/internal/chatdef/chatdef.go`). Live turn measured: no
 (no test account sign-in).
 

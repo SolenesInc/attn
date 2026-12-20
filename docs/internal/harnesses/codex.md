@@ -375,10 +375,9 @@ service; measured with project skills in .agents/skills on gpt-6.2-sol]`
 ## Chat
 
 The chat adapter runs `codex-acp` (npm `@agentclientprotocol/codex-acp`),
-which speaks ACP over stdio and starts a Codex app server of its own. It is
-the ACP adapter [Claude Code's chat](claude.md#chat) uses; this part lists
-where Codex differs. Versions in this part are the package's. The journals
-behind each claim are on spike seed `s-0f85xz`, and
+which speaks ACP over stdio and starts a Codex app server of its own.
+Versions in this part are the package's. The journals behind each claim are
+on spike seed `s-0f85xz`, and
 `internal/fakeagent/codex-acp.journal` holds the lines the fake plays.
 
 ### Handshake and sessions
@@ -388,14 +387,15 @@ behind each claim are on spike seed `s-0f85xz`, and
   `sessionCapabilities` `options`, `title`, `additionalDirectories` and
   `systemPrompt`, MCP over `http` and `acp` but not `sse`,
   `_meta.steering.supported`, and the auth methods `api-key` and `chat-gpt`
-  `[2.13.0]`. attn sends its MCP server and `systemPrompt` mode `append` as
-  it does to Claude. Whether Codex honors either was not measured.
+  `[2.13.0]`. attn sends its MCP server, and its launch instructions with
+  `systemPrompt` mode `append`. Whether Codex honors either was not
+  measured.
 - **Before its session:** `session/new` sends `_auth/status_update` and
   `auth/status_update` before its answer, and its answer carries `models` and
   `configOptions` (`model`, `reasoning_effort`, `fast-mode`, `mode`,
   `collaboration_mode`) `[2.13.0]`. attn reads `model`, of category `model`,
   and `reasoning_effort`, of category `thought_level`, with `low`, `medium`,
-  `high`, `xhigh`, `max` and `ultra`, as it reads Claude's.
+  `high`, `xhigh`, `max` and `ultra`.
 - **Efforts per model:** `reasoning_effort` offers the current model's
   efforts alone: `gpt-6-luna` and `gpt-5.6-luna` lack `ultra` `[2.13.0]`.
   `models.availableModels` also lists an id per model and effort, such as
@@ -411,7 +411,7 @@ behind each claim are on spike seed `s-0f85xz`, and
   `_meta.codex.threadStatus` `idle` `[2.13.0]`. attn takes Codex to start
   no work of its own, so it opens no run for what Codex sends with no prompt
   open and drops such a warning. Whether Codex runs a turn by itself, as
-  Claude does after a background command, and whether resume sends the
+  Claude Code does after a background command, and whether resume sends the
   warning, are not measured.
 
 ### One conversation, one app server
