@@ -11,7 +11,7 @@ Change a module only when the person asks for a change to what attn shows. A mod
 3. Read the screen's script in that folder. Run `attn module guide types` for every field of the data a screen reads.
 4. Edit the script. Keep the first argument of each `kept.list` call and the `key` of each `ui.list` as they are (see "How a screen draws"). attn matches the new version's lists to the old ones by them, so the person's cursor and scroll position stay where they were.
 5. Run `attn module apply <module>`. attn checks the folder, starts each screen once against empty data, and refuses a folder with a problem, naming it. The running version stays until an apply succeeds.
-6. Run `attn module show <module>` once the person has used the screen. Each screen says whether a window shows it, and lists each error its draw or handlers raised, with the line. Fix each one and apply again.
+6. Run `attn module show <module>` once the person has used the screen. It lists, for each screen, the errors its draw or handlers raised, with the line. Fix each one and apply again. A screen that no window shows has no problems listed, so ask the person to open it first.
 7. Tell the person what changed and how to go back.
 
 Each app that shows the profile starts the new version within a frame. Each matched list keeps its cursor and scroll, and attn places its items again with the new version's `order` function. Values the script keeps in its own variables, such as whether a section is open, start again from the script's first values.
@@ -124,8 +124,7 @@ It reads `{"call": "<run id>", "command": "<name>", "args": {...}}` from its sta
 
 - A refused apply names the file and the problem. Fix it and apply again.
 - A script that fails while it draws shows the error in place of the screen, with a button to start it again.
-- A handler that raises an error, such as an `onPress`, shows the person nothing. `attn module show` lists it for the screen, with its line, until a version without it runs.
-- The phone reports nothing yet, so `attn module show` lists only what windows hit.
+- A handler that raises an error, such as an `onPress`, shows the person nothing. Find it with `attn module show`, as step 6 of "Change a module" says. The phone's screens are not reported to `module show`.
 - An order function that fails leaves its item out, and the screen reports the error once.
 - A script runs inside time and memory limits. Keep work out of `render`, and keep each order and row function to reading and comparing.
 
