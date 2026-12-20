@@ -135,9 +135,12 @@ harness                 a vendor's agent program that attn runs: Claude Code,
 │  │                    terminal adapter, a chat adapter, or both
 │  ├─ harness command (at most 1)  the command a chat adapter starts for its
 │  │                    harness, such as codex-acp or claude
-│  └─ harness definition (at most 1)  the data that tells a chat adapter
-│                       how to run the harness command: command, arguments,
-│                       environment
+│  ├─ harness definition (at most 1)  the data that tells a chat adapter
+│  │                    how to run the harness command: command, arguments,
+│  │                    environment
+│  └─ chat mapper (1 per protocol)  the part of a chat adapter that turns
+│                       one protocol, ACP or stream-json, into chat log
+│                       entries; like a codec
 └─ offered              enabled for new sessions (for a harness behind a
                         feature, turned on), whether installed or missing
 model                   the AI model a harness runs

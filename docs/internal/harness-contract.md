@@ -4,7 +4,7 @@ Every harness sits behind `internal/harness/` and the pushed wire catalog
 (`harness_catalog` / `harness_logo`). Adapters live under
 `internal/harness/internal/{claude,codex,opencode,chat,acp,streamjson,chatdef,plugin}`
 (shared marks live in `internal/harness/internal/marks`). Chat harnesses run
-on one chat engine (`chat`), with one mapper per protocol behind
+on the shared `chat` package, with one chat mapper per protocol behind
 `chat.Mapper`: `acp` for ACP harnesses, and `streamjson` for Claude Code's
 stream-json through the Claude Agent SDK port (`internal/claudesdk`). Code
 holding a session resolves its adapter by harness and kind; sessionless code
@@ -54,7 +54,7 @@ unless the harness must ship built-in. For a built-in harness:
    chat harness, add its `chatdef.Definition` in
    `internal/harness/internal/chatdef` instead. The definition names its
    `Protocol`, and `chatAdapters` in `internal/harness/builtin/builtin.go`
-   runs it on the chat engine through that protocol's mapper. A new chat
+   runs it through that protocol's chat mapper. A new chat
    harness speaks `ACP` and names its `Efforts` source. `StreamJSON` is
    Claude Code's alone. Read `internal/harness/{harness,chat}.go` for
    `Harness`, `Adapter`, `ChatAdapter`, `Provider`, and `Options` flags
