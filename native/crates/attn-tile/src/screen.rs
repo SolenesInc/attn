@@ -105,6 +105,20 @@ impl Shared {
     }
 }
 
+/// What one `ui.list` shows of its list: the sections it names, in the order it names them, or
+/// every section, and the sections whose items it folds away under their heads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct Shows {
+    pub(crate) sections: Option<Rc<[String]>>,
+    pub(crate) folded: Rc<[String]>,
+}
+
+impl Shows {
+    fn folds(&self, section: Option<&str>) -> bool {
+        section.is_some_and(|s| self.folded.iter().any(|f| f == s))
+    }
+}
+
 struct List {
     path: Path,
     headed: bool,
@@ -117,8 +131,9 @@ struct List {
     shown: bool,
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
-    sectioned: HashMap<Rc<[String]>, Rc<[String]>>,
-    rows_by_sections: HashMap<Option<Rc<[String]>>, Rc<[Row]>>,
+    sectioned: HashMap<Shows, Rc<[String]>>,
+    rows_by_sections: HashMap<Shows, Rc<[Row]>>,
+    drawn: Vec<(Shows, Option<Press>)>,
     moved: u64,
 }
 
@@ -138,6 +153,7 @@ impl List {
             keys: None,
             sectioned: HashMap::new(),
             rows_by_sections: HashMap::new(),
+            drawn: Vec::new(),
             moved: 0,
         }
     }
@@ -174,42 +190,88 @@ impl List {
             .clone()
     }
 
-    fn keys_in(&mut self, sections: Option<&Rc<[String]>>) -> Rc<[String]> {
-        let Some(sections) = sections else {
+    /// The keys of the items `shows` draws, in the order it draws them.
+    fn keys_in(&mut self, shows: &Shows) -> Rc<[String]> {
+        if *shows == Shows::default() {
             return self.keys();
-        };
-        if let Some(keys) = self.sectioned.get(sections) {
+        }
+        if let Some(keys) = self.sectioned.get(shows) {
             return keys.clone();
         }
-        let keys: Rc<[String]> = (self.ordered.keys_in(sections))
-            .map(str::to_owned)
-            .collect();
-        self.sectioned.insert(sections.clone(), keys.clone());
+        let ordered = &self.ordered;
+        let keys: Rc<[String]> = match &shows.sections {
+            None => (ordered.keys())
+                .filter(|key| !shows.folds(ordered.section(key)))
+                .map(str::to_owned)
+                .collect(),
+            Some(sections) => (sections.iter())
+                .filter(|section| !shows.folds(Some(section)))
+                .flat_map(|section| ordered.keys_of(section))
+                .map(str::to_owned)
+                .collect(),
+        };
+        self.sectioned.insert(shows.clone(), keys.clone());
         keys
     }
 
-    /// The rows `ui.list` shows of `sections`: with a head function, each section's head before
-    /// its first item.
-    fn rows_in(&mut self, sections: Option<&Rc<[String]>>) -> Rc<[Row]> {
-        if let Some(rows) = self.rows_by_sections.get(&sections.cloned()) {
+    /// The rows `ui.list` draws for `shows`: with a head function, each section's head before
+    /// its first item, and the head alone for a folded section.
+    fn rows_in(&mut self, shows: &Shows) -> Rc<[Row]> {
+        if let Some(rows) = self.rows_by_sections.get(shows) {
             return rows.clone();
         }
-        let keys = self.keys_in(sections);
-        let mut rows = Vec::with_capacity(keys.len() + 8);
-        let mut last = None;
-        for key in keys.iter() {
-            let section = self.headed.then(|| self.ordered.section(key)).flatten();
-            if section != last {
-                rows.extend(section.map(|s| Row::Head(s.to_owned())));
-                last = section;
+        let ordered = &self.ordered;
+        let mut rows = Vec::with_capacity(ordered.len() + 8);
+        match &shows.sections {
+            None => {
+                let mut last = None;
+                for key in ordered.keys() {
+                    let section = ordered.section(key);
+                    if self.headed && section != last {
+                        rows.extend(section.map(|s| Row::Head(s.to_owned())));
+                        last = section;
+                    }
+                    if !shows.folds(section) {
+                        rows.push(Row::Item(key.to_owned()));
+                    }
+                }
             }
-            rows.push(Row::Item(key.clone()));
+            Some(sections) => {
+                for section in sections.iter() {
+                    let mut keys = ordered.keys_of(section).peekable();
+                    if keys.peek().is_none() {
+                        continue;
+                    }
+                    if self.headed {
+                        rows.push(Row::Head(section.clone()));
+                    }
+                    if !shows.folds(Some(section)) {
+                        rows.extend(keys.map(|key| Row::Item(key.to_owned())));
+                    }
+                }
+            }
         }
         let rows: Rc<[Row]> = rows.into();
-        self.rows_by_sections
-            .insert(sections.cloned(), rows.clone());
+        self.rows_by_sections.insert(shows.clone(), rows.clone());
         self.forget_heads_of_empty_sections();
         rows
+    }
+
+    /// The keys the list's cursor walks: those of every `ui.list` the last render drew from this
+    /// list, in the order it drew them.
+    fn walked(&mut self) -> Vec<String> {
+        let drawn: Vec<Shows> = self.drawn.iter().map(|(shows, _)| shows.clone()).collect();
+        (drawn.iter())
+            .flat_map(|shows| self.keys_in(shows).to_vec())
+            .collect()
+    }
+
+    /// The `onOpen` of the `ui.list` that draws `key`.
+    fn open_of(&mut self, key: &str) -> Option<Press> {
+        let drawn = self.drawn.clone();
+        (drawn.into_iter())
+            .find(|(shows, _)| self.keys_in(shows).iter().any(|k| k == key))
+            .and_then(|(_, open)| open)
     }
 
     fn forget_heads_of_empty_sections(&mut self) {
@@ -255,9 +317,7 @@ impl Row {
 
 struct Walk {
     id: usize,
-    open: Option<Press>,
-    sections: Option<Rc<[String]>>,
-    viewport: String,
+    viewport: Option<String>,
 }
 
 /// One screen's lists and the reads of the function running now.
@@ -407,6 +467,7 @@ impl Screen {
     pub(crate) fn rendering(&self) {
         for list in self.lists.borrow_mut().iter_mut() {
             list.shown = false;
+            list.drawn.clear();
         }
     }
 
@@ -541,7 +602,7 @@ impl Screen {
         let Some(list) = lists.get_mut(id) else {
             return Vec::new();
         };
-        let rows = list.rows_in(None);
+        let rows = list.rows_in(&Shows::default());
         (rows.iter().take(n))
             .map(|row| {
                 let key = row.key();
@@ -645,25 +706,28 @@ impl Screen {
             .unwrap_or_default()
     }
 
-    /// The element of `ui.list` over list `id`: a scrolling viewport whose rows layout asks for as
-    /// they come into view, each built again only when its item, its reads or its cursor moved,
-    /// or, for a row that shows a time relative to now, when the minute did.
+    /// The element of `ui.list` over list `id`: rows layout asks for as they come into view, in a
+    /// scrolling viewport of their own or, without `scroll`, in the scrolling part around them,
+    /// each built again only when its item, its reads or its cursor moved, or, for a row that
+    /// shows a time relative to now, when the minute did.
     pub(crate) fn list_el<S: 'static>(
         self: &Rc<Self>,
         id: usize,
         key: String,
         row_height: f32,
         open: Option<Press>,
-        sections: Option<Rc<[String]>>,
+        shows: Shows,
+        scroll: bool,
     ) -> El {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
             .unwrap_or_default();
         let Some((moved, rows)) = (self.lists.borrow_mut().get_mut(id)).map(|list| {
             list.shown = true;
+            list.drawn.push((shows.clone(), open.clone()));
             let mut h = DefaultHasher::new();
-            (list.moved, sections.as_deref()).hash(&mut h);
-            (h.finish(), list.rows_in(sections.as_ref()))
+            (list.moved, &shows).hash(&mut h);
+            (h.finish(), list.rows_in(&shows))
         }) else {
             return col().key(key);
         };
@@ -724,23 +788,22 @@ impl Screen {
         let screen = self.clone();
         let walk = Walk {
             id,
-            open,
-            sections,
-            viewport: key.clone(),
+            viewport: scroll.then(|| key.clone()),
         };
-        col()
+        let list = col()
             .key(key)
             .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec::default())
             .focusable(true)
             .on_key(move |s: &mut S, ev: &KeyEvent, tx: &mut Tx| screen.key(s, &walk, ev, tx))
-            .child(stack)
+            .child(stack);
+        match scroll {
+            true => list.grow(1.0).min_h(0.0).scroll(ScrollSpec::default()),
+            false => list,
+        }
     }
 
     fn key<S: 'static>(&self, s: &mut S, walk: &Walk, ev: &KeyEvent, tx: &mut Tx) -> bool {
-        let (id, open, scroll) = (walk.id, walk.open.as_ref(), walk.viewport.as_str());
+        let id = walk.id;
         if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
             return false;
         }
@@ -750,7 +813,7 @@ impl Screen {
                 let Some(list) = lists.get_mut(id) else {
                     return false;
                 };
-                let keys = list.keys_in(walk.sections.as_ref());
+                let keys = list.walked();
                 if keys.is_empty() {
                     return false;
                 }
@@ -771,17 +834,23 @@ impl Screen {
                 list.cursor = Some(to.clone());
                 drop(lists);
                 self.moved();
-                tx.scroll_into_view_in(scroll, to);
+                match &walk.viewport {
+                    Some(viewport) => tx.scroll_into_view_in(viewport.clone(), to),
+                    None => tx.scroll_into_view(to),
+                }
                 true
             }
             rune::Key::Enter => {
-                let cursor = (self.lists.borrow().get(id)).and_then(|list| list.cursor.clone());
-                match (cursor, open) {
-                    (Some(key), Some(open)) => {
+                let opened = (self.lists.borrow_mut().get_mut(id)).and_then(|list| {
+                    let key = list.cursor.clone()?;
+                    Some((list.open_of(&key)?, key))
+                });
+                match opened {
+                    Some((open, key)) => {
                         open.run(s, tx, vec![("key", Data::from(key))]);
                         true
                     }
-                    _ => false,
+                    None => false,
                 }
             }
             _ => false,
@@ -808,7 +877,10 @@ impl Screen {
         let Some(list) = lists.get_mut(id) else {
             return Ok(Vec::new());
         };
-        let keys = list.keys_in(section.map(|s| Rc::from([s])).as_ref());
+        let keys = list.keys_in(&Shows {
+            sections: section.map(|s| Rc::from([s])),
+            ..Shows::default()
+        });
         let kept = self.shared.kept.borrow();
         (keys.iter().take(n))
             .map(|key| frozen(lua, kept.get(&list.under(key))))

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use attn_ui::system::{Beside, Button, FieldState, IconSize, Look, switch};
+use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
 use rune_kit::TextInput;
@@ -8,7 +8,7 @@ use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
 use crate::fields::{FieldsOf, PastesOf};
-use crate::screen::Screen;
+use crate::screen::{Screen, Shows};
 
 pub(crate) fn tokens(dark: bool) -> Tokens {
     attn_ui::colors::scheme_for(None).colors(dark).ui
@@ -106,6 +106,7 @@ pub(crate) fn nodes<S: 'static>(
     if let Some(screen) = screen {
         nodes.extend([
             icon(),
+            well(),
             list::<S>(screen.clone()),
             popover::<S>(doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
@@ -139,6 +140,18 @@ fn icon() -> HostNode {
         Ok(attn_ui::system::glyph(drawn, size, ink))
     })
     .props(|n| matches!(n, "name" | "size" | "color"))
+}
+
+/// A script's `ui.well({ key }, { ... })`: its children held in the quiet tonal well attn's
+/// sidebar holds the agents that owe a turn in.
+fn well() -> HostNode {
+    HostNode::new("well", |args| {
+        let key = args.string("key").unwrap_or("well").to_owned();
+        let t = tokens(args.dark());
+        let children = std::mem::take(&mut args.children);
+        Ok(ListRow::well(key, true, &t).children(children))
+    })
+    .props(|n| n == "key")
 }
 
 fn side_of(side: Option<&str>) -> Result<Side, String> {
@@ -352,21 +365,42 @@ fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
             .map_err(|_| "ui.list needs from = a list kept.list made".to_owned())?;
         let key = args.string("key").unwrap_or("list").to_owned();
         let height = args.number("rowHeight").unwrap_or(28.0) as f32;
-        let sections = match args.data("sections") {
-            None | Some(Data::Nil) => None,
-            Some(Data::List(names)) => Some(
-                (names.iter())
-                    .map(|name| name.as_str().map(str::to_owned))
-                    .collect::<Option<Rc<[String]>>>()
-                    .ok_or_else(|| {
-                        "ui.list sections are names, such as { \"waiting\" }".to_owned()
-                    })?,
-            ),
-            Some(_) => return Err("ui.list sections are names, such as { \"waiting\" }".to_owned()),
+        let shows = Shows {
+            sections: section_names(args, "sections")?,
+            folded: section_names(args, "folded")?.unwrap_or_default(),
         };
-        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), sections))
+        let scroll = !matches!(args.data("scrollY"), Some(Data::Bool(false)));
+        Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), shows, scroll))
     })
-    .props(|name| matches!(name, "from" | "onOpen" | "rowHeight" | "sections"))
+    .props(|name| {
+        matches!(
+            name,
+            "from" | "onOpen" | "rowHeight" | "sections" | "folded" | "scrollY"
+        )
+    })
+}
+
+/// A `ui.list` prop that names sections, such as `sections = { "waiting" }`, each name once.
+fn section_names(args: &NodeArgs, prop: &str) -> Result<Option<Rc<[String]>>, String> {
+    let names = match args.data(prop) {
+        None | Some(Data::Nil) => return Ok(None),
+        Some(Data::Map(empty)) if empty.is_empty() => Vec::new(),
+        Some(Data::List(names)) => names,
+        Some(_) => {
+            return Err(format!(
+                "ui.list {prop} are names, such as {{ \"waiting\" }}"
+            ));
+        }
+    };
+    let mut seen = Vec::with_capacity(names.len());
+    for name in &names {
+        let name = (name.as_str())
+            .ok_or_else(|| format!("ui.list {prop} are names, such as {{ \"waiting\" }}"))?;
+        if !seen.iter().any(|s: &String| s == name) {
+            seen.push(name.to_owned());
+        }
+    }
+    Ok(Some(seen.into()))
 }
 
 /// A script's `ui.keys`: the keys it binds and the function it runs on them, the function

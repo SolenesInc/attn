@@ -702,3 +702,176 @@ fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
         lines(&window)
     );
 }
+
+const SHARED: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+
+local said = "nothing"
+local folded: { string } = {}
+local items
+items = kept.list("t.items", {
+	order = function(it, read)
+		if it.rank >= 5 then
+			return { "big", it.rank, it.id }
+		end
+		return { if it.rank % 2 == 0 then "even" else "odd", it.rank, it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text((if at.selected then "at " else "") .. "item " .. it.name, {})
+	end,
+	head = function(section)
+		return ui.row({ key = "head-" .. section, role = "button", label = "head " .. section, onPress = function()
+			folded = if #folded == 0 then { section } else {}
+		end }, { ui.text("head " .. section, {}) })
+	end,
+})
+
+local function opened(list)
+	return function(event)
+		said = list .. " " .. event.key
+	end
+end
+
+return {
+	render = function()
+		return ui.col({ key = "all", grow = 1, minH = 0, scrollY = true }, {
+			ui.text("said " .. said, {}),
+			ui.well({ key = "band" }, {
+				ui.list({ key = "first", from = items, sections = { "odd" }, scrollY = false, onOpen = opened("first") }),
+			}),
+			ui.text("between", {}),
+			ui.list({ key = "rest", from = items, sections = { "even", "big" }, folded = folded, scrollY = false, onOpen = opened("rest") }),
+		})
+	end,
+}
+"#;
+
+fn shown_in_order(window: &Window) -> Vec<String> {
+    let text = said(window);
+    let mut at: Vec<(usize, String)> = [
+        "head odd",
+        "head even",
+        "head big",
+        "between",
+        "at item r1",
+        "item r1",
+        "item r2",
+        "item r3",
+        "item r4",
+        "item r5",
+        "item r6",
+    ]
+    .iter()
+    .filter_map(|line| {
+        let quoted = format!("\"{line}\"");
+        Some((text.find(&quoted)?, (*line).to_owned()))
+    })
+    .collect();
+    at.sort();
+    at.into_iter().map(|(_, line)| line).collect()
+}
+
+fn keyed_named(node: &serde_json::Value, name: &str) -> Option<String> {
+    if node["name"] == name {
+        return node["key"].as_str().map(str::to_owned);
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| keyed_named(child, name))
+}
+
+fn down(window: &mut Window, times: usize) {
+    for _ in 0..times {
+        window.rt.key(rune::KeyEvent {
+            key: rune::Key::Down,
+            mods: rune::Mods::default(),
+        });
+        window.frames(1);
+    }
+}
+
+#[test]
+fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_walks_them_all() {
+    let mut window = Window::screen("items", SHARED);
+    window.update(|world| {
+        world.scripts.apply(
+            (1..=6)
+                .map(|rank| item(&format!("r{rank}"), rank))
+                .collect(),
+        )
+    });
+    window.frames(3);
+    assert_eq!(
+        shown_in_order(&window),
+        [
+            "head odd",
+            "item r1",
+            "item r3",
+            "between",
+            "head even",
+            "item r2",
+            "item r4",
+            "head big",
+            "item r5",
+            "item r6"
+        ],
+        "{}",
+        said(&window)
+    );
+
+    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    down(&mut window, 3);
+    assert!(
+        said(&window).contains("at item r2"),
+        "the cursor walks from the first list into the second: {}",
+        said(&window)
+    );
+    window.rt.key(rune::KeyEvent {
+        key: rune::Key::Enter,
+        mods: rune::Mods::default(),
+    });
+    window.frames(2);
+    assert!(
+        said(&window).contains("said rest id-r2"),
+        "Return opens with the onOpen of the list that draws the row: {}",
+        said(&window)
+    );
+
+    let tree = window.rt.accessibility_json();
+    let head = keyed_named(&tree, "head even").expect("the head of even is drawn");
+    let (x, y) = window.rt.find(&head).expect("the head of even is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    assert_eq!(
+        shown_in_order(&window),
+        [
+            "head odd",
+            "item r1",
+            "item r3",
+            "between",
+            "head even",
+            "head big",
+            "item r5",
+            "item r6"
+        ],
+        "a folded section keeps its head and hides its items: {}",
+        said(&window)
+    );
+
+    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    down(&mut window, 3);
+    assert!(
+        said(&window).contains("at item r5"),
+        "the cursor passes over a folded section: {}",
+        said(&window)
+    );
+}

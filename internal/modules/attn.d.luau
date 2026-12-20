@@ -117,7 +117,9 @@ declare ui: {
 	list: (props: {
 		from: List,
 		key: string?, -- keep it across versions, so the list keeps its scroll
-		sections: { string }?, -- only the items of these sections; every item when absent
+		sections: { string }?, -- only the items of these sections, in this order; every item when absent
+		folded: { string }?, -- sections whose head shows without their items
+		scrollY: boolean?, -- false: scroll with the part around it that has scrollY = true
 		rowHeight: number?, -- 28 when absent
 		onOpen: ((event: { key: string }) -> ())?, -- the person pressed a row or pressed Return on it
 	}) -> any,

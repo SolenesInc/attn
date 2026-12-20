@@ -222,11 +222,11 @@ impl Ordered {
         self.order.iter().map(|(_, key)| key.as_str())
     }
 
-    pub fn keys_in<'a>(&'a self, sections: &'a [String]) -> impl Iterator<Item = &'a str> {
-        (self.order.iter())
-            .filter(|(position, _)| {
-                section_of(position).is_some_and(|s| sections.iter().any(|n| n == s))
-            })
+    /// The keys of `section`, in order.
+    pub fn keys_of<'a>(&'a self, section: &'a str) -> impl Iterator<Item = &'a str> {
+        let first = (vec![Part::Text(section.to_owned())], String::new());
+        (self.order.range(first..))
+            .take_while(move |(position, _)| section_of(position) == Some(section))
             .map(|(_, key)| key.as_str())
     }
 
