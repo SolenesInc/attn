@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "closing home raced program exit and recorded hanging module run as program ended",
+  "at": "2026-12-20T16:56:45.307Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50646532521",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "1769cb9e0a04e450e219f22f7c8003be258eb6f4"
+}
