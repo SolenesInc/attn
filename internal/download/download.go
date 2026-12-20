@@ -22,8 +22,8 @@ import (
 )
 
 // mostArchiveBytes is a tripwire on a download's size, so a server that streams without end fails here and not when
-// the disk is full. Receipt (2026-12-09): the largest archive attn downloads, claude-agent-acp 0.115.1 for
-// linux-x64, is 246,186,474 bytes.
+// the disk is full. Receipt (2026-12-20): the largest archive attn downloads, OpenCode 2.4.5 for linux-x64, is
+// 133,365,866 bytes, by the Content-Length its release answers.
 const mostArchiveBytes = 1 << 30
 
 // versionFile, in the folder of a program attn downloaded, holds the version attn downloaded.
