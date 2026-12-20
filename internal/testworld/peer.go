@@ -51,6 +51,8 @@ type Peer struct {
 	closeErr  error
 	closing   bool
 	typed     int
+	syncs     map[string]chan struct{}
+	link      bool
 }
 
 func newPeer(t testing.TB, conn *websocket.Conn) *Peer {
@@ -64,6 +66,7 @@ func newPeer(t testing.TB, conn *websocket.Conn) *Peer {
 		empties:   map[string]int{},
 		attached:  map[string]bool{},
 		panes:     map[string]protocol.Desktop{},
+		syncs:     map[string]chan struct{}{},
 	}
 	go p.read()
 	return p
@@ -76,11 +79,16 @@ func (p *Peer) read() {
 		if err != nil {
 			p.closeErr = err
 			close(p.grew)
+			for id, answered := range p.syncs {
+				close(answered)
+				delete(p.syncs, id)
+			}
 			p.mu.Unlock()
 			return
 		}
 		switch {
 		case p.closing:
+		case kind == websocket.MessageText && p.answerSync(data):
 		case kind == websocket.MessageBinary:
 			p.recordOutput(data)
 		default:
@@ -279,6 +287,56 @@ func (p *Peer) Send(cmd any) {
 	if err := p.conn.Write(ctx, websocket.MessageText, payload); err != nil {
 		p.T.Fatalf("send %s: %v", payload, err)
 	}
+}
+
+// Sync returns once every frame the daemon queued for this peer before the call has arrived. It asks for the bus
+// status, which the daemon answers after the frames it queued first, and keeps the answer out of what the peer received.
+func (p *Peer) Sync() {
+	p.T.Helper()
+	id := "sync-" + uuid.NewString()
+	answered := make(chan struct{})
+	p.mu.Lock()
+	if p.closing || p.closeErr != nil {
+		p.mu.Unlock()
+		return
+	}
+	p.syncs[id] = answered
+	p.mu.Unlock()
+	p.Send(protocol.BusStatusGetMessage{Cmd: protocol.CmdBusStatusGet, RequestID: id})
+	select {
+	case <-answered:
+	case <-time.After(fakeagent.HangGuard):
+		p.T.Fatalf("the daemon did not answer a bus status request within %s", fakeagent.HangGuard)
+	}
+}
+
+func (p *Peer) answerSync(data []byte) bool {
+	if len(p.syncs) == 0 {
+		return false
+	}
+	var answer struct {
+		Event     string `json:"event"`
+		RequestID string `json:"request_id"`
+	}
+	if json.Unmarshal(data, &answer) != nil || answer.Event != protocol.EventBusStatusResult {
+		return false
+	}
+	answered, ok := p.syncs[answer.RequestID]
+	if !ok {
+		return false
+	}
+	close(answered)
+	delete(p.syncs, answer.RequestID)
+	return true
+}
+
+func (p *Peer) greeted() bool {
+	if p.link {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.ContainsFunc(p.frames, func(f frame) bool { return f.event == protocol.EventInitialState })
 }
 
 func (p *Peer) Closed() websocket.CloseError {

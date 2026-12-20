@@ -18,7 +18,6 @@ import (
 )
 
 func TestEverySeedMoveReachesTheAppAsOneGardenPush(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "gardener")

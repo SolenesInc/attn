@@ -232,6 +232,7 @@ func (w *World) Connect(hello protocol.ClientHelloMessage, header http.Header) *
 func (w *World) MachineApp() *Peer {
 	w.T.Helper()
 	p := w.dialPath("/ws/machine", w.appHello(), nil)
+	p.link = true
 	w.peers = append(w.peers, p)
 	p.Initial = Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)
 	return p
@@ -275,6 +276,17 @@ func (w *World) Terminal(sessionID string) string {
 	p := w.dial(hello, nil)
 	defer p.Close()
 	return p.Terminal(sessionID)
+}
+
+// SyncPeers syncs every app peer the daemon greeted, so each holds every frame the daemon queued for it before the call.
+// A machine link answers only the terminal commands, so it is left out.
+func (w *World) SyncPeers() {
+	w.T.Helper()
+	for _, p := range w.peers {
+		if p.greeted() {
+			p.Sync()
+		}
+	}
 }
 
 func (w *World) ClosePeers() {

@@ -240,7 +240,7 @@ func (w *world) now() time.Time {
 }
 
 // settle waits until the daemon has done all it can without the test: in a bubble, until every goroutine in it is
-// blocked; otherwise until its job runner has no work in hand, which is all a stepped clock tells.
+// blocked; otherwise until its job runner has no work in hand and every app connection holds what the daemon sent it.
 func (w *world) settle() {
 	w.T.Helper()
 	if w.bubbled {
@@ -248,6 +248,7 @@ func (w *world) settle() {
 		return
 	}
 	w.awaitJobsSettled()
+	w.SyncPeers()
 }
 
 func prepareWorld(t testing.TB, agents ...fakeagent.Harness) *testworld.World {
