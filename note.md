@@ -1,0 +1,6 @@
+A chat's call waiting on approval (experimental `chat_approvals_enabled`) now reaches the phone. Its notification offers **Now**, **Always** (only when the call offers a lasting choice) and **Refuse**, and each sends `chat_approve` through the Home Gateway (API 28). On iPhone, Refuse refuses at once; on Android it takes optional words, and its "No reason" chip refuses with none. When the command is longer than the notification shows, it says so and offers Refuse alone, so the whole command is read in attn before it is allowed. When an answer leaves another call waiting, the phone is notified of the next oldest. A terminal session's approval push is unchanged.
+
+![Android: Now, Always, Refuse](https://land-feed.caketroll.cloud/m/SolenesInc/attn/4da2e45023b650664ec47ace705d644f1660aeeec90603fe4083bf39f7e78d10.png)
+![Android: a longer command offers Refuse alone](https://land-feed.caketroll.cloud/m/SolenesInc/attn/ee1a367ee6da01469b35209f1e46eb77761013f603d735e2c418fc3b228d3c89.png)
+![iOS Simulator: Now, Always, Refuse](https://land-feed.caketroll.cloud/m/SolenesInc/attn/1adb6fca3fbd3c111caa1b1a96c0a73c58c76ad8ee6c400b382e32107a155c86.png)
+![iOS Simulator: a longer command offers Refuse alone](https://land-feed.caketroll.cloud/m/SolenesInc/attn/4a84758bcaa2d11f90bd5dbd77ce5e1dff555b24a298bc4f84f3fc713b902b84.png)
