@@ -1345,3 +1345,180 @@ fn a_screen_that_requires_the_view_language_fails_to_start_and_names_what_to_use
         "{reports:?}"
     );
 }
+
+const WRITES: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "nothing"
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text(said, {}),
+			ui.button({ key = "send", label = "Send", onPress = function()
+				local sent = attn.run("reply", { text = "hi" })
+				attn.run("data.put", { path = "inbox/draft", value = { text = "hi", outcome = sent.outcome } })
+				local kept = attn.run("data.put", { path = "inbox/reason", value = sent.reason or "" })
+				said = "kept " .. sent.outcome .. " " .. kept.outcome
+			end }),
+			ui.button({ key = "move", label = "Move", onPress = function()
+				attn.run("data.put", { path = "done/a", value = "a" })
+				local moved = attn.run("data.remove", { path = "todo/a" })
+				said = "moved " .. moved.outcome
+			end }),
+			ui.button({ key = "twice", label = "Twice", onPress = function()
+				attn.run("reply", { text = "one" })
+				attn.run("reply", { text = "two" })
+			end }),
+			ui.button({ key = "after", label = "After", onPress = function()
+				attn.run("data.put", { path = "todo/b", value = "b" })
+				attn.run("reply", { text = "late" })
+			end }),
+		})
+	end,
+}
+"#;
+
+fn press(window: &mut Window, screen: &str, key: &str) {
+    let (x, y) = window
+        .rt
+        .find(&part_key(screen, key))
+        .unwrap_or_else(|| panic!("{key} is drawn"));
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+}
+
+fn the_one_call(window: &mut Window) -> attn_tile::Called {
+    let called = std::mem::take(&mut window.world_mut().called);
+    <[_; 1]>::try_from(called)
+        .unwrap_or_else(|called| {
+            panic!(
+                "want one call, got {:?}",
+                called.iter().map(|c| &c.command).collect::<Vec<_>>()
+            )
+        })
+        .into_iter()
+        .next()
+        .expect("one call")
+}
+
+fn problems(window: &mut Window) -> Vec<String> {
+    (window.world_mut().scripts.reports().into_iter())
+        .filter_map(|report| report.problem)
+        .collect()
+}
+
+#[test]
+fn a_handler_writes_its_modules_data_after_its_command_each_write_once_the_one_before_answered() {
+    let mut window = Window::screen("writes", WRITES);
+    window.frames(2);
+
+    press(&mut window, "writes", "send");
+    let call = the_one_call(&mut window);
+    assert_eq!(call.command, "reply");
+    call.outcome
+        .refused("program telegram of glance, which runs command reply, is not running");
+    window.frames(2);
+    let first = the_one_call(&mut window);
+    assert_eq!(
+        (first.command.as_str(), first.args.clone()),
+        (
+            "data.put",
+            Data::Map(
+                [
+                    ("path".to_owned(), Data::from("inbox/draft")),
+                    (
+                        "value".to_owned(),
+                        Data::Map(
+                            [
+                                ("text".to_owned(), Data::from("hi")),
+                                ("outcome".to_owned(), Data::from("refused")),
+                            ]
+                            .into()
+                        )
+                    ),
+                ]
+                .into()
+            )
+        )
+    );
+    window.frames(2);
+    assert!(
+        window.world().called.is_empty(),
+        "the second write waits for the first one's answer"
+    );
+    first.outcome.ok();
+    window.frames(2);
+    let second = the_one_call(&mut window);
+    assert_eq!(second.command, "data.put");
+    second.outcome.ok();
+    window.frames(2);
+    assert!(
+        said(&window).contains("kept refused ok"),
+        "{}",
+        said(&window)
+    );
+
+    press(&mut window, "writes", "move");
+    let put = the_one_call(&mut window);
+    assert_eq!(put.command, "data.put");
+    put.outcome.ok();
+    window.frames(2);
+    let remove = the_one_call(&mut window);
+    assert_eq!(remove.command, "data.remove");
+    remove.outcome.ok();
+    window.frames(2);
+    assert!(said(&window).contains("moved ok"), "{}", said(&window));
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+#[test]
+fn a_second_command_and_a_command_after_a_write_are_errors_that_say_a_command_comes_before_the_handler_waits()
+ {
+    let mut window = Window::screen("writes", WRITES);
+    window.frames(2);
+    for (button, first) in [("twice", "reply"), ("after", "data.put")] {
+        press(&mut window, "writes", button);
+        let call = the_one_call(&mut window);
+        assert_eq!(call.command, first);
+        call.outcome.ok();
+        window.frames(2);
+        assert!(
+            window.world().called.is_empty(),
+            "{button} ran a second command"
+        );
+        let problems = problems(&mut window);
+        assert!(
+            matches!(problems.as_slice(), [problem]
+                if problem.contains("from the person's own press or key")
+                    && problem.contains("before the handler waits")),
+            "{button}: {problems:?}"
+        );
+    }
+}
+
+#[test]
+fn a_write_from_render_or_from_a_row_is_an_error() {
+    let from_render = ITEMS.replace(
+        "\treturn ui.col({ grow = 1 }, {",
+        "\ttask.spawn(function() attn.run(\"data.put\", { path = \"t/x\", value = 1 }) end)\n\t\treturn ui.col({ grow = 1 }, {",
+    );
+    let from_row = ROW_RUNS.replace(
+        "attn.run(\"session show\", { id = it.id })",
+        "attn.run(\"data.put\", { path = \"t/\" .. it.id, value = 1 })",
+    );
+    for (name, source) in [("render", from_render), ("row", from_row)] {
+        let mut window = Window::screen("items", &source);
+        window.update(|world| world.scripts.apply(vec![item("ash", 1)]));
+        window.frames(3);
+        let problems = problems(&mut window);
+        assert!(
+            !problems.is_empty()
+                && problems
+                    .iter()
+                    .all(|p| p.contains("from the person's own press or key")),
+            "{name}: {problems:?}"
+        );
+        assert!(window.world().called.is_empty(), "{name} wrote");
+    }
+}

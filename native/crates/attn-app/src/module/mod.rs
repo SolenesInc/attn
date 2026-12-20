@@ -912,8 +912,7 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
     crate::calendar::ms_of_rfc3339(until).map(|_| until.to_owned())
 }
 
-const DATA_PUT: &str = "data.put";
-const DATA_REMOVE: &str = "data.remove";
+use attn_tile::{DATA_PUT, DATA_REMOVE};
 const SHOW_SCREEN: &str = "module.showScreen";
 
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {

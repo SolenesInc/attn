@@ -74,3 +74,31 @@ func TestModulesCannotTakeTheNameOfAttnsOwnData(t *testing.T) {
 		t.Fatalf("module new attn = %s %q, want bad_name saying screens read attn's own data there", code, message)
 	}
 }
+
+func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "tasks")
+	writeModuleFiles(t, folder, tasksModuleFiles(t))
+	mark := len(app.Log())
+	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"}); !applied.Applied {
+		t.Fatalf("apply = %+v, want the tasks module applied", applied)
+	}
+	profile := awaitModuleSource(app, mark, "tasks", 1).ProfileID
+	kept := map[string]any{"title": "on my way", "refused": "program telegram of tasks, which runs command reply, is not running"}
+	id := "kept-reply"
+	written := testworld.Request(app, protocol.ChangeModuleDataMessage{Cmd: protocol.CmdChangeModuleData, ProfileID: profile, Module: "tasks", Path: []string{"todo", "reply"}, Value: kept, RequestID: &id},
+		protocol.EventChangeModuleDataResult, func(m protocol.ChangeModuleDataResultEvent) bool { return protocol.Deref(m.RequestID) == id })
+	if !written.Success {
+		t.Fatalf("a screen keeping a refused reply in saved data = %+v (%s), want it written", written, protocol.Deref(written.Error))
+	}
+
+	w.restart()
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "tasks", Path: "todo/reply"})
+	if fmt.Sprint(got.Value) != fmt.Sprint(kept) {
+		t.Fatalf("after the home restarted, module data get tasks todo/reply = %v, want what the screen kept: %v", got.Value, kept)
+	}
+}

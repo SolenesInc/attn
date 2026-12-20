@@ -10,6 +10,10 @@ use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
 use crate::screen::Screen;
 
+pub const DATA_PUT: &str = "data.put";
+pub const DATA_REMOVE: &str = "data.remove";
+const OWN_DATA_WRITES: [&str; 2] = [DATA_PUT, DATA_REMOVE];
+
 /// What one tile's or module screen's script reaches: `@attn/tile` for a view's tile, `@attn/attn`
 /// for a module screen.
 #[derive(Default)]
@@ -249,7 +253,8 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 }
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
-/// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time as
+/// press or key, and returns its outcome once attn carried it out, after which the same handler
+/// may only write its module's own data; `attn.now()` is the time as
 /// RFC 3339 to the second; `attn.box()` is the size of the screen's drawing, and a render that read
 /// it draws again when the size changes; `attn.focus(key)` hands the keyboard to the screen's part
 /// keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the screen's own
@@ -358,17 +363,19 @@ pub(crate) fn bind_attn(
             _ => Data::Nil,
         };
         let mut d = doors.borrow_mut();
-        if !d.user_event {
+        let pressed = at_press.contains_key(lua.current_thread())?;
+        if d.user_event {
+            d.user_event = false;
+            let typed = lua.create_table()?;
+            for (key, field) in &d.fields {
+                typed.raw_set(key.as_str(), field.typed)?;
+            }
+            at_press.raw_set(lua.current_thread(), typed)?;
+        } else if !(pressed && OWN_DATA_WRITES.contains(&command.as_str())) {
             return Err(mlua::Error::runtime(format!(
-                "attn.run(\"{command}\"): a command runs once, from the person's own press or key"
+                "attn.run(\"{command}\"): a command runs once, from the person's own press or key, before the handler waits; after it, the handler only writes its module's data"
             )));
         }
-        d.user_event = false;
-        let typed = lua.create_table()?;
-        for (key, field) in &d.fields {
-            typed.raw_set(key.as_str(), field.typed)?;
-        }
-        at_press.raw_set(lua.current_thread(), typed)?;
         d.calls.push(Call {
             owner: None,
             command,

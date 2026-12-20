@@ -184,6 +184,8 @@ declare attn: {
 	--   data.put     { path, value }  puts value at path, such as "todo/milk"
 	--   data.remove  { path }         removes what is at path
 	-- Any other name runs the module's own [command.<name>] with args as given.
+	-- A handler's first call is one command or write. After its answer, the handler may call
+	-- only data.put and data.remove, any number of times, each after the one before it answered.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
 	box: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes

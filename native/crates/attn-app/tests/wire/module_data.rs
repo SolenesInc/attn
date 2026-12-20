@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use attn_app::Action;
 use attn_protocol::{
@@ -6,7 +7,7 @@ use attn_protocol::{
     ProfileArrangementChangedMessage,
 };
 use attn_testkit::tree::{pane, row};
-use attn_testkit::{Target, World, message};
+use attn_testkit::{Daemon, Target, World, message};
 use serde_json::{Value, json};
 
 use super::palette::chord;
@@ -214,4 +215,143 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
         world.runtime_is_at_rest(),
         "once the new tile's arrival has shown, the Tasks screen draws nothing more"
     );
+}
+
+/// A sidebar screen whose Send runs the module's `reply` and, when the home refuses it, keeps the
+/// reply and the reason in the module's saved `drafts`, all from the one press.
+const INBOX: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+local said = "nothing sent"
+local drafts = kept.list("inbox.drafts", {
+	order = function(draft, read, key)
+		return { "kept", key }
+	end,
+	row = function(draft, read, at)
+		return ui.text(`kept {draft.text}: {draft.reason}`, {})
+	end,
+})
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "said" }),
+			ui.button({ key = "send", label = "Send", onPress = function()
+				local sent = attn.run("reply", { text = "on my way" })
+				if sent.outcome == "ok" then
+					said = "sent"
+					return
+				end
+				local saved = attn.run("data.put", { path = "drafts/reply", value = { text = "on my way", reason = sent.reason or "" } })
+				said = `refused, kept {saved.outcome}`
+			end }),
+			ui.list({ key = "drafts", from = drafts }),
+		})
+	end,
+}
+"#;
+
+const NOT_RUNNING: &str = "program telegram of inbox, which runs command reply, is not running";
+
+fn the_inbox_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "inbox".into(),
+        title: "Inbox".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("inbox.luau".to_owned(), INBOX.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "inbox".into(),
+            place: "sidebar".into(),
+            script: Some("inbox.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn drafts_shown(world: &World) -> Vec<String> {
+    (world
+        .screen()
+        .descendants(Target::key("drafts"))
+        .into_iter())
+    .filter_map(|node| node.name)
+    .filter(|name| name.starts_with("kept "))
+    .collect()
+}
+
+fn inbox_says(world: &World, key: &str) -> Option<String> {
+    let node = world.screen().find(Target::key(key))?;
+    node.name.or(node.value)
+}
+
+#[test]
+fn a_reply_the_home_refuses_is_kept_in_the_modules_saved_data_by_the_same_press_and_shows_after_the_home_restarts()
+ {
+    let mut initial = one_desktop(vec![session("a1", "working")]);
+    let settings = initial.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "inbox/inbox".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.daemon.emit(the_inbox_module());
+    let saved = Arc::new(Mutex::new(Vec::<(Vec<String>, Value)>::new()));
+    let home = saved.clone();
+    world.daemon.on("run_module_command", |request| {
+        vec![json!({"event": "run_module_command_result", "request_id": request["request_id"], "success": true,
+            "result": {"command": "reply", "module": "inbox", "outcome": "refused", "reason": NOT_RUNNING,
+                "run_id": request["run_id"]}})]
+    });
+    world.daemon.on("change_module_data", move |request| {
+        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap_or_default();
+        let value = request["value"].clone();
+        home.lock().unwrap().push((path.clone(), value.clone()));
+        let path: Vec<&str> = path.iter().map(String::as_str).collect();
+        vec![
+            json!({"event": "change_module_data_result", "request_id": request["request_id"], "success": true,
+                "result": {"module": "inbox", "path": path, "changed": true}}),
+            message(inbox_changed(&path, Some(value))),
+        ]
+    });
+    world.settle_until("the inbox screen draws", |world| {
+        inbox_says(world, "said").as_deref() == Some("nothing sent")
+    });
+
+    world.gesture(|app| app.click(Target::key("send")));
+    world.settle_until("the refused reply is kept by the same press", |world| {
+        inbox_says(world, "said").as_deref() == Some("refused, kept ok")
+    });
+    assert_eq!(world.daemon.sent_of("run_module_command").len(), 1);
+    let kept = json!({"text": "on my way", "reason": NOT_RUNNING});
+    assert_eq!(
+        saved.lock().unwrap().clone(),
+        vec![(vec!["drafts".to_owned(), "reply".to_owned()], kept.clone())],
+        "the handler writes the refusal into the module's drafts"
+    );
+    let shown = format!("kept on my way: {NOT_RUNNING}");
+    world.settle_until(
+        "the screen lists the kept reply from the home's data",
+        |world| drafts_shown(world) == [shown.clone()],
+    );
+
+    world.reconnect();
+    world.daemon.emit(the_inbox_module());
+    world
+        .daemon
+        .emit(inbox_changed(&["drafts"], Some(json!({"reply": kept}))));
+    world.settle_until(
+        "the kept reply shows again from the home's saved data",
+        |world| drafts_shown(world) == [shown.clone()],
+    );
+}
+
+fn inbox_changed(path: &[&str], value: Option<Value>) -> ModuleDataChangedEvent {
+    ModuleDataChangedEvent {
+        module: "inbox".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: path.iter().map(|part| (*part).to_owned()).collect(),
+            value,
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
 }

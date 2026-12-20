@@ -216,7 +216,7 @@ fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_age
 }
 
 /// A field the screen echoes with `attn.text`, set at once by one button, emptied after a command
-/// by another, and set while drawing once Break is pressed.
+/// by another and after a command and two writes by Keep, and set while drawing once Break is pressed.
 const TEXTS: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
@@ -237,6 +237,12 @@ return {
 			ui.button({ key = "texts.send", label = "Send", onPress = function()
 				local result = attn.run("send", {})
 				said = `sent {result.outcome} {attn.setText("texts.field", "")}`
+			end }),
+			ui.button({ key = "texts.keep", label = "Keep", onPress = function()
+				local result = attn.run("send", {})
+				attn.run("data.put", { path = "sent/outcome", value = result.outcome })
+				local kept = attn.run("data.put", { path = "sent/text", value = attn.text("texts.field") })
+				said = `kept {result.outcome} {kept.outcome} {attn.setText("texts.field", "")}`
 			end }),
 			ui.button({ key = "texts.break", label = "Break", onPress = function()
 				broken = true
@@ -353,4 +359,81 @@ fn a_handler_sets_a_field_at_once_and_after_its_command_only_if_the_person_typed
                 })
         })
     });
+}
+
+fn answer_writes(world: &World) {
+    world.daemon.on("change_module_data", |request| {
+        vec![json!({"event": "change_module_data_result", "request_id": request["request_id"], "success": true,
+            "result": {"module": "texts", "path": request["path"], "changed": true}})]
+    });
+}
+
+#[test]
+fn after_a_command_and_two_writes_a_handler_still_sets_a_field_only_if_the_person_typed_nothing_there_since_the_press()
+ {
+    let mut message = with_the_menus_sidebar(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "texts/texts".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "texts".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("texts.luau".to_owned(), TEXTS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "texts".into(),
+            place: "sidebar".into(),
+            script: Some("texts.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("run_module_command", |_| Vec::new());
+    answer_writes(&world);
+    world.settle_until("the texts screen draws", |world| {
+        says_texts(world, "texts.said") == "nothing"
+    });
+
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("hello"));
+    world.gesture(|app| app.click(Target::key("texts.keep")));
+    world.settle_until("the home holds the first run", |world| {
+        world.daemon.sent_of("run_module_command").len() == 1
+    });
+    answer_run(&world, 0);
+    world.settle_until(
+        "after the command and both writes, setText applies to a field the person left alone",
+        |world| {
+            texts_field(world).is_empty() && says_texts(world, "texts.said") == "kept ok ok true"
+        },
+    );
+    let writes = world.daemon.sent_of("change_module_data");
+    assert_eq!(
+        writes
+            .iter()
+            .map(|w| (w["path"].clone(), w["value"].clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (json!(["sent", "outcome"]), json!("ok")),
+            (json!(["sent", "text"]), json!("hello")),
+        ],
+        "both writes reach the home, in order"
+    );
+
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("abc"));
+    world.gesture(|app| app.click(Target::key("texts.keep")));
+    world.settle_until("the home holds the second run", |world| {
+        world.daemon.sent_of("run_module_command").len() == 2
+    });
+    world.gesture(|app| app.click(Target::key("texts.field")));
+    world.gesture(|app| app.type_text("d"));
+    answer_run(&world, 1);
+    world.settle_until("the second press's writes are answered", |world| {
+        says_texts(world, "texts.said") == "kept ok ok false"
+    });
+    assert_eq!(
+        texts_field(&world),
+        "abcd",
+        "after the writes, setText leaves a field the person typed in since the press"
+    );
 }

@@ -17,6 +17,7 @@ mod surface;
 mod times;
 pub mod timing;
 
+pub use doors::{DATA_PUT, DATA_REMOVE};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, part_key,
