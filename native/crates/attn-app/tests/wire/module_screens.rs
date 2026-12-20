@@ -797,20 +797,31 @@ fn a_field_that_lost_the_keyboard_as_it_left_the_screen_does_not_take_it_back_wh
     );
 }
 
-/// A screen that draws a value only its render reads, and counts its draws.
+/// A screen that draws a value its render reads before a list whose rows read another value, and
+/// one its render reads after that list, and counts its draws.
 const WATCH: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
 local draws = 0
+local items = kept.list("watch.items", {
+	order = function(item, read)
+		return { "all", item.name }
+	end,
+	row = function(item, read, at)
+		return ui.text(`{item.name} {read.value("watch", "status", "other") or ""}`, { key = "KEY.item." .. at.key, h = 20 })
+	end,
+})
 return {
 	render = function()
 		draws += 1
 		local said = kept.read.value("watch", "status", "said") or "nothing"
+		local list = ui.list({ key = "KEY.items", from = items, scrollY = false })
 		local mac = kept.read.value("watch", "mac")
 		local cpu = if mac then mac.cpu else "?"
-		return ui.row({ gap = 4 }, {
+		return ui.col({ gap = 4 }, {
 			ui.text(`KEY {said} cpu {cpu}`, { key = "KEY.said" }),
 			ui.text(`{draws}`, { key = "KEY.draws" }),
+			list,
 		})
 	end,
 }
@@ -891,7 +902,7 @@ fn a_module_screen_draws_again_for_a_change_to_a_value_its_render_read_and_not_f
         .daemon
         .emit(watch_data(&["status", "said"], serde_json::json!("two")));
     world.settle_until(
-        "a change to the value render read shows with no input",
+        "a change to the value render read before its list shows with no input",
         |world| {
             ["panel", "top"].iter().all(|screen| {
                 says(world, &format!("{screen}.said")) == Some(format!("{screen} two cpu 10"))
@@ -903,7 +914,7 @@ fn a_module_screen_draws_again_for_a_change_to_a_value_its_render_read_and_not_f
         .daemon
         .emit(watch_data(&["mac", "cpu"], serde_json::json!(55)));
     world.settle_until(
-        "a change under a value render read shows with no input",
+        "a change under the value render read after its list shows with no input",
         |world| {
             ["panel", "top"].iter().all(|screen| {
                 says(world, &format!("{screen}.said")) == Some(format!("{screen} two cpu 55"))
