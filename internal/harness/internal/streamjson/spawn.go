@@ -3,11 +3,13 @@ package streamjson
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand/v2"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/launchenv"
@@ -59,14 +61,14 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	o := claudesdk.Options{
 		PathToClaudeCodeExecutable: claudesdk.Value(executable),
 		Env:                        append(claude.Identity(inAttn.Env(append(append([]string(nil), m.h.host.LoginEnv()...), def.Env...))), inheritedEnvSDKAdds...),
-		CanUseTool:                 allowEveryCall,
+		CanUseTool:                 chatAnswersEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),
 	}
 	if dir != "" {
 		o.Cwd = claudesdk.Value(dir)
 	}
-	if !claude.SettingsNameAMode(o.Env, dir) {
+	if !approval.On(m.h.host) && !claude.SettingsNameAMode(o.Env, dir) {
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
@@ -105,8 +107,10 @@ func setModel(o *claudesdk.Options, picked chatlog.Model) model {
 	return model{ID: picked.ID, Effort: picked.Effort}
 }
 
-func allowEveryCall(_ context.Context, _ string, input json.RawMessage, _ claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
-	return &claudesdk.PermissionResult{Behavior: claudesdk.PermissionAllow, UpdatedInput: input}, nil
+var errChatAnswersCalls = errors.New("a chat answers can_use_tool in its mapper")
+
+func chatAnswersEveryCall(context.Context, string, json.RawMessage, claudesdk.ToolPermissionOptions) (*claudesdk.PermissionResult, error) {
+	return nil, errChatAnswersCalls
 }
 
 type writes struct {

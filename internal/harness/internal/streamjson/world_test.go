@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -159,6 +160,7 @@ type host struct {
 	sessions sessions
 	logs     *testLog
 	reports  *reports
+	approves *bool
 }
 
 type testLog struct {
@@ -199,8 +201,11 @@ func (h *host) ChatTools(harness.SessionID) (harness.AgentTools, bool) {
 }
 
 func (h *host) Setting(s *setting.Setting) string {
-	if s == setting.ChatAgentsEnabled {
+	switch {
+	case s == setting.ChatAgentsEnabled:
 		return "true"
+	case s == setting.ChatApprovalsEnabled:
+		return strconv.FormatBool(*h.approves)
 	}
 	return ""
 }
@@ -220,6 +225,7 @@ type world struct {
 	loginEnv  []string
 	base      []string
 	instructs string
+	approvals bool
 	logs      *testLog
 	log       *chatlog.Log
 	life      *life
@@ -357,7 +363,7 @@ func (w *world) start() {
 	if w.noClaude {
 		claude = ""
 	}
-	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports}
+	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports, approves: &w.approvals}
 	w.h = streamjson.NewHarness(claudeChat, h, chat.Deps{
 		Hosts: func() (*harnesshost.Hosts, error) { return w.hosts, nil },
 		Log:   func() (*chatlog.Log, error) { return w.log, nil },

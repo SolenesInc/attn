@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
@@ -81,6 +82,12 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 	}
 	fx.got = chat.Received{}
+	if fx.exit != nil {
+		approval.Drop(st, port{fx})
+	} else {
+		approval.Answer(st, port{fx})
+		fx.drain()
+	}
 	if fx.err != nil {
 		return fx.err
 	}
@@ -393,6 +400,10 @@ func (fx *effects) fail(err error) {
 
 func (fx *effects) feed(ev claudesdk.Event) {
 	fx.s.Core = claudesdk.Step(fx.s.Core, ev, fx)
+	fx.drain()
+}
+
+func (fx *effects) drain() {
 	for len(fx.answers) > 0 {
 		next := fx.answers[0]
 		fx.answers = fx.answers[1:]
@@ -495,27 +506,84 @@ func (fx *effects) setConfig(change func(*config)) {
 }
 
 func (fx *effects) Ask(a claudesdk.Ask) {
-	fx.answers = append(fx.answers, answer(a))
-}
-
-func answer(a claudesdk.Ask) claudesdk.Answer {
-	switch a.Request.Callback() {
-	case "canUseTool":
-		ask := a.Request.(claudesdk.CanUseToolRequest)
-		allowed, err := allowEveryCall(context.Background(), ask.ToolName, ask.ToolInput, ask.Options)
-		if err != nil {
-			return claudesdk.Answer{ID: a.ID, Err: err.Error()}
-		}
-		result, err := json.Marshal(allowed)
-		if err != nil {
-			return claudesdk.Answer{ID: a.ID, Err: err.Error()}
-		}
-		return claudesdk.Answer{ID: a.ID, Result: result}
+	ask, ok := a.Request.(claudesdk.CanUseToolRequest)
+	if !ok {
+		fx.answers = append(fx.answers, claudesdk.Answer{ID: a.ID, Err: "attn answers no " + a.Request.Subtype()})
+		return
 	}
-	return claudesdk.Answer{ID: a.ID, Err: "attn answers no " + a.Request.Subtype()}
+	request, err := json.Marshal(heldAsk{ID: a.ID, Input: ask.ToolInput})
+	if err != nil {
+		fx.answers = append(fx.answers, claudesdk.Answer{ID: a.ID, Err: err.Error()})
+		return
+	}
+	on, call := approval.On(fx.m.h.host), ""
+	if on {
+		call = fx.heldCall(ask)
+	}
+	approval.Ask(fx.st, on, call, request, port{fx})
 }
 
-func (fx *effects) Cancel(claudesdk.Cancel) {}
+type heldAsk struct {
+	ID    string          `json:"id"`
+	Input json.RawMessage `json:"input,omitempty"`
+}
+
+func (fx *effects) heldCall(ask claudesdk.CanUseToolRequest) string {
+	toolUse := ask.Options.ToolUseID
+	if _, known := fx.call(toolUse); !known {
+		fx.callInput(toolUse, ask.ToolName, ask.ToolInput, "")
+	}
+	return callID(fx.m.agent.ID, toolUse)
+}
+
+func (fx *effects) Cancel(c claudesdk.Cancel) {
+	for _, h := range fx.st.Holds() {
+		var ask heldAsk
+		if json.Unmarshal(h.Request, &ask) == nil && ask.ID == c.ID {
+			approval.Withdraw(fx.st, h.Call, port{fx})
+		}
+	}
+}
+
+type port struct{ fx *effects }
+
+func (p port) Answer(request json.RawMessage, d approval.Decision) {
+	var ask heldAsk
+	if err := json.Unmarshal(request, &ask); err != nil {
+		p.fx.fail(err)
+		return
+	}
+	result := claudesdk.PermissionResult{Behavior: claudesdk.PermissionAllow, UpdatedInput: ask.Input}
+	switch d := d.(type) {
+	case approval.Refusal:
+		result = claudesdk.PermissionResult{Behavior: claudesdk.PermissionDeny, Message: claudesdk.Value(d.Text)}
+	case approval.Cancelled:
+		result = claudesdk.PermissionResult{Behavior: claudesdk.PermissionDeny, Message: claudesdk.Value(d.Text), Interrupt: claudesdk.Value(true)}
+	}
+	raw, err := json.Marshal(result)
+	if err != nil {
+		p.fx.answers = append(p.fx.answers, claudesdk.Answer{ID: ask.ID, Err: err.Error()})
+		return
+	}
+	p.fx.answers = append(p.fx.answers, claudesdk.Answer{ID: ask.ID, Result: raw})
+}
+
+func (p port) Show(id string, a chatlog.Approval) {
+	call, ok := p.fx.m.view.calls[id]
+	if !ok {
+		e, found, err := p.fx.m.c.Log().Entry(p.fx.m.h.host.Life().Context(), id)
+		if err != nil {
+			p.fx.fail(err)
+			return
+		}
+		if call, ok = e.Data.(chatlog.Call); !found || !ok {
+			return
+		}
+	}
+	call.Approval = &a
+	p.fx.st.Change(chatlog.Set{ID: id, Data: call})
+	p.fx.m.view.calls[id] = call
+}
 
 func (fx *effects) Resolve(r claudesdk.Resolve) {
 	switch {

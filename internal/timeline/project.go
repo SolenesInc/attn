@@ -140,7 +140,20 @@ func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow
 	if d.Ended != 0 && d.Ended >= d.Started {
 		row.Ms = nonzero(d.Ended - d.Started)
 	}
+	row.Approval = presentApproval(d.Approval)
 	return row
+}
+
+func presentApproval(a *chatlog.Approval) *protocol.ChatCallApproval {
+	if a == nil {
+		return nil
+	}
+	shown := &protocol.ChatCallApproval{State: protocol.ChatCallApprovalState(a.State), Words: optional(a.Words)}
+	switch a.Choice {
+	case chatlog.ChoiceNow, chatlog.ChoiceRefuse:
+		shown.Choice = protocol.Ptr(protocol.ChatApprovalChoice(a.Choice))
+	}
+	return shown
 }
 
 var noticeWords = map[chatlog.NoticeEvent]string{

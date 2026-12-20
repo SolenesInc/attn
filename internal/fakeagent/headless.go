@@ -39,7 +39,18 @@ type headlessAnswer struct {
 	Text    string          `json:"text"`
 	Failure string          `json:"failure,omitempty"`
 	Tool    json.RawMessage `json:"tool,omitempty"`
+	Ask     *ToolAsk        `json:"ask,omitempty"`
 }
+
+// ToolAsk is a call a stand-in claude chat asks to make, through can_use_tool, before it answers its turn.
+type ToolAsk struct {
+	Name  string         `json:"name"`
+	Input map[string]any `json:"input"`
+}
+
+// PermissionPrompt starts the prompt of the headless task a stand-in claude chat runs once attn answered its
+// can_use_tool: the rest is the answer's response, and the task's answer ends the turn.
+const PermissionPrompt = "permission: "
 
 type HeadlessTask struct {
 	Harness      Harness
@@ -58,6 +69,11 @@ type HeadlessTask struct {
 
 func (task *HeadlessTask) Answer(text string) {
 	task.answer <- headlessAnswer{Text: text}
+}
+
+// AskToUse makes the turn ask to use a tool before it answers: the next headless task carries attn's answer.
+func (task *HeadlessTask) AskToUse(ask ToolAsk) {
+	task.answer <- headlessAnswer{Ask: &ask}
 }
 
 func (task *HeadlessTask) Fail(message string) {

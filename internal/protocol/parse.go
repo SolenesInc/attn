@@ -113,6 +113,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdChatRows:                   decodeInto[ChatRowsMessage],
 	CmdChatSend:                   decodeInto[ChatSendMessage],
 	CmdChatStop:                   decodeInto[ChatStopMessage],
+	CmdChatApprove:                decodeInto[ChatApproveMessage],
 	CmdChatContinue:               decodeInto[ChatContinueMessage],
 	CmdChatModel:                  decodeInto[ChatModelMessage],
 	CmdChatProviders:              decodeInto[ChatProvidersMessage],

@@ -1496,6 +1496,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdChatStop:
 		stop := msg.(*protocol.ChatStopMessage)
 		d.answerChat(client, stop.SessionID, stop.RequestID, *stop)
+	case protocol.CmdChatApprove:
+		approve := msg.(*protocol.ChatApproveMessage)
+		d.answerChat(client, approve.SessionID, approve.RequestID, *approve)
 	case protocol.CmdChatContinue:
 		next := msg.(*protocol.ChatContinueMessage)
 		d.answerChat(client, next.SessionID, next.RequestID, *next)

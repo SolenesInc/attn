@@ -55,6 +55,7 @@ var Placements = map[string][]Placement{
 	"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"caller_session":                 {Placement{LocatorHere, ""}},
 	"change_module_data":             {Placement{LocatorHome, ""}},
+	"chat_approve":                   {Placement{LocatorSession, "session_id"}},
 	"chat_continue":                  {Placement{LocatorSession, "session_id"}},
 	"chat_install":                   {Placement{LocatorMachine, "host"}},
 	"chat_model":                     {Placement{LocatorSession, "session_id"}},
@@ -631,6 +632,18 @@ func (m ChangeModuleDataMessage) Placement() Placement {
 
 func (m ChangeModuleDataMessage) Locate() string {
 	return ""
+}
+
+func (ChatApproveMessage) CommandName() string {
+	return "chat_approve"
+}
+
+func (m ChatApproveMessage) Placement() Placement {
+	return Placement{LocatorSession, "session_id"}
+}
+
+func (m ChatApproveMessage) Locate() string {
+	return string(m.SessionID)
 }
 
 func (ChatContinueMessage) CommandName() string {

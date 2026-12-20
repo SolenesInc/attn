@@ -98,6 +98,10 @@ const (
 // ACPStopped is the read the fake ACP agent reports when its input closes or it is told to terminate.
 const ACPStopped = "stopped"
 
+// ACPPermission is the method of the ACPRead each answer to the agent's session/request_permission makes; its Text is
+// the answer's result.
+const ACPPermission = "session/request_permission"
+
 const methodACPRead = "acp_read"
 
 // FakeACPModels and FakeACPEfforts are the values of the scripted ACP agent's model and effort config options.
@@ -377,6 +381,7 @@ func (a *scriptedACP) handle(l acpLine) {
 		answer := a.pending[string(l.ID)]
 		delete(a.pending, string(l.ID))
 		a.mu.Unlock()
+		a.tell(ACPRead{Method: ACPPermission, Text: string(l.Result)})
 		if answer != nil {
 			answer <- l.Result
 		}
@@ -587,17 +592,23 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		answer := make(chan json.RawMessage, 1)
 		a.pending[string(ask)] = answer
 		a.mu.Unlock()
-		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": "ask"}, "options": []any{
+		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": "ask", "title": "rm -rf build", "kind": "execute", "rawInput": map[string]any{"command": "rm -rf build"}}, "options": []any{
 			map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
 			map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
 			map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},
 		}}})
 		var chosen struct {
 			Outcome struct {
+				Outcome  string `json:"outcome"`
 				OptionID string `json:"optionId"`
 			} `json:"outcome"`
 		}
 		_ = json.Unmarshal(<-answer, &chosen)
+		if chosen.Outcome.Outcome == "cancelled" {
+			a.say(session, "cancelled")
+			ended("cancelled")
+			return
+		}
 		a.say(session, "allowed "+chosen.Outcome.OptionID)
 		ended("end_turn")
 	case "presence":

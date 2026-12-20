@@ -110,7 +110,7 @@ func (l *Log) Remove(ctx context.Context, chat string) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"entry", "input", "outbox", "waiting", "harness_session"} {
+	for _, table := range []string{"entry", "input", "outbox", "waiting", "held", "harness_session"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE chat = ?", chat); err != nil {
 			return err
 		}
@@ -177,6 +177,10 @@ type Batch struct {
 	Stays              bool
 	CaughtUp           bool
 	State              []byte
+	Hold               []Hold
+	Answers            []Answer
+	CancelHolds        bool
+	Released           []string
 }
 
 type Change interface{ change() }
@@ -240,6 +244,18 @@ type Wait struct {
 	RPC    int64
 	Method string
 	Input  string
+}
+
+type Hold struct {
+	Call    string
+	Request json.RawMessage
+	Answer  Answer
+}
+
+type Answer struct {
+	Call   string
+	Choice ApprovalChoice
+	Words  string
 }
 
 // Line is one line attn owes the agent.
@@ -387,6 +403,36 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	for _, rpc := range b.Answered {
 		if err := w.one(fmt.Sprintf("call %d is not waited on", rpc),
 			`DELETE FROM waiting WHERE chat = ? AND rpc_id = ?`, w.chat, rpc); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	for _, h := range b.Hold {
+		if err := w.one(fmt.Sprintf("call %s is already held", h.Call),
+			`INSERT INTO held (chat, call, request) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, w.chat, h.Call, []byte(h.Request)); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	for _, a := range b.Answers {
+		if err := w.one(fmt.Sprintf("call %s waits on no answer", a.Call),
+			`UPDATE held SET choice = ?, words = ? WHERE chat = ? AND call = ? AND choice = ''`, string(a.Choice), a.Words, w.chat, a.Call); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if b.CancelHolds {
+		res, err := w.tx.ExecContext(w.ctx, `UPDATE held SET choice = ? WHERE chat = ? AND choice = ''`, string(ChoiceCancelled), w.chat)
+		if err != nil {
+			return false, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			changed = true
+		}
+	}
+	for _, call := range b.Released {
+		if err := w.one(fmt.Sprintf("call %s is not held", call),
+			`DELETE FROM held WHERE chat = ? AND call = ?`, w.chat, call); err != nil {
 			return false, err
 		}
 		changed = true
@@ -905,6 +951,26 @@ func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 		waits = append(waits, w)
 	}
 	return waits, rows.Err()
+}
+
+func (c *Chat) Held(ctx context.Context) ([]Hold, error) {
+	rows, err := c.log.read.QueryContext(ctx, `SELECT call, request, choice, words FROM held WHERE chat = ? ORDER BY rowid`, c.id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var held []Hold
+	for rows.Next() {
+		var h Hold
+		var request []byte
+		var choice string
+		if err := rows.Scan(&h.Call, &request, &choice, &h.Answer.Words); err != nil {
+			return nil, err
+		}
+		h.Request, h.Answer.Call, h.Answer.Choice = request, h.Call, ApprovalChoice(choice)
+		held = append(held, h)
+	}
+	return held, rows.Err()
 }
 
 func (c *Chat) Wait(ctx context.Context, after int64) (int64, error) {

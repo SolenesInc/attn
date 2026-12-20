@@ -13057,6 +13057,28 @@ model ChatCallRow {
   // from, to and this row's id as work answers those calls.
   calls?: Record<int32>;
   to?: safeint;
+  // Set when its agent asked before running it: waiting while the chat
+  // holds the request, then how it was answered.
+  approval?: ChatCallApproval;
+}
+
+// waiting: the agent waits for the user's answer, which chat_approve gives.
+// allowed and refused: the user answered with choice. cancelled: a stop
+// answered it, or its agent stopped waiting.
+enum ChatCallApprovalState { waiting, allowed, refused, cancelled }
+
+enum ChatApprovalChoice { now, session, always, refuse }
+
+model ChatCallApproval {
+  state: ChatCallApprovalState;
+  // While waiting: the pattern choices the card offers, the exact command
+  // first; empty until attn reads commands, and when it cannot read the call.
+  choices?: string[][];
+  // While waiting: the choice the card starts on.
+  pick?: int32;
+  choice?: ChatApprovalChoice;
+  // refuse's: the user's words.
+  words?: string;
 }
 
 // Two or more calls that a run that is over made in a row, with what the
@@ -13188,6 +13210,21 @@ model ChatStopMessage {
   session_id: SessionID;
 }
 
+// Answers the request a chat's agent sent before it runs the call: now lets
+// it run this once; refuse refuses it, with the user's words. A chat
+// answers a call once: the same answer again changes nothing, and another
+// is refused. session and always are refused until attn keeps rules.
+@extension("x-on", #{ session: "session_id" })
+model ChatApproveMessage {
+  cmd: "chat_approve";
+  request_id: string;
+  session_id: SessionID;
+  call: string;                        // the ChatCallRow's id
+  choice: ChatApprovalChoice;
+  patterns?: string[];                 // session and always: the choice the card shows
+  words?: string;                      // refuse: the user's words
+}
+
 // Runs a chat again from where its last run ended without an answer.
 @extension("x-on", #{ session: "session_id" })
 model ChatContinueMessage {
@@ -13213,7 +13250,7 @@ model ChatModelMessage {
   effort?: string;
 }
 
-// Answers chat_send, chat_stop, chat_continue and chat_model.
+// Answers chat_send, chat_stop, chat_approve, chat_continue and chat_model.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;

@@ -12,6 +12,7 @@ import (
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
 )
@@ -54,6 +55,7 @@ type step struct {
 	config  config
 	exited  bool
 	notes   int
+	failed  error
 }
 
 type received struct {
@@ -211,12 +213,14 @@ func (h *handler) Step(st *chat.Step) error {
 		}
 	}
 	if s.exited {
-		return nil
+		approval.Drop(s.Step, port{h, s})
+		return s.failed
 	}
-	if err := h.pump(s, stored); err != nil {
-		return err
+	approval.Answer(s.Step, port{h, s})
+	if s.failed != nil {
+		return s.failed
 	}
-	return nil
+	return h.pump(s, stored)
 }
 
 func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
@@ -234,7 +238,7 @@ func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
 		return h.answered(s, got, *got.Answers, stored)
 	case got.Message == nil:
 	case got.Message.IsRequest():
-		return h.request(s, *got.Message)
+		return h.request(s, *got.Message, got.At)
 	case got.Message.Method == acpconn.MethodSessionUpdate:
 		if s.waiting(acpconn.MethodSessionLoad) == nil {
 			return h.update(s, got)
@@ -436,7 +440,7 @@ func (h *handler) usageEnd(s *step, end chatlog.End) chatlog.End {
 	return end
 }
 
-func (h *handler) request(s *step, m acpconn.Message) error {
+func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if m.Method != acpconn.MethodRequestPermission {
 		return s.ReplyError(*m.ID, -32601, "attn offers no "+m.Method)
 	}
@@ -444,11 +448,93 @@ func (h *handler) request(s *step, m acpconn.Message) error {
 	if err != nil {
 		return s.ReplyError(*m.ID, -32602, err.Error())
 	}
-	return s.Reply(*m.ID, acpconn.RequestPermissionResult{Outcome: allow(asked.Options)})
+	request, err := json.Marshal(heldRequest{ID: *m.ID, Options: asked.Options})
+	if err != nil {
+		return err
+	}
+	on, call := approval.On(h.harness.host), ""
+	if on {
+		if call, err = h.heldCall(s, asked.ToolCall, at); err != nil {
+			return err
+		}
+	}
+	approval.Ask(s.Step, on, call, request, port{h, s})
+	return s.failed
+}
+
+type heldRequest struct {
+	ID      acpconn.ID                 `json:"id"`
+	Options []acpconn.PermissionOption `json:"options"`
+}
+
+func (h *handler) heldCall(s *step, asked acpconn.ToolCall, at int64) (string, error) {
+	id := callID(h.agent.ID, asked.ToolCallID)
+	call, known, err := h.call(asked.ToolCallID)
+	if err != nil {
+		return "", err
+	}
+	if !known {
+		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
+	}
+	mergeCall(&call, &asked, at)
+	h.calls[asked.ToolCallID] = call
+	if known {
+		s.Change(chatlog.Set{ID: id, Data: call})
+		return id, nil
+	}
+	s.Change(chatlog.Add{ID: id, Data: call})
+	h.newest = chatlog.Entry{ID: id, Data: call}
+	return id, nil
+}
+
+type port struct {
+	h *handler
+	s *step
+}
+
+func (p port) Answer(request json.RawMessage, d approval.Decision) {
+	var held heldRequest
+	if err := json.Unmarshal(request, &held); err != nil {
+		p.s.failed = err
+		return
+	}
+	outcome := acpconn.PermissionOutcome{Outcome: "cancelled"}
+	switch d := d.(type) {
+	case approval.AllowOnce:
+		outcome = allow(held.Options)
+	case approval.Refusal:
+		outcome = pick(held.Options, acpconn.RejectOnce, acpconn.RejectAlways)
+		p.s.Say("refused/"+p.h.agent.ID+"/"+held.ID.String(), d.Text, harness.Steer)
+	}
+	if err := p.s.Reply(held.ID, acpconn.RequestPermissionResult{Outcome: outcome}); err != nil {
+		p.s.failed = err
+	}
+}
+
+func (p port) Show(id string, a chatlog.Approval) {
+	toolCall, ours := strings.CutPrefix(id, callID(p.h.agent.ID, ""))
+	if !ours {
+		return
+	}
+	call, known, err := p.h.call(toolCall)
+	if err != nil {
+		p.s.failed = err
+		return
+	}
+	if !known {
+		return
+	}
+	call.Approval = &a
+	p.h.calls[toolCall] = call
+	p.s.Change(chatlog.Set{ID: id, Data: call})
 }
 
 func allow(options []acpconn.PermissionOption) acpconn.PermissionOutcome {
-	for _, kind := range []string{acpconn.AllowOnce, acpconn.AllowAlways} {
+	return pick(options, acpconn.AllowOnce, acpconn.AllowAlways)
+}
+
+func pick(options []acpconn.PermissionOption, kinds ...string) acpconn.PermissionOutcome {
+	for _, kind := range kinds {
 		for _, o := range options {
 			if o.Kind == kind {
 				return acpconn.PermissionOutcome{Outcome: "selected", OptionID: o.OptionID}

@@ -32,6 +32,22 @@ type ChatPart interface {
 	Continue(ctx context.Context, s SessionID) error
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
 	Leave(ctx context.Context, s SessionID, to Choice) error
+	Approve(ctx context.Context, s SessionID, call string, a Approval) error
+}
+
+type ApprovalChoice string
+
+const (
+	ApproveNow     ApprovalChoice = "now"
+	ApproveSession ApprovalChoice = "session"
+	ApproveAlways  ApprovalChoice = "always"
+	ApproveRefuse  ApprovalChoice = "refuse"
+)
+
+type Approval struct {
+	Choice   ApprovalChoice
+	Patterns []string
+	Words    string
 }
 
 type Choice struct {

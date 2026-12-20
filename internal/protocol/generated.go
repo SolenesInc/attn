@@ -2870,6 +2870,36 @@ type ChangeModuleDataResultEvent struct {
 	Success bool `json:"success"`
 }
 
+type ChatApprovalChoice string
+
+const ChatApprovalChoiceAlways ChatApprovalChoice = "always"
+const ChatApprovalChoiceNow ChatApprovalChoice = "now"
+const ChatApprovalChoiceRefuse ChatApprovalChoice = "refuse"
+const ChatApprovalChoiceSession ChatApprovalChoice = "session"
+
+type ChatApproveMessage struct {
+	// Call corresponds to the JSON schema field "call".
+	Call string `json:"call"`
+
+	// Choice corresponds to the JSON schema field "choice".
+	Choice ChatApprovalChoice `json:"choice"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Patterns corresponds to the JSON schema field "patterns".
+	Patterns []string `json:"patterns,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words *string `json:"words,omitempty,omitzero"`
+}
+
 type ChatAssistantRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
@@ -2898,6 +2928,30 @@ type ChatAuthor struct {
 	Name string `json:"name"`
 }
 
+type ChatCallApproval struct {
+	// Choice corresponds to the JSON schema field "choice".
+	Choice *ChatApprovalChoice `json:"choice,omitempty,omitzero"`
+
+	// Choices corresponds to the JSON schema field "choices".
+	Choices [][]string `json:"choices,omitempty,omitzero"`
+
+	// Pick corresponds to the JSON schema field "pick".
+	Pick *int `json:"pick,omitempty,omitzero"`
+
+	// State corresponds to the JSON schema field "state".
+	State ChatCallApprovalState `json:"state"`
+
+	// Words corresponds to the JSON schema field "words".
+	Words *string `json:"words,omitempty,omitzero"`
+}
+
+type ChatCallApprovalState string
+
+const ChatCallApprovalStateAllowed ChatCallApprovalState = "allowed"
+const ChatCallApprovalStateCancelled ChatCallApprovalState = "cancelled"
+const ChatCallApprovalStateRefused ChatCallApprovalState = "refused"
+const ChatCallApprovalStateWaiting ChatCallApprovalState = "waiting"
+
 type ChatCallDiff struct {
 	// Added corresponds to the JSON schema field "added".
 	Added int `json:"added"`
@@ -2923,6 +2977,9 @@ type ChatCallOutput struct {
 type ChatCallRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
+
+	// Approval corresponds to the JSON schema field "approval".
+	Approval *ChatCallApproval `json:"approval,omitempty,omitzero"`
 
 	// Calls corresponds to the JSON schema field "calls".
 	Calls RecordInt32 `json:"calls,omitempty,omitzero"`

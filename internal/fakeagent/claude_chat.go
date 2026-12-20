@@ -74,6 +74,8 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			if message.Request.Subtype == "interrupt" {
 				c.interrupt()
 			}
+		case "control_response":
+			c.answeredAsk(line)
 		case "user":
 			c.queue(claudeText(message.Message.Content))
 		}
@@ -91,6 +93,8 @@ type chatClaude struct {
 	open         *chatTurn
 	queued       []string
 	n            int
+	asks         map[string]chan json.RawMessage
+	asked        int
 }
 
 type chatTurn struct {
@@ -155,6 +159,15 @@ func (c *chatClaude) turn(prompt string) {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)
 			return
 		}
+		if answer.Ask != nil {
+			response := c.askToUse(*answer.Ask)
+			asked.Prompt = PermissionPrompt + string(response)
+			answer = headlessAnswer{}
+			if err := control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
+				fmt.Fprintln(os.Stderr, "fake claude:", err)
+				return
+			}
+		}
 		c.mu.Lock()
 		ended := turn.interrupted
 		if c.open == turn {
@@ -170,6 +183,58 @@ func (c *chatClaude) turn(prompt string) {
 			return
 		}
 		c.answered(turn, model, answer.Text)
+	}()
+}
+
+// askToUse asks to make the call as the CLI asks in the default permission mode: the assistant's tool_use, then
+// can_use_tool naming it, and returns the response attn writes.
+func (c *chatClaude) askToUse(ask ToolAsk) json.RawMessage {
+	c.mu.Lock()
+	c.asked++
+	n := strconv.Itoa(c.asked)
+	id, toolUse := "ask-"+n, "toolu_fake_"+n
+	reply := make(chan json.RawMessage, 1)
+	if c.asks == nil {
+		c.asks = map[string]chan json.RawMessage{}
+	}
+	c.asks[id] = reply
+	c.mu.Unlock()
+	use := map[string]any{"type": "tool_use", "id": toolUse, "name": ask.Name, "input": ask.Input}
+	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
+		"message": map[string]any{"id": "msg_fake_ask_" + n, "role": "assistant", "type": "message", "content": []any{use}}}
+	request := map[string]any{"type": "control_request", "request_id": id, "request": map[string]any{"subtype": "can_use_tool", "tool_name": ask.Name, "input": ask.Input, "tool_use_id": toolUse}}
+	c.write(assistant, request)
+	return <-reply
+}
+
+// answeredAsk hands attn's response to the can_use_tool that waits on it. A response no ask waits on, such as a
+// second answer to one, runs as a headless task of its own, which no test answers.
+func (c *chatClaude) answeredAsk(line []byte) {
+	var frame struct {
+		Response struct {
+			RequestID string          `json:"request_id"`
+			Response  json.RawMessage `json:"response"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(line, &frame) != nil || !strings.HasPrefix(frame.Response.RequestID, "ask-") {
+		return
+	}
+	c.mu.Lock()
+	reply := c.asks[frame.Response.RequestID]
+	delete(c.asks, frame.Response.RequestID)
+	c.mu.Unlock()
+	if reply != nil {
+		reply <- frame.Response.Response
+		return
+	}
+	go func() {
+		control, err := dialControl(c.cfg, nil)
+		if err != nil {
+			return
+		}
+		defer control.close()
+		var answer headlessAnswer
+		_ = control.start().call(context.Background(), methodHeadless, headlessTask{Harness: Claude, Chat: true, Prompt: "a second " + PermissionPrompt + string(frame.Response.Response), Session: c.session}, &answer)
 	}()
 }
 

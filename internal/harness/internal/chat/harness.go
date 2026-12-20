@@ -231,6 +231,14 @@ func (h *Harness) Interrupt(ctx context.Context, s harness.SessionID, request st
 	return c.interrupt(ctx, request)
 }
 
+func (h *Harness) Approve(ctx context.Context, s harness.SessionID, call string, a harness.Approval) error {
+	c, err := h.heldChat(s)
+	if err != nil {
+		return err
+	}
+	return c.approve(ctx, call, a)
+}
+
 func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 	c, err := h.heldChat(s)
 	if err != nil {

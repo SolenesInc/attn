@@ -70,20 +70,44 @@ const (
 )
 
 type Call struct {
-	Tool    ToolKind        `json:"tool"`
-	Name    string          `json:"name"`
-	Title   string          `json:"title,omitempty"`
-	Subject string          `json:"subject,omitempty"`
-	Paths   []string        `json:"paths,omitempty"`
-	Status  CallStatus      `json:"status"`
-	Input   json.RawMessage `json:"input,omitempty"`
-	Diff    *Diff           `json:"diff,omitempty"`
-	Output  Output          `json:"output"`
-	Started int64           `json:"started"`
-	Ended   int64           `json:"ended,omitempty"`
-	Task    string          `json:"task,omitempty"`
+	Tool     ToolKind        `json:"tool"`
+	Name     string          `json:"name"`
+	Title    string          `json:"title,omitempty"`
+	Subject  string          `json:"subject,omitempty"`
+	Paths    []string        `json:"paths,omitempty"`
+	Status   CallStatus      `json:"status"`
+	Input    json.RawMessage `json:"input,omitempty"`
+	Diff     *Diff           `json:"diff,omitempty"`
+	Output   Output          `json:"output"`
+	Started  int64           `json:"started"`
+	Ended    int64           `json:"ended,omitempty"`
+	Task     string          `json:"task,omitempty"`
+	Approval *Approval       `json:"approval,omitempty"`
 	// Parent is the id of the call entry whose subagent made this call.
 	Parent string `json:"parent,omitempty"`
+}
+
+type ApprovalState string
+
+const (
+	ApprovalWaiting   ApprovalState = "waiting"
+	ApprovalAllowed   ApprovalState = "allowed"
+	ApprovalRefused   ApprovalState = "refused"
+	ApprovalCancelled ApprovalState = "cancelled"
+)
+
+type ApprovalChoice string
+
+const (
+	ChoiceNow       ApprovalChoice = "now"
+	ChoiceRefuse    ApprovalChoice = "refuse"
+	ChoiceCancelled ApprovalChoice = "cancelled"
+)
+
+type Approval struct {
+	State  ApprovalState  `json:"state"`
+	Choice ApprovalChoice `json:"choice,omitempty"`
+	Words  string         `json:"words,omitempty"`
 }
 
 type Diff struct {

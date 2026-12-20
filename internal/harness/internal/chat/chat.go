@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +55,7 @@ type Chat struct {
 	reportMu sync.Mutex
 	reported int64
 	working  bool
+	waiting  bool
 }
 
 func (c *Chat) ID() harness.SessionID { return c.id }
@@ -177,7 +179,7 @@ func (c *Chat) run(agent Agent) {
 		if head.TakenFrom(c.h.def.ID()) {
 			return
 		}
-		c.report(head.Position, false, true)
+		c.report(head.Position, false, true, false)
 	}
 }
 
@@ -311,15 +313,18 @@ func (c *Chat) removeJournal(mark string) {
 	}
 }
 
-func (c *Chat) report(position int64, working, turned bool) {
+func (c *Chat) report(position int64, working, turned, waiting bool) {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
-	if position <= 0 || c.reported != 0 && working == c.working && (position == c.reported || !turned) {
+	if position <= 0 || c.reported != 0 && working == c.working && waiting == c.waiting && (position == c.reported || !turned) {
 		return
 	}
-	c.reported, c.working = position, working
+	c.reported, c.working, c.waiting = position, working, waiting
 	turn := harness.TurnEnded
-	if working {
+	switch {
+	case waiting:
+		turn = harness.TurnApproval
+	case working:
 		turn = harness.TurnRunning
 	}
 	c.h.host.Events().Turn(harness.FromSession(c.id), c.h.host.Clock().Now(), harness.TurnEvent{Turn: turn, Epoch: c.epoch(), Seq: uint64(position)})
@@ -412,7 +417,7 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 		c.mu.Lock()
 		c.stopAsked++
 		c.mu.Unlock()
-		_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: moved, Entries: []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}}})
+		_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: moved, Entries: []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}}, CancelHolds: true})
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue
 		}
@@ -451,7 +456,7 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
-	c.report(head.Position, false, true)
+	c.report(head.Position, false, true, false)
 }
 
 func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputChange, []chatlog.Change) {
@@ -498,6 +503,55 @@ func (c *Chat) resume(ctx context.Context) error {
 }
 
 func (c *Chat) Now() int64 { return c.h.host.Clock().Now().UnixMilli() }
+
+func Person() chatlog.Author { return author(harness.VoiceUser) }
+
+func (c *Chat) approve(ctx context.Context, call string, a harness.Approval) error {
+	answer := chatlog.Answer{Call: call, Words: a.Words}
+	switch a.Choice {
+	case harness.ApproveNow:
+		answer.Choice = chatlog.ChoiceNow
+	case harness.ApproveRefuse:
+		answer.Choice = chatlog.ChoiceRefuse
+	case harness.ApproveSession, harness.ApproveAlways:
+		return fmt.Errorf("a chat keeps no lasting rules yet: answer %s or %s", harness.ApproveNow, harness.ApproveRefuse)
+	default:
+		return fmt.Errorf("a chat takes no answer %q", a.Choice)
+	}
+	for {
+		held, err := c.log.Held(ctx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(held, func(h chatlog.Hold) bool { return h.Call == call })
+		if i < 0 || held[i].Answer.Choice != "" {
+			return c.answered(ctx, call, answer.Choice)
+		}
+		_, err = c.log.Commit(ctx, chatlog.Batch{Answers: []chatlog.Answer{answer}})
+		if errors.Is(err, chatlog.ErrConflict) {
+			continue
+		}
+		return err
+	}
+}
+
+func (c *Chat) answered(ctx context.Context, call string, choice chatlog.ApprovalChoice) error {
+	held, err := c.log.Held(ctx)
+	if err != nil {
+		return err
+	}
+	if i := slices.IndexFunc(held, func(h chatlog.Hold) bool { return h.Call == call }); i >= 0 && held[i].Answer.Choice == choice {
+		return nil
+	}
+	e, found, err := c.log.Entry(ctx, call)
+	if err != nil {
+		return err
+	}
+	if d, ok := e.Data.(chatlog.Call); found && ok && d.Approval != nil && d.Approval.Choice == choice {
+		return nil
+	}
+	return fmt.Errorf("call %s waits on no answer", call)
+}
 
 func author(voice harness.Voice) chatlog.Author {
 	if voice == harness.VoiceUser {

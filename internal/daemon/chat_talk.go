@@ -14,6 +14,7 @@ type chatAnswer struct{}
 
 func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
+	runs(parts, false, d.approveChatCall)
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.chooseChatModel)
 	runs(parts, false, d.saveSessionAgent)
@@ -62,6 +63,14 @@ func (d *Daemon) stopChat(ctx context.Context, msg protocol.ChatStopMessage) (ch
 		return chatAnswer{}, err
 	}
 	return chatAnswer{}, chat.Interrupt(ctx, msg.SessionID, msg.RequestID)
+}
+
+func (d *Daemon) approveChatCall(ctx context.Context, msg protocol.ChatApproveMessage) (chatAnswer, error) {
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	return chatAnswer{}, chat.Approve(ctx, msg.SessionID, msg.Call, harness.Approval{Choice: harness.ApprovalChoice(msg.Choice), Patterns: msg.Patterns, Words: protocol.Deref(msg.Words)})
 }
 
 func (d *Daemon) continueChat(ctx context.Context, msg protocol.ChatContinueMessage) (chatAnswer, error) {

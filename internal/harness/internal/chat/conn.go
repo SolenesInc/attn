@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -76,6 +77,7 @@ type Step struct {
 	Head    chatlog.Head
 	Agent   Agent
 	Waiting []chatlog.Wait
+	Held    []chatlog.Hold
 	Got     []Received
 
 	chat     *Chat
@@ -112,6 +114,39 @@ func (s *Step) Send(line []byte) int64 {
 func (s *Step) Await(w chatlog.Wait) { s.batch.Waits = append(s.batch.Waits, w) }
 
 func (s *Step) Answered(rpc int64) { s.answered = append(s.answered, rpc) }
+
+func (s *Step) Hold(call string, request json.RawMessage) {
+	s.batch.Hold = append(s.batch.Hold, chatlog.Hold{Call: call, Request: request})
+}
+
+func (s *Step) Release(call string) {
+	if !s.Released(call) {
+		s.batch.Released = append(s.batch.Released, call)
+	}
+}
+
+func (s *Step) Released(call string) bool { return slices.Contains(s.batch.Released, call) }
+
+func (s *Step) Holds() []chatlog.Hold { return slices.Concat(s.Held, s.batch.Hold) }
+
+func (s *Step) Say(id, text string, turn harness.TurnUse) {
+	took, _ := s.chat.tookAs(s.chat.h.host.Life().Context(), turn)
+	s.batch.Inputs = append(s.batch.Inputs, chatlog.Take{Input: chatlog.Input{ID: id, Author: Person(), Text: text, Turn: took}})
+}
+
+func (s *Step) waiting() bool {
+	for _, h := range s.batch.Hold {
+		if !s.Released(h.Call) {
+			return true
+		}
+	}
+	for _, h := range s.Held {
+		if h.Answer.Choice == "" && !s.Released(h.Call) {
+			return true
+		}
+	}
+	return false
+}
 
 func (s *Step) Change(changes ...chatlog.Change) {
 	s.batch.Entries = append(s.batch.Entries, changes...)
@@ -250,7 +285,11 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if err != nil {
 		return false, err
 	}
-	step := &Step{Head: head, Agent: c.agent, Waiting: waiting, chat: c.chat}
+	held, err := c.log.Held(ctx)
+	if err != nil {
+		return false, err
+	}
+	step := &Step{Head: head, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat}
 	if c.chat != nil {
 		step.stopping = c.chat.stopping()
 	}
@@ -300,7 +339,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	pausepoint.At(committed)
 	crashpoint.At(committed)
 	if step.activity != nil {
-		c.chat.report(head.Position, step.activity.Working, step.activity.Turned)
+		c.chat.report(head.Position, step.activity.Working, step.activity.Turned, step.waiting())
 	}
 	c.wake = step.wake
 	if step.stopping != 0 {

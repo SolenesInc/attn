@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "b4a777f2ef6a";
+pub const PROTOCOL_VERSION: &str = "156baba543a7";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3125,6 +3125,40 @@ impl ChangeModuleDataResultEvent {
         Self::default()
     }
 }
+pub type ChatApprovalChoice = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatApproveMessage {
+    pub call: String,
+    pub choice: ChatApprovalChoice,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patterns: Option<Vec<String>>,
+    pub request_id: String,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
+impl Default for ChatApproveMessage {
+    fn default() -> Self {
+        Self {
+            call: Default::default(),
+            choice: Default::default(),
+            cmd: "chat_approve".to_string(),
+            patterns: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+            words: Default::default(),
+        }
+    }
+}
+
+impl ChatApproveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatAssistantRow {
     pub _tag: String,
@@ -3163,6 +3197,19 @@ pub struct ChatAuthor {
     pub name: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatCallApproval {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<ChatApprovalChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<Vec<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<i64>,
+    pub state: ChatCallApprovalState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+pub type ChatCallApprovalState = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatCallDiff {
     pub added: i64,
     pub patch: String,
@@ -3179,6 +3226,8 @@ pub struct ChatCallOutput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatCallRow {
     pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<ChatCallApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<BTreeMap<String, i64>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3204,6 +3253,7 @@ impl Default for ChatCallRow {
     fn default() -> Self {
         Self {
             _tag: "call".to_string(),
+            approval: Default::default(),
             calls: Default::default(),
             diff: Default::default(),
             entry: Default::default(),
