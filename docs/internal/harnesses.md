@@ -10,8 +10,8 @@ findings rather than appending probe logs.
 One file per harness, with a part per session kind it runs in:
 
 - [Claude Code](harnesses/claude.md): terminal (hooks, idle compaction, trust,
-  skills, OSC 7501, MCP, mods, agent view, spare) and chat (`claude-agent-acp`
-  over ACP).
+  skills, OSC 7501, MCP, mods, agent view, spare) and chat (the user's `claude`
+  over stream-json, through attn's SDK port).
 - [Codex](harnesses/codex.md): terminal (hooks, skills, `/side`, rollouts, local
   memories, updates, `codex exec`, shared app-server) and chat (`codex-acp` over
   ACP).

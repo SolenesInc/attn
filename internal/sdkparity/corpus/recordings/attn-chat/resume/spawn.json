@@ -33,7 +33,7 @@
       "--effort=high",
       "--model=opus",
       "--permission-prompt-tool=stdio",
-      "--resume=d1ad3d23-bf8e-491b-ba8e-21444ab6e0f6",
+      "--resume=c34d9ee8-6664-473b-b1c2-f4637318d776",
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=default",
       "--include-partial-messages",

@@ -21,7 +21,8 @@
           "preset": "claude_code",
           "append": "You run inside attn, which keeps this chat. Use the attn tools to reach other agents."
         },
-        "includePartialMessages": true
+        "includePartialMessages": true,
+        "title": "attn chat"
       },
       "steps": [
         {

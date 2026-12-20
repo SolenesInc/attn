@@ -17,6 +17,7 @@ const (
 	permissionMode     = "default"
 	credentialHeader   = "Bearer ${" + harness.AgentCredentialEnv + "}"
 	systemPromptPreset = "claude_code"
+	chatTitle          = "attn chat"
 )
 
 var disallowedTools = []string{"AskUserQuestion"}
@@ -87,6 +88,8 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	}
 	if session != "" {
 		o.Resume = claudesdk.Value(session)
+	} else {
+		o.Title = claudesdk.Value(chatTitle)
 	}
 	return o, runs, nil
 }

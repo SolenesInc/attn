@@ -404,184 +404,47 @@ a chat. Rules for adding claims: [Harness behavior](../harnesses.md).
 
 ## Chat
 
-The chat adapter runs `claude-agent-acp` (npm
-`@agentclientprotocol/claude-agent-acp`), which speaks ACP over stdio and
-runs Claude Code through the Claude Agent SDK. Versions in this part are the
-package's.
+The chat adapter runs the `claude` installed on the chat's machine over
+stream-json, through attn's port of the Claude Agent SDK
+(`internal/claudesdk`). [attn-chat.md](../sdk-contract/attn-chat.md) holds
+what the SDK at the pin does with attn's options. Versions in this part are
+Claude Code's.
 
-### Handshake and sessions
+### Install, version and sign-in
 
-- **Capabilities:** `initialize` answers `loadSession: true`, the
-  `session/resume` method, `_meta.claudeCode.promptQueueing` and the
-  `_session/steering` request `[0.115.1]` (`dist/v1/acp-agent.js`). attn uses
-  `session/new`, `session/resume`, `session/load`, `session/prompt` and
-  `session/cancel`, and none of the extensions.
-- **Resume:** in a new process, `session/resume` replays nothing and the
-  next prompt knows the history `[0.115.1]`. Probe on 2026-12-08 (spike
-  `s-0f85xz`): from spawn to the answer to `initialize` took 431 ms, and
-  `session/resume` answered 614 ms later. `session/load` replays each
-  message whole, with the live `messageId` and `toolCallId`, before it
-  answers, and took 1.14 s `[0.115.1]`.
-- **Survives a daemon restart:** the agent runs in the harness host, so a
-  daemon restart leaves it and its conversation running. Probe on 2026-12-08:
-  after `attn daemon stop` and `ensure`, a prompt asking for the last word the
-  chat replied with got that word `[0.115.1]`.
+- **Install:** attn downloads no Claude Code. On a machine without `claude`,
+  the chat's harness says so and gives Anthropic's install command
+  (https://code.claude.com/docs/en/setup).
+- **Floor:** attn drives Claude Code 2.1.349 or newer, verified on 2.1.353
+  with Agent SDK 0.3.353. Health names the version each machine runs beside
+  both, and an older one as too old.
+- **Models and account:** the `initialize` answer lists `models`, each
+  with `supportsEffort` and `supportedEffortLevels`, and the `account`:
+  `apiProvider`, `apiKeySource`, `tokenSource`, and the email or
+  organization once signed in `[2.1.353]`. Discovery reads both from one
+  `initialize` in a scratch folder, in about 0.11 s (probe on 2026-12-20,
+  with an API key: `default`, `opus`, `fable`, `sonnet` and `haiku`).
+  The chat's model list and sign-in status come from it, and a chat
+  delegation's `--model` must be one of those models.
+- **Sign-in and sign-out:** attn runs `claude auth login` and `claude auth
+  logout` in a terminal on the chat's machine, then discovers again.
 
-### attn's tools and instructions
+### Sessions
 
-- **Capabilities:** `initialize` states `mcpCapabilities` `http`, `sse` and
-  `acp`, and `sessionCapabilities.systemPrompt` with only an `override`
-  mode listed `[0.115.1]`.
-- **Takes both in each session call:** attn names its `/mcp` as the HTTP
-  server `attn` with an `Authorization` header, and appends its launch
-  instructions with `systemPrompt` mode `append`. Probe on 2026-12-08: the
-  first turn called `attn_record` and the call acted as the chat's session,
-  and a later turn answered a question that only the launch instructions
-  answer `[0.115.1]`.
-- **Keeps neither across processes:** `session/resume` and `session/load`
-  build the session's MCP servers and system prompt from that call alone
-  (`getOrCreateSession` in `dist/v1/acp-agent.js`), so an agent started again
-  for a chat gets both again `[0.115.1]`.
-
-### Work it starts by itself
-
-- **Own turns:** after a background command ends, Claude runs a turn of its
-  own. It arrives as updates with no `session/prompt` open, and ends with a
-  `usage_update` that carries a `cost` and whose
-  `_meta."_claude/origin".kind` is `task-notification`. A prompt's turn ends
-  with the same line and kind `human` `[0.115.1]` (measured on 2026-12-08,
-  F20 on plot `s-02kyhc`). A turn a scheduler fire starts, such as
-  ScheduleWakeup, a dynamic `/loop` or cron, ends with that line with no
-  `_meta`, and a `usage_update` amid a turn carries no `cost`
-  (`dist/v1/acp-agent.js`, the result's usage) `[0.115.1]`. attn shows that
-  work as a run of its own, ends it at the `usage_update` that carries a
-  `cost` whatever its origin, and holds input until it ends.
-- **After a stop:** until the next prompt, Claude starts no turn of its own
-  and drops what the stopped work still makes, but a background subagent's
-  calls that the stop left open can still get a `tool_call_update` after the
-  cancelled answer (`dist/v1/acp-agent.js`, `startAutonomousCycle` and
-  `closeStoppedSubagentToolCalls`) `[0.115.1]`. attn sets those calls, and
-  opens no run for anything Claude sends before the next prompt.
-- **Stopping it:** `session/cancel` interrupts that work too, and the cycle
-  still ends at its result with the same `usage_update`
-  (`dist/v1/acp-agent.js`, `cancelTurns` and the result's usage) `[0.115.1]`.
-  attn ends the run as interrupted.
-- **Background commands:** the `tool_call_update` of a Bash call that went to
-  the background carries `_meta.claudeCode.toolResponse.backgroundTaskId`
-  (spike journal `claude-bg`) `[0.115.1]`. Only a client that declares the
-  AIR `asyncTasks` capability hears when the task ends
-  (`dist/async-tasks.js`), and declaring it also changes how the agent
-  reports its own turns and stops workflows on cancel `[0.115.1]`. attn
-  declares none, so it keeps an agent that left a command running until the
-  chat closes or the agent ends.
-
-### Usage, titles and calls
-
-- **Cost:** the `cost` in a `usage_update` is the conversation's cost so far,
-  not the turn's, as ACP defines it. It grows across turns and across a resume
-  in a new process. In the spike's journals
-  (`internal/harness/internal/acp/testdata`), `claude-a` reported 0.00202 USD
-  after its first turn and 0.00223 after a second turn of 4 output tokens.
-  `claude-resume`, the same conversation resumed in a new process, reported
-  0.00254 after its one turn `[0.115.1]`. A cancelled turn and work Claude
-  starts by itself also add to it, with no tokens in a prompt answer.
-- **Tokens and model:** the answer to `session/prompt` carries the turn's
-  tokens, with cache writes not split by how long they last. The
-  `usage_update` before it names the model in `_meta."_claude/model"`
-  (`claude-haiku-5-5`) `[0.115.1]`.
-- **Title:** during the first turn, a `session_info_update` carries a title
-  Claude made, such as "Ls and note.txt file" `[0.115.1]`. attn titles a chat
-  from its first prompt instead, as it does any session.
-- **Calls:** a call opens with `rawInput: {}`, and a later
-  `tool_call_update` carries the input and `locations`. Write is
-  `kind: "edit"` with `rawInput.file_path`, and Bash is `kind: "execute"`
-  with `rawInput.command` and its output in a `console` block `[0.115.1]`.
-
-### Permissions
-
-- **Allow once:** attn answers each `session/request_permission` at once with
-  the allow-once option. An allow-always answer writes allow rules for
-  WebFetch domains and Skills into the project's `.claude/settings.local.json`
-  (`dist/permissions/effects.js`), and leaving plan mode with allow-always
-  clears the context or moves the session to auto or bypass mode
-  (`dist/permissions/options/tools.js`) `[0.115.1]`. Leaving plan mode always
-  offers an allow-once option, "Yes, manually approve edits" `[0.115.1]`.
-
-### Model and sign-in
-
-- **Starting model:** a session starts on `ANTHROPIC_MODEL` if set, else
-  `model` in Claude Code's settings, else Claude Code's default `[0.115.1]`
-  (`dist/session-model.js`).
-- **Models and efforts:** `session/new`, `session/resume` and
-  `session/set_config_option` answer with the session's `configOptions`:
-  `model`, of category `model`, with `default` ("Default (recommended)"),
-  `sonnet`, `fable`, `opus` and `haiku`, and `effort`, of category
-  `thought_level`, with `default`, `low`, `medium`, `high`, `xhigh` and
-  `max` `[0.115.1]`. Probe on 2026-12-08 on a signed-in test account, with
-  no turn: `initialize` took 0.4 s and `session/new` 0.7 s, and
-  `session/new` wrote no transcript. attn lists the harness's models from a
-  `session/new` in a scratch folder, and sends the model the person picks,
-  then the effort, with `session/set_config_option` before the chat's next
-  prompt.
-- **Stand-ins:** the `default` model's description names the listed model
-  it runs by that model's display name without its version ("Sonnet" beside
-  "Sonnet 5.5"), or by its resolved id when no listed model runs it
-  (`buildModelConfigOption` in `dist/session-model.js`) `[0.115.1]`. The
-  `default` effort names none, and leaves the effort to Claude Code
-  (`dist/v1/acp-agent.js`) `[0.115.1]`. A session is on both unless
-  `model` or `effortLevel` in Claude Code's settings names one. Only a
-  JetBrains AIR client (`_meta.jetbrains.air` with `recommendedValue`) gets
-  concrete values instead, and that turns on every AIR extension. attn lists
-  `default` as an alias of the model its description names, marks that
-  model as the default, lists no `default` effort and marks no default
-  effort for it, and records a chat on that effort as naming none.
-- **Efforts per model:** `effort` offers the current model's efforts alone.
-  Sweep on 2026-12-15, switching to each of 16 models: Opus 4.6 and Sonnet
-  4.6 lack `xhigh`, and Haiku 4.5 offers no `effort` `[0.115.1]`.
-  A client that declares JetBrains' AIR in `initialize`
-  (`clientCapabilities._meta.jetbrains.air`, `version` 1, empty
-  `capabilities`) gets each model's efforts in `session/new`: each model
-  option carries `_meta.jetbrains.air.reasoningEfforts.values`, from Claude
-  Code's `supportedEffortLevels` (`modelReasoningEffortsMeta` in
-  `src/air-extension.ts`), the stand-in `default` carries those of the
-  model it runs only when it finds that model among its own
-  (`defaultTarget` in `buildModelConfigOption`) and none otherwise, a model
-  with no efforts carries none, and the `initialize`
-  answer confirms AIR under `_meta.jetbrains.air` `[0.115.1]`. All 16
-  agreed with the sweep, which took 10.9 s. attn's probe declares AIR and
-  reads them (`EffortsInAirMeta`), takes a stand-in that carries none as
-  stating nothing, and keeps its `effort` values when it is the starting
-  model; chats declare nothing. When the starting
-  model's stated efforts differ from its `effort` values, the probe keeps
-  those values for the starting model alone, lists no efforts for every
-  other model, and the daemon log names the harness and the agent's version.
-- **Sign-in and transcripts:** it reads `CLAUDE_CONFIG_DIR` and
-  `ANTHROPIC_CONFIG_DIR` as Claude Code does. Probe on 2026-12-08: with both
-  pointing at a tool home signed in to a test account and
-  `ANTHROPIC_MODEL=haiku`, three turns answered, and their transcripts under
-  `$CLAUDE_CONFIG_DIR/projects` name `claude-haiku-5-5` `[0.115.1]`. A
-  second probe set no `ANTHROPIC_MODEL`: a chat started from the launcher
-  on "Default (recommended)", Haiku picked before its first turn, and that
-  turn's transcript names `claude-haiku-5-5` `[0.115.1]`.
-- **Who is signed in:** around its answer to `session/new` it sends
-  `auth/status_update` with `state` `authenticated` and the account as
-  `{label: "Claude subscription", active: true}`, or `unauthenticated`
-  with no account, and still answers the session `[0.115.1]` (probe on
-  2026-12-08, signed in to a test account and signed out). It usually comes
-  before the answer, and once in three probes started together on a fresh
-  config folder it came 327 ms after it `[0.115.1]` (probe on 2026-12-09), so
-  attn's sign-in check reads on past the answer until it comes.
-- **Its own login:** `initialize` lists no auth method unless the client
-  states `auth.terminal`. With it, it lists two of type `terminal`:
-  `claude-ai-login` ("Claude Subscription", args
-  `--cli auth login --claudeai`) and `console-login` (args
-  `--cli auth login --console`) `[0.115.1]`. attn runs the first as
-  `claude-agent-acp` with those args in a terminal on the chat's machine.
-- **Its own logout:** `claude-agent-acp --cli auth logout` signs out and
-  exits 0, also when no one was signed in `[0.115.1]` (probe on 2026-12-10
-  with an empty `HOME`); attn runs it in a terminal as it runs the login.
-- **Download:** the ACP registry's claude-acp 0.115.1 archive for
-  linux-x64 is 246,186,474 bytes and holds `claude-agent-acp` with the
-  Claude Code 2.1.337 it runs, `claude`; its sha256 matches the registry's,
-  and run alone from it, `--cli auth status` and `initialize` answer as the
-  npm package does `[0.115.1]` (probe on 2026-12-09 with an empty `HOME`).
+- **Resume:** a chat's claude started again gets `--resume` with the
+  `session_id` of its last `system/init`, and the next request carries the
+  whole conversation (probe on 2026-12-20: 8 messages after a switch to
+  Codex and back) `[2.1.353]`. A resume the CLI refuses ends the run with a
+  reset notice (`attn-chat/lost-session`).
+- **Daemon restart:** the CLI runs in the harness host, so `attn daemon
+  stop` and `ensure` leave it running, and the next words went to the same
+  process (probe on 2026-12-20) `[2.1.353]`.
+- **Close:** attn ends stdin, waits `claudesdk.CloseGrace` (2 s), sends
+  SIGTERM, and SIGKILL after `claudesdk.KillAfter` (5 s), as the SDK does.
+  On a closed chat the CLI exited 0, 113 ms after its stdin ended, with no
+  signal (probe on 2026-12-20) `[2.1.353]`.
+- **Title:** attn passes `title: "attn chat"` on a new session and titles
+  the chat itself from its first prompt. Without the title the CLI asked a
+  small model for one on some turns: three turns made 1, 3 and 1 model
+  requests, and 1, 1 and 1 with it (probe on 2026-12-20, fake API)
+  `[2.1.353]`.

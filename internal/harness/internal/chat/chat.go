@@ -22,9 +22,11 @@ import (
 // ever waits it.
 const retryAfter = time.Second
 
-// idleAfter is how long a chat's agent runs on with nothing to do before it stops. Receipt on seed s-bp96d3
-// (2026-12-08): an idle Claude chat holds 306 MB, coming back takes about 1.05 s, and 77% of 4,915 next prompts in
-// 627 Claude Code sessions came within 15 minutes, each later minute adding under 0.5%.
+// idleAfter is how long a chat's agent runs on with nothing to do before it stops. Receipt (2026-12-20): an idle
+// Claude chat's Claude Code 2.1.353 holds 145 MB and spends one 10 ms tick in 30 s, besides Claude Code's own cleanup
+// sweep, 7 to 14 s of CPU once 10 minutes after it starts (claude-agent-acp's 2.1.337: 3.5 s), which no option turns
+// off; coming back takes about 0.49 s; on seed s-bp96d3, 77% of 4,915 next prompts in 627 Claude Code sessions came
+// within 15 minutes, each later minute adding under 0.5%.
 const idleAfter = 15 * time.Minute
 
 const (

@@ -1,6 +1,6 @@
 # attn chat
 
-How the SDK at the pin (0.3.353, CLI 2.1.353) runs a chat with the options attn passes. Each statement cites the scenario that shows it. Every `attn-chat` scenario starts the CLI with `startup()` and these options: `model: "opus"`, `effort: "high"`, `permissionMode: "default"`, a `canUseTool` that allows each call with its input unchanged, `disallowedTools: ["AskUserQuestion"]`, attn's HTTP MCP server `attn` with the header `Authorization: Bearer ${ATTN_AGENT_CREDENTIAL}`, the `claude_code` system prompt preset with an `append`, and `includePartialMessages`. [sdk-parity.md](../sdk-parity.md) says how the environment differs from production.
+How the SDK at the pin (0.3.353, CLI 2.1.353) runs a chat with the options attn passes. Each statement cites the scenario that shows it. Every `attn-chat` scenario starts the CLI with `startup()` and these options: `model: "opus"`, `effort: "high"`, `permissionMode: "default"`, a `canUseTool` that allows each call with its input unchanged, `disallowedTools: ["AskUserQuestion"]`, attn's HTTP MCP server `attn` with the header `Authorization: Bearer ${ATTN_AGENT_CREDENTIAL}`, the `claude_code` system prompt preset with an `append`, `includePartialMessages`, and `title: "attn chat"` on a query that starts a session. [sdk-parity.md](../sdk-parity.md) says how the environment differs from production.
 
 ## Start
 

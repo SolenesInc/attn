@@ -92,8 +92,8 @@ type signIn struct {
 	account string
 }
 
-// probeTripwire ends a probe whose agent never answers, or never says who is signed in. Receipt (2026-12-09):
-// claude-agent-acp 0.115.1 on a fresh config folder said it 899 ms after starting, three probes at once.
+// probeTripwire ends a probe whose agent never answers, or never says who is signed in. Receipt (2026-12-20):
+// opencode v2.4.5 on a fresh config folder answered 0.86 to 1.11 s after starting, three probes one after another.
 const probeTripwire = 30 * time.Second
 
 const probeTimer stepclock.Name = "acp-probe"

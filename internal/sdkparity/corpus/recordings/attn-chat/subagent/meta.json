@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/subagent",
-  "scenario_sha256": "7194be9ca22be2d26479dfa8fad34ec79f4d6e076899694509efbbcfa713c159",
+  "scenario_sha256": "ccb286bb52b9573ee2cc35533f098252f34057fafe7743af4c8e5c21dd041216",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 449,
+  "duration_ms": 396,
   "identical_runs": 10
 }
