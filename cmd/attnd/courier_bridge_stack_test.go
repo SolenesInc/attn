@@ -19,8 +19,10 @@ type courierRow struct {
 	ID       string `json:"id"`
 	Entry    int64  `json:"entry"`
 	Approval *struct {
-		State   string  `json:"state"`
-		Choices [][]int `json:"choices"`
+		State    string                 `json:"state"`
+		Commands [][]string             `json:"commands"`
+		Choices  [][]int                `json:"choices"`
+		Rule     *protocol.ApprovalRule `json:"rule"`
 	} `json:"approval"`
 }
 

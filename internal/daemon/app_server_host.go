@@ -60,8 +60,8 @@ func (h adapterHost) Clock() harness.Clock                     { return hostCloc
 func (h adapterHost) Notifications() harness.HostNotifications { return hostNotifications(h) }
 func (h adapterHost) Profiles() harness.HostProfiles           { return hostProfiles(h) }
 
-func (h adapterHost) ApprovalRules() (harness.HostApprovalRules, bool) {
-	return hostApprovalRules(h), !h.d.enrollmentStatus().IsOutpost()
+func (h adapterHost) ApprovalRules() harness.HostApprovalRules {
+	return hostApprovalRules(h)
 }
 func (h adapterHost) DataDir() string      { return h.d.dataRoot }
 func (h adapterHost) DaemonSocket() string { return h.d.socketPath }
@@ -528,12 +528,9 @@ func (h hostApprovalRules) InScope(s harness.SessionID) ([]protocol.ApprovalRule
 	return h.d.store.ApprovalRulesInScope(profile, s)
 }
 
-func (h hostApprovalRules) Keep(s harness.SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string) ([]protocol.ApprovalRule, error) {
-	profile, err := h.profileOf(s)
-	if err != nil {
-		return nil, err
-	}
-	return h.d.store.KeepApprovalRules(profile, s, scope, tool, patterns, time.Now())
+func (h hostApprovalRules) Keep(ctx context.Context, s harness.SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string) ([]protocol.ApprovalRule, error) {
+	kept, err := Call[protocol.ApprovalRulesKeepResult](ctx, h.d.router(), protocol.ApprovalRulesKeepMessage{Cmd: protocol.CmdApprovalRulesKeep, SessionID: s, Scope: scope, Tool: tool, Patterns: patterns})
+	return kept.Rules, err
 }
 
 func (h hostApprovalRules) profileOf(s harness.SessionID) (string, error) {

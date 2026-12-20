@@ -19,6 +19,7 @@ var copyKeys = map[protocol.CopyTable]string{
 	protocol.CopyTableSessions:         "id",
 	protocol.CopyTableTerminalBindings: "terminal_id",
 	protocol.CopyTableSettings:         "key",
+	protocol.CopyTableApprovalRules:    "id",
 }
 
 type OutboxBatch struct {
@@ -117,6 +118,9 @@ func currentCopyRows(db *sql.DB, host string, entry outboxEntry, carried map[str
 	case protocol.CopyTableSessions:
 		row, err := copyRow(db, entry.table, entry.key, `SELECT * FROM sessions WHERE id = ? AND host = ? AND closed_at = ''`, entry.key, host)
 		return []protocol.CopyRow{row}, err
+	case protocol.CopyTableApprovalRules:
+		row, err := copyRow(db, entry.table, entry.key, `SELECT * FROM approval_rules WHERE id = ? AND copied_from = ''`, entry.key)
+		return []protocol.CopyRow{row}, err
 	case protocol.CopyTableTerminalBindings:
 		row, err := copyRow(db, entry.table, entry.key, `SELECT b.* FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id WHERE b.terminal_id = ? AND s.host = ? AND s.closed_at = ''`, entry.key, host)
 		if err != nil || row.Columns == nil {
@@ -182,7 +186,7 @@ func (s *Store) ApplyCopy(ctx context.Context, home string, rows []protocol.Copy
 	settingsChanged := false
 	err := transactWritingCopies(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		var sessions, bindings, settings []protocol.CopyRow
+		var sessions, bindings, settings, rules []protocol.CopyRow
 		var deleted []string
 		for _, row := range rows {
 			switch {
@@ -202,6 +206,11 @@ func (s *Store) ApplyCopy(ctx context.Context, home string, rows []protocol.Copy
 					row.Columns["copied_from"] = home
 				}
 				settings = append(settings, row)
+			case row.Table == protocol.CopyTableApprovalRules:
+				if row.Columns != nil {
+					row.Columns["copied_from"] = home
+				}
+				rules = append(rules, row)
 			default:
 				return fmt.Errorf("copy row names unknown table %q", row.Table)
 			}
@@ -217,11 +226,14 @@ func (s *Store) ApplyCopy(ctx context.Context, home string, rows []protocol.Copy
 				return err
 			}
 		}
-		for _, row := range append(append(sessions, bindings...), settings...) {
+		for _, row := range slices.Concat(sessions, bindings, settings, rules) {
 			if row.Columns == nil {
-				if row.Table == protocol.CopyTableSettings {
+				switch row.Table {
+				case protocol.CopyTableSettings:
 					_, err = tx.Exec(`DELETE FROM settings WHERE key = ? AND copied_from = ?`, row.Key, home)
-				} else {
+				case protocol.CopyTableApprovalRules:
+					_, err = tx.Exec(`DELETE FROM approval_rules WHERE id = ? AND copied_from = ?`, row.Key, home)
+				default:
 					_, err = tx.Exec(`DELETE FROM terminal_bindings WHERE terminal_id = ?`, row.Key)
 				}
 			} else {
@@ -322,6 +334,9 @@ func (s *Store) DropCopyNotFrom(home string) error {
 		if err := deleteCopiedSessions(tx, `copied_from != '' AND (copied_from != ? OR closed_at != '')`, home); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM approval_rules WHERE copied_from != '' AND copied_from != ?`, home); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`DELETE FROM settings WHERE copied_from != '' AND copied_from != ?`, home)
 		return err
 	})
@@ -346,6 +361,7 @@ func (s *Store) AdoptCopySource(from, to string) (bool, error) {
 		for _, update := range []string{
 			`UPDATE sessions SET copied_from = ? WHERE copied_from = ?`,
 			`UPDATE settings SET copied_from = ? WHERE copied_from = ?`,
+			`UPDATE approval_rules SET copied_from = ? WHERE copied_from = ?`,
 			`UPDATE session_runtime SET home_id = ? WHERE home_id = ?`,
 		} {
 			result, err := tx.Exec(update, to, from)
@@ -496,6 +512,9 @@ func (s *Store) RequeueOutpostCopy(host string) error {
 		return err
 	}
 	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT ?, 'settings', key FROM settings WHERE copied_from = '' AND attn_home_setting(key) ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT ?, 'approval_rules', id FROM approval_rules WHERE copied_from = '' ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
 		return err
 	}
 	if err = tx.Commit(); err != nil {

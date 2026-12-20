@@ -617,6 +617,28 @@ type ApprovalRuleScope string
 const ApprovalRuleScopeAlways ApprovalRuleScope = "always"
 const ApprovalRuleScopeSession ApprovalRuleScope = "session"
 
+type ApprovalRulesKeepMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Patterns corresponds to the JSON schema field "patterns".
+	Patterns []string `json:"patterns"`
+
+	// Scope corresponds to the JSON schema field "scope".
+	Scope ApprovalRuleScope `json:"scope"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Tool corresponds to the JSON schema field "tool".
+	Tool string `json:"tool"`
+}
+
+type ApprovalRulesKeepResult struct {
+	// Rules corresponds to the JSON schema field "rules".
+	Rules []ApprovalRule `json:"rules"`
+}
+
 type ApprovalRulesMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -4467,6 +4489,7 @@ type CopyRow struct {
 
 type CopyTable string
 
+const CopyTableApprovalRules CopyTable = "approval_rules"
 const CopyTableSessions CopyTable = "sessions"
 const CopyTableSettings CopyTable = "settings"
 const CopyTableTerminalBindings CopyTable = "terminal_bindings"

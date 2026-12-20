@@ -33,9 +33,9 @@ func On(host harness.Host) bool { return setting.ParseBool(host.Setting(setting.
 
 func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, request json.RawMessage, port Port) {
 	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting}
-	if rules, kept := host.ApprovalRules(); kept && subject != nil {
+	if subject != nil {
 		waiting.Tool = subject.Tool
-		in, err := rules.InScope(session)
+		in, err := host.ApprovalRules().InScope(session)
 		if err == nil {
 			waiting, err = judge(*subject, in, waiting)
 		}

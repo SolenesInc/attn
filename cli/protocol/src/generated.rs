@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "6dff48aa0f1a";
+pub const PROTOCOL_VERSION: &str = "5f2fb455089e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -526,6 +526,39 @@ impl ApprovalRuleRevokeMessage {
     }
 }
 pub type ApprovalRuleScope = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalRulesKeepMessage {
+    pub cmd: String,
+    #[serde(deserialize_with = "null_as_default")]
+    pub patterns: Vec<String>,
+    pub scope: ApprovalRuleScope,
+    pub session_id: SessionID,
+    pub tool: String,
+}
+
+impl Default for ApprovalRulesKeepMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "approval_rules_keep".to_string(),
+            patterns: Default::default(),
+            scope: Default::default(),
+            session_id: Default::default(),
+            tool: Default::default(),
+        }
+    }
+}
+
+impl ApprovalRulesKeepMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ApprovalRulesKeepResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub rules: Vec<ApprovalRule>,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApprovalRulesMessage {
     pub cmd: String,

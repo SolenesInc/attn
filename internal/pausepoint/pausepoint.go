@@ -137,6 +137,7 @@ const (
 	CopyBatchApplied               = "copy-batch-applied"
 	OutboxSessionRead              = "outbox-session-read"
 	OutboxSessionApplied           = "outbox-session-applied"
+	OutboxApprovalRulesApplied     = "outbox-approval-rules-applied"
 	SessionLinkSetting             = "session-link-setting"
 	TerminalCopyApplied            = "terminal-copy-applied"
 	NotebookStreamOpen             = "notebook-stream-open"

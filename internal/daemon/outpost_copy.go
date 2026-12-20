@@ -156,6 +156,9 @@ func (d *Daemon) applyCopyCall(ctx context.Context, home string, request []byte)
 	if carriesSession(rows) {
 		pausepoint.At(pausepoint.OutboxSessionApplied)
 	}
+	if slices.ContainsFunc(rows, func(row protocol.CopyRow) bool { return row.Table == protocol.CopyTableApprovalRules }) {
+		pausepoint.At(pausepoint.OutboxApprovalRulesApplied)
+	}
 	pausepoint.At(pausepoint.CopyBatchApplied)
 	return nil, nil
 }

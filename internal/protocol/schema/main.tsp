@@ -531,6 +531,7 @@ enum CopyTable {
   sessions,
   terminal_bindings,
   settings,
+  approval_rules,
 }
 
 model CopyRow {
@@ -12831,6 +12832,22 @@ model SessionAgentSaveMessage {
 
 model SessionAgentSaveResult {
   copy?: CopyRow[];
+}
+
+// Keeps at the home the rules a session or always answer on a card makes, for
+// a chat on the home or an outpost. Outposts get the rules as they get every
+// approval rule, through the outpost copy.
+@extension("x-on", #{ home: true })
+model ApprovalRulesKeepMessage {
+  cmd: "approval_rules_keep";
+  session_id: SessionID;
+  scope: ApprovalRuleScope;
+  tool: string;
+  patterns: string[];
+}
+
+model ApprovalRulesKeepResult {
+  rules: ApprovalRule[];
 }
 
 // Saves a pull request link on a session at the home, for a report its monitor stopped before saving.

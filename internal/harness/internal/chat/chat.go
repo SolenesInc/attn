@@ -545,10 +545,6 @@ func (c *Chat) approve(ctx context.Context, call string, a harness.Approval) err
 }
 
 func (c *Chat) keepRules(ctx context.Context, call string, scope protocol.ApprovalRuleScope, patterns []string) (*protocol.ApprovalRule, error) {
-	rules, kept := c.h.host.ApprovalRules()
-	if !kept {
-		return nil, fmt.Errorf("attn keeps approval rules only at the home: answer %s or %s", harness.ApproveNow, harness.ApproveRefuse)
-	}
 	e, found, err := c.log.Entry(ctx, call)
 	if err != nil {
 		return nil, err
@@ -560,7 +556,7 @@ func (c *Chat) keepRules(ctx context.Context, call string, scope protocol.Approv
 	if !offered(d.Approval, patterns) {
 		return nil, fmt.Errorf("the card for call %s offers no choice %q", call, patterns)
 	}
-	made, err := rules.Keep(c.id, scope, d.Approval.Tool, patterns)
+	made, err := c.h.host.ApprovalRules().Keep(ctx, c.id, scope, d.Approval.Tool, patterns)
 	if err != nil {
 		return nil, err
 	}

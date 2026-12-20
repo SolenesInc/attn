@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -357,46 +358,102 @@ func TestAChatOnAnOutpostGoesIdleWithItsAnswerWhenACopyOfItStartsItsMonitorDurin
 	}
 }
 
-func TestAChatOnAnOutpostKeepsNoLastingRuleAndItsCardOffersOnlyNowAndRefuse(t *testing.T) {
+func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfTheProfileUntilRevoked(t *testing.T) {
 	t.Parallel()
-	pair := acpChatOutpostPair(t)
-	app, outpostApp := pair.App, pair.Outpost.App()
+	var rulesCopied <-chan struct{}
+	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) {
+		rulesCopied = p.Outpost.PassesOf(pausepoint.OutboxApprovalRulesApplied)
+	})
+	app, outpostMachine := pair.App, pair.Outpost.MachineApp()
 	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "chat_approvals_enabled", Value: "true", RequestID: protocol.Ptr("approvals-on")},
 		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "approvals-on" })
-	testworld.Await(outpostApp, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["chat_approvals_enabled"] == "true" })
-	session := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
-	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-
-	screen := watchCourier(t, app, session, "screen-1", nil)
-	screen.next()
-	screen.ack()
-	sendToChat(t, app, session, "ask-1", "ask git push origin main")
-	pair.Outpost.AwaitACPRead(acpPrompt)
-	waiting := func(r courierRow) bool { return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" }
-	screen.awaitRows(func(rows []courierRow) bool { return slices.ContainsFunc(rows, waiting) })
-	call := screen.rows[slices.IndexFunc(screen.rows, waiting)]
-	if len(call.Approval.Choices) != 0 {
-		t.Fatalf("the card on the outpost offers choices %v, want none: attn keeps rules only at the home", call.Approval.Choices)
+	testworld.Await(outpostMachine, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.Settings["chat_approvals_enabled"] == "true" })
+	awaitAgentAvailable(app, fakeagent.Codex)
+	onOutpost := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
+	atHome := pair.Home.Spawn(app, fakeagent.Codex, pair.Home.Path("shop"), inChat)
+	for _, session := range []string{onOutpost, atHome} {
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	}
+	outpostScreen, homeScreen := watchCourier(t, app, onOutpost, "outpost-screen", nil), watchCourier(t, app, atHome, "home-screen", nil)
 
-	approve := func(request string, choice protocol.ChatApprovalChoice, patterns ...string) protocol.ChatResultMessage {
+	calls := map[*courierScreen]int{}
+	ask := func(screen *courierScreen, session, command string, settled func(courierRow) bool) courierRow {
+		t.Helper()
+		sendToChat(t, app, session, uuid.NewString(), "ask "+command)
+		calls[screen]++
+		var call courierRow
+		screen.awaitRows(func(rows []courierRow) bool {
+			seen := slices.DeleteFunc(slices.Clone(rows), func(r courierRow) bool { return r.Tag != "call" || r.Approval == nil })
+			if len(seen) < calls[screen] || !settled(seen[calls[screen]-1]) {
+				return false
+			}
+			call = seen[calls[screen]-1]
+			return true
+		})
+		return call
+	}
+	waits := func(r courierRow) bool { return r.Approval.State == "waiting" }
+	answered := func(r courierRow) bool { return r.Approval.State != "waiting" }
+	requireAllowedOnce := func(world *testworld.Stack, what string) {
+		t.Helper()
+		var answer struct {
+			Outcome struct {
+				OptionID string `json:"optionId"`
+			} `json:"outcome"`
+		}
+		if read := world.AwaitACPRead(fakeagent.ACPPermission); json.Unmarshal([]byte(read.Text), &answer) != nil || answer.Outcome.OptionID != "once" {
+			t.Fatalf("%s: the agent read %q, want its call allowed once", what, read.Text)
+		}
+	}
+	approve := func(session string, call courierRow, choice protocol.ChatApprovalChoice, patterns ...string) protocol.ChatResultMessage {
+		request := uuid.NewString()
 		return testworld.Request(app, protocol.ChatApproveMessage{Cmd: protocol.CmdChatApprove, RequestID: request, SessionID: protocol.SessionID(session), Call: call.ID, Choice: choice, Patterns: patterns},
 			protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request })
 	}
-	for _, choice := range []protocol.ChatApprovalChoice{protocol.ChatApprovalChoiceSession, protocol.ChatApprovalChoiceAlways} {
-		if r := approve("lasting-"+string(choice), choice, "git push *"); r.Success || !strings.Contains(protocol.Deref(r.Error), "only at the home") {
-			t.Fatalf("%s on the outpost's card answered success=%v %q, want it refused saying rules are kept only at the home", choice, r.Success, protocol.Deref(r.Error))
+	rulesAtHome := func() []protocol.ApprovalRule {
+		request := uuid.NewString()
+		return testworld.Request(app, protocol.ApprovalRulesMessage{Cmd: protocol.CmdApprovalRules, RequestID: request},
+			protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request }).Rules
+	}
+
+	push := ask(outpostScreen, onOutpost, "git push origin main", waits)
+	if want := [][]string{{"git", "push", "origin", "main"}}; fmt.Sprint(push.Approval.Commands) != fmt.Sprint(want) || len(push.Approval.Choices) < 2 {
+		t.Fatalf("the card on the outpost offers commands %q with choices %v, want the push with a choice of patterns", push.Approval.Commands, push.Approval.Choices)
+	}
+	if r := approve(onOutpost, push, protocol.ChatApprovalChoiceAlways, "git push *"); !r.Success {
+		t.Fatalf("always on the outpost's card: %s", protocol.Deref(r.Error))
+	}
+	requireAllowedOnce(pair.Outpost, "after always")
+	kept := rulesAtHome()
+	if len(kept) != 1 || kept[0].Tool != "shell" || kept[0].Pattern != "git push *" || kept[0].Scope != protocol.ApprovalRuleScopeAlways || string(kept[0].MadeIn) != onOutpost {
+		t.Fatalf("after always on the outpost the home keeps rules %+v, want the one git push * rule made in the outpost's chat", kept)
+	}
+	<-rulesCopied
+	t.Logf("(1) always on the outpost's card kept rule %s at the home, and the outpost holds its copy", kept[0].ID)
+
+	for _, next := range []struct {
+		where   string
+		world   *testworld.Stack
+		screen  *courierScreen
+		session string
+	}{{"the outpost's chat", pair.Outpost, outpostScreen, onOutpost}, {"a chat at the home", pair.Home, homeScreen, atHome}} {
+		call := ask(next.screen, next.session, "git push origin other", answered)
+		if call.Approval.State != "allowed" || call.Approval.Rule == nil || *call.Approval.Rule != kept[0] {
+			t.Fatalf("git push origin other in %s shows %+v, want it allowed with no card by %+v", next.where, *call.Approval, kept[0])
 		}
+		requireAllowedOnce(next.world, "git push origin other in "+next.where)
 	}
-	if r := approve("now-1", protocol.ChatApprovalChoiceNow); !r.Success {
-		t.Fatalf("now on the outpost's card: %s", protocol.Deref(r.Error))
+	t.Log("(2) the next push ran with no card in the outpost's chat and in a chat at the home")
+
+	request := uuid.NewString()
+	if r := testworld.Request(app, protocol.ApprovalRuleRevokeMessage{Cmd: protocol.CmdApprovalRuleRevoke, RequestID: request, ID: kept[0].ID},
+		protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request }); !r.Success {
+		t.Fatalf("revoke at the home: %s", protocol.Deref(r.Error))
 	}
-	var answer struct {
-		Outcome struct {
-			OptionID string `json:"optionId"`
-		} `json:"outcome"`
+	<-rulesCopied
+	again := ask(outpostScreen, onOutpost, "git push origin again", func(r courierRow) bool { return true })
+	if again.Approval.State != "waiting" {
+		t.Fatalf("after the revoke at the home, git push origin again in the outpost's chat shows %+v, want it waiting on its card", *again.Approval)
 	}
-	if read := pair.Outpost.AwaitACPRead(fakeagent.ACPPermission); json.Unmarshal([]byte(read.Text), &answer) != nil || answer.Outcome.OptionID != "once" {
-		t.Fatalf("after now the outpost's agent read %q, want its call allowed once", read.Text)
-	}
+	t.Log("(3) after the revoke at the home the outpost's next push waits on its card")
 }

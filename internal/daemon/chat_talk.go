@@ -18,6 +18,7 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.chooseChatModel)
 	runs(parts, false, d.saveSessionAgent)
+	runs(parts, false, d.keepApprovalRules)
 }
 
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {

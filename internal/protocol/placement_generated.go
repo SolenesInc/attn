@@ -32,6 +32,7 @@ var Placements = map[string][]Placement{
 	"agent_catalog":                  {Placement{LocatorMachine, "host"}},
 	"agent_launch_close":             {Placement{LocatorSession, "session_id"}},
 	"apply_monitor_view":             {Placement{LocatorHome, ""}},
+	"approval_rules_keep":            {Placement{LocatorHome, ""}},
 	"ask_amend":                      {Placement{LocatorHome, ""}},
 	"ask_command_check":              {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
 	"ask_command_file_read":          {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -337,6 +338,18 @@ func (m ApplyMonitorViewMessage) Placement() Placement {
 }
 
 func (m ApplyMonitorViewMessage) Locate() string {
+	return ""
+}
+
+func (ApprovalRulesKeepMessage) CommandName() string {
+	return "approval_rules_keep"
+}
+
+func (m ApprovalRulesKeepMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m ApprovalRulesKeepMessage) Locate() string {
 	return ""
 }
 

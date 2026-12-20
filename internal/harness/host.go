@@ -42,7 +42,7 @@ type Host interface {
 	RegisterCron(kind string, interval time.Duration, runOnStart bool, fn func(context.Context) error) (enqueueNow func())
 	Notifications() HostNotifications
 	Profiles() HostProfiles
-	ApprovalRules() (HostApprovalRules, bool)
+	ApprovalRules() HostApprovalRules
 	Headless(task string, id ID, session protocol.SessionID) (OneShot, error)
 	RegisterClientCommand(cmd string, blocksDuringRecovery bool, fn func(profile string, msg any) any)
 	RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response)
@@ -201,7 +201,7 @@ type NotificationAction struct {
 
 type HostApprovalRules interface {
 	InScope(s SessionID) ([]protocol.ApprovalRule, error)
-	Keep(s SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string) ([]protocol.ApprovalRule, error)
+	Keep(ctx context.Context, s SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string) ([]protocol.ApprovalRule, error)
 }
 
 type HostProfiles interface {
