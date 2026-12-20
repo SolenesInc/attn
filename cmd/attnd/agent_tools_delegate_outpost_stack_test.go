@@ -2,7 +2,7 @@ package main_test
 
 import (
 	"fmt"
-	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,8 +17,8 @@ func TestAnOutpostScriptsDelegateAnswersItsOperationAtTheCallsLimit(t *testing.T
 	o := newOutpostTools(t, fakeagent.Claude)
 	_, claude := o.spawn(fakeagent.Claude, o.outpost.Path("shop"))
 	tools := claudeToolEndpoint(t, claude)
-	folder := o.outpost.Path("late")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
 	o.outpost.AskFolderTrustAtNextBoot()

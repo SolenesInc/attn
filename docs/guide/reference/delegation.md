@@ -620,9 +620,9 @@ never moves your Linear ticket to done by mistake.
 <details>
 <summary>Does a delegated Claude ask me to trust its folder?</summary>
 
-Only in a repository Attn doesn't know yet. When an agent session in the same profile has started a conversation in a repository with the same `origin`, on any machine, Attn records Claude's trust for that repository before the delegate launches, on the machine that runs the delegate, and notes it in the daemon log. It records the trust on the main repository, as answering the question in a worktree would, so new worktrees don't ask either. Remove the repository's entry from `.claude.json` to take the trust back.
+Only in a folder Attn doesn't know you trust. [Sessions](sessions.md) lists the folders Attn knows, under "Does an agent ask me to trust its folder?". Attn records Claude's trust on the machine that runs the delegate.
 
-In any other repository, Claude asks. The session waits for you, and the agent that delegated hears about it after 90 seconds. Answer the question once and the repository is known from then on. A launch that never got past the question doesn't count.
+In any other folder, Claude asks. The session waits for you, and the agent that delegated hears about it after 90 seconds. Answer the question once and the folder is known from then on. A launch that never got past the question doesn't count.
 </details>
 
 <details>

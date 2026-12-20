@@ -542,6 +542,7 @@ func (d *Daemon) buildAgentReloadLaunch(session *protocol.Session, opts ptybacke
 		return nil, err
 	}
 	launch.Profile, launch.Lifetime, launch.Monitor = session.ProfileID, lifetime, d.monitorLaunch(session.ID)
+	launch.WorkedFolders = d.workedFolders(session.ProfileID)
 	launch.InitialPrompt = d.sessionMonitor(session.ID).OwedInitialPrompt()
 	return launch, nil
 }

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -24,63 +23,31 @@ type codexFolderTrust struct {
 	path       string
 	repository string
 	saved      string
-	worked     bool
 }
 
-func (r *codexShared) readCodexFolderTrust(path, profile string) (codexFolderTrust, error) {
+func (r *codexShared) readCodexFolderTrust(path string) (codexFolderTrust, error) {
 	config, err := readCodexTrust(codexConfigPath(harness.UserEnv(r.host)))
 	if err != nil {
 		return codexFolderTrust{}, err
 	}
-	return assessCodexFolderTrust(path, config, r.host.Sessions().StartedDirectories(profile)), nil
+	return assessCodexFolderTrust(path, config), nil
 }
 
-func assessCodexFolderTrust(path string, config *codexTrustConfig, workedDirectories []string) codexFolderTrust {
+func assessCodexFolderTrust(path string, config *codexTrustConfig) codexFolderTrust {
 	trust := codexFolderTrust{path: path, repository: path}
-	worktrees := repositoryWorktrees(path)
-	if len(worktrees) > 0 {
-		trust.repository = worktrees[0]
+	if top := git.RepositoryTop(path); top != "" {
+		if worktrees := git.RepositoryWorktrees(top); len(worktrees) > 0 {
+			trust.repository = worktrees[0]
+		}
 	}
 	if trust.saved = config.level(path); trust.saved == "" {
 		trust.saved = config.level(trust.repository)
 	}
-	trust.worked = slices.ContainsFunc(append([]string{path}, worktrees...), func(directory string) bool {
-		return slices.Contains(workedDirectories, directory)
-	})
 	return trust
 }
 
-func repositoryWorktrees(path string) []string {
-	if top := git.RepositoryTop(path); top != "" {
-		return git.RepositoryWorktrees(top)
-	}
-	return nil
-}
-
-func workedInRepository(repository string, workedDirectories []string, originOf func(repository string) string) bool {
-	origin, originRead := "", false
-	seen := map[string]bool{}
-	for _, directory := range workedDirectories {
-		worktrees := repositoryWorktrees(directory)
-		if len(worktrees) == 0 || seen[worktrees[0]] {
-			continue
-		}
-		seen[worktrees[0]] = true
-		if worktrees[0] == repository {
-			return true
-		}
-		if !originRead {
-			origin, originRead = originOf(repository), true
-		}
-		if origin != "" && originOf(worktrees[0]) == origin {
-			return true
-		}
-	}
-	return false
-}
-
-func (t codexFolderTrust) known() bool {
-	return t.saved == codexTrusted || t.saved == "" && t.worked
+func (t codexFolderTrust) known(userTrusts bool) bool {
+	return t.saved == codexTrusted || t.saved == "" && userTrusts
 }
 
 func (h codexHarness) trustCodexFolder(folder string) error {
@@ -96,26 +63,26 @@ func (h codexHarness) trustCodexFolder(folder string) error {
 	return config.addTrusted(folder)
 }
 
-func (h codexHarness) refuseUnknownCodexFolder(cwd, profile string) error {
+func (h codexHarness) refuseUnknownCodexFolder(cwd string, userTrusts bool) error {
 	h.trust.Lock()
 	defer h.trust.Unlock()
 	config, err := readCodexTrust(codexConfigPath(harness.UserEnv(h.host)))
 	if err != nil {
 		return err
 	}
-	return checkUnattendedCodexFolder(cwd, config, h.host.Sessions().StartedDirectories(profile), h.host.RepositoryOrigin)
+	return checkUnattendedCodexFolder(cwd, config, userTrusts)
 }
 
-func checkUnattendedCodexFolder(path string, config *codexTrustConfig, workedDirectories []string, originOf func(repository string) string) error {
-	trust := assessCodexFolderTrust(path, config, workedDirectories)
+func checkUnattendedCodexFolder(path string, config *codexTrustConfig, userTrusts bool) error {
+	trust := assessCodexFolderTrust(path, config)
 	switch {
 	case trust.saved == codexTrusted:
 		return nil
 	case trust.saved != "":
 		return fmt.Errorf("the Codex config saves %s as %s, so an automation does not run Codex there; trust the folder in Codex to let it run", trust.path, trust.saved)
-	case !trust.worked && !workedInRepository(trust.repository, workedDirectories, originOf):
+	case !userTrusts:
 		return &harness.FixableError{
-			Message: fmt.Sprintf("no agent has worked in %s, its repository or another checkout of that repository in attn, and Codex does not trust it, so an automation will not trust it for you; open Codex there once and choose to trust it, or work there with any agent first", trust.path),
+			Message: fmt.Sprintf("%s is outside the projects folder and the Notebook, no agent has worked in it, its repository or another checkout of that repository in attn, and Codex does not trust it, so an automation will not trust it for you; open Codex there once and choose to trust it, or work there with any agent first", trust.path),
 			Fix:     harness.Fix{Harness: codexID, Dir: trust.repository},
 		}
 	}

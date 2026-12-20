@@ -331,6 +331,23 @@ Yes, when it is the agent's only tile. Cmd+W (Ctrl+Shift+W on Linux) on it, or C
 </details>
 
 <details>
+<summary>Does an agent ask me to trust its folder?</summary>
+
+Not in a folder Attn knows you trust. Claude Code and Codex ask whether to trust a folder the first time they work there. Attn settles that question before the agent starts when the folder is in one of these places:
+
+- The projects folder of the machine that runs the agent (`projects_directory`, `~/projects` by default), or any folder under it.
+- The profile's Notebook, where crew homes are, or any folder under it.
+- A folder where an agent session in the profile has started a conversation, on any machine.
+- A repository where an agent session in the profile has started a conversation: any folder in it, any of its worktrees, and any other clone with the same `origin`.
+
+The rule holds for every way Attn starts an agent: a session you open, a delegation, an automation run, and a crew member. For Claude Code, Attn saves the trust in `.claude.json` on the main repository, or on the folder itself outside a repository, and notes it in the daemon log. Remove that entry to take the trust back. For Codex, Attn answers the question for the session and writes nothing to `config.toml`, as [shared Codex](using-shared-codex.md#folder-trust) describes. A folder you marked untrusted in Codex stays untrusted.
+
+In any other folder the harness asks, and the session waits for you at the question. `attn state explain` names it. An automation run never waits at the question. It fails and says why, as [Automations](automations.md) describes.
+
+OpenCode, agy and Pi chats start without a folder-trust question. Pi skips a folder's own `.pi` settings and extensions until you trust the folder in Pi.
+</details>
+
+<details>
 <summary>Why can't I resume a closed session?</summary>
 
 Resume starts the session's own harness in the session's saved directory, with the model and effort the session launched with. Attn warns you when that directory is now on a different branch.

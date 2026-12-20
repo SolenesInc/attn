@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,8 +17,12 @@ const folderTrustChoice = "Yes, I trust this folder"
 
 func spawnClaudeAtFolderTrust(t *testing.T, w *world, app *testworld.Peer, prompt string) string {
 	t.Helper()
+	untrusted, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	w.AskFolderTrustAtNextBoot()
-	id := w.Spawn(app, fakeagent.Claude, w.Path("shop"), func(m *protocol.SpawnSessionMessage) {
+	id := w.Spawn(app, fakeagent.Claude, untrusted, func(m *protocol.SpawnSessionMessage) {
 		m.InitialPrompt = protocol.Ptr(prompt)
 	})
 	app.AwaitScreen(id, folderTrustChoice)

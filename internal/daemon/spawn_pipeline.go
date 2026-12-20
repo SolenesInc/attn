@@ -24,25 +24,24 @@ import (
 )
 
 type internalSpawnPolicy struct {
-	command                *store.TerminalCommand
-	installWorkflowSkill   bool
-	requireWorkflowSkill   bool
-	recordsRepositoryTrust bool
-	parentSessionID        protocol.SessionID
-	launchPlacement        *launchPlacement
-	unattendedLaunch       launchcontract.UnattendedLaunchSpec
-	approvalRoute          launchcontract.ApprovalRoute
-	preserveApprovalRoute  bool
-	userStarted            bool
-	fromLedger             bool
-	startsLaunching        bool
-	onlyIfHidden           bool
-	resumesLaunch          bool
-	launchCtx              context.Context
-	beforeTerminal         func() error
-	start                  *checkout.Admission
-	requester              *wsClient
-	opener                 terminalClient
+	command               *store.TerminalCommand
+	installWorkflowSkill  bool
+	requireWorkflowSkill  bool
+	parentSessionID       protocol.SessionID
+	launchPlacement       *launchPlacement
+	unattendedLaunch      launchcontract.UnattendedLaunchSpec
+	approvalRoute         launchcontract.ApprovalRoute
+	preserveApprovalRoute bool
+	userStarted           bool
+	fromLedger            bool
+	startsLaunching       bool
+	onlyIfHidden          bool
+	resumesLaunch         bool
+	launchCtx             context.Context
+	beforeTerminal        func() error
+	start                 *checkout.Admission
+	requester             *wsClient
+	opener                terminalClient
 }
 
 type spawnRequest struct {
@@ -949,9 +948,7 @@ func (d *Daemon) buildAgentSpawnLaunch(req *spawnRequest, plan *spawnPlan) (*Age
 	launch.InstallAttnStack = req.policy.installWorkflowSkill && d.on(setting.AttnStackEnabled)
 	launch.AddedTerminal = req.addsTerminal
 	launch.FreshCost = req.existingSession == nil && req.resumeSessionID == ""
-	if req.policy.recordsRepositoryTrust {
-		launch.RepositoryTrust = &harness.RepositoryTrust{KnownOrigins: d.store.StartedRepositoryOrigins(req.profile.ID)}
-	}
+	launch.WorkedFolders = d.workedFolders(req.profile.ID)
 	plan.spawnOpts = withLifecycleID(plan.spawnOpts)
 	return launch, nil
 }

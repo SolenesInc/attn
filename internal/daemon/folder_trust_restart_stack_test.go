@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,11 @@ func TestACaptureWaitsForTheFolderTrustAnswerAcrossADaemonRestart(t *testing.T) 
 	s.Start()
 	app := s.TrustedApp()
 	cli := s.Client()
-	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
+	untrusted, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude"), Cwd: protocol.Ptr(untrusted)})
 	s.AskFolderTrustAtNextBoot()
 	id := string(startCrew(t, cli, "chief", "").SessionID)
 	app.AwaitScreen(id, folderTrustChoice)

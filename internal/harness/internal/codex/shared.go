@@ -193,7 +193,7 @@ func (r *codexShared) admit(profile, conversation string) error {
 	return nil
 }
 
-func (r *codexShared) prepareLaunch(terminal harness.TerminalID, cwd, profile string, unattended bool, configured string) (remote, launchExecutable string, err error) {
+func (r *codexShared) prepareLaunch(terminal harness.TerminalID, cwd, profile string, userTrusts bool, configured string) (remote, launchExecutable string, err error) {
 	remote, err = r.openView(terminal, profile)
 	if err != nil {
 		return "", "", err
@@ -205,16 +205,14 @@ func (r *codexShared) prepareLaunch(terminal harness.TerminalID, cwd, profile st
 	if _, err := r.ensureServer(r.host.Life().Context(), profile, installed); err != nil {
 		return "", "", err
 	}
-	r.answerTrustIfKnown(terminal, cwd, profile, unattended)
+	r.answerTrustIfKnown(terminal, cwd, userTrusts)
 	r.refreshInstalledSoon()
 	return remote, r.terminalBinary(profile, installed), nil
 }
 
-func (r *codexShared) answerTrustIfKnown(terminal harness.TerminalID, cwd, profile string, unattended bool) {
-	if !unattended {
-		if trust, err := r.readCodexFolderTrust(cwd, profile); err != nil || !trust.known() {
-			return
-		}
+func (r *codexShared) answerTrustIfKnown(terminal harness.TerminalID, cwd string, userTrusts bool) {
+	if trust, err := r.readCodexFolderTrust(cwd); err != nil || !trust.known(userTrusts) {
+		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1155,18 +1153,18 @@ func (r *codexShared) terminalShowing(profile, conversation string) (harness.Ter
 	return found.terminal, true
 }
 
-func (r *codexShared) relaunch(terminal harness.TerminalID, cwd, profile string, unattended bool, configured string) (remote, launchExecutable string, err error) {
+func (r *codexShared) relaunch(terminal harness.TerminalID, cwd, profile string, userTrusts bool, configured string) (remote, launchExecutable string, err error) {
 	r.mu.Lock()
 	v := r.views[terminal]
 	r.mu.Unlock()
 	if v == nil {
-		return r.prepareLaunch(terminal, cwd, profile, unattended, configured)
+		return r.prepareLaunch(terminal, cwd, profile, userTrusts, configured)
 	}
 	installed, err := r.binary(configured)
 	if err != nil {
 		return "", "", err
 	}
-	r.answerTrustIfKnown(terminal, cwd, v.profile, unattended)
+	r.answerTrustIfKnown(terminal, cwd, userTrusts)
 	if _, err := r.ensureServer(r.host.Life().Context(), v.profile, ""); err != nil {
 		r.host.Logf("shared Codex: relaunching terminal %s before its app-server answers: %v", terminal, err)
 	}

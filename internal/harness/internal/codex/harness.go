@@ -113,7 +113,7 @@ func (h codexHarness) Terminal(t harness.TerminalID, e harness.TerminalEvent) {
 func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harness.Command, error) {
 	unattended := !req.Unattended.IsZero()
 	if unattended {
-		if err := h.refuseUnknownCodexFolder(req.Dir, req.Profile); err != nil {
+		if err := h.refuseUnknownCodexFolder(req.Dir, req.TrustedFolder); err != nil {
 			return harness.Command{}, err
 		}
 	}
@@ -132,9 +132,9 @@ func (h codexHarness) Launch(_ context.Context, req harness.LaunchRequest) (harn
 	var remote, executable string
 	var err error
 	if req.Reason == harness.Reload {
-		remote, executable, err = h.shared.relaunch(req.Terminal, req.Dir, req.Profile, unattended, configured)
+		remote, executable, err = h.shared.relaunch(req.Terminal, req.Dir, req.Profile, req.TrustedFolder, configured)
 	} else {
-		remote, executable, err = h.shared.prepareLaunch(req.Terminal, req.Dir, req.Profile, unattended, configured)
+		remote, executable, err = h.shared.prepareLaunch(req.Terminal, req.Dir, req.Profile, req.TrustedFolder, configured)
 	}
 	if err != nil {
 		return harness.Command{}, err

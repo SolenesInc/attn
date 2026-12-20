@@ -109,7 +109,8 @@ type LaunchRequest struct {
 	Unattended    launchcontract.UnattendedLaunchSpec
 	Guidance      prompts.Launch
 	AwarenessDirs []string
-	Trust         *RepositoryTrust
+	// TrustedFolder is true when attn knows the user trusts Dir, so the harness settles its folder-trust question instead of asking it.
+	TrustedFolder bool
 	Note          json.RawMessage
 	// Lifecycle names this run of the terminal, minted before the launch.
 	Lifecycle string
@@ -145,11 +146,6 @@ type LaunchOptions struct {
 	Model       string
 	Effort      string
 	ContextCap  int
-}
-
-// RepositoryTrust names the repositories whose folders an automation may trust for the harness.
-type RepositoryTrust struct {
-	KnownOrigins []string
 }
 
 // Command is what the terminal runs. Dir is the folder the harness asks for, or "" for the session's.

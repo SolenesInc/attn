@@ -77,7 +77,7 @@ Preconditions:
 ]}
 ```
 
-- Trust the run folder in Codex. A Codex run in a folder no agent has worked in fails with `no agent has worked in <dir> ... and Codex does not trust it`. Start a session there and send it one prompt, so a conversation starts: `wsctl add-session --cwd $R --agent codex --label trust-run --id trust-run --place`, find its terminal in `wsctl list`, and run `wsctl input --id <terminal> --text "hello" --enter`. The prompt has to be typed: Codex trusts a folder only after a conversation starts in it. The drawer's "Trust folder in Codex" button on a failed run opens such a session and leaves the typing to you. Wait until `./attn agent peek trust-run` no longer shows `working`.
+- Trust the run folder in Codex. A Codex run in a folder outside the projects folder and the Notebook that no agent has worked in fails with `<dir> is outside the projects folder and the Notebook, no agent has worked in it ... and Codex does not trust it`. Start a session there and send it one prompt, so a conversation starts: `wsctl add-session --cwd $R --agent codex --label trust-run --id trust-run --place`, find its terminal in `wsctl list`, and run `wsctl input --id <terminal> --text "hello" --enter`. The prompt has to be typed: Codex trusts a folder only after a conversation starts in it. The drawer's "Trust folder in Codex" button on a failed run opens such a session and leaves the typing to you. Wait until `./attn agent peek trust-run` no longer shows `working`.
 - Write a manual definition with the folder's paths filled in. Leave out `launch.executable`: the daemon refuses it for `driver: codex`, because every Codex session runs on its profile's shared app server, and the instance's env already routes Codex to the mock agent.
 
 ```bash
@@ -242,7 +242,7 @@ EOF
 - A review run fires on the next pull request refresh (`wsctl refresh-prs`), not immediately when the mock GitHub changes; the mock lists `owner/repo#42` only after `/__control/head` sets a commit.
 - The first GitHub observation after applying or enabling records existing review requests without starting runs; trigger a fresh request afterward.
 - Disabling an automation cancels runs whose agent has not started; already-started runs stay `pending` until their first turn or exit, and delivered runs keep their sessions.
-- Codex runs require a trusted folder (worked in by a profile session, in the same repository or `origin`, or already trusted in Codex config), and Claude runs require Claude folder/repository trust (or a prior profile session on the same `origin`, or `hasTrustDialogAccepted` in `.claude.json`); otherwise the run fails before launch.
+- Codex and Claude runs require a folder attn knows the user trusts (`docs/guide/reference/sessions.md`, "Does an agent ask me to trust its folder?"), or one the harness's own config already trusts; otherwise the run fails before launch. The instance's `projects_directory` defaults to your real `~/projects`, so put the run folder elsewhere to drive the refusal.
 - A Codex run sitting on a modal or bootstrap screen stays `pending` across daemon restarts until its first turn starts or it exits.
 - Mock conversations are resumable only with `"resumable": true` in the fixture; otherwise closing a singleton leaves nothing to resume and the next occurrence starts a fresh session and seed.
 - Closing a session keeps attn's copy of its conversation, so deleting a mock transcript after a close does not make a singleton unresumable; use `wsctl kill-session` before deleting the transcript to test the unresumable path.

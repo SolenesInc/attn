@@ -73,7 +73,12 @@ the vision check and the model call spare. Rules for adding claims:
   dialog (`"Yes, I trust this folder"`, appears 0.8–2.2 s after start; no title
   or SessionStart fired while open; `"No, exit"` exits 1) writes
   `projects[<main repo>].hasTrustDialogAccepted` `[2.1.319]`. Mirror this in
-  `internal/harness/internal/claude/trust.go`.
+  `internal/harness/internal/claude/trust.go`. The dialog's heading is now
+  `"Trust this folder?"` over the folder's path, with the same choices, and
+  while it is open attn's program status reads `blocked_permission` with
+  detail `trust this folder`, so the session reads `pending_approval`.
+  `projects[<folder>].hasTrustDialogAccepted` written before launch skips it for
+  a folder outside git `[2.1.353]`.
 - **Isolated `CLAUDE_CONFIG_DIR`:** starts logged out and opens the theme
   picker unless `<config>/.claude.json` sets `hasCompletedOnboarding: true`,
   `theme: "dark"`, and `projects[<cwd>].hasTrustDialogAccepted: true`

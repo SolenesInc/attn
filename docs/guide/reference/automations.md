@@ -277,7 +277,7 @@ Runs start unattended, with an approval reviewer in your place, so a routine per
 
 Only when you already do. A Claude run starts when either of these is true:
 
-- An agent session in the automation's profile has started a conversation in a repository with the same `origin`, on any machine. Attn then records Claude's trust on the main repository in `.claude.json` before the run starts, and notes it in the daemon log. Remove that entry to take the trust back.
+- Attn knows you trust the folder, as [Sessions](sessions.md) describes under "Does an agent ask me to trust its folder?". Attn then records Claude's trust in `.claude.json` before the run starts.
 - Claude already trusts the folder or its repository.
 
 In any other folder the run fails, says why, and Claude does not start. Choose **Trust folder in Claude** on the failed automation in the drawer, or open Claude there yourself, and trust the folder. The next run then starts.
@@ -288,7 +288,7 @@ In any other folder the run fails, says why, and Claude does not start. Choose *
 
 Only when you already do. A Codex run starts when either of these is true:
 
-- An agent session in the automation's profile has worked in the folder, anywhere in its repository, or in another checkout of the same repository (the same `origin`).
+- Attn knows you trust the folder, as [Sessions](sessions.md) describes under "Does an agent ask me to trust its folder?".
 - Codex already trusts the folder or its repository.
 
 A review run in Attn's own copy of a repository passes once you have worked in your own checkout of it.

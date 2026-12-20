@@ -33,17 +33,27 @@ func readClaudeTrust(toolHome string) (map[string]map[string]any, error) {
 	return config.Projects, nil
 }
 
-func claudeTrustsCurrentRepository(toolHome string) bool {
+func claudeTrustsCurrentFolder(toolHome string) bool {
 	projects, err := readClaudeTrust(toolHome)
 	if err != nil {
 		return false
 	}
-	out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if out, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output(); err == nil {
+		main := filepath.Dir(strings.TrimSpace(string(out)))
+		return projects[main]["hasTrustDialogAccepted"] == true
+	}
+	cwd, err := os.Getwd()
 	if err != nil {
 		return false
 	}
-	main := filepath.Dir(strings.TrimSpace(string(out)))
-	return projects[main]["hasTrustDialogAccepted"] == true
+	for dir := cwd; ; dir = filepath.Dir(dir) {
+		if projects[dir]["hasTrustDialogAccepted"] == true {
+			return true
+		}
+		if filepath.Dir(dir) == dir {
+			return false
+		}
+	}
 }
 
 func setClaudeTrust(toolHome, dir string) error {

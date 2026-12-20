@@ -79,16 +79,15 @@ func (d *Daemon) marshalLaunchRequest(req *spawnRequest, policy launchPolicy) ([
 }
 
 type launchPolicy struct {
-	Command                *store.TerminalCommand              `json:"command,omitempty"`
-	InstallWorkflowSkill   bool                                `json:"install_workflow_skill,omitempty"`
-	RequireWorkflowSkill   bool                                `json:"require_workflow_skill,omitempty"`
-	RecordsRepositoryTrust bool                                `json:"records_repository_trust,omitempty"`
-	ParentSessionID        protocol.SessionID                  `json:"parent_session_id,omitempty"`
-	UnattendedLaunch       launchcontract.UnattendedLaunchSpec `json:"unattended_launch,omitzero"`
-	ApprovalRoute          launchcontract.ApprovalRoute        `json:"approval_route,omitempty"`
-	PreserveApprovalRoute  bool                                `json:"preserve_approval_route,omitempty"`
-	UserStarted            bool                                `json:"user_started,omitempty"`
-	StartsLaunching        bool                                `json:"starts_launching,omitempty"`
+	Command               *store.TerminalCommand              `json:"command,omitempty"`
+	InstallWorkflowSkill  bool                                `json:"install_workflow_skill,omitempty"`
+	RequireWorkflowSkill  bool                                `json:"require_workflow_skill,omitempty"`
+	ParentSessionID       protocol.SessionID                  `json:"parent_session_id,omitempty"`
+	UnattendedLaunch      launchcontract.UnattendedLaunchSpec `json:"unattended_launch,omitzero"`
+	ApprovalRoute         launchcontract.ApprovalRoute        `json:"approval_route,omitempty"`
+	PreserveApprovalRoute bool                                `json:"preserve_approval_route,omitempty"`
+	UserStarted           bool                                `json:"user_started,omitempty"`
+	StartsLaunching       bool                                `json:"starts_launching,omitempty"`
 }
 
 func wireLaunch(stored store.SessionLaunch) *protocol.SessionLaunch {
@@ -108,7 +107,7 @@ func wireLaunch(stored store.SessionLaunch) *protocol.SessionLaunch {
 func launchPolicyOf(p internalSpawnPolicy) launchPolicy {
 	return launchPolicy{
 		Command: p.command, InstallWorkflowSkill: p.installWorkflowSkill, RequireWorkflowSkill: p.requireWorkflowSkill,
-		RecordsRepositoryTrust: p.recordsRepositoryTrust, ParentSessionID: p.parentSessionID, UnattendedLaunch: p.unattendedLaunch,
+		ParentSessionID: p.parentSessionID, UnattendedLaunch: p.unattendedLaunch,
 		ApprovalRoute: p.approvalRoute, PreserveApprovalRoute: p.preserveApprovalRoute, UserStarted: p.userStarted, StartsLaunching: p.startsLaunching,
 	}
 }
@@ -119,7 +118,7 @@ func (r launchRequest) resumed() (*protocol.SpawnSessionMessage, internalSpawnPo
 	p := r.Policy
 	return &msg, internalSpawnPolicy{
 		command: p.Command, installWorkflowSkill: p.InstallWorkflowSkill, requireWorkflowSkill: p.RequireWorkflowSkill,
-		recordsRepositoryTrust: p.RecordsRepositoryTrust, parentSessionID: p.ParentSessionID, unattendedLaunch: p.UnattendedLaunch,
+		parentSessionID: p.ParentSessionID, unattendedLaunch: p.UnattendedLaunch,
 		approvalRoute: p.ApprovalRoute, preserveApprovalRoute: p.PreserveApprovalRoute, userStarted: p.UserStarted, startsLaunching: p.StartsLaunching,
 		resumesLaunch: true,
 	}

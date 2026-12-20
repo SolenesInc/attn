@@ -180,8 +180,10 @@ It never touches the member's markdown files.
 
 A member with no `--cwd` works in its home, so Attn saves the home as trusted in
 Claude Code's or Codex's config when a session starts, and the harness doesn't
-ask whether to trust it. With `--cwd`, Attn saves nothing and the harness asks as
-usual. A folder you marked untrusted in Codex stays untrusted.
+ask whether to trust it. With `--cwd`, the harness asks only in a folder Attn
+doesn't know you trust, as [Sessions](sessions.md) describes under "Does an
+agent ask me to trust its folder?". A folder you marked untrusted in Codex stays
+untrusted.
 
 By default, a member starts on its own unnumbered desktop named after the
 member. Attn creates that desktop when the member's session starts, and removes

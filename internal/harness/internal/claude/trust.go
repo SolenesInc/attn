@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -30,46 +29,39 @@ type claudeCheckout struct {
 }
 
 func (h claudeHarness) settleFolderTrust(req harness.LaunchRequest) error {
-	trust := req.Trust
-	if trust == nil {
+	unattended := !req.Unattended.IsZero()
+	if !unattended && !req.TrustedFolder {
 		return nil
 	}
-	unattended := !req.Unattended.IsZero()
 	cwd := git.CanonicalizePath(req.Dir)
 	checkout := readClaudeCheckout(cwd)
+	folder := cmp.Or(checkout.repository, cwd)
 	config := claudeConfigPath(harness.UserEnv(h.host))
 	projects, err := readClaudeProjects(config)
 	if err != nil {
 		if unattended {
 			return fmt.Errorf("an automation cannot check whether Claude trusts %s: %w", req.Dir, err)
 		}
-		h.host.Logf("delegation launch: Claude may ask whether to trust %s: %v", req.Dir, err)
+		h.host.Logf("agent launch: Claude may ask whether to trust %s: %v", req.Dir, err)
 		return nil
 	}
 	if claudeHasTrust(projects, cwd, checkout) {
 		return nil
 	}
-	origin := ""
-	if checkout.repository != "" {
-		origin = h.host.RepositoryOrigin(checkout.repository)
-	}
-	if origin == "" || !slices.Contains(trust.KnownOrigins, origin) {
-		if unattended {
-			return &harness.FixableError{
-				Message: fmt.Sprintf("no agent has started a conversation in the repository of %s in this profile, on any machine, and Claude does not trust it, so an automation will not trust it for you; open Claude there once and choose to trust it", req.Dir),
-				Fix:     harness.Fix{Harness: claudeID, Dir: cmp.Or(checkout.repository, cwd)},
-			}
+	if !req.TrustedFolder {
+		return &harness.FixableError{
+			Message: fmt.Sprintf("%s is outside the projects folder and the Notebook, no agent has worked in it or its repository in this profile, on any machine, and Claude does not trust it, so an automation will not trust it for you; open Claude there once and choose to trust it", req.Dir),
+			Fix:     harness.Fix{Harness: claudeID, Dir: folder},
 		}
+	}
+	if err := trustClaudeFolder(config, folder); err != nil {
+		if unattended {
+			return fmt.Errorf("record Claude's trust for %s: %w", folder, err)
+		}
+		h.host.Logf("agent launch: Claude may ask whether to trust %s: %v", folder, err)
 		return nil
 	}
-	if err := trustClaudeFolder(config, checkout.repository); err != nil {
-		if unattended {
-			return fmt.Errorf("record Claude's trust for %s: %w", checkout.repository, err)
-		}
-		h.host.Logf("delegation launch: Claude may ask whether to trust %s: %v", checkout.repository, err)
-		return nil
-	}
-	h.host.Logf("agent launch: saved %s as trusted in Claude's config %s, since an agent session started a conversation in %s", checkout.repository, config, origin)
+	h.host.Logf("agent launch: saved %s as trusted in Claude's config %s, since the user trusts it", folder, config)
 	return nil
 }
 

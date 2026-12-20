@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
+	"github.com/victorarias/attn/internal/foldertrust"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/hooks"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -36,7 +37,7 @@ type AgentLaunch struct {
 	AddedTerminal        bool
 	FreshCost            bool
 	StartedAt            time.Time
-	RepositoryTrust      *harness.RepositoryTrust
+	WorkedFolders        foldertrust.Worked
 }
 
 func encodeAgentLaunch(launch *AgentLaunch) (*string, error) {
@@ -81,6 +82,7 @@ func (d *Daemon) prepareMachineAgent(ctx context.Context, sessionID protocol.Ses
 		}
 	}
 	req := launchRequestOf(sessionID, *opts, launch, reload)
+	req.TrustedFolder = d.userTrustsFolder(launch.Profile, cwd, launch.WorkedFolders)
 	command, err := d.adapterOf(opts.Agent, launch.Kind).Launch(ctx, req)
 	if err != nil {
 		d.abortLaunch(sessionID)
@@ -107,7 +109,7 @@ func launchRequestOf(sessionID protocol.SessionID, opts ptybackend.SpawnOptions,
 			ContextCap: opts.ContextWindowCap,
 		},
 		Executable: opts.Executable, Unattended: opts.UnattendedLaunch,
-		Guidance: launch.Context, AwarenessDirs: launch.AwarenessDirs, Trust: launch.RepositoryTrust,
+		Guidance: launch.Context, AwarenessDirs: launch.AwarenessDirs,
 		Lifecycle: opts.LifecycleID, Owner: launch.Owner,
 	}
 	switch {

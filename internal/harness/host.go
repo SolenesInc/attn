@@ -48,7 +48,6 @@ type Host interface {
 	RegisterSocketCommand(cmd string, fn func(ctx context.Context, msg any) protocol.Response)
 	RegisterCatalogCommand(name string, handler command.Handler)
 	RegisterProfileSnapshot(s ProfileSnapshot) (changed func(profiles ...string))
-	RepositoryOrigin(repository string) string
 	DataDir() string
 	DaemonSocket() string
 }
@@ -95,7 +94,6 @@ type HostSessions interface {
 	Conversation(id SessionID) string
 	Hidden(id SessionID) bool
 	MirrorLabel(id SessionID)
-	StartedDirectories(profile string) []string
 	LaunchInfo(id SessionID, agent ID) SessionLaunchInfo
 	Instructions(id SessionID, agentTools bool) string
 	Reload(id SessionID, cols, rows int) error

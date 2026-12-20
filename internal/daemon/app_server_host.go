@@ -156,10 +156,6 @@ func (h adapterHost) RegisterProfileSnapshot(s harness.ProfileSnapshot) func(pro
 	}
 }
 
-func (h adapterHost) RepositoryOrigin(repository string) string {
-	return h.d.repositoryOrigin(gitTask{Kind: gitTaskSessionIdentity, Lane: gitInteractive}, repository)
-}
-
 type hostClock adapterHost
 
 func (c hostClock) Now() time.Time { return c.d.clock.Now() }
@@ -232,9 +228,6 @@ func (h hostSessions) Lifetime(id harness.SessionID) (harness.ID, harness.Kind, 
 func (h hostSessions) Conversation(id harness.SessionID) string { return h.d.serverConversation(id) }
 func (h hostSessions) Hidden(id harness.SessionID) bool         { return h.d.hidden(id) }
 func (h hostSessions) MirrorLabel(id harness.SessionID)         { h.d.mirrorLabel(id) }
-func (h hostSessions) StartedDirectories(profile string) []string {
-	return h.d.store.StartedConversationDirectories(profile)
-}
 func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness.SessionLaunchInfo {
 	route, _ := h.d.intendedApprovalRoute(id)
 	intent, _ := h.d.store.LaunchIntent(id)
