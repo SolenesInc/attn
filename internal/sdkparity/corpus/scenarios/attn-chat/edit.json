@@ -1,6 +1,7 @@
 {
   "files": {
-    "work/notes.txt": "draft notes\n"
+    "work/notes.txt": "draft notes\n",
+    "work/.claude/settings.json": "{\"permissions\":{\"defaultMode\":\"default\"}}\n"
   },
   "queries": [
     {

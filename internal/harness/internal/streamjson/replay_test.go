@@ -66,7 +66,7 @@ func optionsOf(t *testing.T, q sdkparity.QuerySpec) queryOptions {
 
 func standFor(t *testing.T, e corpus.Entry) stand {
 	dir := corpusDir(t)
-	return stand{scenario: filepath.Join(dir, "scenarios", e.Name+".json"), recording: filepath.Join(dir, "recordings", e.Name)}
+	return stand{scenario: filepath.Join(dir, "scenarios", e.Name+".json"), recording: filepath.Join(dir, "recordings", e.Name), files: e.Scenario.Files}
 }
 
 // replay is a scenario's run of attn's chat: what the scenario sends, interrupts and ends is what a person and attn

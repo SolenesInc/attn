@@ -1,6 +1,7 @@
 {
   "files": {
-    "work/README.md": "A file the subagent reads.\n"
+    "work/README.md": "A file the subagent reads.\n",
+    "work/.claude/settings.json": "{\"permissions\":{\"defaultMode\":\"default\"}}\n"
   },
   "queries": [
     {

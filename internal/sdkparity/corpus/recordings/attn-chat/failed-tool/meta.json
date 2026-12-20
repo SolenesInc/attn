@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/failed-tool",
-  "scenario_sha256": "9acd84599c9e054a25fbf3d0a0bc00751080cb7ee79bf10efb442a714e81ec8f",
+  "scenario_sha256": "1b9b463c0752de9e621a5311341e6acf9d1dfaf7b43beb126a240648376abe5f",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 436,
+  "duration_ms": 619,
   "identical_runs": 10
 }

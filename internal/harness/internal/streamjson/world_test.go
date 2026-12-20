@@ -229,10 +229,13 @@ type world struct {
 	reports   *reports
 }
 
+// stand is the claude a world runs: a scenario's CLI script, or the player of its recording, with the files the
+// scenario's run had under its root.
 type stand struct {
 	scenario  string
 	recording string
 	gated     bool
+	files     map[string]string
 }
 
 func newWorld(t *testing.T, s stand, instructions string) *world {
@@ -254,6 +257,7 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 	if err := os.Symlink(self, w.claude); err != nil {
 		t.Fatal(err)
 	}
+	writeFiles(t, root, s.files)
 	stream := fakeagent.ClaudeStream{Scenario: s.scenario, Recording: s.recording, Out: w.tap}
 	if s.gated {
 		stream.Gate = filepath.Join(root, "gate")
@@ -287,6 +291,20 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 		_ = os.RemoveAll(root)
 	})
 	return w
+}
+
+// writeFiles writes each file under root, by its path from root.
+func writeFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // at is the world laid out under root, as newWorld made it there.

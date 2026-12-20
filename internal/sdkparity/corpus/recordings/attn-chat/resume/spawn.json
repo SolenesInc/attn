@@ -10,6 +10,7 @@
       "--model=opus",
       "--permission-prompt-tool=stdio",
       "--disallowedTools=AskUserQuestion",
+      "--permission-mode=auto",
       "--include-partial-messages",
       "--await-initialize"
     ],
@@ -32,8 +33,9 @@
       "--effort=high",
       "--model=opus",
       "--permission-prompt-tool=stdio",
-      "--resume=ec5c08e0-bb7a-46fe-9b4e-7970eaa5a5ad",
+      "--resume=0d45308e-cada-46ca-a5a7-887cd2ac880c",
       "--disallowedTools=AskUserQuestion",
+      "--permission-mode=auto",
       "--include-partial-messages",
       "--await-initialize"
     ],

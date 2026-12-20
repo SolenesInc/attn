@@ -220,6 +220,45 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	}
 }
 
+// TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode: a chat answers every permission request itself, so a
+// Claude whose settings name no permission mode starts in auto, where Claude Code's own check judges each call, as
+// claude-agent-acp started it. A mode the settings name wins, so the chat passes none and Claude Code starts in it.
+func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
+	mode := func(m string) string { return `{"permissions":{"defaultMode":"` + m + `"}}` }
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		auto  bool
+	}{
+		{"no settings", nil, true},
+		{"user settings without a mode", map[string]string{"home/.claude/settings.json": `{"model":"opus"}`}, true},
+		{"user settings name default", map[string]string{"home/.claude/settings.json": mode("default")}, false},
+		{"user settings name auto", map[string]string{"home/.claude/settings.json": mode("auto")}, false},
+		{"the folder's settings name plan", map[string]string{"work/.claude/settings.json": mode("plan")}, false},
+		{"the folder's local settings name acceptEdits", map[string]string{"work/.claude/settings.local.json": mode("acceptEdits")}, false},
+		{"the folder's settings name bypassPermissions, which Claude ignores there", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
+			w := scripted(t, append(steps, answered("hello", 0.01)...)...)
+			writeFiles(t, w.root, c.files)
+			w.deliver("first", "say hello", harness.VoiceUser)
+			w.release(6)
+			w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
+			spawns, _, err := sdkparity.ReadProcessLogs(w.tap)
+			if err != nil || len(spawns) != 1 {
+				t.Fatalf("read %d spawns: %v", len(spawns), err)
+			}
+			if auto := slices.Contains(spawns[0].Argv, "--permission-mode=auto"); auto != c.auto {
+				t.Fatalf("Claude started as %q, want --permission-mode=auto there: %v", spawns[0].Argv, c.auto)
+			}
+			if i := slices.IndexFunc(spawns[0].Argv, func(a string) bool { return strings.HasPrefix(a, "--permission-mode") }); i >= 0 && spawns[0].Argv[i] != "--permission-mode=auto" {
+				t.Fatalf("Claude started as %q, want no permission mode but auto", spawns[0].Argv)
+			}
+		})
+	}
+}
+
 func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
 		state("running"), assistant("half an answer"), toolUse("toolu_make", "Bash", map[string]any{"command": "make"}), step{"exit": 1})

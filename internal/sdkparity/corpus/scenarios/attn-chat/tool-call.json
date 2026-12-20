@@ -1,4 +1,7 @@
 {
+  "files": {
+    "work/.claude/settings.json": "{\"permissions\":{\"defaultMode\":\"default\"}}\n"
+  },
   "queries": [
     {
       "entry": "startup",

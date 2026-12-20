@@ -66,6 +66,9 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	if dir != "" {
 		o.Cwd = claudesdk.Value(dir)
 	}
+	if !claude.SettingsNameAMode(o.Env, dir) {
+		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
+	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
 	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
 		prompt.Append = claudesdk.Value(text)
