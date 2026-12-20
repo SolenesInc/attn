@@ -265,3 +265,28 @@ func TestARequestHeldThroughADaemonRestartGetsOneAnswerAfterIt(t *testing.T) {
 		})
 	}
 }
+
+func TestAnInterruptToAChatHoldingARequestAnswersItCancelledAndStartsTheNextTurn(t *testing.T) {
+	const words = "Leave the build alone."
+	fake := approvalFakes()[slices.IndexFunc(approvalFakes(), func(f approvalFake) bool { return f.harness == fakeagent.Codex })]
+	w := newWorld(t, fake.harness)
+	app := w.App()
+	cli := w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, screen, call := heldChat(t, w, app, fake)
+
+	interrupting := len(app.Log())
+	if sent := sendPeerMessage(t, cli, "lead", session, words, "interrupt"); sent.Status != protocol.AgentMsgStatusInterrupted {
+		t.Fatalf("an interrupt to a chat holding a request = %+v, want interrupted", sent)
+	}
+	if got := fake.heard(t, w); got.allowed || !got.cancelled {
+		t.Fatalf("after the interrupt the agent heard %+v, want its request cancelled", got)
+	}
+	if row := screen.awaitRow(func(r chatRow) bool { return r.ID == call.ID && r.Approval.State != "waiting" }); row.Approval.State != "cancelled" {
+		t.Fatalf("the call the interrupt answered shows %+v, want it cancelled", *row.Approval)
+	}
+	testworld.AwaitSessionSince(app, interrupting, session, func(s protocol.Session) bool { return s.State != protocol.SessionStatePendingApproval })
+	if got := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(got, words) {
+		t.Fatalf("after the interrupt the chat took %q, want the interrupt's message", got)
+	}
+}

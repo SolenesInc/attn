@@ -95,26 +95,41 @@ func inputText(input json.RawMessage, keys ...string) string {
 }
 
 func Answer(st *chat.Step, port Port) {
-	person := chat.Person().Name
 	for _, h := range st.Held {
-		if h.Answer.Choice == "" || st.Released(h.Call) {
-			continue
+		if h.Answer.Choice != "" {
+			answer(st, port, h)
 		}
-		shown := chatlog.Approval{Choice: h.Answer.Choice, Words: h.Answer.Words, Rule: h.Answer.Rule}
-		switch h.Answer.Choice {
-		case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways:
-			port.Answer(h.Request, AllowOnce{})
-			shown.State = chatlog.ApprovalAllowed
-		case chatlog.ChoiceRefuse:
-			port.Answer(h.Request, Refuse(person, h.Answer.Words))
-			shown.State = chatlog.ApprovalRefused
-		default:
-			port.Answer(h.Request, Cancelled{Text: person + " stopped this run."})
-			shown.State = chatlog.ApprovalCancelled
-		}
-		port.Show(h.Call, shown)
-		st.Release(h.Call)
 	}
+}
+
+func Cancel(st *chat.Step, port Port) {
+	for _, h := range st.Holds() {
+		if h.Answer.Choice == "" {
+			h.Answer = chatlog.Answer{Call: h.Call, Choice: chatlog.ChoiceCancelled}
+		}
+		answer(st, port, h)
+	}
+}
+
+func answer(st *chat.Step, port Port, h chatlog.Hold) {
+	if st.Released(h.Call) {
+		return
+	}
+	person := chat.Person().Name
+	shown := chatlog.Approval{Choice: h.Answer.Choice, Words: h.Answer.Words, Rule: h.Answer.Rule}
+	switch h.Answer.Choice {
+	case chatlog.ChoiceNow, chatlog.ChoiceSession, chatlog.ChoiceAlways:
+		port.Answer(h.Request, AllowOnce{})
+		shown.State = chatlog.ApprovalAllowed
+	case chatlog.ChoiceRefuse:
+		port.Answer(h.Request, Refuse(person, h.Answer.Words))
+		shown.State = chatlog.ApprovalRefused
+	default:
+		port.Answer(h.Request, Cancelled{Text: person + " stopped this run."})
+		shown.State = chatlog.ApprovalCancelled
+	}
+	port.Show(h.Call, shown)
+	st.Release(h.Call)
 }
 
 func Drop(st *chat.Step, port Port) {

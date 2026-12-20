@@ -705,6 +705,10 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 			h.run.stopped = true
 		}
 		h.run.cancelled = true
+		approval.Cancel(s.Step, port{h, s})
+		if s.failed != nil {
+			return s.failed
+		}
 		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
 	}
 	if s.Switching() {
