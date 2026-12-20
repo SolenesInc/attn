@@ -239,7 +239,7 @@ func TestTheCallThatStartedASubagentCountsTheSubagentsCallsThatWaitOnAnAnswer(t 
 		t.Fatalf("the subagent's row counts %v waiting calls, want 1: %v", got, s.rows()[1])
 	}
 	page := readRows(t, chat, timeline.Query{From: 2, To: 4, Work: "c2"})
-	if got := page[1]["approval"]; !reflect.DeepEqual(got, map[string]any{"state": "waiting"}) {
+	if got := page[1]["approval"]; !reflect.DeepEqual(got, map[string]any{"state": "waiting", "command": "git push"}) {
 		t.Fatalf("the held call's approval %v", got)
 	}
 	push.Approval = &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}
