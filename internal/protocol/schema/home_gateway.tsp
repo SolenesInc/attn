@@ -13,7 +13,7 @@ using TypeSpec.JsonSchema;
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 27;
+const HOME_GATEWAY_API_VERSION = 28;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -242,6 +242,29 @@ model HomeGatewayPushBellClearResult {
   event: "push_bell_clear_result";
   request_id: string;
   session_id: string;
+  error?: string;
+}
+
+// Since api 28: answers a call a chat of the pairing's profile waits on, as
+// the desktop's chat_approve does. A needs_approval push names the call in its
+// approval, and always's patterns are the ones that push carries. The home
+// answers with chat_approve_result; error is absent on success.
+model HomeGatewayChatApprove {
+  cmd: "chat_approve";
+  request_id: string;
+  session_id: string;
+  call: string;
+  choice: HomeGatewayChatApprovalChoice;
+  patterns?: string[];
+  // refuse: the person's words, which the agent reads.
+  words?: string;
+}
+
+enum HomeGatewayChatApprovalChoice { now, session, always, refuse }
+
+model HomeGatewayChatApproveResult {
+  event: "chat_approve_result";
+  request_id: string;
   error?: string;
 }
 

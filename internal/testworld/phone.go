@@ -419,24 +419,31 @@ type PushAskMeta struct {
 	InlineReply   bool            `json:"inline_reply,omitempty"`
 }
 
+// PushApproval names the call a chat's needs_approval push answers, and the patterns its Always action sends.
+type PushApproval struct {
+	Call     string   `json:"call"`
+	Patterns []string `json:"patterns,omitempty"`
+}
+
 // PushNote is what a phone's Notification Service Extension reads after it opens a push.
 type PushNote struct {
-	V           int          `json:"v"`
-	Type        string       `json:"type"`
-	ID          string       `json:"id"`
-	Time        int64        `json:"time"`
-	HomeID      string       `json:"home_id"`
-	HomeName    string       `json:"home_name"`
-	ProfileID   string       `json:"profile_id"`
-	ProfileName string       `json:"profile_name"`
-	SessionID   string       `json:"session_id"`
-	Title       string       `json:"title"`
-	Kind        string       `json:"kind"`
-	Text        string       `json:"text"`
-	AskID       string       `json:"ask_id"`
-	Ask         *PushAskMeta `json:"ask,omitempty"`
-	InlineReply bool         `json:"inline_reply"`
-	Truncated   bool         `json:"truncated"`
+	V           int           `json:"v"`
+	Type        string        `json:"type"`
+	ID          string        `json:"id"`
+	Time        int64         `json:"time"`
+	HomeID      string        `json:"home_id"`
+	HomeName    string        `json:"home_name"`
+	ProfileID   string        `json:"profile_id"`
+	ProfileName string        `json:"profile_name"`
+	SessionID   string        `json:"session_id"`
+	Title       string        `json:"title"`
+	Kind        string        `json:"kind"`
+	Text        string        `json:"text"`
+	AskID       string        `json:"ask_id"`
+	Ask         *PushAskMeta  `json:"ask,omitempty"`
+	Approval    *PushApproval `json:"approval,omitempty"`
+	InlineReply bool          `json:"inline_reply"`
+	Truncated   bool          `json:"truncated"`
 }
 
 // PushClear is what a phone opens from a silent clear push.

@@ -1078,6 +1078,71 @@
     ],
     "type": "object"
   },
+  "HomeGatewayChatApprovalChoice": {
+    "enum": [
+      "now",
+      "session",
+      "always",
+      "refuse"
+    ],
+    "type": "string"
+  },
+  "HomeGatewayChatApprove": {
+    "properties": {
+      "call": {
+        "type": "string"
+      },
+      "choice": {
+        "$ref": "HomeGatewayChatApprovalChoice.json"
+      },
+      "cmd": {
+        "const": "chat_approve",
+        "type": "string"
+      },
+      "patterns": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "request_id": {
+        "type": "string"
+      },
+      "session_id": {
+        "type": "string"
+      },
+      "words": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "session_id",
+      "call",
+      "choice"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayChatApproveResult": {
+    "properties": {
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "chat_approve_result",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayCheckState": {
     "enum": [
       "open",

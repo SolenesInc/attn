@@ -59,6 +59,7 @@ type Choice struct {
 type RowsQuery struct {
 	From, To, Limit *int
 	Work            *string
+	Waiting         bool
 }
 
 var errNoTimeline = errors.New("its harness keeps no timeline attn can watch")

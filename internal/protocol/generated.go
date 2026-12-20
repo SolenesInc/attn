@@ -3469,6 +3469,9 @@ type ChatRowsMessage struct {
 	// To corresponds to the JSON schema field "to".
 	To *int `json:"to,omitempty,omitzero"`
 
+	// Waiting corresponds to the JSON schema field "waiting".
+	Waiting *bool `json:"waiting,omitempty,omitzero"`
+
 	// Work corresponds to the JSON schema field "work".
 	Work *string `json:"work,omitempty,omitzero"`
 }

@@ -1422,8 +1422,8 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 	working := testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 	agent.AskApproval()
 	testworld.AwaitStateAfter(app, working, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
-	if note := phone.next(); note.Kind != "needs_approval" || note.InlineReply {
-		t.Fatalf("needs_approval push = %+v, want inline_reply=false", note)
+	if note := phone.next(); note.Kind != "needs_approval" || note.InlineReply || note.Approval != nil {
+		t.Fatalf("needs_approval push = %+v, want inline_reply=false and no approval", note)
 	}
 
 	// run_failed is never eligible.

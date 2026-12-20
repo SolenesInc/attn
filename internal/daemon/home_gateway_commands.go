@@ -32,6 +32,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"ask_command_open":  homeGatewayServes((*Daemon).homeGatewayAskCommandOpenLater, askCommandOpenUnread),
 	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
 	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
+	"chat_approve":      homeGatewayServes((*Daemon).homeGatewayChatApproveLater, chatApproveUnread),
 	"crew_start":        homeGatewayServes((*Daemon).homeGatewayCrewStartLater, crewStartUnread),
 	"seed_block_toggle": homeGatewayServes((*Daemon).homeGatewaySeedBlockToggle, seedResultUnread),
 	"seed_body_get":     homeGatewayServes((*Daemon).homeGatewaySeedBodyGet, seedGetUnread),
@@ -103,6 +104,10 @@ func askSeedMentionsUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayAskSeedMentionsResult{Event: "ask_seed_mentions_result", RequestID: to.RequestID, Mentions: []homegateway.HomeGatewaySeedMention{}, Error: &why}
 }
 
+func chatApproveUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayChatApproveResult{Event: "chat_approve_result", RequestID: to.RequestID, Error: &why}
+}
+
 func crewStartUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayCrewStartResult{Event: "crew_start_result", RequestID: to.RequestID, CrewMember: to.CrewMember, Error: &why}
 }
@@ -142,6 +147,27 @@ func pushPrefsSetUnread(to homeGatewayAddress, why string) any {
 func (d *Daemon) homeGatewayCrewStartLater(conn *homeGatewayConn, command homegateway.HomeGatewayCrewStart) error {
 	d.life.Go("homeGatewayCrewStart", func() { d.homeGatewayCrewStart(conn, command) })
 	return nil
+}
+
+func (d *Daemon) homeGatewayChatApproveLater(conn *homeGatewayConn, command homegateway.HomeGatewayChatApprove) error {
+	d.life.Go("homeGatewayChatApprove", func() {
+		result := homegateway.HomeGatewayChatApproveResult{Event: "chat_approve_result", RequestID: command.RequestID}
+		if err := d.homeGatewayChatApprove(conn, command); err != nil {
+			result.Error = protocol.Ptr(err.Error())
+		}
+		_ = homeGatewaySend(conn, result)
+	})
+	return nil
+}
+
+func (d *Daemon) homeGatewayChatApprove(conn *homeGatewayConn, command homegateway.HomeGatewayChatApprove) error {
+	sessionID := protocol.SessionID(command.SessionID)
+	if session := d.store.Get(sessionID); session == nil || session.ProfileID != conn.phone.ProfileID {
+		return fmt.Errorf("session %s is not a session of this pairing's profile", sessionID)
+	}
+	msg := protocol.ChatApproveMessage{Cmd: protocol.CmdChatApprove, RequestID: command.RequestID, SessionID: sessionID, Call: command.Call, Choice: protocol.ChatApprovalChoice(command.Choice), Patterns: command.Patterns, Words: command.Words}
+	_, err := Call[chatAnswer](d.life.Context(), d.router(), msg)
+	return err
 }
 
 func (d *Daemon) homeGatewaySubmitPromptLater(conn *homeGatewayConn, message homegateway.SubmitPrompt) error {
