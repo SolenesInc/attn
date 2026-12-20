@@ -649,12 +649,15 @@ sign-app: ensure-codesign-identity
 release:
 	./scripts/release.sh $(VERSION_TAG)
 
-.PHONY: generate-prompts check-prompts prompt-editor test-prompt-editor
+.PHONY: generate-prompts check-prompts check-sdk-gaps prompt-editor test-prompt-editor
 generate-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen
 
 check-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check
+
+check-sdk-gaps:
+	go run ./scripts/sdk-parity mutate --branches --out "$$(mktemp -d)"
 
 prompt-editor: $(PROMPT_EDITOR_BUNDLE)
 	go run ./cmd/prompt-editor

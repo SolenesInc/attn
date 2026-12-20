@@ -67,6 +67,7 @@ type gapNote struct {
 func mutateCommand(args []string) error {
 	flags := flag.NewFlagSet("mutate", flag.ContinueOnError)
 	outDir := flags.String("out", "", "write mutate.txt and the coverage profile under this folder")
+	branchesOnly := flags.Bool("branches", false, "only check that every unreached branch has a note, without running mutants")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -113,6 +114,18 @@ func mutateCommand(args []string) error {
 		return err
 	}
 
+	if *branchesOnly {
+		branchNotes := map[string]gapNote{}
+		for key, note := range notes {
+			if strings.HasPrefix(key, "branch ") {
+				branchNotes[key] = note
+			}
+		}
+		problems := writeBranchReport(w, blocks, branches, branchNotes)
+		writeStaleNotes(w, branchNotes, nil, branches)
+		return reportProblems(w, problems, reportPath, notesPath)
+	}
+
 	workers := max(1, runtime.NumCPU()/4)
 	fmt.Fprintf(w, "== mutants: %d, %d at a time\n", len(mutants), workers)
 	start = time.Now()
@@ -126,6 +139,10 @@ func mutateCommand(args []string) error {
 	problems = append(problems, writeBranchReport(w, blocks, branches, notes)...)
 	writeStaleNotes(w, notes, results, branches)
 	writeRequests(w, results, branches, notes)
+	return reportProblems(w, problems, reportPath, notesPath)
+}
+
+func reportProblems(w io.Writer, problems []string, reportPath, notesPath string) error {
 	fmt.Fprintf(w, "== report: %s\n", reportPath)
 	if len(problems) > 0 {
 		fmt.Fprintln(w, "== problems")

@@ -205,6 +205,7 @@ run_checks() {
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && targets+=(check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base")
   touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && targets+=(check-migrations "MIGRATION_BASE=$base" check-schema)
   touches '^internal/prompts/|^cmd/promptgen/' && targets+=(check-prompts)
+  touches '^internal/claudesdk/|^internal/sdkparity/corpus/gaps\.txt$|^scripts/sdk-parity/' && targets+=(check-sdk-gaps)
   touches '^scripts/harnesslint/' && targets+=(lint-harness)
   touches '^(pty-host|native|cli|mobile)/' && targets+=(lint-harness-apps)
   touches '^cli/' && targets+=(check-cli)
