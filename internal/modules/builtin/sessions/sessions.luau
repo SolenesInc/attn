@@ -1200,6 +1200,17 @@ local function agents_toggle(working: number, snoozed: number)
 	}, face)
 end
 
+local function step_back()
+	if (view("filter", "text") or "") == "" then
+		more_open = false
+		keep_open("open", false)
+		return
+	end
+	attn.setText("queue.filter.field", "")
+	put("filter/text", nil)
+	attn.focus("queue.filter.field")
+end
+
 local function filter_field()
 	return ui.row({ key = "queue.filter", h = 32, mt = 4, align = "center" }, {
 		ui.field({
@@ -1211,16 +1222,33 @@ local function filter_field()
 				if event.name ~= "Escape" then
 					return attn.focus(if agents:count(groups.TURN) > 0 then "queue.turns" else "queue.groups")
 				end
-				if (view("filter", "text") or "") == "" then
-					more_open = false
-					keep_open("open", false)
-					return
-				end
-				attn.setText("queue.filter.field", "")
-				put("filter/text", nil)
+				step_back()
 			end,
 		}),
 	})
+end
+
+local function word_char(text: string): boolean
+	return utf8.len(text) == 1 and (text:byte() >= 128 or text:match("^%w") ~= nil)
+end
+
+local function typing(key: string, child)
+	if not more_open then
+		return child
+	end
+	return ui.keys({
+		key = key .. ".typing",
+		keys = { { "Escape", "clear the filter or close the list" } },
+		onKey = step_back,
+		onText = function(event)
+			if event.paste or not word_char(event.text) then
+				return
+			end
+			attn.appendText("queue.filter.field", event.text)
+			run("data.put", { path = "filter/text", value = attn.text("queue.filter.field") })
+			attn.focus("queue.filter.field")
+		end,
+	}, { child })
 end
 
 local function desktop_strip()
@@ -1488,7 +1516,7 @@ return {
 			table.insert(queue, ui.box({ h = GAP }))
 		end
 		if agents:count(groups.TURN) > 0 then
-			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { list("queue.turns", { groups.TURN }) }))
+			table.insert(queue, ui.well({ key = "queue.waiting-well" }, { typing("queue.turns", list("queue.turns", { groups.TURN })) }))
 		else
 			table.insert(queue, waiting_head())
 		end
@@ -1500,7 +1528,7 @@ return {
 			if #held == 0 then
 				table.insert(queue, ui.text("Nobody else.", { key = "queue.empty.working", size = 12, color = "muted", px = 8, py = 6 }))
 			end
-			table.insert(queue, list("queue.groups", held, groups.folded(held, view("view", "folded"))))
+			table.insert(queue, typing("queue.groups", list("queue.groups", held, groups.folded(held, view("view", "folded")))))
 		end
 		if agents:count(groups.RUNS) + agents:count(groups.FINISHED) > 0 then
 			table.insert(queue, ui.box({ h = GAP }))

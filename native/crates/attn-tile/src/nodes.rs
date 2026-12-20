@@ -818,7 +818,9 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let autofocus = args.flag("autofocus");
         let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
         let held = keys.bound.clone();
-        let el = children(args);
+        let el = std::mem::take(&mut args.children)
+            .into_iter()
+            .fold(col(), El::child);
         let el = match at.is_empty() {
             true => el,
             false => el.key(at),

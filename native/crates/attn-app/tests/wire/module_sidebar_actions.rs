@@ -1040,3 +1040,48 @@ fn the_sessions_screen_opens_its_member_and_phone_menus_where_attn_s_sidebar_doe
         native
     );
 }
+
+fn typing_look(world: &World) -> Value {
+    json!({
+        "typed": world.screen().find(Target::role("text-input")).and_then(|n| n.value),
+        "in_field": world.screen().focused().is_some_and(|n| n.role == "text-input"),
+        "rows": rows(world),
+    })
+}
+
+/// What the sidebar shows after each step of moving into the open agent list, typing on it a key
+/// a frame, going back to the list and stepping back with Escape twice, and which agent Return
+/// opens after Down twice from the filter.
+fn typed_on_the_list(screen: &str) -> Value {
+    let mut world = started(with_roles(), screen);
+    more_agents(&mut world);
+    let mut steps = Vec::new();
+    world.gesture(|app| app.key(plain(Key::Down)));
+    steps.push(typing_look(&world));
+    world.gesture(|app| app.type_text("t"));
+    steps.push(typing_look(&world));
+    world.gesture(|app| app.type_text("b"));
+    steps.push(typing_look(&world));
+    world.gesture(|app| app.key(plain(Key::Down)));
+    steps.push(typing_look(&world));
+    world.gesture(|app| app.key(plain(Key::Escape)));
+    steps.push(typing_look(&world));
+    world.gesture(|app| app.key(plain(Key::Escape)));
+    steps.push(typing_look(&world));
+    more_agents(&mut world);
+    world.gesture(|app| app.key(plain(Key::Down)));
+    world.gesture(|app| app.key(plain(Key::Down)));
+    world.gesture(|app| app.key(plain(Key::Enter)));
+    json!({"steps": steps, "opens": sent(&world, "desktop_show_session", &["session_id"])})
+}
+
+#[test]
+fn typing_on_the_sessions_screen_s_agent_list_filters_it_as_attn_s_sidebar_does() {
+    let native = typed_on_the_list("");
+    assert_eq!(
+        native["steps"][2]["typed"],
+        json!("tb"),
+        "attn's sidebar moves typing into its filter: {native}"
+    );
+    assert_eq!(typed_on_the_list(MODULE_SCREEN), native);
+}
