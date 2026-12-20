@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestASpawnThatExitsImmediatelyKeepsItsNewScreenAcrossRestart peeks before the daemon program applied the fake PTY host exit event (flaky 2/80, red on main CI; exit_screen_wire_test.go:69)",
+  "at": "2026-12-20T23:29:56.867Z",
+  "detail": "# TestASpawnThatExitsImmediatelyKeepsItsNewScreenAcrossRestart peeks before the daemon program applied the fake PTY host's exit event\n\nCommit 3f3386c2d71227c8cc87073b7b74092c66566515 (Fake-terminal Wire tests run their daemon as a program; seed s-6keh91), internal/daemon/exit_screen_wire_test.go:69 and :86. Found by unit V of Review main pass 177 (seed s-vvxgdp), confirmed by a fresh verifier.\n\nAfter w.Spawn and after w.restart() the test peeks (peekExit) with nothing that waits for the daemon program to have applied the fake PTY host's exit event. In the bubble, synctest.Wait covered that; in program mode w.settle() (world_test.go:263) waits only for the job runner and the app peers. Peek returns Exit:nil, State launching or idle.\n\nPaired -race -count=20, 4 concurrent copies: head 2/80 (lines 69 and 86), parent 3669cede0 0/80. CI on main at 95a65bc7f (run 50686093583, job Daemon (4)) failed on this test with the same message.\n\nFix: wait on the real signal (the session-exited event on the app peer, or a settle that covers the host-to-daemon event) before each peek, including after restart. No retries, timeouts or widened assertions. Prove with a paired run: head 0/160.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/exit_screen_wire_test.go",
+    "line": 69
+  },
+  "culprit": "3f3386c2d71227c8cc87073b7b74092c66566515"
+}
