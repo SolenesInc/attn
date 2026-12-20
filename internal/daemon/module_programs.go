@@ -814,6 +814,17 @@ func (d *Daemon) runModulePrograms(_ context.Context, c command.Caller, a comman
 	return result, nil
 }
 
+func (d *Daemon) runModuleFiles(_ context.Context, c command.Caller, a command.ModuleFilesArgs) (any, error) {
+	profile, err := d.modulesProfile(c)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := d.modules.Get(profile, a.Module); err != nil {
+		return nil, refusedModule(err)
+	}
+	return protocol.ModuleFilesResult{Path: d.modules.FilesFolder(profile, a.Module)}, nil
+}
+
 func (d *Daemon) programListing(profile string, source modules.Source, program modules.Program, started string) protocol.ModuleProgramListing {
 	key := programKey{profile, source.Name, program.Name}
 	listing := protocol.ModuleProgramListing{

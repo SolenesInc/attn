@@ -11562,6 +11562,11 @@ const ModuleEffectAct ModuleEffect = "act"
 const ModuleEffectRead ModuleEffect = "read"
 const ModuleEffectRecord ModuleEffect = "record"
 
+type ModuleFilesResult struct {
+	// Path corresponds to the JSON schema field "path".
+	Path string `json:"path"`
+}
+
 type ModuleListResult struct {
 	// Modules corresponds to the JSON schema field "modules".
 	Modules []ModuleListing `json:"modules"`

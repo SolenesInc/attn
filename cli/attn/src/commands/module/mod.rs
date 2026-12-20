@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
-    ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramsResult,
+    ModuleFilesResult, ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramsResult,
     ModuleRemoveResult, ModuleResult, ModuleShowResult,
 };
 
@@ -80,6 +80,10 @@ impl Family for Module {
             "programs" | "start" | "stop" => {
                 let listed: ModuleProgramsResult = command::decode(run, self, cmd, &result)?;
                 programs(&listed.programs)
+            }
+            "files" => {
+                let files: ModuleFilesResult = command::decode(run, self, cmd, &result)?;
+                format!("{}\n", files.path)
             }
             "run" => {
                 let ran: ModuleCommandRunResult = command::decode(run, self, cmd, &result)?;

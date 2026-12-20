@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "a48052df3c30";
+pub const PROTOCOL_VERSION: &str = "f4ab2c7658ef";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13567,6 +13567,10 @@ pub struct ModuleDataResult {
     pub value: Option<serde_json::Value>,
 }
 pub type ModuleEffect = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModuleFilesResult {
+    pub path: String,
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleListResult {
     #[serde(deserialize_with = "null_as_default")]

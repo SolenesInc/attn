@@ -18,7 +18,7 @@ groups:
       - title: Changing modules
         commands: [module new, module edit, module apply, module undo, module restore, module remove]
       - title: Programs and commands
-        commands: [module programs, module start, module stop, module run]
+        commands: [module programs, module start, module stop, module run, module files]
       - title: A module's data
         commands: [module data get, module data put, module data remove]
 
@@ -211,6 +211,21 @@ commands:
       - {code: not_allowed, fix: "Run only a command whose by names your kind of caller; module_show lists each command's callers."}
       - {code: not_running, fix: "Ask the person to start the command's program with module_start."}
       - {code: bad_value, fix: "Pass the arguments as one JSON object."}
+
+  - name: module files
+    summary: print the folder a module's programs keep their own files in
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Returns the folder a module's programs find in `ATTN_MODULE_FILES`, where they keep what must outlast a run, such as a session, a cache or a picture. A script the person runs by hand, such as a setup or a login, finds the folder this way. The path is on the home's machine, and the folder may not exist until a program of the module first runs.
+    args:
+      - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
+    result: ModuleFilesResult
+    returns: "{path}"
+    errors:
+      - {code: not_found, fix: "Name a module listed by module_ls."}
 
   - name: module data get
     summary: read a value of a module's data

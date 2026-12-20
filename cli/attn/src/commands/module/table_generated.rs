@@ -130,6 +130,15 @@ pub const COMMANDS: &[Command] = &[
         ],
     },
     Command {
+        name: "files",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "module", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
+    Command {
         name: "data get",
         result: true,
         runs_without_daemon: false,

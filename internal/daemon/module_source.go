@@ -41,6 +41,7 @@ func (d *Daemon) moduleCommands() map[string]command.Handler {
 		"module start":       command.Typed(d.runModuleStart),
 		"module stop":        command.Typed(d.runModuleStop),
 		"module run":         command.Typed(d.runModuleRun),
+		"module files":       command.Typed(d.runModuleFiles),
 		"module data get":    command.Typed(d.runModuleDataGet),
 		"module data put":    command.Typed(d.runModuleDataPut),
 		"module data remove": command.Typed(d.runModuleDataRemove),

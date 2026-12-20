@@ -255,6 +255,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"module start":            {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module.", "not_applied": "Apply the module with module_apply first: a program runs from an applied version.", "person_only": "Ask the person to start it from a terminal outside an agent session."}},
 		"module stop":             {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a program module_programs lists for the module."}},
 		"module run":              {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Name a command module_show lists for the module.", "not_allowed": "Run only a command whose by names your kind of caller; module_show lists each command's callers.", "not_running": "Ask the person to start the command's program with module_start.", "bad_value": "Pass the arguments as one JSON object."}},
+		"module files":            {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls."}},
 		"module data get":         {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes."}},
 		"module data put":         {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "bad_value": "Pass one JSON value; to clear a path, use module_data_remove.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
 		"module data remove":      {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a module listed by module_ls.", "not_declared": "Start the path with a data name module_show lists for the module.", "bad_path": "Write the path as the data's name, then a key at each level, separated by slashes.", "not_allowed": "Only the callers the data's by names may write it; ask the module's author to add the caller."}},
@@ -928,6 +929,10 @@ type ModuleRunArgs struct {
 	Command string `json:"command,omitempty"`
 	Args    string `json:"args,omitempty"`
 	Run     string `json:"run,omitempty"`
+}
+
+type ModuleFilesArgs struct {
+	Module string `json:"module,omitempty"`
 }
 
 type ModuleDataGetArgs struct {

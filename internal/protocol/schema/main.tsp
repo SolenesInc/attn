@@ -5143,7 +5143,7 @@ model ModuleRemovedEvent {
 model ModuleProgramSetMessage {
   cmd: "module_program_set";
   module: string;
-  program: string;
+  program: string; // Empty names every program of the module
   running: boolean; // true starts it, false stops it
   request_id?: string;
 }
@@ -5255,6 +5255,10 @@ model ModuleProgramListing {
 
 model ModuleProgramsResult {
   programs: ModuleProgramListing[]; // By module, then program
+}
+
+model ModuleFilesResult {
+  path: string; // The folder on the home's machine that the module's programs find in ATTN_MODULE_FILES
 }
 
 model ModuleDataResult {

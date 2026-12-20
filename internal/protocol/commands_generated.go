@@ -106,6 +106,7 @@ var CommandRuns = map[string]Locator{
 	"module start":            LocatorHome,
 	"module stop":             LocatorHome,
 	"module run":              LocatorHome,
+	"module files":            LocatorHome,
 	"module data get":         LocatorHome,
 	"module data put":         LocatorHome,
 	"module data remove":      LocatorHome,
