@@ -107,13 +107,13 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes the version that ran before the running one run again, and sends it to every app showing this profile. The folder keeps its files, so changes not yet applied stay; apply it to run it again.
+      Makes the version that ran before the running one run again, and sends it to every app showing this profile. Before a built-in module's first applied version, the built-in ran, so it runs again. The folder keeps its files, so changes not yet applied stay; apply it to run it again.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
     result: ModuleResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
-      - {code: nothing_to_undo, fix: "The running version is the first applied. Restore a built-in module with module_restore."}
+      - {code: nothing_to_undo, fix: "Nothing ran before the running version: the built-in runs, or it is your own module's first applied version."}
 
   - name: module restore
     summary: drop the profile's copy of a built-in module so the built-in runs
