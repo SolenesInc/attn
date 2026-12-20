@@ -77,6 +77,8 @@ func Main(m *testing.M, env ...string) int {
 	_ = os.Setenv(toolhome.EnvVar, toolHome)
 	_ = os.Setenv("CODEX_HOME", filepath.Join(toolHome, ".codex"))
 	_ = os.Unsetenv("CLAUDE_CONFIG_DIR")
+	_ = os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	_ = os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	for _, pair := range env {
 		key, value, _ := strings.Cut(pair, "=")
 		_ = os.Setenv(key, value)
