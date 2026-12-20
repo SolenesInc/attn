@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -97,13 +96,17 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 		},
 	})
 	if !reachable {
-		o.far.link.Store(int32(linkRefused))
+		o.far.refuse()
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+		o.id = testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool { return len(m.Outposts) == 1 }).Outposts[0].ID
+		return o
 	}
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
-	outposts := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-		return len(m.Outposts) == 1 && (!reachable || m.Outposts[0].State == protocol.OutpostStateConnected)
-	})
-	o.id = outposts.Outposts[0].ID
+	recovered := w.PassesOf(pausepoint.OutpostRecoveryApplied)
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+	o.id = testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+	}).Outposts[0].ID
+	<-recovered
 	return o
 }
 
@@ -133,6 +136,9 @@ func startedOnWith(t *testing.T, app *testworld.Peer, msg protocol.SpawnSessionM
 	t.Helper()
 	app.Send(msg)
 	session := testworld.AwaitSession(app, string(msg.ID), func(protocol.Session) bool { return true })
+	testworld.AwaitSession(app, string(msg.ID), func(s protocol.Session) bool {
+		return s.Launch == nil || strings.Contains(launchShape(s.Launch), "failed")
+	})
 	if host := protocol.Deref(session.Host); host != "" {
 		return host
 	}
@@ -146,11 +152,11 @@ func resolverOn(t *testing.T, app *testworld.Peer) string {
 }
 
 func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	for _, c := range []struct {
 		name         string
 		launchAtHome bool
 		reachable    bool
+		pastDeadline bool
 		outpost      func(t *testing.T, w *world, o *routedOutpost)
 		want         string
 	}{
@@ -168,19 +174,22 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 		}, want: "far"},
 		{name: "a strained machine is left out", launchAtHome: true, reachable: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.strained.Store(true) }, want: "home"},
-		{name: "a machine that has not answered by the deadline is left out", launchAtHome: true, reachable: true,
+		{name: "a machine that has not answered by the deadline is left out", launchAtHome: true, reachable: true, pastDeadline: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.stalled.Store(true) }, want: "home"},
-		{name: "a machine whose clones have not answered by the deadline is left out", launchAtHome: true, reachable: true,
+		{name: "a machine whose clones have not answered by the deadline is left out", launchAtHome: true, reachable: true, pastDeadline: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.scanLate.Store(true) }, want: "home"},
 		{name: "a machine out of reach is left out", launchAtHome: true, want: "home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
+			if c.pastDeadline {
+				inProcess(t, needsBubble)
+			}
+			inBubble(t, func(t *testing.T, w *world) {
 				app := w.App()
 				resolverOn(t, app)
 				o := startRoutedOutpost(t, w, app, c.reachable)
-				launching := held[pausepoint.LaunchStepRunning]
 				if c.launchAtHome {
+					launching := w.PauseAt(pausepoint.LaunchStepRunning)
 					first := routedStart(app, routedRepository, "")
 					app.Send(first)
 					launching.Await()
@@ -236,7 +245,6 @@ func TestAnAppThatConnectsOnceARoutedStartIsStoredSeesItLaunching(t *testing.T) 
 }
 
 func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	for _, c := range []struct {
 		name   string
 		farHas bool
@@ -267,7 +275,6 @@ func TestARoutedStartOfAnAgentGoesOnlyToAMachineThatOffersIt(t *testing.T) {
 }
 
 func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		resolverOn(t, app)
@@ -295,7 +302,6 @@ func TestAPinnedRepositoryStartsOnItsMachineWhileItIsTheBusiest(t *testing.T) {
 }
 
 func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		resolverOn(t, app)
@@ -315,7 +321,6 @@ func TestARetriedDelegationOfAPinnedRepositoryAnswersItsFirstOperation(t *testin
 }
 
 func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		projects := resolverOn(t, app)
@@ -341,12 +346,11 @@ func TestADelegationByOwnerAndNameFollowsOnlyThePinOfTheRepositoryItResolvesTo(t
 }
 
 func TestADelegationOfAFullIdentityPinnedToTheHomeGoesThereWhileTheCallersMachineStalls(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubbleHeldAt(t, []string{pausepoint.LaunchStepRunning, pausepoint.LaunchCloseWaiting}, func(t *testing.T, w *world, held map[string]*testworld.Pause) {
 		app, cli := w.App(), w.Client()
 		shop := cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "https://forge.test/acme/shop.git")
 		o := startRoutedOutpost(t, w, app, true)
-		synctest.Wait()
+		w.settle()
 		if err := w.InjectSessionOn(o.id, "far-caller", "far-caller", "/far/projects/shop", "codex"); err != nil {
 			t.Fatal(err)
 		}
@@ -424,7 +428,6 @@ func placeOn(repository protocol.Repository, machine string) protocol.Repository
 }
 
 func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
@@ -452,7 +455,17 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 		if far := placeOn(repositoryNamed(t, repositories, "forge.test/acme/billing"), o.id); len(far.Checkouts) != 0 || far.Unanswered != nil {
 			t.Errorf("billing on far = %+v; want a place with no clone, where it can be cloned", far)
 		}
+	})
+}
 
+func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *testing.T) {
+	inProcess(t, needsBubble)
+	inBubble(t, func(t *testing.T, w *world) {
+		app := w.App()
+		projects := resolverOn(t, app)
+		cloneAt(t, filepath.Join(projects, "shop"), "git@forge.test:acme/shop.git")
+		o := startRoutedOutpost(t, w, app, true)
+		o.holds("/far/projects/shop")
 		o.stalled.Store(true)
 		if far := placeOn(repositoryNamed(t, readRepositories(t, app), routedRepository), o.id); far.Unanswered == nil || len(far.Checkouts) != 0 {
 			t.Errorf("shop on a far that does not answer = %+v; want its clones unknown, with why", far)
@@ -461,7 +474,7 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 }
 
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
@@ -507,7 +520,6 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 }
 
 func TestAPinAndADefaultCloneAreKeptUntilClearedOrTheirMachineIsForgotten(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)

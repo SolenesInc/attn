@@ -25,7 +25,6 @@ func moveCheckHolds(bindings []protocol.TerminalBinding, check string, session p
 }
 
 func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndRestart(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	var mu sync.Mutex
 	live := map[protocol.TerminalID]bool{}
@@ -108,7 +107,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 	recovered := w.PauseEvery(pausepoint.OutpostRecoveryApplied)
 	far := startFarOutpostWith(t, w, nil, handlers)
 	app := w.App()
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 	host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 	}).Outposts[0].ID
@@ -177,7 +176,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 		t.Fatalf("incomplete check settled active fix shell %s", lingerShell)
 	}
 
-	far.link.Store(int32(linkRefused))
+	far.refuse()
 	startup := w.PauseAt(pausepoint.DaemonStartupRecovery)
 	w.stop()
 	w.start()
@@ -187,7 +186,7 @@ func TestMoveCheckFixShellsStayVisibleAcrossProfilesAndSettleOnVanishedCheckAndR
 	if !sessionListed(t, w.Client(), lingerShell) {
 		t.Fatalf("expected %s to wait for outpost reconnect while outpost link is refused", lingerShell)
 	}
-	far.link.Store(int32(linkUp))
+	far.accept()
 	restartedApp.Send(protocol.RepairOutpostMessage{Cmd: protocol.CmdRepairOutpost, ID: host})
 	recovered.Await()
 	recovered.Release()

@@ -429,7 +429,6 @@ func TestDocCollabEditPoliciesThreadsDraftPrivacyAndPublish(t *testing.T) {
 }
 
 func TestDocCollabWorksIdenticallyOnOutpostDocument(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "doc-collab-outpost-token")
 	inBubble(t, func(t *testing.T, w *world) {
 		farPath := "/remote-only/nonexistent-locally/remote-plan.md"
@@ -437,7 +436,7 @@ func TestDocCollabWorksIdenticallyOnOutpostDocument(t *testing.T) {
 		var farMu sync.Mutex
 		farVersion := 1
 		var reads, writes int
-		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
+		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
 				var head struct {
 					Cmd string `json:"cmd"`
@@ -479,10 +478,9 @@ func TestDocCollabWorksIdenticallyOnOutpostDocument(t *testing.T) {
 				return struct{}{}, nil
 			})
 		}})
-		outpostAddress := far.network.Addr()
 		app, cli := pickerApp(w), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID

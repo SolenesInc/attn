@@ -29,7 +29,7 @@ func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler 
 		callHandler = answerBridgeCall
 	}
 	startFarOutpostWith(t, w, func(conn *bridge.Conn) { connected <- conn }, bridge.Handlers{daemon.BridgeCall: callHandler})
-	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+	app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 	host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 	}).Outposts[0].ID
@@ -39,7 +39,6 @@ func connectFarOutpost(t *testing.T, w *world, app *testworld.Peer, callHandler 
 }
 
 func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 
@@ -150,7 +149,6 @@ func TestTheHomeNeverFollowsItsOwnSymlinksForAnOutpostsWorktrees(t *testing.T) {
 }
 
 func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesWorktree(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

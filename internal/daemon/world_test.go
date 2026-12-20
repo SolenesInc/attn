@@ -42,6 +42,7 @@ type world struct {
 	gardenClock  func() time.Time
 	clock        daemonClock
 	pauses       *testworld.Pauses
+	ssh          *testworld.SSH
 	bridgeDialer func(context.Context, string, string) (net.Conn, error)
 	outpostSSH   func(string) daemon.OutpostRemote
 	diagHost     string
@@ -207,6 +208,8 @@ func (w *world) program() *testworld.Stack {
 		w.stack.InheritEnvironment()
 		w.stack.AskAtEveryPoint()
 		w.clock = w.stack.Clock()
+		w.ssh = testworld.NewSSH(w.T)
+		w.ssh.UseScripted(w.World)
 	}
 	return w.stack
 }

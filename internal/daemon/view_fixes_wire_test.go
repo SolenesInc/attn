@@ -452,7 +452,6 @@ func mustJSON(t *testing.T, v any) []byte {
 }
 
 func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		const farViewText = "# Far view\n\n:::data run=\"./status.sh\" as=\"s\"\n:::\n"
 		const placedFolder = "/far/views/far-view"
@@ -531,7 +530,7 @@ func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "views_enabled", "true")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID

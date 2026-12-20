@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/protocol"
@@ -64,13 +65,12 @@ func (c *countedOutpostCalls) snapshot() map[string]int {
 }
 
 func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchingWhenTheLastAppLeaves(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}, watched: make(chan []string, 16)}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID
@@ -99,16 +99,14 @@ func TestAnUnchangedOutpostTileCostsTheHomeNoBridgeCallsAndTheOutpostStopsWatchi
 
 		app.Close()
 		w.advance(time.Minute)
-		var last []string
-		for drained := false; !drained; {
+		guard := time.NewTimer(fakeagent.HangGuard)
+		defer guard.Stop()
+		for last := []string{"/far/notes.md"}; len(last) != 0; {
 			select {
 			case last = <-counted.watched:
-			default:
-				drained = true
+			case <-guard.C:
+				t.Fatalf("a minute after the last app left, the outpost still watches %v", last)
 			}
-		}
-		if len(last) != 0 {
-			t.Fatalf("a minute after the last app left, the outpost still watches %v", last)
 		}
 	})
 }
@@ -151,13 +149,12 @@ func (f *editableOutpostFile) answer(_ *bridge.Conn, incoming bridge.NewChannel)
 }
 
 func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFile(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		file := &editableOutpostFile{content: "# before\n", version: 1}
 		far := startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: file.answer})
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID
@@ -167,8 +164,8 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 		})
 
 		mark := app.EventCount()
-		far.link.Store(int32(linkRefused))
-		far.network.Cut(true)
+		far.refuse()
+		far.silence()
 		w.advance(bridge.LostAfter)
 		lost := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 			return protocol.Deref(m.Host) == host && m.Error != nil
@@ -179,8 +176,8 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 
 		file.edit("# after the outage\n")
 		mark = app.EventCount()
-		far.link.Store(int32(linkUp))
-		far.network.Cut(false)
+		far.accept()
+		far.mend()
 		w.advance(2 * time.Second)
 		back := testworld.AwaitSince(app, mark, protocol.EventDesktopTileContent, func(m protocol.DesktopTileContentMessage) bool {
 			return protocol.Deref(m.Host) == host && m.Error == nil
@@ -192,12 +189,11 @@ func TestAnOutpostTileSaysWhenItsOutpostIsUnreachableAndRecoversWithTheCurrentFi
 }
 
 func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		counted := &countedOutpostCalls{calls: map[string]int{}}
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: counted.answer})
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID
@@ -238,7 +234,6 @@ func TestTheAppReadsAMarkdownFileFromTheMachineThatHoldsItWithoutATile(t *testin
 }
 
 func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "fs-browser-host-token")
 	inBubble(t, func(t *testing.T, w *world) {
 		farDir := t.TempDir()
@@ -308,7 +303,7 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 
 		app, cli := pickerApp(w), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID
@@ -474,9 +469,13 @@ func TestTheAppWritesTileDocumentsOnHomeAndOutpostWithHashCAS(t *testing.T) {
 			t.Fatalf("stale outpost write = %+v, want conflict with %q", conflictFar, protocol.Deref(writeFar.Hash))
 		}
 
-		far.link.Store(int32(linkRefused))
-		far.network.Cut(true)
+		lostMark := app.EventCount()
+		far.refuse()
+		far.silence()
 		w.advance(bridge.LostAfter)
+		testworld.AwaitSince(app, lostMark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateLost
+		})
 		downFar := testworld.Request(app, protocol.TileDocumentWriteMessage{
 			Cmd: protocol.CmdTileDocumentWrite, Host: protocol.Ptr(host), Path: farPath, Content: "# while down\n", BaseHash: writeFar.Hash, RequestID: protocol.Ptr("w-far-down"),
 		}, protocol.EventTileDocumentWriteResult, func(r protocol.TileDocumentWriteResultMessage) bool {

@@ -184,7 +184,6 @@ func TestRecentFilesIsolatesProfilesAfterSessionUnregistersAndPreservesSharedFil
 }
 
 func TestOutpostMarkdownTileNormalizesLegacyModeParams(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
 			bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
@@ -204,7 +203,7 @@ func TestOutpostMarkdownTileNormalizesLegacyModeParams(t *testing.T) {
 			})
 		}})
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		}).Outposts[0].ID

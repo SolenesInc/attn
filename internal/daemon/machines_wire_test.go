@@ -16,7 +16,7 @@ import (
 )
 
 func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
+	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
 		var outpostStalled atomic.Bool
@@ -43,7 +43,7 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 		})
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "machines_enabled", "true")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		})

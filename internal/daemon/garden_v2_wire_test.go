@@ -539,7 +539,6 @@ func TestGardenV2AutoRoutesWorktreesSubdirsAndSymlinks(t *testing.T) {
 }
 
 func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "garden_v2_enabled", "true")
@@ -605,18 +604,13 @@ func TestGardenV2RoutesHomeAndOutpostWorkWhenTheirPathsOverlap(t *testing.T) {
 	}
 	plantFromHome := func(title string) string {
 		t.Helper()
-		cmd := exec.Command(testworld.AttnBinary(t), "seed", "plant", title, "--json")
-		cmd.Dir = homeRepo
-		cmd.Env = append(os.Environ(), "ATTN_SOCKET_PATH="+w.Socket, "ATTN_DATA_DIR="+filepath.Dir(w.Socket), "ATTN_SESSION_ID=")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("attn seed plant from home: %v\n%s", err, out)
+		planted := w.stack.Run(testworld.Invocation{Args: []string{"seed", "plant", title, "--json"}, Dir: homeRepo, Env: []string{"ATTN_SESSION_ID="}})
+		if planted.Code != 0 {
+			t.Fatalf("attn seed plant from home: exit %d\n%s%s", planted.Code, planted.Stdout, planted.Stderr)
 		}
-		var planted protocol.SeedPlantResult
-		if err := json.Unmarshal(out, &planted); err != nil {
-			t.Fatal(err)
-		}
-		return planted.ID
+		var result protocol.SeedPlantResult
+		planted.JSON(t, &result)
+		return result.ID
 	}
 	checkBed(plantFromHome("Work in Billing before the symlink"), billing)
 	if err := os.Symlink(homeRepo, outpostRepo); err != nil {

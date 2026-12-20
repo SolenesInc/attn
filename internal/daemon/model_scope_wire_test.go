@@ -94,7 +94,6 @@ func updateInPlace(t *testing.T, link string) {
 }
 
 func TestAnOutpostListsModelsForTheProfileOfTheAppThatAskedNotOneTheAppNames(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inPreparedBubble(t, prepareWorld(t, fakeagent.Claude), func(t *testing.T, w *world) {
 		app := w.App()
 		o := startRoutedOutpost(t, w, app, true)

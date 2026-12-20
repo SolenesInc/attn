@@ -17,9 +17,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
-	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/fakeagent"
-	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 )
 
@@ -268,9 +266,9 @@ func (s *SSH) RouteScripted(destination string) *ScriptedMachine {
 	m.write(filepath.Join(root, ".local", "bin", ptyhost.BinaryName), "exit 0")
 	m.Command("uname", "echo Linux x86_64")
 	m.Command("busctl", "echo b false")
-	m.Command("attn", "[ \"$1\" = --build-info-json ] && cat "+shellQuote(filepath.Join(dir, "build.json"))+"\nexit 0")
+	m.Command("attn", "[ \"$1\" = --build-info-json ] && cat "+shellQuote(filepath.Join(dir, "build.json"))+"\n[ \"$1 $2\" = \"enrollment status\" ] && echo '{\"daemon_id\":\"\",\"role\":\"\"}'\nexit 0")
 	m.Command("attnd", "[ \"$1\" = _outpost-install ] && echo verifying\nexit 0")
-	m.Build(bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion})
+	m.Build(AttnBuild(s.t))
 	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + root, "ATTN_HARNESS_DATA_DIR=" + filepath.Join(dir, "data"), "ATTN_HARNESS_OUTPOST_INSTALL_ROOT=" + root}
 	machine := s.startMachine(func(cmd *exec.Cmd) (func(), error) {
 		cmd.Env = env
@@ -286,7 +284,7 @@ func (s *SSH) RouteScripted(destination string) *ScriptedMachine {
 	return m
 }
 
-// Build is the build the machine's attn reports to the home's probe.
+// Build is the build the machine's attn reports to the home's probe, AttnBuild until the test sets another.
 func (m *ScriptedMachine) Build(build bridge.Build) {
 	m.t.Helper()
 	data, err := json.Marshal(map[string]string{"version": build.Version, "sourceFingerprint": build.SourceFingerprint, "protocolVersion": build.ProtocolVersion})
@@ -485,6 +483,20 @@ func (s *SSH) MasterAttemptsTo(destination string) int {
 
 func (s *SSH) masterAttempts(destination string) int {
 	s.t.Helper()
+	return s.countCalls(destination, func(args []string) bool {
+		return slices.Contains(args, "ControlMaster=yes") && slices.Contains(args, "BatchMode=yes")
+	})
+}
+
+// CommandsTo counts the ssh commands any daemon ran on destination, masters among them, leaving out the requests it
+// sent a running master.
+func (s *SSH) CommandsTo(destination string) int {
+	s.t.Helper()
+	return s.countCalls(destination, func(args []string) bool { return !slices.Contains(args, "-O") })
+}
+
+func (s *SSH) countCalls(destination string, counts func([]string) bool) int {
+	s.t.Helper()
 	data, err := os.ReadFile(filepath.Join(s.Dir, "calls.jsonl"))
 	if err != nil && !os.IsNotExist(err) {
 		s.t.Fatal(err)
@@ -495,12 +507,7 @@ func (s *SSH) masterAttempts(destination string) int {
 		if json.Unmarshal(line, &args) != nil {
 			continue
 		}
-		master, batch := false, false
-		for _, arg := range args {
-			master = master || arg == "ControlMaster=yes"
-			batch = batch || arg == "BatchMode=yes"
-		}
-		if master && batch && (destination == "" || slices.Contains(args, destination)) {
+		if counts(args) && (destination == "" || slices.Contains(args, destination)) {
 			count++
 		}
 	}

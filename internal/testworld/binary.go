@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/ptyhost/ptyhosttest"
@@ -19,6 +20,9 @@ import (
 var (
 	attnBinary = sync.OnceValues(func() (string, error) {
 		return provideAttnBinaries()
+	})
+	attnBuild = sync.OnceValues(func() (bridge.Build, error) {
+		return readAttnBuild()
 	})
 	fakeAgentBinary = sync.OnceValues(func() (string, error) {
 		return provideBinary("ATTN_FAKEAGENT_BIN", "fakeagent", "github.com/victorarias/attn/scripts/fakeagent")
@@ -32,6 +36,37 @@ func AttnBinary(t testing.TB) string {
 		t.Fatal(err)
 	}
 	return binary
+}
+
+// AttnBuild is the build the daemon of AttnBinary reports, the one a home started from it checks each outpost's against.
+func AttnBuild(t testing.TB) bridge.Build {
+	t.Helper()
+	build, err := attnBuild()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return build
+}
+
+func readAttnBuild() (bridge.Build, error) {
+	binary, err := attnBinary()
+	if err != nil {
+		return bridge.Build{}, err
+	}
+	daemon := filepath.Join(filepath.Dir(binary), "attnd")
+	output, err := exec.Command(daemon, "--build-info-json").Output()
+	if err != nil {
+		return bridge.Build{}, fmt.Errorf("read the build of %s: %w", daemon, err)
+	}
+	var build struct {
+		Version           string `json:"version"`
+		SourceFingerprint string `json:"sourceFingerprint"`
+		ProtocolVersion   string `json:"protocolVersion"`
+	}
+	if err := json.Unmarshal(output, &build); err != nil {
+		return bridge.Build{}, fmt.Errorf("read the build of %s: %w", daemon, err)
+	}
+	return bridge.Build{Version: build.Version, SourceFingerprint: build.SourceFingerprint, ProtocolVersion: build.ProtocolVersion}, nil
 }
 
 func attnBinarySnapshotFormat() string {

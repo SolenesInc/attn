@@ -187,7 +187,6 @@ func TestRepositoriesReadNamesTheCloneAStartOpensOnEachMachine(t *testing.T) {
 }
 
 func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotListRepositories(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
 			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
@@ -205,7 +204,7 @@ func TestADelegationByRepositoryIsRefusedBeforeItIsAcceptedWhenItsMachineCannotL
 		})
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "repository_resolver_enabled", "true")
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		})

@@ -5,15 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -30,22 +26,14 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-var outpostAddress = &net.TCPAddr{IP: net.IPv4(100, 64, 0, 7), Port: 19428}
+const farDestination = "far"
 
-type outpostLink int
-
-const (
-	linkUp outpostLink = iota
-	linkResets
-	linkRefused
-)
-
+// farOutpost is an outpost the test serves: the home reaches it over the world's fake ssh when the world starts its
+// daemon as a program, and through a dialer the daemon takes in process otherwise.
 type farOutpost struct {
 	network *memnet.Listener
-	link    atomic.Int32
-	port    atomic.Int32
-	failure atomic.Pointer[outpostssh.Error]
-	workers sync.WaitGroup
+	ssh     *testworld.SSH
+	resume  func()
 }
 
 func startFarOutpost(t *testing.T, w *world, connected func(*bridge.Conn)) *farOutpost {
@@ -61,16 +49,26 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 	if _, ok := handlers[daemon.BridgeCallCopy]; !ok {
 		handlers[daemon.BridgeCallCopy] = answerBridgeCall
 	}
-	o := &farOutpost{network: memnet.Listen()}
+	o := &farOutpost{}
 	if connected == nil {
 		connected = func(*bridge.Conn) {}
 	}
-	o.port.Store(50000)
-	self := bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
+	build := bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}
+	var listener net.Listener
+	if w.asProgram() {
+		w.program()
+		o.ssh = w.ssh
+		listener = w.ssh.RouteScripted(farDestination).Bridges
+		build = testworld.AttnBuild(t)
+	} else {
+		o.network = memnet.Listen()
+		listener = o.network
+	}
+	self := bridge.Identity{Instance: "default", DaemonID: "d-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Build: build}
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
 	go func() {
-		served <- bridge.Serve(ctx, o.network, bridge.ServerConfig{
+		served <- bridge.Serve(ctx, listener, bridge.ServerConfig{
 			Self:        func() bridge.Identity { return self },
 			HostKeyPath: filepath.Join(t.TempDir(), "bridge_host_key"),
 			Handlers:    handlers,
@@ -79,71 +77,48 @@ func startFarOutpostWith(t *testing.T, w *world, connected func(*bridge.Conn), h
 	t.Cleanup(func() {
 		cancel()
 		<-served
-		o.workers.Wait()
 	})
-	w.useBridgeDialer(o.dial)
+	if o.network != nil {
+		w.useBridgeDialer(o.dial)
+	}
 	return o
+}
+
+// refuse has the outpost refuse each new link, as a host with nothing listening on its ssh port does.
+func (o *farOutpost) refuse() {
+	o.ssh.Fail(farDestination, "ssh: connect to host far port 22: Connection refused")
+}
+
+// refuseAuth has the outpost refuse each new link's key, so the home stops treating it as lost.
+func (o *farOutpost) refuseAuth() {
+	o.ssh.Fail(farDestination, "far: Permission denied (publickey).")
+}
+
+// resetEachLink has the outpost reset each new link before it says anything.
+func (o *farOutpost) resetEachLink() {
+	o.ssh.Fail(farDestination, "kex_exchange_identification: read: Connection reset by peer")
+}
+
+// accept has the outpost take new links again.
+func (o *farOutpost) accept() {
+	o.ssh.Restore(farDestination)
+}
+
+// silence holds what the open links carry in both directions until mend.
+func (o *farOutpost) silence() {
+	o.resume = o.ssh.Pause(farDestination)
+}
+
+func (o *farOutpost) mend() {
+	o.resume()
+}
+
+func (o *farOutpost) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	return o.network.Dial(ctx)
 }
 
 func answerBridgeCall(_ *bridge.Conn, incoming bridge.NewChannel) {
 	bridge.Answer(incoming, func(context.Context, []byte) (any, error) { return struct{}{}, nil })
-}
-
-func (o *farOutpost) dial(ctx context.Context, network, _ string) (net.Conn, error) {
-	if failure := o.failure.Load(); failure != nil {
-		return nil, failure
-	}
-	local := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(o.port.Add(1))}
-	switch outpostLink(o.link.Load()) {
-	case linkRefused:
-		return nil, &net.OpError{Op: "dial", Net: "tcp", Addr: outpostAddress, Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
-	case linkResets:
-		home, _ := net.Pipe()
-		return &tcpConn{Conn: home, local: local, reset: true}, nil
-	}
-	conn, err := o.network.Dial(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return &tcpConn{Conn: conn, local: local}, nil
-}
-
-type tcpConn struct {
-	net.Conn
-	local  *net.TCPAddr
-	remote *net.TCPAddr
-	reset  bool
-}
-
-func (c *tcpConn) LocalAddr() net.Addr { return c.local }
-func (c *tcpConn) RemoteAddr() net.Addr {
-	if c.remote != nil {
-		return c.remote
-	}
-	return outpostAddress
-}
-
-func (c *tcpConn) Read(data []byte) (int, error) {
-	if c.reset {
-		return 0, c.fail("read", os.NewSyscallError("read", syscall.ECONNRESET))
-	}
-	n, err := c.Conn.Read(data)
-	return n, c.fail("read", err)
-}
-
-func (c *tcpConn) Write(data []byte) (int, error) {
-	if c.reset {
-		return 0, c.fail("write", os.NewSyscallError("write", syscall.ECONNRESET))
-	}
-	n, err := c.Conn.Write(data)
-	return n, c.fail("write", err)
-}
-
-func (c *tcpConn) fail(op string, err error) error {
-	if err == nil || err == io.EOF {
-		return err
-	}
-	return &net.OpError{Op: op, Net: "tcp", Source: c.LocalAddr(), Addr: c.RemoteAddr(), Err: err}
 }
 
 func outpostUpdates(app *testworld.Peer, from int) []protocol.OutpostInfo {
@@ -162,102 +137,81 @@ func outpostUpdates(app *testworld.Peer, from int) []protocol.OutpostInfo {
 }
 
 func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
-	refusal := &outpostssh.Error{ExitCode: 255, Stderr: "Permission denied (publickey)."}
 	for _, tc := range []struct {
-		name    string
-		state   protocol.OutpostState
-		failure *outpostssh.Error
-		delays  []int
+		name   string
+		state  protocol.OutpostState
+		fail   func(*farOutpost)
+		other  func(*farOutpost)
+		delays []int
 	}{
-		{name: "lost", state: protocol.OutpostStateLost, delays: []int{2, 4, 8, 16, 32, 64, 128, 128}},
-		{name: "refused", state: protocol.OutpostStateRefused, failure: refusal, delays: []int{10, 20, 40, 80, 128, 128}},
+		{name: "lost", state: protocol.OutpostStateLost, fail: (*farOutpost).refuse, other: (*farOutpost).refuseAuth, delays: []int{2, 4, 8, 16, 32, 64, 128, 128}},
+		{name: "refused", state: protocol.OutpostStateRefused, fail: (*farOutpost).refuseAuth, other: (*farOutpost).refuse, delays: []int{10, 20, 40, 80, 128, 128}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, w *world) {
 				far := startFarOutpost(t, w, nil)
-				far.link.Store(int32(linkRefused))
-				far.failure.Store(tc.failure)
-				attempts := make(chan time.Time, 1)
-				w.daemon.UseBridgeDialer(func(ctx context.Context, network, address string) (net.Conn, error) {
-					select {
-					case attempts <- time.Now():
-					case <-ctx.Done():
-						return nil, ctx.Err()
-					}
-					return far.dial(ctx, network, address)
-				})
-				app := w.App()
-				app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
-				row := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-					return len(m.Outposts) == 1 && m.Outposts[0].State == tc.state
-				}).Outposts[0]
-				var last time.Time
-				takeAttempt := func(want time.Time) {
+				tc.fail(far)
+				attempts := 0
+				awaitFailedAttempt := func(armings uint64, what string) {
 					t.Helper()
-					select {
-					case at := <-attempts:
-						if !at.Equal(want) {
-							t.Fatalf("redial at %s, want %s", at, want)
-						}
-						last = at
-					default:
-						t.Fatalf("no redial at %s", want)
+					w.awaitArmedSince(bridge.RetryTimer, armings)
+					attempts++
+					if got := w.ssh.CommandsTo(farDestination); got != attempts {
+						t.Fatalf("%s the home had run %d ssh commands on far, want %d", what, got, attempts)
 					}
 				}
-				noAttempt := func() {
-					t.Helper()
-					select {
-					case at := <-attempts:
-						t.Fatalf("unexpected redial after %s", at.Sub(last))
-					default:
-					}
-				}
-				w.advance(0)
-				takeAttempt(time.Now())
 				waits := func(seconds ...int) {
 					t.Helper()
 					for _, seconds := range seconds {
 						delay := time.Duration(seconds) * time.Second
-						want := last.Add(delay)
 						w.advance(delay - time.Nanosecond)
-						noAttempt()
+						if got := w.ssh.CommandsTo(farDestination); got != attempts {
+							t.Fatalf("redialed %ds after the last attempt, before its %ds wait ended", seconds, seconds)
+						}
+						armings := w.clock.Armings()
 						w.advance(time.Nanosecond)
-						takeAttempt(want)
+						awaitFailedAttempt(armings, fmt.Sprintf("%ds after the last attempt", seconds))
 					}
 				}
+				app := w.App()
+				armings := w.clock.Armings()
+				app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+				row := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+					return len(m.Outposts) == 1 && m.Outposts[0].State == tc.state
+				}).Outposts[0]
+				awaitFailedAttempt(armings, "as the outpost was added")
 				waits(tc.delays...)
 
-				far.link.Store(int32(linkUp))
-				far.failure.Store(nil)
+				far.accept()
 				mark := app.EventCount()
-				waits(128)
+				w.advance(128*time.Second - time.Nanosecond)
+				if got := w.ssh.CommandsTo(farDestination); got != attempts {
+					t.Fatalf("redialed the recovered outpost before its 128s wait ended")
+				}
+				w.advance(time.Nanosecond)
 				testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 					return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 				})
-				far.link.Store(int32(linkRefused))
-				far.failure.Store(tc.failure)
-				far.network.Cut(true)
+				tc.fail(far)
+				far.silence()
 				mark = app.EventCount()
+				armings = w.clock.Armings()
 				w.advance(bridge.LostAfter)
 				testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 					return len(m.Outposts) == 1 && m.Outposts[0].State == tc.state
 				})
-				takeAttempt(time.Now())
+				w.awaitArmedSince(bridge.RetryTimer, armings)
+				attempts = w.ssh.CommandsTo(farDestination)
 				waits(tc.delays[:3]...)
 
-				now := time.Now()
+				armings = w.clock.Armings()
 				app.Send(protocol.RepairOutpostMessage{Cmd: protocol.CmdRepairOutpost, ID: row.ID})
 				w.advance(0)
-				takeAttempt(now)
+				awaitFailedAttempt(armings, "on Re-pair")
 				waits(tc.delays[:3]...)
-				if tc.failure == nil {
-					far.failure.Store(refusal)
-				} else {
-					far.failure.Store(nil)
-				}
+				tc.other(far)
 				waits(tc.delays[3:5]...)
-				far.failure.Store(tc.failure)
+				tc.fail(far)
 				waits(tc.delays[5:]...)
 				t.Logf("%s waits %v seconds; connection and Re-pair reset them; changing failure kinds preserves backoff", tc.name, tc.delays)
 			})
@@ -266,68 +220,78 @@ func TestOutpostRedialsBackOffAndStartFreshAfterRecoveryOrAnExplicitRetry(t *tes
 }
 
 func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
-	for _, tc := range []struct {
-		name    string
-		link    outpostLink
-		failing []string
-	}{
-		{name: "accepts and never speaks SSH", link: linkUp, failing: []string{"", "no frame for 1m0s"}},
-		{name: "resets every connection", link: linkResets, failing: []string{"", "no frame for 1m0s", "connection reset by peer"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			prepared := prepareWorld(t)
-			inPreparedBubble(t, prepared, func(t *testing.T, w *world) {
-				far := startFarOutpost(t, w, nil)
-				app := w.App()
-				app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
-				testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-					return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-				})
-				w.advance(time.Second)
-
-				mark := len(app.Log())
-				far.network.Cut(true)
-				far.link.Store(int32(tc.link))
-				w.advance(3 * time.Second)
-				got := outpostUpdates(app, mark)
-				if len(got) != 1 || got[0].State != protocol.OutpostStateStalled || got[0].Reach != protocol.OutpostReachReachable {
-					t.Fatalf("after 3s silence: %s", describeOutposts(got))
-				}
-				w.advance(56 * time.Second)
-				if got := outpostUpdates(app, mark); len(got) != 1 {
-					t.Fatalf("changed reach before 60s: %s", describeOutposts(got))
-				}
-				w.advance(time.Second)
-				got = outpostUpdates(app, mark)
-				if len(got) < 2 || got[1].State != protocol.OutpostStateLost || got[1].Reach != protocol.OutpostReachUnreachable {
-					t.Fatalf("after 60s silence: %s", describeOutposts(got))
-				}
-				w.advance(time.Minute)
-				got = outpostUpdates(app, mark)
-				if len(got) != len(tc.failing) {
-					t.Fatalf("a minute unreachable published %d outpost updates, want %d:\n%s", len(got), len(tc.failing), describeOutposts(got))
-				}
-				for i, want := range tc.failing {
-					wantState := protocol.OutpostStateLost
-					if i == 0 {
-						wantState = protocol.OutpostStateStalled
-					}
-					if got[i].State != wantState || !strings.Contains(protocol.Deref(got[i].LastError), want) {
-						t.Fatalf("update %d is %s %q, want %s naming %q:\n%s", i, got[i].State, protocol.Deref(got[i].LastError), wantState, want, describeOutposts(got))
-					}
-				}
-
-				mark = len(app.Log())
-				far.link.Store(int32(linkRefused))
-				w.advance(time.Minute)
-				got = outpostUpdates(app, mark)
-				if len(got) != 1 || got[0].State != protocol.OutpostStateLost || !strings.Contains(protocol.Deref(got[0].LastError), "connection refused") {
-					t.Fatalf("a refused redial published %d updates, want one naming the refusal:\n%s", len(got), describeOutposts(got))
-				}
-			})
+	failing := []string{"", "no frame for 1m0s", "Connection reset by peer"}
+	inBubble(t, func(t *testing.T, w *world) {
+		far := startFarOutpost(t, w, nil)
+		app := w.App()
+		recovered := w.PassesOf(pausepoint.OutpostRecoveryApplied)
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
 		})
+		<-recovered
+
+		mark := len(app.Log())
+		far.resetEachLink()
+		far.silence()
+		w.advance(3 * time.Second)
+		got := awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool { return o.State == protocol.OutpostStateStalled })
+		if len(got) != 1 || got[0].State != protocol.OutpostStateStalled || got[0].Reach != protocol.OutpostReachReachable {
+			t.Fatalf("after 3s silence: %s", describeOutposts(got))
+		}
+		w.advance(56 * time.Second)
+		if got := updatesAfterConnected(app, mark); len(got) != 1 {
+			t.Fatalf("changed reach before 60s: %s", describeOutposts(got))
+		}
+		w.advance(time.Second)
+		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool { return o.State == protocol.OutpostStateLost })
+		if len(got) < 2 || got[1].State != protocol.OutpostStateLost || got[1].Reach != protocol.OutpostReachUnreachable {
+			t.Fatalf("after 60s silence: %s", describeOutposts(got))
+		}
+		w.advance(time.Minute)
+		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool {
+			return strings.Contains(protocol.Deref(o.LastError), failing[len(failing)-1])
+		})
+		if len(got) != len(failing) {
+			t.Fatalf("a minute unreachable published %d outpost updates, want %d:\n%s", len(got), len(failing), describeOutposts(got))
+		}
+		for i, want := range failing {
+			wantState := protocol.OutpostStateLost
+			if i == 0 {
+				wantState = protocol.OutpostStateStalled
+			}
+			if got[i].State != wantState || !strings.Contains(protocol.Deref(got[i].LastError), want) {
+				t.Fatalf("update %d is %s %q, want %s naming %q:\n%s", i, got[i].State, protocol.Deref(got[i].LastError), wantState, want, describeOutposts(got))
+			}
+		}
+
+		mark = len(app.Log())
+		far.refuse()
+		w.advance(time.Minute)
+		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool {
+			return strings.Contains(protocol.Deref(o.LastError), "Connection refused")
+		})
+		if len(got) != 1 || got[0].State != protocol.OutpostStateLost || !strings.Contains(protocol.Deref(got[0].LastError), "Connection refused") {
+			t.Fatalf("a refused redial published %d updates, want one naming the refusal:\n%s", len(got), describeOutposts(got))
+		}
+	})
+}
+
+// awaitOutpostUpdate waits for an update of the app's one outpost since mark that matches, and answers the updates of it
+// since mark that follow the ones still connected.
+func awaitOutpostUpdate(app *testworld.Peer, mark int, match func(protocol.OutpostInfo) bool) []protocol.OutpostInfo {
+	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		return len(m.Outposts) == 1 && match(m.Outposts[0])
+	})
+	return updatesAfterConnected(app, mark)
+}
+
+func updatesAfterConnected(app *testworld.Peer, mark int) []protocol.OutpostInfo {
+	got := outpostUpdates(app, mark)
+	for len(got) > 0 && got[0].State == protocol.OutpostStateConnected {
+		got = got[1:]
 	}
+	return got
 }
 
 func describeOutposts(rows []protocol.OutpostInfo) string {
@@ -463,13 +427,12 @@ func TestAnOutpostUpdateShowsAtOnceAndARepeatedRequestJoinsIt(t *testing.T) {
 }
 
 func TestACallAnOutpostSendsAsItsBridgeOpensWaitsForTheHomeToRecordTheBridge(t *testing.T) {
-	inProcess(t, needsScriptedOutpost)
 	inBubble(t, func(t *testing.T, w *world) {
 		opened := make(chan *bridge.Conn, 1)
 		startFarOutpost(t, w, func(conn *bridge.Conn) { opened <- conn })
 		dialed := w.PauseAt(pausepoint.OutpostBridgeDialed)
 		app := w.App()
-		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: outpostAddress.String()})
+		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		dialed.Await()
 		conn := <-opened
 
@@ -534,7 +497,6 @@ func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
 		daemon.BridgeCallCopy:     answerBridgeCall,
 	}
 	o := &farOutpost{network: memnet.Listen()}
-	o.port.Store(50000)
 	self := bridge.Identity{Instance: "default", DaemonID: daemonID, Build: bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion}}
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
@@ -548,7 +510,6 @@ func startNamedFarOutpost(t *testing.T, daemonID string) *farOutpost {
 	t.Cleanup(func() {
 		cancel()
 		<-served
-		o.workers.Wait()
 	})
 	return o
 }
