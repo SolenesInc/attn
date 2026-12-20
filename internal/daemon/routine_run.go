@@ -54,8 +54,8 @@ const (
 	routineWayNoteBare routineWay = "note-bare"
 )
 
-func currentRoutineWay() routineWay {
-	raw, err := os.ReadFile(filepath.Join(config.DataDir(), "spike-routine-way"))
+func currentRoutineWay(definitionID int) routineWay {
+	raw, err := os.ReadFile(filepath.Join(config.DataDir(), fmt.Sprintf("spike-routine-way-%d", definitionID)))
 	if err != nil {
 		return routineWayNote
 	}
@@ -103,7 +103,7 @@ func (d *Daemon) startRoutineRun(run *store.AutomationRun, req automation.WorkRe
 		return err
 	}
 	d.broadcastAutomationsChanged(run.DefinitionID)
-	r := routineRun{runID: run.ID, definition: *definition, brief: req.Prompt, member: member, firedAt: time.Now(), way: currentRoutineWay()}
+	r := routineRun{runID: run.ID, definition: *definition, brief: req.Prompt, member: member, firedAt: time.Now(), way: currentRoutineWay(definition.ID)}
 	d.life.Go("routineRun", func() {
 		if err := d.runRoutine(d.life.Context(), r); err != nil {
 			d.logf("routine %d run %s: %v", r.definition.ID, r.runID, err)
