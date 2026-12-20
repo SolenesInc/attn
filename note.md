@@ -1,0 +1,1 @@
+Fixes main's red CI from 40c7fb11cd: with `modules_enabled` off, the home sent every api-27 phone an empty `module_sources` frame, which phone terminal tests read in place of their terminal. A home with modules off now sends a phone exactly what it sent before.
