@@ -1,0 +1,3 @@
+Module screens can now draw in the title bar (`place = "title-bar"`, `at = start|middle|end`), open popovers, and hold a native text field whose text, selection and undo outlast a re-applied source; `attn.run` also reaches a module's own commands. The built-in Sessions module uses this to draw the attention queue bar and its hover list while it fills the sidebar and the sidebar is hidden. All of it stays behind `modules_enabled` (off by default).
+
+![The Sessions module's bar: hovering opens the waiting agents, which stay open while the pointer crosses into them](https://land-feed.caketroll.cloud/m/SolenesInc/attn/3cdd7ba611ccf5d7f253079838a612c23ef4b2828501da899d1c13383f7a6a08.gif)
