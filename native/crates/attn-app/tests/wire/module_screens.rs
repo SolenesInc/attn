@@ -44,7 +44,9 @@ return {
 			ui.text(pasted, { key = "notes.pasted" }),
 		}
 		if menu_for then
-			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for }, {
+			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for, onDismiss = function()
+				menu_for = nil
+			end }, {
 				ui.text("Rename " .. menu_for, { key = "notes.menu.rename" }),
 			}))
 		end
@@ -358,6 +360,9 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
         "and redo brings it back"
     );
 
+    let part = (world.screen())
+        .bounds(Target::key("notes.more.a1"))
+        .expect("the row part is laid out");
     world.gesture(|app| app.click(Target::role("button").name("More for a1")));
     world.settle_until("the row's menu opens", |world| {
         world
@@ -366,9 +371,6 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
             .is_some()
     });
     let screen = world.screen();
-    let part = screen
-        .bounds(Target::key("notes.more.a1"))
-        .expect("the row part is laid out");
     let menu = screen
         .bounds(Target::key("notes.menu"))
         .expect("the menu is laid out");
@@ -376,6 +378,31 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
         (menu[1] - (part[1] + part[3])).abs() < 1.0 && (menu[0] - part[0]).abs() < 1.0,
         "the menu opens under the part of the row it anchors to: part {part:?}, menu {menu:?}"
     );
+
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("Escape closes the menu", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_none()
+    });
+    let outside = (world.screen())
+        .bounds(Target::key("notes.version"))
+        .expect("the screen's title is laid out");
+    world.gesture(|app| app.click(Target::role("button").name("More for a1")));
+    world.settle_until("the row's menu opens again", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_some()
+    });
+    world.gesture(|app| app.click_at((outside[0] + 4.0, outside[1] + outside[3] / 2.0)));
+    world.settle_until("a press outside closes the menu", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_none()
+    });
 }
 
 #[test]

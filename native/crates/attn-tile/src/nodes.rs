@@ -107,7 +107,7 @@ pub(crate) fn nodes<S: 'static>(
         nodes.extend([
             icon(),
             list::<S>(screen.clone()),
-            popover(doors.clone()),
+            popover::<S>(doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
     }
@@ -163,8 +163,9 @@ fn align_of(align: Option<&str>) -> Result<Align, String> {
 /// A script's `ui.popover({ anchor = "pill", open = shown, onHover = f }, { ... })`: while `open`,
 /// its children in attn's panel, in the window's layers beside the element keyed `anchor`, so
 /// nothing the screen draws in clips it. `gap` is room between the two inside the popover's
-/// hover region, so the pointer crosses it without leaving either. In place it draws nothing.
-fn popover(doors: SharedDoors) -> HostNode {
+/// hover region, so the pointer crosses it without leaving either. With `onDismiss` it holds the
+/// keyboard while open, and Escape or a press outside it runs `onDismiss`. In place it draws nothing.
+fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
     HostNode::new("popover", move |args| {
         let anchor = args
             .string("anchor")
@@ -203,6 +204,10 @@ fn popover(doors: SharedDoors) -> HostNode {
             if let Some(label) = label {
                 shown = shown.label(label);
             }
+            if let Some(p) = args.press_later("onDismiss") {
+                shown =
+                    shown.modal_tx(true, move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+            }
             let shown = args
                 .on_hover(shown, "onHover")
                 .anchored_fit(anchor, side, align, 0.0);
@@ -213,7 +218,7 @@ fn popover(doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "anchor" | "open" | "side" | "align" | "gap" | "label" | "onHover"
+            "anchor" | "open" | "side" | "align" | "gap" | "label" | "onHover" | "onDismiss"
         )
     })
 }
