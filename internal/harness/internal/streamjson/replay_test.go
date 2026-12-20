@@ -340,7 +340,7 @@ func TestEveryAttnChatRecordingRunsThroughTheMapper(t *testing.T) {
 var (
 	agentIDs = regexp.MustCompile(string(session) + `-[0-9a-f]{8}`)
 	modelIDs = regexp.MustCompile(`model/[0-9a-f]{16}`)
-	endLines = regexp.MustCompile(`(end/agent[0-9]+)/[0-9]+`)
+	endLines = regexp.MustCompile(`((?:end|m)/agent[0-9]+(?:/after)?)/[0-9]+`)
 	times    = regexp.MustCompile(`"(at|started|ended)":[0-9]+`)
 )
 
