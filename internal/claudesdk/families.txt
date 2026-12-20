@@ -66,6 +66,7 @@ internal/claudesdk/query/query.go lifecycle
 internal/claudesdk/query/sessions.go sessions
 internal/claudesdk/query/settings.go settings
 internal/claudesdk/run.go frames
+internal/claudesdk/spare.go lifecycle
 internal/claudesdk/state.go frames
 internal/claudesdk/step.go frames
 internal/claudesdk/stringify.go spawn

@@ -22,6 +22,12 @@ mutant drop-env capture.env:USER
 mutant drop-argv capture.argv:--plugin-dir-no-mcp=
 	reason: argvPluginDirNoMcp writes nothing: argvPluginDir writes --plugin-dir-no-mcp= in plugin order (sweep case plugins#0), so the row only names the capture row
 
+mutant drop-argv capture.argv:--await-claim
+	reason: argvAwaitClaim is the lifecycle family's planned stub for prewarm() (s-4hq103) and writes nothing until that family ports it
+
+mutant swap-argv capture.argv:--settings+ capture.argv:--await-claim
+	reason: argvAwaitClaim is the lifecycle family's planned stub for prewarm() (s-4hq103) and writes nothing until that family ports it
+
 mutant swap-argv capture.argv:--thinking= capture.argv:--max-thinking-tokens=
 	request: a sweep case with thinking and a maxThinkingTokens that writes --max-thinking-tokens= on its own (such as {type: 'adaptive'} with 1024), to show whether the SDK writes both tokens and in which order; maxThinkingTokens+thinking#0 uses 0, which writes no token of its own
 

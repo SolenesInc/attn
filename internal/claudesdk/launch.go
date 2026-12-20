@@ -155,6 +155,7 @@ var argvTable = []argvRow{
 	{[]string{"capture.argv:--managed-settings+"}, "settings", argvManagedSettings},
 	{[]string{"member:Options.extraArgs", "capture.argv:--name+", "capture.argv:--replay-user-messages"}, "spawn", argvExtraArgs},
 	{[]string{"capture.argv:--settings+"}, "settings", argvSettings},
+	{[]string{"capture.argv:--await-claim"}, "lifecycle", argvAwaitClaim},
 }
 
 // envRow is one of the SDK's rules for the CLI's environment, named by the capture row that shows it.

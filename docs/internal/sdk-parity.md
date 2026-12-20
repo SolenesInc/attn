@@ -29,7 +29,7 @@ The claim does not cover:
 - What Anthropic's servers do. Every run except the accounts tier talks to attn's fake API with an API key, so subscription-only CLI behaviour (such as the 1-hour cache TTL) shows only in the accounts tier.
 - CLI behaviour that remote feature flags turn on. Every run except the accounts tier sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, which turns the flags off. Every run sets `DISABLE_AUTOUPDATER=1`.
 - SDK behaviour that `sdk.d.ts` does not declare and no scenario reaches yet.
-- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` session store, prewarm and claim, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
+- Surface the port leaves out (D6): the bridge, browser and extract entry points, the `@alpha` session store, the settings helpers, internal-only control subtypes, and the ten functions that read and write transcript files.
 
 ## Tiers
 

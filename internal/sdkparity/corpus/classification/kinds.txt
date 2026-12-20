@@ -74,7 +74,7 @@ entry:./sdk-tools.js                         passthrough     tool inputs and out
 changelog:0.3.353#1                          not-applicable  a new field in a tool result, carried raw inside the message
 
 # captures
-capture.stdout:system/ui_invalidate          passthrough     yielded raw as frames/probe-capture.stdout-system-ui_invalidate shows; only headless/spare-prewarm-claim reaches it, and prewarm is not ported (D6)
+capture.stdout:system/ui_invalidate          passthrough     yielded raw as frames/probe-capture.stdout-system-ui_invalidate shows; only prewarm reaches it (headless/spare-prewarm-claim, lifecycle/spare-*)
 
 # CHANGELOG from the floor (CLI 2.1.326) up to the pin
 changelog:0.3.349#15  not-applicable  a CLI change to how often prompt suggestions come; the frame keeps its shape

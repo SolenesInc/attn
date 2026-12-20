@@ -21,6 +21,18 @@ export:SDKStartupFailureReason           passthrough     startup_failure_reason 
 member:SDKControlCancelRequest.request_id  ported        claudesdk.onControlCancelRequest
 member:SDKControlCancelRequest.type      ported          claudesdk.onControlCancelRequest
 
+# prewarm and claim
+capture.argv:--await-claim               planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+capture.control_request:claim_session    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+export:ClaimOptions                      planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+export:SpareProcess                      planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+export:prewarm                           planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+member:ClaimOptions.*                    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+member:SpareProcess.*                    planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+changelog:0.3.347#13  planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+changelog:0.3.346#8   planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+changelog:0.3.329#3   planned         the warm spare's prewarm() and claim (Q5 answered (b), s-4hq103); scenarios lifecycle/spare-*
+
 # package
 meta:claudeCodeVersion                   not-applicable  the paired CLI; pin.json and claudesdk.Pinned hold it and the bump moves both
 meta:sdkCompat.harnessSchema             not-applicable  no public API reads it; a change is a tripwire to read that release

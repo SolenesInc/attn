@@ -523,6 +523,7 @@ var outboundTable = []outboundRow{
 	{"stop_task", "wire.control_request:stop_task", "interrupt", StopTaskRequest{}},
 	{"update_settings", "wire.control_request:update_settings", "settings", UpdateSettingsRequest{}},
 	{"set_mcp_permission_mode_override", "capture.control_request:set_mcp_permission_mode_override", "mcp", SetMcpPermissionModeOverrideRequest{}},
+	{"claim_session", "capture.control_request:claim_session", "lifecycle", ClaimSessionRequest{}},
 }
 
 // MethodRow is one public Query method, by its TypeScript name: Call starts it on the core with the caller's
