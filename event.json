@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Linux release preflight: zig rejects cc-rs --target=x86_64-unknown-linux-gnu when building attnd-linked's tree-sitter C on a Linux host",
+  "at": "2026-12-20T19:16:48.915Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "scripts/build-attnd-linked.sh",
+    "line": 15
+  },
+  "culprit": "bde94a1f8b54b6815a76b47395f3d6b80efa9b9c"
+}
