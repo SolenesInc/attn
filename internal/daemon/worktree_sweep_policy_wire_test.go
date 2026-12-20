@@ -144,7 +144,6 @@ func TestTurningIdleCleanupOffKeepsUnmergedWorkAndAWorktreeItSavedStillComesBack
 }
 
 func TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt(t *testing.T) {
-	inProcess(t, needsTrace)
 	t.Setenv("ATTN_WORKTREE_SWEEP_IDLE_DAYS", "0")
 	w := worldOnVolumes(t, machinevitals.Disk{Path: "/", Free: 500_000_000_000})
 	app, cli := w.App(), w.Client()

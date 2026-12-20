@@ -38,7 +38,7 @@ export async function stepClock(socketPath, timeoutMs) {
   };
 
   const server = net.createServer(socket => {
-    const peer = { socket, pid: undefined, advanced: [], busy: false, closed: false, error: undefined };
+    const peer = { socket, pid: undefined, advanced: [], readings: [], busy: false, closed: false, error: undefined };
     peers.add(peer);
     const input = createInterface({ input: socket });
     const finish = error => {
@@ -50,6 +50,7 @@ export async function stepClock(socketPath, timeoutMs) {
         if (key.startsWith(`${peer.pid} `)) pending.delete(key);
       }
       for (const settle of peer.advanced.splice(0)) settle();
+      for (const settle of peer.readings.splice(0)) settle();
       notifyIdle();
     };
     socket.on('error', finish);
@@ -73,6 +74,8 @@ export async function stepClock(socketPath, timeoutMs) {
         pending.delete(`${peer.pid} ${fields[1]}`);
       } else if (fields[0] === 'advanced' && fields.length === 2) {
         peer.advanced.shift()?.();
+      } else if (fields[0] === 'now' && fields.length === 2) {
+        peer.readings.shift()?.();
       } else if ((fields[0] === 'busy' || fields[0] === 'idle') && fields.length === 1) {
         peer.busy = fields[0] === 'busy';
         notifyIdle();
@@ -125,7 +128,13 @@ export async function stepClock(socketPath, timeoutMs) {
       });
     },
     awaitIdle() {
+      const running = [...peers].filter(peer => peer.pid !== undefined);
       return guarded(() => `step clock awaitIdle: processes [${busyPids().join(', ')}] stayed busy`, async () => {
+        await Promise.all(running.map(peer => new Promise(resolve => {
+          if (peer.closed) return resolve();
+          peer.readings.push(resolve);
+          peer.socket.write('now\n');
+        })));
         while (busyPids().length > 0) {
           await new Promise(resolve => idleWaiters.push(resolve));
         }
