@@ -20,7 +20,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     };
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
-    let unfolded = (open && item.row.kind() == Some(RowKind::Work))
+    let unfolded = (open && item.row.holds_rows())
         .then(|| tile.chat.as_ref()?.unfolded(item.row.id()))
         .flatten();
     let reading = match unfolded {
@@ -145,7 +145,9 @@ pub(super) fn opens(row: &Row) -> bool {
     match row.kind() {
         Some(RowKind::Work) => true,
         Some(RowKind::Call) => {
-            row.value().get("diff").is_some() || row.value().get("output").is_some()
+            row.value().get("diff").is_some()
+                || row.value().get("output").is_some()
+                || row.holds_rows()
         }
         Some(RowKind::Reasoning) => !text(row.value(), "text").trim().is_empty(),
         _ => false,
@@ -259,10 +261,7 @@ fn call(
             .get("subject")
             .and_then(Value::as_str)
             .map(str::to_owned),
-        summary: value
-            .get("summary")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        summary: summary(value),
         added: diff.and_then(|d| d.get("added")).and_then(Value::as_i64),
         removed: diff.and_then(|d| d.get("removed")).and_then(Value::as_i64),
         repeat: (repeat > 1).then_some(repeat),
@@ -307,6 +306,17 @@ fn call(
         output,
         t,
     ))
+}
+
+fn summary(value: &Value) -> Option<String> {
+    let parts: Vec<String> = value
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .into_iter()
+        .chain(did(value))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn kept(body: &Value, cut: Kept) -> Kept {
@@ -373,6 +383,16 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
         "Worked for {}",
         took(value.get("ms").and_then(Value::as_f64).unwrap_or(0.0))
     );
+    let note = match reading {
+        Unfolding::Reading => Some(("Reading…", t.text_dimmed)),
+        Unfolding::Failed => Some(("Couldn't read its calls", t.warning)),
+        Unfolding::Read => None,
+    };
+    work_line(open, lead, did(value).join(" · "), note, t)
+}
+
+/// What the calls a work row or a subagent's call stands for did, by kind.
+fn did(value: &Value) -> Vec<String> {
     let calls = value.get("calls");
     let count = |kind: &str| {
         calls
@@ -418,12 +438,7 @@ fn work(value: &Value, open: bool, reading: Unfolding, t: &Tokens) -> El {
             plural(count("fetch"), "page", "pages")
         ));
     }
-    let note = match reading {
-        Unfolding::Reading => Some(("Reading…", t.text_dimmed)),
-        Unfolding::Failed => Some(("Couldn't read its calls", t.warning)),
-        Unfolding::Read => None,
-    };
-    work_line(open, lead, did.join(" · "), note, t)
+    did
 }
 
 fn ended(value: &Value, t: &Tokens) -> El {
@@ -435,5 +450,36 @@ fn ended(value: &Value, t: &Tokens) -> El {
         Some(message) => format!("{said}: {message}"),
         None => said,
     };
+    let said = match limit_reset(value) {
+        Some(reset) => format!("{said} · {reset}"),
+        None => said,
+    };
     chat_notice(said, t.warning)
+}
+
+/// When the usage limit that stopped a run resets, in the limit's own words.
+fn limit_reset(value: &Value) -> Option<String> {
+    if text(value, "reason") != "rate_limited" {
+        return None;
+    }
+    let limit = value.get("rateLimit")?;
+    let kind = text(limit, "type");
+    let name = match kind {
+        "five_hour" => "Five-hour limit",
+        "seven_day" | "seven_day_overage_included" => "Weekly limit",
+        "seven_day_opus" => "Weekly Opus limit",
+        "seven_day_sonnet" => "Weekly Sonnet limit",
+        "overage" => "Extra usage limit",
+        _ => "Usage limit",
+    };
+    let Some(seconds) = limit.get("resetsAt").and_then(Value::as_i64) else {
+        return Some(format!("{name} reached"));
+    };
+    let ms = seconds * 1000;
+    let when = if kind == "five_hour" {
+        crate::calendar::clock(ms)
+    } else {
+        crate::calendar::day_and_clock(ms)
+    };
+    Some(format!("{name} resets at {when}"))
 }

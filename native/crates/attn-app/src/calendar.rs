@@ -145,6 +145,11 @@ pub(crate) fn clock_two_digit(ms: i64) -> String {
     }
 }
 
+pub(crate) fn day_and_clock(ms: i64) -> String {
+    let local = LocalTime::at(ms);
+    format!("{}/{}, {}", local.month, local.day, clock(ms))
+}
+
 pub(crate) fn time_of_day(ms: i64) -> String {
     clock_in(&LocalTime::at(ms), hour_cycle(), true)
 }

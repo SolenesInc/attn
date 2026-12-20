@@ -348,6 +348,151 @@ fn keys_walk_the_rows_and_enter_unfolds_a_work_row_into_its_calls_or_says_they_c
     assert!(world.runtime_is_at_rest());
 }
 
+#[test]
+fn a_subagent_s_row_says_what_its_calls_did_and_unfolds_them_beside_the_notices_and_limit_the_sdk_adds()
+ {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [
+            {"_tag": "call", "id": "c3", "entry": 3, "kind": "read", "name": "Read", "status": "done", "subject": "README.md"},
+            {"_tag": "call", "id": "c5", "entry": 5, "kind": "execute", "name": "Bash", "status": "done", "subject": "wc -l README.md"},
+        ]}))],
+    );
+    let mut world = start(daemon);
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Ask a subagent about the readme"},
+        {"_tag": "call", "id": "c2", "entry": 2, "kind": "agent", "name": "Agent", "status": "done",
+         "subject": "Read the readme", "summary": "Reading the readme", "ms": 84,
+         "output": {"text": "The readme is one line long."}, "calls": {"read": 1, "execute": 1}, "to": 5},
+        {"_tag": "notice", "id": "n6", "entry": 6, "event": "compacted", "text": "Claude compacted the context"},
+        {"_tag": "notice", "id": "n7", "entry": 7, "event": "background", "text": "Build in the background finished"},
+        {"_tag": "notice", "id": "n8", "entry": 8, "event": "info", "text": "Opus 5.5's safeguards stopped the response above"},
+        {"_tag": "end", "id": "e9", "entry": 9, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
+         "reason": "rate_limited", "rateLimit": {"type": "five_hour", "resetsAt": 4102444800i64}},
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+
+    assert!(
+        says(&world, "Reading the readme · ran 1 command · read 1 file"),
+        "{}",
+        world.screen()
+    );
+    for notice in [
+        "Claude compacted the context",
+        "Build in the background finished",
+        "Opus 5.5's safeguards stopped the response above",
+    ] {
+        assert!(says(&world, notice), "the chat shows the notice {notice:?}");
+    }
+    assert!(
+        says(
+            &world,
+            "The run failed: Claude Code ended the run: Usage limit reached · Five-hour limit resets at "
+        ),
+        "{}",
+        world.screen()
+    );
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Up);
+    press(&mut world, Key::Up);
+    assert_eq!(selected(&world).as_deref(), Some(row("c2").as_str()));
+    press(&mut world, Key::Enter);
+    let read = world.daemon.sent_of("chat_rows");
+    assert_eq!(read.len(), 1, "opening the subagent's row reads its calls");
+    assert_eq!(
+        (&read[0]["work"], &read[0]["from"], &read[0]["to"]),
+        (&json!("c2"), &json!(2), &json!(5))
+    );
+    assert_eq!(
+        shown(&world),
+        ["u1", "c2", "c2/c3", "c2/c5", "n6", "n7", "n8", "e9"]
+    );
+    assert!(
+        says(&world, "The readme is one line long."),
+        "the open row shows the subagent's report"
+    );
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        shown(&world),
+        ["u1", "c2", "n6", "n7", "n8", "e9"],
+        "closing it folds the calls away"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn an_open_subagent_s_row_reads_its_calls_again_as_the_subagent_makes_and_ends_them() {
+    fn read(id: &str, entry: i64, kind: &str, status: &str, subject: &str) -> Value {
+        json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": "Tool",
+               "status": status, "subject": subject})
+    }
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [
+            Answer::Rows(json!({"rows": [read("c3", 3, "read", "running", "README.md")]})),
+            Answer::Rows(json!({"rows": [
+                read("c3", 3, "read", "done", "README.md"),
+                read("c4", 4, "execute", "running", "wc -l README.md"),
+            ]})),
+            Answer::Rows(json!({"rows": [
+                read("c3", 3, "read", "done", "README.md"),
+                read("c4", 4, "execute", "done", "wc -l README.md"),
+            ]})),
+        ],
+    );
+    let mut world = start(daemon);
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Ask a subagent about the readme"},
+        {"_tag": "call", "id": "c2", "entry": 2, "kind": "agent", "name": "Agent", "status": "running",
+         "subject": "Read the readme", "calls": {"read": 1}, "to": 3},
+    ]);
+    emit(&mut world, 1, true, timeline(rows, idle()));
+    press(&mut world, Key::Down);
+    assert_eq!(selected(&world).as_deref(), Some(row("c2").as_str()));
+    press(&mut world, Key::Enter);
+    assert_eq!(shown(&world), ["u1", "c2", "c2/c3"]);
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 1, "calls"], {"read": 1, "execute": 1}], ["s", ["rows", 1, "to"], 4]]),
+    );
+    assert_eq!(
+        shown(&world),
+        ["u1", "c2", "c2/c3", "c2/c4"],
+        "the open row shows the call the subagent made since it was read"
+    );
+    change(&mut world, 3, json!([["s", ["rows", 1, "status"], "done"]]));
+
+    let reads = world.daemon.sent_of("chat_rows");
+    assert_eq!(
+        reads
+            .iter()
+            .map(|r| (&r["from"], &r["to"]))
+            .collect::<Vec<_>>(),
+        [
+            (&json!(2), &json!(3)),
+            (&json!(2), &json!(4)),
+            (&json!(2), &json!(4))
+        ],
+        "each change to the open row reads its calls again, through its newest"
+    );
+    press(&mut world, Key::Enter);
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        world.daemon.sent_of("chat_rows").len(),
+        3,
+        "a row unchanged since its read is not read again"
+    );
+    assert_eq!(shown(&world), ["u1", "c2", "c2/c3", "c2/c4"]);
+    assert!(world.runtime_is_at_rest());
+}
+
 fn said(n: i64) -> Value {
     match n % 2 {
         0 => {

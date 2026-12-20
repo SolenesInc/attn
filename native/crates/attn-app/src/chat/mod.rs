@@ -455,11 +455,12 @@ impl Tile {
             return Vec::new();
         };
         chat.rows()
-            .filter(|row| row.kind() == Some(RowKind::Work) && row_visible(row, self.detail))
+            .filter(|row| row.holds_rows() && row_visible(row, self.detail))
             .filter_map(|row| {
                 let id = row.id();
                 let key = format!("chat.{session}.{id}");
-                (self.is_open(&key, row) && chat.unfolded(id).is_none()).then(|| id.to_owned())
+                (self.is_open(&key, row) && (chat.unfolded(id).is_none() || chat.outdated(row)))
+                    .then(|| id.to_owned())
             })
             .collect()
     }
@@ -493,7 +494,7 @@ impl Tile {
                 gap: RowGap::None,
                 user_run: UserRun::default(),
             });
-            let unfolded = (row.kind() == Some(RowKind::Work) && self.is_open(&key, row))
+            let unfolded = (row.holds_rows() && self.is_open(&key, row))
                 .then(|| chat.unfolded(id))
                 .flatten();
             for inner in unfolded.into_iter().flat_map(|unfolded| unfolded.rows()) {
@@ -1451,7 +1452,7 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
         if !default_open {
             tile.open.insert(key.to_owned());
         }
-        if item.row.kind() == Some(RowKind::Work) {
+        if item.row.holds_rows() {
             state.daemon.unfold_work(session, item.row.id());
         }
     }

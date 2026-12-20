@@ -78,6 +78,16 @@ impl Row {
         &self.value
     }
 
+    /// Whether the row stands for rows that unfolding it reads: a work row, or the call that
+    /// started a subagent, which holds the subagent's calls.
+    pub fn holds_rows(&self) -> bool {
+        match self.kind {
+            Some(RowKind::Work) => true,
+            Some(RowKind::Call) => self.value.get("calls").is_some(),
+            _ => false,
+        }
+    }
+
     /// The oldest entry the row stands for: a work row's `from`, any other row's `entry`.
     fn first_entry(&self) -> Option<i64> {
         let field = if self.kind == Some(RowKind::Work) {
@@ -88,13 +98,10 @@ impl Row {
         self.value.get(field).and_then(Value::as_i64)
     }
 
-    /// The newest entry the row stands for: a work row's `to`, any other row's `entry`.
+    /// The newest entry the row stands for: a work row's or a subagent's call's `to`, any other
+    /// row's `entry`.
     fn last_entry(&self) -> Option<i64> {
-        let field = if self.kind == Some(RowKind::Work) {
-            "to"
-        } else {
-            "entry"
-        };
+        let field = if self.holds_rows() { "to" } else { "entry" };
         self.value.get(field).and_then(Value::as_i64)
     }
 }
@@ -134,6 +141,8 @@ pub struct Unfolded {
     /// The last read failed; opening the work row again, or the next connection, asks again.
     failed: bool,
     rows: Vec<Arc<Row>>,
+    /// The row as it was when the last read was asked: a subagent's call grows as it runs.
+    of: Arc<Row>,
 }
 
 impl Unfolded {
@@ -273,26 +282,35 @@ impl Chat {
         self.unfolded.get(work)
     }
 
-    /// Reads the calls of work row `work`, once: none when they are read or being read, or the
-    /// chat holds no such row.
+    /// Whether the calls `row` holds were read while it was otherwise, and so are read again.
+    pub fn outdated(&self, row: &Row) -> bool {
+        self.unfolded.get(row.id()).is_some_and(|unfolded| {
+            !unfolded.reading() && !unfolded.failed && unfolded.of.value != row.value
+        })
+    }
+
+    /// Reads the calls of work row `work`: none when they are being read, or were read while the
+    /// row was as it is now, or the chat holds no such row. Until the answer, the screen keeps
+    /// what it read before.
     pub(crate) fn unfold(&mut self, work: &str) -> Option<Command> {
-        if self
-            .unfolded
-            .get(work)
-            .is_some_and(|unfolded| !unfolded.failed)
-        {
-            return None;
-        }
         let row = self
             .rows()
-            .find(|row| row.kind == Some(RowKind::Work) && row.id() == work)?;
+            .find(|row| row.holds_rows() && row.id() == work)?
+            .clone();
+        let held = self.unfolded.get(work);
+        if held.is_some_and(|unfolded| !unfolded.failed) && !self.outdated(&row) {
+            return None;
+        }
         let (from, to) = (row.first_entry()?, row.last_entry()?);
         self.reads += 1;
         let request = format!("{READ_PREFIX}{}:{}", self.session, self.reads);
         let unfolded = Unfolded {
             reading: Some(request.clone()),
             failed: false,
-            rows: Vec::new(),
+            rows: (self.unfolded.remove(work))
+                .map(|unfolded| unfolded.rows)
+                .unwrap_or_default(),
+            of: row,
         };
         self.unfolded.insert(work.to_owned(), unfolded);
         Some(Command::Read(ChatRowsMessage {

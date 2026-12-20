@@ -325,8 +325,8 @@ impl Commands {
         shared.send_chats(commands);
     }
 
-    /// Reads the calls work row `work` of the chat of `session` stands for, once; the chat
-    /// holds them for as long as the app runs.
+    /// Reads the calls work row `work` of the chat of `session` stands for, and again each time
+    /// the row changes; the chat holds them for as long as the app runs.
     pub fn unfold_work(&self, session: &str, work: &str) {
         let Some(shared) = &self.0 else { return };
         let commands = shared.store.change_chats(|chats| {
