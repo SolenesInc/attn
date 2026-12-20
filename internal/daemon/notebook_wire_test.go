@@ -179,7 +179,6 @@ func TestNotebookRootSettingIsValidatedAndItsEffectiveValueIsReadOnly(t *testing
 }
 
 func TestANotebookFolderInsideOrAroundAnotherIsRefusedWithNoOutpostPaired(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, beside := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	defaultFolder := fsNotebookRoot(t, w)

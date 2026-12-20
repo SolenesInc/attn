@@ -255,7 +255,7 @@ func TestFsWatchRefusesPastItsCapAndGuardsExplicitRoots(t *testing.T) {
 func newFsWorldWithAFolderBesideIt(t *testing.T) (*world, string) {
 	t.Helper()
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", "fs-browser-host-token")
-	w := &world{World: prepareWorld(t)}
+	w := &world{World: setWorldEnv(t, testworld.PrepareInDataDirNamed(t, "data", ""))}
 	beside := filepath.Dir(w.Dir)
 	t.Setenv("ATTN_HARNESS_DATA_DIR", beside)
 	folder, err := os.MkdirTemp(beside, filepath.Base(w.Dir)+"-folder-")
@@ -269,7 +269,6 @@ func newFsWorldWithAFolderBesideIt(t *testing.T) (*world, string) {
 }
 
 func TestAnEditorWatchingAnotherProfilesNotebookKeepsHearingItAfterThatProfileMovesAway(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
@@ -295,7 +294,6 @@ func TestAnEditorWatchingAnotherProfilesNotebookKeepsHearingItAfterThatProfileMo
 }
 
 func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesANotebook(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	setup := w.App()
 	owner, browsing := createProfile(setup, "Owner"), createProfile(setup, "Browsing")
@@ -319,7 +317,6 @@ func TestAFolderAnEditorWatchesStillTellsItsOwnSavesApartWhenItBecomesANotebook(
 }
 
 func TestANotebookViewHearsItsProfilesNewFolderAndNotTheOldOne(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	app := w.App()
 	previous := fsNotebookRoot(t, w)
@@ -479,7 +476,6 @@ func TestFsWatchSingleFileReportsOnlyNamedFileRejectsNestedAndAvoidsDuplicates(t
 }
 
 func TestFsUnwatchDropsRefAfterFolderBecomesClientsNotebookRoot(t *testing.T) {
-	inProcess(t, needsTrace)
 	w, folder := newFsWorldWithAFolderBesideIt(t)
 	app := pickerApp(w)
 	fsWriteFile(t, filepath.Join(folder, "note.md"), []byte("v1\n"))
