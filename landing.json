@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "50d80bc32999761fa73afc475dbd43e8be0e8a1e",
+  "head": "554523a2dd8b78d063c0d45fbf9a0603810e893f",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 98.627,
+    "ranOn": "554523a2dd8b78d063c0d45fbf9a0603810e893f"
+  },
+  "acknowledgedFlake": {
+    "test": "TestStartupSettleDoesNotForceDeleteModifiedOrFailedPluginRestores",
+    "owner": "s-xk27ay"
+  },
+  "noMediaReason": "module-screen primitives behind modules_enabled, off by default; the sidebar screen that uses them is landing 4, which carries the screenshots",
+  "recordings": []
+}
