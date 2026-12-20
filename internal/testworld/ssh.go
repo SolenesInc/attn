@@ -16,7 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/bridge"
+	"github.com/victorarias/attn/internal/buildinfo"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
 )
 
@@ -31,6 +34,7 @@ type SSH struct {
 }
 
 type sshMachine struct {
+	socket     string
 	drain      func()
 	stack      *Stack
 	stop       func()
@@ -203,14 +207,145 @@ func (s *SSH) Route(destination string, remote *Stack) {
 		}
 	}
 	machineEnv := []string{"PATH=" + bin + ":" + path, "ATTN_HARNESS_OUTPOST_INSTALL_ROOT=" + root}
+	lifeline, holder, err := os.Pipe()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	machine := s.startMachine(func(cmd *exec.Cmd) (func(), error) {
+		ws, err := remote.wsListener.File()
+		if err != nil {
+			return nil, err
+		}
+		cmd.Env = append(append(append(remote.env(), remote.pauses.env()...), machineEnv...), "ATTN_HARNESS_LIFELINE_FD=3", "ATTN_HARNESS_WS_LISTENER_FD=4")
+		cmd.ExtraFiles = []*os.File{lifeline, ws}
+		return func() { ws.Close() }, nil
+	})
+	serve := machine.stop
+	machine.stack = remote
+	machine.stop = sync.OnceFunc(func() {
+		holder.Close()
+		serve()
+		lifeline.Close()
+	})
+	s.t.Cleanup(machine.stop)
+	s.register(destination, machine)
+}
+
+// ScriptedMachine is a machine with no attn on it. Each `attn _bridge` the home runs there arrives on Bridges, for a
+// bridge server the test runs, and the machine's other commands answer what Build and Command script. A home sends
+// it binaries only after UseScripted.
+type ScriptedMachine struct {
+	t       testing.TB
+	Bridges net.Listener
+	dir     string
+}
+
+func (s *SSH) RouteScripted(destination string) *ScriptedMachine {
+	s.t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if machine := s.machines[destination]; machine != nil {
+		machine.stop()
+	}
+	dir := filepath.Join(s.Dir, fmt.Sprintf("scripted-%d", s.nextMachine))
+	root, bin := filepath.Join(dir, "install"), filepath.Join(dir, "bin")
+	for _, path := range []string{filepath.Join(root, ".local", "bin"), bin} {
+		if err := os.MkdirAll(path, 0700); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	listener, err := net.Listen("unix", filepath.Join(dir, "bridge.sock"))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	m := &ScriptedMachine{t: s.t, Bridges: listener, dir: dir}
+	testBinary, err := os.Executable()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	installed := "[ \"$1\" = _bridge ] && ATTN_TESTWORLD_SSH=pipe ATTN_TESTWORLD_PIPE=" + shellQuote(filepath.Join(dir, "bridge.sock")) + " exec " + shellQuote(testBinary) + "\nexec attn \"$@\""
+	m.write(filepath.Join(root, ".local", "bin", "attn"), installed)
+	m.write(filepath.Join(root, ".local", "bin", ptyhost.BinaryName), "exit 0")
+	m.Command("uname", "echo Linux x86_64")
+	m.Command("busctl", "echo b false")
+	m.Command("attn", "[ \"$1\" = --build-info-json ] && cat "+shellQuote(filepath.Join(dir, "build.json"))+"\nexit 0")
+	m.Command("attnd", "[ \"$1\" = _outpost-install ] && echo verifying\nexit 0")
+	m.Build(bridge.Build{Version: buildinfo.Version, SourceFingerprint: buildinfo.SourceFingerprint, ProtocolVersion: protocol.ProtocolVersion})
+	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + root, "ATTN_HARNESS_DATA_DIR=" + filepath.Join(dir, "data"), "ATTN_HARNESS_OUTPOST_INSTALL_ROOT=" + root}
+	machine := s.startMachine(func(cmd *exec.Cmd) (func(), error) {
+		cmd.Env = env
+		return func() {}, nil
+	})
+	serve := machine.stop
+	machine.stop = sync.OnceFunc(func() {
+		serve()
+		listener.Close()
+	})
+	s.t.Cleanup(machine.stop)
+	s.register(destination, machine)
+	return m
+}
+
+// Build is the build the machine's attn reports to the home's probe.
+func (m *ScriptedMachine) Build(build bridge.Build) {
+	m.t.Helper()
+	data, err := json.Marshal(map[string]string{"version": build.Version, "sourceFingerprint": build.SourceFingerprint, "protocolVersion": build.ProtocolVersion})
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(m.dir, "build.json"), data, 0600); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// Command replaces a command on the machine's PATH with a sh script. attn is every attn command but _bridge, and attnd
+// is the binaries a home sends after UseScripted, run as their _outpost-install and _outpost-switch.
+func (m *ScriptedMachine) Command(name, body string) {
+	m.t.Helper()
+	m.write(filepath.Join(m.dir, "bin", name), body)
+}
+
+func (m *ScriptedMachine) write(path, body string) {
+	m.t.Helper()
+	if err := fakeagent.WriteExecutable(path, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// UseScripted is Use for a home whose outposts are ScriptedMachines: the binaries it installs run the machine's attn,
+// attnd and pty host commands.
+func (s *SSH) UseScripted(w *World) {
+	w.T.Helper()
+	s.Use(w)
+	dir := filepath.Join(s.Dir, "outpost-binaries")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		w.T.Fatal(err)
+	}
+	for _, name := range []string{"attn", "attnd", ptyhost.BinaryName} {
+		if err := fakeagent.WriteExecutable(filepath.Join(dir, name), []byte("#!/bin/sh\nexec "+name+" \"$@\"\n"), 0700); err != nil {
+			w.T.Fatal(err)
+		}
+	}
+	w.Vars = append(w.Vars, "ATTN_HARNESS_OUTPOST_BINARY="+filepath.Join(dir, "attn"), "ATTN_HARNESS_OUTPOST_HOST_BINARY="+filepath.Join(dir, ptyhost.BinaryName))
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+func (s *SSH) register(destination string, machine *sshMachine) {
+	s.machines[destination] = machine
+	s.routes[destination] = machine.socket
+	s.reachable[destination] = machine.socket
+	s.save()
+}
+
+func (s *SSH) startMachine(prepare func(*exec.Cmd) (release func(), err error)) *sshMachine {
+	s.t.Helper()
 	link, homeWrites := newSSHLink(), newSSHLink()
 	socket := filepath.Join(s.Dir, fmt.Sprintf("machine-%d.sock", s.nextMachine))
 	s.nextMachine++
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	lifeline, holder, err := os.Pipe()
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -250,15 +385,11 @@ func (s *SSH) Route(destination string, remote *Stack) {
 					return
 				}
 				cmd := exec.CommandContext(requestCtx, "sh", "-c", req.Script)
-				cmd.Env = append(append(append(remote.env(), remote.pauses.env()...), machineEnv...), "ATTN_HARNESS_LIFELINE_FD=3")
-				cmd.ExtraFiles = []*os.File{lifeline}
-				ws, err := remote.wsListener.File()
+				release, err := prepare(cmd)
 				if err != nil {
 					return
 				}
-				defer ws.Close()
-				cmd.ExtraFiles = append(cmd.ExtraFiles, ws)
-				cmd.Env = append(cmd.Env, "ATTN_HARNESS_WS_LISTENER_FD=4")
+				defer release()
 				input, inputWriter, err := os.Pipe()
 				if err != nil {
 					return
@@ -295,19 +426,12 @@ func (s *SSH) Route(destination string, remote *Stack) {
 			})
 		}
 	}()
-	stopMachine := sync.OnceFunc(func() {
-		holder.Close()
+	return &sshMachine{socket: socket, link: link, homeWrites: homeWrites, drain: workers.Wait, stop: sync.OnceFunc(func() {
 		cancel()
 		listener.Close()
 		<-done
 		workers.Wait()
-		lifeline.Close()
-	})
-	s.t.Cleanup(stopMachine)
-	s.machines[destination] = &sshMachine{stack: remote, stop: stopMachine, link: link, homeWrites: homeWrites, drain: workers.Wait}
-	s.routes[destination] = socket
-	s.reachable[destination] = socket
-	s.save()
+	})}
 }
 
 func (s *SSH) Restore(destination string) {

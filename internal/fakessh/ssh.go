@@ -24,6 +24,10 @@ func Main() {
 		serveFakeMaster()
 		os.Exit(0)
 	}
+	if mode == "pipe" {
+		pipeToTest()
+		os.Exit(0)
+	}
 	args := os.Args[1:]
 	if path := os.Getenv("ATTN_TESTWORLD_SSH_CALLS"); path != "" {
 		log, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -167,6 +171,17 @@ func Main() {
 	_, _ = io.WriteString(os.Stderr, status.Stderr)
 	os.Exit(status.Code)
 }
+func pipeToTest() {
+	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: os.Getenv("ATTN_TESTWORLD_PIPE"), Net: "unix"})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer conn.Close()
+	go func() { _, _ = io.Copy(conn, os.Stdin); _ = conn.CloseWrite() }()
+	_, _ = io.Copy(os.Stdout, conn)
+}
+
 func serveFakeMaster() {
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: os.Getenv("ATTN_TESTWORLD_MASTER"), Net: "unix"})
 	if err != nil {
