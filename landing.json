@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "7b4dee648140442e19bf2ae5655f43c306433b71",
+  "head": "e11c22875def051a66a4d04fda00cdb2e1f60bfc",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 125.59,
+    "ranOn": "e11c22875def051a66a4d04fda00cdb2e1f60bfc"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAHarnessOnlyTheLoginPathHasStaysSelectableAfterAFailedCapture",
+    "owner": "s-16pv4z"
+  },
+  "recordings": []
+}
