@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "sdk-parity mutate fails at head: unreached ClaimSessionRequest.Subtype branch has no note in gaps.txt, so the Sunday nightly goes red",
+  "at": "2026-12-20T02:34:02.989Z",
+  "detail": "go run ./scripts/sdk-parity mutate still fails at head debe5f2ec (exit 2): \"branch spare.go ClaimSessionRequest.Subtype: return \"claim_session\" } is unreached and has no note; mutate: 1 problems\". Commit 2ba1ef43d added internal/claudesdk/spare.go (7 lines) with a stub Subtype() that is only a value in outboundTable (step.go:526); no judge test calls it (cover block spare.go:7.47,7.71 count 0), and gaps.txt notes the two --await-claim argv mutants but not this branch (the sibling never-called Subtype methods have notes). The Sunday \"SDK parity mutation\" job (and every workflow_dispatch) goes red on main, the same class as bug 0627fc8 (mutate fails on an unnoted branch; Acceptance counts the job).\nProof (pass 159 unit A): full mutate at debe5f2ec, 16m31s, exit 2, one problem; a fresh verifier confirmed from the cover profile. b97d1e555 (the 0627fc8 fix) holds: State.Tasks problem gone, 0 stale notes.\nFix: add \"branch spare.go ClaimSessionRequest.Subtype: return \"claim_session\" }\" with a reason line to internal/sdkparity/corpus/gaps.txt, or a scenario that reaches it; rerun mutate to see 0 problems; land with a Fixes-Bug trailer. Consider making the commit that adds an unreached branch fail before landing (a cheap unit test that runs the gaps check against the committed cover profile) so this class cannot reach main again: it has now happened twice.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/sdkparity/corpus/gaps.txt"
+  },
+  "culprit": "2ba1ef43d31afc71a306c6d6bbb15979cb23cc4d"
+}
