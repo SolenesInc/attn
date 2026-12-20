@@ -35,16 +35,15 @@ type handler struct {
 	caps    acpconn.AgentCapabilities
 	turned  bool
 
-	calls            map[string]chatlog.Call
-	afterStop        bool
-	last             int64
-	unprompted       bool
-	startup          string
-	compaction       *chat.Compaction
-	awaitingSize     bool
-	owesInstructions bool
-	given            int
-	sent             int
+	calls        map[string]chatlog.Call
+	afterStop    bool
+	last         int64
+	unprompted   bool
+	startup      string
+	compaction   *chat.Compaction
+	awaitingSize bool
+	given        int
+	sent         int
 }
 
 type openRun struct {
@@ -355,9 +354,12 @@ func (h *handler) takesInstructionsInSession() bool {
 	return h.caps.SessionCapabilities.SystemPrompt != nil || len(h.harness.def.InstructionsMeta) > 0
 }
 
-func (h *handler) promptInstructions(s *step) []acpconn.ContentBlock {
-	want := h.c.InstructionsVersion()
-	if (!(h.unprompted || h.owesInstructions) || h.takesInstructionsInSession()) && want <= h.given {
+func (h *handler) promptInstructions(s *step, input string) []acpconn.ContentBlock {
+	want, held := h.c.InstructionsVersion(), h.given
+	if h.takesInstructionsInSession() {
+		held = max(held, h.sent)
+	}
+	if want <= held && (!h.unprompted || h.takesInstructionsInSession()) {
 		return nil
 	}
 	text := h.harness.host.Sessions().Instructions(h.c.ID(), len(h.tools()) > 0)
@@ -365,7 +367,7 @@ func (h *handler) promptInstructions(s *step) []acpconn.ContentBlock {
 		return nil
 	}
 	if want > h.given {
-		s.Change(chat.GaveInstructions(h.agent.ID, want, h.c.Now()))
+		s.Change(chat.GaveInstructions(h.agent.ID+"/"+input, want, h.c.Now()))
 		h.given = want
 	}
 	return []acpconn.ContentBlock{acpconn.TextBlock(text)}
@@ -756,7 +758,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
 		in = *interrupt
 	}
-	prompt := h.promptInstructions(s)
+	prompt := h.promptInstructions(s, in.ID)
 	if owed := s.Head.Owed; owed != nil {
 		told, err := h.catchUp(h.harness.host.Life().Context(), *owed)
 		if err != nil {
@@ -864,7 +866,6 @@ func (h *handler) load(ctx context.Context) error {
 		return err
 	}
 	var run []chatlog.Entry
-	ended := false
 	before := int64(0)
 	for {
 		page, err := h.c.Log().Page(ctx, before, chat.PageSize)
@@ -874,27 +875,15 @@ func (h *handler) load(ctx context.Context) error {
 		h.seen = max(h.seen, page.Position)
 		for i := len(page.Entries) - 1; i >= 0; i-- {
 			e := page.Entries[i]
-			if ended {
-				if _, user := e.Data.(chatlog.User); user {
-					return nil
-				}
-				h.compactedInTheLastRun(e)
-				continue
-			}
 			run = append(run, e)
 			switch e.Data.(type) {
-			case chatlog.User:
+			case chatlog.User, chatlog.End:
 				h.observeAll(run)
 				return nil
-			case chatlog.End:
-				h.observeAll(run)
-				ended = true
 			}
 		}
 		if len(page.Entries) < chat.PageSize {
-			if !ended {
-				h.observeAll(run)
-			}
+			h.observeAll(run)
 			return nil
 		}
 		before = page.Entries[0].Seq
@@ -907,12 +896,6 @@ func (h *handler) observeAll(run []chatlog.Entry) {
 	}
 }
 
-func (h *handler) compactedInTheLastRun(e chatlog.Entry) {
-	if n, ok := e.Data.(chatlog.Notice); ok && n.Compaction != nil && n.Event == chatlog.NoticeCompacted {
-		h.owesInstructions = true
-	}
-}
-
 func (h *handler) observe(e chatlog.Entry) {
 	if call, ok := e.Data.(chatlog.Call); ok {
 		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
@@ -921,7 +904,7 @@ func (h *handler) observe(e chatlog.Entry) {
 	}
 	if c, ok := chat.RecoverCompaction(h.agent.ID, e); ok {
 		compacted := c.Event() == chatlog.NoticeCompacted
-		h.compaction, h.awaitingSize, h.owesInstructions = c, compacted && c.Of().After == 0, compacted
+		h.compaction, h.awaitingSize = c, compacted && c.Of().After == 0
 	}
 	if e.Seq <= h.last {
 		return
@@ -930,7 +913,7 @@ func (h *handler) observe(e chatlog.Entry) {
 	h.newest = e
 	switch d := e.Data.(type) {
 	case chatlog.User:
-		h.awaitingSize, h.owesInstructions = false, false
+		h.awaitingSize = false
 		h.run = &openRun{compact: chat.IsCompactCommand(d.Text)}
 		h.afterStop = false
 		h.unprompted = false
@@ -946,9 +929,7 @@ func (h *handler) observe(e chatlog.Entry) {
 		if d.Model != nil {
 			h.model = h.model.Then(*d.Model)
 		}
-		if d.Instructions != nil {
-			h.given = *d.Instructions
-		}
+		h.given = chat.InstructionsAfter(h.given, d)
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
 			h.run = &openRun{own: true}

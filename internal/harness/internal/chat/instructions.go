@@ -15,15 +15,27 @@ func InstructionsOf(ctx context.Context, log *chatlog.Chat) (int, error) {
 	}
 	given := 0
 	for _, e := range marks.Entries {
-		if n, ok := e.Data.(chatlog.Notice); ok && n.Instructions != nil {
-			given = *n.Instructions
+		if n, ok := e.Data.(chatlog.Notice); ok {
+			given = InstructionsAfter(given, n)
 		}
 	}
 	return given, nil
 }
 
-func GaveInstructions(agent string, version int, at int64) chatlog.Change {
-	return chatlog.Add{ID: "instructions/" + agent + "/" + strconv.Itoa(version), Data: chatlog.Notice{Event: chatlog.NoticeInstructions, Instructions: &version, At: at}}
+const NoInstructions = -1
+
+func InstructionsAfter(given int, n chatlog.Notice) int {
+	switch {
+	case n.Instructions != nil:
+		return *n.Instructions
+	case n.Event == chatlog.NoticeCompacted:
+		return NoInstructions
+	}
+	return given
+}
+
+func GaveInstructions(key string, version int, at int64) chatlog.Change {
+	return chatlog.Add{ID: "instructions/" + key + "/" + strconv.Itoa(version), Data: chatlog.Notice{Event: chatlog.NoticeInstructions, Instructions: &version, At: at}}
 }
 
 func (c *Chat) InstructionsVersion() int { return c.h.host.Sessions().InstructionsVersion(c.id) }

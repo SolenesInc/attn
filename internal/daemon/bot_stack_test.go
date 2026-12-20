@@ -29,7 +29,7 @@ func resumes(task *fakeagent.HeadlessTask) bool {
 	return slices.ContainsFunc(task.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") })
 }
 
-func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
+func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndAgainAfterACompactionAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -56,8 +56,17 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndKeep
 	if !strings.Contains(second.Prompt, "Answer in one word.") || !strings.HasSuffix(second.Prompt, "and now?") {
 		t.Fatalf("after the change the bot's agent was prompted with %q, want the new instructions before the message", second.Prompt)
 	}
-	second.Answer("fine")
+	second.Compacted(400_000, 30_000)
+	s.HeadlessTask().Answer("fine")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "fine" })
+
+	requireTalked(t, "a send after the compaction", talkToChat(app, "words-2a", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2a", SessionID: protocol.SessionID(session), Text: "still short?"}))
+	compacted := s.HeadlessTask()
+	if !strings.Contains(compacted.Prompt, "Answer in one word.") || !strings.HasSuffix(compacted.Prompt, "still short?") {
+		t.Fatalf("after Claude compacted the conversation the bot's agent was prompted with %q, want its current instructions again before the message", compacted.Prompt)
+	}
+	compacted.Answer("indeed")
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "indeed" })
 
 	botSetInstructions(t, s, "Ledger", "")
 	requireTalked(t, "a send after the clear", talkToChat(app, "words-2b", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2b", SessionID: protocol.SessionID(session), Text: "plainly now?"}))
@@ -79,7 +88,7 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndKeep
 		t.Fatalf("after the restart attn bot ls = %+v, want Ledger with its chat %s", listed.Bots, session)
 	}
 	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | assistant: fine | user: plainly now? | assistant: sure"; got != want {
+	if got, want := strings.Join(rowTexts(rows), " | "), "user: hello | assistant: hello, fellow | user: and now? | notice: Compacted when full · 400k → 30k tokens | assistant: fine | user: still short? | assistant: indeed | user: plainly now? | assistant: sure"; got != want {
 		t.Fatalf("after the restart the bot chat's rows are %q, want %q", got, want)
 	}
 

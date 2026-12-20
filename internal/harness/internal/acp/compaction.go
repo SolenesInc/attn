@@ -21,7 +21,7 @@ func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got rec
 	switch u.Status {
 	case acpconn.CompactionCompleted:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
-		h.awaitingSize, h.owesInstructions, h.usage = true, true, nil
+		h.awaitingSize, h.given, h.usage = true, chat.NoInstructions, nil
 	case acpconn.CompactionFailed, acpconn.CompactionCancelled:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, u.Error)
 	}

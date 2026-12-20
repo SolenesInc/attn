@@ -211,7 +211,7 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 		if told := m.h.host.Sessions().Instructions(m.c.ID(), offered); told != "" {
 			text, composed = told+"\n\n"+text, true
 		}
-		st.Change(chat.GaveInstructions(m.agent.ID, want, m.nowMS()))
+		st.Change(chat.GaveInstructions(m.agent.ID+"/"+in.ID, want, m.nowMS()))
 		m.view.given = want
 	}
 	line, err := userLine(text, composed, priority)
@@ -384,9 +384,7 @@ func (m *mapper) observe(e chatlog.Entry) {
 		if d.Model != nil {
 			m.view.model = m.view.model.Then(*d.Model)
 		}
-		if d.Instructions != nil {
-			m.view.given = *d.Instructions
-		}
+		m.view.given = chat.InstructionsAfter(m.view.given, d)
 	}
 }
 
