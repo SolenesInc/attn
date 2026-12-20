@@ -34,6 +34,7 @@ type DialConfig struct {
 	HandlersAfter <-chan struct{}
 	Recognize     func(hostKey string) (Recognized, *Refusal)
 	Claimed       string
+	linked        bool
 }
 
 type Recognized struct {
@@ -81,7 +82,7 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	if cfg.Pin != nil {
 		pinned = cfg.Pin.HostKey
 	}
-	transport, err := dialSSH(raw, pinned, func(hostKey string) error {
+	checkHostKey := func(hostKey string) error {
 		seen.HostKey = hostKey
 		if cfg.Recognize != nil {
 			var recognized Recognized
@@ -100,7 +101,14 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 			return pinErr
 		}
 		return nil
-	})
+	}
+	var transport transport
+	var err error
+	if cfg.linked {
+		transport, err = dialLinked(raw, pinned, checkHostKey)
+	} else {
+		transport, err = dialSSH(raw, pinned, checkHostKey)
+	}
 	if err != nil {
 		if pinErr != nil {
 			return nil, seen, pinErr
@@ -116,7 +124,13 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 			closeTransport()
 		}
 	}()
-	control, channelRequests, err := openChannel(handshakeCtx, transport, controlChannel, nil)
+	var control Channel
+	var channelRequests <-chan *Request
+	if early, ok := transport.(*linkedTransport); ok {
+		control, channelRequests, err = early.openEarly(controlChannel, nil)
+	} else {
+		control, channelRequests, err = openChannel(handshakeCtx, transport, controlChannel, nil)
+	}
 	if err != nil {
 		return nil, seen, err
 	}
