@@ -187,24 +187,36 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
     let Some(keys) = keys.iter().find(|keys| keys.hear_paste()) else {
         return false;
     };
+    let kept = away
+        .map(|machine| format!("the image stays on this machine, and the view is on {machine}"));
+    let event = pasted(kept, &document, image);
+    keys.paste(state, event, tx)
+}
+
+/// What a script's `onPaste` hears of `image`: its size, and the path of the PNG written for
+/// pastes into `document`, or why it was not written. `away` says why the program that would read
+/// it cannot, when it runs on another machine.
+pub(crate) fn pasted(
+    away: Option<String>,
+    document: &str,
+    image: &ClipboardImage,
+) -> Vec<(&'static str, Data)> {
     let (width, height) = image.size();
     let mut pasted = vec![
         ("kind", Data::from("image")),
         ("width", Data::Integer(width.into())),
         ("height", Data::Integer(height.into())),
     ];
-    match written_paste(away.as_deref(), &document, image.png()) {
+    match written_paste(away, document, image.png()) {
         Ok(path) => pasted.push(("path", Data::from(path.to_string_lossy().into_owned()))),
         Err(why) => pasted.push(("error", Data::from(why))),
     }
-    keys.paste(state, pasted, tx)
+    pasted
 }
 
-fn written_paste(away: Option<&str>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
-    if let Some(machine) = away {
-        return Err(format!(
-            "the image stays on this machine, and the view is on {machine}"
-        ));
+fn written_paste(away: Option<String>, document: &str, png: &[u8]) -> Result<PathBuf, String> {
+    if let Some(why) = away {
+        return Err(why);
     }
     if png.len() > PASTE_LIMIT {
         return Err(format!(

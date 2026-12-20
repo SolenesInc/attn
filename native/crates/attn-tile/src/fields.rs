@@ -2,10 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use rune::TextEdit;
+use rune::{ClipboardImage, TextEdit};
+use rune_luau::Data;
 
 /// Where a host keeps its screens' [`Fields`], so a field's edits reach them.
 pub type FieldsOf<S> = fn(&mut S) -> &mut Fields;
+
+/// How a host keeps a picture pasted into a screen's field, given the name the screen draws
+/// under: the event the field's `onPaste` hears, as a view's `onPaste` does.
+pub type PastesOf<S> = fn(&mut S, &str, &ClipboardImage) -> Vec<(&'static str, Data)>;
 
 /// Each `ui.field`'s text, selection and undo, by the name its screen draws under and the
 /// field's key: a script that starts again, from the same source or a new one, finds its fields

@@ -7,7 +7,7 @@ use rune_kit::TextInput;
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
-use crate::fields::FieldsOf;
+use crate::fields::{FieldsOf, PastesOf};
 use crate::screen::Screen;
 
 pub(crate) fn tokens(dark: bool) -> Tokens {
@@ -94,6 +94,7 @@ pub(crate) fn nodes<S: 'static>(
     doors: &SharedDoors,
     screen: Option<&Rc<Screen>>,
     fields: Option<FieldsOf<S>>,
+    pastes: Option<PastesOf<S>>,
 ) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
@@ -107,7 +108,7 @@ pub(crate) fn nodes<S: 'static>(
             icon(),
             list::<S>(screen.clone()),
             popover(doors.clone()),
-            field::<S>(doors.clone(), fields),
+            field::<S>(doors.clone(), fields, pastes),
         ]);
     }
     nodes
@@ -220,8 +221,13 @@ fn popover(doors: SharedDoors) -> HostNode {
 /// A script's `ui.field({ key = "note", placeholder = "Add a note", onSubmit = f })`: a one-line
 /// text field whose text, selection and undo the host keeps under the screen's name and `key`,
 /// outside the script, so they outlast a restart. `onChange` and `onSubmit` hear its `text`;
-/// with `clears = true`, a submit empties the field once `onSubmit` has its text.
-fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNode {
+/// with `clears = true`, a submit empties the field once `onSubmit` has its text. A picture
+/// pasted into it reaches `onPaste` as the host keeps it; pasted text goes into the field.
+fn field<S: 'static>(
+    doors: SharedDoors,
+    fields: Option<FieldsOf<S>>,
+    pastes: Option<PastesOf<S>>,
+) -> HostNode {
     HostNode::new("field", move |args| {
         let key = args
             .string("key")
@@ -229,6 +235,7 @@ fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNod
             .to_owned();
         let shown_as = key.clone();
         let name = doors.borrow().name.clone();
+        let screen = name.clone();
         let edit = doors.borrow().typed.get(&key).cloned().unwrap_or_default();
         let t = tokens(args.dark());
         let mut input = TextInput::new(&edit)
@@ -258,13 +265,25 @@ fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNod
                 });
             }
         }
+        if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes) {
+            input = input.on_input_paste(
+                move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
+                    let Some(image) = content.image().filter(|_| content.text().is_empty()) else {
+                        return false;
+                    };
+                    let event = pastes(s, &screen, image);
+                    p.run(s, tx, event);
+                    true
+                },
+            );
+        }
         let field: El = attn_ui::system::line_box(input, FieldState::Ready, &t).into();
         Ok(field.key(shown_as))
     })
     .props(|n| {
         matches!(
             n,
-            "label" | "placeholder" | "clears" | "onChange" | "onSubmit"
+            "label" | "placeholder" | "clears" | "onChange" | "onSubmit" | "onPaste"
         )
     })
 }

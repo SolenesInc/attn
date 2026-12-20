@@ -26,7 +26,7 @@ pub(crate) use commands::{Commands, confirmation};
 pub(crate) use keys::{on_key, send_key};
 pub use script::FrameCost;
 pub(crate) use script::{
-    data as data_of, follow as follow_scripts, paste_image as paste_into_script,
+    data as data_of, follow as follow_scripts, paste_image as paste_into_script, pasted,
     reconnected as scripts_reconnected, type_text as type_into_script, value_of,
 };
 pub(crate) use sounds::follow as follow_sounds;
@@ -50,6 +50,7 @@ impl Default for Tiles {
     fn default() -> Tiles {
         let mut scripts = script::Scripts::default();
         scripts.keep_fields(|state: &mut crate::State| state.views.scripts.fields_mut());
+        scripts.keep_pastes(crate::module::pasted);
         Tiles {
             revision: 0,
             steps_revision: 0,

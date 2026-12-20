@@ -23,7 +23,7 @@ impl Vm {
         let doors = SharedDoors::default();
         let screen = Screen::new(shared.clone(), doors.clone());
         let file = format!("{name}.luau");
-        let options = host::options::<()>(&file, &doors, Some(&screen), None);
+        let options = host::options::<()>(&file, &doors, Some(&screen), None, None);
         let script = Rc::new(Script::with_options(
             name,
             rune_luau::Sources::new().with(&file, source).entry(&file),

@@ -288,6 +288,21 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
     }
 }
 
+/// A picture pasted into a field of the module screen drawn as `screen`, kept for the module's
+/// programs, which run at the home and so read it only when the home is this machine.
+pub(crate) fn pasted(
+    state: &mut State,
+    screen: &str,
+    image: &rune::ClipboardImage,
+) -> Vec<(&'static str, Data)> {
+    let away = crate::machine::Machines::of(&state.facts)
+        .away(None)
+        .map(|home| {
+            format!("the image stays on this machine, and the module's programs run on {home}")
+        });
+    crate::view::pasted(away, screen, image)
+}
+
 fn in_profile(facts: &Facts, profile_id: &str) -> bool {
     let selected = &facts.profiles.selected;
     selected.is_empty() || profile_id.is_empty() || profile_id == selected

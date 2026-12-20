@@ -71,7 +71,7 @@ return {
 ## attn's elements in a screen
 
 - `ui.popover({ key, anchor, open, side, align, gap, label, onHover }, children)` draws beside the element keyed `anchor`, a part of a list row included. The script owns `open`.
-- `ui.field({ key, label, placeholder, clears, onChange, onSubmit })` is attn's one-line text field. `onChange` and `onSubmit` get an event whose `text` is the field's text. attn keeps the text under the screen and `key`, so it outlasts a new version of the module. With `clears = true`, Return empties the field once `onSubmit` has its text.
+- `ui.field({ key, label, placeholder, clears, onChange, onSubmit, onPaste })` is attn's one-line text field. `onChange` and `onSubmit` get an event whose `text` is the field's text. attn keeps the text under the screen and `key`, so it outlasts a new version of the module. With `clears = true`, Return empties the field once `onSubmit` has its text. Pasted text goes into the field. A pasted picture goes to `onPaste`, whose event has `kind = "image"`, `width`, `height` and `path`, a PNG attn wrote for the module's programs and keeps for a day, or `error` when it wrote none, such as when the home is another machine. Pass `path` to a command whose program reads the file.
 - `ui.button({ label, look, disabled, onPress })` is attn's button, with `look` one of `primary`, `quiet` or `danger`. With `icon` and `key`, it draws attn's icon of that name as an icon button, with `label` as its name.
 - `ui.icon(name, { size, color })` draws one of attn's icons, with `size` `"small"` or regular and `color` one of attn's palette names.
 

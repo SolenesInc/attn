@@ -7,11 +7,22 @@ use attn_testkit::{Daemon, Node, Target, World, message};
 
 use super::queue::one_desktop;
 use super::sidebar::session;
+use super::views::scripts::paste_screenshot;
 
 const NOTES: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
+local attn = require("@attn/attn")
 local menu_for: string? = nil
+local pasted = "nothing pasted"
+local function onPaste(e)
+	if e.error then
+		pasted = `no {e.kind}: {e.error}`
+		return
+	end
+	pasted = `{e.kind} {e.width}x{e.height}`
+	attn.run("attach", { path = e.path })
+end
 local agents = kept.list("attn.sessions", {
 	order = function(s, read)
 		return { "all", s.id }
@@ -29,7 +40,8 @@ return {
 	render = function()
 		local children = {
 			ui.text("Notes VERSION", { key = "notes.version" }),
-			ui.field({ key = "notes.field", label = "Note", placeholder = "Add a note" }),
+			ui.field({ key = "notes.field", label = "Note", placeholder = "Add a note", onPaste = onPaste }),
+			ui.text(pasted, { key = "notes.pasted" }),
 		}
 		if menu_for then
 			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for }, {
@@ -237,4 +249,42 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
         (menu[1] - (part[1] + part[3])).abs() < 1.0 && (menu[0] - part[0]).abs() < 1.0,
         "the menu opens under the part of the row it anchors to: part {part:?}, menu {menu:?}"
     );
+}
+
+#[test]
+fn a_screenshot_pasted_into_a_module_field_reaches_its_on_paste_as_a_png_its_command_can_read() {
+    let world = World::start(
+        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+    );
+    world.daemon.emit(the_notes_module(0, "one"));
+    let mut world = world;
+    world.settle_until("the notes screen shows its field", |world| {
+        world.screen().find(Target::key("notes.field")).is_some()
+    });
+    world.gesture(|app| app.click(Target::key("notes.field")));
+
+    paste_screenshot(&mut world);
+    assert_eq!(says(&world, "notes.pasted").as_deref(), Some("image 3x2"));
+    let sent = world.daemon.sent_of("run_module_command");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["command"], "attach");
+    let path = std::path::PathBuf::from(sent[0]["args"]["path"].as_str().unwrap());
+    std::fs::remove_file(&path).expect("the PNG attn wrote for the paste");
+    assert_eq!(
+        field(&world).value.as_deref(),
+        Some(""),
+        "the picture is not typed"
+    );
+
+    world
+        .clipboard
+        .set_content(rune::ClipboardContent::new("pasted words"));
+    world.gesture(|app| app.press("mod+v"));
+    world.settle();
+    assert_eq!(
+        field(&world).value.as_deref(),
+        Some("pasted words"),
+        "pasted text still goes into the field"
+    );
+    assert_eq!(world.daemon.sent_of("run_module_command").len(), 1);
 }

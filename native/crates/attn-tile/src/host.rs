@@ -13,7 +13,7 @@ use rune_luau::{Completer, Data, LogLevel, Script, ScriptOptions, Sources, mlua}
 
 use crate::doors::{self, Doors, SharedDoors};
 use crate::fences::{self, Account};
-use crate::fields::{Fields, FieldsOf};
+use crate::fields::{Fields, FieldsOf, PastesOf};
 use crate::kept::Change;
 use crate::nodes::{self, Dragged};
 use crate::screen::{self, Screen, Shared};
@@ -291,6 +291,7 @@ pub struct Scripts<S, K = String> {
     tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
     fields: Fields,
     fields_of: Option<FieldsOf<S>>,
+    pastes_of: Option<PastesOf<S>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -306,6 +307,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
             tiles: RefCell::default(),
             fields: Fields::default(),
             fields_of: None,
+            pastes_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
@@ -323,6 +325,12 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     /// take no typing.
     pub fn keep_fields(&mut self, of: FieldsOf<S>) {
         self.fields_of = Some(of);
+    }
+
+    /// Keeps a picture pasted into a screen's field where `of` puts it, and hands its `onPaste`
+    /// what `of` says. Without it a field takes pasted text only.
+    pub fn keep_pastes(&mut self, of: PastesOf<S>) {
+        self.pastes_of = Some(of);
     }
 
     /// What the person typed into screens' fields.
@@ -453,6 +461,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             &doors,
             &screen,
             self.fields_of,
+            self.pastes_of,
         ));
         screen.attach(&first);
         let tile = Rc::new(Tile {
@@ -497,6 +506,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             &tile.doors,
             &tile.screen,
             self.fields_of,
+            self.pastes_of,
         ));
         tile.screen.attach(&script);
         *tile.script.borrow_mut() = script;
@@ -982,9 +992,10 @@ fn start<S: 'static>(
     doors: &SharedDoors,
     screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
+    pastes: Option<PastesOf<S>>,
 ) -> Script {
     let screen = matches!(source, Source::Module { .. }).then_some(screen);
-    let options = options::<S>(source.file(), doors, screen, fields);
+    let options = options::<S>(source.file(), doors, screen, fields, pastes);
     Script::with_options(key, source.sources(), options)
 }
 
@@ -996,6 +1007,7 @@ pub(crate) fn options<S: 'static>(
     doors: &SharedDoors,
     screen: Option<&Rc<Screen>>,
     fields: Option<FieldsOf<S>>,
+    pastes: Option<PastesOf<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());
@@ -1060,7 +1072,7 @@ pub(crate) fn options<S: 'static>(
                 }
             }
         });
-    for node in nodes::nodes::<S>(doors, screen, fields) {
+    for node in nodes::nodes::<S>(doors, screen, fields, pastes) {
         options = options.node(node);
     }
     options
@@ -1163,7 +1175,7 @@ return { names = function() return names end, render = function() return ui.col(
     };
     let doors = SharedDoors::default();
     let screen = Screen::new(Rc::default(), doors.clone());
-    let script = start::<()>("names", &Source::View(part), &doors, &screen, None);
+    let script = start::<()>("names", &Source::View(part), &doors, &screen, None, None);
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()

@@ -1034,12 +1034,12 @@ fn input_method_on(world: &World) -> bool {
 }
 
 /// A 3×2 picture, as a screenshot puts one on the clipboard.
-fn screenshot() -> rune::ClipboardImage {
+pub(crate) fn screenshot() -> rune::ClipboardImage {
     let rgba: Vec<u8> = (0..24).map(|i| i * 10).collect();
     rune::ClipboardImage::from_rgba(3, 2, &rgba).unwrap()
 }
 
-fn paste_screenshot(world: &mut World) {
+pub(crate) fn paste_screenshot(world: &mut World) {
     world
         .clipboard
         .set_content(rune::ClipboardContent::new("").with_image(screenshot()));
