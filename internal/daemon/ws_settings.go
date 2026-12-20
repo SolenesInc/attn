@@ -38,6 +38,7 @@ func (d *Daemon) handleGetSettingsWS(client *wsClient, msg *protocol.GetSettings
 	profileID := d.profileForClient(client)
 	d.sendToClient(client, &protocol.SettingsUpdatedMessage{
 		Event:     protocol.EventSettingsUpdated,
+		RequestID: msg.RequestID,
 		Settings:  d.settingsSnapshot(profileID),
 		ProfileID: protocol.Ptr(profileID),
 	})

@@ -43,6 +43,12 @@ func trySetSetting(app *testworld.Peer, key, value string) protocol.SettingsUpda
 		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == requestID })
 }
 
+func homeSettings(p *testworld.Peer) protocol.RecordString {
+	requestID := uuid.NewString()
+	return testworld.Request(p, protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings, RequestID: protocol.Ptr(requestID)},
+		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == requestID }).Settings
+}
+
 func setSetting(t *testing.T, app *testworld.Peer, key, value string) {
 	t.Helper()
 	result := trySetSetting(app, key, value)

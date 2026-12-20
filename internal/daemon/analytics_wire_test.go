@@ -19,10 +19,8 @@ func TestAnalyticsIsOffByDefaultAndTheFirstEnableCreatesTheInstallSecretOnce(t *
 	secretPath := filepath.Join(w.Dir, "analytics-secret")
 
 	app := w.App()
-	settings := testworld.Request(app, protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings}, protocol.EventSettingsUpdated,
-		func(protocol.SettingsUpdatedMessage) bool { return true })
-	if settings.Settings["analytics.enabled"] != "false" {
-		t.Fatalf("analytics.enabled by default = %v, want false", settings.Settings["analytics.enabled"])
+	if enabled := homeSettings(app)["analytics.enabled"]; enabled != "false" {
+		t.Fatalf("analytics.enabled by default = %v, want false", enabled)
 	}
 	if _, err := os.Stat(secretPath); !os.IsNotExist(err) {
 		t.Fatalf("the install secret exists before analytics was ever enabled: %v", err)

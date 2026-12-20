@@ -19,13 +19,6 @@ func newChat(t *testing.T, w *world, app *testworld.Peer, folder string) (sessio
 	return session, agent, rows
 }
 
-func homeSettings(app *testworld.Peer) protocol.RecordString {
-	mark := len(app.Log())
-	app.Send(protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings})
-	settings := testworld.AwaitSince(app, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return m.ChangedKey == nil })
-	return settings.Settings
-}
-
 func TestANewChatOpensOnTheNewChatDefaultAndAPickInsideAChatChangesThatChatAlone(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
 	app := w.App()

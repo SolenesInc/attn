@@ -294,8 +294,7 @@ func TestACancelForASessionNoTerminalRunsLeavesTheDaemonAnswering(t *testing.T) 
 
 func autoSettleAfterAppCommandsLand(app *testworld.Peer) {
 	app.T.Helper()
-	testworld.Request(app, protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings}, protocol.EventSettingsUpdated,
-		func(m protocol.SettingsUpdatedMessage) bool { return m.RequestID == nil && m.ChangedKey == nil })
+	homeSettings(app)
 }
 
 func TestUserActivityHoldsTheCountdownUntilQuiet(t *testing.T) {

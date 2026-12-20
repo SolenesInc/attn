@@ -58,9 +58,7 @@ func TestAMachineSettingSetOnAnOutpostReadsBackFromThatMachineAlone(t *testing.T
 	if got := settingIn(t, readSettingsOn(app, pair.Host, ""), key); got != program {
 		t.Errorf("the outpost's settings list %s = %q, want the program set there", key, got)
 	}
-	homeSettings := testworld.Request(app, protocol.GetSettingsMessage{Cmd: protocol.CmdGetSettings}, protocol.EventSettingsUpdated,
-		func(m protocol.SettingsUpdatedMessage) bool { return m.RequestID == nil && m.Settings != nil })
-	if got := homeSettings.Settings[key]; got == program {
+	if got := homeSettings(app)[key]; got == program {
 		t.Errorf("the home's own %s = %q, want the outpost's program kept on the outpost", key, got)
 	}
 }
