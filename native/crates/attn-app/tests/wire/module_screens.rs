@@ -2,16 +2,18 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    ModuleCommandRunResult, ModuleDataChange, ModuleDataChangedEvent, ModuleScreen,
-    ModuleSourceEvent, RunModuleCommandResultEvent,
+    AttachmentPutResult, AttachmentResult, AttachmentResultMessage, ModuleCommandRunResult,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleScreen, ModuleSourceEvent,
+    RunModuleCommandResultEvent,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
+use base64::Engine;
+use serde_json::json;
 
 use super::browser::press;
 use super::queue::one_desktop;
 use super::sidebar::session;
-use super::views::scripts::paste_screenshot;
 
 const NOTES: &str = r#"
 local ui = require("@rune/ui")
@@ -19,13 +21,17 @@ local kept = require("@attn/kept")
 local attn = require("@attn/attn")
 local menu_for: string? = nil
 local pasted = "nothing pasted"
+local src: string? = nil
+local ran = "nothing ran"
 local function onPaste(e)
 	if e.error then
 		pasted = `no {e.kind}: {e.error}`
 		return
 	end
-	pasted = `{e.kind} {e.width}x{e.height}`
-	attn.run("attach", { path = e.path })
+	pasted = `{e.kind} {e.width}x{e.height} {e.src}`
+	src = e.src
+	local result = attn.run("attach", { src = e.src })
+	ran = result.outcome .. (if result.reason then " (" .. result.reason .. ")" else "")
 end
 local agents = kept.list("attn.sessions", {
 	order = function(s, read)
@@ -46,7 +52,11 @@ return {
 			ui.text("Notes VERSION", { key = "notes.version" }),
 			ui.field({ key = "notes.field", label = "Note", placeholder = "Add a note", onPaste = onPaste }),
 			ui.text(pasted, { key = "notes.pasted" }),
+			ui.text(ran, { key = "notes.ran" }),
 		}
+		if src then
+			table.insert(children, ui.image({ key = "notes.picture", src = src, w = 40, h = 30, alt = "Pasted picture" }))
+		end
 		if menu_for then
 			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for, onDismiss = function()
 				menu_for = nil
@@ -568,31 +578,142 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
     });
 }
 
+/// A 4×3 opaque red picture, as a screenshot puts one on the clipboard.
+fn red_screenshot() -> rune::ClipboardImage {
+    let rgba: Vec<u8> = (0..12).flat_map(|_| [255, 0, 0, 255]).collect();
+    rune::ClipboardImage::from_rgba(4, 3, &rgba).unwrap()
+}
+
+fn paste_red(world: &mut World) {
+    world
+        .clipboard
+        .set_content(rune::ClipboardContent::new("").with_image(red_screenshot()));
+    world.gesture(|app| app.press("mod+v"));
+    world.settle();
+}
+
+fn answer_put(world: &World, put: &serde_json::Value, error: Option<&str>) {
+    let request_id = put["request_id"].as_str().unwrap_or_default().to_owned();
+    let size = base64::engine::general_purpose::STANDARD
+        .decode(put["data_base64"].as_str().unwrap_or_default())
+        .map_or(0, |bytes| bytes.len() as i64);
+    world.daemon.emit(AttachmentResultMessage {
+        profile_id: "work".into(),
+        request_id,
+        success: error.is_none(),
+        error: error.map(str::to_owned),
+        result: error.is_none().then(|| AttachmentResult {
+            upload: Some(AttachmentPutResult {
+                next_offset: size,
+                attachment: None,
+            }),
+            ..AttachmentResult::default()
+        }),
+        ..AttachmentResultMessage::new()
+    });
+}
+
 #[test]
-fn a_screenshot_pasted_into_a_module_field_reaches_its_on_paste_as_a_png_its_command_can_read() {
+fn a_picture_pasted_into_a_module_field_shows_at_once_goes_to_the_home_and_holds_the_screens_commands_until_it_arrives()
+ {
     let world = World::start(
-        Daemon::scripted().state(in_queue_flow(with_modules(one_desktop(vec![session(
-            "a1", "working",
-        )])))),
+        Daemon::scripted()
+            .state(in_queue_flow(with_modules(one_desktop(vec![session(
+                "a1", "working",
+            )]))))
+            .relaying_to("mac-1", "oma"),
     );
     world.daemon.emit(the_notes_module(0, "one"));
+    world.daemon.on("attachment_put", |_| Vec::new());
+    world.daemon.on("run_module_command", |request| {
+        message(RunModuleCommandResultEvent {
+            success: true,
+            result: Some(ModuleCommandRunResult {
+                command: request["command"].as_str().unwrap_or_default().into(),
+                module: request["module"].as_str().unwrap_or_default().into(),
+                outcome: "ok".into(),
+                run_id: request["run_id"].as_str().unwrap_or_default().into(),
+                ..ModuleCommandRunResult::default()
+            }),
+            ..RunModuleCommandResultEvent::default()
+        })
+    });
     let mut world = world;
     world.settle_until("the notes screen shows its field", |world| {
         world.screen().find(Target::key("notes.field")).is_some()
     });
     world.gesture(|app| app.click(Target::key("notes.field")));
 
-    paste_screenshot(&mut world);
-    assert_eq!(says(&world, "notes.pasted").as_deref(), Some("image 3x2"));
-    let sent = world.daemon.sent_of("run_module_command");
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0]["command"], "attach");
-    let path = std::path::PathBuf::from(sent[0]["args"]["path"].as_str().unwrap());
-    std::fs::remove_file(&path).expect("the PNG attn wrote for the paste");
+    paste_red(&mut world);
+    let said = says(&world, "notes.pasted").unwrap_or_default();
+    let src = said
+        .strip_prefix("image 4x3 ")
+        .unwrap_or_else(|| panic!("onPaste heard {said:?}, want the picture's size and src"))
+        .to_owned();
+    assert!(
+        src.starts_with("pasted/") && src.ends_with(".png"),
+        "src is {src:?}, a name in the module's pasted folder"
+    );
+    world.pixels_when("notes.picture", |pixels| {
+        (pixels.rgba().as_chunks::<4>().0.iter())
+            .any(|[r, g, b, a]| *r > 200 && *g < 60 && *b < 60 && *a > 200)
+    });
+    assert!(
+        world.daemon.sent_of("module_picture_read").is_empty(),
+        "the pasted picture draws from the bytes the app holds, with no read from the home"
+    );
+    let puts = world.daemon.sent_of("attachment_put");
+    assert_eq!(puts.len(), 1, "{puts:?}");
+    assert_eq!(
+        (
+            &puts[0]["owner"]["kind"],
+            &puts[0]["owner"]["id"],
+            &puts[0]["name"],
+            puts[0]["final"].as_bool()
+        ),
+        (&json!("module"), &json!("notes"), &json!(src), Some(true)),
+        "the picture goes to the home owned by its module, under its src"
+    );
+    assert!(
+        world.daemon.sent_of("run_module_command").is_empty(),
+        "the command onPaste ran waits for the picture to reach the home"
+    );
+    assert_eq!(says(&world, "notes.ran").as_deref(), Some("nothing ran"));
+
+    answer_put(&world, &puts[0], None);
+    world.settle_until("the waiting command reaches the home", |world| {
+        world.daemon.sent_of("run_module_command").len() == 1
+    });
+    let run = &world.daemon.sent_of("run_module_command")[0];
+    assert_eq!(
+        (&run["command"], &run["args"]["src"]),
+        (&json!("attach"), &json!(src))
+    );
+    world.settle_until("the command's outcome reaches the screen", |world| {
+        says(world, "notes.ran").as_deref() == Some("ok")
+    });
     assert_eq!(
         field(&world).value.as_deref(),
         Some(""),
         "the picture is not typed"
+    );
+
+    paste_red(&mut world);
+    let put = world.daemon.sent_of("attachment_put")[1].clone();
+    answer_put(&world, &put, Some("the home's disk is full"));
+    world.settle_until(
+        "the command is refused for the picture that did not arrive",
+        |world| says(world, "notes.ran").is_some_and(|ran| ran.starts_with("refused")),
+    );
+    assert!(
+        says(&world, "notes.ran").is_some_and(|ran| ran.contains("the home's disk is full")),
+        "{:?}",
+        says(&world, "notes.ran")
+    );
+    assert_eq!(
+        world.daemon.sent_of("run_module_command").len(),
+        1,
+        "nothing goes to the program when its picture did not arrive"
     );
 
     world
@@ -605,7 +726,7 @@ fn a_screenshot_pasted_into_a_module_field_reaches_its_on_paste_as_a_png_its_com
         Some("pasted words"),
         "pasted text still goes into the field"
     );
-    assert_eq!(world.daemon.sent_of("run_module_command").len(), 1);
+    assert_eq!(world.daemon.sent_of("attachment_put").len(), 2);
 }
 
 const PROBE: &str = r#"

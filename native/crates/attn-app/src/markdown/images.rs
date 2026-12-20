@@ -667,6 +667,30 @@ impl Modules {
 }
 
 impl Pictures {
+    /// Holds `png`, a picture pasted into a screen of `module` that the app sends to the home
+    /// as `path`, so the screens draw it from these bytes without asking the home.
+    pub(crate) fn hold_module(
+        &mut self,
+        profile: &str,
+        module: &str,
+        path: &str,
+        png: std::sync::Arc<[u8]>,
+        side: f32,
+    ) {
+        let Some(image) = self.of_png(png, side) else {
+            return;
+        };
+        let source = Source {
+            reader: Reader::Module {
+                profile: profile.to_owned(),
+                module: module.to_owned(),
+            },
+            path: path.to_owned(),
+        };
+        self.modules.moved(&source);
+        self.loads.insert(source, Load::Decoding(image, None));
+    }
+
     /// The pictures the screens of `module` in `profile` draw, for `ui.image`: the same map
     /// until one of them changes.
     pub(crate) fn of_module(&self, profile: &str, module: &str) -> attn_tile::Pictures {

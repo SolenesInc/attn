@@ -13,7 +13,7 @@ use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
 use crate::doors::{self, Done, Doors, SharedDoors};
 use crate::fences::{self, Account};
-use crate::fields::{Fields, FieldsOf, PastesOf};
+use crate::fields::{Fields, FieldsOf, Paste, PastesOf};
 use crate::kept::Change;
 use crate::kinds;
 use crate::nodes::{self, Dragged};
@@ -215,7 +215,7 @@ enum Life {
 }
 
 struct Tile<K> {
-    key: RefCell<K>,
+    key: Rc<RefCell<K>>,
     name: RefCell<String>,
     script: RefCell<Rc<Script>>,
     source: RefCell<Source>,
@@ -311,7 +311,7 @@ pub struct Scripts<S, K = String> {
     tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
     fields: Fields,
     fields_of: Option<FieldsOf<S>>,
-    pastes_of: Option<PastesOf<S>>,
+    pastes_of: Option<PastesOf<S, K>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -339,7 +339,7 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
     }
 }
 
-impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
+impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
     /// Keeps what the person types into screens' fields in these scripts' [`Fields`], which
     /// `of` reaches from the host's state. Without it a screen's fields show their text and
     /// take no typing.
@@ -349,7 +349,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
 
     /// Keeps a picture pasted into a screen's field where `of` puts it, and hands its `onPaste`
     /// what `of` says. Without it a field takes pasted text only.
-    pub fn keep_pastes(&mut self, of: PastesOf<S>) {
+    pub fn keep_pastes(&mut self, of: PastesOf<S, K>) {
         self.pastes_of = Some(of);
     }
 
@@ -492,17 +492,18 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             ..Doors::default()
         }));
         let screen = Screen::new(self.shared.clone(), doors.clone());
+        let at = Rc::new(RefCell::new(key.clone()));
         let first = Rc::new(start::<S>(
             &self.vm_name(name),
             &script,
             &doors,
             &screen,
             self.fields_of,
-            self.pastes_of,
+            self.paste_at(&at),
         ));
         screen.attach(&first);
         let tile = Rc::new(Tile {
-            key: RefCell::new(key.clone()),
+            key: at,
             name: RefCell::new(name.to_owned()),
             script: RefCell::new(first),
             source: RefCell::new(script),
@@ -533,6 +534,17 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         tile
     }
 
+    fn paste_at(&self, at: &Rc<RefCell<K>>) -> Option<Paste<S>> {
+        let of = self.pastes_of?;
+        let at = at.clone();
+        Some(Rc::new(
+            move |s: &mut S, image: &rune::ClipboardImage, tx: &mut Tx| {
+                let key = at.borrow().clone();
+                of(s, &key, image, tx)
+            },
+        ))
+    }
+
     fn start(&self, tile: &Tile<K>) {
         tile.starts.set(tile.starts.get() + 1);
         tile.doors.borrow_mut().restart();
@@ -543,7 +555,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             &tile.doors,
             &tile.screen,
             self.fields_of,
-            self.pastes_of,
+            self.paste_at(&tile.key),
         ));
         tile.screen.attach(&script);
         *tile.script.borrow_mut() = script;
@@ -1135,7 +1147,7 @@ fn start<S: 'static>(
     doors: &SharedDoors,
     screen: &Rc<Screen>,
     fields: Option<FieldsOf<S>>,
-    pastes: Option<PastesOf<S>>,
+    pastes: Option<Paste<S>>,
 ) -> Script {
     let screen = matches!(source, Source::Module { .. }).then_some(screen);
     let options = options::<S>(source.file(), doors, screen, fields, pastes);
@@ -1150,7 +1162,7 @@ pub(crate) fn options<S: 'static>(
     doors: &SharedDoors,
     screen: Option<&Rc<Screen>>,
     fields: Option<FieldsOf<S>>,
-    pastes: Option<PastesOf<S>>,
+    pastes: Option<Paste<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());

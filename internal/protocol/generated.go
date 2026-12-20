@@ -1651,6 +1651,7 @@ type AttachmentOwnerKind string
 
 const AttachmentOwnerKindAsk AttachmentOwnerKind = "ask"
 const AttachmentOwnerKindAskRun AttachmentOwnerKind = "ask_run"
+const AttachmentOwnerKindModule AttachmentOwnerKind = "module"
 const AttachmentOwnerKindQuickCapture AttachmentOwnerKind = "quick_capture"
 const AttachmentOwnerKindView AttachmentOwnerKind = "view"
 

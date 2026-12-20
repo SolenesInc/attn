@@ -121,6 +121,33 @@ func (s *Store) DiscardedAttachmentsOf(kind protocol.AttachmentOwnerKind, ownerI
 	return result, nil
 }
 
+// AttachmentsOwnedBy is every attachment of owner in the profile, whatever its state.
+func (s *Store) AttachmentsOwnedBy(profileID string, owner protocol.AttachmentOwner) ([]StoredAttachment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(attachmentSelect+` WHERE profile_id=? AND owner_kind=? AND owner_id=? ORDER BY attachment_id`, profileID, owner.Kind, owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []StoredAttachment{}
+	for rows.Next() {
+		a, err := scanAttachment(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, a)
+	}
+	return result, rows.Err()
+}
+
+func (s *Store) ForgetAttachment(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`DELETE FROM attachments WHERE attachment_id=?`, id)
+	return err
+}
+
 func commitAttachments(tx *sql.Tx, profileID string, owner protocol.AttachmentOwner, ids []string) error {
 	for position, id := range ids {
 		var name string

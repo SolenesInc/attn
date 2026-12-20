@@ -10,11 +10,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -27,11 +30,70 @@ func requireCanonicalUUID(id string) error {
 }
 
 func (d *Daemon) attachmentPaths(a store.StoredAttachment) (string, string) {
-	if a.Owner.Kind == protocol.AttachmentOwnerKindQuickCapture {
+	switch a.Owner.Kind {
+	case protocol.AttachmentOwnerKindQuickCapture:
 		root := filepath.Join(d.dataRoot, "quick-captures", a.ProfileID)
 		return filepath.Join(root, ".staging", a.Owner.ID, a.Attachment.ID+".part"), filepath.Join(root, a.Owner.ID, a.Attachment.ID)
+	case protocol.AttachmentOwnerKindModule:
+		stage, _ := d.attachmentStorePaths(a.ProfileID, a.Attachment.ID)
+		return stage, filepath.Join(d.modules.FilesFolder(a.ProfileID, a.Owner.ID), filepath.FromSlash(modules.PastedPicture(a.Attachment.ID)))
 	}
 	return d.attachmentStorePaths(a.ProfileID, a.Attachment.ID)
+}
+
+// pastedKept is how long a picture pasted into a module's field stays in its files folder.
+const pastedKept = 24 * time.Hour
+
+// forgetOldPastes removes the module's pasted pictures older than pastedKept, and their rows, as the
+// module's next paste arrives. A picture's age is its file's, set from the home's clock when it landed.
+func (d *Daemon) forgetOldPastes(profileID string, owner protocol.AttachmentOwner, arriving string) error {
+	pasted, err := d.store.AttachmentsOwnedBy(profileID, owner)
+	if err != nil {
+		return err
+	}
+	oldest := d.clock.Now().Add(-pastedKept)
+	for _, a := range pasted {
+		if a.Attachment.ID == arriving {
+			continue
+		}
+		stage, final := d.attachmentPaths(a)
+		info, err := os.Stat(final)
+		if os.IsNotExist(err) {
+			info, err = os.Stat(stage)
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if info != nil && info.ModTime().After(oldest) {
+			continue
+		}
+		if err := d.removeAttachmentFiles(a); err != nil {
+			return err
+		}
+		if err := d.store.ForgetAttachment(a.Attachment.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// forgetModulePastes removes every picture pasted into the module's fields, and their rows.
+func (d *Daemon) forgetModulePastes(profileID, module string) error {
+	d.attachmentMu.Lock()
+	defer d.attachmentMu.Unlock()
+	pasted, err := d.store.AttachmentsOwnedBy(profileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: module})
+	if err != nil {
+		return err
+	}
+	for _, a := range pasted {
+		if err := d.removeAttachmentFiles(a); err != nil {
+			return err
+		}
+		if err := d.store.ForgetAttachment(a.Attachment.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) attachmentStorePaths(profileID, id string) (string, string) {
@@ -115,6 +177,14 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 			return fmt.Errorf("no tile shows the view %s", owner.ID)
 		}
 		return nil
+	case protocol.AttachmentOwnerKindModule:
+		if !d.on(setting.ModulesEnabled) {
+			return fmt.Errorf("a picture pasted into a module needs the setting %s on", setting.ModulesEnabled.Key)
+		}
+		if _, err := d.modules.Running(profileID, owner.ID); err != nil {
+			return err
+		}
+		return nil
 	}
 	return fmt.Errorf("unknown attachment owner kind %q", owner.Kind)
 }
@@ -148,6 +218,11 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 		a = &store.StoredAttachment{ProfileID: profileID, Owner: msg.Owner, Attachment: protocol.Attachment{ID: msg.AttachmentID, Name: msg.Name}, State: store.AttachmentStaged}
 		if err := d.saveUploadedAttachment(*a); err != nil {
 			return nil, err
+		}
+		if msg.Owner.Kind == protocol.AttachmentOwnerKindModule {
+			if err := d.forgetOldPastes(profileID, msg.Owner, msg.AttachmentID); err != nil {
+				d.logf("attachments: removing old pictures pasted into module %s: %v", msg.Owner.ID, err)
+			}
 		}
 	}
 	if a.ProfileID != profileID || a.Owner != msg.Owner {
@@ -251,6 +326,12 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 	}
 	if err := os.Rename(stage, final); err != nil {
 		return nil, err
+	}
+	if a.Owner.Kind == protocol.AttachmentOwnerKindModule {
+		landed := d.clock.Now()
+		if err := os.Chtimes(final, landed, landed); err != nil {
+			return nil, err
+		}
 	}
 	if err := syncDir(filepath.Dir(final)); err != nil {
 		return nil, err

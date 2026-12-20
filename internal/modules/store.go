@@ -166,6 +166,10 @@ func (s *Store) FilesFolder(profile, name string) string {
 	return filepath.Join(s.root, profile, ".files", name)
 }
 
+// PastedPicture is where a picture the person pasted into a field of the module's screen lands in
+// its files folder, by the picture's id.
+func PastedPicture(id string) string { return path.Join("pasted", id+".png") }
+
 // RunFolder is a fresh copy of a version's files for one program to run in, so what the program
 // writes beside itself never changes the version.
 func (s *Store) RunFolder(profile, name, program string, version int, files Files) (string, error) {

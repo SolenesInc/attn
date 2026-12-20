@@ -1283,7 +1283,9 @@ model QuickCaptureResult {
   record?: QuickCaptureRecord;
   list?: QuickCaptureListResult;
 }
-enum AttachmentOwnerKind { quick_capture, ask, ask_run, view }
+// module: a picture the person pasted into a field of the module's screen, which lands as pasted/<attachment_id>.png in
+// the files folder of the module the id names, and stays a day.
+enum AttachmentOwnerKind { quick_capture, ask, ask_run, view, module }
 model AttachmentOwner {
   kind: AttachmentOwnerKind;
   id: string;

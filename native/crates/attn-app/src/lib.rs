@@ -169,6 +169,7 @@ pub struct State {
     frame_cost: view::FrameCost,
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
+    module_pastes: module::Pastes,
 }
 
 pub type Menus = Arc<dyn Fn(&Keymap) + Send + Sync>;

@@ -13,7 +13,7 @@ use super::Stop;
 use crate::State;
 
 /// The bytes one upload request carries, as Quick Capture's do.
-const CHUNK: u64 = 524_288;
+pub(crate) const CHUNK: u64 = 524_288;
 
 /// The side of a pasted image's tile in the tray.
 pub(crate) const TILE: (f32, f32) = (84.0, 58.0);

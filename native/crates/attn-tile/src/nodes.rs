@@ -8,7 +8,7 @@ use rune_kit::{MenuItem, Placement, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
-use crate::fields::{FieldsOf, PastesOf};
+use crate::fields::{FieldsOf, Paste};
 use crate::pictures::Shown;
 use crate::screen::{Screen, Shows};
 
@@ -96,7 +96,7 @@ pub(crate) fn nodes<S: 'static>(
     doors: &SharedDoors,
     screen: Option<&Rc<Screen>>,
     fields: Option<FieldsOf<S>>,
-    pastes: Option<PastesOf<S>>,
+    pastes: Option<Paste<S>>,
 ) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
@@ -440,7 +440,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
 fn field<S: 'static>(
     doors: SharedDoors,
     fields: Option<FieldsOf<S>>,
-    pastes: Option<PastesOf<S>>,
+    pastes: Option<Paste<S>>,
 ) -> HostNode {
     HostNode::new("field", move |args| {
         let key = args
@@ -449,7 +449,6 @@ fn field<S: 'static>(
             .to_owned();
         let shown_as = key.clone();
         let name = doors.borrow().name.clone();
-        let screen = name.clone();
         let focus_of = (name.clone(), key.clone());
         let edit = (doors.borrow().fields.get(&key))
             .map_or_else(rune::TextEdit::default, |f| f.edit.clone());
@@ -522,13 +521,13 @@ fn field<S: 'static>(
                 p.run(s, tx, vec![("focused", Data::Bool(focused))]);
             }
         });
-        if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes) {
+        if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
             input = input.on_input_paste(
                 move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
                     let Some(image) = content.image().filter(|_| content.text().is_empty()) else {
                         return false;
                     };
-                    let event = pastes(s, &screen, image);
+                    let event = pastes(s, image, tx);
                     p.run(s, tx, event);
                     true
                 },

@@ -173,7 +173,7 @@ pub(crate) fn type_text(state: &mut State, text: &str, paste: bool, tx: &mut Tx)
 }
 
 /// The largest pasted image a script hears, as PNG bytes.
-const PASTE_LIMIT: usize = 20 * 1024 * 1024;
+pub(crate) const PASTE_LIMIT: usize = 20 * 1024 * 1024;
 
 /// How long a pasted image stays in its view's folder of pastes.
 const PASTE_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
@@ -204,7 +204,7 @@ pub(crate) fn paste_image(state: &mut State, image: &ClipboardImage, tx: &mut Tx
 /// What a script's `onPaste` hears of `image`: its size, and the path of the PNG written for
 /// pastes into `document`, or why it was not written. `away` says why the program that would read
 /// it cannot, when it runs on another machine.
-pub(crate) fn pasted(
+fn pasted(
     away: Option<String>,
     document: &str,
     image: &ClipboardImage,

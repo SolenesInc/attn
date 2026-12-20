@@ -16,7 +16,9 @@ use crate::setting;
 
 mod app_data;
 pub(crate) mod commands;
+mod pastes;
 use crate::sidebar::{actions, snooze};
+pub(crate) use pastes::{Pastes, pasted};
 
 pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
@@ -329,21 +331,6 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 t.text_muted,
             )),
     }
-}
-
-/// A picture pasted into a field of the module screen drawn as `screen`, kept for the module's
-/// programs, which run at the home and so read it only when the home is this machine.
-pub(crate) fn pasted(
-    state: &mut State,
-    screen: &str,
-    image: &rune::ClipboardImage,
-) -> Vec<(&'static str, Data)> {
-    let away = crate::machine::Machines::of(&state.facts)
-        .away(None)
-        .map(|home| {
-            format!("the image stays on this machine, and the module's programs run on {home}")
-        });
-    crate::view::pasted(away, screen, image)
 }
 
 /// The module tile holding attn's keyboard, by its id.
@@ -881,6 +868,9 @@ const DATA_PUT: &str = "data.put";
 const DATA_REMOVE: &str = "data.remove";
 
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
+    let Some(called) = state.module_pastes.hold(called) else {
+        return;
+    };
     let Called {
         tile,
         command,
