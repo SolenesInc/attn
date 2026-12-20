@@ -583,7 +583,7 @@ func (fx *effects) noteModel(text string) {
 	if fx.got.End != 0 {
 		id = "model/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
 	}
-	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}})
+	fx.st.Change(chatlog.NoteModel{ID: id, Notice: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}, Seen: fx.m.view.seen})
 	fx.m.view.model = &now
 	pausepoint.At(pausepoint.StreamJSONModelNoted)
 }

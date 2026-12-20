@@ -580,6 +580,48 @@ func TestHoldRefusesAHarnessTheChatIsNotLeavingFor(t *testing.T) {
 	}
 }
 
+func TestAModelNoteYieldsToAPickMadeAfterTheViewItWasComputedFrom(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	chat := log.Chat("c")
+	commit := func(changes ...chatlog.Change) chatlog.Head {
+		t.Helper()
+		head, err := chat.Commit(ctx, chatlog.Batch{Entries: changes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return head
+	}
+	notice := func(id string) chatlog.Notice {
+		return chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: "a", ID: id}}
+	}
+	has := func(id string) bool {
+		t.Helper()
+		read, err := chat.Changed(ctx, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(read.Entries, func(e chatlog.Entry) bool { return e.ID == id })
+	}
+
+	seen := commit(chatlog.Add{ID: "user/1", Data: chatlog.User{Text: "hi"}}).Position
+	commit(chatlog.Add{ID: "pick", Data: notice("picked")})
+	commit(chatlog.NoteModel{ID: "stale", Notice: notice("launched"), Seen: seen})
+	if has("stale") {
+		t.Fatal("a model note computed before the pick was written after it")
+	}
+
+	seen = commit(chatlog.Add{ID: "user/2", Data: chatlog.User{Text: "again"}}).Position
+	commit(chatlog.NoteModel{ID: "fresh", Notice: notice("settled"), Seen: seen})
+	if !has("fresh") {
+		t.Fatal("a model note computed after the latest pick was dropped")
+	}
+}
+
 func TestAChatsStateLeavesWithTheHarnessThatWroteIt(t *testing.T) {
 	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
 	if err != nil {

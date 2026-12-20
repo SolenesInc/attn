@@ -926,6 +926,6 @@ func (h *handler) settled(s *step, got received) {
 func (h *handler) noteModel(s *step, got received, model chatlog.Model, text string) {
 	s.notes++
 	id := fmt.Sprintf("model/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
-	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &model, At: got.At}})
+	s.Change(chatlog.NoteModel{ID: id, Notice: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &model, At: got.At}, Seen: h.seen})
 	h.model = &model
 }

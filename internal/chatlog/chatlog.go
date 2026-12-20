@@ -196,9 +196,16 @@ type Set struct {
 	Data Data
 }
 
-func (Add) change()    {}
-func (Append) change() {}
-func (Set) change()    {}
+type NoteModel struct {
+	ID     string
+	Notice Notice
+	Seen   int64
+}
+
+func (Add) change()       {}
+func (Append) change()    {}
+func (Set) change()       {}
+func (NoteModel) change() {}
 
 type InputChange interface{ inputChange() }
 
@@ -307,6 +314,16 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	changed := false
 	w.touched = map[string]Data{}
 	for _, ch := range b.Entries {
+		if note, ok := ch.(NoteModel); ok {
+			picked, err := w.modelNoticeAfter(note.Seen)
+			if err != nil {
+				return false, err
+			}
+			if picked {
+				continue
+			}
+			ch = Add{ID: note.ID, Data: note.Notice}
+		}
 		if err := w.entry(ch); err != nil {
 			return false, err
 		}
@@ -438,6 +455,13 @@ func (w *writer) entry(ch Change) error {
 		return nil
 	}
 	return fmt.Errorf("chatlog: unknown change %T", ch)
+}
+
+func (w *writer) modelNoticeAfter(seen int64) (bool, error) {
+	var found int
+	err := w.tx.QueryRowContext(w.ctx, `SELECT count(*) FROM (SELECT 1 FROM entry WHERE chat = ? AND changed > ? AND changed < ? AND kind = ? AND json_extract(data, '$.model') IS NOT NULL LIMIT 1)`,
+		w.chat, seen, w.at, KindNotice).Scan(&found)
+	return found > 0, err
 }
 
 func (w *writer) nextSeq() (int64, error) {
