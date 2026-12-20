@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "31c2141e1a02af2e76ed7a31d2e2dd205ad0632b",
+  "head": "75978ee6b11a53c0ef724f819a911f3b2cdd629a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 543.845,
+    "ranOn": "5eb364a0795943dfafaf08238e99c8860ac01d91"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/claudesdk/query TestInForceScenariosReplayOutOfProcess",
+    "owner": "s-nz876j"
+  },
+  "recordings": [
+    {
+      "sha256": "2122a2513fa0f7a32315c7e0ed861b764ff8b12f3ae11b0d0cc63816a050a00a",
+      "ext": "png",
+      "bytes": 310179
+    },
+    {
+      "sha256": "df95af327e2b78f58bf8b9783ec6a8d5358e8dc6f8e4a930512956cc76df33f5",
+      "ext": "png",
+      "bytes": 230070
+    }
+  ]
+}
