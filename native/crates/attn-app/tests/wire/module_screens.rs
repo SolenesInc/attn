@@ -252,8 +252,9 @@ fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_bind
     );
 }
 
-/// The reply screen in a tile that holds the keyboard, its module arriving after the desktop shows.
-fn reply_holding_the_keyboard_before_it_arrives() -> World {
+/// The reply screen in the tile that holds the keyboard as its desktop first shows, its module
+/// arriving before the desktop shows or after.
+fn reply_holding_the_keyboard(arrives_after_the_desktop: bool) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
     (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
@@ -263,24 +264,32 @@ fn reply_holding_the_keyboard_before_it_arrives() -> World {
     desktop.tree_json = row([pane("p0"), tile]).to_string();
     desktop.active_pane_id = "module-tile".into();
     let mut world = World::start_sized(Daemon::scripted().state(message), (1600.0, 1000.0));
+    if !arrives_after_the_desktop {
+        world.daemon.emit(the_reply_module());
+        world.settle();
+    }
     world.open_desktop();
     world.settle();
-    world.daemon.emit(the_reply_module());
-    world.settle_until("the reply screen draws once its module arrives", |world| {
+    if arrives_after_the_desktop {
+        world.daemon.emit(the_reply_module());
+    }
+    world.settle_until("the reply screen draws", |world| {
         says(world, "reply.said").as_deref() == Some("chat 1, browsing")
     });
     world
 }
 
 #[test]
-fn a_module_screens_tile_that_held_the_keyboard_before_its_module_arrived_hands_it_over_once_drawn()
-{
-    let mut world = reply_holding_the_keyboard_before_it_arrives();
-    world.gesture(|app| app.press("down"));
-    assert_eq!(
-        says(&world, "reply.said").as_deref(),
-        Some("chat 2, browsing")
-    );
+fn a_module_screens_tile_holding_the_keyboard_as_its_desktop_first_shows_hands_it_over() {
+    for arrives_after_the_desktop in [false, true] {
+        let mut world = reply_holding_the_keyboard(arrives_after_the_desktop);
+        world.gesture(|app| app.press("down"));
+        assert_eq!(
+            says(&world, "reply.said").as_deref(),
+            Some("chat 2, browsing"),
+            "the module arrived after the desktop showed: {arrives_after_the_desktop}"
+        );
+    }
 }
 
 /// `module`'s first screen in a tile on the right of the desktop's agent, which holds the

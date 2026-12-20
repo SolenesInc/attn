@@ -128,7 +128,7 @@ fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
     if tx.focused().is_some() {
         keyboard.focus_asked = false;
     } else if !keyboard.focus_asked {
-        tx.focus(key(tile), false);
+        tx.focus_when_shown(key(tile), false);
         keyboard.focus_asked = true;
     }
 }
