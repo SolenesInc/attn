@@ -3,6 +3,7 @@
 board's rules, and draws the board as a surface that attn draws."""
 
 import datetime
+import itertools
 import json
 import re
 import sys
@@ -290,35 +291,43 @@ def run(command, args):
         subs[f"s{len(subs) + 1:04d}"] = {"text": text, "done": False}
         put(card_id)
     elif command == "tick":
-        card_id = opened
-        key = str(args.get("id", "")).removeprefix("details.sub.")
+        card_id = args.get("card") if args.get("card") in cards else opened
+        key = str(args.get("subtask") or args.get("id", "")).removeprefix("details.sub.")
         if card_id not in cards or key not in cards[card_id].get("subtasks", {}):
             raise Refused(f"no subtask {key}")
-        cards[card_id]["subtasks"][key]["done"] = bool(args.get("checked"))
+        cards[card_id]["subtasks"][key]["done"] = bool(args.get("checked", True))
         put(card_id)
     else:
         raise Refused(f"the board has no command {command}")
+
+
+def answer(line):
+    if "call" in line:
+        try:
+            run(line["command"], line.get("args") or {})
+            draw()
+            say({"done": line["call"], "outcome": "ok"})
+        except Refused as why:
+            draw()
+            say({"done": line["call"], "outcome": "refused", "reason": str(why)})
+    elif "refused" in line:
+        print(f"attn refused: {line['refused']}", file=sys.stderr, flush=True)
 
 
 def main():
     global cards
     say({"hello": 1})
     say({"get": ["cards"]})
-    for raw in sys.stdin:
-        line = json.loads(raw)
+    lines = (json.loads(raw) for raw in sys.stdin)
+    early = []
+    for line in lines:
         if "got" in line:
             cards = line.get("value") or {}
-            draw()
-        elif "call" in line:
-            try:
-                run(line["command"], line.get("args") or {})
-                draw()
-                say({"done": line["call"], "outcome": "ok"})
-            except Refused as why:
-                draw()
-                say({"done": line["call"], "outcome": "refused", "reason": str(why)})
-        elif "refused" in line:
-            print(f"attn refused: {line['refused']}", file=sys.stderr, flush=True)
+            break
+        early.append(line)
+    draw()
+    for line in itertools.chain(early, lines):
+        answer(line)
 
 
 if __name__ == "__main__":
