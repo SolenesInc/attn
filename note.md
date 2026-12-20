@@ -1,0 +1,1 @@
+A model pick made just after a Claude chat opens is no longer overwritten by the stream-json mapper's stale settle note: the note now yields to any model notice written after the view it was computed from. This also stops TestAChatReloadedAfterAPickKeepsThePickOverTheModelItLaunchedOn from flaking on the land gate and CI.
