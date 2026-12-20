@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/victorarias/attn/internal/faultpoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionref"
 	"github.com/victorarias/attn/internal/who"
@@ -840,7 +841,7 @@ type SessionDirectoryUse struct {
 func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() {
+	if s.writes != nil && s.writes.sessionDirectoryReadFault.Load() || faultpoint.On(faultpoint.SessionDirectoryReads) {
 		return nil, errors.New("session directory read refused")
 	}
 	if s.db == nil {

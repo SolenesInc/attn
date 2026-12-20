@@ -21,6 +21,7 @@ import (
 
 	"github.com/victorarias/attn/internal/automode"
 	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/faultpoint"
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/rankkey"
 	"github.com/victorarias/attn/internal/setting"
@@ -1694,7 +1695,7 @@ func connectSQLite(dbPath string) (*sql.DB, *tableWrites) {
 		driver: &sqlite3.SQLiteDriver{ConnectHook: func(conn *sqlite3.SQLiteConn) error {
 			dirty, homeState := false, false
 			conn.RegisterCommitHook(func() int {
-				if dirty && writes.commitFault.Load() || homeState && writes.documents.fenced.Load() {
+				if dirty && (writes.commitFault.Load() || faultpoint.On(faultpoint.DatabaseCommits)) || homeState && writes.documents.fenced.Load() {
 					return 1
 				}
 				dirty, homeState = false, false

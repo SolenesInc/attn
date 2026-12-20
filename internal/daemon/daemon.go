@@ -39,6 +39,7 @@ import (
 	"github.com/victorarias/attn/internal/crew"
 	"github.com/victorarias/attn/internal/diag"
 	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/faultpoint"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/github"
@@ -158,6 +159,7 @@ type Daemon struct {
 	diagServer              *diag.Server
 	diagListener            net.Listener
 	harnessWSListenerFD     string
+	harnessDiagListenerFD   string
 	startedByHomeUnit       bool
 	wsHub                   *wsHub
 	startedAt               time.Time
@@ -623,6 +625,11 @@ func (d *Daemon) removeLegacyStateFile() {
 func (d *Daemon) Start() error {
 	d.harnessWSListenerFD = os.Getenv("ATTN_HARNESS_WS_LISTENER_FD")
 	_ = os.Unsetenv("ATTN_HARNESS_WS_LISTENER_FD")
+	d.harnessDiagListenerFD = os.Getenv("ATTN_HARNESS_DIAG_LISTENER_FD")
+	_ = os.Unsetenv("ATTN_HARNESS_DIAG_LISTENER_FD")
+	if err := faultpoint.Connect(); err != nil {
+		return err
+	}
 	if d.dataRoot == "" {
 		d.dataRoot = filepath.Dir(d.socketPath)
 	}
@@ -2513,17 +2520,10 @@ func (d *Daemon) listenHTTP() error {
 	var listener net.Listener
 	var err error
 	if rawFD := d.harnessWSListenerFD; rawFD != "" {
-		if os.Getenv("ATTN_HARNESS_DATA_DIR") == "" {
-			return fmt.Errorf("ATTN_HARNESS_WS_LISTENER_FD requires ATTN_HARNESS_DATA_DIR")
+		if listener, err = harnessListener("ATTN_HARNESS_WS_LISTENER_FD", rawFD); err != nil {
+			return err
 		}
-		fd, parseErr := strconv.Atoi(rawFD)
-		if parseErr != nil {
-			return fmt.Errorf("invalid ATTN_HARNESS_WS_LISTENER_FD %q: %w", rawFD, parseErr)
-		}
-		file := os.NewFile(uintptr(fd), "harness-websocket-listener")
-		listener, err = net.FileListener(file)
-		_ = file.Close()
-		if err == nil && listener.Addr().String() != addr {
+		if listener.Addr().String() != addr {
 			_ = listener.Close()
 			return fmt.Errorf("harness WebSocket listener is %s, want %s", listener.Addr(), addr)
 		}
@@ -2583,7 +2583,27 @@ func (d *Daemon) maybeStartDiagServer() {
 	d.logf("diagnostics endpoint listening on http://%s/ (pprof + /debug/vars)", srv.Addr())
 }
 
+func harnessListener(env, rawFD string) (net.Listener, error) {
+	if os.Getenv("ATTN_HARNESS_DATA_DIR") == "" {
+		return nil, fmt.Errorf("%s requires ATTN_HARNESS_DATA_DIR", env)
+	}
+	fd, err := strconv.Atoi(rawFD)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s %q: %w", env, rawFD, err)
+	}
+	file := os.NewFile(uintptr(fd), env)
+	defer file.Close()
+	return net.FileListener(file)
+}
+
 func (d *Daemon) startDiagServer(addr string) (*diag.Server, error) {
+	if d.diagListener == nil && d.harnessDiagListenerFD != "" {
+		listener, err := harnessListener("ATTN_HARNESS_DIAG_LISTENER_FD", d.harnessDiagListenerFD)
+		if err != nil {
+			return nil, err
+		}
+		d.diagListener = listener
+	}
 	if d.diagListener == nil {
 		return diag.Start(addr, d.diagStats)
 	}
