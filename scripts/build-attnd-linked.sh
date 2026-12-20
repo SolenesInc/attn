@@ -3,6 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 platform="${1:-$(go env GOOS)_$(go env GOARCH)}"
+cross="${2:-}"
+[[ -z "$cross" || "$cross" == --cross ]] || { echo "usage: build-attnd-linked.sh [PLATFORM [--cross]]" >&2; exit 2; }
 case "$platform" in
   darwin_arm64) triple=aarch64-apple-darwin ;;
   linux_amd64) triple=x86_64-unknown-linux-gnu ;;
@@ -10,7 +12,7 @@ case "$platform" in
   *) echo "error: attnd links its Rust library on darwin_arm64, linux_amd64 and linux_arm64, not $platform" >&2; exit 1 ;;
 esac
 target=()
-[[ "$platform" == "$(go env GOHOSTOS)_$(go env GOHOSTARCH)" ]] || target=(--target "$triple")
+[[ -z "$cross" && "$platform" == "$(go env GOHOSTOS)_$(go env GOHOSTARCH)" ]] || target=(--target "$triple")
 
 bash "$root/scripts/lib/rust-build-store.sh" ensure-toolchain attnd-linked
 archive="$(bash "$root/scripts/lib/rust-build-store.sh" provide attnd-linked ${target[@]+"${target[@]}"})"

@@ -95,7 +95,7 @@ endif
 .PHONY: $(ATTND_LINKED_FILES)
 $(ATTND_LINKED_FILES):
 	@target='$@'; platform=$${target#internal/linked/native_paths_generated_}; \
-		./scripts/build-attnd-linked.sh "$${platform%.go}"
+		./scripts/build-attnd-linked.sh "$${platform%.go}"$(if $(ATTND_LINKED_CROSS), --cross)
 
 .PHONY: $(NATIVE_VT_LIBS)
 $(NATIVE_VT_LIBS): ghostty-vt.pin scripts/build-libghostty-vt.sh scripts/lib/libghostty-vt.sh $(wildcard ghostty-vt-native.lock)
@@ -139,12 +139,12 @@ build-pty-host: pty-host/Cargo.toml pty-host/Cargo.lock pty-host/build.rs $(wild
 # sub-make command line exports them, so the sub-make's `go env` resolves the
 # Linux archive dependency (download-first) before the cross cgo link.
 build-linux-amd64: build-pty-host-linux-amd64
-	$(MAKE) build GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CLI_TARGET=x86_64-unknown-linux-gnu \
+	$(MAKE) build GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CLI_TARGET=x86_64-unknown-linux-gnu ATTND_LINKED_CROSS=1 \
 		CC='$(ZIG) cc -target x86_64-linux-gnu' \
 		CXX='$(ZIG) c++ -target x86_64-linux-gnu'
 
 build-linux-arm64: build-pty-host-linux-arm64
-	$(MAKE) build GOOS=linux GOARCH=arm64 CGO_ENABLED=1 CLI_TARGET=aarch64-unknown-linux-gnu \
+	$(MAKE) build GOOS=linux GOARCH=arm64 CGO_ENABLED=1 CLI_TARGET=aarch64-unknown-linux-gnu ATTND_LINKED_CROSS=1 \
 		CC='$(ZIG) cc -target aarch64-linux-gnu' \
 		CXX='$(ZIG) c++ -target aarch64-linux-gnu'
 
