@@ -3,25 +3,24 @@ package query
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
-func (q *Query) McpServerStatus() (json.RawMessage, error) { return q.mcpCall("mcpServerStatus") }
+func (q *Query) McpServerStatus() (json.RawMessage, error) { return q.Call("mcpServerStatus") }
 
 func (q *Query) ReadMcpResource(serverName, uri string) (json.RawMessage, error) {
-	return q.mcpCall("readMcpResource", serverName, uri)
+	return q.Call("readMcpResource", serverName, uri)
 }
 
 func (q *Query) ToggleMcpServer(serverName string, enabled bool) error {
-	_, err := q.mcpCall("toggleMcpServer", serverName, enabled)
+	_, err := q.Call("toggleMcpServer", serverName, enabled)
 	return err
 }
 
 func (q *Query) ReconnectMcpServer(serverName string) error {
-	_, err := q.mcpCall("reconnectMcpServer", serverName)
+	_, err := q.Call("reconnectMcpServer", serverName)
 	return err
 }
 
@@ -29,7 +28,7 @@ func (q *Query) SetMcpServers(servers claudesdk.Record[claudesdk.McpServerConfig
 	q.mu.Lock()
 	q.addInstances(servers)
 	q.mu.Unlock()
-	return q.mcpCall("setMcpServers", servers)
+	return q.Call("setMcpServers", servers)
 }
 
 func (q *Query) addInstances(servers claudesdk.Record[claudesdk.McpServerConfig]) {
@@ -41,24 +40,7 @@ func (q *Query) addInstances(servers claudesdk.Record[claudesdk.McpServerConfig]
 }
 
 func (q *Query) SetMcpPermissionModeOverride(serverName string, mode claudesdk.Null[string]) (json.RawMessage, error) {
-	return q.mcpCall("setMcpPermissionModeOverride", serverName, mode)
-}
-
-func (q *Query) mcpCall(method string, args ...any) (json.RawMessage, error) {
-	answer, err := q.Call(method, args...)
-	var refused *claudesdk.ControlError
-	if errors.As(err, &refused) {
-		return nil, &mcpRefusal{refused}
-	}
-	return answer, err
-}
-
-type mcpRefusal struct{ *claudesdk.ControlError }
-
-func (e *mcpRefusal) Unwrap() error { return e.ControlError }
-
-func (e *mcpRefusal) Kind() claudesdk.ErrorKind {
-	return claudesdk.ErrorKind{Name: "Error", Fields: claudesdk.Record[any]{{Key: "errorClass", Value: "control_request_failed"}}}
+	return q.Call("setMcpPermissionModeOverride", serverName, mode)
 }
 
 func (q *Query) onElicitation() callback {
