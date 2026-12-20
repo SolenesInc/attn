@@ -26,7 +26,6 @@ func tasksModuleFiles(t *testing.T) map[string]string {
 }
 
 func TestModulesLetAScreenChangeItsModulesDataAsThePerson(t *testing.T) {
-	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

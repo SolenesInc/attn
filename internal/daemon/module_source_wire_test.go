@@ -206,7 +206,6 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 }
 
 func TestModulesRunTheBuiltInAgainWhenItsFirstVersionIsUndoneAndKeepTheEdits(t *testing.T) {
-	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -263,11 +262,11 @@ func TestABuiltInModuleCannotBeRemovedAndAnOwnModuleCannotBeRestored(t *testing.
 }
 
 func TestAHomeWithoutTheScriptCheckerAppliesNothing(t *testing.T) {
+	t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(t.TempDir(), "no-checker-here"))
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
-		t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(w.Dir, "no-checker-here"))
 		newModuleFolder(t, cli, "board")
 		code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
 		if code != "no_checker" || !strings.Contains(message, "applied nothing") {
@@ -293,7 +292,6 @@ func requireModuleChecker(t *testing.T) {
 const changedModuleScript = "local ui = require(\"@rune/ui\")\n\nreturn {\n\trender = function()\n\t\treturn ui.text(\"version two\")\n\tend,\n}\n"
 
 func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
-	inProcess(t, needsTrace)
 	requireModuleChecker(t)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -371,6 +369,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 }
 
 func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T) {
+	t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(t.TempDir(), "no-checker-here"))
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -385,7 +384,6 @@ func TestModuleNamesStayInTheProfileAndOneBrokenModuleSpoilsNoOther(t *testing.T
 			t.Fatalf("a module outside the named path is gone: %v", err)
 		}
 
-		t.Setenv("ATTN_MODULE_CHECK_BIN", filepath.Join(w.Dir, "no-checker-here"))
 		gone := newModuleFolder(t, cli, "gone")
 		refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "gone"})
 		if err := os.RemoveAll(gone); err != nil {
