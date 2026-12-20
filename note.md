@@ -1,0 +1,1 @@
+`TestTheSweepSavesUnfinishedChangesOnlyWhenTheMachineLetsIt` runs as a program again: 9edc54659b already makes program-mode settling read each process's busy report, so the in-process workaround from e1c525859d is gone. The real-app harness's `stepClock` `awaitIdle` had the same gap (it judged idle from the busy lines read so far) and now reads each process's clock first too.
