@@ -1,0 +1,1 @@
+Seed body edits and markdown imports no longer slow down quadratically on long paragraphs. `attndoc.coalesceRuns` merged a paragraph's runs with `+=`, so a 320 KB body of 64k soft-broken lines took 26 s to import, and over 60 s under CI load. That hung `TestLargeSeedEditsAndEscapedVentsCrossTheOutpostBridge` (run 50669662209). The same edit now takes 0.9 s.
