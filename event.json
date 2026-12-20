@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The judge skips a leading U+FEFF as whitespace but bash keeps it in the first word, so a rule-covered call runs another program (rust/attnd-linked/approval/src/reader.rs)",
+  "at": "2026-12-20T21:06:05.745Z",
+  "detail": "# A leading U+FEFF is skipped by the reader as whitespace but bash makes it part of the first word\n\nCommit bde94a1f8b54b6815a76b47395f3d6b80efa9b9c (Judge an agent's call in Rust, in attnd's linked library), rust/attnd-linked/approval/src/reader.rs. Found by unit R of Review main pass 176 (seed s-z8a7s6, seed s-8tvphe) while attacking the fix of 8ee2429; the same hole exists in bde94a1f8 and in c017642a0.\n\nTrigger: rule \"./scripts/test *\"; call \"<U+FEFF>./scripts/test a\". tree-sitter-bash skips a leading BOM as whitespace, so the reader lists the words [./scripts/test, a] and internal/approvaljudge.Judge returns Allowed. Bash makes the BOM part of the first word, so it runs ./scripts/test in a directory named \"<U+FEFF>.\" that an agent created (stub printed EVIL-RAN; the plain command printed legit). Same threat model as 8ee2429: the covered call runs a different program. R's differential (about 1.07M inputs, every code point U+0001-U+2FFF and others in 11 positions, against real bash with logging stubs) found no other class: BOM is the only mismatch left.\n\nFix: refuse (unreadable) any input where the reader skipped bytes that bash does not treat as whitespace: simplest, a text-level guard before the tree walk that rejects U+FEFF anywhere outside quoted strings (or anywhere), and better, a general rule that the gaps between the parsed nodes may contain only ASCII space, tab, and backslash-newline already handled, so any other skipped byte (also at the start and the end of the input) makes the call unreadable. Add reader_test cases that fail without the fix: a leading BOM, a BOM between words, a BOM after the last word. Rerun R's differential harness (differential_driver.py, attached to s-z8a7s6) to confirm 0 mismatches.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "rust/attnd-linked/approval/src/reader.rs"
+  },
+  "culprit": "bde94a1f8b54b6815a76b47395f3d6b80efa9b9c"
+}
