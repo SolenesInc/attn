@@ -1,0 +1,1 @@
+The Claude harness notes, the harness contract and the chat skills now describe Claude chats as they run: stream-json through the Claude Agent SDK port on the user's own `claude`, with each claim tagged by Claude Code version and linked to the sdk-contract page behind it. The ACP wording is gone for Claude, and the other harnesses' notes no longer measure themselves against it.
