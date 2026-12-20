@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/surface/catalog"
@@ -408,8 +408,6 @@ func check(node In, seen map[string]bool) error {
 	return nil
 }
 
-var day = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-
 func checkProps(kind catalog.Kind, props map[string]any) error {
 	for _, prop := range kind.Props {
 		if _, ok := props[prop.Name]; prop.Required && !ok {
@@ -461,7 +459,7 @@ func checkValue(prop catalog.Prop, value any) error {
 			return fmt.Errorf("names an action")
 		}
 	case catalog.Date:
-		if text, ok := value.(string); !ok || !day.MatchString(text) {
+		if text, ok := value.(string); !ok || !isDay(text) {
 			return fmt.Errorf("is a day as YYYY-MM-DD")
 		}
 	case catalog.Choice:
@@ -728,4 +726,9 @@ func increasing(ats []string) []bool {
 		}
 	}
 	return keep
+}
+
+func isDay(text string) bool {
+	_, err := time.Parse(time.DateOnly, text)
+	return err == nil
 }

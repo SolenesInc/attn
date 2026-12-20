@@ -35,14 +35,13 @@ func TestPositionsSortWhereTheyArePutAndStayShort(t *testing.T) {
 		}
 		keys = slices.Insert(keys, i, key)
 	}
-	var appended []string
 	at := ""
 	for range 4000 {
 		next, err := Between(at, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		appended, at = append(appended, next), next
+		at = next
 	}
 	if len(at) > 4 {
 		t.Fatalf("the 4,000th card put at the end has position %q, want 4 characters or fewer", at)
@@ -109,11 +108,7 @@ func TestAWholeSurfaceSentAgainWritesOnlyWhatChanged(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s wrote %v, want %v", tc.name, got, tc.want)
 		}
-		var order []string
-		for _, id := range s.Children("todo") {
-			order = append(order, id)
-		}
-		if !slices.Equal(order, tc.cards) {
+		if order := s.Children("todo"); !slices.Equal(order, tc.cards) {
 			t.Errorf("%s: the lane holds %v, want %v", tc.name, order, tc.cards)
 		}
 	}
