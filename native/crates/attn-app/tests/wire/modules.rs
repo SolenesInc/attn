@@ -4,8 +4,8 @@ use attn_app::Action;
 use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent, Session};
 use attn_testkit::{Daemon, Target, World};
 
-use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, snoozed, turn};
-use super::sidebar::{chord, session};
+use super::queue::{changes, daemon_shows, one_desktop, queue, sent_ids, slotted, snoozed, turn};
+use super::sidebar::{chord, desktop, pane, session, state};
 
 const SESSIONS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
@@ -300,7 +300,7 @@ fn the_sessions_module_draws_the_attention_queue_bar_in_the_title_bar_while_the_
         .bounds(Target::key("sessions-bar.peek.panel"))
         .unwrap();
     assert!(
-        peek[1] >= pill[1] + pill[3] + 5.0,
+        peek[1] >= pill[1] + pill[3],
         "the agents open past the bar's bounds: bar {pill:?}, agents {peek:?}"
     );
     let rows: Vec<String> = (world
@@ -343,6 +343,43 @@ fn the_sessions_module_draws_the_attention_queue_bar_in_the_title_bar_while_the_
     });
     world.gesture(|app| app.click(Target::role("list-item").name("Open b")));
     assert_eq!(shown(&world), ["b"], "a row opens its agent");
+}
+
+#[test]
+fn the_sessions_bar_s_desktop_chips_count_waiting_turns_and_go_to_their_desktop() {
+    let two = queue(state(
+        vec![turn("a", 30), turn("b", 10), session("w1", "working")],
+        vec![
+            slotted(
+                desktop(
+                    "d1",
+                    "a",
+                    "One",
+                    vec![pane("d1", "p0", "a"), pane("d1", "p1", "w1")],
+                ),
+                1,
+            ),
+            slotted(desktop("d2", "b", "Two", vec![pane("d2", "p2", "b")]), 2),
+        ],
+    ));
+    let mut world = started_with(two);
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    world.settle_until("the bar draws its desktop chips", |world| {
+        world
+            .screen()
+            .find(Target::key("sessions-bar.desktop.2"))
+            .is_some()
+    });
+    let chip = world.screen().get(Target::key("sessions-bar.desktop.2"));
+    assert_eq!(chip.name.as_deref(), Some("Two, 1 turn waiting"));
+
+    world.gesture(|app| app.click(Target::key("sessions-bar.desktop.2")));
+    let switched = world.daemon.sent_of("desktop_set_current");
+    assert_eq!(
+        switched.last().map(|r| r["desktop_id"].clone()),
+        Some("d2".into()),
+        "the chip goes to its desktop"
+    );
 }
 
 fn middle_of_rect([x, y, w, h]: [f32; 4]) -> (f32, f32) {

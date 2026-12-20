@@ -343,6 +343,77 @@ fn a_row_that_shows_an_age_draws_it_again_when_the_minute_turns() {
     assert!(said(&window).contains("a 6m ago"), "{}", said(&window));
 }
 
+const AGES_BEHIND_A_BUTTON: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local shown = true
+local renders = 0
+local items = kept.list("t.items", {
+	order = function(it, read)
+		return { "all", it.id }
+	end,
+	row = function(it, read, at)
+		return ui.text(it.id .. " " .. math.floor(read.since(it.at) / 60) .. "m ago", {})
+	end,
+})
+return {
+	render = function()
+		renders += 1
+		local children = {
+			ui.text("renders " .. renders, {}),
+			ui.button({ label = "Hide", onPress = function()
+				shown = false
+			end }),
+		}
+		if shown then
+			table.insert(children, ui.list({ key = "items", from = items }))
+		end
+		return ui.col({ grow = 1 }, children)
+	end,
+}
+"#;
+
+#[test]
+fn a_list_no_longer_drawn_stops_drawing_the_screen_again_each_minute() {
+    let mut window = Window::screen("ages", AGES_BEHIND_A_BUTTON);
+    window.update(|world| {
+        world.scripts.set_now("2026-12-19T10:05:00Z");
+        world.scripts.apply(vec![Change::put(
+            vec!["t".into(), "items".into(), "a".into()],
+            Data::Map(
+                [
+                    ("id".to_owned(), Data::from("a")),
+                    ("at".to_owned(), Data::from("2026-12-19T10:00:00Z")),
+                ]
+                .into(),
+            ),
+        )])
+    });
+    window.frames(3);
+    assert!(said(&window).contains("a 5m ago"), "{}", said(&window));
+
+    let hide = window
+        .rt
+        .elements()
+        .into_iter()
+        .find(|e| e.label.as_deref() == Some("Hide"))
+        .expect("the Hide button is drawn");
+    let [x, y, w, h] = hide.rect;
+    window.rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    window.rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    window.frames(3);
+    assert!(!said(&window).contains("m ago"), "{}", said(&window));
+    let before = said(&window);
+
+    window.update(|world| world.scripts.set_now("2026-12-19T10:06:00Z"));
+    window.frames(3);
+    assert_eq!(
+        said(&window),
+        before,
+        "the screen draws nothing new when the minute turns"
+    );
+}
+
 const ROW_RUNS: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")

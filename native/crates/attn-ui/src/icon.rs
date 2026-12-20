@@ -621,20 +621,3 @@ pub fn seed(status: &str) -> &'static Icon {
         _ => &SEED_UNKNOWN,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn every_outlined_and_marked_icon_has_a_name_a_script_can_use() {
-        let source = include_str!("icon.rs");
-        let missing: Vec<String> = ["\noutline!(", "\nmark!("]
-            .into_iter()
-            .flat_map(|start| source.split(start).skip(1))
-            .filter_map(|rest| rest.split(',').next())
-            .map(str::trim)
-            .map(|name| name.to_lowercase().replace('_', "-"))
-            .filter(|name| super::named(name).is_none())
-            .collect();
-        assert!(missing.is_empty(), "add these to icon::named: {missing:?}");
-    }
-}

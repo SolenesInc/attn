@@ -1093,6 +1093,7 @@ fn surface<S: 'static, K>(
             doors.popovers.clear();
             doors.typed = typed;
         }
+        tile.screen.rendering();
         let (el, cpu_ms) = entered(&tile.doors, || {
             script.render_uncached::<S>("render", dark).key(id)
         });

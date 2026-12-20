@@ -311,14 +311,16 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
         })
 }
 
-pub(crate) fn places(facts: &Facts) -> Vec<TileKey> {
+pub(crate) fn places(state: &State) -> Vec<TileKey> {
+    let facts = &state.facts;
     if !enabled(facts) {
         return Vec::new();
     }
     (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
         .chain(
-            (screens(facts).into_iter())
-                .filter(|s| s.place == TITLE_BAR_PLACE)
+            [At::Start, At::Middle, At::End]
+                .into_iter()
+                .flat_map(|at| title_bar_screens(state, at))
                 .map(|s| title_bar_key(&s)),
         )
         .chain(module_tiles(facts).map(|(key, _)| key))

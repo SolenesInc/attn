@@ -53,7 +53,6 @@ program = "sync"
 			`command.go: effect "write" is not read, record or act`, `command.go: by "robot" is not person or agent`, `command.go: program "none" is not declared`}},
 		{"data with a caller that is not person or agent", head + "[data.cards]\nby = [\"robot\"]\n", []string{`data.cards: by "robot" is not person or agent`}},
 		{"a command nobody may call", head + "[command.go]\neffect = \"read\"\n", []string{"command.go: by is required"}},
-		{"a title bar screen at each spot", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n[screen.c]\nscript = \"board.luau\"\nplace = \"title-bar\"\n", nil},
 		{"a spot off the title bar or not one of its three", head + "[screen.a]\nscript = \"board.luau\"\nplace = \"tile\"\nat = \"start\"\n[screen.b]\nscript = \"board.luau\"\nplace = \"title-bar\"\nat = \"left\"\n", []string{
 			"screen.a: at is for a title-bar screen, not a tile one", `screen.b: at "left" is not start, middle or end`}},
 	}
@@ -87,7 +86,7 @@ program = "sync"
 
 func TestATitleBarScreenStandsAtTheEndUnlessItSaysWhere(t *testing.T) {
 	m, err := modules.ParseManifest("board", modules.Files{
-		"module.toml": []byte("name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"title-bar\"\n[screen.b]\nscript = \"a.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n[screen.c]\nscript = \"a.luau\"\nplace = \"tile\"\n"),
+		"module.toml": []byte("name = \"board\"\ntitle = \"Board\"\n[screen.a]\nscript = \"a.luau\"\nplace = \"title-bar\"\n[screen.b]\nscript = \"a.luau\"\nplace = \"title-bar\"\nat = \"middle\"\n[screen.c]\nscript = \"a.luau\"\nplace = \"tile\"\n[screen.d]\nscript = \"a.luau\"\nplace = \"title-bar\"\nat = \"start\"\n"),
 		"a.luau":      []byte("return {}"),
 	})
 	if err != nil {
@@ -97,7 +96,7 @@ func TestATitleBarScreenStandsAtTheEndUnlessItSaysWhere(t *testing.T) {
 	for _, screen := range m.Screens {
 		got = append(got, screen.At)
 	}
-	if want := []modules.At{modules.AtEnd, modules.AtMiddle, ""}; !slices.Equal(got, want) {
+	if want := []modules.At{modules.AtEnd, modules.AtMiddle, "", modules.AtStart}; !slices.Equal(got, want) {
 		t.Fatalf("screens stand at %q, want %q", got, want)
 	}
 }

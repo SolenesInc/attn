@@ -70,7 +70,7 @@ pub(super) fn snoozed(id: &str, minutes_ahead: i64) -> Session {
     }
 }
 
-fn slotted(mut desktop: Desktop, slot: i64) -> Desktop {
+pub(super) fn slotted(mut desktop: Desktop, slot: i64) -> Desktop {
     desktop.shortcut_slot = Some(slot);
     desktop
 }

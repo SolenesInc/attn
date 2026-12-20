@@ -105,6 +105,7 @@ struct List {
     row_reads: HashMap<String, Vec<Path>>,
     versions: HashMap<String, u64>,
     clocked: HashSet<String>,
+    shown: bool,
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
     sectioned: HashMap<Rc<[String]>, Rc<[String]>>,
@@ -121,6 +122,7 @@ impl List {
             row_reads: HashMap::new(),
             versions: HashMap::new(),
             clocked: HashSet::new(),
+            shown: false,
             cursor: None,
             keys: None,
             sectioned: HashMap::new(),
@@ -296,12 +298,19 @@ impl Screen {
             .map(|at| at - self.shared.now_s())
     }
 
-    /// Whether a row on screen shows a time relative to now.
+    /// Whether a row of a list the last render drew shows a time relative to now.
     pub(crate) fn clocked(&self) -> bool {
         self.lists
             .borrow()
             .iter()
-            .any(|list| !list.clocked.is_empty())
+            .any(|list| list.shown && !list.clocked.is_empty())
+    }
+
+    /// Forgets which lists the last render drew, before the script renders again.
+    pub(crate) fn rendering(&self) {
+        for list in self.lists.borrow_mut().iter_mut() {
+            list.shown = false;
+        }
     }
 
     pub(crate) fn waiting(&self) -> bool {
@@ -486,9 +495,10 @@ impl Screen {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
             .unwrap_or_default();
-        let Some(keys) =
-            (self.lists.borrow_mut().get_mut(id)).map(|list| list.keys_in(sections.as_ref()))
-        else {
+        let Some(keys) = (self.lists.borrow_mut().get_mut(id)).map(|list| {
+            list.shown = true;
+            list.keys_in(sections.as_ref())
+        }) else {
             return col().key(key);
         };
         let moved = {
