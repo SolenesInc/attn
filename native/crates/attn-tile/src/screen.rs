@@ -20,7 +20,7 @@ use crate::order::{Ordered, Part, Position, Readers, Run};
 use crate::surface::Surfaces;
 
 const KEPT: &str = r#"
-local declare, item_of, current, count, len, read, next_item, placed, items, heading, sections = ...
+local declare, item_of, current, count, len, read, next_item, placed, items, heading, sections, keys, desc = ...
 local lists = {}
 local List = {}
 List.__index = List
@@ -33,19 +33,29 @@ end
 function List.items(self, section: string?, n: number?)
 	return items(self.id, section, n)
 end
+function List.keys(self, section: string?, n: number?): { string }
+	return keys(self.id, section, n)
+end
 function List.sections(self): { string }
 	return sections(self.id)
 end
 local kept = {}
 function kept.list(path: string, spec)
-	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or type(spec.row) ~= "function" or (spec.head ~= nil and type(spec.head) ~= "function") then
-		error("kept.list(path, { order = function(item, read, key), row = function(item, read, at), head = function(section)? })", 2)
+	if type(path) ~= "string" or type(spec) ~= "table" or type(spec.order) ~= "function" or (spec.row ~= nil and type(spec.row) ~= "function") or (spec.head ~= nil and type(spec.head) ~= "function") then
+		error("kept.list(path, { order = function(item, read, key), row = function(item, read, at)?, head = function(section)? })", 2)
 	end
-	local id = declare(path, spec.head ~= nil)
+	local id = declare(path, spec.head ~= nil, spec.row ~= nil)
 	lists[id] = spec
 	return setmetatable({ id = id }, List)
 end
 kept.read = read
+function kept.desc(value)
+	local kind = type(value)
+	if kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
+		error("kept.desc(value) takes text, a number or a boolean", 2)
+	end
+	return table.freeze({ [desc] = value })
+end
 local function place()
 	while true do
 		local id, key = next_item()
@@ -154,6 +164,7 @@ impl Shows {
 struct List {
     path: Path,
     headed: bool,
+    rowed: bool,
     ordered: Ordered,
     waiting: BTreeSet<String>,
     rows: Readers,
@@ -177,9 +188,10 @@ struct Held {
 }
 
 impl List {
-    fn new(path: Path, headed: bool, kept: &Kept) -> List {
+    fn new(path: Path, headed: bool, rowed: bool, kept: &Kept) -> List {
         List {
             headed,
+            rowed,
             waiting: kept.keys(&path).into_iter().collect(),
             ordered: Ordered::new(path.clone()),
             path,
@@ -201,11 +213,11 @@ impl List {
     /// The list a new VM declares over the same path as `before`: it starts from the order and the
     /// cursor `before` left, places every item again with the new VM's functions, and takes away
     /// each placed item that is no longer kept.
-    fn after(before: List, headed: bool, kept: &Kept) -> List {
+    fn after(before: List, headed: bool, rowed: bool, kept: &Kept) -> List {
         let mut list = List {
             ordered: before.ordered,
             cursor: before.cursor,
-            ..List::new(before.path, headed, kept)
+            ..List::new(before.path, headed, rowed, kept)
         };
         let gone: Vec<String> = (list.ordered.keys())
             .filter(|key| kept.get(&list.under(key)).is_none())
@@ -1025,18 +1037,29 @@ impl Screen {
         section: Option<String>,
         n: usize,
     ) -> mlua::Result<Vec<Value>> {
-        let mut lists = self.lists.borrow_mut();
-        let Some(list) = lists.get_mut(id) else {
-            return Ok(Vec::new());
-        };
-        let keys = list.keys_in(&Shows {
-            sections: section.map(|s| Rc::from([s])),
-            ..Shows::default()
-        });
+        let keys = self.keys_of(id, section);
+        let lists = self.lists.borrow();
         let kept = self.shared.kept.borrow();
         (keys.iter().take(n))
-            .map(|key| frozen(lua, kept.get(&list.under(key))))
+            .map(|key| frozen(lua, kept.get(&lists[id].under(key))))
             .collect()
+    }
+
+    /// The keys of list `id` in its order, of `section` when given.
+    fn keys_of(&self, id: usize, section: Option<String>) -> Rc<[String]> {
+        let mut lists = self.lists.borrow_mut();
+        let Some(list) = lists.get_mut(id) else {
+            return Rc::from([]);
+        };
+        list.keys_in(&Shows {
+            sections: section.map(|s| Rc::from([s])),
+            ..Shows::default()
+        })
+    }
+
+    /// Whether list `id` has a row function, so a `ui.list` can draw it.
+    pub(crate) fn rowed(&self, id: usize) -> bool {
+        self.lists.borrow().get(id).is_none_or(|list| list.rowed)
     }
 
     fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
@@ -1087,7 +1110,7 @@ impl Screen {
         format!("{weekday} {time}")
     }
 
-    fn declare(&self, path: &str, headed: bool) -> usize {
+    fn declare(&self, path: &str, headed: bool, rowed: bool) -> usize {
         let path: Path = path.split('.').map(str::to_owned).collect();
         let kept = self.shared.kept.borrow();
         let before = {
@@ -1095,8 +1118,8 @@ impl Screen {
             (before.iter().position(|list| list.path == path)).map(|at| before.remove(at))
         };
         let list = match before {
-            Some(before) => List::after(before, headed, &kept),
-            None => List::new(path, headed, &kept),
+            Some(before) => List::after(before, headed, rowed, &kept),
+            None => List::new(path, headed, rowed, &kept),
         };
         let mut lists = self.lists.borrow_mut();
         lists.push(list);
@@ -1158,20 +1181,25 @@ unsafe fn push_frozen(state: *mut mlua::ffi::lua_State, data: &Data, depth: usiz
     }
 }
 
+/// The key of the one field of the table `kept.desc` returns.
+const DESC: &str = "\u{1}desc";
+
 fn position_of(out: &Data) -> Option<Position> {
     let Data::List(parts) = out else { return None };
-    Some(
-        parts
-            .iter()
-            .map(|part| match part {
-                Data::Bool(b) => Part::Bool(*b),
-                Data::Integer(i) => Part::Number(*i as f64),
-                Data::Number(n) => Part::Number(*n),
-                Data::String(s) => Part::Text(s.clone()),
-                _ => Part::Text(String::new()),
-            })
-            .collect(),
-    )
+    Some(parts.iter().map(part_of).collect())
+}
+
+fn part_of(part: &Data) -> Part {
+    match part {
+        Data::Bool(b) => Part::Bool(*b),
+        Data::Integer(i) => Part::Number(*i as f64),
+        Data::Number(n) => Part::Number(*n),
+        Data::String(s) => Part::Text(s.clone()),
+        Data::Map(fields) if fields.len() == 1 && fields.contains_key(DESC) => {
+            Part::Desc(Box::new(part_of(&fields[DESC])))
+        }
+        _ => Part::Text(String::new()),
+    }
 }
 
 fn list_id(id: i64) -> usize {
@@ -1216,8 +1244,8 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
     )?;
     read.set_readonly(true);
     let s = screen.clone();
-    let declare = lua.create_function(move |_, (path, headed): (String, bool)| {
-        Ok(s.declare(&path, headed) as i64 + 1)
+    let declare = lua.create_function(move |_, (path, headed, rowed): (String, bool, bool)| {
+        Ok(s.declare(&path, headed, rowed) as i64 + 1)
     })?;
     let s = screen.clone();
     let item =
@@ -1275,9 +1303,18 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
     })?;
     let s = screen.clone();
     let sections = lua.create_function(move |_, id: i64| Ok(s.sections_of(list_id(id))))?;
+    let s = screen.clone();
+    let keys = lua.create_function(
+        move |_, (id, section, n): (i64, Option<String>, Option<i64>)| {
+            let keys = s.keys_of(list_id(id), section);
+            let n = n.map_or(usize::MAX, |n| n.max(0) as usize);
+            Ok(keys.iter().take(n).cloned().collect::<Vec<String>>())
+        },
+    )?;
     let (kept, place, row, head): (Table, mlua::Function, mlua::Function, mlua::Function) =
         lua.load(KEPT).set_name("=@attn/kept").call((
             declare, item, current, count, len, read, next_item, placed, items, heading, sections,
+            keys, DESC,
         ))?;
     lua.set_named_registry_value(PLACE, place)?;
     lua.set_named_registry_value(ROW, row)?;

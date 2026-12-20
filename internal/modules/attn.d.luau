@@ -96,7 +96,10 @@ export type Read = {
 }
 
 -- A position is a list compared part by part. Its first part names the item's section.
-export type Position = { string | number }
+export type Position = { string | number | boolean | Desc }
+
+-- What kept.desc(value) returns: one part of a position that compares in reverse.
+export type Desc = { [string]: string | number | boolean }
 
 export type At = {
 	selected: boolean, -- the list's cursor is on this row
@@ -108,6 +111,7 @@ export type List = {
 	len: (self: List) -> number, -- items placed
 	sections: (self: List) -> { string }, -- the sections that hold an item, in the list's order
 	items: (self: List, section: string?, n: number?) -> { any }, -- placed items in order, read-only: of one section or all, the first n or all
+	keys: (self: List, section: string?, n: number?) -> { string }, -- the keys of what items returns, in the same order
 }
 
 export type Outcome = {
@@ -119,16 +123,21 @@ export type Outcome = {
 -- local kept = require("@attn/kept")
 declare kept: {
 	-- A keyed list held in the order its order function gives. order returns nil to leave an
-	-- item out. With head, ui.list draws each section's head before its first item, in the
-	-- list's one scroll. Items and what read returns are read-only. path names attn's own data
-	-- under attn, such as "attn.sessions", and a module's own data under the module's name and
-	-- the name its [data] declares, such as "tasks.todo".
+	-- item out. row builds an item's row for ui.list; a list that no ui.list draws needs none,
+	-- and ui.list over a list without row stops with an error. With head, ui.list draws each
+	-- section's head before its first item, in the list's one scroll. Items and what read
+	-- returns are read-only. path names attn's own data under attn, such as "attn.sessions", and
+	-- a module's own data under the module's name and the name its [data] declares, such as
+	-- "tasks.todo".
 	list: (path: string, spec: {
 		order: (item: any, read: Read, key: string) -> Position?,
-		row: (item: any, read: Read, at: At) -> any,
+		row: ((item: any, read: Read, at: At) -> any)?,
 		head: ((section: string) -> any)?,
 	}) -> List,
 	read: Read,
+	-- Marks one part of a position as compared in reverse: { "chats", kept.desc(chat.at) }
+	-- puts the newest first. Takes text, a number or a boolean.
+	desc: (value: string | number | boolean) -> Desc,
 }
 
 -- local attn = require("@attn/attn")
@@ -173,8 +182,38 @@ declare attn: {
 	setText: (key: string, text: string) -> boolean,
 }
 
--- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.
+-- The props every element takes, such as w, grow, pad, fill and onPress, as the module guide's
+-- "Draw with @rune/ui" names them.
+export type Props = { [string]: any }
+
+-- A child of a container: an element, a string or number drawn as text, or nil to skip.
+export type Child = any
+
+-- local ui = require("@rune/ui"). The module guide says what each element draws.
 declare ui: {
+	-- Containers take (props, children).
+	col: (props: Props?, children: { Child }?) -> any, -- stacks its children; scrollY = true scrolls them, and stickBottom = true keeps a scrolled column at its bottom as children arrive, until the person scrolls up
+	row: (props: Props?, children: { Child }?) -> any, -- lines its children up
+	box: (props: Props?, children: { Child }?) -> any, -- a row whose pinned children sit on top, out of the flow
+	spacer: () -> any, -- takes the free room in a row or a column
+	text: (content: string | number, props: Props?) -> any, -- one run of text
+	rich: (items: { string | { [string]: any } }, props: Props?) -> any, -- runs of text mixed, each a string or { text, color, bold, href, ... }
+	virtualList: (props: Props) -> any, -- { count, renderRow = fn(i), estimatedRowHeight, rowKey = fn(i), version, ... }: builds only the rows in view
+	each: (items: { any }, key: string, version: string, build: (item: any) -> any) -> { any }, -- one child per item, rebuilt when its version field changes
+	hex: (color: string) -> any, -- a colour outside the palette, "#rrggbb"
+	live: (...number) -> any, -- a value for offset (x, y) or scale, rotate or opacity (n); v:set(...) moves it at the next paint
+	keys: (props: Props, children: { Child }?) -> any, -- { keys = { { name, what it does } }, onKey, onText, onPaste, autofocus }: the screen's own keys
+	button: (props: Props) -> any, -- { label, look, disabled, onPress }, or { icon, key, label } for an icon button
+	switch: (props: Props) -> any, -- { label, on, onToggle, name, disabled }
+	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
+	canvas: (props: Props) -> any, -- { draw, onPointer }: shows a drawing
+	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside anchor, so its child takes no fill, border or shadow of its own
+	menu: (props: Props) -> any, -- { key, anchor, open, align, label, title, items, note, onPick, onDismiss }: attn's row menu
+	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
+	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
+	field: (props: Props) -> any, -- { key, label, placeholder, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's one-line text field
+	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
+	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	list: (props: {
 		from: List,
 		key: string?, -- keep it across versions, so the list keeps its scroll
@@ -184,4 +223,14 @@ declare ui: {
 		rowHeight: number?, -- 28 when absent
 		onOpen: ((event: { key: string }) -> ())?, -- the person pressed a row or pressed Return on it
 	}) -> any,
+}
+
+-- task, a global in every screen. A function it runs changes what the screen shows once attn
+-- draws again, and attn draws nothing while a task waits.
+declare task: {
+	delay: (seconds: number, fn: (...any) -> (), ...any) -> thread, -- runs fn once, seconds from now
+	spawn: (fn: (...any) -> (), ...any) -> thread, -- runs fn now, until it waits
+	defer: (fn: (...any) -> (), ...any) -> thread, -- runs fn once the current handler ends
+	wait: (seconds: number?) -> number, -- in a task, waits that long, or a frame, and returns the seconds it waited
+	cancel: (task: thread) -> (), -- stops a task that waits
 }

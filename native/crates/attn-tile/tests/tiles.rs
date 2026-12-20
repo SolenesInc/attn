@@ -278,6 +278,74 @@ fn the_names_a_script_can_use_change_only_on_purpose() {
     );
 }
 
+/// The names each `declare <library>: { ... }` of a Luau type file gives, as `<library>.<name>`,
+/// and the fields of `export type List`, as `List.<name>`.
+fn declared(types: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut within: Option<&str> = None;
+    for line in types.lines() {
+        let opened = (line.strip_prefix("declare "))
+            .or_else(|| line.strip_prefix("export type "))
+            .and_then(|rest| rest.split_once(':').or_else(|| rest.split_once(" =")))
+            .map(|(name, _)| name.trim());
+        match (within, opened) {
+            (None, Some(library)) if line.trim_end().ends_with('{') => within = Some(library),
+            (Some(_), _) if line.starts_with('}') => within = None,
+            (Some(library), _) => {
+                let field = (line.strip_prefix('\t'))
+                    .filter(|field| !field.starts_with(['\t', '-', ' ']))
+                    .and_then(|field| field.split_once(':'));
+                if let Some((name, _)) = field {
+                    names.push(format!("{library}.{}", name.trim()));
+                }
+            }
+            (None, _) => {}
+        }
+    }
+    names
+}
+
+#[test]
+fn attn_d_luau_declares_every_name_a_module_screen_can_use() {
+    let types = include_str!("../../../../internal/modules/attn.d.luau");
+    let declared = declared(types);
+    let undeclared: Vec<String> = attn_tile::screen_names()
+        .into_iter()
+        .filter(|name| !declared.contains(name))
+        .collect();
+    assert!(
+        undeclared.is_empty(),
+        "internal/modules/attn.d.luau, which module_guide types prints, declares none of {undeclared:?}"
+    );
+    let mut list = Window::screen(
+        "list",
+        r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local list = kept.list("t.items", { order = function() return nil end })
+local names = {}
+for name in getmetatable(list).__index do
+	if string.sub(name, 1, 2) ~= "__" then table.insert(names, "List." .. name) end
+end
+table.sort(names)
+return { render = function() return ui.text(table.concat(names, " "), {}) end }
+"#,
+    );
+    list.frames(3);
+    let text = list.rt.accessibility_json().to_string();
+    let methods: Vec<&str> = text
+        .split(|c: char| !(c.is_alphanumeric() || c == '.'))
+        .filter(|word| word.starts_with("List."))
+        .collect();
+    let missing: Vec<&&str> = (methods.iter())
+        .filter(|name| !declared.iter().any(|d| d == **name))
+        .collect();
+    assert!(
+        !methods.is_empty() && missing.is_empty(),
+        "attn.d.luau's List declares none of {missing:?} (the list has {methods:?})"
+    );
+}
+
 #[test]
 fn one_slow_frame_costs_a_tile_no_more_than_a_turn() {
     let mut window = Window::new(vec![("light", inline(LIGHT))]);

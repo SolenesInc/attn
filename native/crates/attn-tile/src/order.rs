@@ -8,11 +8,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::kept::{Kept, Path, Touched};
 
 /// One part of an item's position. Positions compare part by part; a section name comes first.
+/// A `Desc` part, which `kept.desc` marks, compares in reverse.
 #[derive(Clone, Debug)]
 pub enum Part {
     Bool(bool),
     Number(f64),
     Text(String),
+    Desc(Box<Part>),
 }
 
 impl Part {
@@ -21,6 +23,7 @@ impl Part {
             Part::Bool(_) => 0,
             Part::Number(_) => 1,
             Part::Text(_) => 2,
+            Part::Desc(_) => 3,
         }
     }
 }
@@ -31,6 +34,7 @@ impl Ord for Part {
             (Part::Bool(a), Part::Bool(b)) => a.cmp(b),
             (Part::Number(a), Part::Number(b)) => a.total_cmp(b),
             (Part::Text(a), Part::Text(b)) => a.cmp(b),
+            (Part::Desc(a), Part::Desc(b)) => b.cmp(a),
             _ => self.rank().cmp(&other.rank()),
         }
     }

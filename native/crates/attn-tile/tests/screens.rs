@@ -991,3 +991,205 @@ fn a_focused_list_that_empties_hands_the_keys_to_another_list_of_its_kept_list_a
         said(&window)
     );
 }
+
+const UNROWED: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+
+local items = kept.list("t.items", {
+	order = function(it, read)
+		return { if it.rank % 2 == 0 then "even" else "odd", kept.desc(it.name), it.id }
+	end,
+})
+
+local function joined(list)
+	local names = {}
+	for _, it in list do
+		table.insert(names, it.name)
+	end
+	return table.concat(names, ",")
+end
+
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.text("items " .. joined(items:items()), {}),
+			ui.text("keys " .. table.concat(items:keys(), ","), {}),
+			ui.text("odd items " .. joined(items:items("odd", 1)), {}),
+			ui.text("odd keys " .. table.concat(items:keys("odd", 1), ","), {}),
+			ui.text("count " .. items:count("odd") .. " of " .. items:len(), {}),
+			ui.text("sections " .. table.concat(items:sections(), ","), {}),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_kept_list_without_a_row_gives_its_items_keys_counts_and_sections_in_order() {
+    let mut window = Window::screen("items", UNROWED);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 2),
+            item("cedar", 1),
+            item("dogwood", 4),
+        ])
+    });
+    window.frames(3);
+    let text = said(&window);
+    for line in [
+        "items dogwood,birch,cedar,ash",
+        "keys id-dogwood,id-birch,id-cedar,id-ash",
+        "odd items cedar",
+        "odd keys id-cedar",
+        "count 2 of 4",
+        "sections even,odd",
+    ] {
+        assert!(text.contains(line), "want {line:?} in {text}");
+    }
+}
+
+#[test]
+fn a_list_drawn_from_a_kept_list_without_a_row_stops_with_an_error_naming_row() {
+    let drawn = UNROWED.replace(
+        "ui.text(\"sections \"",
+        "ui.list({ key = \"items\", from = items }),\n\t\t\tui.text(\"sections \"",
+    );
+    let mut window = Window::screen("items", &drawn);
+    window.update(|world| world.scripts.apply(vec![item("ash", 3)]));
+    window.frames(3);
+    let text = said(&window);
+    assert!(
+        text.contains("this kept.list has no row"),
+        "want the error naming row in {text}"
+    );
+}
+
+const DESCENDING: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+
+local items = kept.list("t.items", {
+	order = function(it, read)
+		local by = read.value("t", "by")
+		local part = if by == "number" then it.rank elseif by == "boolean" then it.rank % 2 == 0 else it.name
+		return { "all", kept.desc(part), it.name }
+	end,
+})
+
+return {
+	render = function()
+		return ui.text("keys " .. table.concat(items:keys("all"), ","), {})
+	end,
+}
+"#;
+
+#[test]
+fn kept_desc_orders_text_numbers_and_booleans_in_reverse_inside_a_section() {
+    let mut window = Window::screen("items", DESCENDING);
+    window.update(|world| {
+        world.scripts.apply(vec![
+            item("ash", 3),
+            item("birch", 2),
+            item("cedar", 1),
+            Change::put(path(&["t", "by"]), Data::from("text")),
+        ])
+    });
+    window.frames(3);
+    assert!(
+        said(&window).contains("keys id-cedar,id-birch,id-ash"),
+        "{}",
+        said(&window)
+    );
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "by"]), Data::from("number"))])
+    });
+    window.frames(3);
+    assert!(
+        said(&window).contains("keys id-ash,id-birch,id-cedar"),
+        "{}",
+        said(&window)
+    );
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "by"]), Data::from("boolean"))])
+    });
+    window.frames(3);
+    assert!(
+        said(&window).contains("keys id-birch,id-ash,id-cedar"),
+        "{}",
+        said(&window)
+    );
+}
+
+const DELAYED: &str = r#"
+local ui = require("@rune/ui")
+local status, fired, renders = "", 0, 0
+return {
+	render = function()
+		renders += 1
+		return ui.col({ grow = 1 }, {
+			ui.button({ key = "go", label = "Go", onPress = function()
+				status = "sent"
+				task.delay(1, function()
+					status = "hidden"
+					fired += 1
+				end)
+			end }),
+			ui.text("status " .. status .. " fired " .. fired .. " renders " .. renders, {}),
+		})
+	end,
+}
+"#;
+
+fn renders(window: &Window) -> u32 {
+    let text = said(window);
+    let at = text.find("renders ").expect("the render count") + "renders ".len();
+    text[at..]
+        .split(|c: char| !c.is_ascii_digit())
+        .next()
+        .and_then(|n| n.parse().ok())
+        .expect("a render count")
+}
+
+#[test]
+fn a_function_given_to_task_delay_runs_once_draws_nothing_while_it_waits_and_its_change_is_drawn() {
+    let mut window = Window::screen("delayed", DELAYED);
+    window.frames(3);
+    let (x, y) = window.rt.find("go").expect("the button is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+    assert!(
+        said(&window).contains("status sent fired 0"),
+        "{}",
+        said(&window)
+    );
+    let waiting = renders(&window);
+    let deadline = window.rt.wake_deadline();
+    assert!(deadline.is_some(), "the delay asks the host to wake it");
+    for frame in 0..30 {
+        let animating = window.rt.frame(world::FRAME);
+        assert!(
+            !animating,
+            "frame {frame} of the wait asks for the next frame"
+        );
+        assert_eq!(
+            window.rt.wake_deadline(),
+            deadline,
+            "frame {frame} of the wait moved the wake"
+        );
+    }
+    assert_eq!(renders(&window), waiting, "{}", said(&window));
+
+    window.frames(60);
+    assert!(
+        said(&window).contains("status hidden fired 1"),
+        "{}",
+        said(&window)
+    );
+    assert_eq!(renders(&window), waiting + 1, "{}", said(&window));
+}

@@ -531,6 +531,12 @@ fn list<S: 'static>(screen: Rc<Screen>) -> HostNode {
         };
         let id = usize::try_from(id - 1)
             .map_err(|_| "ui.list needs from = a list kept.list made".to_owned())?;
+        if !screen.rowed(id) {
+            return Err(
+                "ui.list draws a kept.list's rows, and this kept.list has no row: give it row = function(item, read, at)"
+                    .to_owned(),
+            );
+        }
         let key = args.string("key").unwrap_or("list").to_owned();
         let height = args.number("rowHeight").unwrap_or(28.0) as f32;
         let shows = Shows {

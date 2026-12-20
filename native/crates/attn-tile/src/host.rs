@@ -1265,22 +1265,46 @@ pub fn drags(picked: &rune::Picked) -> bool {
 
 /// The names a tile script can use from `@rune/ui` and `@attn/tile`.
 pub fn names() -> Vec<String> {
-    const LIST: &str = r#"
-local ui = require("@rune/ui")
-local tile = require("@attn/tile")
-local names = {}
-for name in ui do table.insert(names, "ui." .. name) end
-for name in tile do table.insert(names, "tile." .. name) end
-table.sort(names)
-return { names = function() return names end, render = function() return ui.col({}, {}) end }
-"#;
     let part = ViewPartScript {
         file: "names.luau".into(),
-        source: LIST.into(),
+        source: listing(&[
+            ("ui", "require(\"@rune/ui\")"),
+            ("tile", "require(\"@attn/tile\")"),
+        ]),
     };
+    listed(&Source::View(part))
+}
+
+/// The names a module screen's script can use from `@rune/ui`, `@attn/kept`, `@attn/attn` and
+/// the global `task`.
+pub fn screen_names() -> Vec<String> {
+    let entry = "names.luau".to_owned();
+    let source = listing(&[
+        ("ui", "require(\"@rune/ui\")"),
+        ("kept", "require(\"@attn/kept\")"),
+        ("attn", "require(\"@attn/attn\")"),
+        ("task", "task"),
+    ]);
+    listed(&Source::Module {
+        files: Arc::new(BTreeMap::from([(entry.clone(), source)])),
+        entry,
+    })
+}
+
+/// A script that lists the names in each library, each as `<prefix>.<name>`.
+fn listing(libraries: &[(&str, &str)]) -> String {
+    let mut lua = String::from("local ui = require(\"@rune/ui\")\nlocal names = {}\n");
+    for (prefix, library) in libraries {
+        lua +=
+            &format!("for name in {library} do table.insert(names, \"{prefix}.\" .. name) end\n");
+    }
+    lua + "table.sort(names)\nreturn { names = function() return names end, render = function() return ui.col({}, {}) end }\n"
+}
+
+fn listed(source: &Source) -> Vec<String> {
     let doors = SharedDoors::default();
     let screen = Screen::new(Rc::default(), doors.clone());
-    let script = start::<()>("names", &Source::View(part), &doors, &screen, None, None);
+    let script = start::<()>("names", source, &doors, &screen, None, None);
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()
