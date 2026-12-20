@@ -78,6 +78,16 @@ impl Row {
         &self.value
     }
 
+    /// Whether the row is a call whose agent waits on the person's answer before it runs it.
+    pub fn waits(&self) -> bool {
+        self.kind == Some(RowKind::Call)
+            && self
+                .value
+                .pointer("/approval/state")
+                .and_then(Value::as_str)
+                == Some("waiting")
+    }
+
     /// Whether the row stands for rows that unfolding it reads: a work row, or the call that
     /// started a subagent, which holds the subagent's calls.
     pub fn holds_rows(&self) -> bool {
@@ -265,6 +275,12 @@ impl Chat {
 
     pub fn conversation(&self) -> Option<&str> {
         self.window.as_ref().map(|w| w.conversation.as_str())
+    }
+
+    /// Whether a call of the chat, or of a subagent it started, waits on the person's answer.
+    pub fn waits_on_person(&self) -> bool {
+        self.rows()
+            .any(|row| row.waits() || row.value.get("waiting").and_then(Value::as_i64) > Some(0))
     }
 
     /// The rows the screen holds, oldest first, without the kinds this build does not know.

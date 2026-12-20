@@ -310,6 +310,49 @@ pub fn call_detail(
     door::corner(box_el, Radius::Card)
 }
 
+/// A call that waits on the person's answer, drawn where the call stands: what it needs in the
+/// warning ink, the question its agent asked, what the call would run or change, and `foot`, the
+/// buttons that answer it or the reason line with its own. The selected card is the one the keys
+/// answer, edged in the warning ink.
+pub fn approval_card(
+    head: String,
+    question: Option<String>,
+    shown: Vec<(DiffSign, String)>,
+    foot: Vec<El>,
+    selected: bool,
+    t: &Tokens,
+) -> El {
+    let edge = if selected {
+        t.warning
+    } else {
+        t.warning.alpha(0.35)
+    };
+    let shown = (!shown.is_empty()).then(|| call_detail(shown, Kept::Whole, None, t));
+    let card = door::gap(
+        door::inset(
+            col().w_full().fill(t.warning.alpha(0.06)).border(1.0, edge),
+            Space::S12,
+            Space::S12,
+        ),
+        Space::S8,
+    )
+    .child(words(head, Type::Small, t.warning).single_line().truncate())
+    .children(question.map(|asked| words(asked, Type::Name, t.text_primary).w_full().wrap()))
+    .children(shown)
+    .children(foot);
+    door::corner(card, Radius::Card)
+}
+
+/// The buttons that answer an approval card, in one row that wraps.
+pub fn approval_answers(buttons: Vec<El>) -> El {
+    door::gaps(
+        row().w_full().flex_wrap().items_center(),
+        Space::S8,
+        Space::S8,
+    )
+    .children(buttons)
+}
+
 pub fn work_line(
     open: bool,
     lead: String,

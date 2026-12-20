@@ -31,6 +31,7 @@ pub(super) fn build(
         said.push(chat_state_part(key("live"), why, t.warning));
     }
     let (status, ink) = match state.get("status").and_then(Value::as_str) {
+        Some("working") if tile.on_person => ("Needs your OK".to_owned(), t.warning),
         Some("working") => match state.get("since").and_then(Value::as_f64) {
             Some(since) => (
                 format!("Working for {}", elapsed(now_ms - since as i64)),
@@ -103,9 +104,9 @@ fn model_id(state: &Value) -> Option<String> {
     })
 }
 
-pub(super) fn status_lane_label(chat: &Chat) -> Option<Option<String>> {
+pub(super) fn status_lane_label(chat: &Chat, tile: &Tile) -> Option<Option<String>> {
     let state = chat.state()?;
-    if state.get("status").and_then(Value::as_str) != Some("working") {
+    if state.get("status").and_then(Value::as_str) != Some("working") || tile.on_person {
         return None;
     }
     if let Some(last) = chat.rows().next_back() {
@@ -153,11 +154,12 @@ fn working_next_change(state: &State, now_ms: i64) -> Option<i64> {
     if state.hidden || !tiles_show {
         return None;
     }
-    let working = state.window.desk.chats.tiles.keys().any(|session| {
+    let working = state.window.desk.chats.tiles.iter().any(|(session, tile)| {
         state
             .facts
             .chats
             .get(session)
+            .filter(|_| !tile.on_person)
             .and_then(|chat| chat.state())
             .is_some_and(|state| {
                 state.get("status").and_then(Value::as_str) == Some("working")

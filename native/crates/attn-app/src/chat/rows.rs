@@ -39,6 +39,10 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let user_expanded =
         item.row.kind() == Some(RowKind::User) && tile.user_expanded.contains(&item.key);
     let is_anchor = tile.is_anchor(&item.key);
+    let card_selected = super::approval::shows_selection(tile, &item.key);
+    let reason = (tile.reason.as_ref())
+        .filter(|(key, _)| *key == item.key)
+        .map(|(_, edit)| edit.clone());
     let version = (
         item.revision,
         open,
@@ -49,6 +53,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         user_expanded,
         is_anchor,
         item.within.is_some(),
+        card_selected,
         *t,
     );
     let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
@@ -61,7 +66,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         .strip_prefix(&format!("chat.{session_owned}."))
         .unwrap_or(&key)
         .to_owned();
-    memo(item.key.clone(), version, || {
+    let draw = || {
         let drawn = chat_row(
             row_of(
                 &RowCtx {
@@ -77,6 +82,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     user_run,
                     repeat,
                     combined_ms,
+                    card_selected,
+                    reason: reason.as_ref(),
                 },
                 t,
             ),
@@ -131,7 +138,11 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                 }
             }
         }
-    })
+    };
+    match reason.is_some() {
+        true => draw(),
+        false => memo(item.key.clone(), version, draw),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -144,6 +155,7 @@ enum Unfolding {
 pub(super) fn opens(row: &Row) -> bool {
     match row.kind() {
         Some(RowKind::Work) => true,
+        Some(RowKind::Call) if row.waits() => false,
         Some(RowKind::Call) => {
             row.value().get("diff").is_some()
                 || row.value().get("output").is_some()
@@ -171,6 +183,8 @@ struct RowCtx<'a> {
     user_run: attn_ui::blocks::UserRun,
     repeat: usize,
     combined_ms: Option<f64>,
+    card_selected: bool,
+    reason: Option<&'a rune::TextEdit>,
 }
 
 fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
@@ -207,6 +221,13 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             markdown(text(value, "text"), streaming, t)
         }
         Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
+        Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
+            (ctx.pane, ctx.session, ctx.key),
+            ctx.row,
+            ctx.card_selected,
+            ctx.reason,
+            t,
+        ),
         Some(RowKind::Call) => call(
             value,
             opens(ctx.row).then_some(ctx.open),
@@ -256,7 +277,8 @@ fn call(
     let diff = value.get("diff");
     let line = CallLine {
         kind: kind_icon(text(value, "kind")),
-        verb: verb(text(value, "kind"), text(value, "name"), status),
+        verb: super::approval::held_back(value)
+            .unwrap_or_else(|| verb(text(value, "kind"), text(value, "name"), status)),
         subject: value
             .get("subject")
             .and_then(Value::as_str)
@@ -278,6 +300,13 @@ fn call(
         opens,
     }
     .build(t);
+    let line = match super::approval::refused_with(value) {
+        Some(words) => col().w_full().child(line).child(chat_notice(
+            format!("You wrote: “{words}”"),
+            t.text_tertiary,
+        )),
+        None => line,
+    };
     if opens != Some(true) {
         return line;
     }
@@ -315,6 +344,7 @@ fn summary(value: &Value) -> Option<String> {
         .map(str::to_owned)
         .into_iter()
         .chain(did(value))
+        .chain(super::approval::answered(value).map(str::to_owned))
         .collect();
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
@@ -327,7 +357,7 @@ fn kept(body: &Value, cut: Kept) -> Kept {
     }
 }
 
-fn sign(line: &str) -> DiffSign {
+pub(super) fn sign(line: &str) -> DiffSign {
     match line.as_bytes().first() {
         Some(b'+') => DiffSign::Added,
         Some(b'-') => DiffSign::Removed,

@@ -173,6 +173,15 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     if text.is_empty() {
         return;
     }
+    if super::approval::refuse_selected(state, session, &text, tx) {
+        let talk = talk_of(state, session);
+        record_history(talk, &text);
+        talk.history_nav = None;
+        talk.draft.clear();
+        changed(state);
+        state.tick(tx);
+        return;
+    }
     let request = state.next_request_id();
     super::arm_new_turn_anchor(state, session);
     let talk = talk_of(state, session);
@@ -339,6 +348,11 @@ fn give_back_stopped(state: &mut State, session: &str) {
             give_back(&mut talk.draft, words);
         }
     }
+    changed(state);
+}
+
+pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
+    give_back(&mut talk_of(state, session).draft, [words]);
     changed(state);
 }
 
@@ -526,6 +540,7 @@ pub(super) fn dock(
     });
     let stash_drawer =
         stash_menu_open.map(|menu| stash_menu_view(pane, session, menu, &tiles.stash, t));
+    let waits = tiles.tiles.get(session).is_some_and(super::approval::waits);
     let queued = inbox_items(chat);
     let queue_tray = (!queued.is_empty()).then(|| {
         let items = queued
@@ -540,7 +555,7 @@ pub(super) fn dock(
         .chain(stash_drawer)
         .chain(queue_tray)
         .chain([
-            chat_composer(field(pane, session, talk, t), t)
+            chat_composer(field(pane, session, talk, waits, t), t)
                 .key(format!("tile.{pane}.chat.composer.frame")),
             footer(pane, session, chat, chip, t),
         ])
@@ -811,7 +826,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
     }
 }
 
-fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
+fn field(pane: &str, session: &str, talk: &Talk, waits: bool, t: &Tokens) -> El {
     let (edited, typed, left, focused_s, keyed) = (
         session.to_owned(),
         session.to_owned(),
@@ -821,9 +836,14 @@ fn field(pane: &str, session: &str, talk: &Talk, t: &Tokens) -> El {
     );
     let pane_focus = pane.to_owned();
     let pane = pane.to_owned();
-    chat_field(&talk.draft, "Message the chat", t)
+    let placeholder = match waits {
+        true => super::approval::PLACEHOLDER,
+        false => "Message the chat",
+    };
+    chat_field(&talk.draft, placeholder, t)
         .key(composer_key(&pane))
         .label("Message")
+        .description(placeholder)
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
         .on_input_change(move |state: &mut State, _: &mut Tx| {

@@ -7,13 +7,14 @@ use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
 use attn_ui::blocks::{Block, Popover, RowGap, UserRun};
 use attn_ui::system::{ListRow, Type, words};
-use rune::{El, GrowthSpec, Key, KeyEvent, ScrollPos, ScrollSource, ScrollSpec, Tx, col};
+use rune::{El, GrowthSpec, Key, KeyEvent, ScrollPos, ScrollSource, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar};
 use serde_json::Value;
 
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
+mod approval;
 mod minimap;
 mod rows;
 mod state_line;
@@ -202,6 +203,10 @@ struct Tile {
     minimap_hover: Option<usize>,
     estimate: f32,
     revisions: u64,
+    waiting: Vec<String>,
+    on_person: bool,
+    selected: Option<String>,
+    reason: Option<(String, TextEdit)>,
 }
 
 #[derive(Clone)]
@@ -294,6 +299,7 @@ fn row_visible(row: &Row, detail: DetailPreset) -> bool {
             DetailPreset::Quiet => is_edit_work(row),
             DetailPreset::TextOnly => false,
         },
+        Some(RowKind::Call) if row.waits() => true,
         Some(RowKind::Call) => match detail {
             DetailPreset::Compact | DetailPreset::Detailed => true,
             DetailPreset::Quiet => {
@@ -363,6 +369,9 @@ impl Tile {
     }
 
     fn default_open(&self, row: &Row) -> bool {
+        if row.value().get("waiting").and_then(Value::as_i64) > Some(0) {
+            return true;
+        }
         if self.detail != DetailPreset::Detailed {
             return false;
         }
@@ -469,6 +478,8 @@ impl Tile {
         let Some(chat) = &self.chat else {
             self.generation += 1;
             self.items.clear();
+            self.waiting.clear();
+            self.on_person = false;
             return;
         };
         let held: HashMap<&str, &Item> = self
@@ -564,6 +575,11 @@ impl Tile {
             self.generation += 1;
         }
         self.estimate = estimate(&raw);
+        self.waiting = (raw.iter())
+            .filter(|item| item.row.waits())
+            .map(|item| item.key.clone())
+            .collect();
+        self.on_person = chat.waits_on_person();
         self.items = raw;
     }
 
@@ -902,7 +918,7 @@ pub(crate) fn body(
             },
         )
         .virtual_rows_version(tile.generation);
-    let lane = state_line::status_lane_label(chat).map(|label| {
+    let lane = state_line::status_lane_label(chat, tile).map(|label| {
         attn_ui::blocks::status_lane(format!("tile.{pane}.chat.status_lane"), label, t)
     });
     let anchor_spacer = tile.anchor.as_ref().map(|_| {
@@ -1287,6 +1303,9 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     if talk::chords(state, &pane, &session, ev, tx) {
+        return true;
+    }
+    if approval::key(state, (&pane, &session), ev, tx) {
         return true;
     }
     let view = view_key(&pane);

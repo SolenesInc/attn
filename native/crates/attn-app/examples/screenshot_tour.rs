@@ -9529,6 +9529,89 @@ fn sign_in_shell(world: &mut World, after: &str) {
     );
 }
 
+fn chat_asking(id: &str, entry: i64, kind: &str, name: &str, subject: &str, asks: &str) -> Value {
+    json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": name, "subject": subject,
+           "summary": asks, "status": "running", "approval": {"state": "waiting"}})
+}
+
+fn chat_approval(dark: bool, name: &str, rows: Value, typed: Option<&str>) {
+    let mut world = chat_beside(dark, chat_timeline(rows, chat_state("working")), json!([]));
+    if let Some(typed) = typed {
+        world.gesture(|app| app.type_text(typed));
+        world.settle();
+    }
+    snap(&mut world, name, dark);
+}
+
+fn chat_approval_one(dark: bool) {
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "The Forgejo runner on savannah keeps failing to register. Rotate its token and roll it out."},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "On it. I'll make a new token, put it in Vault, and apply it with the forgejo playbook in victor-cloud."},
+        chat_call("c3", "read", "Read", "roles/forgejo/tasks/runner.yml", "done"),
+        chat_call("c4", "execute", "Bash", "vault kv put secret/forgejo/runner token=…", "done"),
+        chat_asking("c5", 5, "execute", "Bash", "ansible-playbook -i inventory/savannah.yml playbooks/forgejo.yml --tags runner-token", "Run ansible-playbook on savannah?"),
+    ]);
+    chat_approval(dark, "chat-approval-one", rows, None);
+}
+
+fn chat_approval_two(dark: bool) {
+    let mut edit = chat_asking(
+        "c4",
+        4,
+        "edit",
+        "Edit",
+        "~/projects/victor/victor-cloud/roles/truenas/defaults/main.yml",
+        "Edit a file outside the chat's folder?",
+    );
+    edit["diff"] =
+        json!({"added": 1, "removed": 1, "patch": "- zfs_arc_max_gb: 0\n+ zfs_arc_max_gb: 12"});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "ZFS on truenas is eating all the RAM again. Find a sane ARC limit and set it in victor-cloud."},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Reading up on ARC limits for a 32 GB box, and checking the truenas role."},
+        chat_asking("c3", 3, "fetch", "WebFetch", "https://forum.zfs-tuning.example/t/arc-max-on-a-32-gb-nas/2231", "Read a page on forum.zfs-tuning.example?"),
+        edit,
+    ]);
+    chat_approval(dark, "chat-approval-two", rows, None);
+}
+
+fn chat_approval_refused(dark: bool) {
+    let mut push = chat_call("c4", "execute", "Bash", "git push origin main", "failed");
+    push["entry"] = json!(4);
+    push["approval"] =
+        json!({"state": "refused", "choice": "refuse", "words": "Push it to a branch instead"});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Note in my CLAUDE.md that oma's ssh-agent is empty after a reboot, and push it."},
+        chat_call("c2", "edit", "Edit", "claude/CLAUDE.md", "done"),
+        chat_call("c3", "execute", "Bash", "git commit -m \"Note: oma's ssh-agent after a reboot\"", "done"),
+        push,
+        {"_tag": "assistant", "id": "a1", "entry": 5, "text": "OK, nothing is pushed to main. The commit is on the branch oma-ssh-agent; tell me when you want it merged."},
+    ]);
+    let mut world = chat_beside(dark, chat_timeline(rows, chat_state("idle")), json!([]));
+    snap(&mut world, "chat-approval-refused", dark);
+}
+
+fn chat_approval_typing(dark: bool) {
+    let mut edit = chat_asking(
+        "c2",
+        2,
+        "edit",
+        "Edit",
+        "~/projects/victor/shell-config/claude/CLAUDE.md",
+        "Edit your CLAUDE.md in shell-config?",
+    );
+    edit["diff"] = json!({"added": 1, "removed": 0, "patch": "+ After a reboot oma's ssh-agent is empty: run ssh -t oma ssh-add."});
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Note in my CLAUDE.md that oma's ssh-agent is empty after a reboot, and push it."},
+        edit,
+    ]);
+    chat_approval(
+        dark,
+        "chat-approval-typing",
+        rows,
+        Some("Actually, put it in the oma section, not at the end"),
+    );
+}
+
 fn chat_tile_working(dark: bool) {
     let mut state = chat_state("working");
     state["since"] = json!(null);
@@ -11744,6 +11827,10 @@ fn shoot(out: PathBuf, scheme: Option<String>, only: Vec<String>) -> bool {
         scene("markdown_missing", || markdown_missing(dark));
         scene("chat_tile", || chat_tile(dark));
         scene("chat_tile_working", || chat_tile_working(dark));
+        scene("chat_approval_one", || chat_approval_one(dark));
+        scene("chat_approval_two", || chat_approval_two(dark));
+        scene("chat_approval_refused", || chat_approval_refused(dark));
+        scene("chat_approval_typing", || chat_approval_typing(dark));
         scene("chat_tile_signed_out", || chat_tile_signed_out(dark));
         scene("chat_setup", || chat_setup(dark));
         scene("chat_tile_opening", || chat_tile_opening(dark));

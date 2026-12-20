@@ -5,11 +5,11 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, call_detail, chat_composer,
-    chat_dock, chat_field, chat_footer, chat_notice, chat_queue_tray, chat_row, chat_rows,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state, chat_state_aside,
-    chat_state_part, folded_body, minimap_preview, minimap_tick, person_said, spaced_row,
-    status_lane, thought_row, within_work, work_line, work_rail,
+    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, approval_answers, approval_card,
+    call_detail, chat_composer, chat_dock, chat_field, chat_footer, chat_notice, chat_queue_tray,
+    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, chat_state,
+    chat_state_aside, chat_state_part, folded_body, minimap_preview, minimap_tick, person_said,
+    spaced_row, status_lane, thought_row, within_work, work_line, work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, Look, Size, Type, keys_hint, words};
@@ -257,6 +257,69 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                     Some(false),
                     None,
                 ),
+                false,
+                &t,
+            ),
+            RowGap::Medium,
+        ))
+        .child(spaced_row(
+            chat_row(
+                approval_card(
+                    "Needs your OK · Run a command".to_owned(),
+                    Some("Run git push on main?".to_owned()),
+                    vec![(DiffSign::Kept, subject("git push origin main"))],
+                    vec![approval_answers(vec![
+                        El::from(
+                            Button::new("Now")
+                                .look(Look::Primary)
+                                .size(Size::Compact)
+                                .keycap("↩")
+                                .build(&t),
+                        )
+                        .key("chat.card.answer.now"),
+                        El::from(
+                            Button::new("Refuse")
+                                .size(Size::Compact)
+                                .keycap("Esc")
+                                .build(&t),
+                        )
+                        .key("chat.card.answer.refuse"),
+                        El::from(
+                            Button::new("Refuse with a reason…")
+                                .size(Size::Compact)
+                                .keycap("R")
+                                .build(&t),
+                        )
+                        .key("chat.card.answer.reason"),
+                    ])],
+                    true,
+                    &t,
+                )
+                .key("chat.card.selected"),
+                false,
+                &t,
+            ),
+            RowGap::Small,
+        ))
+        .child(spaced_row(
+            chat_row(
+                approval_card(
+                    "Needs your OK · Edit a file".to_owned(),
+                    Some("Edit a file outside the chat's folder?".to_owned()),
+                    vec![
+                        (DiffSign::Kept, subject("~/notes/arc.md")),
+                        (DiffSign::Removed, "- zfs_arc_max_gb: 0".to_owned()),
+                        (DiffSign::Added, "+ zfs_arc_max_gb: 12".to_owned()),
+                    ],
+                    vec![approval_answers(vec![button(
+                        "Now",
+                        "chat.card.next.now",
+                        Look::Primary,
+                    )])],
+                    false,
+                    &t,
+                )
+                .key("chat.card.next"),
                 false,
                 &t,
             ),

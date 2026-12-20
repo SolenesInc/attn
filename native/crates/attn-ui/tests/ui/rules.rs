@@ -230,3 +230,26 @@ fn a_steppers_minus_and_plus_are_small_marks_on_square_buttons_in_its_tab_order(
 /// library sets a role differently.
 #[allow(clippy::disallowed_methods)]
 mod roles {}
+
+#[test]
+fn an_approval_cards_answers_wrap_inside_it_in_the_narrowest_chat() {
+    for dark in [true, false] {
+        let rt = story(dark, "Blocks/Chat", "Smallest long");
+        let card = element(&rt, "chat.card.selected").rect;
+        let (now, reason) = (
+            element(&rt, "chat.card.answer.now").rect,
+            element(&rt, "chat.card.answer.reason").rect,
+        );
+        assert!(
+            reason[1] >= now[1] + now[3],
+            "the answers stay on one line, {now:?} beside {reason:?}, in a card {card:?} too narrow for them"
+        );
+        for answer in ["now", "refuse", "reason"] {
+            let button = element(&rt, &format!("chat.card.answer.{answer}")).rect;
+            assert!(
+                button[0] >= card[0] && button[0] + button[2] <= card[0] + card[2],
+                "{answer} at {button:?} leaves the card at {card:?}"
+            );
+        }
+    }
+}

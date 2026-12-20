@@ -1,0 +1,334 @@
+use std::time::Duration;
+
+use attn_testkit::{Answer, Daemon, Target, World};
+use rune::Key;
+use serde_json::{Value, json};
+
+use super::chat_tile::{
+    SESSION, change, chat_session, emit, press, press_chord, start_as, timeline,
+};
+
+const COMPOSER: &str = "tile.c.chat.composer";
+
+fn working() -> Value {
+    json!({"status": "working", "since": 1, "model": {"harness": "opencode", "model": "script-code-mode"}})
+}
+
+fn asking(id: &str, entry: i64, subject: &str) -> Value {
+    json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",
+           "status": "running", "subject": subject, "summary": format!("Run {subject}?"),
+           "approval": {"state": "waiting"}})
+}
+
+fn rows_with(calls: &[Value]) -> Value {
+    let mut rows = vec![json!({"_tag": "user", "id": "u1", "entry": 1, "text": "Ship it"})];
+    rows.extend(calls.iter().cloned());
+    Value::Array(rows)
+}
+
+/// A chat whose agent waits on `calls`, shown on the desktop with nothing focused.
+fn waiting_on(calls: &[Value]) -> World {
+    let mut world = start_as(Daemon::scripted(), chat_session(None));
+    emit(&mut world, 1, true, timeline(rows_with(calls), working()));
+    world
+}
+
+fn card(id: &str) -> String {
+    format!("tile.c.chat.card.{id}")
+}
+
+fn shows(world: &World, key: &str) -> bool {
+    world
+        .screen()
+        .descendants(Target::key("tile.c"))
+        .iter()
+        .any(|node| node.key.as_deref() == Some(key))
+}
+
+fn approvals(world: &World) -> Vec<Value> {
+    world
+        .daemon
+        .sent_of("chat_approve")
+        .into_iter()
+        .map(|mut sent| {
+            sent.as_object_mut()
+                .expect("a command is an object")
+                .remove("request_id");
+            sent
+        })
+        .collect()
+}
+
+fn approve(call: &str, choice: &str, words: Option<&str>) -> Value {
+    let mut sent =
+        json!({"cmd": "chat_approve", "session_id": SESSION, "call": call, "choice": choice});
+    if let Some(words) = words {
+        sent["words"] = json!(words);
+    }
+    sent
+}
+
+fn says(world: &World, words: &str) -> bool {
+    world
+        .screen()
+        .descendants(Target::key("tile.c"))
+        .iter()
+        .any(|node| {
+            [&node.name, &node.value, &node.description]
+                .into_iter()
+                .flatten()
+                .any(|said| said.contains(words))
+        })
+}
+
+#[test]
+fn a_waiting_call_shows_its_card_and_return_allows_it_now_and_its_row_says_so() {
+    let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
+    assert!(
+        shows(&world, &card("c1")),
+        "the waiting call is a card:\n{}",
+        world.screen()
+    );
+    assert!(says(&world, "Needs your OK · Run a command"));
+    assert!(says(&world, "Run git push origin main?"));
+
+    press(&mut world, Key::Enter);
+    assert_eq!(approvals(&world), [approve("c1", "now", None)]);
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 1, "approval"], {"state": "allowed", "choice": "now"}],
+                                 ["s", ["rows", 1, "status"], "done"]]),
+    );
+    assert!(
+        !shows(&world, &card("c1")),
+        "an answered call is a row again"
+    );
+    assert!(says(&world, "you allowed it once"));
+}
+
+#[test]
+fn escape_refuses_the_waiting_call_instead_of_stopping_the_run() {
+    let mut world = waiting_on(&[asking("c1", 2, "rm -rf build")]);
+    press(&mut world, Key::Escape);
+    assert_eq!(approvals(&world), [approve("c1", "refuse", None)]);
+    assert!(
+        world.daemon.sent_of("chat_stop").is_empty(),
+        "Stop stays its own control"
+    );
+}
+
+#[test]
+fn r_opens_the_reason_line_and_return_there_refuses_with_its_words_which_the_row_shows() {
+    let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
+    world.gesture(|app| app.type_text("r"));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .focused()
+            .and_then(|node| node.key)
+            .as_deref(),
+        Some("tile.c.chat.reason"),
+        "R gives the keyboard to the card's reason line"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(COMPOSER))
+            .value
+            .unwrap_or_default(),
+        "",
+        "R writes nothing to the composer"
+    );
+    world.gesture(|app| app.type_text("push to a branch instead"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        approvals(&world),
+        [approve("c1", "refuse", Some("push to a branch instead"))]
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 1, "approval"], {"state": "refused", "choice": "refuse", "words": "push to a branch instead"}],
+                                 ["s", ["rows", 1, "status"], "failed"]]),
+    );
+    assert!(
+        says(&world, "Did not run"),
+        "a refused call never ran:\n{}",
+        world.screen()
+    );
+    assert!(says(&world, "you refused it"));
+    assert!(says(&world, "You wrote: “push to a branch instead”"));
+}
+
+#[test]
+fn tab_selects_the_next_waiting_card_from_the_oldest_and_comes_back_round() {
+    let mut world = waiting_on(&[
+        asking("c1", 2, "curl example.com"),
+        asking("c2", 3, "make deploy"),
+    ]);
+    assert!(
+        shows(&world, &card("c1")) && shows(&world, &card("c2")),
+        "each waiting call is its own card"
+    );
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Enter);
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        approvals(&world),
+        [approve("c2", "now", None), approve("c1", "refuse", None)],
+        "the oldest starts selected, and Tab selects the next and comes back round"
+    );
+}
+
+#[test]
+fn a_message_sent_while_a_call_waits_refuses_the_selected_call_with_the_message_as_its_words() {
+    let mut world = waiting_on(&[
+        asking("c1", 2, "curl example.com"),
+        asking("c2", 3, "make deploy"),
+    ]);
+    assert!(says(
+        &world,
+        "Write to refuse with a reason, or answer on the card"
+    ));
+    press(&mut world, Key::Tab);
+    world.gesture(|app| app.type_text("deploy to staging first"));
+    world.settle();
+    assert_eq!(
+        world
+            .screen()
+            .focused()
+            .and_then(|node| node.key)
+            .as_deref(),
+        Some(COMPOSER)
+    );
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        approvals(&world),
+        [approve("c2", "refuse", Some("deploy to staging first"))]
+    );
+    assert!(
+        world.daemon.sent_of("chat_send").is_empty(),
+        "the message went as the refusal"
+    );
+    assert_eq!(
+        world
+            .screen()
+            .get(Target::key(COMPOSER))
+            .value
+            .unwrap_or_default(),
+        ""
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 1, "approval"], {"state": "refused", "choice": "refuse"}],
+                                 ["s", ["rows", 2, "approval"], {"state": "refused", "choice": "refuse"}]]),
+    );
+    assert!(
+        says(&world, "Message the chat"),
+        "with no call waiting the composer talks again"
+    );
+}
+
+#[test]
+fn a_subagent_s_waiting_call_unfolds_its_parent_row_where_tab_selects_it_and_a_send_refuses_it() {
+    let daemon = Daemon::scripted();
+    daemon.answer_in_turn(
+        "chat_rows",
+        [Answer::Rows(json!({"rows": [
+            {"_tag": "call", "id": "c3", "entry": 3, "kind": "read", "name": "Read", "status": "done", "subject": "README.md"},
+            asking("c4", 4, "git push"),
+        ]}))],
+    );
+    let mut world = start_as(daemon, chat_session(None));
+    let parent = json!({"_tag": "call", "id": "c2", "entry": 2, "kind": "agent", "name": "Agent", "status": "running",
+                        "subject": "Push the branch", "calls": {"read": 1, "execute": 1}, "to": 4, "waiting": 1});
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows_with(&[parent, asking("c5", 5, "make deploy")]),
+            working(),
+        ),
+    );
+    assert_eq!(
+        world.daemon.sent_of("chat_rows")[0]["work"],
+        json!("c2"),
+        "a row whose subagent waits reads its calls unasked"
+    );
+    assert!(
+        shows(&world, &card("c4")),
+        "the held call's card stands in its parent row:\n{}",
+        world.screen()
+    );
+
+    press(&mut world, Key::Tab);
+    press(&mut world, Key::Tab);
+    world.gesture(|app| app.type_text("not from a subagent"));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert_eq!(
+        approvals(&world),
+        [approve("c4", "refuse", Some("not from a subagent"))],
+        "the held call above starts selected, Tab selects the next card and comes back"
+    );
+}
+
+#[test]
+fn a_waiting_call_keeps_its_card_in_the_detail_preset_that_shows_text_only() {
+    let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
+    for _ in 0..3 {
+        press_chord(&mut world, "mod+alt+v");
+    }
+    assert!(
+        shows(&world, &card("c1")),
+        "a call that waits stays in sight:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn a_chat_whose_call_waits_draws_nothing_while_it_waits_where_a_working_chat_ticks_its_clock() {
+    let mut world = start_as(Daemon::scripted(), chat_session(None));
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(
+            rows_with(&[json!({"_tag": "call", "id": "c1", "entry": 2,
+        "kind": "execute", "name": "Bash", "status": "running", "subject": "make"})]),
+            working(),
+        ),
+    );
+    assert!(
+        !world.runtime_is_at_rest(),
+        "a working chat counts its seconds"
+    );
+
+    change(
+        &mut world,
+        2,
+        json!([["s", ["rows", 1, "approval"], {"state": "waiting"}]]),
+    );
+    assert!(shows(&world, &card("c1")));
+    assert!(says(&world, "Needs your OK"));
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "once the clock's last tick has passed, a card that waits asks for no frame and sets no wake"
+    );
+    press(&mut world, Key::Tab);
+    assert!(
+        world.runtime_is_at_rest(),
+        "nor does selecting another card"
+    );
+}
