@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
@@ -521,7 +522,17 @@ func (fx *effects) Ask(a claudesdk.Ask) {
 		return
 	}
 	call, asked := fx.heldCall(ask)
-	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, asked, request, port{fx})
+	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, lastingSubject(asked), request, port{fx})
+}
+
+func lastingSubject(c chatlog.Call) *approvaljudge.Call {
+	switch c.Tool {
+	case chatlog.ToolExecute:
+		return approval.Shell(c.Input, "command")
+	case chatlog.ToolFetch:
+		return approval.Fetch(c.Input)
+	}
+	return approval.Tool(c.Name)
 }
 
 type heldAsk struct {

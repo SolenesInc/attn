@@ -31,13 +31,13 @@ type Port interface {
 
 func On(host harness.Host) bool { return setting.ParseBool(host.Setting(setting.ChatApprovalsEnabled)) }
 
-func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, asked chatlog.Call, request json.RawMessage, port Port) {
-	subject := judged(asked)
-	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting, Tool: subject.Tool}
-	if rules, kept := host.ApprovalRules(); kept {
+func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, request json.RawMessage, port Port) {
+	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting}
+	if rules, kept := host.ApprovalRules(); kept && subject != nil {
+		waiting.Tool = subject.Tool
 		in, err := rules.InScope(session)
 		if err == nil {
-			waiting, err = judge(subject, in, waiting)
+			waiting, err = judge(*subject, in, waiting)
 		}
 		if err != nil {
 			host.Logf("approval: judging call %s of %s: %v", call, session, err)
@@ -70,15 +70,15 @@ func judge(call approvaljudge.Call, rules []protocol.ApprovalRule, waiting chatl
 	return waiting, nil
 }
 
-func judged(c chatlog.Call) approvaljudge.Call {
-	switch c.Tool {
-	case chatlog.ToolExecute:
-		return approvaljudge.Call{Tool: approvaljudge.Shell, Command: inputText(c.Input, "command", "CommandLine")}
-	case chatlog.ToolFetch:
-		return approvaljudge.Call{Tool: approvaljudge.Fetch, URL: inputText(c.Input, "url")}
-	}
-	return approvaljudge.Call{Tool: c.Name}
+func Shell(input json.RawMessage, commandKeys ...string) *approvaljudge.Call {
+	return &approvaljudge.Call{Tool: approvaljudge.Shell, Command: inputText(input, commandKeys...)}
 }
+
+func Fetch(input json.RawMessage) *approvaljudge.Call {
+	return &approvaljudge.Call{Tool: approvaljudge.Fetch, URL: inputText(input, "url")}
+}
+
+func Tool(name string) *approvaljudge.Call { return &approvaljudge.Call{Tool: name} }
 
 func inputText(input json.RawMessage, keys ...string) string {
 	var fields map[string]json.RawMessage

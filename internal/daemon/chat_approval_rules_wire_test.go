@@ -213,3 +213,25 @@ func TestASessionRuleHoldsOnlyInItsSessionThroughAHarnessSwitchAndARestartAndEnd
 		t.Fatalf("after its session closed the profile has rules %+v, want none", left)
 	}
 }
+
+func TestACallAnACPAgentGivesNoKindOffersNoLastingChoiceSoNoRuleCoversEveryUnnamedTool(t *testing.T) {
+	codex := approvalFakeOf(fakeagent.Codex)
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	session, screen := approvingChat(t, w, app, codex)
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "ask other publish the page"}))
+	w.AwaitACPRead(acpPrompt)
+	call := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Approval != nil })
+	if call.Approval.State != "waiting" || len(call.Approval.Choices) != 0 {
+		t.Fatalf("a call of kind other shows %+v, want it waiting with no lasting choice", *call.Approval)
+	}
+	for _, choice := range []string{"session", "always"} {
+		if r := approveLasting(app, session, call.ID, choice, ""); r.Success {
+			t.Fatalf("%s on a call of kind other succeeded, want it refused", choice)
+		}
+	}
+	if rules := approvalRules(t, app); len(rules) != 0 {
+		t.Fatalf("the profile has rules %+v after answers on a call of kind other, want none", rules)
+	}
+}

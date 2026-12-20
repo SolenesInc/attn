@@ -65,7 +65,7 @@ const RecordedPrompt = "recorded"
 //	                 answered the cancel, it waits for a writer to open fifo, then sends words of the stopped work and
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
 //	ask [command]    asks attn's permission to run command, rm -rf build when none is named, in a call of its own, and
-//	                 answers with the option attn chose
+//	                 answers with the option attn chose; ask other <title> asks the same about a call of kind other
 //	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
 //	                 printed
 //	presence         calls attn's presence tool with the MCP server its session call named, and answers with its result
@@ -593,11 +593,13 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		answer := make(chan json.RawMessage, 1)
 		a.pending[string(ask)] = answer
 		a.mu.Unlock()
-		run, call := "rm -rf build", "ask"
-		if arg != "" {
-			run, call = arg, "ask-"+string(ask)
+		run, call, kind, input := "rm -rf build", "ask", "execute", map[string]any{"command": "rm -rf build"}
+		if title, other := strings.CutPrefix(arg, "other "); other {
+			run, call, kind, input = title, "ask-"+string(ask), "other", map[string]any{}
+		} else if arg != "" {
+			run, call, input = arg, "ask-"+string(ask), map[string]any{"command": arg}
 		}
-		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "title": run, "kind": "execute", "rawInput": map[string]any{"command": run}}, "options": []any{
+		a.send(map[string]any{"jsonrpc": "2.0", "id": ask, "method": "session/request_permission", "params": map[string]any{"sessionId": session, "toolCall": map[string]any{"toolCallId": call, "title": run, "kind": kind, "rawInput": input}, "options": []any{
 			map[string]any{"optionId": "no", "name": "No", "kind": "reject_once"},
 			map[string]any{"optionId": "once", "name": "Once", "kind": "allow_once"},
 			map[string]any{"optionId": "always", "name": "Always", "kind": "allow_always"},

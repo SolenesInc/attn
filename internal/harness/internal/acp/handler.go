@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	acpconn "github.com/victorarias/attn/internal/acp"
+	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/approval"
@@ -460,8 +461,20 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, h.calls[asked.ToolCall.ToolCallID], request, port{h, s})
+	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(h.calls[asked.ToolCall.ToolCallID]), request, port{h, s})
 	return s.failed
+}
+
+func lastingSubject(c chatlog.Call) *approvaljudge.Call {
+	switch {
+	case c.Tool == chatlog.ToolExecute:
+		return approval.Shell(c.Input, "command", "CommandLine")
+	case c.Tool == chatlog.ToolFetch:
+		return approval.Fetch(c.Input)
+	case c.Name == acpconn.ToolOther:
+		return nil
+	}
+	return approval.Tool(c.Name)
 }
 
 type heldRequest struct {
