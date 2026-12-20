@@ -135,6 +135,8 @@ func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {
 
 const BridgeCall = bridgeCall
 
+const RoutedPickWithin = routedPickWithin
+
 const (
 	BracketedPasteGrace      = bracketedPasteGrace
 	BracketedPasteGraceTimer = bracketedPasteGraceTimer

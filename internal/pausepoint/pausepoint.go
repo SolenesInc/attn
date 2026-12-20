@@ -222,6 +222,8 @@ const (
 	ViewFollowRead                 = "view-follow-read"
 	ViewFollowReloadDone           = "view-follow-reload-done"
 	PhonePushSent                  = "phone-push-sent"
+	MachineAnswered                = "machine-answered"
+	SharedCallJoined               = "shared-call-joined"
 )
 
 type armed struct {

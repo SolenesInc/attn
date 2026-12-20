@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -23,7 +24,7 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 	shell := fakeagent.Harness(protocol.SessionAgentShell)
 	w := newWorld(t, shell)
 	app := w.App()
-	fireProcessWindows(w)
+	endEachWindow(w, machinevitals.ProcessWindowTimer)
 
 	sleep := exec.Command("sleep", "31338")
 	if err := sleep.Start(); err != nil {
@@ -97,12 +98,14 @@ func TestAMachineListsAShellsProcessUnderItsSessionAndSignalsAProcessOnlyByItsPi
 	}
 }
 
-func fireProcessWindows(w *world) {
+// endEachWindow ends each window named timer as soon as the daemon opens it, until the test ends: a stepped clock
+// never lets a measuring window pass on its own.
+func endEachWindow(w *world, timer stepclock.Name) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		w.clock.FireEach(ctx, machinevitals.ProcessWindowTimer)
+		w.clock.FireEach(ctx, timer)
 	}()
 	w.T.Cleanup(func() {
 		cancel()

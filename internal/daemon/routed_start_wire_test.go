@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -31,7 +32,7 @@ type routedOutpost struct {
 	strained  atomic.Bool
 	stalled   atomic.Bool
 	scanLate  atomic.Bool
-	scanTakes atomic.Int64
+	scanHeld  atomic.Pointer[scanHold]
 	scans     atomic.Int32
 	hasClaude atomic.Bool
 	clones    atomic.Pointer[[]protocol.RepositoryCheckout]
@@ -45,7 +46,7 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 	o.clones.Store(&[]protocol.RepositoryCheckout{})
 	o.far = startFarOutpostWith(t, w, nil, bridge.Handlers{
 		daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
-			bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
+			go bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
 				var msg struct{ Cmd string }
 				if err := json.Unmarshal(raw, &msg); err != nil {
 					return nil, err
@@ -82,8 +83,13 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 					return protocol.AgentCatalogResult{Machine: "far", Harnesses: harnesses}, nil
 				case protocol.CmdRepositoryScan:
 					o.scans.Add(1)
-					if takes := time.Duration(o.scanTakes.Load()); takes > 0 {
-						w.elapse(takes)
+					if hold := o.scanHeld.Load(); hold != nil {
+						hold.entered <- struct{}{}
+						select {
+						case <-hold.released:
+						case <-ctx.Done():
+							return nil, ctx.Err()
+						}
 					}
 					if o.scanLate.Load() {
 						<-ctx.Done()
@@ -108,6 +114,46 @@ func startRoutedOutpost(t *testing.T, w *world, app *testworld.Peer, reachable b
 	}).Outposts[0].ID
 	<-recovered
 	return o
+}
+
+type scanHold struct {
+	entered  chan struct{}
+	released chan struct{}
+}
+
+// holdScans holds far's next repository scan until release, and tells entered once far has begun it.
+func (o *routedOutpost) holdScans() (entered <-chan struct{}, release func()) {
+	hold := &scanHold{entered: make(chan struct{}, 1), released: make(chan struct{})}
+	o.scanHeld.Store(hold)
+	return hold.entered, func() { close(hold.released) }
+}
+
+// machineAnswered is the point the home passes once machine's answer of kind is in hand: "here" names the home.
+func machineAnswered(kind, machine string) string {
+	return pausepoint.MachineAnswered + ":" + kind + ":" + machine
+}
+
+// routedAnswers tells each answer a routed start waits on: the home's vitals and clones, and far's vitals when far
+// answers them.
+func routedAnswers(w *world, o *routedOutpost, farVitals bool) func() {
+	names := []string{machineAnswered("machineVitals", "here"), machineAnswered("repositoryScan", "here")}
+	if farVitals {
+		names = append(names, machineAnswered("machineVitals", o.id))
+	}
+	answers := make([]<-chan struct{}, len(names))
+	for i, name := range names {
+		answers[i] = w.PassesOf(name)
+	}
+	return func() {
+		w.T.Helper()
+		for i, answered := range answers {
+			select {
+			case <-answered:
+			case <-time.After(fakeagent.HangGuard):
+				w.T.Fatalf("the home did not pass %s within %s", names[i], fakeagent.HangGuard)
+			}
+		}
+	}
 }
 
 func (o *routedOutpost) holds(path string) {
@@ -135,6 +181,11 @@ func startedOn(t *testing.T, app *testworld.Peer, repository string) string {
 func startedOnWith(t *testing.T, app *testworld.Peer, msg protocol.SpawnSessionMessage) string {
 	t.Helper()
 	app.Send(msg)
+	return storedOn(t, app, msg)
+}
+
+func storedOn(t *testing.T, app *testworld.Peer, msg protocol.SpawnSessionMessage) string {
+	t.Helper()
 	session := testworld.AwaitSession(app, string(msg.ID), func(protocol.Session) bool { return true })
 	testworld.AwaitSession(app, string(msg.ID), func(s protocol.Session) bool {
 		return s.Launch == nil || strings.Contains(launchShape(s.Launch), "failed")
@@ -157,6 +208,7 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 		launchAtHome bool
 		reachable    bool
 		pastDeadline bool
+		farVitals    bool
 		outpost      func(t *testing.T, w *world, o *routedOutpost)
 		want         string
 	}{
@@ -176,18 +228,19 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.strained.Store(true) }, want: "home"},
 		{name: "a machine that has not answered by the deadline is left out", launchAtHome: true, reachable: true, pastDeadline: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.stalled.Store(true) }, want: "home"},
-		{name: "a machine whose clones have not answered by the deadline is left out", launchAtHome: true, reachable: true, pastDeadline: true,
+		{name: "a machine whose clones have not answered by the deadline is left out", launchAtHome: true, reachable: true, pastDeadline: true, farVitals: true,
 			outpost: func(_ *testing.T, _ *world, o *routedOutpost) { o.scanLate.Store(true) }, want: "home"},
 		{name: "a machine out of reach is left out", launchAtHome: true, want: "home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if c.pastDeadline {
-				inProcess(t, needsBubble)
-			}
 			inBubble(t, func(t *testing.T, w *world) {
 				app := w.App()
 				resolverOn(t, app)
 				o := startRoutedOutpost(t, w, app, c.reachable)
+				answered := func() {}
+				if c.pastDeadline {
+					answered = routedAnswers(w, o, c.farVitals)
+				}
 				if c.launchAtHome {
 					launching := w.PauseAt(pausepoint.LaunchStepRunning)
 					first := routedStart(app, routedRepository, "")
@@ -200,11 +253,18 @@ func TestARoutedStartGoesToTheLeastBusyMachineThatCanTakeIt(t *testing.T) {
 					if host := protocol.Deref(testworld.AwaitSession(app, string(first.ID), func(protocol.Session) bool { return true }).Host); host != "" {
 						t.Fatalf("the first start went to %s; want the home, the tie-break with no clone", host)
 					}
+					answered()
 				}
 				if c.outpost != nil {
 					c.outpost(t, w, o)
 				}
-				got := startedOn(t, app, routedRepository)
+				start := routedStart(app, routedRepository, "")
+				app.Send(start)
+				if c.pastDeadline {
+					answered()
+					w.advance(daemon.RoutedPickWithin)
+				}
+				got := storedOn(t, app, start)
 				if got == o.id {
 					got = "far"
 				}
@@ -398,13 +458,21 @@ func readRepositories(t *testing.T, app *testworld.Peer) []protocol.Repository {
 
 func readRepositoriesWaiting(t *testing.T, app *testworld.Peer, wait bool) protocol.RepositoriesReadResultMessage {
 	t.Helper()
+	return sendRepositoriesRead(app, wait)(t)
+}
+
+// sendRepositoriesRead sends a repositories_read and answers a function that awaits its result.
+func sendRepositoriesRead(app *testworld.Peer, wait bool) func(t *testing.T) protocol.RepositoriesReadResultMessage {
 	id := uuid.NewString()
-	result := testworld.Request(app, protocol.RepositoriesReadMessage{Cmd: protocol.CmdRepositoriesRead, RequestID: id, Wait: protocol.Ptr(wait)},
-		protocol.EventRepositoriesReadResult, func(r protocol.RepositoriesReadResultMessage) bool { return r.RequestID == id })
-	if !result.Success {
-		t.Fatalf("repositories_read failed: %s", protocol.Deref(result.Error))
+	app.Send(protocol.RepositoriesReadMessage{Cmd: protocol.CmdRepositoriesRead, RequestID: id, Wait: protocol.Ptr(wait)})
+	return func(t *testing.T) protocol.RepositoriesReadResultMessage {
+		t.Helper()
+		result := testworld.Await(app, protocol.EventRepositoriesReadResult, func(r protocol.RepositoriesReadResultMessage) bool { return r.RequestID == id })
+		if !result.Success {
+			t.Fatalf("repositories_read failed: %s", protocol.Deref(result.Error))
+		}
+		return result
 	}
-	return result
 }
 
 func repositoryNamed(t *testing.T, repositories []protocol.Repository, identity string) protocol.Repository {
@@ -459,7 +527,6 @@ func TestRepositoriesReadListsEachRepositoryOnceWithEveryMachineAsAPlace(t *test
 }
 
 func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		projects := resolverOn(t, app)
@@ -467,23 +534,32 @@ func TestRepositoriesReadLeavesTheClonesOfAMachineThatDoesNotAnswerUnknown(t *te
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
 		o.stalled.Store(true)
-		if far := placeOn(repositoryNamed(t, readRepositories(t, app), routedRepository), o.id); far.Unanswered == nil || len(far.Checkouts) != 0 {
+		homeListed := w.PassesOf(machineAnswered("repositoryScan", "here"))
+		read := sendRepositoriesRead(app, false)
+		<-homeListed
+		w.advance(daemon.RoutedPickWithin)
+		if far := placeOn(repositoryNamed(t, read(t).Repositories, routedRepository), o.id); far.Unanswered == nil || len(far.Checkouts) != 0 {
 			t.Errorf("shop on a far that does not answer = %+v; want its clones unknown, with why", far)
 		}
 	})
 }
 
 func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutASecondScan(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		cloneAt(t, filepath.Join(resolverOn(t, app), "shop"), "git@forge.test:acme/shop.git")
 		setSetting(t, app, "machines_enabled", "true")
+		endEachWindow(w, machinevitals.WindowTimer)
 		o := startRoutedOutpost(t, w, app, true)
 		o.holds("/far/projects/shop")
-		o.scanTakes.Store(int64(3 * time.Second))
+		farListing, farListed := o.holdScans()
+		homeListed := w.PassesOf(machineAnswered("repositoryScan", "here"))
 
-		first := readRepositoriesWaiting(t, app, false)
+		read := sendRepositoriesRead(app, false)
+		<-homeListed
+		<-farListing
+		w.advance(daemon.RoutedPickWithin)
+		first := read(t)
 		if !slices.Equal(first.Listing, []string{"far"}) {
 			t.Errorf("repositories_read after 1 s names %v as still listing; want far, whose scan takes 3 s", first.Listing)
 		}
@@ -493,7 +569,12 @@ func TestAMachineThatListsItsClonesLateIsNamedThenItsRepositoriesArriveWithoutAS
 			}
 		}
 
-		late := readRepositoriesWaiting(t, app, true)
+		joined := w.PassesOf(pausepoint.SharedCallJoined + ":repositoryScan")
+		read = sendRepositoriesRead(app, true)
+		<-joined
+		w.advance(3*time.Second - daemon.RoutedPickWithin)
+		farListed()
+		late := read(t)
 		if len(late.Listing) != 0 {
 			t.Errorf("repositories_read with wait names %v as still listing; want none", late.Listing)
 		}

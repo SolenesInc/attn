@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/git"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 )
@@ -99,10 +100,11 @@ func askMachines[T any](d *Daemon, ctx context.Context, readings []protocol.Mach
 		if reading.Reach != protocol.MachineReachHere && reading.Reach != protocol.MachineReachReachable {
 			continue
 		}
-		host := reading.ID
+		host, answered := reading.ID, answeredPoint(name, reading)
 		if d.life.Go(name, func() {
 			value, err := ask(ctx, host)
 			replies <- reply{host: host, answer: machineAnswer[T]{value: value, err: err}}
+			pausepoint.At(answered)
 		}) {
 			pending++
 		}

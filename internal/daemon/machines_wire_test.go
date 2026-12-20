@@ -5,24 +5,23 @@ import (
 	"encoding/json"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/daemon"
+	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
 func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		held := w.PauseAt(pausepoint.MachineVitalsDisksReading)
+		endEachWindow(w, machinevitals.WindowTimer)
 		var outpostStalled atomic.Bool
 		startFarOutpostWith(t, w, nil, bridge.Handlers{
 			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
-				bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
+				go bridge.Answer(incoming, func(ctx context.Context, raw []byte) (any, error) {
 					var msg protocol.MachineVitalsMessage
 					if err := json.Unmarshal(raw, &msg); err != nil {
 						return nil, err
@@ -44,9 +43,11 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "machines_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
-		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+		far := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
-		})
+		}).Outposts[0].ID
+		farAnswered := w.PassesOf(machineAnswered("machineVitals", far))
+		homeAnswered := w.PassesOf(machineAnswered("machineVitals", "here"))
 
 		web := make(chan protocol.MachinesReadResultMessage, 1)
 		readWeb := func(id string) {
@@ -64,32 +65,20 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 			command <- commandAnswer{result, err}
 		}
 
-		start := time.Now()
 		go readWeb("stalled")
 		held.Await()
-		commandStart := time.Now()
+		<-farAnswered
 		go readCommand()
-		synctest.Wait()
-		w.advance(bridge.StallAfter - time.Since(start))
+		<-farAnswered
+		w.advance(bridge.StallAfter)
 
-		var reply protocol.MachinesReadResultMessage
-		select {
-		case reply = <-web:
-		default:
-			t.Fatal("machines_read had no result at the deadline with the home probe still blocked")
-		}
+		reply := <-web
 		if !reply.Success {
 			t.Fatalf("machines_read failed: %s", protocol.Deref(reply.Error))
 		}
 		requireMachineTimeoutAndOutpostVitals(t, reply.Machines)
 
-		w.advance(bridge.StallAfter - time.Since(commandStart))
-		var listed commandAnswer
-		select {
-		case listed = <-command:
-		default:
-			t.Fatal("machine ls had no result at the deadline with the home probe still blocked")
-		}
+		listed := <-command
 		if listed.err != nil {
 			t.Fatal(listed.err)
 		}
@@ -97,14 +86,10 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 		t.Log("WebSocket and machine ls returned the completed outpost row at their deadlines")
 
 		go readWeb("still-stalled")
-		synctest.Wait()
+		<-farAnswered
 		w.advance(bridge.StallAfter)
-		select {
-		case reply = <-web:
-			requireMachineTimeoutAndOutpostVitals(t, reply.Machines)
-		default:
-			t.Fatal("the next read waited past its deadline on the same blocked disk")
-		}
+		reply = <-web
+		requireMachineTimeoutAndOutpostVitals(t, reply.Machines)
 
 		held.Release()
 		readWeb("recovered")
@@ -113,16 +98,14 @@ func TestMachineReadingsFinishAndRecoverWhenTheHomeDiskProbeStalls(t *testing.T)
 			t.Fatalf("read after releasing the probe = %+v, want both machines' vitals", reply)
 		}
 		t.Log("a fresh request returned the home vitals once its disk answered")
+		<-homeAnswered
+		<-farAnswered
 
 		outpostStalled.Store(true)
 		go readWeb("outpost-stalled")
-		synctest.Wait()
+		<-homeAnswered
 		w.advance(bridge.StallAfter)
-		select {
-		case reply = <-web:
-		default:
-			t.Fatal("machines_read had no result at the deadline with the outpost still answering nothing")
-		}
+		reply = <-web
 		if !reply.Success || len(reply.Machines) != 2 || reply.Machines[0].Vitals == nil {
 			t.Fatalf("read with a stalled outpost = %+v, want the completed home reading", reply)
 		}

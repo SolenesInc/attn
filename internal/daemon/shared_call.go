@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"sync"
+
+	"github.com/victorarias/attn/internal/pausepoint"
 )
 
 type sharedCall[V any] struct {
@@ -38,6 +40,7 @@ func (s *sharedCalls[K, V]) Do(ctx context.Context, key K, run func(context.Cont
 	if ok {
 		call.waiters++
 		s.mu.Unlock()
+		pausepoint.At(pausepoint.SharedCallJoined + ":" + s.name)
 	} else {
 		callCtx, cancel := context.WithCancel(context.Background())
 		call = &sharedCall[V]{ctx: callCtx, cancel: cancel, done: make(chan struct{}), waiters: 1}

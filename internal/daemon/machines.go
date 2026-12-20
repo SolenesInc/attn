@@ -11,6 +11,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/machinehealth"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -84,11 +85,12 @@ func (d *Daemon) answerVitals(ctx context.Context, readings []protocol.MachineRe
 		if reading.Reach != protocol.MachineReachHere && reading.Reach != protocol.MachineReachReachable {
 			continue
 		}
-		host := reading.ID
+		host, answered := reading.ID, answeredPoint("machineVitals", reading)
 		if d.life.Go("machineVitals", func() {
 			vitals, err := Call[protocol.MachineVitals](ctx, d.router(), protocol.MachineVitalsMessage{Cmd: protocol.CmdMachineVitals, Host: host, AtOnce: protocol.Ptr(atOnce)})
 			if ctx.Err() == nil {
 				answers <- answer{index: i, vitals: vitals, err: err}
+				pausepoint.At(answered)
 			}
 		}) {
 			pending++
@@ -134,6 +136,14 @@ collect:
 			reading.Reason = protocol.Ptr(reason)
 		}
 	}
+}
+
+func answeredPoint(kind string, reading protocol.MachineReading) string {
+	machine := reading.ID
+	if reading.Reach == protocol.MachineReachHere {
+		machine = string(protocol.MachineReachHere)
+	}
+	return pausepoint.MachineAnswered + ":" + kind + ":" + machine
 }
 
 func callMachine[R any](d *Daemon, ctx context.Context, msg protocol.Placed) (R, error) {
