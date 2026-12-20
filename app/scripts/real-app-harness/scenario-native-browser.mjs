@@ -16,6 +16,7 @@ import { UiAutomationClient } from './uiAutomationClient.mjs';
 const TILE = 'tile-browser';
 const exec = promisify(execFile);
 const KEY_CODE_RIGHT_BRACKET = '30';
+const PAGE_AFTER_OPEN_MS = 500; // The first wait after open, cli.json ms on an M-series Mac over 10 runs: Chromium 32-34 ms and WebKit 50-67 ms with open answering once the page exists, 111-160 ms before.
 const QUIT_TRIPWIRE_MS = 10_000; // quitApp's limit; a quit with Chromium running ended in under 1 s on macvm.
 const chromium = process.argv.includes('--chromium');
 const options = parseCommonArgs(process.argv.slice(2).filter((arg) => arg !== '--chromium'));
@@ -49,12 +50,13 @@ const server = http.createServer((request, response) => {
 });
 
 const cli = async (...args) => {
+  const began = Date.now();
   try {
     const result = await exec(appCliInTree(options.appPath), args, { env: instanceCliEnv(currentHarnessInstance()), cwd: runner.sessionDir });
-    receipts.push({ args, ...result });
+    receipts.push({ args, ms: Date.now() - began, ...result });
     return result.stdout;
   } catch (error) {
-    receipts.push({ args, stdout: error.stdout, stderr: error.stderr, code: error.code });
+    receipts.push({ args, ms: Date.now() - began, stdout: error.stdout, stderr: error.stderr, code: error.code });
     throw error;
   } finally {
     runner.writeJson('cli.json', receipts);
@@ -131,7 +133,7 @@ try {
   await runner.step('an_agent_opens_a_page_and_the_tile_shows_it', async () => {
     const opened = await browser('open', at('page'));
     runner.assert(opened.includes(`opened ${at('page')}`), 'open reports the address', opened);
-    await waitFor('#page');
+    await browser('wait', '--using', 'css', '--value', '#page', '--state', 'visible', '--timeout', String(PAGE_AFTER_OPEN_MS));
     await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
     const read = await snapshot();
     runner.assert(read.title === 'page', 'the snapshot reads the page the tile shows', read);

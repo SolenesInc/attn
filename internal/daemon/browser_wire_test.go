@@ -9,6 +9,7 @@ import (
 
 	"nhooyr.io/websocket"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -56,23 +57,17 @@ func TestAttnBrowserOpenDocksBesideTheFocusedAgent(t *testing.T) {
 	shop, shopDesktop, shopPane := w.RequestSpawn(app, shellHarness, w.Path("shop"))
 	focusAgent(t, w, app, string(shop.ID))
 
-	if err := cli.OpenBrowser("  http://localhost:3000/path  ", ""); err != nil {
-		t.Fatalf("attn browser open: %v", err)
-	}
+	openBrowserOnHost(t, cli, host, "  http://localhost:3000/path  ", "")
 	awaitBrowserTile(t, app, shopDesktop, "http://localhost:3000/path")
 
-	if err := cli.OpenBrowser("http://localhost:3000/path", ""); err != nil {
-		t.Fatalf("attn browser open again: %v", err)
-	}
+	openBrowserOnHost(t, cli, host, "http://localhost:3000/path", "")
 	awaitBrowserNavigation(host, shopDesktop, "http://localhost:3000/path")
 	if leaves := desktopTree(t, desktopOfDelegate(t, w, shopDesktop)).leafIDs(); len(leaves) != 2 || leaves[0] != shopPane {
 		t.Errorf("after opening the same URL the desktop holds %v, want the pane and one browser tile", leaves)
 	}
 
 	closeFromApp(app, string(shop.ID))
-	if err := cli.OpenBrowser("https://example.com/retargeted", ""); err != nil {
-		t.Fatalf("attn browser open on the desktop without agents: %v", err)
-	}
+	openBrowserOnHost(t, cli, host, "https://example.com/retargeted", "the browser tile on desktop "+shopDesktop+" is not loaded")
 	awaitBrowserTile(t, app, shopDesktop, "https://example.com/retargeted")
 	awaitBrowserNavigation(host, shopDesktop, "https://example.com/retargeted")
 }
@@ -181,6 +176,26 @@ func browserHostPeer(w *world, origin, token string) *testworld.Peer {
 	}, header)
 	testworld.Await[protocol.InitialStateMessage](p, protocol.EventInitialState, nil)
 	return p
+}
+
+func openBrowserOnHost(t *testing.T, cli *client.Client, host *testworld.Peer, url, pageError string) {
+	t.Helper()
+	opened := make(chan error, 1)
+	go func() { opened <- cli.OpenBrowser(url, "") }()
+	asked := testworld.Await(host, protocol.EventBrowserControlRequest, func(r protocol.BrowserControlRequestMessage) bool { return r.Action == "get_url" })
+	select {
+	case err := <-opened:
+		t.Fatalf("attn browser open %q answered %v before its page answered", url, err)
+	default:
+	}
+	answer := protocol.BrowserControlResultMessage{Cmd: protocol.CmdBrowserControlResult, RequestID: asked.RequestID, Success: true, Data: protocol.Ptr(strings.TrimSpace(url))}
+	if pageError != "" {
+		answer = protocol.BrowserControlResultMessage{Cmd: protocol.CmdBrowserControlResult, RequestID: asked.RequestID, Error: protocol.Ptr(pageError)}
+	}
+	host.Send(answer)
+	if err := <-opened; err != nil {
+		t.Fatalf("attn browser open %q: %v", url, err)
+	}
 }
 
 func browserPeerCaughtUp(p *testworld.Peer) {
@@ -300,9 +315,7 @@ func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.
 		}
 	})
 
-	if err := cli.OpenBrowser("https://agent.example/", ""); err != nil {
-		t.Fatalf("attn browser open on the open tile: %v", err)
-	}
+	openBrowserOnHost(t, cli, host, "https://agent.example/", "")
 	awaitBrowserNavigation(host, desktopID, "https://agent.example/")
 	browser = awaitBrowserTile(t, app, desktopID, "https://agent.example/")[browserTile]
 	followed := slices.Clone(tabs)

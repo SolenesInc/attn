@@ -16,6 +16,8 @@ const (
 	browserControlDefaultTimeout   = 20 * time.Second
 	browserControlTimeoutMargin    = 5 * time.Second
 	browserControlMaxActionTimeout = 120 * time.Second
+	// Chromium's cold start, open to the page's first answer: at most 4.5 s across 94 CI runs (p50 2.4 s) up to run 50641511906.
+	browserPageMadeTimeout = browserControlDefaultTimeout
 )
 
 type browserControlResult struct {
@@ -129,7 +131,14 @@ func (d *Daemon) openBrowser(rawURL string, session protocol.SessionID) error {
 		d.sendBrowserNavigation(target, targetURL)
 	}
 	d.logf("open_browser: %s on desktop %s", targetURL, target.desktopID)
+	d.awaitBrowserPage(target)
 	return nil
+}
+
+func (d *Daemon) awaitBrowserPage(target browserTarget) {
+	if made := d.runLocalBrowserControl(target, "get_url", "", &browserControl{}, browserPageMadeTimeout); made.err != "" {
+		d.logf("open_browser: no page answered on desktop %s: %s", target.desktopID, made.err)
+	}
 }
 
 type browserControl struct {

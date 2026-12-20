@@ -109,8 +109,8 @@ func TestARefusalNothingCatchesEndsTheScriptAtItsLineAndTheChangesBeforeItStand(
 func TestACallPastItsTimeEndsWithTheLimitAndTheChangesBeforeItNamed(t *testing.T) {
 	t.Setenv("ATTN_BROWSER_HOST_TOKEN", browserHostToken)
 	s := newSessionTools(t)
-	host := browserHostPeer(s.w, "", browserHostToken)
 	s.agent.mustCall(t, "browser_open", map[string]any{"url": "http://localhost:3000"})
+	host := browserHostPeer(s.w, "", browserHostToken)
 	for _, tc := range []struct {
 		name, then, want string
 		host, kill       bool
@@ -246,8 +246,8 @@ func TestMailAScriptReadIsInItsAnswerHoweverTheScriptEnds(t *testing.T) {
 	other := s.w.Spawn(s.app, fakeagent.Claude, s.w.Path("blog"))
 	s.w.Launched(other)
 	sender := agentToolsCaller{w: s.w, bearer: terminalCredential(t, s.w, s.app.Terminal(other))}
-	host := browserHostPeer(s.w, "", browserHostToken)
 	s.agent.mustCall(t, "browser_open", map[string]any{"url": "http://localhost:3000"})
+	host := browserHostPeer(s.w, "", browserHostToken)
 	for _, tc := range []struct {
 		name, tool, script string
 		pastItsTime, kill  bool
