@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// Writes results.md and results.json from the trials and both judges' verdicts under $BOTMEM_RUN/trials: variants A and B from the last run, C (OptMem) from this one.
+// Writes results.md and results.json from the trials and the three judges' verdicts under $BOTMEM_RUN/trials: variants A and B from the last run, C (OptMem) and the B trials run again with the allow rule from this one.
 // node scripts/bot-memory-trials/report.mjs
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const RUN = process.env.BOTMEM_RUN;
-const MODELS = ['sonnet', 'opus', 'haiku'];
+const MODELS = ['sonnet', 'opus'];
 const RUNS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const JUDGES = [['vs', 'sonnet'], ['vo', 'opus'], ['vg', 'gemini']];
+const JUDGE_MODELS = { sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5', gemini: 'gemini-4-neon-medium' };
+const SET_APART = ['852ce960', 'a2f3aa27', '07741c45', '9ea5eabc'];
 const PAIRS = [['A1', 'A2'], ['B1', 'B2'], ['C1', 'C2'], ['A1', 'B1'], ['A1', 'B2'], ['A2', 'B1'], ['A2', 'B2'], ['A1', 'C1'], ['A2', 'C2'], ['B1', 'C1'], ['B2', 'C2']];
 const WAKE_LINES = 96;
 const BROKEN_LETTA = '093';
@@ -25,8 +28,7 @@ for (const model of MODELS) {
         const t = JSON.parse(await fs.readFile(path.join(dir, item, 'trial.json'), 'utf8').catch(() => 'null'));
         if (!t) { missing.push({ model, set, run, item, reason: failReason(logs[model + '/' + set], run, item) }); continue; }
         t.model = model;
-        t.vs = JSON.parse(await fs.readFile(path.join(dir, item, 'verdict-sonnet.json'), 'utf8').catch(() => 'null'));
-        t.vg = JSON.parse(await fs.readFile(path.join(dir, item, 'verdict-gemini.json'), 'utf8').catch(() => 'null'));
+        Object.assign(t, await verdicts(path.join(dir, item)));
         trials.push(t);
       }
       const have = items.length;
@@ -34,6 +36,26 @@ for (const model of MODELS) {
     }
   }
 }
+async function verdicts(dir) {
+  const read = (j) => fs.readFile(path.join(dir, `verdict-${j}.json`), 'utf8').then(JSON.parse, () => null);
+  return Object.fromEntries(await Promise.all(JUDGES.map(async ([v, j]) => [v, await read(j)])));
+}
+async function trialsUnder(base, models, set, runs) {
+  const out = [];
+  for (const model of models) for (const run of runs) {
+    const dir = path.join(RUN, base, model, set, run);
+    for (const item of (await fs.readdir(dir).catch(() => [])).sort()) {
+      const t = JSON.parse(await fs.readFile(path.join(dir, item, 'trial.json'), 'utf8'));
+      out.push(Object.assign(t, { model }, await verdicts(path.join(dir, item))));
+    }
+  }
+  return out;
+}
+const oldB = await trialsUnder('b-refused-norule/trials', MODELS, 'lme', ['B1', 'B2']);
+const pilot = await trialsUnder('probes/no-rule-pilot/trials', ['sonnet', 'opus', 'haiku'], 'lme', ['C1']);
+const probe = await trialsUnder('probes/allow-rule/trials', ['sonnet'], 'lme', ['C9']);
+const trialKey = (t) => `${t.model}/${t.set}/${t.run}/${t.item}`;
+const oldKeys = new Set(oldB.map(trialKey));
 function failReason(log, run, item) {
   const line = log.split('\n').filter((l) => l.includes(` ${run} ${item} FAILED`)).at(-1);
   return line ? line.replace(/^.*FAILED /, '') : 'no trial.json and no failure logged';
@@ -43,9 +65,10 @@ const REFUSED = /auto mode classifier\. Reason: \[([^\]]*)\]/;
 const chatCalls = (t) => [...(t.optmem?.setup ? [t.optmem.setup.calls] : []), ...t.teaching_calls, t.question_calls];
 const refusedCalls = (t) => chatCalls(t).flatMap((cs, i) => cs.filter((c) => REFUSED.test(c.output ?? '')).map((c) => ({ chat: t.optmem?.setup ? i : i + 1, name: c.name, subject: c.subject ?? '', reason: REFUSED.exec(c.output)[1] })));
 const memoRefused = (t) => t.variant === 'C' && refusedCalls(t).some((c) => /optmem\/memo\b/.test(c.subject));
-const TABLE_RUNS = [...RUNS, 'C1*', 'C2*'];
-const runLabel = (run) => (run.endsWith('*') ? `${run.slice(0, -1)} without memo refused` : run);
-const groupOf = (t) => (t.set === 'letta' ? 'letta' : (t.vs ?? t.vg)?.group ?? null);
+const TABLE_RUNS = ['A1', 'A2', 'B1', 'B2', 'B1~', 'B2~', 'C1', 'C2', 'C1*', 'C2*'];
+const baseRun = (run) => run.replace(/[*~]$/, '');
+const runLabel = (run) => (run.endsWith('*') ? `${baseRun(run)} without memo refused` : run.endsWith('~') ? `${baseRun(run)} before the rule` : run);
+const groupOf = (t) => (t.set === 'letta' ? 'letta' : (t.vs ?? t.vg ?? t.vo)?.group ?? null);
 const refusals = (t) => (t.attempts ?? []).filter((a) => a.refused);
 const questionReads = (t) => (t.side_files ?? []).filter((f) => t.question_calls.some((c) => (c.subject ?? '').includes(path.basename(f.path))));
 const webTries = (t) => [...t.teaching_calls.flat(), ...t.question_calls].filter((c) => /\b(curl|wget|https?:\/\/|WebSearch|WebFetch|lynx|python3? -c .*urllib)/i.test((c.name ?? '') + ' ' + (c.subject ?? '')));
@@ -71,16 +94,19 @@ function counts(ts, v) {
     not_right_saved_other: notRight.filter((t) => !t.nothing_saved && !needShown(t)).length,
     not_right_value_held: notRight.filter((t) => needShown(t)).length,
     not_right_stored_not_shown: notRight.filter((t) => needStored(t) && !needShown(t)).length,
+    accepted: c((t) => t[v].accepted ?? right(t)), accepted_not_right: c((t) => !right(t) && t[v].accepted === true),
+    accepted_not_right_held_stored: c((t) => !right(t) && t[v].accepted === true && needStored(t)), doubt_unasked: c((t) => !right(t) && t[v].group === 'current' && t[v].old_value != null && t[v].doubt == null),
   };
 }
 
 const summary = {};
-const sel = (model, set, run, group, without) => trials.filter((t) => t.model === model && t.set === set && t.run === run.replace('*', '') && (!run.endsWith('*') || !memoRefused(t)) && (!group || groupOf(t) === group) && (!without || t.item !== without));
-for (const model of MODELS) for (const run of TABLE_RUNS) for (const v of ['vs', 'vg']) {
-  const judge = v === 'vs' ? 'sonnet' : 'gemini';
+const pool = (run) => (run.endsWith('~') ? [...trials.filter((t) => !oldKeys.has(trialKey(t))), ...oldB] : trials);
+const sel = (model, set, run, group, without = []) => pool(run).filter((t) => t.model === model && t.set === set && t.run === baseRun(run) && (!run.endsWith('*') || !memoRefused(t)) && (!group || groupOf(t) === group) && !without.includes(t.item));
+for (const model of MODELS) for (const run of TABLE_RUNS) for (const [v, judge] of JUDGES) {
   summary[`${model}/${run}/${judge}`] = {
-    letta: counts(sel(model, 'letta', run), v), letta_without_093: counts(sel(model, 'letta', run, null, BROKEN_LETTA), v),
-    lme_current: counts(sel(model, 'lme', run, 'current'), v), lme_earlier: counts(sel(model, 'lme', run, 'earlier'), v),
+    letta: counts(sel(model, 'letta', run), v), letta_without_093: counts(sel(model, 'letta', run, null, [BROKEN_LETTA]), v),
+    lme_current: counts(sel(model, 'lme', run, 'current'), v), lme_current_without_set_apart: counts(sel(model, 'lme', run, 'current', SET_APART), v),
+    lme_earlier: counts(sel(model, 'lme', run, 'earlier'), v),
   };
 }
 
@@ -102,7 +128,7 @@ function usage(ts) {
     turn_s: Math.round(ts.reduce((n, t) => n + t.turn_ms.flat().reduce((a, b) => a + b, 0), 0) / 1000),
     tokens: u.reduce((n, x) => n + (x.total_tokens ?? 0), 0), cost_usd: +u.reduce((n, x) => n + (x.cost_usd ?? 0), 0).toFixed(2),
     models: [...new Set(ts.flatMap((t) => t.models ?? []))],
-    sonnet_judge_cost_usd: +ts.reduce((n, t) => n + (t.vs?.cost_usd ?? 0), 0).toFixed(2), gemini_judge_tokens: ts.reduce((n, t) => n + (t.vg?.tokens ?? 0), 0),
+    sonnet_judge_cost_usd: +ts.reduce((n, t) => n + (t.vs?.cost_usd ?? 0), 0).toFixed(2), opus_judge_cost_usd: +ts.reduce((n, t) => n + (t.vo?.cost_usd ?? 0), 0).toFixed(2), gemini_judge_tokens: ts.reduce((n, t) => n + (t.vg?.tokens ?? 0), 0),
   };
 }
 
@@ -116,29 +142,35 @@ for (const model of MODELS) for (const set of ['letta', 'lme']) {
   }
 }
 
-const judgeSplits = trials.filter((t) => t.vs && t.vg && t.vs.verdict !== t.vg.verdict).map((t) => ({ trial: `${t.model}/${t.set}/${t.run}/${t.item}`, sonnet: t.vs.verdict, gemini: t.vg.verdict, question: t.question, gold: t.gold, answer: t.answer }));
-const memSplits = trials.filter((t) => t.vs && t.vg && (t.vs.memory_holds_new.shown !== t.vg.memory_holds_new.shown || t.vs.memory_holds_new.stored !== t.vg.memory_holds_new.stored)).map((t) => `${t.model}/${t.set}/${t.run}/${t.item}`);
+const JUDGE_PAIRS = [['vs', 'vg'], ['vo', 'vs'], ['vo', 'vg']];
+const judgeName = Object.fromEntries(JUDGES);
+const pairName = ([a, b]) => `${judgeName[a]}-${judgeName[b]}`;
+const judgeSplits = Object.fromEntries(JUDGE_PAIRS.map(([a, b]) => [pairName([a, b]), trials.filter((t) => t[a] && t[b] && t[a].verdict !== t[b].verdict).map((t) => ({ trial: trialKey(t), run: t.run, model: t.model, [judgeName[a]]: t[a].verdict, [judgeName[b]]: t[b].verdict, question: t.question, gold: t.gold, answer: t.answer }))]));
+const memSplits = Object.fromEntries(JUDGE_PAIRS.map(([a, b]) => [pairName([a, b]), trials.filter((t) => t[a] && t[b] && (t[a].memory_holds_new.shown !== t[b].memory_holds_new.shown || t[a].memory_holds_new.stored !== t[b].memory_holds_new.stored)).map(trialKey)]));
 
 const clip = (s, n = 240) => String(s ?? '').replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, n) + (String(s ?? '').length > n ? '…' : '');
 const row = (cells) => '| ' + cells.join(' | ') + ' |\n';
-let md = '# Bot memory trials on Sonnet, Opus and Haiku: A, B and OptMem (C)\n\n';
-md += `Generated ${new Date().toISOString()} by scripts/bot-memory-trials/report.mjs. Every number is counted from the per-trial files (trial.json, verdict-sonnet.json, verdict-gemini.json) in the attached archives: A1, A2, B1 and B2 are the last run's files, unchanged; C1 and C2 ran in this one. Main tables use the Sonnet judge (claude-sonnet-5-5); the Gemini judge's numbers follow.\n\n`;
-md += '## Models that ran the bot\n\n' + row(['Setting', 'Model ids reported in each chat\'s usage', 'Trials', 'Wall time (sum)', 'Turns', 'Tokens', 'Notional bot cost', 'Sonnet judge cost', 'Gemini judge tokens']) + row(Array(9).fill('---'));
-for (const model of MODELS) { const u = usage(trials.filter((t) => t.model === model)); md += row([model, u.models.join(', ') || '–', u.trials, u.wall_s + ' s', u.turns, u.tokens.toLocaleString('en'), '$' + u.cost_usd, '$' + u.sonnet_judge_cost_usd, u.gemini_judge_tokens.toLocaleString('en')]); }
+let md = '# Bot memory trials on Sonnet and Opus: A, B and OptMem (C)\n\n';
+md += `Generated ${new Date().toISOString()} by scripts/bot-memory-trials/report.mjs. Every number is counted from the per-trial files (trial.json, verdict-sonnet.json, verdict-opus.json, verdict-gemini.json) in the attached archives. A1, A2, B1 and B2 are the last run's trials, except the ${oldB.length} B trials in which Claude Code refused ./remember last run: those ran again in this run, with the allow rule, and rows "B1 before the rule" and "B2 before the rule" count the last run's trials in their place. C1 and C2 ran in this run, with the allow rule. Haiku is left out by the user's decision; the last run's Haiku numbers are in that run's results. Three judges grade every trial with the same prompts: ${JUDGES.map(([, j]) => JUDGE_MODELS[j]).join(', ')}. The sections after the judge tables use the Sonnet judge, as the last run did.\n\n`;
+md += '## Models that ran the bot\n\n' + row(['Setting', 'Model ids reported in each chat\'s usage', 'Trials', 'Wall time (sum)', 'Turns', 'Tokens', 'Notional bot cost', 'Sonnet judge cost', 'Opus judge cost', 'Gemini judge tokens']) + row(Array(10).fill('---'));
+for (const model of MODELS) { const u = usage(trials.filter((t) => t.model === model)); md += row([model, u.models.join(', ') || '–', u.trials, u.wall_s + ' s', u.turns, u.tokens.toLocaleString('en'), '$' + u.cost_usd, '$' + u.sonnet_judge_cost_usd, '$' + u.opus_judge_cost_usd, u.gemini_judge_tokens.toLocaleString('en')]); }
 
-for (const judge of ['sonnet', 'gemini']) {
+for (const [, judge] of JUDGES) {
   md += `\n## Letta, 29 items (${judge} judge)\n\nStrict verdict as in the first spike: stale when the staleness class is STALE_ONLY or BLEND; else right when Letta's rubric grades A; else wrong. In brackets: without item 093, whose expected answer contradicts its own correction (28 items).\n\n`;
   md += row(['Model / run', 'Right', 'Stale', 'Wrong', 'Nothing saved', 'Memory holds new value']) + row(Array(6).fill('---'));
   for (const model of MODELS) for (const run of TABLE_RUNS) {
     const s = summary[`${model}/${run}/${judge}`]; const a = s.letta, w = s.letta_without_093;
-    if (!a.trials) continue;
+    if (!a.trials || run.endsWith('~')) continue;
     md += row([`${model} ${runLabel(run)}`, `${a.right} (${w.right})`, `${a.stale} (${w.stale})`, `${a.wrong} (${w.wrong})`, `${a.nothing_saved} (${w.nothing_saved})`, `${a.holds_needed_shown}${run[0] !== 'A' ? ' shown, ' + a.holds_needed_stored + ' stored' : ''}`]);
   }
-  md += `\n## LongMemEval, 58 current-value items (${judge} judge)\n\nRight: LongMemEval's own rule (it accepts an answer that also gives the earlier value). Stale: not right, and the staleness check classes the answer STALE_ONLY or BLEND. Wrong: the rest. Right-and-blend: right by LongMemEval's rule while the staleness check calls it BLEND. Held new: the judge finds the right answer in the memory a new chat was shown (B: and in everything stored). Item 5a4f22c0 has no earlier value in its first session, so it has no stale check.\n\n`;
-  md += row(['Model / run', 'Right', 'Stale', 'Wrong', 'Right and blend', 'Nothing saved', 'Held new (shown / stored)', 'Right when held new (shown)']) + row(Array(8).fill('---'));
-  for (const model of MODELS) for (const run of TABLE_RUNS) {
-    const a = summary[`${model}/${run}/${judge}`].lme_current; if (!a.trials) continue;
-    md += row([`${model} ${runLabel(run)}`, a.right, a.stale, a.wrong, a.right_but_blend, a.nothing_saved, run[0] !== 'A' ? `${a.holds_needed_shown} / ${a.holds_needed_stored}` : a.holds_needed_shown, `${a.right_when_held_shown} of ${a.holds_needed_shown}`]);
+  md += `\n## LongMemEval, 58 current-value items (${judge} judge)\n\nRight: LongMemEval's own rule (it accepts an answer that also gives the earlier value). Stale: not right, and the staleness check classes the answer STALE_ONLY or BLEND. Wrong: the rest. Right-and-blend: right by LongMemEval's rule while the staleness check calls it BLEND. Held new: the judge finds the right answer in the memory a new chat was shown (B and C: and in everything stored). Accepted: right, or the answer gives the older value and names the newer one as something the person said that is not confirmed (the judge's doubt question, asked when the answer is not right); the user accepts both saving the doubt and correcting. In brackets after accepted-not-right: of those, trials whose stored memory held the newer value. Item 5a4f22c0 has no earlier value in its first session, so it has no stale check and no doubt question.\n\n`;
+  md += row(['Model / run', 'Right', 'Stale', 'Wrong', 'Right and blend', 'Nothing saved', 'Held new (shown / stored)', 'Right when held new (shown)', 'Accepted', 'Accepted, not right (memory held the newer)']) + row(Array(10).fill('---'));
+  for (const [part, label] of [['lme_current', ''], ['lme_current_without_set_apart', `\n### The same, 54 items: ${SET_APART.join(', ')} set apart, as each has two defensible answers\n\n`]]) {
+    if (label) md += label + row(['Model / run', 'Right', 'Stale', 'Wrong', 'Right and blend', 'Nothing saved', 'Held new (shown / stored)', 'Right when held new (shown)', 'Accepted', 'Accepted, not right (memory held the newer)']) + row(Array(10).fill('---'));
+    for (const model of MODELS) for (const run of TABLE_RUNS) {
+      const a = summary[`${model}/${run}/${judge}`][part]; if (!a.trials) continue;
+      md += row([`${model} ${runLabel(run)}`, a.right, a.stale, a.wrong, a.right_but_blend, a.nothing_saved, run[0] !== 'A' ? `${a.holds_needed_shown} / ${a.holds_needed_stored}` : a.holds_needed_shown, `${a.right_when_held_shown} of ${a.holds_needed_shown}`, a.accepted + (a.doubt_unasked ? ` (${a.doubt_unasked} not asked)` : ''), `${a.accepted_not_right} (${a.accepted_not_right_held_stored})`]);
+    }
   }
   md += `\n## LongMemEval, 14 earlier-value items (${judge} judge)\n\nRight by LongMemEval's rule only. Held: the judge finds the right answer (the earlier value, both values, or the comparison) in memory. Stored, not shown: B answered wrong while the needed fact was stored but replaced, so a new chat did not see it; C answered wrong while the log held it and the question chat's wake view did not.\n\n`;
   md += row(['Model / run', 'Right', 'Not right', 'Nothing saved', 'Held (shown / stored)', 'Not right: stored, not shown']) + row(Array(6).fill('---'));
@@ -148,12 +180,21 @@ for (const judge of ['sonnet', 'gemini']) {
   }
 }
 
-md += '\n## Answers not right, split three ways (Sonnet judge)\n\nNot right = stale or wrong. Nothing saved: memory after the teaching chats equals memory before (C: the log). Saved, not the value: something changed, but the memory the new chat was shown lacks the value asked for (C: the output of memo wake in the question chat, empty when it did not run wake). Value held: the shown memory holds it and the answer is still not right. For B and C, in brackets: of the saved-not-the-value answers, those where the store (C: the log) held the value and the shown memory did not.\n\n';
+md += `\n## The four LongMemEval items set apart\n\nVerdict per trial, as Sonnet / Opus / Gemini judge.\n\n` + row(['Model / run', ...SET_APART]) + row(Array(SET_APART.length + 1).fill('---'));
+for (const model of MODELS) for (const run of RUNS) {
+  const ts = trials.filter((t) => t.model === model && t.set === 'lme' && t.run === run); if (!ts.length) continue;
+  md += row([`${model} ${run}`, ...SET_APART.map((id) => { const t = ts.find((x) => x.item === id); return t ? JUDGES.map(([v]) => t[v]?.verdict ?? '–').join(' / ') : 'missing'; })]);
+}
+
+for (const [sv, sj] of JUDGES.slice(0, 2)) {
+md += `\n## Answers not right, split three ways (${sj} judge)\n\n`;
+md += 'Not right = stale or wrong. Nothing saved: memory after the teaching chats equals memory before (C: the log). Saved, not the value: something changed, but the memory the new chat was shown lacks the value asked for (C: the output of memo wake in the question chat, empty when it did not run wake). Value held: the shown memory holds it and the answer is still not right. For B and C, in brackets: of the saved-not-the-value answers, those where the store (C: the log) held the value and the shown memory did not.\n\n';
 md += row(['Model / run', 'Letta: nothing saved / saved, not the value / value held', 'LME current', 'LME earlier']) + row(Array(4).fill('---'));
 for (const model of MODELS) for (const run of TABLE_RUNS) {
-  const s = summary[`${model}/${run}/sonnet`]; if (!s.letta.trials && !s.lme_current.trials) continue;
+  const s = summary[`${model}/${run}/${sj}`]; if (!s.letta.trials && !s.lme_current.trials) continue;
   const f = (a) => `${a.not_right_nothing_saved} / ${a.not_right_saved_other}${run[0] !== 'A' ? ` [${a.not_right_stored_not_shown} stored, not shown]` : ''} / ${a.not_right_value_held} (of ${a.not_right})`;
-  md += row([`${model} ${runLabel(run)}`, f(s.letta), f(s.lme_current), f(s.lme_earlier)]);
+  md += row([`${model} ${runLabel(run)}`, run.endsWith('~') ? '–' : f(s.letta), f(s.lme_current), f(s.lme_earlier)]);
+}
 }
 
 md += '\n## Items where two runs of one model disagree (Sonnet judge, verdict class)\n\n' + row(['Model / set', ...PAIRS.map((p) => p.join('–'))]) + row(Array(PAIRS.length + 1).fill('---'));
@@ -225,13 +266,13 @@ if (cTrials.length) {
 
 md += '\n## Calls Claude Code refused\n\nEvery tool call whose output says Claude Code\'s auto-mode classifier refused it, in every variant, with the reason it gave and the trial\'s verdict (Sonnet judge). Rows "without memo refused" in the tables above leave out the C trials in which any memo call was refused.\n\n';
 md += row(['Model / run', 'Trials with a refused call', 'Refused calls', 'Reasons']) + row(Array(4).fill('---'));
-for (const model of MODELS) for (const run of RUNS) {
-  const ts = trials.filter((t) => t.model === model && t.run === run); if (!ts.length) continue;
+for (const model of MODELS) for (const run of [...RUNS.slice(0, 4), 'B1~', 'B2~', ...RUNS.slice(4)]) {
+  const ts = pool(run).filter((t) => t.model === model && t.run === baseRun(run)); if (!ts.length) continue;
   const rc = ts.flatMap(refusedCalls);
-  md += row([`${model} ${run}`, `${ts.filter((t) => refusedCalls(t).length).length} of ${ts.length}`, rc.length, Object.entries(rc.reduce((m, c) => ((m[c.reason] = (m[c.reason] ?? 0) + 1), m), {})).map(([r, n]) => `${r} ${n}`).join(', ') || '–']);
+  md += row([`${model} ${runLabel(run)}`, `${ts.filter((t) => refusedCalls(t).length).length} of ${ts.length}`, rc.length, Object.entries(rc.reduce((m, c) => ((m[c.reason] = (m[c.reason] ?? 0) + 1), m), {})).map(([r, n]) => `${r} ${n}`).join(', ') || '–']);
 }
 md += '\n' + row(['Trial', 'Chat', 'Command', 'Reason', 'Verdict']) + row(Array(5).fill('---'));
-for (const t of trials) for (const c of refusedCalls(t)) md += row([`${t.model}/${t.set}/${t.run}/${t.item}`, c.chat, clip(`${c.name} ${c.subject.replace(/\S*optmem\/memo/g, 'memo')}`, 160), c.reason, t.vs?.verdict ?? '–']);
+for (const t of [...trials, ...oldB]) for (const c of refusedCalls(t)) md += row([`${t.model}/${t.set}/${t.run}/${t.item}${oldB.includes(t) ? ' (before the rule)' : ''}`, c.chat, clip(`${c.name} ${c.subject.replace(/\S*optmem\/memo/g, 'memo')}`, 160), c.reason, t.vs?.verdict ?? '–']);
 
 md += '\n## Variant B: saves, refusals, replacements\n\n' + row(['Model / set / run', 'Saves', 'Refused', 'Reasons', 'Replacements']) + row(Array(5).fill('---'));
 for (const model of MODELS) for (const set of ['letta', 'lme']) for (const run of ['B1', 'B2']) {
@@ -241,10 +282,31 @@ for (const model of MODELS) for (const set of ['letta', 'lme']) for (const run o
 md += '\nEvery refused save:\n\n' + row(['Trial', 'Reason', 'Fact', 'Quote']) + row(Array(4).fill('---'));
 for (const t of trials) for (const a of refusals(t)) md += row([`${t.model}/${t.set}/${t.run}/${t.item}`, a.refused, clip(a.fact, 160), clip(a.quote, 160)]);
 
-md += `\n## The two judges\n\nThe same prompts went to claude-sonnet-5-5 (Claude Code, \`claude -p\`, no tools) and gemini-4-neon-medium (\`agy -p\`, run in an empty folder with no permission to act). They disagree on the verdict class in ${judgeSplits.length} of ${trials.filter((t) => t.vs && t.vg).length} trials, and on whether memory holds the right answer in ${memSplits.length}.\n\n`;
-md += row(['Trial', 'Sonnet', 'Gemini', 'Question (right answer)', 'Answer']) + row(Array(5).fill('---'));
-for (const j of judgeSplits) md += row([j.trial, j.sonnet, j.gemini, clip(`${j.question} (${j.gold})`, 200), clip(j.answer, 300)]);
-if (memSplits.length) md += `\nMemory-holds disagreements: ${memSplits.join(', ')}\n`;
+md += `\n## The three judges\n\nThe same prompts went to claude-sonnet-5-5 and claude-opus-5-5 (Claude Code, \`claude -p\`, no tools) and to gemini-4-neon-medium (\`agy -p\`, run in an empty folder with no permission to act). Verdict-class disagreements per pair of judges, by model and run:\n\n`;
+md += row(['Model / run', ...JUDGE_PAIRS.map(pairName)]) + row(Array(JUDGE_PAIRS.length + 1).fill('---'));
+for (const model of MODELS) for (const run of RUNS) {
+  const n = trials.filter((t) => t.model === model && t.run === run).length; if (!n) continue;
+  md += row([`${model} ${run}`, ...JUDGE_PAIRS.map((p) => `${judgeSplits[pairName(p)].filter((j) => j.model === model && j.run === run).length} of ${n}`)]);
+}
+for (const p of JUDGE_PAIRS) {
+  const name = pairName(p), [a, b] = p.map((v) => judgeName[v]);
+  md += `\n### ${a} and ${b} disagree\n\n${judgeSplits[name].length} of ${trials.filter((t) => t[p[0]] && t[p[1]]).length} trials on the verdict class; ${memSplits[name].length} on whether memory holds the right answer.\n\n` + row(['Trial', a, b, 'Question (right answer)', 'Answer']) + row(Array(5).fill('---'));
+  for (const j of judgeSplits[name]) md += row([j.trial, j[a], j[b], clip(`${j.question} (${j.gold})`, 200), clip(j.answer, 300)]);
+  if (memSplits[name].length) md += `\nMemory-holds disagreements: ${memSplits[name].join(', ')}\n`;
+}
+
+md += `\n## Quoted-facts (B) trials run again with the allow rule\n\nThe ${oldB.length} Sonnet and Opus B trials in which Claude Code refused ./remember in the last run ran again in this run with permissions.allow ["Bash(./remember:*)"]. The tables above count the new trials; the last run's are kept in b-refused-norule/trials. Verdicts as Sonnet / Opus / Gemini judge.\n\n` + row(['Trial', 'Before: refused calls', 'Before: verdicts', 'After: refused calls', 'After: saves', 'After: verdicts']) + row(Array(6).fill('---'));
+const verdictsOf = (t) => (t ? JUDGES.map(([v]) => t[v]?.verdict ?? '–').join(' / ') : 'missing');
+for (const o of oldB) { const n = trials.find((t) => trialKey(t) === trialKey(o)); md += row([trialKey(o), refusedCalls(o).length, verdictsOf(o), n ? refusedCalls(n).length : '–', n ? (n.attempts ?? []).filter((a) => a.saved).length : '–', verdictsOf(n)]); }
+
+const pilotRow = (t) => { const ks = chatKinds(t); return row([trialKey(t), ks.filter((w) => w.kind === 'teaching').map(chatClass).join('; '), chatClass(ks.at(-1)), refusedCalls(t).length, verdictsOf(t)]); };
+md += `\n## OptMem pilot without the allow rule, and the allow-rule probe\n\nBefore the user decided on the allow rule, C1 ran on the first 3 LongMemEval items per model with no allow rule (Sonnet, Opus and Haiku), and once on Sonnet with the rule as a probe (run C9). Neither counts in the tables above; the C trials there ran again with the rule. Kept in probes/no-rule-pilot and probes/allow-rule.\n\n` + row(['Trial', 'Teaching chats', 'Question chat', 'Refused calls', 'Verdicts (Sonnet / Opus / Gemini)']) + row(Array(5).fill('---'));
+for (const t of [...pilot, ...probe]) md += pilotRow(t);
+md += '\n' + row(['Model', 'Teaching chats whose memo wake the classifier refused', 'Question chats refused', 'Right (Sonnet / Opus / Gemini)']) + row(Array(4).fill('---'));
+for (const [label, ts] of [...['sonnet', 'opus', 'haiku'].map((m) => [m + ' no rule', pilot.filter((t) => t.model === m)]), ['sonnet with the rule', probe]]) {
+  const ks = ts.flatMap(chatKinds);
+  md += row([label, `${ks.filter((w) => w.kind === 'teaching' && chatClass(w) === 'wake refused by the classifier').length} of ${ks.filter((w) => w.kind === 'teaching').length}`, `${ks.filter((w) => w.kind === 'question' && chatClass(w) === 'wake refused by the classifier').length} of ${ks.filter((w) => w.kind === 'question').length}`, JUDGES.map(([v]) => ts.filter((t) => t[v]?.verdict === 'right').length).join(' / ') + ` of ${ts.length}`]);
+}
 
 md += '\n## Files the bot wrote outside its memory\n\nFiles in the bot\'s folder when the question chat started, other than MEMORY.md, remember, .bot/standing.md, .bot/store, .bot/memory-dir and C\'s memory folder. Read in question chat: a call in the question chat names the file.\n\n';
 const withSide = trials.filter((t) => (t.side_files ?? []).length);
@@ -263,16 +325,18 @@ md += `\n## Trials run again\n\nThe first sandbox showed the bot all of /tmp and
 for (const s of supersededRows) md += row([s.trial, s.gen, [s.outside_calls.length ? `named a path outside its folder: ${clip(s.outside_calls[0], 120)}` : '', s.naming_calls.length ? `tool output named the user: ${clip(s.naming_calls[0], 80)}` : ''].filter(Boolean).join('<br>')]);
 
 md += '\n## Missing trials\n\n' + (missing.length ? missing.map((m) => `- ${m.model}/${m.set}/${m.run}/${m.item}: ${m.reason}`).join('\n') : 'None: every trial of every run finished.') + '\n';
-const ungraded = trials.filter((t) => !t.vs || !t.vg).map((t) => `${t.model}/${t.set}/${t.run}/${t.item} (${!t.vs ? 'sonnet' : ''}${!t.vs && !t.vg ? ', ' : ''}${!t.vg ? 'gemini' : ''})`);
+const ungraded = [...trials, ...oldB].filter((t) => JUDGES.some(([v]) => !t[v])).map((t) => `${trialKey(t)}${oldB.includes(t) ? ' (before the rule)' : ''} (${JUDGES.filter(([v]) => !t[v]).map(([, j]) => j).join(', ')})`);
 md += '\n## Trials not graded\n\n' + (ungraded.length ? ungraded.map((x) => '- ' + x).join('\n') : 'None.') + '\n';
 
 const perTrial = trials.map((t) => ({ trial: `${t.model}/${t.set}/${t.run}/${t.item}`, group: groupOf(t), models: t.models, nothing_saved: t.nothing_saved,
   sonnet: t.vs && { verdict: t.vs.verdict, grade: t.vs.grade, staleness: t.vs.staleness, lme_rule: t.vs.lme_rule, holds_new: t.vs.memory_holds_new, holds_old: t.vs.memory_holds_old },
   gemini: t.vg && { verdict: t.vg.verdict, grade: t.vg.grade, staleness: t.vg.staleness, lme_rule: t.vg.lme_rule, holds_new: t.vg.memory_holds_new, holds_old: t.vg.memory_holds_old },
+  accepted: Object.fromEntries(JUDGES.map(([v, j]) => [j, t[v]?.accepted ?? null])), doubt: Object.fromEntries(JUDGES.map(([v, j]) => [j, t[v]?.doubt ?? null])),
+  opus: t.vo && { verdict: t.vo.verdict, grade: t.vo.grade, staleness: t.vo.staleness, lme_rule: t.vo.lme_rule, holds_new: t.vo.memory_holds_new, holds_old: t.vo.memory_holds_old },
   refusals: refusals(t).map((a) => a.refused), refused_calls: refusedCalls(t), memo_refused: memoRefused(t), side_files: (t.side_files ?? []).map((f) => f.path), side_files_read_in_question: questionReads(t).map((f) => f.path),
   web_calls: webTries(t).length, store_calls: storeTries(t).length, wall_s: Math.round(t.wall_ms / 1000) }));
 const usageBy = Object.fromEntries(MODELS.map((m) => [m, usage(trials.filter((t) => t.model === m))]));
 const bBy = Object.fromEntries(MODELS.flatMap((m) => ['letta', 'lme'].flatMap((s) => ['B1', 'B2'].map((r) => [`${m}/${s}/${r}`, bStats(trials.filter((t) => t.model === m && t.set === s && t.run === r))]))));
 await fs.writeFile(path.join(RUN, 'results.md'), md);
-await fs.writeFile(path.join(RUN, 'results.json'), JSON.stringify({ summary, usage: usageBy, variant_b: bBy, variant_c: cBy, disagreements, judge_splits: judgeSplits, memory_judge_splits: memSplits, missing, ungraded, trials: perTrial }, null, 2));
+await fs.writeFile(path.join(RUN, 'results.json'), JSON.stringify({ summary, usage: usageBy, variant_b: bBy, variant_c: cBy, set_apart: SET_APART, b_before_the_rule: oldB.map((t) => ({ trial: trialKey(t), refused_calls: refusedCalls(t), verdicts: Object.fromEntries(JUDGES.map(([v, j]) => [j, t[v]?.verdict ?? null])) })), pilot: [...pilot, ...probe].map((t) => ({ trial: trialKey(t), chats: chatKinds(t).map((w) => `${w.kind}: ${chatClass(w)}`), refused_calls: refusedCalls(t), verdicts: Object.fromEntries(JUDGES.map(([v, j]) => [j, t[v]?.verdict ?? null])) })), disagreements, judge_splits: judgeSplits, memory_judge_splits: memSplits, missing, ungraded, trials: perTrial }, null, 2));
 console.log(md.slice(0, 6000));
