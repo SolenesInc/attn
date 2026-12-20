@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -44,6 +45,7 @@ type view struct {
 	open    bool
 	stopped bool
 	model   *chatlog.Model
+	calls   map[string]chatlog.Call
 }
 
 func (m *mapper) Step(st *chat.Step) error {
@@ -78,6 +80,9 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 	}
 	fx.got = chat.Received{}
+	if fx.err != nil {
+		return fx.err
+	}
 	if due := fx.s.Core.Due(); due != 0 && due <= m.now() {
 		fx.feed(claudesdk.Tick{At: m.now()})
 	}
@@ -118,7 +123,7 @@ func (m *mapper) lost(st *chat.Step, err error) {
 	m.logf("its state cannot drive the agent, so the agent ends: %v", err)
 	for _, got := range st.Got {
 		if got.Exited != nil && m.view.open {
-			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort}, got.At)
+			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.unreturned()}, got.At)
 		}
 	}
 	if !st.Ending() {
@@ -233,6 +238,7 @@ func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64) {
 	}
 	st.Change(chatlog.Add{ID: id, Data: end})
 	m.view.open, m.view.stopped, m.turned = false, false, true
+	m.forgetReturned()
 }
 
 func (m *mapper) endID(got chat.Received) string {
@@ -296,7 +302,7 @@ func (m *mapper) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	m.view.model = picked
+	m.view.model, m.view.calls = picked, map[string]chatlog.Call{}
 	var since []chatlog.Entry
 	before := int64(0)
 	for {
@@ -330,6 +336,7 @@ func (m *mapper) replay(newestFirst []chatlog.Entry) {
 }
 
 func (m *mapper) observe(e chatlog.Entry) {
+	m.observeCall(e)
 	if e.Seq <= m.view.last {
 		return
 	}
@@ -352,8 +359,9 @@ func (m *mapper) observe(e chatlog.Entry) {
 }
 
 type config struct {
-	Model  string   `json:"model,omitempty"`
-	Models []string `json:"models,omitempty"`
+	Model   string            `json:"model,omitempty"`
+	Models  []string          `json:"models,omitempty"`
+	Aliases map[string]string `json:"aliases,omitempty"`
 }
 
 func configOf(raw string) config {
@@ -373,6 +381,13 @@ type effects struct {
 	sent    int64
 	dirty   bool
 	refused bool
+	err     error
+}
+
+func (fx *effects) fail(err error) {
+	if fx.err == nil {
+		fx.err = err
+	}
 }
 
 func (fx *effects) feed(ev claudesdk.Event) {
@@ -413,33 +428,58 @@ func (fx *effects) exitEnd() chatlog.End {
 	if fx.s.Sent > fx.exit.Read {
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: "Claude Code ended before it read these words"}
 	}
-	return chatlog.End{Outcome: chatlog.CutShort}
+	return chatlog.End{Outcome: chatlog.CutShort, Calls: fx.m.unreturned()}
 }
 
 func (fx *effects) Write(w claudesdk.Write) { fx.sent = fx.st.Send(w.Line) }
 
 func (fx *effects) Yield(y claudesdk.Yield) {
-	switch kind := y.Message.Kind(); {
-	case kind == "system/init":
-		var init struct {
-			SessionID string `json:"session_id"`
-			Model     string `json:"model"`
-		}
-		_ = json.Unmarshal(y.Message.Raw, &init)
-		if init.SessionID != "" && init.SessionID != fx.st.Head.AgentSession {
-			fx.st.SetAgentSession(init.SessionID)
-		}
-		fx.setConfig(func(c *config) { c.Model = init.Model })
-	case y.Message.Type == "result":
+	m := y.Message
+	if m.Kind() == "system/init" {
+		fx.systemInit(m.Raw)
+		return
+	}
+	if p, ok := m.PartialAssistant(); ok {
+		fx.streamed(p)
+		return
+	}
+	if a, ok := m.Assistant(); ok {
+		fx.assistant(a)
+		return
+	}
+	if u, ok := m.User(); ok {
+		fx.toolResults(u)
+		fx.replayed(u)
+		return
+	}
+	if out, ok := m.LocalCommandOutput(); ok {
+		fx.localCommand(out)
+		return
+	}
+	if m.Type == "result" {
 		fx.s.Replied, fx.dirty = true, true
 	}
+}
+
+func (fx *effects) systemInit(raw json.RawMessage) {
+	var init struct {
+		SessionID string  `json:"session_id"`
+		Model     string  `json:"model"`
+		Effort    *string `json:"effort"`
+	}
+	_ = json.Unmarshal(raw, &init)
+	if init.SessionID != "" && init.SessionID != fx.st.Head.AgentSession {
+		fx.st.SetAgentSession(init.SessionID)
+	}
+	fx.setConfig(func(c *config) { c.Model = init.Model })
+	fx.initModel(init.Model, init.Effort)
 }
 
 func (fx *effects) setConfig(change func(*config)) {
 	c := configOf(fx.st.Head.AgentConfig)
 	before := c
 	change(&c)
-	if c.Model == before.Model && slices.Equal(c.Models, before.Models) {
+	if c.Model == before.Model && slices.Equal(c.Models, before.Models) && maps.Equal(c.Aliases, before.Aliases) {
 		return
 	}
 	raw, err := json.Marshal(c)
@@ -550,7 +590,8 @@ func (fx *effects) initialized(answer json.RawMessage) {
 	var init struct {
 		Version string `json:"claude_code_version"`
 		Models  []struct {
-			Value string `json:"value"`
+			Value    string `json:"value"`
+			Resolved string `json:"resolvedModel"`
 		} `json:"models"`
 	}
 	_ = json.Unmarshal(answer, &init)
@@ -559,10 +600,17 @@ func (fx *effects) initialized(answer json.RawMessage) {
 		return
 	}
 	var models []string
+	var aliases map[string]string
 	for _, model := range init.Models {
 		models = append(models, model.Value)
+		if model.Resolved != "" && model.Resolved != model.Value {
+			if aliases == nil {
+				aliases = map[string]string{}
+			}
+			aliases[model.Value] = model.Resolved
+		}
 	}
-	fx.setConfig(func(c *config) { c.Models = models })
+	fx.setConfig(func(c *config) { c.Models, c.Aliases = models, aliases })
 }
 
 func (fx *effects) refuse(err error) {
@@ -584,7 +632,8 @@ func (fx *effects) RunOpened(claudesdk.RunOpened) {
 }
 
 func (fx *effects) RunEnded(e claudesdk.RunEnded) {
-	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.dirty = 0, false, false, true
+	lastCall := fx.s.Tokens
+	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Tokens, fx.dirty = 0, false, false, tokens{}, true
 	if !fx.m.view.open {
 		return
 	}
@@ -593,7 +642,7 @@ func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 	case e.By == claudesdk.RunEndExit:
 		end = fx.exitEnd()
 	case e.Result != nil:
-		end = fx.m.resultEnd(e.Result.Raw)
+		end = fx.resultEnd(e.Result.Raw, lastCall)
 	default:
 		end = chatlog.End{Outcome: chatlog.Failed, StopReason: string(e.By), Message: "Claude Code ended the run without a result"}
 	}
@@ -624,72 +673,4 @@ func (fx *effects) lostSession() {
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.m.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "Claude Code could not resume its conversation, so the next prompt starts a new one", At: at}})
 	fx.st.ForgetAgentSession()
 	fx.refused, fx.stored = true, nil
-}
-
-type result struct {
-	Subtype        string         `json:"subtype"`
-	IsError        bool           `json:"is_error"`
-	TerminalReason string         `json:"terminal_reason"`
-	Errors         []string       `json:"errors"`
-	Result         string         `json:"result"`
-	APIErrorStatus *int           `json:"api_error_status"`
-	TotalCostUSD   *float64       `json:"total_cost_usd"`
-	Usage          *resultUsage   `json:"usage"`
-	ModelUsage     map[string]any `json:"modelUsage"`
-}
-
-type resultUsage struct {
-	Input       int64 `json:"input_tokens"`
-	Output      int64 `json:"output_tokens"`
-	CachedRead  int64 `json:"cache_read_input_tokens"`
-	CachedWrite int64 `json:"cache_creation_input_tokens"`
-}
-
-const signedOutStatus = 401
-
-func (m *mapper) resultEnd(raw json.RawMessage) chatlog.End {
-	var r result
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return chatlog.End{Outcome: chatlog.Failed, Message: "Claude Code ended the run with a result attn cannot read: " + err.Error()}
-	}
-	end := chatlog.End{StopReason: r.TerminalReason}
-	switch {
-	case m.view.stopped && isAborted(r.TerminalReason):
-		end.Outcome = chatlog.Interrupted
-	case !r.IsError && r.Subtype == "success":
-		end.Outcome = chatlog.Answered
-	default:
-		end.Outcome, end.Message = chatlog.Failed, failure(r)
-		if r.APIErrorStatus != nil && *r.APIErrorStatus == signedOutStatus {
-			end.Reason = chatlog.ReasonSignedOut
-		}
-	}
-	if u := r.Usage; u != nil {
-		end.Usage = &chatlog.Usage{Input: u.Input, Output: u.Output, CachedRead: u.CachedRead, CachedWrite: u.CachedWrite}
-	}
-	if r.TotalCostUSD != nil {
-		end.Cost = &chatlog.Cost{Amount: *r.TotalCostUSD, Currency: "USD"}
-	}
-	if len(r.ModelUsage) == 1 {
-		for model := range r.ModelUsage {
-			end.Model = model
-		}
-	}
-	return end
-}
-
-func isAborted(terminalReason string) bool {
-	return len(terminalReason) > len("aborted_") && terminalReason[:len("aborted_")] == "aborted_"
-}
-
-func failure(r result) string {
-	switch {
-	case len(r.Errors) > 0:
-		return "Claude Code ended the run: " + r.Errors[0]
-	case r.IsError && r.Result != "":
-		return "Claude Code ended the run: " + r.Result
-	case r.TerminalReason != "":
-		return "Claude Code ended the run: " + r.TerminalReason
-	}
-	return "Claude Code ended the run: " + r.Subtype
 }

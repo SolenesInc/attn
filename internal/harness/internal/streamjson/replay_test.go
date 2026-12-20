@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -295,7 +297,15 @@ var runs = map[string][]string{
 func (r *replay) runs() []string {
 	var claudes []chatlog.Entry
 	for _, e := range r.w.entries() {
-		if n, ok := e.Data.(chatlog.Notice); ok && n.Event == chatlog.NoticeModel || strings.HasPrefix(e.ID, "other/") {
+		switch d := e.Data.(type) {
+		case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
+			continue
+		case chatlog.Notice:
+			if d.Event == chatlog.NoticeModel {
+				continue
+			}
+		}
+		if strings.HasPrefix(e.ID, "other/") {
 			continue
 		}
 		claudes = append(claudes, e)
@@ -331,7 +341,7 @@ var (
 	agentIDs = regexp.MustCompile(string(session) + `-[0-9a-f]{8}`)
 	modelIDs = regexp.MustCompile(`model/[0-9a-f]{16}`)
 	endLines = regexp.MustCompile(`(end/agent[0-9]+)/[0-9]+`)
-	times    = regexp.MustCompile(`"at":[0-9]+`)
+	times    = regexp.MustCompile(`"(at|started|ended)":[0-9]+`)
 )
 
 // timeline is the chat's entries as a reader sees them, without the times, agent ids and journal offsets that differ
@@ -354,7 +364,7 @@ func timeline(t *testing.T, entries []chatlog.Entry) []string {
 		})
 		line = modelIDs.ReplaceAllString(line, "model/pick")
 		line = endLines.ReplaceAllString(line, "$1/line")
-		out = append(out, times.ReplaceAllString(line, `"at":0`))
+		out = append(out, times.ReplaceAllString(line, `"$1":0`))
 	}
 	return out
 }
@@ -375,4 +385,183 @@ func TestEveryAttnChatRecordingCutAtEveryLineRunsAsUncut(t *testing.T) {
 			}
 		})
 	}
+}
+
+func dataOf[T chatlog.Data](entries []chatlog.Entry) []T {
+	var out []T
+	for _, e := range entries {
+		if d, ok := e.Data.(T); ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// toolResultOf is the text the recording's CLI gave the model as a call's result, whatever words the recording holds.
+func toolResultOf(t *testing.T, rec sdkparity.Recording, toolUse string) string {
+	t.Helper()
+	for _, e := range rec.Wire {
+		if e.Dir != sdkparity.DirOut || sdkparity.FrameKind(e.Line) != "user" {
+			continue
+		}
+		var frame struct {
+			Message struct {
+				Content []struct {
+					ToolUseID string `json:"tool_use_id"`
+					Content   string `json:"content"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(e.Line, &frame) != nil {
+			continue
+		}
+		for _, c := range frame.Message.Content {
+			if c.ToolUseID == toolUse {
+				return c.Content
+			}
+		}
+	}
+	t.Fatalf("the recording gives call %s no result", toolUse)
+	return ""
+}
+
+// shown is a call as its row shows it: the times it ran and the input it was given left out.
+func shown(c chatlog.Call) chatlog.Call {
+	c.Input, c.Started, c.Ended = nil, 0, 0
+	return c
+}
+
+func requireCalls(t *testing.T, r *replay, want ...chatlog.Call) {
+	t.Helper()
+	got := dataOf[chatlog.Call](r.w.entries())
+	if len(got) != len(want) {
+		t.Fatalf("the chat holds %d calls %+v, want %d", len(got), got, len(want))
+	}
+	for i := range got {
+		if g := shown(got[i]); !reflect.DeepEqual(g, want[i]) {
+			t.Errorf("call %d shows %s, want %s", i, jsonOf(t, g), jsonOf(t, want[i]))
+		}
+		if got[i].Started == 0 || got[i].Ended < got[i].Started {
+			t.Errorf("call %d ran from %d to %d, want both times", i, got[i].Started, got[i].Ended)
+		}
+	}
+}
+
+func requireSaid(t *testing.T, r *replay, want ...string) {
+	t.Helper()
+	var got []string
+	for _, e := range r.w.entries() {
+		switch d := e.Data.(type) {
+		case chatlog.Assistant:
+			got = append(got, "assistant "+d.Text)
+		case chatlog.Reasoning:
+			got = append(got, "reasoning "+d.Text)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Claude says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func callOf(t *testing.T, r *replay, name string) string {
+	t.Helper()
+	for _, e := range r.w.entries() {
+		if c, ok := e.Data.(chatlog.Call); ok && c.Name == name {
+			return e.ID[strings.LastIndex(e.ID, "/")+1:]
+		}
+	}
+	t.Fatalf("the chat holds no %s call", name)
+	return ""
+}
+
+// endsShown is how each run's end reads in the chat: its tokens, what the conversation has cost so far, how full the
+// context is and the model.
+func endsShown(r *replay) []chatlog.End {
+	var out []chatlog.End
+	for _, end := range dataOf[chatlog.End](r.w.entries()) {
+		out = append(out, chatlog.End{Usage: end.Usage, Cost: end.Cost, Context: end.Context, Model: end.Model})
+	}
+	return out
+}
+
+// TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt holds what Claude did in each recording to the rows the
+// chat showed for the same work over ACP: text and reasoning as one row per block, a call by its tool's kind with its
+// subject, an edit with its diff, a failed call, and each run's end with its tokens, the conversation's cost, how full
+// the context is and the model. The context is the last model call's input, cached and output tokens out of the model's
+// window, as ACP's usage_update counted it (spike journal claude-a: 2 + 4 + 19,234 + 75 = 19,315 of 1,000,000).
+func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
+	usd := func(amount float64) *chatlog.Cost { return &chatlog.Cost{Amount: amount, Currency: "USD"} }
+	opus := func(input, output int64, cost float64) chatlog.End {
+		return chatlog.End{Usage: &chatlog.Usage{Input: input, Output: output}, Cost: usd(cost), Context: &chatlog.Context{Used: 1202, Size: 1_000_000}, Model: "claude-opus-5-5"}
+	}
+	checks := map[string]func(t *testing.T, r *replay){
+		"attn-chat/text": func(t *testing.T, r *replay) {
+			requireSaid(t, r, "assistant Hello from the scripted model.")
+			if got, want := endsShown(r), []chatlog.End{opus(1200, 2, 0.00484)}; !reflect.DeepEqual(got, want) {
+				t.Errorf("the run ends %s, want %s", jsonOf(t, got), jsonOf(t, want))
+			}
+		},
+		"attn-chat/thinking": func(t *testing.T, r *replay) {
+			requireSaid(t, r, "reasoning A greeting needs no tools.", "assistant Hello after thinking.")
+		},
+		"attn-chat/tool-call": func(t *testing.T, r *replay) {
+			bash := callOf(t, r, "Bash")
+			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "touch marker", Status: chatlog.CallDone, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, bash)}})
+			requireSaid(t, r, "assistant Noted.")
+			if got, want := endsShown(r), []chatlog.End{opus(2400, 4, 0.00968)}; !reflect.DeepEqual(got, want) {
+				t.Errorf("the run ends %s, want %s", jsonOf(t, got), jsonOf(t, want))
+			}
+		},
+		"attn-chat/edit": func(t *testing.T, r *replay) {
+			rec := *r.e.Recording
+			requireCalls(t, r,
+				chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "notes.txt", Status: chatlog.CallDone, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Read"))}},
+				chatlog.Call{Tool: chatlog.ToolEdit, Name: "Edit", Subject: "notes.txt", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 1, Removed: 1, Patch: "-draft\n+final"}, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Edit"))}},
+			)
+		},
+		"attn-chat/failed-tool": func(t *testing.T, r *replay) {
+			requireCalls(t, r, chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "ls does-not-exist", Status: chatlog.CallFailed, Output: chatlog.Output{Text: toolResultOf(t, *r.e.Recording, callOf(t, r, "Bash"))}})
+			if got := dataOf[chatlog.End](r.w.entries()); len(got) != 1 || got[0].Outcome != chatlog.Answered {
+				t.Errorf("the run ends %+v, want it answered: a failed call does not fail the run", got)
+			}
+		},
+		"attn-chat/compaction": func(t *testing.T, r *replay) {
+			compacted := chatlog.End{Usage: &chatlog.Usage{}, Cost: usd(0.00968), Model: "claude-opus-5-5"}
+			if got, want := endsShown(r), []chatlog.End{opus(1200, 2, 0.00484), compacted}; !reflect.DeepEqual(got, want) {
+				t.Errorf("the runs end %s, want %s: /compact calls no model, so its end shows no context", jsonOf(t, got), jsonOf(t, want))
+			}
+		},
+		"attn-chat/resume": func(t *testing.T, r *replay) {
+			if got, want := endsShown(r), []chatlog.End{opus(1200, 2, 0.00484), opus(1200, 2, 0.00968)}; !reflect.DeepEqual(got, want) {
+				t.Errorf("the runs end %s, want %s", jsonOf(t, got), jsonOf(t, want))
+			}
+			var spent []float64
+			for _, o := range r.w.reports.spentNow() {
+				spent = append(spent, math.Round(o.Usage.ReportedCostUSD*1e9)/1e9)
+			}
+			if want := []float64{0.00484, 0.00484}; !slices.Equal(spent, want) {
+				t.Errorf("attn was told the runs spent %v USD, want each run's own %v", spent, want)
+			}
+		},
+	}
+	for _, e := range attnChatRecordings(t) {
+		check, ok := checks[e.Name]
+		if !ok {
+			continue
+		}
+		t.Run(e.Name, func(t *testing.T) {
+			r := newReplay(t, e, false)
+			r.run()
+			check(t, r)
+		})
+	}
+}
+
+func jsonOf(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

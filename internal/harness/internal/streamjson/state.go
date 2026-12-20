@@ -17,6 +17,8 @@ type saved struct {
 	Interrupted bool
 	Model       model
 	Switching   *model
+	Stream      stream
+	Tokens      tokens
 }
 
 type model struct {
@@ -32,10 +34,12 @@ type savedJSON struct {
 	Interrupted bool            `json:"interrupted,omitzero"`
 	Model       model           `json:"model,omitzero"`
 	Switching   *model          `json:"switching,omitzero"`
+	Stream      stream          `json:"stream,omitzero"`
+	Tokens      tokens          `json:"tokens,omitzero"`
 }
 
 func (s saved) encode() ([]byte, error) {
-	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching})
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens})
 }
 
 func decodeSaved(b []byte) (saved, error) {
@@ -52,5 +56,5 @@ func decodeSaved(b []byte) (saved, error) {
 	if err != nil {
 		return saved{}, err
 	}
-	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching}, nil
+	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens}, nil
 }

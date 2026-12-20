@@ -86,11 +86,45 @@ func (l *life) end() {
 	l.wg.Wait()
 }
 
-type events struct{ harness.Events }
+type events struct {
+	harness.Events
+	reports *reports
+}
+
+// reports is what the chat told attn its runs spent, as the last report, and what its calls did, in order.
+type reports struct {
+	mu    sync.Mutex
+	spent []sessioncost.Observation
+	tools []harness.ToolUse
+}
+
+func (r *reports) spentNow() []sessioncost.Observation {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.spent)
+}
+
+func (r *reports) toolsNow() []harness.ToolUse {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.tools)
+}
+
+func (e events) Usage(_ harness.SessionID, _ string, _ bool, spent []sessioncost.Observation) {
+	e.reports.mu.Lock()
+	defer e.reports.mu.Unlock()
+	e.reports.spent = slices.Clone(spent)
+}
+
+func (e events) Tool(_ harness.SessionID, use harness.ToolUse) error {
+	e.reports.mu.Lock()
+	defer e.reports.mu.Unlock()
+	e.reports.tools = append(e.reports.tools, use)
+	return nil
+}
 
 func (events) Turn(harness.Reporter, time.Time, harness.TurnEvent)                        {}
 func (events) Prompt(harness.Reporter, time.Time, harness.Prompt)                         {}
-func (events) Usage(harness.SessionID, string, bool, []sessioncost.Observation)           {}
 func (events) Replied(harness.SessionID)                                                  {}
 func (events) Settled(string, protocol.InboxRingRecord, bool, *protocol.PeerTurn, func()) {}
 func (events) Left(harness.SessionID, harness.Choice)                                     {}
@@ -124,6 +158,7 @@ type host struct {
 	loginEnv []string
 	sessions sessions
 	logs     *testLog
+	reports  *reports
 }
 
 type testLog struct {
@@ -145,7 +180,7 @@ func (l *testLog) String() string {
 
 func (h *host) Life() harness.Life              { return h.life }
 func (h *host) Logf(format string, args ...any) { h.logs.add(fmt.Sprintf(format, args...)) }
-func (h *host) Events() harness.Events          { return events{} }
+func (h *host) Events() harness.Events          { return events{reports: h.reports} }
 func (h *host) LoginEnv() []string              { return h.loginEnv }
 func (h *host) SpawnRoutingEnv() []string       { return nil }
 func (h *host) Sessions() harness.HostSessions  { return h.sessions }
@@ -191,6 +226,7 @@ type world struct {
 	h         *streamjson.Harness
 	gate      *os.File
 	noClaude  bool
+	reports   *reports
 }
 
 type stand struct {
@@ -255,7 +291,7 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 
 // at is the world laid out under root, as newWorld made it there.
 func at(t *testing.T, root, instructions string) *world {
-	w := &world{t: t, root: root, work: filepath.Join(root, "work"), tap: filepath.Join(root, "tap"), logPath: filepath.Join(root, "chatlog.db"), instructs: instructions, logs: &testLog{},
+	w := &world{t: t, root: root, work: filepath.Join(root, "work"), tap: filepath.Join(root, "tap"), logPath: filepath.Join(root, "chatlog.db"), instructs: instructions, logs: &testLog{}, reports: &reports{},
 		claude: filepath.Join(root, "bin", "claude"), attn: filepath.Join(root, "attn-bin", "attn")}
 	t.Setenv("ATTN_WRAPPER_PATH", w.attn)
 	home := filepath.Join(root, "home")
@@ -303,7 +339,7 @@ func (w *world) start() {
 	if w.noClaude {
 		claude = ""
 	}
-	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs}
+	h := &host{life: w.life, clock: w.clock, claude: claude, loginEnv: w.loginEnv, sessions: sessions{dir: w.work, instructions: w.instructs}, logs: w.logs, reports: w.reports}
 	w.h = streamjson.New(claudeChat, h, chat.Deps{
 		Hosts: func() (*harnesshost.Hosts, error) { return w.hosts, nil },
 		Log:   func() (*chatlog.Log, error) { return w.log, nil },

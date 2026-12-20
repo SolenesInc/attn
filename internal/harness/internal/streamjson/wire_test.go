@@ -3,8 +3,10 @@ package streamjson_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +31,7 @@ func emit(frame map[string]any) step {
 func initialized(version string) step {
 	return step{"answer": map[string]any{"type": "control_response", "response": map[string]any{
 		"subtype": "success", "request_id": "",
-		"response": map[string]any{"claude_code_version": version, "models": []any{map[string]any{"value": "opus"}}, "mcp_servers_applied": true},
+		"response": map[string]any{"claude_code_version": version, "models": []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-5"}}, "mcp_servers_applied": true},
 	}}}
 }
 
@@ -137,7 +139,7 @@ func TestARestartBatchWithATurnClaudeStartedItselfEndsEachRunInOrder(t *testing.
 	w.written(11)
 	w.start()
 	w.until("both runs end", "", func(j journalRead) bool { return j.written >= 11 })
-	requireKinds(t, w, "user build it", "end answered completed", "end answered completed")
+	requireKinds(t, w, "user build it", "assistant", "end answered completed", "assistant", "end answered completed")
 	ends := []float64{}
 	for _, e := range w.entries() {
 		if end, ok := e.Data.(chatlog.End); ok {
@@ -163,7 +165,7 @@ func TestASteerWhileBackgroundWorkRunsGoesAtLaterAndTheRunEndsOnce(t *testing.T)
 	w.passed(3)
 	w.release(4)
 	w.until("the run ends", "", func(j journalRead) bool { return j.written >= 10 })
-	requireKinds(t, w, "user look around", "user and the tests too", "end answered completed")
+	requireKinds(t, w, "user look around", "assistant", "user and the tests too", "assistant", "end answered completed")
 	lines := w.stdin()
 	var steer struct {
 		Priority string `json:"priority"`
@@ -186,7 +188,7 @@ func TestAPromptThatArrivesDuringAnIdleStopStartsTheNextAgent(t *testing.T) {
 	w.release(1)
 	w.release(6)
 	w.until("the next agent answers", first, func(j journalRead) bool { return j.written >= 6 })
-	requireKinds(t, w, "user say hello", "end answered completed", "user say it again", "end answered completed")
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "user say it again", "assistant", "end answered completed")
 	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/initialize", "user"}; !slices.Equal(got, want) {
 		t.Fatalf("Claude read %v, want each prompt read by its own agent: %v", got, want)
 	}
@@ -208,7 +210,7 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	w.deliver("second", "say it again", harness.VoiceUser)
 	w.release(6)
 	w.until("the next agent answers", first, func(j journalRead) bool { return j.written >= 6 })
-	requireKinds(t, w, "user say hello", "end answered completed", "user say it again", "end answered completed")
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "user say it again", "assistant", "end answered completed")
 	spawns, _, err := sdkparity.ReadProcessLogs(w.tap)
 	if err != nil || len(spawns) != 2 {
 		t.Fatalf("read %d spawns: %v", len(spawns), err)
@@ -220,11 +222,15 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 
 func TestAnAgentThatDiesMidTurnEndsTheRunCutShort(t *testing.T) {
 	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
-		state("running"), assistant("half an answer"), step{"exit": 1})
+		state("running"), assistant("half an answer"), toolUse("toolu_make", "Bash", map[string]any{"command": "make"}), step{"exit": 1})
 	w.deliver("first", "say hello", harness.VoiceUser)
-	w.release(3)
+	w.release(4)
 	w.until("the agent exits", "", func(j journalRead) bool { return j.exited })
-	requireKinds(t, w, "user say hello", "end cut_short")
+	requireKinds(t, w, "user say hello", "assistant", "call", "end cut_short")
+	entries := w.entries()
+	if end := entries[len(entries)-1].Data.(chatlog.End); !slices.Equal(end.Calls, []string{entries[2].ID}) {
+		t.Fatalf("the run was cut short naming calls %v, want the command that never returned, %s", end.Calls, entries[2].ID)
+	}
 }
 
 func TestAnInterruptBeforeTheInitializeAnswerSendsNoInterrupt(t *testing.T) {
@@ -305,7 +311,7 @@ func TestAModelPickedInALiveChatReachesClaudeBeforeTheNextPrompt(t *testing.T) {
 	w.deliver("second", "say it again", harness.VoiceUser)
 	w.release(7)
 	w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= 13 })
-	requireKinds(t, w, "user say hello", "end answered completed", "notice model", "notice model", "user say it again", "end answered completed")
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model", "notice model", "user say it again", "assistant", "end answered completed")
 	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_model", "control_request/apply_flag_settings", "user"}; !slices.Equal(got, want) {
 		t.Fatalf("Claude read %v, want the model, then the effort, then the prompt: %v", got, want)
 	}
@@ -343,7 +349,7 @@ func TestAModelClaudeRefusesSaysSoAndThePromptStillGoes(t *testing.T) {
 	w.deliver("second", "say it again", harness.VoiceUser)
 	w.release(6)
 	w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= 12 })
-	requireKinds(t, w, "user say hello", "end answered completed", "notice model", "notice model", "user say it again", "end answered completed")
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed", "notice model", "notice model", "user say it again", "assistant", "end answered completed")
 	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_model", "user"}; !slices.Equal(got, want) {
 		t.Fatalf("Claude read %v, want one switch and then the prompt: %v", got, want)
 	}
@@ -361,9 +367,183 @@ func TestAChatLaunchedWithNoModelSettlesOnTheModelClaudeReports(t *testing.T) {
 	}
 	w.release(6)
 	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
-	requireKinds(t, w, "notice model", "user say hello", "end answered completed", "notice model")
+	requireKinds(t, w, "notice model", "user say hello", "assistant", "end answered completed", "notice model")
 	settled := modelNotices(w)[1]
 	if want := (chatlog.Model{Harness: claudeChat.ID(), ID: "claude-opus-5-5"}); settled.Model == nil || *settled.Model != want || settled.Text != "" {
 		t.Fatalf("the launch settled as %+v, want %+v", settled, want)
+	}
+}
+
+func systemInitWith(model string, effort any) step {
+	return emit(map[string]any{"type": "system", "subtype": "init", "model": model, "effort": effort})
+}
+
+func toolUse(id, name string, input map[string]any) step {
+	return emit(map[string]any{"type": "assistant", "parent_tool_use_id": nil, "message": map[string]any{
+		"id": "msg_" + id, "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+		"content": []any{map[string]any{"type": "tool_use", "id": id, "name": name, "input": input}}, "stop_reason": nil, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
+	}})
+}
+
+func toolResult(id, text string) step {
+	return emit(map[string]any{"type": "user", "parent_tool_use_id": nil, "message": map[string]any{
+		"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": text, "is_error": false}},
+	}})
+}
+
+func callsByName(w *world) map[string]chatlog.Call {
+	calls := map[string]chatlog.Call{}
+	for _, c := range dataOf[chatlog.Call](w.entries()) {
+		calls[c.Name] = c
+	}
+	return calls
+}
+
+// TestACallsOutputIsBoundedAsTheACPChatBoundedIt keeps 4,096 characters of a call's output: a command's last ones,
+// where it says how it went, and any other call's first ones.
+func TestACallsOutputIsBoundedAsTheACPChatBoundedIt(t *testing.T) {
+	var long strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&long, "line %03d\n", i)
+	}
+	out := long.String()
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		toolUse("toolu_bash", "Bash", map[string]any{"command": "make"}), toolResult("toolu_bash", out),
+		toolUse("toolu_read", "Read", map[string]any{"file_path": "build.log"}), toolResult("toolu_read", out),
+		toolUse("toolu_glob", "Glob", map[string]any{"pattern": "*.go"}), toolResult("toolu_glob", "main.go"),
+		assistant("built it"), result("built it", 0.01), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "build it", harness.VoiceUser)
+	w.release(len(steps) - 3)
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= len(steps)-3 })
+	calls := callsByName(w)
+	if got := calls["Bash"].Output; !got.Truncated || got.Text != out[len(out)-4096:] {
+		t.Errorf("the command shows %d characters ending %q, want its last 4,096 and a cut", len(got.Text), got.Text[max(len(got.Text)-20, 0):])
+	}
+	if got := calls["Read"].Output; !got.Truncated || got.Text != out[:4096] {
+		t.Errorf("the read shows %d characters starting %q, want its first 4,096 and a cut", len(got.Text), got.Text[:min(len(got.Text), 20)])
+	}
+	if got := calls["Glob"]; got.Output != (chatlog.Output{Text: "main.go"}) || got.Tool != chatlog.ToolSearch || got.Subject != "*.go" {
+		t.Errorf("the search shows %+v, want a search of *.go with its whole output", got)
+	}
+}
+
+// TestAWriteShowsItsDiffAndAMarkdownFileItChangesIsReported holds a Write to the row ACP showed, the file as its
+// subject and its content as added lines, and tells attn which markdown file a call changed, as the ACP chat did.
+func TestAWriteShowsItsDiffAndAMarkdownFileItChangesIsReported(t *testing.T) {
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		toolUse("toolu_write", "Write", map[string]any{"file_path": "notes.md", "content": "# Notes\nshipped\n"}), toolResult("toolu_write", "File created"),
+		toolUse("toolu_edit", "Edit", map[string]any{"file_path": "main.go", "old_string": "a", "new_string": "b"}), toolResult("toolu_edit", "File updated"),
+		assistant("wrote it"), result("wrote it", 0.01), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "write the notes", harness.VoiceUser)
+	w.release(len(steps) - 3)
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= len(steps)-3 })
+	write := callsByName(w)["Write"]
+	if want := (chatlog.Diff{Added: 2, Patch: "+# Notes\n+shipped"}); write.Tool != chatlog.ToolEdit || write.Subject != "notes.md" || write.Diff == nil || *write.Diff != want {
+		t.Errorf("the write shows %+v, want an edit of notes.md with diff %+v", write, want)
+	}
+	want := []harness.ToolUse{{EditedFiles: []string{filepath.Join(w.work, "notes.md")}}}
+	if got := w.reports.toolsNow(); !reflect.DeepEqual(got, want) {
+		t.Errorf("attn was told the calls did %+v, want %+v", got, want)
+	}
+}
+
+// TestAModelClaudeMovesToByItselfShowsInTheChat follows the model and effort Claude's own init reports, as a /model
+// typed into the chat makes it, without switching Claude back before the next prompt.
+func TestAModelClaudeMovesToByItselfShowsInTheChat(t *testing.T) {
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
+	steps = append(steps, answered("hello", 0.01)...)
+	steps = append(steps, expect("user"), state("running"), systemInitWith("claude-sonnet-5-5", "low"), assistant("switched"), result("switched", 0.02), state("idle"))
+	steps = append(steps, expect("user"), state("running"), systemInitWith("claude-sonnet-5-5", "low"), assistant("hello again"), result("hello again", 0.03), state("idle"))
+	w := scripted(t, steps...)
+	if _, err := w.h.Model(context.Background(), session, "opus", "high"); err != nil {
+		t.Fatal(err)
+	}
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(6)
+	w.until("the first turn ends", "", func(j journalRead) bool { return j.written >= 6 })
+	w.deliver("second", "/model sonnet", harness.VoiceUser)
+	w.release(5)
+	w.until("the second turn ends", "", func(j journalRead) bool { return j.written >= 11 })
+	w.deliver("third", "say it again", harness.VoiceUser)
+	w.release(5)
+	w.until("the third turn ends", "", func(j journalRead) bool { return j.written >= 16 })
+	notices := modelNotices(w)
+	if got, want := notices[len(notices)-1].Model, (chatlog.Model{Harness: claudeChat.ID(), ID: "claude-sonnet-5-5", Effort: "low"}); got == nil || *got != want {
+		t.Fatalf("the chat runs %+v, want %+v as Claude reported", got, want)
+	}
+	if len(notices) != 3 {
+		t.Errorf("the chat holds %d model notices, want the pick, its settle and Claude's own move", len(notices))
+	}
+	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "user", "user"}; !slices.Equal(got, want) {
+		t.Fatalf("Claude read %v, want the prompts alone: %v", got, want)
+	}
+}
+
+func streamEvent(event map[string]any) step {
+	return emit(map[string]any{"type": "stream_event", "parent_tool_use_id": nil, "event": event})
+}
+
+// TestTextStreamedAcrossARestartReadsAsOneRow streams Claude's words into one row as they come, and a daemon that
+// restarts between two pieces of them goes on writing the same row instead of starting another or repeating them.
+func TestTextStreamedAcrossARestartReadsAsOneRow(t *testing.T) {
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		streamEvent(map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_1", "usage": map[string]any{"input_tokens": 10, "output_tokens": 1}}}),
+		streamEvent(map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}}),
+		streamEvent(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": "Hel"}}),
+		streamEvent(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": "lo"}}),
+		emit(map[string]any{"type": "assistant", "parent_tool_use_id": nil, "message": map[string]any{"id": "msg_1", "type": "message", "role": "assistant", "content": []any{map[string]any{"type": "text", "text": "Hello"}}}}),
+		streamEvent(map[string]any{"type": "content_block_stop", "index": 0}),
+		result("Hello", 0.01), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(6)
+	w.until("the first piece shows", "", func(j journalRead) bool { return j.written >= 6 })
+	if said := dataOf[chatlog.Assistant](w.entries()); len(said) != 1 || said[0].Text != "Hel" {
+		t.Fatalf("Claude's words so far read %+v, want one row holding Hel", said)
+	}
+	w.life.end()
+	w.release(5)
+	w.written(11)
+	w.start()
+	w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 11 })
+	requireKinds(t, w, "user say hello", "assistant", "end answered completed")
+	if said := dataOf[chatlog.Assistant](w.entries()); said[0].Text != "Hello" {
+		t.Fatalf("Claude's words read %q, want Hello once", said[0].Text)
+	}
+}
+
+func resultWithContext(text string, cost float64, usage map[string]any) step {
+	return emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": text, "num_turns": 1,
+		"terminal_reason": "completed", "total_cost_usd": cost, "usage": usage,
+		"modelUsage": map[string]any{"claude-opus-5-5": map[string]any{"contextWindow": 1_000_000}}, "permission_denials": []any{}})
+}
+
+// TestARunsEndShowsHowFullItsOwnLastModelCallLeftTheContext counts the last model call's input, cached and output
+// tokens as the context used, as ACP's usage_update did (spike journal claude-a: 2 + 4 + 19,234 + 75 = 19,315 of
+// 1,000,000), and a later run that calls no model, such as /compact, shows no context instead of the earlier run's.
+func TestARunsEndShowsHowFullItsOwnLastModelCallLeftTheContext(t *testing.T) {
+	noTokens := map[string]any{"input_tokens": 0, "output_tokens": 0}
+	steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"), systemInit(),
+		streamEvent(map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_1", "usage": map[string]any{
+			"input_tokens": 2, "cache_creation_input_tokens": 4, "cache_read_input_tokens": 19_234, "output_tokens": 1}}}),
+		streamEvent(map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "end_turn"}, "usage": map[string]any{"output_tokens": 75}}),
+		resultWithContext("hello", 0.01, map[string]any{"input_tokens": 2, "cache_creation_input_tokens": 4, "cache_read_input_tokens": 19_234, "output_tokens": 75}),
+		state("idle"),
+		expect("user"), state("running"), resultWithContext("", 0.01, noTokens), state("idle")}
+	w := scripted(t, steps...)
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(7)
+	w.until("the first turn ends", "", func(j journalRead) bool { return j.written >= 7 })
+	w.deliver("second", "/compact", harness.VoiceUser)
+	w.release(3)
+	w.until("the second turn ends", "", func(j journalRead) bool { return j.written >= 10 })
+	var got []*chatlog.Context
+	for _, end := range dataOf[chatlog.End](w.entries()) {
+		got = append(got, end.Context)
+	}
+	if want := []*chatlog.Context{{Used: 19_315, Size: 1_000_000}, nil}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("the runs end with context %s, want %s", jsonOf(t, got), jsonOf(t, want))
 	}
 }
