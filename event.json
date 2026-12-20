@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow hangs 60 s after a program-mode restart with a lost refresh job (worktree_sweep_wire_test.go:269)",
+  "at": "2026-12-20T22:06:02.242Z",
+  "detail": "# TestAMergedWorktreeIsScheduledForTheEndOfItsIdleWindow hangs 60 s after a program-mode restart\n\nCommit 55eddc9d0db7d0c5dd09924b853273218ecebe26 (Wire worlds start the daemon as a program), internal/daemon/worktree_sweep_wire_test.go:269 (w.restart(), then setSetting, refreshWorktrees, await worktree_state_changed). Found by unit P of Review main pass 176 (seed s-bdthn3).\n\nThe test hangs 60 s and fails. Paired, -race -count=20, 4 concurrent: head 1/80 + 3/80 (verifier), base d1cf5d9ba6 0/160; head with 9edc54659b 3/80 + 3/80, so the AwaitIdle fix does not cover it. Mechanism not isolated. Strong lead: every failing log's daemon tail shows \"jobs: recovered 1 orphan running job(s)\" at a restart: w.stop() in program mode is SIGTERM with no drain (Stack.terminate), where in process it was d.Stop(); a refresh job in flight at the restart is lost or recovered and the awaited worktree_state_changed never comes.\n\nFix: find why the event is lost after a no-drain restart and wait on it, or mark the test inProcess with its real need; no widened assertion, retry or timeout. Prove with a paired run, head 0/160.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree_sweep_wire_test.go",
+    "line": 269
+  },
+  "culprit": "55eddc9d0db7d0c5dd09924b853273218ecebe26"
+}
