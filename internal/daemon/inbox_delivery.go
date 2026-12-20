@@ -51,14 +51,14 @@ type gatedInboxState interface {
 
 type mailboxWake struct {
 	gate    inboxGate
-	timer   *time.Timer
+	timer   stepclock.Timer
 	stopped bool
 	refusal string
 }
 
 type doorbell struct {
 	gate       inboxGate
-	timer      *time.Timer
+	timer      stepclock.Timer
 	stopHold   stepclock.Timer
 	stopped    bool
 	pending    *inboxRing
@@ -919,8 +919,8 @@ func (d *Daemon) armMailboxWakeLocked(a who.Address, wake *mailboxWake, delay ti
 	if wake.timer != nil {
 		wake.timer.Stop()
 	}
-	var timer *time.Timer
-	timer = d.life.AfterFunc("inbox", delay, func() {
+	var timer stepclock.Timer
+	timer = d.life.AfterFunc(d.clock, "inbox", delay, func() {
 		wake.gate.lock()
 		defer wake.gate.unlock()
 		if wake.timer != timer || wake.stopped {
@@ -938,8 +938,8 @@ func (d *Daemon) armDoorbellLocked(session protocol.SessionID, bell *doorbell, d
 	if bell.timer != nil {
 		bell.timer.Stop()
 	}
-	var timer *time.Timer
-	timer = d.life.AfterFunc("inbox", delay, func() {
+	var timer stepclock.Timer
+	timer = d.life.AfterFunc(d.clock, "inbox", delay, func() {
 		bell.gate.lock()
 		defer bell.gate.unlock()
 		if bell.timer != timer || bell.stopped {

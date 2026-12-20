@@ -1,6 +1,7 @@
 package sessionmonitor
 
 import (
+	"github.com/victorarias/attn/internal/stepclock"
 	"maps"
 	"time"
 
@@ -24,7 +25,7 @@ type savedView struct {
 	view       View
 	force      bool
 	cost       sessioncost.Checkpoint
-	retry      *time.Timer
+	retry      stepclock.Timer
 	retryDelay time.Duration
 }
 
@@ -207,7 +208,7 @@ func (m *Monitor) retrySaveLocked() {
 	} else {
 		m.saved.retryDelay = min(m.saved.retryDelay*2, jobs.DefaultBackoffCap)
 	}
-	var timer *time.Timer
+	var timer stepclock.Timer
 	timer = host.AfterFunc("monitorSaveRetry", m.saved.retryDelay, func() {
 		m.mu.Lock()
 		if m.saved.retry != timer {

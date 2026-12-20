@@ -403,7 +403,7 @@ func (d *Daemon) homeGatewayFlushSoon(terminal *homeGatewayTerminal, delay time.
 		return
 	}
 	terminal.flushing = true
-	d.life.AfterFunc("homeGatewayFlush", delay, func() { d.homeGatewayFlush(terminal) })
+	d.life.AfterFunc(wallClock, "homeGatewayFlush", delay, func() { d.homeGatewayFlush(terminal) })
 }
 
 func (t *homeGatewayTerminal) hasWorkLocked() bool {

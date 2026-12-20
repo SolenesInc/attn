@@ -51,8 +51,7 @@ func (d *Daemon) handleSnoozeTurn(msg *protocol.SnoozeTurnMessage) error {
 	if err != nil {
 		return fmt.Errorf("session %s: until %q is not an RFC3339 instant", sessionID, msg.Until)
 	}
-	now := time.Now()
-	if !until.After(now) {
+	if !until.After(d.clock.Now()) {
 		return fmt.Errorf("session %s: until %s is in the past; choose a future instant", sessionID, msg.Until)
 	}
 	result, err := d.monitorCommand(sessionID, "snooze", until, "")
@@ -88,7 +87,7 @@ func (d *Daemon) clearSnoozeState(sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) decorateSessionWithSnooze(session *protocol.Session) {
-	if session != nil && !turnSnoozedAt(session, time.Now()) {
+	if session != nil && !turnSnoozedAt(session, d.clock.Now()) {
 		session.TurnSnoozedUntil = nil
 	}
 }

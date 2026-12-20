@@ -20,7 +20,9 @@ func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 	agent.Prompted()
 	agent.Reply("Before or after tax? <!-- attn:state=waiting_input -->")
 	testworld.AwaitSession(app, id, func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
-	snooze(app, id, 100*time.Millisecond)
+	snooze(s, app, id, 100*time.Millisecond)
+	s.AwaitTimer("monitorSnoozeWake")
+	s.Advance(100 * time.Millisecond)
 	s.AwaitCrash()
 
 	s.Start()
@@ -39,7 +41,7 @@ func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 	}
 }
 
-func snooze(app *testworld.Peer, id string, lasting time.Duration) {
-	until := time.Now().Add(lasting).Format(time.RFC3339Nano)
+func snooze(s *testworld.Stack, app *testworld.Peer, id string, lasting time.Duration) {
+	until := s.Now().Add(lasting).Format(time.RFC3339Nano)
 	app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: protocol.SessionID(id), Until: until})
 }

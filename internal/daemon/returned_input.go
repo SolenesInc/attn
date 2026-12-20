@@ -61,7 +61,7 @@ func (d *Daemon) placeReturnedNow(session protocol.SessionID) {
 			continue
 		}
 		if delay, retry := sessionmonitor.RetryDelay(attempt.Err); retry {
-			d.life.AfterFunc("placeReturned", delay, func() { d.placeReturnedNow(session) })
+			d.life.AfterFunc(d.clock, "placeReturned", delay, func() { d.placeReturnedNow(session) })
 			return
 		}
 		if d.stopPlacingReturned(session) {

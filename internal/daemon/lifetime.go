@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 // With the lifetime, stops took 3.2s at most and 102ms at p99 over 18,500 restart wire-test stops.
@@ -99,8 +101,10 @@ func goTransport(fn func()) {
 	go fn()
 }
 
-func (l *lifetime) AfterFunc(name string, delay time.Duration, fn func()) *time.Timer {
-	return time.AfterFunc(delay, func() {
+var wallClock *stepclock.Clock
+
+func (l *lifetime) AfterFunc(clock *stepclock.Clock, name string, delay time.Duration, fn func()) stepclock.Timer {
+	return clock.AfterFunc(stepclock.Name(name), delay, func() {
 		release, ok := l.Hold(name)
 		if !ok {
 			return

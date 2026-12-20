@@ -22,7 +22,7 @@ import (
 type Life interface {
 	Go(name string, fn func()) bool
 	Do(name string, fn func()) bool
-	AfterFunc(name string, delay time.Duration, fn func()) *time.Timer
+	AfterFunc(name string, delay time.Duration, fn func()) stepclock.Timer
 	Context() context.Context
 	Done() <-chan struct{}
 	Ended() bool
@@ -95,7 +95,7 @@ type Monitor struct {
 	firstReportAt        time.Time
 	awaitingHarness      bool
 	folderTrustRead      stepclock.Timer
-	wakeTimer            *time.Timer
+	wakeTimer            stepclock.Timer
 	watch                *TerminalWatch
 	conversationInput    Conversation
 	succeeds             Key
@@ -260,8 +260,8 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 		m.lifetime = launch.Lifetime
 		if m.turn == (TurnStamps{}) || !launch.Turn.SnoozedUntil.IsZero() {
 			m.turn = launch.Turn
-			if m.turn.SnoozedUntil.After(time.Now()) {
-				m.openTurnLocked(time.Now(), false)
+			if now := r.host.Clock().Now(); m.turn.SnoozedUntil.After(now) {
+				m.openTurnLocked(now, false)
 			}
 		}
 		m.loadCostLocked(launch.Cost)
@@ -290,7 +290,7 @@ func (m *Monitor) Arm() {
 	}
 	m.mu.Lock()
 	deadline, key := m.turn.SnoozedUntil, m.keyLocked()
-	if deadline.IsZero() || deadline.After(time.Now()) {
+	if deadline.IsZero() || deadline.After(m.registry.host.Clock().Now()) {
 		m.armWakeLocked()
 		m.mu.Unlock()
 		return

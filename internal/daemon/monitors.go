@@ -22,7 +22,7 @@ type monitorBinding struct {
 	monitor    *sessionmonitor.Monitor
 	applied    sessionmonitor.View
 	saved      sessionmonitor.View
-	catchUp    *time.Timer
+	catchUp    stepclock.Timer
 	retryDelay time.Duration
 	replaced   []string
 }
@@ -348,8 +348,8 @@ type monitorHost struct{ daemon *Daemon }
 
 func (h monitorHost) Go(name string, fn func()) bool { return h.daemon.life.Go(name, fn) }
 func (h monitorHost) Do(name string, fn func()) bool { return h.daemon.life.Do(name, fn) }
-func (h monitorHost) AfterFunc(name string, delay time.Duration, fn func()) *time.Timer {
-	return h.daemon.life.AfterFunc(name, delay, fn)
+func (h monitorHost) AfterFunc(name string, delay time.Duration, fn func()) stepclock.Timer {
+	return h.daemon.life.AfterFunc(h.daemon.clock, name, delay, fn)
 }
 func (h monitorHost) Clock() *stepclock.Clock         { return h.daemon.clock }
 func (h monitorHost) Context() context.Context        { return h.daemon.life.Context() }

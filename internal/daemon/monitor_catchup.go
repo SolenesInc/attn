@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"time"
+	"github.com/victorarias/attn/internal/stepclock"
 
 	"github.com/victorarias/attn/internal/jobs"
 	"github.com/victorarias/attn/internal/protocol"
@@ -34,8 +34,8 @@ func (h *monitorHome) catchUp(session protocol.SessionID, binding *monitorBindin
 	} else {
 		binding.retryDelay = min(binding.retryDelay*2, jobs.DefaultBackoffCap)
 	}
-	var timer *time.Timer
-	timer = d.life.AfterFunc("monitorCatchUp", binding.retryDelay, func() {
+	var timer stepclock.Timer
+	timer = d.life.AfterFunc(d.clock, "monitorCatchUp", binding.retryDelay, func() {
 		r.mu.Lock()
 		if r.sessions[session] != binding || binding.catchUp != timer {
 			r.mu.Unlock()

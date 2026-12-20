@@ -1,6 +1,7 @@
 package sessionmonitor
 
 import (
+	"github.com/victorarias/attn/internal/stepclock"
 	"time"
 
 	"github.com/victorarias/attn/internal/attention"
@@ -21,7 +22,7 @@ const (
 )
 
 type autoSettleTimer struct {
-	timer   *time.Timer
+	timer   stepclock.Timer
 	phase   autoSettlePhase
 	resume  autoSettlePhase
 	firesAt time.Time

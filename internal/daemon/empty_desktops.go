@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"github.com/victorarias/attn/internal/stepclock"
 	"os"
 	"sync"
 	"time"
@@ -13,7 +14,7 @@ const emptyDesktopGrace = 30 * time.Second
 type emptyDesktopRemoval struct {
 	grace time.Duration
 	mu    sync.Mutex
-	timer *time.Timer
+	timer stepclock.Timer
 	due   time.Time
 }
 
@@ -39,7 +40,7 @@ func (d *Daemon) scheduleEmptyDesktopRemoval(due time.Time) {
 		r.timer.Stop()
 	}
 	r.due = due
-	r.timer = d.life.AfterFunc("removeEmptyDesktops", time.Until(due), d.removeEmptyDesktops)
+	r.timer = d.life.AfterFunc(wallClock, "removeEmptyDesktops", time.Until(due), d.removeEmptyDesktops)
 }
 
 func (d *Daemon) removeEmptyDesktops() {

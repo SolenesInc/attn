@@ -124,7 +124,7 @@ type notebookSyncRun struct {
 	snapshots  map[string]map[string]notebookFolderSnapshot
 	remote     map[string]notebookSyncReport
 	conflicts  map[string]map[string]struct{}
-	progress   *time.Timer
+	progress   stepclock.Timer
 	opened     uint64
 	refreshNow chan struct{}
 }
@@ -585,7 +585,7 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 			d.refreshNotebookConflicts(run)
 			d.refreshNotebookSync(run)
 			refreshReady := make(chan struct{}, 1)
-			var refresh *time.Timer
+			var refresh stepclock.Timer
 			defer func() {
 				if refresh != nil {
 					refresh.Stop()
@@ -593,7 +593,7 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 			}()
 			queueRefresh := func() {
 				if refresh == nil {
-					refresh = d.life.AfterFunc("notebookRefresh", notebookProgressDelay(), func() {
+					refresh = d.life.AfterFunc(wallClock, "notebookRefresh", notebookProgressDelay(), func() {
 						refreshReady <- struct{}{}
 					})
 				}
@@ -1050,8 +1050,8 @@ func (d *Daemon) queueNotebookProgress() {
 	if run == nil || run.ctx.Err() != nil || run.progress != nil {
 		return
 	}
-	var timer *time.Timer
-	timer = d.life.AfterFunc("notebookProgress", notebookProgressDelay(), func() {
+	var timer stepclock.Timer
+	timer = d.life.AfterFunc(wallClock, "notebookProgress", notebookProgressDelay(), func() {
 		r.mu.Lock()
 		current := r.run == run && run.ctx.Err() == nil && run.progress == timer
 		if current {

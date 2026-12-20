@@ -156,7 +156,7 @@ func (m *Monitor) armWakeLocked() {
 		return
 	}
 	key := m.keyLocked()
-	m.wakeTimer = m.registry.host.AfterFunc("monitorSnoozeWake", max(0, time.Until(deadline)), func() { m.wakeAtDeadline(key, deadline) })
+	m.wakeTimer = m.registry.host.AfterFunc("monitorSnoozeWake", max(0, deadline.Sub(m.registry.host.Clock().Now())), func() { m.wakeAtDeadline(key, deadline) })
 }
 
 func (m *Monitor) wakeAtDeadline(key Key, deadline time.Time) {

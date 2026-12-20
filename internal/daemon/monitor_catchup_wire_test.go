@@ -56,15 +56,14 @@ func TestConversationAndPullRequestReportsRetryAfterStorageRecovers(t *testing.T
 }
 
 func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := autoSettleOwingSession(t, w)
-		deadline := time.Now().Add(time.Minute)
+		deadline := w.now().Add(time.Minute)
 		snoozeUntil(app, "s1", deadline)
 		testworld.AwaitSession(app, "s1", func(s protocol.Session) bool { return snoozedUntil(s).Equal(deadline) })
 		restore := w.RefuseDatabaseCommits()
 		defer restore()
-		w.advance(time.Until(deadline))
+		w.advance(deadline.Sub(w.now()))
 		w.advance(jobs.DefaultBackoffBase)
 		restore()
 		w.advance(2*jobs.DefaultBackoffBase - time.Nanosecond)
@@ -80,10 +79,9 @@ func TestASnoozeWakeRetriesAfterStorageRecovers(t *testing.T) {
 }
 
 func TestUnsavedSnoozeCommandsReportPendingAndRetry(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		_, cli := autoSettleOwingSession(t, w)
-		deadline := time.Now().Add(time.Hour)
+		deadline := w.now().Add(time.Hour)
 		for _, command := range []struct {
 			name       string
 			run        func() error
