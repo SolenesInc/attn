@@ -1,11 +1,14 @@
 package corpus_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io/fs"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"slices"
@@ -41,6 +44,40 @@ func TestEveryScenarioIsValid(t *testing.T) {
 		}
 		if _, err := fakeclaudeapi.ScenarioScript(sc); err != nil {
 			t.Error(err)
+		}
+	}
+}
+
+// unsentBodyBytes is the most of a response body go1.27.1's net/http holds back until the handler returns: 3,947
+// bytes written at once, 4,096 in small writes. The longest scripted reply streams 1,529.
+const unsentBodyBytes = 3947
+
+func TestEveryUnheldReplyReachesTheCLIInOneWrite(t *testing.T) {
+	for _, e := range corpus.Load(t) {
+		rules, err := fakeclaudeapi.ScenarioScript(e.Scenario)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, rule := range rules {
+			if rule.Reply.Hold != nil || rule.Reply.Error != nil {
+				continue
+			}
+			m := fakeclaudeapi.New()
+			m.Script([]fakeclaudeapi.Rule{rule})
+			m.RecordRequests()
+			body, _ := json.Marshal(map[string]any{"model": "claude-opus-5-5", "stream": true, "tools": []map[string]string{{"name": "Bash"}},
+				"messages": []map[string]any{{"role": "user", "content": rule.When.Prompt}}})
+			reply := httptest.NewRecorder()
+			m.ServeHTTP(reply, httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body)))
+			var answered struct {
+				By string `json:"answered_by"`
+			}
+			if err := json.Unmarshal(m.Requests(nil)[0], &answered); err != nil || answered.By != "rule:0" {
+				t.Fatalf("%s: model[%d] answered its own prompt as %q (%v), want rule:0", e.Name, i, answered.By, err)
+			}
+			if n := reply.Body.Len(); n > unsentBodyBytes {
+				t.Errorf("%s: model[%d]'s reply streams %d bytes, more than the %d net/http sends in one write, so the CLI can run its tool before it reads message_delta; shorten the reply or hold it after content_block_stop:<last index>", e.Name, i, n, unsentBodyBytes)
+			}
 		}
 	}
 }

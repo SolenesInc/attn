@@ -16,10 +16,12 @@ import (
 )
 
 type streamRecorder struct {
-	mu     sync.Mutex
-	header http.Header
-	status int
-	body   bytes.Buffer
+	mu         sync.Mutex
+	header     http.Header
+	status     int
+	pending    bytes.Buffer
+	body       bytes.Buffer
+	deliveries int
 }
 
 func (s *streamRecorder) Header() http.Header { return s.header }
@@ -29,10 +31,23 @@ func (s *streamRecorder) WriteHeader(status int) { s.status = status }
 func (s *streamRecorder) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.body.Write(p)
+	return s.pending.Write(p)
 }
 
-func (s *streamRecorder) Flush() {}
+func (s *streamRecorder) Flush() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending.Len() == 0 {
+		return
+	}
+	s.deliveries++
+	_, _ = s.pending.WriteTo(&s.body)
+}
+
+func serve(m *fakeclaudeapi.Model, s *streamRecorder, r *http.Request) {
+	m.ServeHTTP(s, r)
+	s.Flush()
+}
 
 var eventLine = regexp.MustCompile(`(?m)^event: (\w+)$`)
 
@@ -76,7 +91,7 @@ func TestAHeldReplyStopsAfterItsNamedEventUntilAReleaseStep(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			m.ServeHTTP(reply, request("please think, then answer", true, "Bash"))
+			serve(m, reply, request("please think, then answer", true, "Bash"))
 		}()
 		synctest.Wait()
 		held := []string{"message_start", "content_block_start", "content_block_delta", "content_block_delta", "content_block_stop"}
@@ -104,6 +119,16 @@ func TestAHeldReplyStopsAfterItsNamedEventUntilAReleaseStep(t *testing.T) {
 			t.Fatalf("releasing a hold no rule declares answered %d, want 400", unknown.Code)
 		}
 	})
+}
+
+func TestAReplyWithoutAHoldReachesTheClientInOneDelivery(t *testing.T) {
+	m := script(t, `[{"when": {"prompt": "answer in the schema"}, "reply": {"tool_use": [{"name": "StructuredOutput", "input": {"wrong": 1}}]}}]`)
+	reply := &streamRecorder{header: http.Header{}}
+	serve(m, reply, request("answer in the schema", true, "StructuredOutput"))
+	whole := []string{"message_start", "content_block_start", "content_block_delta", "content_block_stop", "message_delta", "message_stop"}
+	if got := reply.events(); reply.deliveries != 1 || strings.Join(got, " ") != strings.Join(whole, " ") {
+		t.Fatalf("the reply reached the client in %d deliveries as %v, want one delivery of %v, so the CLI never runs the tool before it reads message_delta", reply.deliveries, got, whole)
+	}
 }
 
 type messageReply struct {

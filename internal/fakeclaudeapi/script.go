@@ -291,11 +291,11 @@ func (m *Model) reply(w http.ResponseWriter, r *http.Request, rule *scriptedRule
 		payload["type"] = event
 		encoded, _ := json.Marshal(payload)
 		_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, encoded)
-		if flusher != nil {
-			flusher.Flush()
-		}
 		if held == nil || reply.Hold.After != point {
 			return true
+		}
+		if flusher != nil {
+			flusher.Flush()
 		}
 		select {
 		case <-held.released:
