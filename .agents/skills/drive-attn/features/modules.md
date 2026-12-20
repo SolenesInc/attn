@@ -104,7 +104,6 @@ Preconditions:
 ## Gotchas
 
 - A surface field's key is on its box, so `bridge type` by that key waits for focus that never comes: target `{"role":"text-input","name":"<the field's key>"}`.
-
 - An order function sees one item and `read`; a value read by every item (a setting) places every item again over several turns.
 - A `ui.list` scrolls on its own; keep it the last child of its column, with nothing scrolling around it, unless it has `scrollY = false` inside a part with `scrollY = true`.
 - Working but wrong: on the phone, settled agents within a desktop follow the home's session order (by id), while the Mac follows the order its app received them; agents created since the Mac connected can sit in a different place among the settled ones. Owed turns match.
