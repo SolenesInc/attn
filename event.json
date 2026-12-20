@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Mail during a refused crew start's 5-minute retry is told the member already has an inbox doorbell",
+  "at": "2026-12-20T11:08:12.521Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/inbox_delivery.go",
+    "line": 293
+  },
+  "culprit": "f40cc0becd1a160a7fea55d5213dd752a375408d"
+}
