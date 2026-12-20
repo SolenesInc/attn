@@ -1,0 +1,22 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "env": {
+          "CLAUDE_CODE_HOST_SESSION_ID": "sdk-parity-host-session"
+        }
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

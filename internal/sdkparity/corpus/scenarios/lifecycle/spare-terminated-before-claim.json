@@ -1,0 +1,24 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {},
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "kill": "SIGTERM"
+        },
+        {
+          "await": "spare:exited"
+        },
+        {
+          "spare": "claim"
+        }
+      ]
+    }
+  ]
+}

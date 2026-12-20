@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-second-claim",
+  "scenario_sha256": "a8049a3e5e1e67ea0d5e2dfec1f9ed94c2e6f5bd726c4d9086dd7668938e5fff",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 630,
+  "identical_runs": 10
+}

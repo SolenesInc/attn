@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-append-system-prompt",
+  "scenario_sha256": "a303385bfb6cceddfe5666381bf57667a57f6fcf19d17be23d77ef8e803805da",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1121,
+  "identical_runs": 10
+}

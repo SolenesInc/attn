@@ -1,0 +1,28 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "settings": {
+          "disableAllHooks": true
+        }
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "spare": "claim"
+        },
+        {
+          "spare": "close"
+        },
+        {
+          "await": "spare:exited"
+        }
+      ]
+    }
+  ]
+}

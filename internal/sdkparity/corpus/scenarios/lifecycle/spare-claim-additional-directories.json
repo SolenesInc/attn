@@ -1,0 +1,25 @@
+{
+  "files": {
+    "work/extra/notes.txt": "notes\n"
+  },
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "additionalDirectories": [
+          "extra"
+        ]
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "model": "haiku"
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-terminated-before-claim",
+  "scenario_sha256": "ceb9affeb6ac929dc1044bfacd25bb44d38963c7f01b211b01d358d8c834549a",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 436,
+  "identical_runs": 10
+}

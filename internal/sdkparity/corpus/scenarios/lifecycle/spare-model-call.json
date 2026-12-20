@@ -1,0 +1,30 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {
+        "disallowedTools": [
+          "*"
+        ],
+        "systemPrompt": "You rewrite text for attn.",
+        "persistSession": false,
+        "strictMcpConfig": true,
+        "settingSources": [],
+        "permissionMode": "dontAsk"
+      },
+      "claim": {
+        "model": "haiku",
+        "appendSystemPrompt": "Fix the dictated text's punctuation."
+      },
+      "steps": [
+        {
+          "send": "hello world how are you"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "stream",
+      "options": {},
+      "claim": {},
+      "steps": [
+        {
+          "spare": "close"
+        },
+        {
+          "await": "spare:exited"
+        }
+      ]
+    }
+  ]
+}

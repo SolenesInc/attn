@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-cwd-missing",
+  "scenario_sha256": "de3a212498fe362ae9cd4e454ba68936ae0dadab60c6dc0cf32a19e4a103d3de",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 306,
+  "identical_runs": 10
+}

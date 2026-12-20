@@ -24,8 +24,8 @@ Without that variable, as one-shots and the vision check run, a query with no `t
 
 ## The spare
 
-Q5 decides how attn keeps a warm spare. Each shape is recorded:
+Q5 chose option (b) for attn's warm spare. Each shape is recorded:
 
 - Today's spare maps to `startup()` with the spare options and a fixed system prompt, then `setModel()` before the prompt. The system prompt is fixed at spawn in `initialize`; `set_model` goes to stdin after the `initialize` answer, and the request uses the model it names. (`headless/spare-startup`)
 - Option (a), a cold `query()` per use: the model is argv `--model=haiku`, the system prompt is in `initialize`, and the run is a one-shot. (`headless/spare-cold-query`)
-- Option (b), `prewarm()` then `claim()`: the CLI spawns with `--await-claim`, answers `initialize` and writes `system/ui_invalidate`. The claim sends `claim_session` with the work folder and the appended system prompt, then `set_model` for the claim's model, then the prompt; `claimed` resolves to the session id, the work folder, `sdkMcpSettled` and how long the spare was parked. The port leaves prewarm and claim out (D6), so this shape needs Q5's answer before it is ported. (`headless/spare-prewarm-claim`)
+- Option (b), `prewarm()` then `claim()`: the CLI spawns with `--await-claim`, answers `initialize` and writes `system/ui_invalidate`. The claim sends `claim_session` with the work folder and the appended system prompt, then `set_model` for the claim's model, then the prompt; `claimed` resolves to the session id, the work folder, `sdkMcpSettled` and how long the spare was parked. `lifecycle.md` states how prewarm and claim behave. (`headless/spare-prewarm-claim`)

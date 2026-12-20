@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-killed-before-claim",
+  "scenario_sha256": "77f6e35ecff5a62ca9ba606eca6e7dc312bf08c48c22b5029176468ae8ee8351",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 704,
+  "identical_runs": 10
+}

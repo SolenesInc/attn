@@ -1,0 +1,23 @@
+{
+  "files": {
+    "work/sub/notes.txt": "notes\n"
+  },
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "cwd": "work/sub"
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

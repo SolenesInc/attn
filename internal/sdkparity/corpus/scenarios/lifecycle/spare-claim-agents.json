@@ -1,0 +1,25 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "agents": {
+          "reviewer": {
+            "description": "Reviews a change",
+            "prompt": "Review the change."
+          }
+        }
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

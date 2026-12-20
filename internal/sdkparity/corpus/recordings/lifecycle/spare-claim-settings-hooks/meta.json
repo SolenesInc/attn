@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-settings-hooks",
+  "scenario_sha256": "013d61e3e0cc2dac43565ae194e55e0876c204e97acf978cfc630804ba9febba",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 333,
+  "identical_runs": 10
+}

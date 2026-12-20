@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-claim-model",
+  "scenario_sha256": "9a11fd63f571b98ddfd7e19c6aa03c0fced882abda6ddc6a2b8ff5f6ffeba12b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 713,
+  "identical_runs": 10
+}

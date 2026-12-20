@@ -1,0 +1,22 @@
+{
+  "queries": [
+    {
+      "entry": "prewarm",
+      "prompt": "string",
+      "options": {},
+      "claim": {
+        "env": {
+          "CLAUDE_CODE_OAUTH_TOKEN": "sdk-parity-oauth-token"
+        }
+      },
+      "steps": [
+        {
+          "send": "hello"
+        },
+        {
+          "await": "result"
+        }
+      ]
+    }
+  ]
+}

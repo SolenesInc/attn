@@ -1,0 +1,9 @@
+{
+  "scenario": "lifecycle/spare-model-call",
+  "scenario_sha256": "ff55d9b442c75c7807db675da941c1ba6a95dfd27d632fe445848aff7b06870b",
+  "sdk": "0.3.353",
+  "cli": "2.1.353",
+  "platform": "linux-amd64",
+  "duration_ms": 1625,
+  "identical_runs": 10
+}
