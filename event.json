@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Outpost restart stack test calls from the outpost before it registers the home's bridge",
+  "at": "2026-12-20T15:36:19.941Z",
+  "severity": "p2",
+  "source": "agent",
+  "location": {
+    "path": "cmd/attnd/update_outposts_stack_test.go",
+    "line": 178
+  },
+  "culprit": "a25889600325b677d7dcc27c9e916a13dbb76aa5"
+}
