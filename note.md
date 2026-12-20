@@ -1,0 +1,1 @@
+Fixes a race in an OpenCode chat test that failed main CI (run 50607728426). The test now waits for the queued "again" turn to end before it sends "last", so it no longer reads the chat's rows on the earlier turn's idle. A chat-switch test with the same kind of wait is fixed the same way. Test-only: no product change.
