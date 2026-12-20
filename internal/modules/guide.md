@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile or the title bar. attn feeds every screen attn's own data, such as the profile's agents, desktops and seeds, and the module's own data, as keyed lists. The built-in `sessions` module draws the sidebar's list of agents while the person's `sidebar.screen` setting is `sessions/sessions`.
+A module is a folder in your profile that changes what attn shows. Its `module.toml` declares screens, and each screen is a Luau script that draws in a place: the sidebar, a tile or the title bar. attn feeds every screen attn's own data, such as the profile's agents, desktops and seeds, and the module's own data, as keyed lists. The built-in `sessions` module draws the attention queue flow's sidebar while the person's `sidebar.screen` setting is `sessions/sessions`. A sidebar screen replaces that flow's sidebar alone: the desktop flow shows attn's own desktop sidebar whatever `sidebar.screen` names, and the screen keeps its state there, so it shows as it was when the queue flow comes back.
 
 Change a module only when the person asks for a change to what attn shows. A module runs in every app that shows the profile.
 
@@ -18,8 +18,7 @@ Each app that shows the profile starts the new version within a frame. Each matc
 
 To go back, run `attn module undo <module>`: the version before runs again, or the built-in after a built-in module's first version, and the folder keeps your edits. To drop your profile's copy of a built-in module, run `attn module restore <module>`.
 
-To show a screen, the person runs **Show <Screen> in a tile** from the palette. <Screen> is the screen's name with its first letter capitalized and dashes as spaces, such as **Show Sessions in a tile**. A `sidebar` screen also has **Show <Screen> in the sidebar**, which sets `sidebar.screen` to `<module>/<screen>`. While it shows, the same command reads **Show attn's own sidebar** and empties `sidebar.screen`, which brings attn's own sidebar back.
-
+To show a screen, the person runs **Show <Screen> in a tile** from the palette. <Screen> is the screen's name with its first letter capitalized and dashes as spaces, such as **Show Sessions in a tile**. In the attention queue flow, a `sidebar` screen also has **Show <Screen> in the sidebar**, which sets `sidebar.screen` to `<module>/<screen>`. While it shows, the same command reads **Show attn's own sidebar** and empties `sidebar.screen`, which brings attn's own sidebar back.
 ## How a screen draws
 
 A screen's script returns a table with `render`, which attn calls to draw the screen and again after each change the screen reads.

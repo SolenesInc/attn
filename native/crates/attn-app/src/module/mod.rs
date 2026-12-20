@@ -220,7 +220,10 @@ pub(crate) fn draws_sidebar(state: &State) -> bool {
 }
 
 fn sidebar_drawn(state: &State) -> Option<Screen> {
-    if crate::desktop::shows_an_agent_alone(state) || state.window.sidebar_hidden {
+    if !actions::queue_flow(state)
+        || crate::desktop::shows_an_agent_alone(state)
+        || state.window.sidebar_hidden
+    {
         return None;
     }
     sidebar_screen(&state.facts)

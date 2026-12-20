@@ -103,6 +103,14 @@ fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
     }
 }
 
+fn in_queue_flow(
+    mut message: attn_protocol::InitialStateMessage,
+) -> attn_protocol::InitialStateMessage {
+    (message.settings.get_or_insert_with(BTreeMap::new))
+        .insert("queue_mode_enabled".into(), "true".into());
+    message
+}
+
 fn with_modules(
     mut message: attn_protocol::InitialStateMessage,
 ) -> attn_protocol::InitialStateMessage {
@@ -191,7 +199,7 @@ fn replying_in(world: &World, chat: u32) -> bool {
 #[test]
 fn a_screen_hands_the_keyboard_to_a_field_its_handler_reveals_and_the_field_binds_keys_of_its_own()
 {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
     (message.settings.as_mut().expect("settings"))
         .insert("sidebar.screen".into(), "reply/reply".into());
     let mut world = World::start(Daemon::scripted().state(message));
@@ -402,7 +410,9 @@ fn an_open_menu_in_a_module_screens_tile_takes_escape_before_the_tile_does() {
 #[test]
 fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_new_source() {
     let world = World::start(
-        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+        Daemon::scripted().state(in_queue_flow(with_modules(one_desktop(vec![session(
+            "a1", "working",
+        )])))),
     );
     world.daemon.emit(the_notes_module(0, "one"));
     world.daemon.on("run_module_command", |request| {
@@ -557,7 +567,9 @@ fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_
 #[test]
 fn a_screenshot_pasted_into_a_module_field_reaches_its_on_paste_as_a_png_its_command_can_read() {
     let world = World::start(
-        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+        Daemon::scripted().state(in_queue_flow(with_modules(one_desktop(vec![session(
+            "a1", "working",
+        )])))),
     );
     world.daemon.emit(the_notes_module(0, "one"));
     let mut world = world;
@@ -659,7 +671,7 @@ fn side_reports(world: &World) -> Vec<(i64, bool, Option<String>, Option<i64>)> 
 
 #[test]
 fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version_the_screen_runs() {
-    let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
+    let mut message = in_queue_flow(with_modules(one_desktop(vec![session("a1", "working")])));
     (message.settings.as_mut().expect("settings"))
         .insert("sidebar.screen".into(), "probe/side".into());
     let mut world = World::start(Daemon::scripted().state(message));

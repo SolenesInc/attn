@@ -541,7 +541,9 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 .describe("Put the module's screen in a tile on this desktop, or go to the tile that shows it"),
             );
         }
-        if screen.place == "sidebar" {
+        if screen.place == "sidebar"
+            && crate::setting::on(&facts.settings, crate::sidebar::queue::QUEUE_MODE)
+        {
             let shown =
                 crate::module::sidebar_screen(facts).is_some_and(|s| s.named() == screen.named());
             let (title, value) = match shown {

@@ -4,7 +4,7 @@ use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
     InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage,
-    PhonePairing, PhonesUpdatedMessage, Seed, Session,
+    PhonePairing, PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -241,7 +241,10 @@ fn next_agent_follows_the_module_s_order_while_the_sidebar_is_hidden() {
 
 #[test]
 fn next_agent_steps_desktops_while_the_attention_queue_flow_is_off() {
-    let mut world = started_with(one_desktop(vec![turn("a", 30), turn("b", 10)]));
+    let state = with_the_sessions_sidebar(one_desktop(vec![turn("a", 30), turn("b", 10)]));
+    let mut world = World::start(Daemon::scripted().state(state));
+    world.daemon.emit(the_sessions_module());
+    world.settle();
     world.gesture(|app| app.key(chord(Action::SessionNext)));
     assert!(
         shown(&world).is_empty(),
@@ -683,4 +686,89 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             "attn.{list} items against attn.d.luau's {luau_type}"
         );
     }
+}
+
+const FLOW: &str = r#"
+local ui = require("@rune/ui")
+local pressed = 0
+return {
+	render = function()
+		return ui.col({}, {
+			ui.button({ key = "flow.press", label = "Pressed " .. pressed, onPress = function()
+				pressed += 1
+			end }),
+		})
+	end,
+}
+"#;
+
+fn flow(world: &mut World, queue: bool) {
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".to_owned(), "true".to_owned()),
+            ("sidebar.screen".to_owned(), "sessions/sessions".to_owned()),
+            ("queue_mode_enabled".to_owned(), queue.to_string()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn the_sidebar_screen_replaces_the_queue_flows_sidebar_alone_and_keeps_running_in_the_desktop_flow()
+{
+    let mut world = started(vec![turn("a", 5)]);
+    world.daemon.emit(ModuleSourceEvent {
+        version: 1,
+        files: BTreeMap::from([("sessions.luau".to_owned(), FLOW.to_owned())]),
+        ..the_sessions_module()
+    });
+    world.settle_until("the screen draws its button", |world| {
+        world.screen().find(Target::key("flow.press")).is_some()
+    });
+    world.gesture(|app| app.click(Target::key("flow.press")));
+    let pressed = |world: &World| {
+        (sidebar(world).into_iter()).any(|node| node.name.as_deref() == Some("Pressed 1"))
+    };
+    world.settle_until("the press counts", pressed);
+
+    assert!(
+        palette_offers(&mut world, "Show attn's own sidebar"),
+        "the queue flow's palette switches the sidebar back"
+    );
+
+    flow(&mut world, false);
+    assert!(
+        world.screen().find(Target::key("module.sidebar")).is_none(),
+        "the desktop flow shows no module sidebar"
+    );
+    assert!(
+        world.screen().find(Target::key("sidebar")).is_some(),
+        "the desktop flow shows attn's own sidebar"
+    );
+    assert!(
+        !palette_offers(&mut world, "Show attn's own sidebar"),
+        "the desktop flow's palette offers no sidebar switch, as no module sidebar draws there"
+    );
+
+    flow(&mut world, true);
+    world.settle_until("the queue flow shows the screen as it was", pressed);
+}
+
+fn palette_offers(world: &mut World, title: &str) -> bool {
+    world
+        .daemon
+        .on("get_command_usage", |r| super::palette::history(r, vec![]));
+    world.gesture(|app| app.key(chord(Action::UiCommandPalette)));
+    world.gesture(|app| app.type_text("sidebar"));
+    let offers = super::palette::titles(world).iter().any(|t| t == title);
+    world.gesture(|app| app.press("escape"));
+    offers
+}
+
+#[test]
+fn a_press_on_a_row_of_the_sessions_sidebar_opens_its_agent() {
+    let mut world = started(vec![turn("a", 30), turn("b", 10)]);
+    world.gesture(|app| app.click(Target::role("list-item").name("Open b")));
+    world.settle_until("the row's agent shows", |world| shown(world) == ["b"]);
 }

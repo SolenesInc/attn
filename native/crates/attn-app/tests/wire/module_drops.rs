@@ -6,7 +6,10 @@ use attn_protocol::{
 };
 use attn_testkit::{Daemon, Target, World};
 
+use attn_app::Action;
+
 use super::desktops::{TWO_FIT, initial, sent, two_desktops};
+use super::sidebar::chord;
 
 const DROPS: &str = r#"
 local ui = require("@rune/ui")
@@ -90,13 +93,14 @@ fn started() -> World {
     let settings = state.settings.get_or_insert_with(BTreeMap::new);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("sidebar.screen".into(), "drops/drops".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
     let mut world = World::start_sized(Daemon::scripted().state(state), TWO_FIT);
     world.daemon.emit(module(1));
     world.daemon.emit(HarnessCatalogMessage {
         harnesses: attn_testkit::built_in_harnesses(),
         ..HarnessCatalogMessage::new()
     });
-    world.open_desktop();
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
     world.settle_until("the screen draws both desktops", |world| {
         shows(world, "Desktop 2 rest")
     });
