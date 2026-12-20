@@ -22,7 +22,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1069137a-4e3a-464f-be47-4a80e33b10ae",
+      "--resume=c16fb04a-171c-4ee2-8d16-e377765572d8",
       "--fork-session"
     ],
     "env": [
@@ -40,7 +40,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1069137a-4e3a-464f-be47-4a80e33b10ae",
+      "--resume=c16fb04a-171c-4ee2-8d16-e377765572d8",
       "--fork-session",
       "--session-id=f0750000-0000-4000-8000-000000000002"
     ],
@@ -59,7 +59,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=1069137a-4e3a-464f-be47-4a80e33b10ae"
+      "--resume=c16fb04a-171c-4ee2-8d16-e377765572d8"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",

@@ -22,7 +22,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=2dc3ca78-b10b-44ef-8410-8630fc020821",
+      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
       "--fork-session",
       "--resume-session-at=a0000000-0000-4000-8000-00000000000a"
     ],
@@ -41,7 +41,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=2dc3ca78-b10b-44ef-8410-8630fc020821",
+      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
       "--fork-session",
       "--resume-session-at=b0000000-0000-4000-8000-00000000000b"
     ],
@@ -60,7 +60,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=2dc3ca78-b10b-44ef-8410-8630fc020821",
+      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
       "--fork-session",
       "--resume-session-at=b0000000-0000-4000-8000-00000000000b",
       "--resume-drops-turn=b0000000-0000-4000-8000-00000000000b"
@@ -80,7 +80,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=2dc3ca78-b10b-44ef-8410-8630fc020821",
+      "--resume=1d52c1b7-1e64-4057-8c86-0741e64a8e61",
       "--fork-session",
       "--resume-session-at=a0000000-0000-4000-8000-00000000000a",
       "--resume-drops-turn=b0000000-0000-4000-8000-00000000000b"

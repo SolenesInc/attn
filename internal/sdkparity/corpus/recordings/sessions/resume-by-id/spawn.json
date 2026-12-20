@@ -22,7 +22,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=0da31d52-d659-4e34-a0b5-2174eb3a617f"
+      "--resume=a6990e7b-c409-4c81-bc68-dd73e7d24b15"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",

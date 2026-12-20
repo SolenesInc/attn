@@ -4,6 +4,6 @@
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 554,
+  "duration_ms": 375,
   "identical_runs": 10
 }

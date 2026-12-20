@@ -40,7 +40,7 @@
       "--input-format",
       "stream-json",
       "--continue",
-      "--resume=81ea6a5b-5a0b-4262-8edf-ac0a464d72a2"
+      "--resume=c16e2374-abd5-41f5-a0d2-c3103ee35824"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
@@ -57,7 +57,7 @@
       "--verbose",
       "--input-format",
       "stream-json",
-      "--resume=81ea6a5b-5a0b-4262-8edf-ac0a464d72a2",
+      "--resume=c16e2374-abd5-41f5-a0d2-c3103ee35824",
       "--session-id=5e550000-0000-4000-8000-000000000001"
     ],
     "env": [
