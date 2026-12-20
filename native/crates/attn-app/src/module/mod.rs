@@ -69,23 +69,24 @@ impl Screen {
         format!("{}/{}", self.module, self.name)
     }
 
-    pub(crate) fn params(&self) -> String {
-        serde_json::json!({ "module": self.module, "screen": self.name }).to_string()
-    }
-
     pub(crate) fn opens_in_a_tile(&self) -> bool {
         self.place == TILE_PLACE || self.place == SIDEBAR_PLACE
     }
 
-    fn draw(&self, state: &State, key: &TileKey, name: &str, t: &Tokens) -> El {
+    fn draw(&self, state: &State, key: &TileKey, name: &str, subject: Data, t: &Tokens) -> El {
         let pictures = (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
+        let given = attn_tile::Given {
+            dark: t.dark,
+            subject,
+            ..attn_tile::Given::default()
+        };
         (state.views.scripts).draw_screen(
             key,
             name,
             &self.entry,
             &self.files,
-            t.dark,
             Some(&pictures),
+            given,
         )
     }
 }
@@ -155,7 +156,13 @@ pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
     (title_bar_screens(state, at).into_iter())
         .map(|screen| {
             let key = title_bar_key(&screen);
-            let drawn = screen.draw(state, &key, &format!("titlebar.{}", screen.named()), t);
+            let drawn = screen.draw(
+                state,
+                &key,
+                &format!("titlebar.{}", screen.named()),
+                Data::Nil,
+                t,
+            );
             let drawn = escape::order(drawn, key, escape::Last::GiveBack);
             let drawn = match at {
                 At::Middle => drawn,
@@ -257,7 +264,7 @@ pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
             .fill(t.bg_panel)
             .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
             .child(escape::order(
-                screen.draw(state, &sidebar_key(&screen), "sidebar", t),
+                screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
                 sidebar_key(&screen),
                 escape::Last::GiveBack,
             )),
@@ -277,6 +284,12 @@ fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
     };
     let named = format!("{}/{}", field("module"), field("screen"));
     screen(facts, &named).ok_or_else(|| format!("No module screen {named} in this profile"))
+}
+
+/// What the tile with `params` was opened for, when it was opened for something.
+fn tile_subject(params: &str) -> Option<serde_json::Value> {
+    let mut named: serde_json::Value = serde_json::from_str(params).ok()?;
+    named.get_mut("subject").map(serde_json::Value::take)
 }
 
 /// The title of a tile that shows a module screen: the screen's title while its module runs.
@@ -326,7 +339,8 @@ pub(crate) fn tile_body(state: &State, desktop: &str, leaf: &str, params: &str, 
                 desktop: desktop.to_owned(),
                 tile: leaf.to_owned(),
             };
-            let drawn = screen.draw(state, &key, leaf, t);
+            let subject = tile_subject(params).map_or(Data::Nil, |s| crate::view::data_of(&s));
+            let drawn = screen.draw(state, &key, leaf, subject, t);
             escape::order(drawn, key, escape::Last::LeaveTile)
         }
         Err(why) => col()
@@ -875,6 +889,7 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
 
 const DATA_PUT: &str = "data.put";
 const DATA_REMOVE: &str = "data.remove";
+const SHOW_SCREEN: &str = "module.showScreen";
 
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
     let Some(called) = state.module_pastes.hold(called) else {
@@ -888,6 +903,9 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
     } = called;
     if command == DATA_PUT || command == DATA_REMOVE {
         return change_data(state, &tile, &command, &args, outcome, tx);
+    }
+    if command == SHOW_SCREEN {
+        return show_screen(state, &tile, &args, outcome, tx);
     }
     if commands::is_attns(&command) {
         return commands::run(state, &command, &args, outcome, tx);
@@ -913,6 +931,43 @@ fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
     }
     let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
     tile_screen(facts, params).ok().map(|screen| screen.module)
+}
+
+/// Shows the screen `args.screen` of the module `args.module`, or of the screen's own module, in a
+/// tile opened for `args.subject`.
+fn show_screen(
+    state: &mut State,
+    key: &TileKey,
+    args: &Data,
+    outcome: attn_tile::Outcome,
+    tx: &mut Tx,
+) {
+    let field = |name: &str| match args {
+        Data::Map(fields) => fields.get(name),
+        _ => None,
+    };
+    let Some(name) = field("screen").and_then(Data::as_str) else {
+        return outcome.refused(format!(
+            "attn.run(\"{SHOW_SCREEN}\") needs screen, the name of the screen to show"
+        ));
+    };
+    let module = match field("module").and_then(Data::as_str) {
+        Some(module) => module.to_owned(),
+        None => match module_of(&state.facts, key) {
+            Some(module) => module,
+            None => {
+                return outcome.refused(format!(
+                    "attn.run(\"{SHOW_SCREEN}\"): the screen's module is gone"
+                ));
+            }
+        },
+    };
+    let subject = (field("subject").filter(|s| !matches!(s, Data::Nil)))
+        .map(|s| crate::view::value_of(s).to_string());
+    match show_tile(state, &module, name, subject.as_deref(), tx) {
+        Ok(()) => outcome.ok(),
+        Err(why) => outcome.refused(why),
+    }
 }
 
 /// Puts a value into the screen's module's data, or removes one, at the home: `args.path` is the
@@ -1057,30 +1112,50 @@ pub(crate) fn step(state: &mut State, action: &crate::Action, tx: &mut Tx) -> Op
     Some(true)
 }
 
-pub(crate) fn show_tile(state: &mut State, module: &str, name: &str, tx: &mut Tx) {
-    let Some(screen) = screen(&state.facts, &format!("{module}/{name}")) else {
-        return;
-    };
-    let Some(desktop) = state.facts.current_desktop() else {
-        return;
-    };
-    let params = screen.params();
+/// Goes to the tile of this desktop that shows the screen `module`/`name` opened for `subject`,
+/// JSON text, or docks one: each subject has a tile of its own.
+pub(crate) fn show_tile(
+    state: &mut State,
+    module: &str,
+    name: &str,
+    subject: Option<&str>,
+    tx: &mut Tx,
+) -> Result<(), String> {
+    let named = format!("{module}/{name}");
+    let screen = (screen(&state.facts, &named).filter(Screen::opens_in_a_tile))
+        .ok_or_else(|| format!("No module screen {named} opens in a tile in this profile"))?;
+    let subject: Option<serde_json::Value> = subject
+        .map(|text| serde_json::from_str(text).map_err(|e| format!("The subject is not JSON: {e}")))
+        .transpose()?;
+    let desktop =
+        (state.facts.current_desktop()).ok_or("No desktop shows, to put the screen's tile on")?;
     let shown = (desktop.leaves().into_iter())
         .find(|leaf| {
             leaf.tile().is_some_and(|(kind, p)| {
                 kind == KIND
                     && tile_screen(&state.facts, p).is_ok_and(|s| s.named() == screen.named())
+                    && tile_subject(p) == subject
             })
         })
         .map(|leaf| leaf.id.clone());
+    let mut params = serde_json::json!({ "module": screen.module, "screen": screen.name });
+    let mut tile = format!("tile-module-{}-{}", screen.module, screen.name);
+    if let Some(subject) = subject {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        subject.to_string().hash(&mut h);
+        tile = format!("{tile}-{:016x}", h.finish());
+        params["subject"] = subject;
+    }
     let docked = crate::desktop::Docked {
         desktop: desktop.id.clone(),
-        tile: format!("tile-module-{}-{}", screen.module, screen.name),
+        tile,
         kind: KIND,
-        params,
+        params: params.to_string(),
         refused: "Could not show the screen",
     };
     crate::desktop::show_or_dock(state, shown, docked, tx);
+    Ok(())
 }
 
 #[cfg(test)]

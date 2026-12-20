@@ -84,8 +84,11 @@ module                  a folder in one profile that adds module screens,
 ├─ module version (0..n)  one applied state of the folder; like a release.
 │                       Undo runs the version before it
 ├─ module screen (0..n) a Luau script that draws
-│  └─ screen place (1)  where attn shows the module screen: a tile, the
-│                       sidebar or the title bar; like a mount point
+│  ├─ screen place (1)  where attn shows the module screen: a tile, the
+│  │                    sidebar or the title bar; like a mount point
+│  └─ screen subject (at most 1 per tile)  what a module screen in a tile is
+│                       open for, such as one agent; like the file in an
+│                       editor tab. Each screen subject has its own tile
 ├─ module data (0..n)   values of any shape that attn keeps for the module;
 │  │                    like a document
 │  └─ keyed list (0..n) a list in module data where each item has a key;

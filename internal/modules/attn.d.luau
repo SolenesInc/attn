@@ -162,6 +162,8 @@ declare attn: {
 	--                                              browser tile, default for the default browser; without
 	--                                              where, as a document's link opens for the keys held; the
 	--                                              default browser where attn shows no web pages
+	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
+	--                                              subject; module: the screen's own when absent
 	-- On the crew member that member names, a key of attn.crew:
 	--   crew.start               { member }       starts the member and shows its agent
 	--   crew.close               { member }       asks the member to close
@@ -180,6 +182,7 @@ declare attn: {
 	box: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
+	subject: () -> any?, -- what the screen's tile was opened for, kept for the tile's life; nil without one
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
 	-- handler waited on attn.run, only if the person has not typed in that field since the press.
@@ -217,7 +220,7 @@ declare ui: {
 	menu: (props: Props) -> any, -- { key, anchor, open, align, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
-	field: (props: Props) -> any, -- { key, label, placeholder, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's one-line text field
+	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n
 	icon: (name: string, props: Props?) -> any, -- one of attn's icons, { size, color }
 	well: (props: Props, children: { Child }?) -> any, -- { key }: attn's tonal well
 	image: (props: Props) -> any, -- { key, src, w, h, fit, radius, alt, help, onPress }: a picture from the module's files folder

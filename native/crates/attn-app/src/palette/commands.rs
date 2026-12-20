@@ -536,6 +536,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                     Action::ShowModuleScreen {
                         module: screen.module.clone(),
                         screen: screen.name.clone(),
+                        subject: None,
                     },
                 )
                 .describe("Put the module's screen in a tile on this desktop, or go to the tile that shows it"),

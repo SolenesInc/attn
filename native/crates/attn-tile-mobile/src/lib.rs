@@ -183,8 +183,11 @@ fn view(phone: &Phone, cx: &mut Cx<Phone>) -> El {
             TILE,
             &module.entry,
             &module.files,
-            phone.given.dark,
             None,
+            Given {
+                dark: phone.given.dark,
+                ..Given::default()
+            },
         )),
         (None, Some(script)) => Some(phone.scripts.draw(
             &(),

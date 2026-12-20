@@ -102,6 +102,7 @@ mod wire {
     mod module_menus;
     mod module_pictures;
     mod module_screens;
+    mod module_subjects;
     mod modules;
     mod new_agent;
     mod notebook;

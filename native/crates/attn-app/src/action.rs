@@ -74,7 +74,8 @@ macro_rules! actions {
             ClearDraggedWidths { desktop: String },
             UseDefaultTileWidth { desktop: String },
             ShowView { view: crate::home::BuiltInView },
-            ShowModuleScreen { module: String, screen: String },
+            /// `subject`: what the screen is opened for, as JSON text.
+            ShowModuleScreen { module: String, screen: String, subject: Option<String> },
             SortDesktops { profile: String },
             PutHomeBack { profile: String },
             SetDesktopOrder { profile: String, desktops: Vec<String> },

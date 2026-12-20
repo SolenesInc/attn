@@ -64,6 +64,7 @@ pub(super) fn tile(part: &ViewPart, doors: &Doors<'_>) -> El {
         commands: doors.commands.own_names(),
         dark: doors.room.t.dark,
         reduced_motion: doors.room.reduced_motion,
+        subject: Default::default(),
     };
     let version = doors.tile.given_version;
     let drawn = escape_leaves(doors.tile.scripts.draw(

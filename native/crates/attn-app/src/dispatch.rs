@@ -149,8 +149,16 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::BrowserDevTools => return Outcome::Unavailable,
         Action::NotebookOpenTile => crate::notebook::open_tile(state, tx),
         Action::ShowView { view } => crate::home::show_tile(state, view, tx),
-        Action::ShowModuleScreen { module, screen } => {
-            crate::module::show_tile(state, &module, &screen, tx)
+        Action::ShowModuleScreen {
+            module,
+            screen,
+            subject,
+        } => {
+            if let Err(why) =
+                crate::module::show_tile(state, &module, &screen, subject.as_deref(), tx)
+            {
+                state.window.notify(why, tx);
+            }
         }
         Action::OpenInEditor { session } => crate::editor::open_session(state, &session, tx),
         Action::OpenStake { session, seed } => {

@@ -43,6 +43,7 @@ pub struct Given {
     pub commands: Vec<String>,
     pub dark: bool,
     pub reduced_motion: bool,
+    pub subject: Data,
 }
 
 /// A change in a tile's script: it started, failed, was stopped or runs again, or the tile is
@@ -398,24 +399,22 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// The body of a module's screen drawn at `key`, its script `entry` among `files`, as
     /// [`Scripts::draw`] draws a view's tile, its `ui.image` parts showing `pictures`: none
-    /// where the host shows no pictures.
+    /// where the host shows no pictures. `given` holds the scheme and the subject the screen
+    /// was opened for, which the screen at `key` keeps for its life.
     pub fn draw_screen(
         &self,
         key: &K,
         name: &str,
         entry: &str,
         files: &Arc<BTreeMap<String, String>>,
-        dark: bool,
         pictures: Option<&Pictures>,
+        given: Given,
     ) -> El {
         let source = Source::Module {
             entry: entry.to_owned(),
             files: files.clone(),
         };
-        self.draw_source(key, name, source, u64::from(dark), pictures, || Given {
-            dark,
-            ..Given::default()
-        })
+        self.draw_source(key, name, source, u64::from(given.dark), pictures, || given)
     }
 
     fn draw_source(
@@ -489,6 +488,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             commands: given.commands.clone(),
             dark: given.dark,
             name: name.to_owned(),
+            subject: given.subject.clone(),
             ..Doors::default()
         }));
         let screen = Screen::new(self.shared.clone(), doors.clone());

@@ -4,7 +4,7 @@ use attn_ui::blocks::{MemberState, state_mark};
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
-use rune_kit::{MenuItem, Placement, TextInput};
+use rune_kit::{MenuItem, Placement, TextArea, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
@@ -437,11 +437,30 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
     })
 }
 
+/// A field's editor: one line, or the lines a script's `lines` asks for.
+#[allow(clippy::large_enum_variant)]
+enum Editor {
+    Line(TextInput),
+    Lines(TextArea),
+}
+
+/// `editor` with `built` applied to whichever editor it holds, as `e`.
+macro_rules! each {
+    ($editor:expr, $e:ident => $built:expr) => {
+        match $editor {
+            Editor::Line($e) => Editor::Line($built),
+            Editor::Lines($e) => Editor::Lines($built),
+        }
+    };
+}
+
 /// A script's `ui.field({ key = "note", placeholder = "Add a note", onSubmit = f })`: a one-line
 /// text field whose text, selection and undo the host keeps under the screen's name and `key`,
-/// outside the script, so they outlast a restart. `onChange` and `onSubmit` hear its `text`;
-/// with `clears = true`, a submit empties the field once `onSubmit` has its text. A picture
-/// pasted into it reaches `onPaste` as the host keeps it; pasted text goes into the field.
+/// outside the script, so they outlast a restart. With `lines = 4` it is a field of several
+/// lines, four tall, where Return adds a line and Cmd+Return or Ctrl+Return submits. `onChange`
+/// and `onSubmit` hear its `text`; with `clears = true`, a submit empties the field once
+/// `onSubmit` has its text. A picture pasted into it reaches `onPaste` as the host keeps it;
+/// pasted text goes into the field.
 fn field<S: 'static>(
     doors: SharedDoors,
     fields: Option<FieldsOf<S>>,
@@ -458,18 +477,26 @@ fn field<S: 'static>(
         let edit = (doors.borrow().fields.get(&key))
             .map_or_else(rune::TextEdit::default, |f| f.edit.clone());
         let t = tokens(args.dark());
-        let mut input = TextInput::new(&edit)
-            .label(args.string("label").unwrap_or(&key).to_owned())
-            .placeholder(args.string("placeholder").unwrap_or_default().to_owned());
+        let label = args.string("label").unwrap_or(&key).to_owned();
+        let placeholder = args.string("placeholder").unwrap_or_default().to_owned();
+        let mut input = match args.number("lines") {
+            None => Editor::Line(TextInput::new(&edit).label(label).placeholder(placeholder)),
+            Some(lines) => Editor::Lines(
+                TextArea::new(&edit)
+                    .rows(lines as usize)
+                    .label(label)
+                    .placeholder(placeholder),
+            ),
+        };
         if let Some(fields) = fields {
             let (at, named) = (name.clone(), key.clone());
-            input = input.on_edit(move |s: &mut S| fields(s).edit(&at, &named));
+            input = each!(input, e => e.on_edit(move |s: &mut S| fields(s).edit(&at, &named)));
             let text = move |s: &mut S, name: &str, key: &str| {
                 vec![("text", Data::from(fields(s).edit(name, key).text.clone()))]
             };
             let on_change = args.press_later("onChange");
             let (named, keyed, d) = (name.clone(), key.clone(), doors.clone());
-            input = input.on_change(move |s: &mut S, tx: &mut Tx| {
+            input = each!(input, e => e.on_change(move |s: &mut S, tx: &mut Tx| {
                 let field = fields(s).field(&named, &keyed);
                 field.typed += 1;
                 let field = field.clone();
@@ -478,7 +505,7 @@ fn field<S: 'static>(
                 if let Some(p) = &on_change {
                     p.run(s, tx, event);
                 }
-            });
+            }));
             let keys = TileKeys {
                 at: Rc::from(shown_as.as_str()),
                 bound: Rc::new(bound(args.data("keys"))),
@@ -490,7 +517,7 @@ fn field<S: 'static>(
             let empty_only = bound(args.data("whenEmpty"));
             if keys.press.is_some() {
                 let (name, key) = (name.clone(), key.clone());
-                input = input.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
                     let Some(named) = keys.bound_name(k) else {
                         return false;
                     };
@@ -501,12 +528,12 @@ fn field<S: 'static>(
                     }
                     keys.run(s, named, k, tx);
                     true
-                });
+                }));
             }
             let clears = args.flag("clears");
             if let Some(p) = args.press_later("onSubmit") {
                 let d = doors.clone();
-                input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
+                input = each!(input, e => e.on_submit(move |s: &mut S, tx: &mut Tx| {
                     let event = text(s, &name, &key);
                     if clears {
                         let field = fields(s).field(&name, &key);
@@ -514,11 +541,11 @@ fn field<S: 'static>(
                         d.borrow_mut().fields.insert(key.clone(), field.clone());
                     }
                     p.run(s, tx, event);
-                });
+                }));
             }
         }
         let on_focus = args.press_later("onFocus");
-        input = input.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
+        input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
             if let Some(fields) = fields
                 && !focused
             {
@@ -527,9 +554,9 @@ fn field<S: 'static>(
             if let Some(p) = &on_focus {
                 p.run(s, tx, vec![("focused", Data::Bool(focused))]);
             }
-        });
+        }));
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
-            input = input.on_input_paste(
+            input = each!(input, e => e.on_input_paste(
                 move |s: &mut S, content: &rune::ClipboardContent, tx: &mut Tx| {
                     let Some(image) = content.image().filter(|_| content.text().is_empty()) else {
                         return false;
@@ -538,9 +565,12 @@ fn field<S: 'static>(
                     p.run(s, tx, event);
                     true
                 },
-            );
+            ));
         }
-        let field: El = attn_ui::system::line_box(input, FieldState::Ready, &t).into();
+        let field: El = match input {
+            Editor::Line(line) => attn_ui::system::line_box(line, FieldState::Ready, &t).into(),
+            Editor::Lines(lines) => attn_ui::system::area_box(lines, FieldState::Ready, &t).into(),
+        };
         Ok(field.key(shown_as))
     })
     .props(|n| {
@@ -548,6 +578,7 @@ fn field<S: 'static>(
             n,
             "label"
                 | "placeholder"
+                | "lines"
                 | "clears"
                 | "onChange"
                 | "onSubmit"

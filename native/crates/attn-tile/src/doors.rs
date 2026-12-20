@@ -42,6 +42,9 @@ pub(crate) struct Doors {
     /// a render reuses runs no node.
     pub(crate) drops: BTreeMap<String, String>,
     pub(crate) name: String,
+    /// What the screen was opened for, as `attn.subject()` gives it: nil when it was opened for
+    /// nothing.
+    pub(crate) subject: Data,
     /// The screen's fields as its last render got them, and as the person and the script changed
     /// them since.
     pub(crate) fields: BTreeMap<String, crate::fields::Field>,
@@ -113,6 +116,7 @@ impl Doors {
             size: self.size,
             dark: self.dark,
             name: std::mem::take(&mut self.name),
+            subject: std::mem::take(&mut self.subject),
             ..Doors::default()
         };
     }
@@ -251,7 +255,8 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 /// drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts `text` in the
 /// screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and after the
 /// handler waited on `attn.run` only if the person has not typed in that field since the press;
-/// `attn.text(key)` is the text of that field.
+/// `attn.text(key)` is the text of that field; `attn.subject()` is what the screen was opened
+/// for, or nil.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -322,6 +327,12 @@ pub(crate) fn bind_attn(
                 d.texts.push((key, text));
                 Ok(true)
             })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "subject",
+        host.lua()
+            .create_function(move |_, ()| Ok(d.borrow().subject.clone()))?,
     )?;
     let d = doors.clone();
     m.raw_set(
