@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/launchcontract"
@@ -42,6 +43,7 @@ type internalSpawnPolicy struct {
 	start                 *checkout.Admission
 	requester             *wsClient
 	opener                terminalClient
+	bot                   *bot.Bot
 }
 
 type spawnRequest struct {
@@ -484,7 +486,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 	plan.spawnOpts.ID = terminal
 	plan.launchSession = d.spawnSessionRecord(req)
 	session := plan.launchSession
-	if err := d.store.AddCheckedUnlessTeardown(session, req.chosenLabel()); err != nil {
+	if err := d.addSpawnedSession(req, session); err != nil {
 		plan.rollback(d, msg.ID)
 		return &spawnOutcome{err: fmt.Errorf("persist session launch intent: %w", err)}
 	}
@@ -563,6 +565,13 @@ func (d *Daemon) abandonSpawn(req *spawnRequest, plan *spawnPlan, previousLifeti
 		_ = d.store.SetSessionLifetime(req.msg.ID, previousLifetime)
 	}
 	plan.rollback(d, req.msg.ID)
+}
+
+func (d *Daemon) addSpawnedSession(req *spawnRequest, session *protocol.Session) error {
+	if made := req.policy.bot; made != nil {
+		return d.store.AddBotChat(session, *made, busFact(FactBotChanged, made.ID))
+	}
+	return d.store.AddCheckedUnlessTeardown(session, req.chosenLabel())
 }
 
 func (req *spawnRequest) chosenLabel() string {

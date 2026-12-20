@@ -51,6 +51,9 @@ var Placements = map[string][]Placement{
 	"automation_set_enabled":         {Placement{LocatorHome, ""}},
 	"automation_validate":            {Placement{LocatorHome, ""}},
 	"background_task_started":        {Placement{LocatorHere, ""}},
+	"bot_new":                        {Placement{LocatorHome, ""}},
+	"bot_remove":                     {Placement{LocatorHome, ""}},
+	"bot_set":                        {Placement{LocatorHome, ""}},
 	"brout_apply":                    {Placement{LocatorHome, ""}},
 	"brout_test":                     {Placement{LocatorHome, ""}},
 	"browse_directory":               {Placement{LocatorMachine, "host"}, Placement{LocatorHere, ""}},
@@ -579,6 +582,42 @@ func (m BackgroundTaskStartedMessage) Placement() Placement {
 }
 
 func (m BackgroundTaskStartedMessage) Locate() string {
+	return ""
+}
+
+func (BotNewMessage) CommandName() string {
+	return "bot_new"
+}
+
+func (m BotNewMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotNewMessage) Locate() string {
+	return ""
+}
+
+func (BotRemoveMessage) CommandName() string {
+	return "bot_remove"
+}
+
+func (m BotRemoveMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotRemoveMessage) Locate() string {
+	return ""
+}
+
+func (BotSetMessage) CommandName() string {
+	return "bot_set"
+}
+
+func (m BotSetMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m BotSetMessage) Locate() string {
 	return ""
 }
 

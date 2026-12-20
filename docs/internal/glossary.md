@@ -8,6 +8,7 @@ profile                 a separate world for the user's work; like a tenant
 ├─ flow (1)
 ├─ ledger (1)
 ├─ crew member (0..n)   at most 1 is the chief
+├─ bot (0..n)
 ├─ automation (0..n)
 └─ garden (1)
 ```
@@ -418,6 +419,20 @@ mail-started session    a session attn started because items arrived for the
 close                   the member files a letter and its session ends
 apply                   puts a member's saved settings into their current
                         session
+```
+
+```text
+bot                     a permanent agent that the user messages at any time;
+│                       like a personal assistant. Bots stand beside the crew
+│                       and share nothing with them
+├─ instructions (1)     the text attn gives the bot's agent with its own;
+│                       like a system prompt
+├─ bot chat (1)         the bot's one chat with the user; it ends only when
+│                       the bot is removed
+├─ bot page (1)         the bot's profile and instructions, shown beside the
+│                       bot chat
+└─ bot folder (1)       the folder in the profile's Notebook where the bot
+                        works; it stays when the bot is removed
 ```
 
 ```text

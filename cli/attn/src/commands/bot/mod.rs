@@ -1,0 +1,133 @@
+mod help_generated;
+mod table_generated;
+
+use super::{Run, Stop, print_stdout};
+use crate::client::Reply;
+use crate::command::{self, Command, Family, Parsed};
+use std::fmt::Write as _;
+
+use attn_protocol::{Bot as BotRecord, BotListResult, BotRemoveResult};
+
+struct Bot;
+
+pub fn run(run: &mut Run<'_>, args: &[String]) -> Result<(), Stop> {
+    command::run_group(run, &Bot, args)
+}
+
+impl Family for Bot {
+    fn group(&self) -> &'static str {
+        "bot"
+    }
+
+    fn flags(&self) -> &'static [&'static str] {
+        table_generated::FLAGS
+    }
+
+    fn commands(&self) -> &'static [Command] {
+        table_generated::COMMANDS
+    }
+
+    fn group_help(&self) -> &'static str {
+        help_generated::GROUP_HELP
+    }
+
+    fn help(&self, verb: &str) -> &'static str {
+        help_generated::help(verb)
+    }
+
+    fn usage(&self, verb: &str) -> &'static str {
+        help_generated::usage(verb)
+    }
+
+    fn present(
+        &self,
+        run: &mut Run<'_>,
+        cmd: &Command,
+        _parsed: &Parsed,
+        reply: &Reply,
+    ) -> Result<(), Stop> {
+        let result = command::result(reply);
+        let out = match cmd.name {
+            "ls" => {
+                let listed: BotListResult = command::decode(run, self, cmd, &result)?;
+                table(&listed.bots)
+            }
+            "show" => {
+                let bot: BotRecord = command::decode(run, self, cmd, &result)?;
+                shown(&bot)
+            }
+            "remove" => {
+                let removed: BotRemoveResult = command::decode(run, self, cmd, &result)?;
+                format!("{}: removed; its bot folder stays\n", removed.bot)
+            }
+            _ => {
+                let bot: BotRecord = command::decode(run, self, cmd, &result)?;
+                summary(&bot)
+            }
+        };
+        print_stdout(&out);
+        Ok(())
+    }
+}
+
+fn summary(bot: &BotRecord) -> String {
+    let mut out = format!("{} ({})\n", bot.name, bot.id);
+    let _ = writeln!(out, "chat: {}", bot.session_id);
+    let _ = writeln!(out, "folder: {}", bot.folder);
+    out
+}
+
+fn shown(bot: &BotRecord) -> String {
+    let mut out = summary(bot);
+    if let Some(description) = bot.description.as_deref().filter(|d| !d.is_empty()) {
+        let _ = writeln!(out, "description: {description}");
+    }
+    if bot.instructions.is_empty() {
+        out.push_str("instructions: none\n");
+    } else {
+        let _ = writeln!(
+            out,
+            "instructions (version {}):\n{}",
+            bot.instructions_version,
+            bot.instructions.trim_end()
+        );
+    }
+    out
+}
+
+const HEADER: [&str; 4] = ["BOT", "ID", "CHAT", "LAST LINE"];
+
+fn table(bots: &[BotRecord]) -> String {
+    let rows = bots
+        .iter()
+        .map(|bot| {
+            [
+                bot.name.clone(),
+                bot.id.clone(),
+                bot.session_id.clone(),
+                bot.last_line.clone().unwrap_or_default(),
+            ]
+        })
+        .collect();
+    aligned(HEADER, rows)
+}
+
+fn aligned<const N: usize>(header: [&str; N], rows: Vec<[String; N]>) -> String {
+    let mut widths = header.map(str::len);
+    for row in &rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+    let mut out = String::new();
+    for cells in std::iter::once(header.map(String::from)).chain(rows) {
+        let line: Vec<String> = cells
+            .iter()
+            .zip(widths)
+            .map(|(cell, width)| format!("{cell:<width$}"))
+            .collect();
+        out.push_str(line.join("   ").trim_end());
+        out.push('\n');
+    }
+    out
+}

@@ -111,6 +111,7 @@ const (
 	FactCrewBound              = "crew.bound"
 	FactCrewReleased           = "crew.released"
 	FactCrewUpdated            = "crew.updated"
+	FactBotChanged             = "bot.changed"
 	FactQuickCaptureRead       = "quick_capture.read"
 	FactSeedAuthorizationTyped = "seed_authorization.typed"
 	FactInboxRingReturned      = "inbox.ring_returned"
@@ -319,6 +320,10 @@ func buildWireProjections() []projection {
 			apply:  func(d *Daemon, _ bus.Event) { d.projectCrewRoster() },
 		},
 		{
+			filter: bus.Filter{FactBotChanged},
+			apply:  func(d *Daemon, _ bus.Event) { d.projectBots() },
+		},
+		{
 			filter: bus.Filter{"pr.*"},
 			apply:  func(d *Daemon, _ bus.Event) { d.projectPRsUpdated() },
 		},
@@ -383,6 +388,10 @@ func buildWireProjections() []projection {
 				if ev.Subject == setting.GardenV2Enabled.Key {
 					d.projectGardenBeds()
 					d.projectGardenSeeds()
+				}
+				switch ev.Subject {
+				case setting.BotsEnabled.Key, setting.ChatAgentsEnabled.Key, setting.ModulesEnabled.Key:
+					d.projectBots()
 				}
 			},
 		},

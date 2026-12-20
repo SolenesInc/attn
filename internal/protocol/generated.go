@@ -2356,6 +2356,99 @@ type BackgroundTaskWake string
 const BackgroundTaskWakeEachEvent BackgroundTaskWake = "each_event"
 const BackgroundTaskWakeExit BackgroundTaskWake = "exit"
 
+type Bot struct {
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// Folder corresponds to the JSON schema field "folder".
+	Folder string `json:"folder"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Instructions corresponds to the JSON schema field "instructions".
+	Instructions string `json:"instructions"`
+
+	// InstructionsVersion corresponds to the JSON schema field
+	// "instructions_version".
+	InstructionsVersion int `json:"instructions_version"`
+
+	// LastLine corresponds to the JSON schema field "last_line".
+	LastLine *string `json:"last_line,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+type BotListResult struct {
+	// Bots corresponds to the JSON schema field "bots".
+	Bots []Bot `json:"bots"`
+}
+
+type BotNewMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type BotRemoveMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type BotRemoveResult struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+}
+
+type BotSetMessage struct {
+	// Bot corresponds to the JSON schema field "bot".
+	Bot string `json:"bot"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// Instructions corresponds to the JSON schema field "instructions".
+	Instructions *string `json:"instructions,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name *string `json:"name,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type BotsUpdatedMessage struct {
+	// Bots corresponds to the JSON schema field "bots".
+	Bots []Bot `json:"bots"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+}
+
 type BroutApplyMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -9383,6 +9476,9 @@ type InitialStateMessage struct {
 
 	// Authors corresponds to the JSON schema field "authors".
 	Authors []AuthorState `json:"authors,omitempty,omitzero"`
+
+	// Bots corresponds to the JSON schema field "bots".
+	Bots []Bot `json:"bots,omitempty,omitzero"`
 
 	// Crew corresponds to the JSON schema field "crew".
 	Crew []CrewMember `json:"crew,omitempty,omitzero"`
@@ -17348,6 +17444,9 @@ type Session struct {
 
 	// AutomationsQueue corresponds to the JSON schema field "automations_queue".
 	AutomationsQueue *bool `json:"automations_queue,omitempty,omitzero"`
+
+	// Bot corresponds to the JSON schema field "bot".
+	Bot *string `json:"bot,omitempty,omitzero"`
 
 	// Branch corresponds to the JSON schema field "branch".
 	Branch *string `json:"branch,omitempty,omitzero"`

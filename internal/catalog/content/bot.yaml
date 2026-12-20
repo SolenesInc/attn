@@ -1,0 +1,93 @@
+# The bot family: a profile's bots, each with its bot chat, instructions and bot folder.
+groups:
+  - name: bot
+    usage: "<command>"
+    summary: "make, change and remove bots, permanent agents you message at any time"
+    map:
+      setting: bots_enabled
+      rows:
+        - {need: "Make, change or remove a bot", tools: [bot_new]}
+    doc: |
+      A bot is a permanent agent that the person messages at any time. Each bot has one bot chat, which ends only when the bot is removed, instructions that attn gives its agent with its own, and a bot folder in the profile's Notebook, where it works. A bot is named by its name in your profile, compared without case, or by its id. The bot chat's label is always the bot's name, so renaming the chat renames the bot. Requires the experimental settings `bots_enabled`, `chat_agents_enabled` and `modules_enabled`.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the bots of this profile; required outside attn when several profiles exist"}
+    sections:
+      - title: Commands
+        commands: [bot ls, bot show, bot new, bot set, bot remove]
+
+commands:
+  - name: bot ls
+    summary: list this profile's bots
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Lists this profile's bots by name, each with its bot chat and the first line of its last message.
+    result: BotListResult
+
+  - name: bot show
+    summary: read a bot, with its instructions
+    runs: home
+    grant: full
+    effect: read
+    doc: |
+      Reads one bot: its name, description, instructions and their version, its bot folder and its bot chat.
+    args:
+      - {name: bot, type: bot, required: true, cli: pos}
+    result: Bot
+    errors:
+      - {code: not_found, fix: "Name a bot that bot_ls lists."}
+
+  - name: bot new
+    summary: make a bot, with its bot chat and bot folder
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Makes a bot in this profile. Its bot folder is bots/<name>/ in the profile's Notebook, in lower case with each run of other characters one dash, and bots/<name>-2/ when that folder is taken. Its bot chat starts as a new chat does, on `new_chat_harness`, `new_chat_model` and `new_chat_effort`, with no message, and works in the bot folder. It has no instructions until you set them with `bot_set`.
+    args:
+      - {name: name, type: text, required: true, cli: pos, placeholder: "<name>", doc: "the bot's name, unique in its profile"}
+    result: Bot
+    receipt: [id, name, folder, session_id]
+    errors:
+      - {code: bad_name, fix: "Give the bot a name of one line that does not look like a bot id."}
+      - {code: exists, fix: "Pick another {name}, or change that bot with bot_set."}
+    examples:
+      - {name: Ledger}
+
+  - name: bot set
+    summary: change a bot's name, description, instructions or model
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Changes only what you pass. A new name renames the bot and its bot chat together; its bot folder keeps its name. New `instructions` replace the old ones and reach the bot's agent at its next run, with the conversation kept. `model` and `effort` change the bot chat's model, as a pick in the chat does.
+    args:
+      - {name: bot, type: bot, required: true, cli: pos}
+      - {name: name, type: text, cli: "--name", doc: "the bot's new name, unique in its profile"}
+      - {name: description, type: clearable, cli: "--description", doc: "what the bot is for; empty clears it"}
+      - {name: instructions, type: clearable, cli: "--instructions-file", file: true, placeholder: "<file|->", doc: "the bot's instructions; on the command line, a file, or - to read them from a pipe; empty clears them"}
+      - {name: model, type: name, cli: "--model", doc: "the bot chat's model"}
+      - {name: effort, type: name, cli: "--effort", placeholder: "<level>", doc: "the bot chat's effort"}
+    result: Bot
+    receipt: [id, name, instructions_version]
+    errors:
+      - {code: nothing_to_set, usage: true, fix: "Pass at least one of {name}, {description}, {instructions}, {model} or {effort}."}
+      - {code: not_found, fix: "Name a bot that bot_ls lists."}
+      - {code: bad_name, fix: "Give the bot a name of one line that does not look like a bot id."}
+      - {code: exists, fix: "Pick a {name} no other bot of the profile has."}
+    examples:
+      - {bot: ledger, description: "Tracks subscriptions and warns before renewals"}
+
+  - name: bot remove
+    summary: remove a bot and its bot chat, keeping its bot folder
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Removes the bot and ends its bot chat, which is the only way that chat ends. Its bot folder stays, with everything the bot wrote there.
+    args:
+      - {name: bot, type: bot, required: true, cli: pos}
+    result: BotRemoveResult
+    errors:
+      - {code: not_found, fix: "Name a bot that bot_ls lists."}

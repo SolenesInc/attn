@@ -1,0 +1,210 @@
+package daemon_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func turnBotsOn(t *testing.T, app *testworld.Peer) {
+	t.Helper()
+	for _, key := range []string{"chat_agents_enabled", "modules_enabled", "bots_enabled"} {
+		setSetting(t, app, key, "true")
+	}
+}
+
+func runBot[T any](t *testing.T, cli *client.Client, name string, args any) T {
+	t.Helper()
+	var out T
+	if err := cli.RunCommand(name, "", args, &out); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return out
+}
+
+func refusedBot(t *testing.T, cli *client.Client, name string, args any) (code, message string) {
+	t.Helper()
+	var out map[string]any
+	err := cli.RunCommand(name, "", args, &out)
+	if err == nil {
+		t.Fatalf("%s was not refused: %v", name, out)
+	}
+	return docRefusal(err)
+}
+
+func listedBots(t *testing.T, cli *client.Client) []protocol.Bot {
+	t.Helper()
+	return runBot[protocol.BotListResult](t, cli, "bot ls", command.BotLsArgs{}).Bots
+}
+
+func botMessages(id string) map[string]any {
+	return map[string]any{
+		"bot_new":    protocol.BotNewMessage{Cmd: protocol.CmdBotNew, RequestID: "new-" + id, Name: "Ledger"},
+		"bot_set":    protocol.BotSetMessage{Cmd: protocol.CmdBotSet, RequestID: "set-" + id, Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
+		"bot_remove": protocol.BotRemoveMessage{Cmd: protocol.CmdBotRemove, RequestID: "remove-" + id, Bot: "Ledger"},
+	}
+}
+
+func TestEveryWayToMakeChangeOrRemoveABotIsRefusedWithTheSettingThatIsOff(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	agent := launchedToolsCaller(t, w, w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))
+	commands := map[string]any{
+		"bot new":    command.BotNewArgs{Name: "Ledger"},
+		"bot set":    command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr("Rhyme.")},
+		"bot remove": command.BotRemoveArgs{Bot: "Ledger"},
+		"bot ls":     command.BotLsArgs{},
+	}
+	tools := map[string]map[string]any{
+		"bot_new":    {"name": "Ledger"},
+		"bot_set":    {"bot": "Ledger", "instructions": "Rhyme."},
+		"bot_remove": {"bot": "Ledger"},
+	}
+	refusesNaming := func(step, setting string) {
+		t.Helper()
+		for name, args := range commands {
+			if _, message := refusedBot(t, cli, name, args); !strings.Contains(message, setting) {
+				t.Errorf("%s: attn %s = %q, want a refusal naming %s", step, name, message, setting)
+			}
+		}
+		for tool, args := range tools {
+			result, err := agent.call(t, tool, args)
+			if err != nil || !result.IsError || !strings.Contains(resultText(result), setting) {
+				t.Errorf("%s: the tool %s = %q (%v), want a refusal naming %s", step, tool, resultText(result), err, setting)
+			}
+		}
+		for name, message := range botMessages(setting) {
+			request := map[string]string{"bot_new": "new-", "bot_set": "set-", "bot_remove": "remove-"}[name] + setting
+			answer := outcomeOf(app, message, request)
+			if answer.Outcome != protocol.CommandOutcomeRefused || !strings.Contains(protocol.Deref(answer.Reason), setting) {
+				t.Errorf("%s: the app's %s = %+v, want refused naming %s", step, name, answer, setting)
+			}
+		}
+	}
+
+	refusesNaming("with every setting off", "bots_enabled")
+	setSetting(t, app, "bots_enabled", "true")
+	refusesNaming("with bots on and chats off", "chat_agents_enabled")
+	setSetting(t, app, "chat_agents_enabled", "true")
+	refusesNaming("with bots and chats on and modules off", "modules_enabled")
+	setSetting(t, app, "modules_enabled", "true")
+	if bots := listedBots(t, cli); len(bots) != 0 {
+		t.Fatalf("with every setting on and no bot made, bot ls = %+v", bots)
+	}
+}
+
+func TestABotIsMadeWithItsChatAndFolderAndItsChatClosesOnlyWhenTheBotIsRemoved(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	if filepath.Base(made.Folder) != "ledger" || filepath.Base(filepath.Dir(made.Folder)) != "bots" {
+		t.Errorf("the new bot's folder is %s, want <Notebook>/bots/ledger", made.Folder)
+	}
+	if info, err := os.Stat(made.Folder); err != nil || !info.IsDir() {
+		t.Fatalf("the bot folder %s: %v", made.Folder, err)
+	}
+	chat := testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool {
+		return s.Kind == protocol.SessionKindChat && s.Label == "Ledger" && protocol.Deref(s.Bot) == made.ID && s.Directory == made.Folder
+	})
+	if chat.Agent != "claude" {
+		t.Errorf("the bot chat runs %s, want the new chat default, claude", chat.Agent)
+	}
+	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+		return len(m.Bots) == 1 && m.Bots[0].ID == made.ID
+	})
+
+	if code, message := refusedBot(t, cli, "bot new", command.BotNewArgs{Name: "LEDGER"}); code != "exists" {
+		t.Errorf("a second bot named LEDGER = %s %q, want exists", code, message)
+	}
+	if code, _ := refusedBot(t, cli, "bot new", command.BotNewArgs{Name: made.ID}); code != "bad_name" {
+		t.Errorf("a bot named like an id = %s, want bad_name", code)
+	}
+
+	closing := outcomeOf(app, protocol.UnregisterMessage{Cmd: protocol.CmdUnregister, ID: made.SessionID, RequestID: protocol.Ptr("close-bot-chat")}, "close-bot-chat")
+	if closing.Outcome != protocol.CommandOutcomeRefused || !strings.Contains(protocol.Deref(closing.Reason), "attn bot remove") {
+		t.Errorf("closing the bot chat = %+v, want refused saying to remove the bot", closing)
+	}
+	if _, err := cli.AgentClose(string(made.SessionID), made.SessionID, "done"); err == nil {
+		t.Errorf("the bot chat closed itself, want it refused while the bot exists")
+	}
+
+	renamed := outcomeOf(app, protocol.RenameSessionMessage{Cmd: protocol.CmdRenameSession, SessionID: made.SessionID, Label: "Books", RequestID: protocol.Ptr("rename-bot-chat")}, "rename-bot-chat")
+	if renamed.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("renaming the bot chat = %+v, want ok", renamed)
+	}
+	if shown := runBot[protocol.Bot](t, cli, "bot show", command.BotShowArgs{Bot: "books"}); shown.ID != made.ID || shown.Name != "Books" {
+		t.Errorf("after the chat was renamed Books, bot show books = %+v", shown)
+	}
+	runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: made.ID, Name: "Ledger"})
+	testworld.AwaitSession(app, string(made.SessionID), func(s protocol.Session) bool { return s.Label == "Ledger" })
+
+	removed := runBot[protocol.BotRemoveResult](t, cli, "bot remove", command.BotRemoveArgs{Bot: "ledger"})
+	if removed.Bot != made.ID {
+		t.Errorf("bot remove = %+v, want %s", removed, made.ID)
+	}
+	awaitClosed(app, string(made.SessionID))
+	if bots := listedBots(t, cli); len(bots) != 0 {
+		t.Errorf("after the remove, bot ls = %+v", bots)
+	}
+	if _, err := os.Stat(made.Folder); err != nil {
+		t.Errorf("the removed bot's folder %s is gone: %v", made.Folder, err)
+	}
+	again := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	if filepath.Base(again.Folder) != "ledger-2" {
+		t.Errorf("a new Ledger beside the kept folder has the folder %s, want ledger-2", again.Folder)
+	}
+}
+
+func TestABotsInstructionsAreSetFromTheCommandTheToolAndTheApp(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	agent := launchedToolsCaller(t, w, w.Launched(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))
+
+	result, err := agent.call(t, "bot_new", map[string]any{"name": "Atlas"})
+	if err != nil || result.IsError {
+		t.Fatalf("the tool bot_new = %q (%v)", resultText(result), err)
+	}
+	set := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "atlas", Instructions: protocol.Ptr("Answer in one line."), Description: protocol.Ptr("Plans the day")})
+	if set.Instructions != "Answer in one line." || set.InstructionsVersion != 1 || protocol.Deref(set.Description) != "Plans the day" {
+		t.Errorf("bot set = %+v, want the instructions at version 1 and the description", set)
+	}
+	if same := runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "atlas", Instructions: protocol.Ptr("Answer in one line.")}); same.InstructionsVersion != 1 {
+		t.Errorf("setting the same instructions again counts version %d, want 1", same.InstructionsVersion)
+	}
+	if code, _ := refusedBot(t, cli, "bot set", command.BotSetArgs{Bot: "atlas"}); code != "nothing_to_set" {
+		t.Errorf("bot set with nothing = %s, want nothing_to_set", code)
+	}
+	if result, err := agent.call(t, "bot_set", map[string]any{"bot": "atlas", "instructions": "Answer in Portuguese."}); err != nil || result.IsError {
+		t.Fatalf("the tool bot_set = %q (%v)", resultText(result), err)
+	}
+	if answer := outcomeOf(app, protocol.BotSetMessage{Cmd: protocol.CmdBotSet, RequestID: "app-set", Bot: "Atlas", Instructions: protocol.Ptr("Answer in French.")}, "app-set"); answer.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("the app's bot_set = %+v", answer)
+	}
+	shown := runBot[protocol.Bot](t, cli, "bot show", command.BotShowArgs{Bot: "Atlas"})
+	if shown.Instructions != "Answer in French." || shown.InstructionsVersion != 3 {
+		t.Errorf("after the tool and the app set it, bot show = %q at version %d, want French at version 3", shown.Instructions, shown.InstructionsVersion)
+	}
+	if result, err := agent.call(t, "bot_remove", map[string]any{"bot": "atlas"}); err != nil || result.IsError {
+		t.Fatalf("the tool bot_remove = %q (%v)", resultText(result), err)
+	}
+	awaitClosed(app, string(shown.SessionID))
+	if answer := outcomeOf(app, protocol.BotRemoveMessage{Cmd: protocol.CmdBotRemove, RequestID: "app-remove", Bot: "Atlas"}, "app-remove"); answer.Outcome != protocol.CommandOutcomeRefused {
+		t.Errorf("the app removing a bot that is gone = %+v, want refused", answer)
+	}
+	if answer := outcomeOf(app, protocol.BotNewMessage{Cmd: protocol.CmdBotNew, RequestID: "app-new", Name: "Atlas"}, "app-new"); answer.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("the app's bot_new = %+v", answer)
+	}
+	if bots := listedBots(t, cli); len(bots) != 1 || bots[0].Name != "Atlas" {
+		t.Errorf("after the app made Atlas again, bot ls = %+v", bots)
+	}
+}

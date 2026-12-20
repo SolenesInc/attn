@@ -25,6 +25,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "artifact", usage: "artifact <command>", summary: "publish a web page the user opens from an ask", hidden: false },
     TopLevel { name: "ask", usage: "ask [list|show|amend|close]", summary: "ask the user something they answer from attn", hidden: false },
     TopLevel { name: "automation", usage: "automation <command>", summary: "run an agent on a schedule or an event", hidden: false },
+    TopLevel { name: "bot", usage: "bot <command>", summary: "make, change and remove bots, permanent agents you message at any time", hidden: false },
     TopLevel { name: "brout", usage: "brout <command>", summary: "the home's decision models", hidden: false },
     TopLevel { name: "browser", usage: "browser <command>", summary: "use the in-app browser", hidden: false },
     TopLevel { name: "bus", usage: "bus <command>", summary: "event bus: consumer cursors, lag, kill switch", hidden: false },

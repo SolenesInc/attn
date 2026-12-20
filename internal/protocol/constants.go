@@ -359,6 +359,9 @@ const (
 	CmdBrowserControlResult       = "browser_control_result"
 	CmdAppPerformanceResult       = "app_performance_result"
 	CmdRenameSession              = "rename_session"
+	CmdBotNew                     = "bot_new"
+	CmdBotSet                     = "bot_set"
+	CmdBotRemove                  = "bot_remove"
 	CmdSetSessionContextWindowCap = "set_session_context_window_cap"
 )
 
@@ -483,6 +486,7 @@ const (
 	EventSeedBedSetResult                = "seed_bed_set_result"
 	EventSeedWaitEndResult               = "seed_wait_end_result"
 	EventCrewUpdated                     = "crew_updated"
+	EventBotsUpdated                     = "bots_updated"
 	EventCrewCharterGetResult            = "crew_charter_get_result"
 	EventCrewCharterSetResult            = "crew_charter_set_result"
 	EventCrewHandoffsGetResult           = "crew_handoffs_get_result"

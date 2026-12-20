@@ -2362,6 +2362,7 @@ func (d *Daemon) closeSession(sessionID protocol.SessionID, closed store.Session
 }
 
 func (d *Daemon) closeSessionRecord(sessionID protocol.SessionID, closed store.SessionClose) (store.SessionClosure, error) {
+	closed.BotRemoved = FactBotChanged
 	if session := d.store.Get(sessionID); session != nil && session.Agent == protocol.AgentShellValue {
 		d.decorateSessionWithTitle(session)
 		closed.FallbackLabel = protocol.Deref(session.Title)
@@ -3555,6 +3556,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	d.decorateChiefOfStaff(clone, chiefs)
 	d.decorateDelegatedFromChief(clone, delegatedFromChief)
 	d.decorateCrewMember(clone, crewBySession)
+	d.decorateBot(clone)
 	d.decorateSessionSeed(clone, seedBySession)
 	d.decorateSessionDispatcher(clone, dispatcherBySession, parties)
 	d.decorateSessionRouting(clone, routings, dispatcherBySession)

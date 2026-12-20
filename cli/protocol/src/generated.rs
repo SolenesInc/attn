@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f4ab2c7658ef";
+pub const PROTOCOL_VERSION: &str = "83892e389e49";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -2545,6 +2545,131 @@ impl BackgroundTaskStartedMessage {
     }
 }
 pub type BackgroundTaskWake = String;
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Bot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub folder: String,
+    pub id: String,
+    pub instructions: String,
+    pub instructions_version: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_line: Option<String>,
+    pub name: String,
+    pub profile_id: String,
+    pub session_id: SessionID,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BotListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub bots: Vec<Bot>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotNewMessage {
+    pub cmd: String,
+    pub name: String,
+    pub request_id: String,
+}
+
+impl Default for BotNewMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "bot_new".to_string(),
+            name: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl BotNewMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotRemoveMessage {
+    pub bot: String,
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl Default for BotRemoveMessage {
+    fn default() -> Self {
+        Self {
+            bot: Default::default(),
+            cmd: "bot_remove".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl BotRemoveMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct BotRemoveResult {
+    pub bot: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotSetMessage {
+    pub bot: String,
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub request_id: String,
+}
+
+impl Default for BotSetMessage {
+    fn default() -> Self {
+        Self {
+            bot: Default::default(),
+            cmd: "bot_set".to_string(),
+            description: Default::default(),
+            instructions: Default::default(),
+            name: Default::default(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl BotSetMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BotsUpdatedMessage {
+    #[serde(deserialize_with = "null_as_default")]
+    pub bots: Vec<Bot>,
+    pub event: String,
+    pub profile_id: String,
+}
+
+impl Default for BotsUpdatedMessage {
+    fn default() -> Self {
+        Self {
+            bots: Default::default(),
+            event: "bots_updated".to_string(),
+            profile_id: Default::default(),
+        }
+    }
+}
+
+impl BotsUpdatedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroutApplyMessage {
     pub cmd: String,
@@ -11236,6 +11361,8 @@ pub struct InitialStateMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub authors: Option<Vec<AuthorState>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bots: Option<Vec<Bot>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crew: Option<Vec<CrewMember>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daemon_instance_id: Option<String>,
@@ -11295,6 +11422,7 @@ impl Default for InitialStateMessage {
         Self {
             asks: Default::default(),
             authors: Default::default(),
+            bots: Default::default(),
             crew: Default::default(),
             daemon_instance_id: Default::default(),
             desktops: Default::default(),
@@ -19800,6 +19928,8 @@ pub struct Session {
     pub automation: Option<AutomationProvenance>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automations_queue: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

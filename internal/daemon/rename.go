@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/store"
 )
 
 func (d *Daemon) handleRenameSession(client *wsClient, msg *protocol.RenameSessionMessage) {
@@ -37,6 +38,10 @@ func (d *Daemon) renameSession(msg *protocol.RenameSessionMessage) error {
 	}
 	if label == "" && session.Agent != protocol.AgentShellValue {
 		return fmt.Errorf("name cannot be empty for an agent; only shell terminals have automatic titles")
+	}
+	if b, ok := d.botOfSession(sessionID); ok {
+		_, err := d.setBot(d.life.Context(), b.ProfileID, b.ID, botChange{BotChange: store.BotChange{Name: &label}})
+		return err
 	}
 	if err := d.store.UpdateSessionLabel(sessionID, label, busFact(FactSessionRenamed, string(sessionID))); err != nil {
 		return err

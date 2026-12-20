@@ -616,6 +616,7 @@ func (d *Daemon) sendInitialState(client *wsClient, stages *commandStages) {
 		Settings:               d.settingsSnapshot(d.profileForClient(client)),
 		Warnings:               d.getWarnings(),
 		Crew:                   state.Crew,
+		Bots:                   d.botsFor(client.selectedProfile()),
 		Asks:                   d.asksSnapshot(client.selectedProfile(), d.asks()).Asks,
 		Vents:                  d.ventsSnapshot(client.selectedProfile()).Vents,
 		Outposts:               outposts.Outposts,
@@ -1654,6 +1655,8 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdRenameSession:
 		rename := msg.(*protocol.RenameSessionMessage)
 		d.inSessionOrder(client, rename.SessionID, func() { d.handleRenameSession(client, rename) })
+	case protocol.CmdBotNew, protocol.CmdBotSet, protocol.CmdBotRemove:
+		d.life.Go("handleBotMessage", func() { d.handleBotMessage(client, msg) })
 	default:
 		if h, ok := d.clientCommands[cmd]; ok {
 			d.life.Go("handleClientCommand:"+cmd, func() {

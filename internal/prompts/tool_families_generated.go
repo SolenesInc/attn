@@ -17,6 +17,7 @@ var catalogFamilies = map[string]bool{
 	"artifact":           true,
 	"ask":                true,
 	"automation":         true,
+	"bot":                true,
 	"brout":              false,
 	"browser":            true,
 	"bus":                false,

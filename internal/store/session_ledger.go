@@ -26,6 +26,7 @@ type SessionClose struct {
 	By            who.Actor
 	Reason        string
 	FallbackLabel string
+	BotRemoved    string
 }
 
 type SessionLedgerScope string
@@ -189,6 +190,9 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	}
 	if err := appendFactsForIDs(tx, closedAskFact, asks, time.Now()); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s ask facts: %w", id, err)
+	}
+	if err := removeSessionBotTx(tx, id, closed.BotRemoved, time.Now()); err != nil {
+		return false, false, nil, fmt.Errorf("close session %s bot: %w", id, err)
 	}
 	emptied, err := stampEmptyDesktops(tx, unplacedAt)
 	if err != nil {

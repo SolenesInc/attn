@@ -163,6 +163,15 @@ var (
 		Since:   "2026-12-20",
 		Search:  "surfaces asp kanban board program screen cards drag drop",
 	})
+	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
+		Name:    "Bots",
+		Summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, with attn bot. In progress: the home keeps bots and their chats; the app does not show them yet. Needs Chat agents and Modules.",
+		Group:   Interface,
+		Applies: Now,
+		Stage:   Experimental,
+		Since:   "2026-12-20",
+		Search:  "bots bot assistant permanent agent chat instructions",
+	})
 	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
 		Name:    "Views",
 		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",

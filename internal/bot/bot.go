@@ -1,0 +1,111 @@
+package bot
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+const FoldersDir = "bots"
+
+type Bot struct {
+	ID                  string
+	ProfileID           string
+	Name                string
+	Description         string
+	Instructions        string
+	InstructionsVersion int
+	Folder              string
+	SessionID           string
+	LastLine            string
+}
+
+var ErrBadName = errors.New("bad bot name")
+
+var idShape = regexp.MustCompile(`^b-[a-z0-9]{6}$`)
+
+func NewID() string {
+	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return "b-" + string(b)
+}
+
+func ParseName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	switch {
+	case name == "":
+		return "", fmt.Errorf("%w: a bot needs a name", ErrBadName)
+	case strings.ContainsAny(name, "\r\n"):
+		return "", fmt.Errorf("%w: %q is more than one line", ErrBadName, name)
+	case idShape.MatchString(strings.ToLower(name)):
+		return "", fmt.Errorf("%w: %q looks like a bot id; choose a name that does not", ErrBadName, name)
+	}
+	return name, nil
+}
+
+func Resolve(ref string, bots []Bot) (Bot, bool) {
+	ref = strings.TrimSpace(ref)
+	for _, b := range bots {
+		if b.ID == ref || strings.EqualFold(b.Name, ref) {
+			return b, true
+		}
+	}
+	return Bot{}, false
+}
+
+func FolderName(name string) string {
+	var out strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			out.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && out.Len() > 0 {
+			out.WriteByte('-')
+			dash = true
+		}
+	}
+	folder := strings.TrimSuffix(out.String(), "-")
+	if folder == "" {
+		return "bot"
+	}
+	return folder
+}
+
+func ReserveFolder(parent, name string) (string, error) {
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", err
+	}
+	base := filepath.Join(parent, FolderName(name))
+	candidate := base
+	for n := 2; ; n++ {
+		err := os.Mkdir(candidate, 0o755)
+		if err == nil {
+			return candidate, nil
+		}
+		if !os.IsExist(err) {
+			return "", err
+		}
+		candidate = fmt.Sprintf("%s-%d", base, n)
+	}
+}
+
+func FirstLine(message string) string {
+	for _, line := range strings.Split(message, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}

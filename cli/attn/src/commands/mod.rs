@@ -3,6 +3,7 @@ pub mod agent;
 pub mod artifact;
 pub mod ask;
 pub mod automation;
+pub mod bot;
 pub mod brout;
 pub mod browser;
 pub mod callout;

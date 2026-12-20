@@ -251,6 +251,7 @@ model Session {
   chief_of_staff?: boolean;     // True when this session holds the instance-wide coordinator role
   crew_member?: string;         // The crew member whose active binding this session is — "this session is trellis today". Stamped by the daemon at launch, judged live at broadcast, absent for every unbound session.
   crew_member_name?: string;    // That member's name, present with crew_member.
+  bot?: string;                 // The bot whose bot chat this session is. Read from the bot's record at broadcast; absent for every other session.
   delegated_from_chief?: boolean; // True when this session was delegated from the chief of staff (recorded by the Garden dispatch)
   seed_id?: string;             // The seed this session reports to: the crown a delegation was dispatched at, or the seed planted for it. Read from the session's dispatch record at broadcast, never stored on the session — the record is the single answer to what a session reports to. Absent for a session no delegation bound.
   dispatcher_session_id?: SessionID; // The session for this session's dispatcher, resolved from its dispatch record at broadcast and never stored on the session: the live session, the closed session while that dispatcher is a waiting tender, or the first of closed_dispatchers. Absent when nothing resolves.
@@ -6720,6 +6721,33 @@ model RenameSessionMessage {
   request_id?: string;
 }
 
+// Make a bot in the selected profile, with its bot chat and bot folder.
+@extension("x-on", #{ home: true })
+model BotNewMessage {
+  cmd: "bot_new";
+  request_id: string;
+  name: string;
+}
+
+// Change a bot: only the fields that change.
+@extension("x-on", #{ home: true })
+model BotSetMessage {
+  cmd: "bot_set";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+  name?: string;
+  description?: string;
+  instructions?: string;
+}
+
+// Remove a bot and its bot chat. Its bot folder stays.
+@extension("x-on", #{ home: true })
+model BotRemoveMessage {
+  cmd: "bot_remove";
+  request_id: string;
+  bot: string;                  // The bot's id or name
+}
+
 // Pin or clear a per-session context-window cap (tokens). cap > 0 pins; cap 0
 // clears the pin so the launch falls back to the chief or per-agent default
 // settings. A changed pin on a live claude/codex session reloads the agent in
@@ -6791,6 +6819,8 @@ model InitialStateMessage {
   // The crew roster, so the sidebar draws every member — in session or between sessions — from
   // the first push rather than asking for one.
   crew?: CrewMember[];
+  // The selected profile's bots, as bots_updated carries them; absent while bots_enabled is off.
+  bots?: Bot[];
   // The selected profile's asks, as asks_updated carries them.
   asks?: Ask[];
   // Every vent the selected profile keeps, newest first.
@@ -10414,6 +10444,34 @@ model CrewMember {
 
 model CrewListResult {
   members: CrewMember[];
+}
+
+// A permanent agent the user messages at any time, with its one bot chat.
+model Bot {
+  id: string;                   // Permanent, never used again
+  profile_id: string;
+  name: string;                 // Unique in the profile, compared without case; the bot chat's label is always the same
+  description?: string;
+  instructions: string;
+  instructions_version: int32;  // One more with each change of the instructions
+  folder: string;               // The bot folder, on the home's machine
+  session_id: SessionID;        // The bot chat
+  last_line?: string;           // The first line of the bot's last message
+}
+
+model BotListResult {
+  bots: Bot[]; // By name
+}
+
+model BotRemoveResult {
+  bot: string; // The removed bot's id
+}
+
+// The selected profile's bots, pushed whenever one is made, changed or removed.
+model BotsUpdatedMessage {
+  event: "bots_updated";
+  profile_id: string;
+  bots: Bot[];
 }
 
 model CrewCharterDocument {

@@ -183,6 +183,11 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"automation runs":         {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation cleanup":      {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation delete":       {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"bot ls":                  {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
+		"bot show":                {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
+		"bot new":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick another {name}, or change that bot with bot_set."}},
+		"bot set":                 {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"nothing_to_set": "Pass at least one of {name}, {description}, {instructions}, {model} or {effort}.", "not_found": "Name a bot that bot_ls lists.", "bad_name": "Give the bot a name of one line that does not look like a bot id.", "exists": "Pick a {name} no other bot of the profile has."}},
+		"bot remove":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a bot that bot_ls lists."}},
 		"brout show":              {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"brout apply":             {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"invalid_config": "Fix the field the message names and apply the file again."}},
 		"brout test":              {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
@@ -518,6 +523,30 @@ type AutomationCleanupArgs struct {
 
 type AutomationDeleteArgs struct {
 	ID *int64 `json:"id,omitempty"`
+}
+
+type BotLsArgs struct {
+}
+
+type BotShowArgs struct {
+	Bot string `json:"bot,omitempty"`
+}
+
+type BotNewArgs struct {
+	Name string `json:"name,omitempty"`
+}
+
+type BotSetArgs struct {
+	Bot          string  `json:"bot,omitempty"`
+	Name         string  `json:"name,omitempty"`
+	Description  *string `json:"description,omitempty"`
+	Instructions *string `json:"instructions,omitempty"`
+	Model        string  `json:"model,omitempty"`
+	Effort       string  `json:"effort,omitempty"`
+}
+
+type BotRemoveArgs struct {
+	Bot string `json:"bot,omitempty"`
 }
 
 type BroutShowArgs struct {
