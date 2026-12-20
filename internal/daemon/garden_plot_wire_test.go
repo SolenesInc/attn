@@ -15,7 +15,6 @@ import (
 )
 
 func TestAPlotPlantsItsCrownAndChildrenInOneStep(t *testing.T) {
-	inProcess(t, needsBubble)
 	inCrewBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sess-a")

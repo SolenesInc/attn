@@ -16,8 +16,12 @@ func (d *Daemon) backupDir() string {
 
 const backupTimer stepclock.Name = "daemon-backup"
 
-func (d *Daemon) runDatabaseBackupLoop() {
+func (d *Daemon) backUpAtStart() {
 	d.performDatabaseBackup()
+	d.life.Go("runDatabaseBackupLoop", d.runDatabaseBackupLoop)
+}
+
+func (d *Daemon) runDatabaseBackupLoop() {
 	d.every(backupTimer, backupInterval, d.performDatabaseBackup)
 }
 
@@ -36,7 +40,7 @@ func (d *Daemon) every(name stepclock.Name, interval time.Duration, tick func())
 }
 
 func (d *Daemon) startPermanentMaintenance() {
-	d.life.Go("runDatabaseBackupLoop", d.runDatabaseBackupLoop)
+	d.goHeld("backUpAtStart", d.backUpAtStart)
 	d.life.Go("runReleaseCheckLoop", d.runReleaseCheckLoop)
 	d.life.Go("reportLoudProducersAtStart", d.eventBus.ReportLoudProducers)
 }

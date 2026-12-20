@@ -899,8 +899,10 @@ func (d *Daemon) Start() error {
 		if !d.recoverAutomationsAtStart() {
 			return
 		}
+		maintenanceHeld := d.clock.Hold()
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
+		maintenanceHeld()
 		d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		d.resumePendingDelegations()
 		d.reviveRecoverableAgents("")
