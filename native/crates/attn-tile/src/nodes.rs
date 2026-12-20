@@ -1,11 +1,13 @@
 use std::rc::Rc;
 
-use attn_ui::Tokens;
-use attn_ui::system::{Beside, Button, Look, switch};
-use rune::{Drag, El, KeyEvent, Phase, PointerEvent, Tx, canvas_with, col, el};
+use attn_ui::system::{Beside, Button, FieldState, IconSize, Look, switch};
+use attn_ui::{Frame, Tokens};
+use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
+use rune_kit::TextInput;
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
+use crate::fields::FieldsOf;
 use crate::screen::Screen;
 
 pub(crate) fn tokens(dark: bool) -> Tokens {
@@ -88,16 +90,173 @@ fn number(v: f32) -> Data {
     Data::Number(f64::from(v))
 }
 
-pub(crate) fn nodes<S: 'static>(doors: &SharedDoors, screen: Option<&Rc<Screen>>) -> Vec<HostNode> {
+pub(crate) fn nodes<S: 'static>(
+    doors: &SharedDoors,
+    screen: Option<&Rc<Screen>>,
+    fields: Option<FieldsOf<S>>,
+) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
         drag::<S>(),
         canvas::<S>(doors.clone()),
-        button::<S>(),
+        button::<S>(screen.is_some()),
         toggle::<S>(),
     ];
-    nodes.extend(screen.map(|screen| list::<S>(screen.clone())));
+    if let Some(screen) = screen {
+        nodes.extend([
+            icon(),
+            list::<S>(screen.clone()),
+            popover(doors.clone()),
+            field::<S>(doors.clone(), fields),
+        ]);
+    }
     nodes
+}
+
+fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
+    attn_ui::icon::named(name).ok_or_else(|| {
+        format!("no icon \"{name}\": name one of attn's icons, such as \"garden\" or \"bell\"")
+    })
+}
+
+/// A script's `ui.icon("garden", { size = "small", color = "text-3" })`: one of attn's icons, in
+/// its element's colour.
+fn icon() -> HostNode {
+    HostNode::new("icon", |args| {
+        let name = args
+            .content()
+            .or(args.string("name"))
+            .ok_or("ui.icon needs the icon's name, such as ui.icon(\"garden\")")?;
+        let drawn = glyph_named(name)?;
+        let size = match args.string("size") {
+            Some("small") => IconSize::Small,
+            _ => IconSize::Regular,
+        };
+        let ink = args
+            .color("color")
+            .unwrap_or_else(|| tokens(args.dark()).text_secondary);
+        Ok(attn_ui::system::glyph(drawn, size, ink))
+    })
+    .props(|n| matches!(n, "name" | "size" | "color"))
+}
+
+fn side_of(side: Option<&str>) -> Result<Side, String> {
+    Ok(match side {
+        None | Some("bottom") => Side::Bottom,
+        Some("top") => Side::Top,
+        Some("left") => Side::Left,
+        Some("right") => Side::Right,
+        Some(other) => return Err(format!("side is bottom, top, left or right, not {other}")),
+    })
+}
+
+fn align_of(align: Option<&str>) -> Result<Align, String> {
+    Ok(match align {
+        None | Some("start") => Align::Start,
+        Some("center") => Align::Center,
+        Some("end") => Align::End,
+        Some(other) => return Err(format!("align is start, center or end, not {other}")),
+    })
+}
+
+/// A script's `ui.popover({ anchor = "pill", open = shown, onHover = f }, { ... })`: while `open`,
+/// its children in attn's panel, in the window's layers beside the element keyed `anchor`, so
+/// nothing the screen draws in clips it. `gap` is room between the two inside the popover's
+/// hover region, so the pointer crosses it without leaving either. In place it draws nothing.
+fn popover(doors: SharedDoors) -> HostNode {
+    HostNode::new("popover", move |args| {
+        let anchor = args
+            .string("anchor")
+            .ok_or("ui.popover needs anchor = the key of the element it opens beside")?
+            .to_owned();
+        let key = args
+            .string("key")
+            .map_or_else(|| format!("{anchor}.popover"), str::to_owned);
+        let side = side_of(args.string("side"))?;
+        let align = align_of(args.string("align"))?;
+        let gap = args.number("gap").unwrap_or(0.0) as f32;
+        let label = args.string("label").map(str::to_owned);
+        if args.flag("open") {
+            let t = tokens(args.dark());
+            let panel = Frame::panel(&t).draw_clipped(
+                col()
+                    .key(format!("{key}.panel"))
+                    .shrink()
+                    .min_h(0.0)
+                    .child(children(args)),
+            );
+            let tall = matches!(side, Side::Bottom | Side::Top);
+            let room = if tall { el().h(gap) } else { el().w(gap) };
+            let parts = if matches!(side, Side::Bottom | Side::Right) {
+                [room, panel]
+            } else {
+                [panel, room]
+            };
+            let around = if tall { col() } else { row() };
+            let mut shown = around
+                .key(key)
+                .role("group")
+                .shrink()
+                .min_h(0.0)
+                .children(parts);
+            if let Some(label) = label {
+                shown = shown.label(label);
+            }
+            let shown = args
+                .on_hover(shown, "onHover")
+                .anchored_fit(anchor, side, align, 0.0);
+            doors.borrow_mut().popovers.push(shown);
+        }
+        Ok(el().absolute(0.0, 0.0))
+    })
+    .props(|n| {
+        matches!(
+            n,
+            "anchor" | "open" | "side" | "align" | "gap" | "label" | "onHover"
+        )
+    })
+}
+
+/// A script's `ui.field({ key = "note", placeholder = "Add a note", onSubmit = f })`: a one-line
+/// text field whose text, selection and undo the host keeps under the screen's name and `key`,
+/// outside the script, so they outlast a restart. `onChange` and `onSubmit` hear its `text`.
+fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNode {
+    HostNode::new("field", move |args| {
+        let key = args
+            .string("key")
+            .ok_or("ui.field needs key = a name for the field, its own on the screen")?
+            .to_owned();
+        let shown_as = key.clone();
+        let name = doors.borrow().name.clone();
+        let edit = doors.borrow().typed.get(&key).cloned().unwrap_or_default();
+        let t = tokens(args.dark());
+        let mut input = TextInput::new(&edit)
+            .label(args.string("label").unwrap_or(&key).to_owned())
+            .placeholder(args.string("placeholder").unwrap_or_default().to_owned());
+        if let Some(fields) = fields {
+            let (at, named) = (name.clone(), key.clone());
+            input = input.on_edit(move |s: &mut S| fields(s).edit(&at, &named));
+            let text = move |s: &mut S, name: &str, key: &str| {
+                vec![("text", Data::from(fields(s).edit(name, key).text.clone()))]
+            };
+            if let Some(p) = args.press_later("onChange") {
+                let (name, key) = (name.clone(), key.clone());
+                input = input.on_change(move |s: &mut S, tx: &mut Tx| {
+                    let event = text(s, &name, &key);
+                    p.run(s, tx, event);
+                });
+            }
+            if let Some(p) = args.press_later("onSubmit") {
+                input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
+                    let event = text(s, &name, &key);
+                    p.run(s, tx, event);
+                });
+            }
+        }
+        let field: El = attn_ui::system::line_box(input, FieldState::Ready, &t).into();
+        Ok(field.key(shown_as))
+    })
+    .props(|n| matches!(n, "label" | "placeholder" | "onChange" | "onSubmit"))
 }
 
 /// A script's `ui.list({ from = kept.list(...), onOpen = function(event), rowHeight = 28 })`: the
@@ -357,14 +516,26 @@ fn canvas<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "draw" | "onPointer"))
 }
 
-fn button<S: 'static>() -> HostNode {
-    HostNode::new("button", |args| {
+fn button<S: 'static>(icons: bool) -> HostNode {
+    let node = HostNode::new("button", move |args| {
         let t = tokens(args.dark());
         let label = args
             .content()
             .or(args.string("label"))
             .unwrap_or_default()
             .to_owned();
+        if let Some(name) = args.string("icon").filter(|_| icons) {
+            let key = args
+                .string("key")
+                .ok_or("ui.button with an icon needs key, as attn's own icon buttons have")?;
+            let mut b =
+                attn_ui::system::icon_button(key, label, glyph_named(name)?, IconSize::Regular)
+                    .ink(t.text_tertiary);
+            if let Some(p) = args.press_later("onPress") {
+                b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
+            }
+            return Ok(b.build(&t).into());
+        }
         let look = match args.string("look") {
             Some("primary") => Look::Primary,
             Some("quiet") => Look::Quiet,
@@ -378,8 +549,11 @@ fn button<S: 'static>() -> HostNode {
             b = b.on_press_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, vec![]));
         }
         Ok(b.build(&t).into())
-    })
-    .props(|n| matches!(n, "label" | "look" | "disabled" | "onPress"))
+    });
+    match icons {
+        true => node.props(|n| matches!(n, "label" | "look" | "disabled" | "onPress" | "icon")),
+        false => node.props(|n| matches!(n, "label" | "look" | "disabled" | "onPress")),
+    }
 }
 
 fn toggle<S: 'static>() -> HostNode {

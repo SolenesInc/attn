@@ -588,6 +588,7 @@ dependencies = [
  "attn-protocol",
  "attn-ui",
  "rune",
+ "rune-kit",
  "rune-luau",
  "serde_json",
 ]

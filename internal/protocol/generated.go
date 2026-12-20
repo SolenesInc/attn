@@ -11217,6 +11217,12 @@ type ModuleApplyResult struct {
 	Module ModuleListing `json:"module"`
 }
 
+type ModuleAt string
+
+const ModuleAtEnd ModuleAt = "end"
+const ModuleAtMiddle ModuleAt = "middle"
+const ModuleAtStart ModuleAt = "start"
+
 type ModuleCaller string
 
 const ModuleCallerAgent ModuleCaller = "agent"
@@ -11479,6 +11485,9 @@ type ModuleResult struct {
 }
 
 type ModuleScreen struct {
+	// At corresponds to the JSON schema field "at".
+	At *ModuleAt `json:"at,omitempty,omitzero"`
+
 	// Name corresponds to the JSON schema field "name".
 	Name string `json:"name"`
 

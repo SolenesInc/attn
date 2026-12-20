@@ -100,7 +100,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		return nil, refusedModule(err)
 	}
 	for _, screen := range source.Manifest.Screens {
-		result.Screens = append(result.Screens, protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)})
+		result.Screens = append(result.Screens, moduleScreen(screen))
 	}
 	for _, data := range source.Manifest.Data {
 		shown := protocol.ModuleData{Name: data.Name, Keep: data.Keep, By: []protocol.ModuleCaller{}}
@@ -296,7 +296,7 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 	}
 	screens := []protocol.ModuleScreen{}
 	for _, screen := range source.Manifest.Screens {
-		screens = append(screens, protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)})
+		screens = append(screens, moduleScreen(screen))
 	}
 	return protocol.ModuleSourceEvent{Event: protocol.EventModuleSource, ProfileID: profile, Module: source.Name, Version: source.Version, Files: files, Screens: screens}
 }
@@ -356,4 +356,13 @@ func parseModuleScreen(value string) (module, screen string, err error) {
 		return "", "", fmt.Errorf("a module screen is <module>/<screen>, such as sessions/sessions, not %q", value)
 	}
 	return module, screen, nil
+}
+
+func moduleScreen(screen modules.Screen) protocol.ModuleScreen {
+	shown := protocol.ModuleScreen{Name: screen.Name, Script: screen.Script, Place: protocol.ModulePlace(screen.Place)}
+	if screen.At != "" {
+		at := protocol.ModuleAt(screen.At)
+		shown.At = &at
+	}
+	return shown
 }

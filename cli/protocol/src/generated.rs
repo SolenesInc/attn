@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "afaad7f83ee3";
+pub const PROTOCOL_VERSION: &str = "1382c6786db5";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -13221,6 +13221,7 @@ pub struct ModuleApplyResult {
     pub applied: bool,
     pub module: ModuleListing,
 }
+pub type ModuleAt = String;
 pub type ModuleCaller = String;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleCommand {
@@ -13446,6 +13447,8 @@ pub struct ModuleResult {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ModuleScreen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<ModuleAt>,
     pub name: String,
     pub place: ModulePlace,
     pub script: String,

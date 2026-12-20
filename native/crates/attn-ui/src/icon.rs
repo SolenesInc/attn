@@ -519,6 +519,96 @@ seed!(
 );
 seed!(SEED_UNKNOWN, r#"<circle cx="16" cy="16" r="8"/>"#);
 
+/// The icon a module's script names, such as `"garden"` for [`GARDEN`]: the static's name in
+/// lower case, with dashes for underscores.
+pub fn named(name: &str) -> Option<&'static Icon> {
+    Some(match name {
+        "chevron-down" => &CHEVRON_DOWN,
+        "eye" => &EYE,
+        "check" => &CHECK,
+        "garden" => &GARDEN,
+        "ledger" => &LEDGER,
+        "automations" => &AUTOMATIONS,
+        "commands" => &COMMANDS,
+        "queue-flow" => &QUEUE_FLOW,
+        "desktop-flow" => &DESKTOP_FLOW,
+        "machines" => &MACHINES,
+        "artifact" => &ARTIFACT,
+        "collapse" => &COLLAPSE,
+        "expand" => &EXPAND,
+        "bell" => &BELL,
+        "asks" => &ASKS,
+        "home" => &HOME,
+        "settings" => &SETTINGS,
+        "refresh" => &REFRESH,
+        "refresh-failed" => &REFRESH_FAILED,
+        "rate-limited" => &RATE_LIMITED,
+        "pencil" => &PENCIL,
+        "trash" => &TRASH,
+        "context" => &CONTEXT,
+        "attention" => &ATTENTION,
+        "keyboard" => &KEYBOARD,
+        "board" => &BOARD,
+        "notebook" => &NOTEBOOK,
+        "agent" => &AGENT,
+        "terminal" => &TERMINAL,
+        "markdown" => &MARKDOWN,
+        "browser" => &BROWSER,
+        "devtools" => &DEVTOOLS,
+        "editor" => &EDITOR,
+        "recent" => &RECENT,
+        "opened" => &OPENED,
+        "folder" => &FOLDER,
+        "repo" => &REPO,
+        "plus" => &PLUS,
+        "repository" => &REPOSITORY,
+        "clone" => &CLONE,
+        "route" => &ROUTE,
+        "pin" => &PIN,
+        "main-branch" => &MAIN_BRANCH,
+        "branch" => &BRANCH,
+        "stop" => &STOP,
+        "copy" => &COPY,
+        "download" => &DOWNLOAD,
+        "machine" => &MACHINE,
+        "elsewhere" => &ELSEWHERE,
+        "delete" => &DELETE,
+        "frame-out" => &FRAME_OUT,
+        "frame-in" => &FRAME_IN,
+        "focus-agent" => &FOCUS_AGENT,
+        "focus-document" => &FOCUS_DOCUMENT,
+        "unfocus" => &UNFOCUS,
+        "pop-out" => &POP_OUT,
+        "bring-back" => &BRING_BACK,
+        "review-notes" => &REVIEW_NOTES,
+        "annotation-delete" => &ANNOTATION_DELETE,
+        "annotation-comment" => &ANNOTATION_COMMENT,
+        "annotation-cancel" => &ANNOTATION_CANCEL,
+        "annotation-label" => &ANNOTATION_LABEL,
+        "crew-sun" => &CREW_SUN,
+        "needs-you" => &NEEDS_YOU,
+        "failed" => &FAILED,
+        "done" => &DONE,
+        "working" => &WORKING,
+        "file" => &FILE,
+        "plan" => &PLAN,
+        "alert-note" => &ALERT_NOTE,
+        "alert-tip" => &ALERT_TIP,
+        "alert-important" => &ALERT_IMPORTANT,
+        "alert-warning" => &ALERT_WARNING,
+        "alert-caution" => &ALERT_CAUTION,
+        "disclose-open" => &DISCLOSE_OPEN,
+        "disclose-closed" => &DISCLOSE_CLOSED,
+        "search" => &SEARCH,
+        "chief" => &CHIEF,
+        "moon" => &MOON,
+        "flag" => &FLAG,
+        "overview" => &OVERVIEW,
+        "grip" => &GRIP,
+        _ => return None,
+    })
+}
+
 /// The drawing of a seed in `status`, or of a plot.
 pub fn seed(status: &str) -> &'static Icon {
     match status {
@@ -529,5 +619,22 @@ pub fn seed(status: &str) -> &'static Icon {
         "withered" => &SEED_WITHERED,
         "plot" => &SEED_PLOT,
         _ => &SEED_UNKNOWN,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_outlined_and_marked_icon_has_a_name_a_script_can_use() {
+        let source = include_str!("icon.rs");
+        let missing: Vec<String> = ["\noutline!(", "\nmark!("]
+            .into_iter()
+            .flat_map(|start| source.split(start).skip(1))
+            .filter_map(|rest| rest.split(',').next())
+            .map(str::trim)
+            .map(|name| name.to_lowercase().replace('_', "-"))
+            .filter(|name| super::named(name).is_none())
+            .collect();
+        assert!(missing.is_empty(), "add these to icon::named: {missing:?}");
     }
 }

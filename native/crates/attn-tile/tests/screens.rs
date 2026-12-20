@@ -233,6 +233,7 @@ fn an_item_is_read_only_and_a_write_is_reported_with_the_modules_line() {
 }
 
 const SESSIONS: &str = include_str!("../../../../internal/modules/builtin/sessions/sessions.luau");
+const AGENTS: &str = include_str!("../../../../internal/modules/builtin/sessions/agents.luau");
 
 fn session(id: &str, hidden: bool) -> Change {
     Change::put(
@@ -255,7 +256,7 @@ fn the_shipped_sessions_screen_lists_a_hidden_session_only_in_queue_mode_with_hi
     let setting = |key: &str, on: bool| {
         Change::put(path(&["attn", "settings", key]), Data::from(on.to_string()))
     };
-    let mut window = Window::screen("sessions", SESSIONS);
+    let mut window = Window::screen_beside("sessions", SESSIONS, &[("agents.luau", AGENTS)]);
     window.update(|world| {
         world.scripts.apply(vec![
             session("placed", false),

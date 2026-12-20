@@ -4,6 +4,7 @@
 mod canvas;
 mod doors;
 mod fences;
+mod fields;
 mod host;
 pub mod kept;
 pub mod module;
@@ -13,6 +14,7 @@ pub mod screen;
 mod times;
 pub mod timing;
 
+pub use fields::{Fields, FieldsOf};
 pub use host::{Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names};
 pub use nodes::TileKeys;
 pub use rune_luau::Data;

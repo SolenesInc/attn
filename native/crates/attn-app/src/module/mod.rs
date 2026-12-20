@@ -2,7 +2,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use attn_client::{Facts, TileKey};
-use attn_protocol::{Session, SnoozeTurnMessage};
+use attn_protocol::{
+    RunModuleCommandMessage, RunModuleCommandResultEvent, Session, SnoozeTurnMessage,
+};
 use attn_tile::kept::Change;
 use attn_tile::{Called, Data};
 use attn_ui::Tokens;
@@ -16,8 +18,27 @@ pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
+const TITLE_BAR: &str = "module.title-bar";
 const SIDEBAR_PLACE: &str = "sidebar";
 const TILE_PLACE: &str = "tile";
+const TITLE_BAR_PLACE: &str = "title-bar";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum At {
+    Start,
+    Middle,
+    End,
+}
+
+impl At {
+    fn of(at: Option<&str>) -> At {
+        match at {
+            Some("start") => At::Start,
+            Some("middle") => At::Middle,
+            _ => At::End,
+        }
+    }
+}
 
 pub(crate) fn enabled(facts: &Facts) -> bool {
     setting::on(&facts.settings, ENABLED)
@@ -28,6 +49,7 @@ pub(crate) struct Screen {
     pub(crate) module: String,
     pub(crate) name: String,
     pub(crate) place: String,
+    at: At,
     entry: String,
     files: Arc<BTreeMap<String, String>>,
 }
@@ -67,6 +89,7 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
                 module: module.clone(),
                 name: screen.name.clone(),
                 place: screen.place.clone(),
+                at: At::of(screen.at.as_deref()),
                 entry: screen.script.clone(),
                 files: source.files.clone(),
             })
@@ -84,6 +107,92 @@ fn screen(facts: &Facts, named: &str) -> Option<Screen> {
 pub(crate) fn sidebar_screen(facts: &Facts) -> Option<Screen> {
     let named = facts.settings.get(SIDEBAR_SETTING)?;
     screen(facts, named.trim()).filter(|s| s.place == SIDEBAR_PLACE)
+}
+
+fn title_bar_key(screen: &Screen) -> TileKey {
+    TileKey {
+        desktop: TITLE_BAR.to_owned(),
+        tile: screen.named(),
+    }
+}
+
+/// The title bar's module screens at `at`. A screen in the middle stands in for attn's own
+/// attention queue bar, so it shows only while its module fills the sidebar place, and only
+/// where attn's bar would show: in the queue flow, with the sidebar hidden.
+fn title_bar_screens(state: &State, at: At) -> Vec<Screen> {
+    let in_middle = || {
+        let sidebar = sidebar_screen(&state.facts)?;
+        (actions::queue_flow(state) && state.window.sidebar_hidden).then_some(sidebar.module)
+    };
+    let module = match at {
+        At::Middle => match in_middle() {
+            Some(module) => Some(module),
+            None => return Vec::new(),
+        },
+        At::Start | At::End => None,
+    };
+    (screens(&state.facts).into_iter())
+        .filter(|s| s.place == TITLE_BAR_PLACE && s.at == at)
+        .filter(|s| module.as_ref().is_none_or(|m| *m == s.module))
+        .collect()
+}
+
+/// The module screens the title bar draws at `at`: at the start after attn's own tools, at the
+/// end before attn's own panels, each as wide as what it draws.
+pub(crate) fn title_bar(state: &State, at: At, t: &Tokens) -> Vec<El> {
+    (title_bar_screens(state, at).into_iter())
+        .map(|screen| {
+            let key = title_bar_key(&screen);
+            let drawn = screen.draw(state, &key, &format!("titlebar.{}", screen.named()), t);
+            let drawn = match at {
+                At::Middle => drawn,
+                At::Start | At::End => drawn.w_fit().grow(0.0),
+            };
+            let row = rune::row()
+                .key(format!("module.title-bar.{}", screen.named()))
+                .h_full()
+                .items_center()
+                .child(drawn);
+            match at {
+                At::Middle => row.grow(1.0).min_w(0.0),
+                At::Start | At::End => row,
+            }
+        })
+        .collect()
+}
+
+/// The middle of the title bar when a module screen stands in for attn's attention queue bar.
+pub(crate) fn title_middle(state: &State, t: &Tokens) -> Option<El> {
+    let mut middle = title_bar(state, At::Middle, t);
+    (!middle.is_empty()).then(|| {
+        rune::row()
+            .h_full()
+            .grow(1.0)
+            .min_w(0.0)
+            .items_center()
+            .children(middle.drain(..))
+    })
+}
+
+/// The popovers the module screens drawn this frame opened, for the window's layers.
+pub(crate) fn popovers(state: &State) -> Vec<El> {
+    if !enabled(&state.facts) {
+        return Vec::new();
+    }
+    let title_bar = [At::Start, At::Middle, At::End]
+        .into_iter()
+        .flat_map(|at| title_bar_screens(state, at))
+        .map(|s| title_bar_key(&s));
+    let tiles = module_tiles(&state.facts)
+        .filter(|(key, _)| {
+            Some(key.desktop.as_str()) == state.facts.current_desktop().map(|d| d.id.as_str())
+        })
+        .map(|(key, _)| key);
+    (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
+        .chain(title_bar)
+        .chain(tiles)
+        .flat_map(|key| state.views.scripts.popovers(&key))
+        .collect()
 }
 
 fn sidebar_key(screen: &Screen) -> TileKey {
@@ -207,12 +316,19 @@ pub(crate) fn places(facts: &Facts) -> Vec<TileKey> {
         return Vec::new();
     }
     (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
+        .chain(
+            (screens(facts).into_iter())
+                .filter(|s| s.place == TITLE_BAR_PLACE)
+                .map(|s| title_bar_key(&s)),
+        )
         .chain(module_tiles(facts).map(|(key, _)| key))
         .collect()
 }
 
 pub(crate) fn owns(facts: &Facts, key: &TileKey) -> bool {
-    key.desktop == SIDEBAR || module_tiles(facts).any(|(tile, _)| &tile == key)
+    key.desktop == SIDEBAR
+        || key.desktop == TITLE_BAR
+        || module_tiles(facts).any(|(tile, _)| &tile == key)
 }
 
 pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
@@ -223,6 +339,14 @@ pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
         .map(|s| sidebar_key(&s))
         .into_iter()
         .collect();
+    if tx.window_visible() && crate::connection::shows_desktops(&state.facts.connection) {
+        shown.extend(
+            [At::Start, At::Middle, At::End]
+                .into_iter()
+                .flat_map(|at| title_bar_screens(state, at))
+                .map(|s| title_bar_key(&s)),
+        );
+    }
     if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
         shown.extend(
             module_tiles(&state.facts)
@@ -239,6 +363,7 @@ pub(crate) struct Feed {
     sessions_at: usize,
     revisions_at: usize,
     desktops_at: usize,
+    current_desktop: Option<String>,
     settings_at: usize,
     reach_at: (usize, usize, bool),
     asks_at: usize,
@@ -323,8 +448,13 @@ impl Feed {
                 kept
             });
         }
-        if sessions_moved || at(&facts.desktops) != self.desktops_at {
+        let current_desktop = facts.current_desktop().map(|d| d.id.clone());
+        if sessions_moved
+            || at(&facts.desktops) != self.desktops_at
+            || current_desktop != self.current_desktop
+        {
             self.desktops_at = at(&facts.desktops);
+            self.current_desktop = current_desktop;
             let (desktops, placements) = desktops_and_placements(facts, &mine);
             self.slice("desktops", desktops, &mut changes);
             self.slice("placements", placements, &mut changes);
@@ -375,6 +505,7 @@ fn desktops_and_placements(
     let ours: Vec<&attn_client::Desktop> = (facts.desktops.iter())
         .filter(|d| in_profile(facts, &d.profile_id))
         .collect();
+    let current = facts.current_desktop().map(|d| d.id.as_str());
     let desktops = (ours.iter())
         .map(|d| {
             let fields = BTreeMap::from([
@@ -387,6 +518,12 @@ fn desktops_and_placements(
                     "name".to_owned(),
                     Data::from(crate::sidebar::model::desktop_title(d, &facts.desktops)),
                 ),
+                ("id".to_owned(), Data::from(d.id.as_str())),
+                (
+                    "current".to_owned(),
+                    Data::Bool(current == Some(d.id.as_str())),
+                ),
+                ("home".to_owned(), Data::Bool(d.is_home())),
             ]);
             (d.id.clone(), Data::Map(fields))
         })
@@ -456,26 +593,108 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
     crate::calendar::ms_of_rfc3339(until).map(|_| until.to_owned())
 }
 
+/// The commands of attn's own a screen runs with `attn.run`; any other is its module's own.
+const ATTN_COMMANDS: [&str; 5] = ["open", "settle", "snooze", "unsnooze", "desktop"];
+
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
     let Called {
+        tile,
         command,
         args,
         outcome,
-        ..
     } = called;
+    if !ATTN_COMMANDS.contains(&command.as_str()) {
+        return run_own(state, &tile, command, &args, outcome, tx);
+    }
     let field = |name: &str| match &args {
         Data::Map(fields) => fields.get(name).and_then(Data::as_str).map(str::to_owned),
         _ => None,
     };
     let Some(id) = field("id") else {
-        return outcome.refused(format!(
-            "attn.run(\"{command}\") needs id, the session's id"
-        ));
+        let of = if command == "desktop" {
+            "desktop"
+        } else {
+            "session"
+        };
+        return outcome.refused(format!("attn.run(\"{command}\") needs id, the {of}'s id"));
     };
-    match act(state, &command, &id, field("until"), tx) {
+    let done = match command.as_str() {
+        "desktop" => show_desktop(state, &id, tx),
+        _ => act(state, &command, &id, field("until"), tx),
+    };
+    match done {
         Ok(()) => outcome.ok(),
         Err(why) => outcome.refused(why),
     }
+}
+
+fn show_desktop(state: &mut State, id: &str, tx: &mut Tx) -> Result<(), String> {
+    let facts = &state.facts;
+    if !(facts.desktops.iter()).any(|d| d.id == id && in_profile(facts, &d.profile_id)) {
+        return Err(format!("No desktop {id} in this profile"));
+    }
+    crate::sidebar::open_desktop(state, id, tx);
+    Ok(())
+}
+
+fn module_of(facts: &Facts, key: &TileKey) -> Option<String> {
+    if key.desktop == SIDEBAR || key.desktop == TITLE_BAR {
+        return key
+            .tile
+            .split_once('/')
+            .map(|(module, _)| module.to_owned());
+    }
+    let (_, params) = module_tiles(facts).find(|(tile, _)| tile == key)?;
+    tile_screen(facts, params).ok().map(|screen| screen.module)
+}
+
+/// Runs a command the screen's module declares on the home, which answers with its outcome.
+fn run_own(
+    state: &mut State,
+    key: &TileKey,
+    command: String,
+    args: &Data,
+    outcome: attn_tile::Outcome,
+    tx: &mut Tx,
+) {
+    let Some(module) = module_of(&state.facts, key) else {
+        return outcome.refused(format!(
+            "attn.run(\"{command}\"): the screen's module is gone"
+        ));
+    };
+    let args = match crate::view::value_of(args) {
+        serde_json::Value::Object(fields) => Some(fields.into_iter().collect()),
+        _ => None,
+    };
+    let profile_id = state.facts.profiles.selected.clone();
+    let run_id = state.next_request_id();
+    state.ask(
+        |request_id| RunModuleCommandMessage {
+            args,
+            command,
+            module,
+            profile_id,
+            run_id,
+            request_id: Some(request_id),
+            ..RunModuleCommandMessage::new()
+        },
+        move |_, answer, _| match answer.parse::<RunModuleCommandResultEvent>() {
+            Some(RunModuleCommandResultEvent {
+                result: Some(run), ..
+            }) => match run.outcome.as_str() {
+                "ok" => outcome.ok(),
+                "refused" => outcome.refused(run.reason.unwrap_or_default()),
+                _ => drop(outcome),
+            },
+            Some(RunModuleCommandResultEvent {
+                success: false,
+                error,
+                ..
+            }) => outcome.refused(error.unwrap_or_default()),
+            _ => drop(outcome),
+        },
+        tx,
+    );
 }
 
 pub(crate) fn act(

@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -292,8 +293,11 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 		if got := builtIn.Files["sessions.luau"]; got != string(shipped) {
 			t.Fatal("after restore the app did not receive sessions.luau as it ships")
 		}
-		want := protocol.ModuleScreen{Name: "sessions", Script: "sessions.luau", Place: protocol.ModulePlaceSidebar}
-		if len(builtIn.Screens) != 1 || builtIn.Screens[0] != want {
+		want := []protocol.ModuleScreen{
+			{Name: "bar", Script: "bar.luau", Place: protocol.ModulePlaceTitleBar, At: protocol.Ptr(protocol.ModuleAtMiddle)},
+			{Name: "sessions", Script: "sessions.luau", Place: protocol.ModulePlaceSidebar},
+		}
+		if !reflect.DeepEqual(builtIn.Screens, want) {
 			t.Fatalf("the app received the screens %+v, want %+v so it draws them without reading module.toml", builtIn.Screens, want)
 		}
 	})

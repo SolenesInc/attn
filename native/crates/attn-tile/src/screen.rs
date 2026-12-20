@@ -19,7 +19,7 @@ use crate::kept::{Change, Kept, Path, Touched};
 use crate::order::{Ordered, Part, Position, Readers, Run};
 
 const KEPT: &str = r#"
-local declare, item_of, current, count, len, read, next_item, placed = ...
+local declare, item_of, current, count, len, read, next_item, placed, items = ...
 local lists = {}
 local List = {}
 List.__index = List
@@ -28,6 +28,9 @@ function List.count(self, section: string): number
 end
 function List.len(self): number
 	return len(self.id)
+end
+function List.items(self, section: string?, n: number?)
+	return items(self.id, section, n)
 end
 local kept = {}
 function kept.list(path: string, spec)
@@ -607,6 +610,25 @@ impl Screen {
         frozen(lua, self.shared.kept.borrow().get(&list.under(key)))
     }
 
+    /// The first `n` items of list `id` in its order, of `section` when given, read-only.
+    fn items(
+        &self,
+        lua: &Lua,
+        id: usize,
+        section: Option<String>,
+        n: usize,
+    ) -> mlua::Result<Vec<Value>> {
+        let mut lists = self.lists.borrow_mut();
+        let Some(list) = lists.get_mut(id) else {
+            return Ok(Vec::new());
+        };
+        let keys = list.keys_in(section.map(|s| Rc::from([s])).as_ref());
+        let kept = self.shared.kept.borrow();
+        (keys.iter().take(n))
+            .map(|key| frozen(lua, kept.get(&list.under(key))))
+            .collect()
+    }
+
     fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
         let value = frozen(lua, self.shared.kept.borrow().get(&path));
         self.reads.borrow_mut().push(path);
@@ -805,10 +827,21 @@ pub(crate) fn bind(host: &Host<'_>, screen: &Rc<Screen>) -> mlua::Result<()> {
         s.placed(&position);
         Ok(())
     })?;
-    let (kept, place, row): (Table, mlua::Function, mlua::Function) = lua
-        .load(KEPT)
-        .set_name("=@attn/kept")
-        .call((declare, item, current, count, len, read, next_item, placed))?;
+    let s = screen.clone();
+    let items = lua.create_function(
+        move |lua, (id, section, n): (i64, Option<String>, Option<i64>)| {
+            s.items(
+                lua,
+                list_id(id),
+                section,
+                n.map_or(usize::MAX, |n| n.max(0) as usize),
+            )
+        },
+    )?;
+    let (kept, place, row): (Table, mlua::Function, mlua::Function) =
+        lua.load(KEPT).set_name("=@attn/kept").call((
+            declare, item, current, count, len, read, next_item, placed, items,
+        ))?;
     lua.set_named_registry_value(PLACE, place)?;
     lua.set_named_registry_value(ROW, row)?;
     host.register_module("@attn/kept", kept)

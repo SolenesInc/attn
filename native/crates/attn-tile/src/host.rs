@@ -13,6 +13,7 @@ use rune_luau::{Completer, Data, LogLevel, Script, ScriptOptions, Sources, mlua}
 
 use crate::doors::{self, Doors, SharedDoors};
 use crate::fences::{self, Account};
+use crate::fields::{Fields, FieldsOf};
 use crate::kept::Change;
 use crate::nodes::{self, Dragged};
 use crate::screen::{self, Screen, Shared};
@@ -284,6 +285,8 @@ impl<K> Tile<K> {
 /// The scripted tiles of one window, by where each is drawn: one VM each.
 pub struct Scripts<S, K = String> {
     tiles: RefCell<BTreeMap<K, Rc<Tile<K>>>>,
+    fields: Fields,
+    fields_of: Option<FieldsOf<S>>,
     shared: Rc<Shared>,
     waker: RefCell<Option<Waker>>,
     forgotten: Vec<K>,
@@ -297,6 +300,8 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
     fn default() -> Scripts<S, K> {
         Scripts {
             tiles: RefCell::default(),
+            fields: Fields::default(),
+            fields_of: None,
             shared: Rc::default(),
             waker: RefCell::default(),
             forgotten: Vec::new(),
@@ -309,6 +314,26 @@ impl<S: 'static, K: Ord> Default for Scripts<S, K> {
 }
 
 impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
+    /// Keeps what the person types into screens' fields in these scripts' [`Fields`], which
+    /// `of` reaches from the host's state. Without it a screen's fields show their text and
+    /// take no typing.
+    pub fn keep_fields(&mut self, of: FieldsOf<S>) {
+        self.fields_of = Some(of);
+    }
+
+    /// What the person typed into screens' fields.
+    pub fn fields_mut(&mut self) -> &mut Fields {
+        &mut self.fields
+    }
+
+    /// The popovers the screen at `key` opened in its last render, for the window's layers.
+    pub fn popovers(&self, key: &K) -> Vec<El> {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .map(|tile| tile.doors.borrow().popovers.clone())
+            .unwrap_or_default()
+    }
+
     /// The body of the tile drawn at `key`, whose elements are keyed by `name`: its script's
     /// elements, or attn's card when the script failed or was stopped. Starts the script the
     /// first time, and reloads it when its source changed.
@@ -364,7 +389,10 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             Life::Failed(error) => {
                 card::<S, K>(&tile, "The tile's script failed", &error, "Reload", dark)
             }
-            Life::Running => surface::<S, K>(&tile, dark, reduced_motion),
+            Life::Running => {
+                let typed = self.fields.of(&tile.name.borrow());
+                surface::<S, K>(&tile, typed, dark, reduced_motion)
+            }
         };
         if *tile.reported.borrow() != Some(tile.told())
             && let Some(waker) = self.waker.borrow().clone()
@@ -393,6 +421,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         if let Some(tile) = self.tiles.borrow().get(key).cloned() {
             if *tile.name.borrow() != name {
                 name.clone_into(&mut tile.name.borrow_mut());
+                name.clone_into(&mut tile.doors.borrow_mut().name);
             }
             let changed = !tile.source.borrow().same(&script);
             if tile.given_version.replace(version) != version {
@@ -410,10 +439,17 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             answers: given.answers.clone(),
             commands: given.commands.clone(),
             dark: given.dark,
+            name: name.to_owned(),
             ..Doors::default()
         }));
         let screen = Screen::new(self.shared.clone(), doors.clone());
-        let first = Rc::new(start::<S>(&self.vm_name(name), &script, &doors, &screen));
+        let first = Rc::new(start::<S>(
+            &self.vm_name(name),
+            &script,
+            &doors,
+            &screen,
+            self.fields_of,
+        ));
         screen.attach(&first);
         let tile = Rc::new(Tile {
             key: RefCell::new(key.clone()),
@@ -456,6 +492,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             &tile.source.borrow(),
             &tile.doors,
             &tile.screen,
+            self.fields_of,
         ));
         tile.screen.attach(&script);
         *tile.script.borrow_mut() = script;
@@ -834,11 +871,14 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     /// Forgets every tile not in `keep`, with its VM. The next [`Scripts::reports`] says each
     /// forgotten tile it reported runs no more.
     pub fn forget(&mut self, keep: &HashSet<K>) {
-        let forgotten = &mut self.forgotten;
+        let (forgotten, fields) = (&mut self.forgotten, &mut self.fields);
         self.tiles.borrow_mut().retain(|key, tile| {
             let kept = keep.contains(key);
             if !kept && matches!(*tile.reported.borrow(), Some((true, _))) {
                 forgotten.push(key.clone());
+            }
+            if !kept {
+                fields.forget(&tile.name.borrow());
             }
             kept
         });
@@ -936,9 +976,10 @@ fn start<S: 'static>(
     source: &Source,
     doors: &SharedDoors,
     screen: &Rc<Screen>,
+    fields: Option<FieldsOf<S>>,
 ) -> Script {
     let screen = matches!(source, Source::Module { .. }).then_some(screen);
-    let options = options::<S>(source.file(), doors, screen);
+    let options = options::<S>(source.file(), doors, screen, fields);
     Script::with_options(key, source.sources(), options)
 }
 
@@ -949,6 +990,7 @@ pub(crate) fn options<S: 'static>(
     file: &str,
     doors: &SharedDoors,
     screen: Option<&Rc<Screen>>,
+    fields: Option<FieldsOf<S>>,
 ) -> ScriptOptions {
     let (around, read, logged) = (doors.clone(), doors.clone(), doors.clone());
     let (bound, binds, exported) = (doors.clone(), screen.cloned(), screen.is_some());
@@ -1012,13 +1054,18 @@ pub(crate) fn options<S: 'static>(
                 }
             }
         });
-    for node in nodes::nodes::<S>(doors, screen) {
+    for node in nodes::nodes::<S>(doors, screen, fields) {
         options = options.node(node);
     }
     options
 }
 
-fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> El {
+fn surface<S: 'static, K>(
+    tile: &Tile<K>,
+    typed: BTreeMap<String, rune::TextEdit>,
+    dark: bool,
+    reduced_motion: bool,
+) -> El {
     let script = tile.script.borrow().clone();
     let mut h = DefaultHasher::new();
     (
@@ -1029,6 +1076,7 @@ fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> E
         reduced_motion,
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
+        &typed,
     )
         .hash(&mut h);
     let mut hash = h.finish();
@@ -1039,7 +1087,12 @@ fn surface<S: 'static, K>(tile: &Tile<K>, dark: bool, reduced_motion: bool) -> E
     let id = format!("{}render", script.memo_prefix());
     rune::memo::memo_with_hash(id.clone(), hash, || {
         let outside = tile.doors.borrow_mut().error.take();
-        tile.doors.borrow_mut().keys.clear();
+        {
+            let mut doors = tile.doors.borrow_mut();
+            doors.keys.clear();
+            doors.popovers.clear();
+            doors.typed = typed;
+        }
         let (el, cpu_ms) = entered(&tile.doors, || {
             script.render_uncached::<S>("render", dark).key(id)
         });
@@ -1103,7 +1156,7 @@ return { names = function() return names end, render = function() return ui.col(
     };
     let doors = SharedDoors::default();
     let screen = Screen::new(Rc::default(), doors.clone());
-    let script = start::<()>("names", &Source::View(part), &doors, &screen);
+    let script = start::<()>("names", &Source::View(part), &doors, &screen, None);
     match script.query("names", []) {
         Ok(Data::List(names)) => names
             .iter()

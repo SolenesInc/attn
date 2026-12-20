@@ -1,7 +1,7 @@
 # Modules
 
 A module is a folder of Luau scripts and a `module.toml` that changes what attn
-shows: each screen it declares draws in a place, the sidebar or a tile, over
+shows: each screen it declares draws in a place, the sidebar, the title bar or a tile, over
 attn's own data kept as keyed lists. People pick a sidebar screen and open
 screens in tiles; agents write, check, apply and undo modules with `attn
 module`. The built-in Sessions module lists the profile's agents in the order
@@ -13,9 +13,11 @@ no module, the app shows attn's own sidebar, and a `module` tile is refused.
 
 - `module-commands`: `attn module ls|show|new|edit|apply|undo|restore|remove`, each script checked by `attn-module-check` before the app receives it.
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of attn's sidebar.
+- `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.
 - `tile-place`: a `module` tile (params `{"module","screen"}`) shows a `tile` or `sidebar` screen on a desktop.
 - `kept-lists`: `kept.list(path, {order, row})` keeps a list in its order function's order, placed a 4 ms slice a turn whether shown or not; `ui.list` shows it, or only the `sections` it names; rows are built only while shown, and items are read-only. A row's `read.since(at)` and `read.clock(at)` (local time, as attn's own sidebar writes a wake time) draw it again when the minute turns.
-- `screen-commands`: `attn.run(command, args)` from a press or key runs `open`, `settle`, `snooze` (`until`: RFC 3339 or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday, monday; none opens the snooze menu) or `unsnooze`, and answers `{outcome = "ok"|"refused"|"unknown", reason?}`.
+- `screen-commands`: `attn.run(command, args)` from a press or key runs `open`, `settle`, `snooze` (`until`: RFC 3339 or 30m, 1h, 2h, 4h, 8h, tomorrow, saturday, monday; none opens the snooze menu), `unsnooze` or `desktop` (`id` of a desktop in `attn.desktops`, which carries `current` and `home`), and answers `{outcome = "ok"|"refused"|"unknown", reason?}`. Any other name runs the screen's own module command on the home (`run_module_command`), answered with its command outcome.
+- `screen-parts`: on module screens, `ui.popover({anchor, open, side, align, gap, label, onHover}, children)` draws in the window's layers beside the element keyed `anchor`, a part inside a `ui.list` row included, and the script owns `open`; its hover area spans the gap, so it stays open while the pointer crosses. `ui.field({key, label, placeholder, onChange, onSubmit})` is attn's text field; attn keeps its text, selection and undo per screen and key, so they outlast the module's source applied again. `ui.icon(name)` and `ui.button({icon, key, label})` draw attn's icons by name. `list:items(section, n)` reads a kept list's first items.
 - `phone-screen`: an iPhone paired at Home Gateway api 27 runs the profile's sidebar screen (`sidebar.screen`, or else the first `sidebar` screen) from `module_sources` and `attn_data`; a press opens the agent through the phone's navigation, other commands are refused, and "Share timing" exports module-code time per change from real use.
 - `agent-steps`: with the attention queue flow on, next and previous agent follow the sidebar screen's first list while it fills the sidebar place, shown or hidden; with it off they step desktops, as without modules.
 
@@ -25,6 +27,7 @@ no module, the app shows attn's own sidebar, and a `module` tile is refused.
 
 - Turning it on: **Settings → Experimental → Modules**, or `attn settings set modules_enabled true`.
 - Sidebar: palette "Show Sessions in the sidebar" and "Show attn's own sidebar" (`module-sidebar-<module>/<screen>`, `native/crates/attn-app/src/palette/commands.rs`), or `attn settings set sidebar.screen sessions/sessions`. The screen draws under `module.sidebar` (`native/crates/attn-app/src/module/mod.rs`).
+- Title bar: with the Sessions screen in the sidebar and the queue flow on, hide the sidebar (`session.toggleSidebar`): the Sessions module's `bar` screen (`internal/modules/builtin/sessions/bar.luau`) draws under `module.title-bar.sessions/bar` in place of `queue-bar`: pill `sessions-bar.pill` ("N waiting · a › b +n"), hover popover `sessions-bar.peek` listing waiting agents ("Open <agent>"), and desktop chips `sessions-bar.desktop.<slot>`.
 - Tile: palette "Show Sessions in a tile" (`module-tile-<module>/<screen>`, `Action::ShowModuleScreen`), on any desktop, Home included; the tile's mark is `MOD`.
 - Sessions screen (`internal/modules/builtin/sessions/sessions.luau`): head `waiting-head` ("N waiting") beside toggle `more-toggle` ("N more agents"), the outcome line `said`, and list `agents`: owed turns, then, with the toggle open, settled and snoozed agents, each row named "Open <agent>". Row buttons show on hover: "Unsnooze <agent>" on a snoozed row, and "Settle <agent>" and "Snooze <agent>" with the attention queue flow on. ↑/↓ walk the list and ↩ opens the agent.
 - Next and previous agent: `session.next` and `session.prev` (⌘↓ and ⌘↑), with the attention queue flow on.
@@ -49,6 +52,7 @@ Preconditions:
 - **Sidebar.** Open the palette, type `sessions sidebar`, `enter`: `module.sidebar` replaces `sidebar.queue` and lists the same agents in the same order. `bridge shot` both sidebars for the comparison.
 - **Order follows a change.** `./attn turn open` from a mock agent: its row moves into `waiting` and the head counts it. `mod+down` from Home opens the head's agent; again opens the next in the list's order.
 - **Commands.** Hover a waiting row and press "Settle <agent>": the daemon log shows `settle_turn` and `said` reads "Settled <agent>". "Snooze <agent>" opens the snooze menu; "For an hour" sends `snooze_turn`. Open `more-toggle` and press "Unsnooze <agent>": `said` reads "Unsnoozed <agent>".
+- **Title bar.** With the Sessions sidebar, hide the sidebar: `sessions-bar.pill` replaces `queue-bar.pill`. Hover it: `sessions-bar.peek` opens 6 pt below, stays open as the pointer moves into it, and closes when the pointer leaves both. A row opens its agent; a desktop chip goes to its desktop.
 - **Tile.** Palette "Show Sessions in a tile": a `MOD` tile docks right with the same list; running the palette again goes to it.
 - **iPhone.** Pair the simulator (`scripts/ios-simulator/drive`) with the instance, then Queue → the home's **Module screens** row: the rows match the Mac's `module.sidebar` at the same moment; pressing one opens its agent. **Share timing** opens the share sheet with the timing table.
 - **Idle.** Record frames for 60 s with the sidebar idle; nothing draws after the first frame, and an owed turn's age redraws once a minute.
@@ -62,7 +66,7 @@ Preconditions:
 
 ## Tests
 
-- Wire: `native/crates/attn-app/tests/wire/modules.rs`, `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
+- Wire: `native/crates/attn-app/tests/wire/modules.rs`, `native/crates/attn-app/tests/wire/module_screens.rs` (a second module's title-bar button, field and row popover), `internal/daemon/module_source_wire_test.go`, `internal/daemon/home_gateway_modules_wire_test.go`.
 - Phone: `mobile/app/src/Modules.play.test.ts`.
 - Screens: `native/crates/attn-tile/tests/screens.rs`.
 
@@ -71,4 +75,5 @@ Preconditions:
 - An order function sees one item and `read`; a value read by every item (a setting) places every item again over several turns.
 - A `ui.list` scrolls on its own; keep it the last child of its column, with nothing scrolling around it.
 - Working but wrong: on the phone, settled agents within a desktop follow the home's session order (by id), while the Mac follows the order its app received them; agents created since the Mac connected can sit in a different place among the settled ones. Owed turns match.
+- Working but wrong: the module's title bar draws no shelf, critical strip or runs chip, gives up nothing when crowded, and its pill opens the first waiting agent instead of the palette.
 - Working but wrong: the module's settled agents keep the profile's session order within each desktop, as attn's own does, but the role sections of attn's "more agents" list are not drawn, and the toggle sits in the head instead of between the waiting and the other agents.

@@ -85,8 +85,8 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if len(modules) != 1 || modules[0].Name != "sessions" || !strings.Contains(fmt.Sprint(modules[0].Files["sessions.luau"]), "kept.list") {
 		t.Fatalf("modules = %+v, want the built-in sessions module with its script", modules)
 	}
-	if screens := modules[0].Screens; len(screens) != 1 || screens[0].Name != "sessions" || screens[0].Place != "sidebar" {
-		t.Fatalf("sessions screens = %+v, want sessions in the sidebar", screens)
+	if screens := modules[0].Screens; len(screens) != 2 || screens[1].Name != "sessions" || screens[1].Place != "sidebar" {
+		t.Fatalf("sessions screens = %+v, want the title bar's bar and sessions in the sidebar", screens)
 	}
 
 	data := phoneAttnData{}

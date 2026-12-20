@@ -23,6 +23,15 @@ const (
 	PlaceTitleBar Place = "title-bar"
 )
 
+// At is where a title-bar screen stands in the title bar.
+type At string
+
+const (
+	AtStart  At = "start"
+	AtMiddle At = "middle"
+	AtEnd    At = "end"
+)
+
 type Effect string
 
 const (
@@ -51,6 +60,7 @@ type Screen struct {
 	Name   string
 	Script string
 	Place  Place
+	At     At
 }
 
 type Data struct {
@@ -93,6 +103,7 @@ type rawManifest struct {
 type rawScreen struct {
 	Script string `toml:"script"`
 	Place  string `toml:"place"`
+	At     string `toml:"at"`
 }
 
 type rawData struct {
@@ -157,6 +168,17 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		case PlaceTile, PlaceSidebar, PlaceTitleBar:
 		default:
 			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar or title-bar", at, screen.Place))
+		}
+		switch spot := At(strings.TrimSpace(screen.At)); {
+		case parsed.Place != PlaceTitleBar && spot != "":
+			problems = append(problems, fmt.Sprintf("%s: at is for a title-bar screen, not a %s one", at, parsed.Place))
+		case parsed.Place != PlaceTitleBar:
+		case spot == "":
+			parsed.At = AtEnd
+		case spot == AtStart || spot == AtMiddle || spot == AtEnd:
+			parsed.At = spot
+		default:
+			problems = append(problems, fmt.Sprintf("%s: at %q is not start, middle or end", at, screen.At))
 		}
 		m.Screens = append(m.Screens, parsed)
 	}

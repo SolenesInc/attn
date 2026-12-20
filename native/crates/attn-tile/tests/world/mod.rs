@@ -199,8 +199,17 @@ impl Window {
 
     /// A module's screen `key`, its script `source`, alone in the window and shown.
     pub fn screen(key: &str, source: &str) -> Window {
+        Window::screen_beside(key, source, &[])
+    }
+
+    /// [`Window::screen`] in a module that also holds `beside`, files by name the script requires.
+    pub fn screen_beside(key: &str, source: &str, beside: &[(&str, &str)]) -> Window {
         let mut window = Window::new(Vec::new());
-        let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), source.to_owned())]));
+        let files = (beside
+            .iter()
+            .map(|(name, text)| ((*name).to_owned(), (*text).to_owned())))
+        .chain([(SCREEN.to_owned(), source.to_owned())]);
+        let files = Arc::new(files.collect::<BTreeMap<_, _>>());
         window.update(|world| {
             world.screens.push((key.to_owned(), files));
             world.shown.insert(key.to_owned());

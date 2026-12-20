@@ -4996,6 +4996,7 @@ model MachineProcesses {
 }
 
 enum ModulePlace { tile, sidebar, title_bar: "title-bar" }
+enum ModuleAt { start, middle, end }
 enum ModuleEffect { read, record, act }
 enum ModuleCaller { person, agent }
 
@@ -5045,6 +5046,7 @@ model ModuleScreen {
   name: string;
   script: string; // Its path in the module's folder
   place: ModulePlace;
+  at?: ModuleAt; // Where a title-bar screen stands in the title bar: start, middle or end
 }
 
 model ModuleData {

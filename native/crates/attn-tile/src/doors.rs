@@ -28,6 +28,9 @@ pub(crate) struct Doors {
     pub(crate) animate: bool,
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
+    pub(crate) popovers: Vec<rune::El>,
+    pub(crate) name: String,
+    pub(crate) typed: BTreeMap<String, rune::TextEdit>,
     pub(crate) fence_hits: Vec<String>,
     pub(crate) error: Option<String>,
     pub(crate) spent_ms: f64,
@@ -76,6 +79,7 @@ impl Doors {
             commands: std::mem::take(&mut self.commands),
             size: self.size,
             dark: self.dark,
+            name: std::mem::take(&mut self.name),
             ..Doors::default()
         };
     }

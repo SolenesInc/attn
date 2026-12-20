@@ -4,3 +4,8 @@ title = "Sessions"
 [screen.sessions]
 script = "sessions.luau"
 place  = "sidebar"
+
+[screen.bar]
+script = "bar.luau"
+place  = "title-bar"
+at     = "middle"

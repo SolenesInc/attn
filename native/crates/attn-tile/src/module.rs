@@ -36,7 +36,7 @@ pub fn check(folder: &Path, screens: &[String]) -> Vec<String> {
 fn start(sources: &Sources, screen: &str) -> Result<(), String> {
     let doors = SharedDoors::default();
     let kept = Screen::new(Rc::default(), doors.clone());
-    let options = host::options::<()>(screen, &doors, Some(&kept));
+    let options = host::options::<()>(screen, &doors, Some(&kept), None);
     let script = Script::with_options(screen, sources.clone().entry(screen), options);
     match script.error() {
         Some(error) => Err(format!("{screen}: {}", error.summary())),

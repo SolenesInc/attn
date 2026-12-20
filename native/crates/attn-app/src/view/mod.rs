@@ -27,12 +27,11 @@ pub(crate) use keys::{on_key, send_key};
 pub use script::FrameCost;
 pub(crate) use script::{
     data as data_of, follow as follow_scripts, paste_image as paste_into_script,
-    reconnected as scripts_reconnected, type_text as type_into_script,
+    reconnected as scripts_reconnected, type_text as type_into_script, value_of,
 };
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
 
-#[derive(Default)]
 pub struct Tiles {
     pub(crate) revision: u64,
     pub(crate) steps_revision: u64,
@@ -45,6 +44,26 @@ pub struct Tiles {
     pub(crate) confirming: Option<commands::Confirming>,
     pub(crate) scripts: script::Scripts,
     keyboard: script::Keyboard,
+}
+
+impl Default for Tiles {
+    fn default() -> Tiles {
+        let mut scripts = script::Scripts::default();
+        scripts.keep_fields(|state: &mut crate::State| state.views.scripts.fields_mut());
+        Tiles {
+            revision: 0,
+            steps_revision: 0,
+            tiles: HashMap::new(),
+            writing: Default::default(),
+            choosing: Default::default(),
+            refusals: HashMap::new(),
+            sounds: Default::default(),
+            entries: HashMap::new(),
+            confirming: None,
+            scripts,
+            keyboard: Default::default(),
+        }
+    }
 }
 
 impl Tiles {

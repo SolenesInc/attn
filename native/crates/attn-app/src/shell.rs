@@ -725,7 +725,10 @@ fn title_bar(state: &State, cx: &Cx<State>, t: &Tokens) -> El {
                 .flatten(),
         );
     let (middle, given_up) = if connected {
-        crate::sidebar::title_middle(state, crate::desktop::shelf_slot(state, t), t)
+        match crate::module::title_middle(state, t) {
+            Some(middle) => (middle, crate::sidebar::crowding::GivenUp::Nothing),
+            None => crate::sidebar::title_middle(state, crate::desktop::shelf_slot(state, t), t),
+        }
     } else {
         (row(), crate::sidebar::crowding::GivenUp::Nothing)
     };
@@ -1065,6 +1068,7 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
         layers.extend(crate::desktop::header_popover(state, t));
     }
     layers.extend(crate::sidebar::bar_peek::view(state, t));
+    layers.extend(crate::module::popovers(state));
     layers.extend(crate::machines::card(state, t));
     layers.extend(crate::sidebar::snooze::view(state, t));
     layers.extend(crate::harness_menu::view(state, t));

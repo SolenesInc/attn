@@ -9,6 +9,8 @@ use super::sidebar::{chord, session};
 
 const SESSIONS: &str =
     include_str!("../../../../../internal/modules/builtin/sessions/sessions.luau");
+const AGENTS: &str = include_str!("../../../../../internal/modules/builtin/sessions/agents.luau");
+const BAR: &str = include_str!("../../../../../internal/modules/builtin/sessions/bar.luau");
 
 fn with_the_sessions_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
     let settings = message.settings.get_or_insert_with(BTreeMap::new);
@@ -22,12 +24,25 @@ fn the_sessions_module() -> ModuleSourceEvent {
         module: "sessions".into(),
         profile_id: "work".into(),
         version: 0,
-        files: BTreeMap::from([("sessions.luau".to_owned(), SESSIONS.to_owned())]),
-        screens: vec![ModuleScreen {
-            name: "sessions".into(),
-            place: "sidebar".into(),
-            script: "sessions.luau".into(),
-        }],
+        files: BTreeMap::from([
+            ("sessions.luau".to_owned(), SESSIONS.to_owned()),
+            ("agents.luau".to_owned(), AGENTS.to_owned()),
+            ("bar.luau".to_owned(), BAR.to_owned()),
+        ]),
+        screens: vec![
+            ModuleScreen {
+                name: "sessions".into(),
+                place: "sidebar".into(),
+                script: "sessions.luau".into(),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "bar".into(),
+                place: "title-bar".into(),
+                script: "bar.luau".into(),
+                at: Some("middle".into()),
+            },
+        ],
         ..ModuleSourceEvent::new()
     }
 }
@@ -237,4 +252,99 @@ return {
         says(world, "Drawn dark") || says(world, "Drawn light")
     });
     assert!(says(&world, "Drawn dark"));
+}
+
+#[test]
+fn the_sessions_module_draws_the_attention_queue_bar_in_the_title_bar_while_the_sidebar_is_hidden()
+{
+    let mut world = started(vec![turn("a", 30), turn("b", 10), session("w1", "working")]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sessions-bar.pill"))
+            .is_none(),
+        "beside the sidebar, the sidebar holds the queue"
+    );
+
+    world.gesture(|app| app.key(chord(Action::SessionToggleSidebar)));
+    world.settle_until("the module's bar draws in the title bar", |world| {
+        world
+            .screen()
+            .find(Target::key("sessions-bar.pill"))
+            .is_some()
+    });
+    assert!(
+        world.screen().find(Target::key("queue-bar.pill")).is_none(),
+        "attn's own bar gives way to the module's"
+    );
+    let said = world
+        .screen()
+        .get(Target::key("sessions-bar.pill"))
+        .name
+        .unwrap_or_default();
+    assert!(said.starts_with("2 waiting · "), "{said}");
+
+    let pill = world
+        .screen()
+        .bounds(Target::key("sessions-bar.pill"))
+        .unwrap();
+    world.gesture(|app| app.move_to(middle_of_rect(pill)));
+    world.settle_until("hovering the bar opens the agents", |world| {
+        world
+            .screen()
+            .find(Target::key("sessions-bar.peek"))
+            .is_some()
+    });
+    let peek = world
+        .screen()
+        .bounds(Target::key("sessions-bar.peek.panel"))
+        .unwrap();
+    assert!(
+        peek[1] >= pill[1] + pill[3] + 5.0,
+        "the agents open past the bar's bounds: bar {pill:?}, agents {peek:?}"
+    );
+    let rows: Vec<String> = (world
+        .screen()
+        .descendants(Target::key("sessions-bar.peek"))
+        .into_iter())
+    .filter(|node| node.role == "list-item")
+    .filter_map(|node| node.name)
+    .collect();
+    assert_eq!(rows, ["Open a", "Open b"], "the agents waiting on you");
+
+    let x = pill[0] + pill[2] / 2.0;
+    let gap = (pill[1] + pill[3] + peek[1]) / 2.0;
+    for y in [gap, peek[1] + 10.0] {
+        world.gesture(|app| app.move_to((x, y)));
+        world.settle();
+        assert!(
+            world
+                .screen()
+                .find(Target::key("sessions-bar.peek"))
+                .is_some(),
+            "the agents stay open while the pointer crosses to them, at y {y}"
+        );
+    }
+
+    world.gesture(|app| app.move_to((x, 700.0)));
+    world.settle_until("leaving both closes the agents", |world| {
+        world
+            .screen()
+            .find(Target::key("sessions-bar.peek"))
+            .is_none()
+    });
+
+    world.gesture(|app| app.move_to(middle_of_rect(pill)));
+    world.settle_until("the agents open again", |world| {
+        world
+            .screen()
+            .find(Target::key("sessions-bar.peek"))
+            .is_some()
+    });
+    world.gesture(|app| app.click(Target::role("list-item").name("Open b")));
+    assert_eq!(shown(&world), ["b"], "a row opens its agent");
+}
+
+fn middle_of_rect([x, y, w, h]: [f32; 4]) -> (f32, f32) {
+    (x + w / 2.0, y + h / 2.0)
 }

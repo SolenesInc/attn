@@ -1,0 +1,218 @@
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    ModuleCommandRunResult, ModuleScreen, ModuleSourceEvent, RunModuleCommandResultEvent,
+};
+use attn_testkit::{Daemon, Node, Target, World, message};
+
+use super::queue::one_desktop;
+use super::sidebar::session;
+
+const NOTES: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local menu_for: string? = nil
+local agents = kept.list("attn.sessions", {
+	order = function(s, read)
+		return { "all", s.id }
+	end,
+	row = function(s, read, at)
+		return ui.row({ key = s.id, h = 28, gap = 6, align = "center", role = "listitem", label = "Agent " .. s.id }, {
+			ui.text(s.id, { grow = 1 }),
+			ui.row({ key = "notes.more." .. s.id, w = 20, h = 20, role = "button", label = "More for " .. s.id, onPress = function()
+				menu_for = s.id
+			end }, { ui.text("...") }),
+		})
+	end,
+})
+return {
+	render = function()
+		local children = {
+			ui.text("Notes VERSION", { key = "notes.version" }),
+			ui.field({ key = "notes.field", label = "Note", placeholder = "Add a note" }),
+		}
+		if menu_for then
+			table.insert(children, ui.popover({ key = "notes.menu", anchor = "notes.more." .. menu_for, open = true, label = "Menu for " .. menu_for }, {
+				ui.text("Rename " .. menu_for, { key = "notes.menu.rename" }),
+			}))
+		end
+		table.insert(children, ui.list({ key = "notes.agents", from = agents }))
+		return ui.col({ grow = 1, minH = 0 }, children)
+	end,
+}
+"#;
+
+const SAVE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local said = "Nothing saved"
+return {
+	render = function()
+		return ui.row({ align = "center", gap = 4 }, {
+			ui.button({ key = "notes.save", icon = "notebook", label = "Save a note", onPress = function()
+				local result = attn.run("save", { text = "hello" })
+				said = "Saved: " .. result.outcome
+			end }),
+			ui.text(said, { key = "notes.said", size = 11 }),
+		})
+	end,
+}
+"#;
+
+fn the_notes_module(version: i64, said: &str) -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        version,
+        files: BTreeMap::from([
+            ("notes.luau".to_owned(), NOTES.replace("VERSION", said)),
+            ("save.luau".to_owned(), SAVE.to_owned()),
+        ]),
+        screens: vec![
+            ModuleScreen {
+                name: "notes".into(),
+                place: "sidebar".into(),
+                script: "notes.luau".into(),
+                ..ModuleScreen::default()
+            },
+            ModuleScreen {
+                name: "save".into(),
+                place: "title-bar".into(),
+                script: "save.luau".into(),
+                at: Some("end".into()),
+            },
+        ],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn with_modules(
+    mut message: attn_protocol::InitialStateMessage,
+) -> attn_protocol::InitialStateMessage {
+    let settings = message.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "notes/notes".into());
+    message
+}
+
+fn field(world: &World) -> Node {
+    (world
+        .screen()
+        .descendants(Target::key("notes.field"))
+        .into_iter())
+    .find(|node| node.role == "text-input")
+    .expect("the field holds a text input")
+}
+
+fn says(world: &World, key: &str) -> Option<String> {
+    let node = world.screen().find(Target::key(key))?;
+    node.name.or(node.value)
+}
+
+#[test]
+fn a_second_module_s_title_bar_button_runs_its_command_and_its_field_outlasts_a_new_source() {
+    let world = World::start(
+        Daemon::scripted().state(with_modules(one_desktop(vec![session("a1", "working")]))),
+    );
+    world.daemon.emit(the_notes_module(0, "one"));
+    world.daemon.on("run_module_command", |request| {
+        let run = &request["run_id"];
+        message(RunModuleCommandResultEvent {
+            success: true,
+            result: Some(ModuleCommandRunResult {
+                command: request["command"].as_str().unwrap_or_default().into(),
+                module: request["module"].as_str().unwrap_or_default().into(),
+                outcome: "ok".into(),
+                run_id: run.as_str().unwrap_or_default().into(),
+                ..ModuleCommandRunResult::default()
+            }),
+            ..RunModuleCommandResultEvent::default()
+        })
+    });
+    let mut world = world;
+    world.settle_until("the title bar shows the module's button", |world| {
+        world.screen().find(Target::key("notes.save")).is_some()
+    });
+
+    world.gesture(|app| app.click(Target::key("notes.save")));
+    world.settle_until("the command's outcome reaches the screen", |world| {
+        says(world, "notes.said").as_deref() == Some("Saved: ok")
+    });
+    let sent = world.daemon.sent_of("run_module_command");
+    assert_eq!(
+        (
+            sent.len(),
+            &sent[0]["module"],
+            &sent[0]["command"],
+            &sent[0]["args"]["text"]
+        ),
+        (1, &"notes".into(), &"save".into(), &"hello".into()),
+        "the button ran the module's own command on the home"
+    );
+
+    world.settle_until("the notes screen shows its field", |world| {
+        world.screen().find(Target::key("notes.field")).is_some()
+    });
+    world.gesture(|app| app.click(Target::key("notes.field")));
+    world.gesture(|app| app.type_text("hello world"));
+    for _ in 0.."world".len() {
+        world.gesture(|app| app.press("shift+left"));
+    }
+    let typed = field(&world);
+    assert_eq!(typed.value.as_deref(), Some("hello world"));
+    assert_eq!(
+        typed.selection,
+        Some([(0, 11), (0, 6)]),
+        "world is selected"
+    );
+
+    world.daemon.emit(the_notes_module(1, "two"));
+    world.settle_until("the new source draws", |world| {
+        says(world, "notes.version").as_deref() == Some("Notes two")
+    });
+    let kept = field(&world);
+    assert_eq!(
+        kept.value.as_deref(),
+        Some("hello world"),
+        "the text outlasts the new source"
+    );
+    assert_eq!(
+        kept.selection,
+        Some([(0, 11), (0, 6)]),
+        "so does the selection"
+    );
+
+    assert!(kept.is("focused"), "the field keeps its focus");
+
+    world.gesture(|app| app.press("mod+z"));
+    assert_eq!(
+        field(&world).value.as_deref(),
+        Some(""),
+        "undo takes back the typing from before the new source"
+    );
+    world.gesture(|app| app.press("mod+shift+z"));
+    assert_eq!(
+        field(&world).value.as_deref(),
+        Some("hello world"),
+        "and redo brings it back"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("More for a1")));
+    world.settle_until("the row's menu opens", |world| {
+        world
+            .screen()
+            .find(Target::key("notes.menu.rename"))
+            .is_some()
+    });
+    let screen = world.screen();
+    let part = screen
+        .bounds(Target::key("notes.more.a1"))
+        .expect("the row part is laid out");
+    let menu = screen
+        .bounds(Target::key("notes.menu"))
+        .expect("the menu is laid out");
+    assert!(
+        (menu[1] - (part[1] + part[3])).abs() < 1.0 && (menu[0] - part[0]).abs() < 1.0,
+        "the menu opens under the part of the row it anchors to: part {part:?}, menu {menu:?}"
+    );
+}

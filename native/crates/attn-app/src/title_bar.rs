@@ -67,13 +67,17 @@ pub(crate) fn title_tools(state: &State, t: &Tokens) -> Vec<El> {
         .into(),
         crate::notifications::title_button(state, t),
     ]
+    .into_iter()
+    .chain(crate::module::title_bar(state, crate::module::At::Start, t))
+    .collect()
 }
 
 pub(crate) fn title_panels(state: &State, t: &Tokens) -> Vec<El> {
     let garden_open = crate::garden::mode(state) != crate::garden::Mode::Closed;
     let automations_open = crate::automations::is_open(state);
-    crate::machines::button(state, t)
+    crate::module::title_bar(state, crate::module::At::End, t)
         .into_iter()
+        .chain(crate::machines::button(state, t))
         .chain(
             [
                 (

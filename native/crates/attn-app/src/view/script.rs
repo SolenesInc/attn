@@ -420,7 +420,7 @@ pub(super) fn answered(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
 }
 
-fn value_of(data: &Data) -> Value {
+pub(crate) fn value_of(data: &Data) -> Value {
     match data {
         Data::Nil => Value::Null,
         Data::Bool(b) => Value::Bool(*b),
