@@ -49,11 +49,14 @@ func (d *Daemon) homeGatewaySendModuleSources(conn *homeGatewayConn) error {
 		sources.Modules = d.homeGatewayModules(conn.phone.ProfileID)
 	}
 	conn.modulesOn = on
-	if conn.sentModules != nil && wireEqual(*conn.sentModules, sources) {
-		return nil
+	held := homegateway.HomeGatewayModuleSources{Event: "module_sources", Modules: []homegateway.HomeGatewayModule{}}
+	if conn.sentModules != nil {
+		held = *conn.sentModules
 	}
-	if err := homeGatewaySend(conn, sources); err != nil {
-		return err
+	if !wireEqual(held, sources) {
+		if err := homeGatewaySend(conn, sources); err != nil {
+			return err
+		}
 	}
 	conn.sentModules = &sources
 	return nil

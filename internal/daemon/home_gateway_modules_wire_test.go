@@ -79,9 +79,6 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 
 	phone := connectPhone(t, w, "phone-a", profile)
 	phone.welcomed()
-	if modules := phone.moduleSources(); len(modules) != 0 {
-		t.Fatalf("with modules off the phone got modules %+v, want none", modules)
-	}
 
 	setSetting(t, app, "modules_enabled", "true")
 	modules := phone.moduleSources()
