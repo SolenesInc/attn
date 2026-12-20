@@ -1,0 +1,4 @@
+Behind the experimental `surfaces_enabled` setting (off by default), a module's program can now draw a screen with no Luau. It writes a tree of nodes, such as lanes, cards, fields and checks, and attn draws them in its own look. Each action on a node runs one of the module's commands, and the person's drop or check holds until the command's outcome. `examples/modules/kanban` is the proof: a Python board with lanes, tags, due dates, drag to reorder, and details with notes and subtasks. Programs also gain `get`, to read their data back after a restart, and `changes`, to apply several writes as one.
+
+![Kanban drive](https://land-feed.caketroll.cloud/m/SolenesInc/attn/55071382f56fdf591f32488ddaa02cd13e81455f4e223e673f1845bcb7c9e251.mp4)
+![Delayed outcomes](https://land-feed.caketroll.cloud/m/SolenesInc/attn/50dd338d378ebb70a4ef586bbd88279ce54edf48938ad6b1da2534dea075bc14.mp4)
