@@ -1,6 +1,7 @@
 #[allow(dead_code)]
 mod world;
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
 
 use attn_tile::kept::Change;
@@ -284,7 +285,7 @@ fn a_field_keeps_the_persons_text_when_the_program_sets_its_value_while_they_typ
 }
 
 #[test]
-fn a_field_the_person_has_not_typed_in_follows_the_programs_value() {
+fn a_field_takes_the_programs_value_only_while_the_person_is_not_in_it() {
     let _turn = pointer();
     let mut window = boards(&["board"]);
     apply(&mut window, start());
@@ -292,11 +293,78 @@ fn a_field_the_person_has_not_typed_in_follows_the_programs_value() {
     press_at(&mut window, "board/kanban.board/todo.new");
 
     apply(&mut window, vec![field("second")]);
-    assert_eq!(drawn_input(&window, "board"), ("second".to_owned(), true));
+    assert_eq!(drawn_input(&window, "board"), ("first".to_owned(), true));
 
-    end_of_line(&mut window);
-    type_text(&mut window, " and me");
-    assert_eq!(drawn_input(&window, "board").0, "second and me");
+    let (x, y, _, _) = bounds(&window, "board/kanban.board/todo");
+    window.rt.pointer_down(x + 4.0, y + 4.0);
+    window.rt.pointer_up(x + 4.0, y + 4.0);
+    window.frames(3);
+    assert_eq!(drawn_input(&window, "board"), ("second".to_owned(), false));
+}
+
+fn bounds(window: &Window, key: &str) -> (f32, f32, f32, f32) {
+    let tree = window.rt.accessibility_json();
+    let node = find_key(&tree, key).unwrap_or_else(|| panic!("no node {key}"));
+    let at = |i: usize| node["bounds"][i].as_f64().expect("bounds") as f32;
+    (at(0), at(1), at(2), at(3))
+}
+
+fn set(id: &str, prop: &str, value: Data) -> Change {
+    Change::put(
+        ["kanban", "board", "nodes", id, "p", prop]
+            .map(str::to_owned)
+            .to_vec(),
+        value,
+    )
+}
+
+#[test]
+fn a_node_dropped_on_itself_or_on_a_node_under_it_runs_nothing_and_stays() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    apply(
+        &mut window,
+        vec![
+            set("todo", "drag", Data::Bool(true)),
+            set("c1", "drop", Data::from("nest")),
+        ],
+    );
+    let before = said(&window);
+    let (x, y, _, _) = bounds(&window, "board/kanban.board/todo");
+    let head = (x + 6.0, y + 6.0);
+
+    drag(&mut window, head, (head.0 + 30.0, head.1 + 2.0));
+    assert!(calls(&mut window).is_empty(), "{}", said(&window));
+    assert_eq!(said(&window), before);
+
+    let card = window
+        .rt
+        .find("board/kanban.board/c1")
+        .expect("c1 is drawn");
+    drag(&mut window, head, card);
+    assert!(calls(&mut window).is_empty(), "{}", said(&window));
+    assert_eq!(said(&window), before);
+}
+
+#[test]
+fn a_surface_replaced_whole_draws_every_node_anew() {
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    let mut nodes = BTreeMap::new();
+    for change in end() {
+        nodes.insert(change.path[3].clone(), change.value.expect("a put"));
+    }
+    apply(
+        &mut window,
+        vec![Change::put(
+            ["kanban", "board", "nodes"].map(str::to_owned).to_vec(),
+            Data::Map(nodes),
+        )],
+    );
+    let mut whole = boards(&["board"]);
+    apply(&mut whole, end());
+    assert_eq!(said(&window), said(&whole));
 }
 
 fn check(id: &str, parent: &str, label: &str, checked: bool) -> Change {
@@ -443,15 +511,7 @@ fn a_card_dropped_on_another_column_runs_the_columns_action_and_stays_until_the_
         .rt
         .find("board/kanban.board/doing")
         .expect("doing is drawn");
-    window.rt.pointer_down(from.0, from.1);
-    for step in 1..=10 {
-        let t = step as f32 / 10.0;
-        window
-            .rt
-            .pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
-        window.frames(1);
-    }
-    window.rt.pointer_up(to.0, to.1);
+    drag(&mut window, from, to);
     let mut runs = calls(&mut window);
     assert_eq!(runs.len(), 1, "{}", said(&window));
     let run = runs.remove(0);
@@ -467,6 +527,20 @@ fn a_card_dropped_on_another_column_runs_the_columns_action_and_stays_until_the_
     assert!(
         card > doing,
         "the dropped card is held under Doing: {drawn}"
+    );
+
+    let held = window
+        .rt
+        .find("board/kanban.board/c2")
+        .expect("c2 is drawn");
+    let back = window
+        .rt
+        .find("board/kanban.board/c1")
+        .expect("c1 is drawn");
+    drag(&mut window, held, back);
+    assert!(
+        calls(&mut window).is_empty(),
+        "a card held by a drop takes no second drop until the outcome"
     );
 
     window.update(|_| run.outcome.unknown(None));

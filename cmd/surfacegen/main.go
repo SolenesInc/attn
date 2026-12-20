@@ -166,7 +166,7 @@ func luauType(kind catalog.Kind, prop catalog.Prop) string {
 
 func luauTypes() string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "-- %s\n-- The kinds a module screen draws as ui.<kind> beside Rune's own, as a surface names them in k.\n\nexport type DropEvent = { dragged: string, before: string? }\n\nexport type Kinds = {\n", header)
+	fmt.Fprintf(&out, "-- %s\n-- The kinds a module screen draws as ui.<kind> beside Rune's own, as a surface names them in k.\n\nexport type Kinds = {\n", header)
 	for _, kind := range catalog.Kinds {
 		if kind.Rune {
 			continue
@@ -188,8 +188,6 @@ func luauTypes() string {
 		}
 		fmt.Fprintf(&out, "\t-- %s\n\t%s: (props: { %s }%s) -> any,\n", kind.Summary, kind.Name, strings.Join(props, ", "), children)
 	}
-	out.WriteString("\t-- Its child, which the person may drag onto a dropTarget of the same from. The drop's event holds the child's id as `dragged`.\n\tdragSource: (props: { id: string, from: string? }, child: any) -> any,\n")
-	out.WriteString("\t-- Its children, each keyed, which take a drop of a dragSource of the same from.\n\tdropTarget: (props: { onDrop: (event: DropEvent) -> (), from: string? }, children: { any }) -> any,\n")
 	out.WriteString("\t-- The surface a module keeps under the data name from, such as \"kanban.board\".\n\tsurface: (props: { from: string }) -> any,\n}\n")
 	return out.String()
 }

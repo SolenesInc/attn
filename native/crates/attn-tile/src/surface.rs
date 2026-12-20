@@ -95,10 +95,10 @@ impl Tree {
         }
         self.next += 1;
         let next = self.next;
-        for version in self.version.values_mut() {
-            *version = next;
-        }
-        self.version.insert(ROOT.to_owned(), next);
+        self.version = (self.at.keys().cloned())
+            .chain([ROOT.to_owned()])
+            .map(|id| (id, next))
+            .collect();
     }
 
     fn touched(&mut self, kept: &Kept, touched: &Touched) {
@@ -174,6 +174,19 @@ impl Tree {
     fn parent(&self, id: &str) -> Option<&str> {
         self.at.get(id).map(|(parent, _)| parent.as_str())
     }
+
+    /// Whether `id` is `above` or lies under it.
+    fn holds(&self, above: &str, id: &str) -> bool {
+        let mut at = Some(id);
+        for _ in 0..=self.at.len() {
+            match at {
+                Some(id) if id == above => return true,
+                Some(id) => at = self.parent(id),
+                None => return false,
+            }
+        }
+        false
+    }
 }
 
 /// What the person did to a node whose action runs, drawn until the action's outcome.
@@ -245,6 +258,16 @@ impl Surfaces {
         };
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         self.touch(surface, &ids);
+    }
+
+    /// Whether the node `target` takes a drop of `dragged`: not onto itself or a node under it,
+    /// and not while another drop of it waits for its outcome.
+    fn takes_drop(&self, surface: &Path, target: &str, dragged: &str) -> bool {
+        let moving = self.runs.iter().any(|((at, _), run)| {
+            at == surface
+                && matches!(run, Run::Busy(Held::Moved { dragged: held, .. }) if held == dragged)
+        });
+        !moving && (self.trees.get(surface)).is_some_and(|tree| !tree.holds(dragged, target))
     }
 
     fn busy(&self, surface: &Path, id: &str) -> bool {
@@ -384,7 +407,7 @@ impl<S: 'static> Walk<'_, S> {
                 continue;
             }
             ids.retain(|child| child != dragged);
-            if target == id {
+            if target == id && !self.tree.holds(dragged, id) {
                 let at = before
                     .as_ref()
                     .and_then(|b| ids.iter().position(|c| c == b))
@@ -483,12 +506,12 @@ impl<S: 'static> Walk<'_, S> {
         }
     }
 
-    /// The field `id`: the program's `value` until the person types in it, then their text. A
-    /// new value reaches the person's field as `attn.setText` does.
+    /// The field `id`: the program's `value` while the person is not in the field and has not
+    /// typed in it, else their text (D17). A new value reaches the field as `attn.setText` does.
     fn field(&self, id: &str, value: String) -> FieldParts<S> {
         let key = format!("{}/{id}", self.place.from);
         let held = (self.place.doors.borrow().fields.get(&key).cloned()).unwrap_or_default();
-        let shown = if held.typed == 0 && held.edit.text != value {
+        let shown = if held.typed == 0 && !held.edit.focused && held.edit.text != value {
             let mut doors = self.place.doors.borrow_mut();
             doors.texts.push((key.clone(), value.clone()));
             let mut edit = rune::TextEdit::new(value);
@@ -538,6 +561,12 @@ impl<S: 'static> Walk<'_, S> {
                 if screen.surfaces().busy(&surface, &id) {
                     return;
                 }
+                let dragged = field_text(&fields, "dragged");
+                if let Some(dragged) = &dragged
+                    && !screen.surfaces().takes_drop(&surface, &id, dragged)
+                {
+                    return;
+                }
                 let held = match event.as_str() {
                     "change" => fields
                         .iter()
@@ -546,7 +575,7 @@ impl<S: 'static> Walk<'_, S> {
                             Held::Checked(matches!(checked, Data::Bool(true)))
                         }),
                     "drop" => Held::Moved {
-                        dragged: field_text(&fields, "dragged").unwrap_or_default(),
+                        dragged: dragged.unwrap_or_default(),
                         before: field_text(&fields, "before"),
                     },
                     _ => Held::Nothing,

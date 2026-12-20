@@ -10,7 +10,7 @@ use std::sync::Arc;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Apart, Card, Inline, Stack};
 use attn_ui::system::{Button, Check, FieldState, Look, Type, line_box, tinted_pill, words};
-use rune::{Color, DragPayload, El, Tx, col};
+use rune::{Color, DragPayload, El, Tx};
 use rune_kit::TextInput;
 use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
@@ -331,7 +331,7 @@ fn known(spec: &'static catalog::KindSpec) -> impl Fn(&str) -> bool + 'static {
 
 /// `ui.<kind>` for each kind a screen does not already draw as Rune's own.
 pub(crate) fn nodes<S: 'static>() -> Vec<HostNode> {
-    let mut nodes: Vec<HostNode> = catalog::KINDS
+    catalog::KINDS
         .iter()
         .filter(|spec| !spec.rune)
         .map(|spec| {
@@ -356,35 +356,5 @@ pub(crate) fn nodes<S: 'static>() -> Vec<HostNode> {
             })
             .props(known(spec))
         })
-        .collect();
-    nodes.push(
-        HostNode::new("dragSource", |args| {
-            let id = args
-                .string("id")
-                .ok_or("ui.dragSource needs id = the name its drop hears as dragged")?
-                .to_owned();
-            let from: Arc<str> = args.string("from").unwrap_or("screen").into();
-            let child = std::mem::take(&mut args.children)
-                .into_iter()
-                .next()
-                .unwrap_or_else(rune::el);
-            Ok(carry(child, &from, &id))
-        })
-        .props(|n| matches!(n, "id" | "from")),
-    );
-    nodes.push(
-        HostNode::new("dropTarget", |args| {
-            let on =
-                luau_on::<S>(args, "drop").ok_or("ui.dropTarget needs onDrop = function(event)")?;
-            let from: Arc<str> = args.string("from").unwrap_or("screen").into();
-            let children = std::mem::take(&mut args.children)
-                .into_iter()
-                .map(|child| (child.key_ref().unwrap_or_default().to_owned(), child))
-                .collect();
-            let target = col().children(drop_children(children, &from, &on));
-            Ok(drop_at_end(target, &from, &on))
-        })
-        .props(|n| matches!(n, "onDrop" | "from")),
-    );
-    nodes
+        .collect()
 }

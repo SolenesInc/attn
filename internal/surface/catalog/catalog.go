@@ -89,7 +89,7 @@ var Kinds = []Kind{
 	}, Plain: "[x] or [ ], then its label"},
 	{Name: "field", Summary: "One line the person types in.", Props: []Prop{
 		{Name: "placeholder", Type: Text, Doc: "the hint shown while it is empty"},
-		{Name: "value", Type: Text, Doc: "its text, until the person types in the field"},
+		{Name: "value", Type: Text, Doc: "its text, while the person is not in the field and has not typed in it"},
 		{Name: "clears", Type: Flag, Doc: "a submit empties it once the action's outcome is ok"},
 	}, Events: []Event{
 		{Name: "submit", Fields: "text: what the person typed", Doc: "the person pressed Return"},

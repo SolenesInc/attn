@@ -81,7 +81,7 @@ A mark the person checks and unchecks.
 One line the person types in.
 
 - `placeholder`: the hint shown while it is empty.
-- `value`: its text, until the person types in the field.
+- `value`: its text, while the person is not in the field and has not typed in it.
 - `clears`: a submit empties it once the action's outcome is ok.
 - event `submit`: the person pressed Return. It hears text: what the person typed.
 - plain form: > then its text, or its placeholder.
