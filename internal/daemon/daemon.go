@@ -691,7 +691,10 @@ func (d *Daemon) Start() error {
 		d.startSessionMonitor(session.ID)
 	}
 	d.reapStrandedLanguageServers()
-	d.life.Go("followLoginEnv", d.followLoginEnv)
+	pluginsDiscovered := d.clock.Hold()
+	if !d.life.Go("followLoginEnv", func() { d.followLoginEnv(pluginsDiscovered) }) {
+		pluginsDiscovered()
+	}
 
 	d.life.Go("runDesktopTileContent", func() { d.runDesktopTileContent(d.life.Done()) })
 	d.life.Go("runTileDocumentWatcher", func() { d.runTileDocumentWatcher(d.life.Done()) })

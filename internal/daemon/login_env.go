@@ -152,7 +152,9 @@ func (d *Daemon) loginEnvFailed() bool {
 	return latest != nil && latest.err != nil
 }
 
-func (d *Daemon) followLoginEnv() {
+func (d *Daemon) followLoginEnv(pluginsDiscovered func()) {
+	pluginsDiscovered = sync.OnceFunc(pluginsDiscovered)
+	defer pluginsDiscovered()
 	pluginsStarted := false
 	shownFailure := d.loginEnvFailureStillUnread()
 	for {
@@ -169,7 +171,9 @@ func (d *Daemon) followLoginEnv() {
 		d.projectHarnessCatalog()
 		if !pluginsStarted {
 			pluginsStarted = true
-			d.life.Go("startPluginsAfterLoginEnvCapture", d.startPluginsAfterLoginEnvCapture)
+			if !d.life.Go("startPluginsAfterLoginEnvCapture", func() { d.startPluginsAfterLoginEnvCapture(pluginsDiscovered) }) {
+				pluginsDiscovered()
+			}
 		}
 	}
 }
@@ -188,8 +192,10 @@ func (d *Daemon) loginEnvFailureStillUnread() string {
 	return ""
 }
 
-func (d *Daemon) startPluginsAfterLoginEnvCapture() {
-	if d.startDiscoveredPlugins() == 0 {
+func (d *Daemon) startPluginsAfterLoginEnvCapture(discovered func()) {
+	started := d.startDiscoveredPlugins()
+	discovered()
+	if started == 0 {
 		close(d.pluginStartEnded)
 		return
 	}

@@ -205,9 +205,6 @@ func (p *pluginPeer) hangUp() {
 
 func installPluginTheTestPlays(t *testing.T, w *world, name string) {
 	t.Helper()
-	if !w.bubbled {
-		t.Fatalf("install plugin %s inside inBubble: attn launches every manifest its discovery finds, so a plugin the test plays must be installed after discovery, and only a bubble can wait for that", name)
-	}
 	w.settle()
 	writePluginManifest(t, filepath.Join(w.Dir, "plugins", strings.ReplaceAll(name, "/", "-")), name, "exit 0")
 }
@@ -266,7 +263,6 @@ func pluginUpdatesShowing(app *testworld.Peer, name string) int {
 }
 
 func TestAPluginHelloConnectsItUntilItHangsUp(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		for _, name := range []string{"worktree-provider", "old-provider", "unnumbered-provider", "typo-provider", "patient-provider", "impatient-provider", "unhandled-provider", "half-setup"} {
@@ -395,7 +391,6 @@ func TestPluginHealthReachesTheAppOnlyWhenItChanges(t *testing.T) {
 }
 
 func TestTheAppSeesBrokenPluginManifestsBesideThePluginsItAccepts(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		if err := os.MkdirAll(filepath.Join(w.Dir, "plugins", "bad-plugin"), 0o755); err != nil {
 			t.Fatal(err)
@@ -424,7 +419,6 @@ func TestTheAppSeesBrokenPluginManifestsBesideThePluginsItAccepts(t *testing.T) 
 }
 
 func TestWorktreeCreateGoesToTheHighestPriorityProvider(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app := w.App()
 		repo := newRepo(t, "shop")
