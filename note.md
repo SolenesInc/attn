@@ -1,0 +1,1 @@
+Test only: the module render-reads wire test now draws a list between a render's two reads, proving rows built at layout never drop what render read, and that a change only a row read redraws the row without calling render.
