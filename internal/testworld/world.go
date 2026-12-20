@@ -37,6 +37,7 @@ type World struct {
 
 	unansweredTrust map[string]bool
 	outside         *outsideHolds
+	onPath          []string
 }
 
 func Prepare(t testing.TB, wrapper string, harnesses ...fakeagent.Harness) *World {
@@ -158,15 +159,20 @@ func (w *World) OnTranscriptWrite(step func()) {
 	}
 }
 
-// PutOnPath puts dir first on the PATH of the processes the world starts.
+// PutOnPath puts dir first on the PATH of the processes the world starts, ahead of the PATH each would get when it
+// starts, so a PATH the test sets later still holds behind it.
 func (w *World) PutOnPath(dir string) {
+	w.onPath = append([]string{dir}, w.onPath...)
+}
+
+func pathOf(env []string) string {
 	path := os.Getenv("PATH")
-	for _, v := range w.Vars {
+	for _, v := range env {
 		if after, ok := strings.CutPrefix(v, "PATH="); ok {
 			path = after
 		}
 	}
-	w.Vars = append(w.Vars, "PATH="+dir+string(os.PathListSeparator)+path)
+	return path
 }
 
 func (w *World) Path(elem ...string) string {

@@ -193,13 +193,7 @@ func (s *SSH) Route(destination string, remote *Stack) {
 			s.t.Fatal(err)
 		}
 	}
-	path := os.Getenv("PATH")
-	for _, v := range remote.Vars {
-		if strings.HasPrefix(v, "PATH=") {
-			path = strings.TrimPrefix(v, "PATH=")
-		}
-	}
-	machineEnv := []string{"PATH=" + bin + ":" + path, "ATTN_HARNESS_OUTPOST_INSTALL_ROOT=" + root}
+	machineEnv := []string{"PATH=" + bin + ":" + pathOf(remote.env()), "ATTN_HARNESS_OUTPOST_INSTALL_ROOT=" + root}
 	lifeline, holder, err := os.Pipe()
 	if err != nil {
 		s.t.Fatal(err)

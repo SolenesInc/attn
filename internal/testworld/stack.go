@@ -374,6 +374,14 @@ func (s *Stack) terminate() {
 }
 
 func (s *Stack) env() []string {
+	env := s.startingEnv()
+	if len(s.onPath) == 0 {
+		return env
+	}
+	return append(env, "PATH="+strings.Join(append(slices.Clone(s.onPath), pathOf(env)), string(os.PathListSeparator)))
+}
+
+func (s *Stack) startingEnv() []string {
 	var env []string
 	for _, pair := range daemonctl.BirthEnv(os.Environ()) {
 		if !strings.HasPrefix(pair, "ATTN_") {
