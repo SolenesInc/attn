@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Program-mode world settle does not wait for the peer to receive the daemon events: tests that read the app right after advance flake (auto_settle_wire_test.go:491)",
+  "at": "2026-12-20T22:05:53.979Z",
+  "detail": "# A program-mode world's settle does not wait for the daemon's events to reach the test's app peer, so tests that read the peer's state right after w.advance(0) flake\n\nCommit 55eddc9d0db7d0c5dd09924b853273218ecebe26 (Wire worlds start the daemon as a program), internal/daemon/world_test.go (advance/settle), seen at internal/daemon/auto_settle_wire_test.go:491. Found by unit P of Review main pass 176 (seed s-bdthn3; receipts in its seed file unit-p-receipts.md).\n\nA program-mode world's settle waits only for the daemon's job runner (awaitJobsSettled). The bubble's synctest.Wait() that it replaced also drained the daemon's events into the test's app peer. A test that reads the app's received events right after w.advance(0) now reads stale state: TestAutoSettleNeverArmsWithoutAnOwedTurnOrWithTheFeatureOff fails with \"after the steer the session is launching, want working\" (also \"waiting_input\").\n\nPaired, -race -count=20, 4 concurrent copies: head 2/80 + 7/80 (verifier), base d1cf5d9ba6 (the commit's parent) 0/160; head with 9edc54659b (the AwaitIdle fix) still 2/80 + 2/80 vs base 0/160. Landing-gate effect at head, 4 shards at once: 2 of 4 shards failed; base 4 of 4 ok. The same class is unproven elsewhere: sessionStateLastShown, sessionUpdatesOf and shownNow are read right after advance in auto_settle (23 uses), session_state_evidence (9), agent_msg_turn (7), session_pull_request_refresh (5), overtime (3). hub.go AwaitIdle was the only hub-side copy read without a round trip (fixed by 9edc54659b); AwaitTimer, AwaitArmed and Advance answers are applied in stream order, so no second hub gap. The remaining gap is test-side: nothing ties \"daemon sent\" to \"peer received\".\n\nFix: make settle also order after the peers' delivery (a round trip on each open peer connection) or await the event in those helpers; no widened assertion, retry or timeout. Prove it with a paired run -race -count=20 4 concurrent: head 0/160 on the tests above.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/world_test.go"
+  },
+  "culprit": "55eddc9d0db7d0c5dd09924b853273218ecebe26"
+}
