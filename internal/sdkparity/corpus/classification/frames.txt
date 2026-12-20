@@ -56,4 +56,6 @@ scenario:frames/ceiling-cleared-by-assistant  planned  s-m6qrzy C-g: the port ar
 scenario:frames/ceiling-cleared-by-stream-event  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
 scenario:frames/ceiling-restarted-by-result  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
 scenario:frames/ceiling-restarted-by-running  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
+scenario:frames/ceiling-restarted-by-second-result  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
+scenario:frames/ceiling-restarted-by-second-running  planned  s-m6qrzy C-g: the port arms the run-end ceiling once and never clears or restarts it
 scenario:frames/ceiling-zero  planned  s-m6qrzy C-g: the port reads CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 as the 600 s default

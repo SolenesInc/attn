@@ -1,0 +1,2 @@
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_ask1","requestId":"a1"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}
+{"callback":"canUseTool","input":{"toolName":"Bash","input":{"command":"true"},"options":{"toolUseID":"toolu_ask2","requestId":"a2"}},"answer":{"behavior":"allow","updatedInput":{"command":"true"}}}
