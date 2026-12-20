@@ -5,8 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -17,22 +15,23 @@ import (
 )
 
 func TestAnExitReleasesItsRuntimeAtOnceAndReportsTheExitOnceStorageReturns(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		launched := make(chan *testworld.Terminal, 1)
 		w.terms.OnNextSpawn(func(terminal *testworld.Terminal) { launched <- terminal })
 		session := w.Spawn(app, fakeagent.Claude, w.Path("exit-storage"))
 		terminal := <-launched
-		synctest.Wait()
+		w.settle()
 		restore := w.RefuseDatabaseCommits()
 		defer restore()
 		terminal.Exit(1)
-		synctest.Wait()
+		w.settle()
 		if _, err := w.terms.SessionInfo(context.Background(), terminal.Options.ID); !errors.Is(err, pty.ErrSessionNotFound) {
 			t.Fatalf("exited runtime remains after storage failure: %v", err)
 		}
 		restore()
-		time.Sleep(jobs.DefaultBackoffBase)
+		w.elapse(jobs.DefaultBackoffBase)
 		exited := testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == session })
 		if exited.ExitCode != 1 {
 			t.Fatalf("exit code = %d, want 1", exited.ExitCode)

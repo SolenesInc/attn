@@ -397,6 +397,7 @@ func TestABackgroundWaitIsJudgedTwentyMinutesAfterTheLastModelRequest(t *testing
 }
 
 func TestAForegroundWaitIsJudgedTwentyMinutesAfterTheAgentLastReported(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")

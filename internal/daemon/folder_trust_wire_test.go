@@ -120,6 +120,7 @@ func delegateThatNeverStarts(t *testing.T, w *world, screen string) (protocol.De
 }
 
 func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Quick safety check\r\n❯ No, exit\r\n  "+folderTrustChoice)
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); !strings.Contains(said, "folder-trust question") {
@@ -135,6 +136,7 @@ func TestADelegationStoppedAtTheFolderTrustQuestionRingsItsSeedNamingTheQuestion
 }
 
 func TestADelegationWhoseFirstTurnNeverComesRingsItsSeedWithTheScreen(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		result, notes, inbox := delegateThatNeverStarts(t, w, "Please log in with your browser")
 		if said := protocol.Deref(result.FirstTurnUnconfirmed); strings.Contains(said, "folder-trust") {

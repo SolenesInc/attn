@@ -50,6 +50,7 @@ func TestDriverSilenceExpiresAndReportsClearTheAlarm(t *testing.T) {
 }
 
 func TestADriverRunIgnoresTerminalHeartbeatsAndSurvivesRecoveryWithoutItsPlugin(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})

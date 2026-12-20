@@ -78,6 +78,7 @@ func TestADriverThatResumesIsHandedTheConversationItWasNamedOrLastReportedAndOne
 }
 
 func TestAStalledResumeInspectionTimesOutAndIsRetriedOnTheNextRead(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{

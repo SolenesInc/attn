@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -11,6 +10,7 @@ import (
 )
 
 func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
@@ -46,6 +46,7 @@ func TestAPluginApprovalReportDoesNotWaitForAnotherSessionsInboxReply(t *testing
 }
 
 func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
@@ -63,7 +64,7 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 		}
 
 		submitted := sendFeedback(annotator, recipient, "check the rounding")
-		synctest.Wait()
+		w.settle()
 		driver.answer(heldRing, map[string]bool{"ok": true})
 		if err := <-sent; err != nil {
 			t.Fatal(err)
@@ -82,6 +83,7 @@ func TestAnAnnotationSentWhileARingIsBeingPlacedArrivesAfterIt(t *testing.T) {
 }
 
 func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app := w.App()
@@ -99,7 +101,7 @@ func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *tes
 		heldRing := driver.asked("driver.deliver_message", nil)
 
 		send("and this too")
-		synctest.Wait()
+		w.settle()
 		driver.answer(heldRing, map[string]bool{"ok": true})
 		for range 2 {
 			if err := <-sent; err != nil {
@@ -113,6 +115,7 @@ func TestAMessageSentWhileARingIsBeingPlacedIsAnsweredOnceTheRingIsPlaced(t *tes
 }
 
 func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.finishStartupWork()
 		app, annotator, cli := w.App(), w.App(), w.Client()
@@ -126,7 +129,7 @@ func TestARingWhileAnAnnotationIsBeingPlacedArrivesAfterIt(t *testing.T) {
 
 		sent := make(chan error, 1)
 		go func() { _, err := cli.AgentMsg(recipient, protocol.SessionID(author), "take a look"); sent <- err }()
-		synctest.Wait()
+		w.settle()
 		before := time.Now()
 		driver.answer(heldAnnotation, map[string]bool{"ok": true})
 		if result := feedbackResult(annotator, submitted); !result.Success {

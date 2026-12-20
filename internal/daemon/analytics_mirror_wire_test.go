@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,7 +28,7 @@ func TestTheMirrorShipsAFactsUnclassifiedStringsAsLengthsAndItsSubjectHashed(t *
 		first := put(t, cli, gateNS, "request-0001", `{}`)
 		again := put(t, cli, gateNS, "request-0001", `{"status":"approved"}`)
 		other := put(t, cli, gateNS, "request-0002", `{}`)
-		synctest.Wait()
+		w.settle()
 
 		records := mirroredDocumentChanges(t, app)
 		if len(records) != 3 {
@@ -61,7 +60,7 @@ func TestAMirroredSettingChangeNamesTheSettingAndNotItsConcreteKey(t *testing.T)
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
 		setSetting(t, app, "new_session_destination_local_/Users/someone/shop", "main_repo")
-		synctest.Wait()
+		w.settle()
 
 		var subjects []string
 		for _, record := range mirroredRecords(t, app, "setting.changed") {
@@ -97,7 +96,7 @@ func TestTheChangeThatTurnsAnalyticsOnIsMirroredWhenAnotherFactIsAnnouncedFirst(
 		if err := <-enabled; err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 
 		var subjects []string
 		for _, record := range mirroredRecords(t, app, "setting.changed") {
@@ -120,7 +119,7 @@ func TestDisablingAnalyticsUnregistersTheMirrorAndReenablingStartsAtTheHead(t *t
 
 		setAnalyticsEnabled(app, "true")
 		put(t, cli, gateNS, "a", `{}`)
-		synctest.Wait()
+		w.settle()
 		setAnalyticsEnabled(app, "false")
 		if listsConsumer(busStatus(t, app), "analytics-mirror") {
 			t.Error("disabling analytics left analytics-mirror registered")
@@ -128,13 +127,13 @@ func TestDisablingAnalyticsUnregistersTheMirrorAndReenablingStartsAtTheHead(t *t
 		put(t, cli, gateNS, "bb", `{}`)
 
 		setAnalyticsEnabled(app, "true")
-		synctest.Wait()
+		w.settle()
 		status := busStatus(t, app)
 		if mirror := consumer(t, status, "analytics-mirror"); mirror.Cursor != status.Head || mirror.Lag != 0 {
 			t.Errorf("re-enabled analytics-mirror reads %+v, want it at the head %d", mirror, status.Head)
 		}
 		put(t, cli, gateNS, "ccc", `{}`)
-		synctest.Wait()
+		w.settle()
 
 		if got, want := mirroredDocumentIDLengths(t, app), []string{`{"s":1}`, `{"s":3}`}; !slices.Equal(got, want) {
 			t.Errorf("mirrored document ids %v, want %v: the write made while analytics was off is not captured", got, want)
@@ -163,6 +162,7 @@ func mirroredDocumentChanges(t *testing.T, app *testworld.Peer) []analytics.Reco
 }
 
 func TestTheMirrorLeavesSessionCostFactsOutOfTheOutbox(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setAnalyticsEnabled(app, "true")
@@ -199,7 +199,7 @@ func TestListAnalyticsRecordsPagesMirroredFactsNewestFirst(t *testing.T) {
 		for _, id := range []string{"a", "b", "c", "d", "e"} {
 			put(t, cli, gateNS, id, `{}`)
 		}
-		synctest.Wait()
+		w.settle()
 
 		all := listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 1000, Stream: protocol.Ptr("bus")})
 		if len(all.Records) < 5 || all.Waiting < len(all.Records) {
@@ -235,12 +235,12 @@ func TestTheAnalyticsOutboxForgetsMirroredFactsAfterSevenDays(t *testing.T) {
 		defineRequests(t, cli, gateNS)
 		setAnalyticsEnabled(w.App(), "true")
 		put(t, cli, gateNS, "a", `{}`)
-		synctest.Wait()
+		w.settle()
 		w.stop()
 		w.elapse(6 * 24 * time.Hour)
 		w.start()
 		put(t, w.Client(), gateNS, "bb", `{}`)
-		synctest.Wait()
+		w.settle()
 		if got, want := mirroredDocumentIDLengths(t, w.App()), []string{`{"s":1}`, `{"s":2}`}; !slices.Equal(got, want) {
 			t.Fatalf("after 6 days the outbox holds document writes %v, want both %v", got, want)
 		}
@@ -292,7 +292,7 @@ func TestTheUserSeesTheOutboxSizeAndClearsIt(t *testing.T) {
 		for _, id := range []string{"a", "b", "c"} {
 			put(t, cli, gateNS, id, `{}`)
 		}
-		synctest.Wait()
+		w.settle()
 
 		listed := listAnalyticsRecords(app, protocol.ListAnalyticsRecordsMessage{Limit: 1000})
 		bytes := 0

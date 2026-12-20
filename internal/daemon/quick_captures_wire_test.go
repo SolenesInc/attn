@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/config"
@@ -298,6 +297,7 @@ func TestAQuickCaptureWaitsForTheChiefToStartAndReadsAsTheUsers(t *testing.T) {
 }
 
 func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -305,7 +305,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 		giveImportedMemberAHarness(t, cli, "trellis")
 		mailbox := protocol.QuickCaptureMailbox{Kind: protocol.QuickCaptureMailboxKindCrewMember, MemberID: protocol.Ptr("trellis")}
 		first := sendQuickCapture(t, app, mailbox, "first user request")
-		synctest.Wait()
+		w.settle()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		if dayID == "" {
 			t.Fatal("a quick capture did not start the member")
@@ -332,7 +332,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 		}
 
 		third := sendQuickCapture(t, app, mailbox, "one more thing")
-		synctest.Wait()
+		w.settle()
 		nextID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		if nextID == "" || nextID == dayID {
 			t.Fatalf("a quick capture right after the member slept woke %q, want a new session at once", nextID)
@@ -346,6 +346,7 @@ func TestQuickCapturesStartAMemberBetweenSessionsAndAreTypedOnce(t *testing.T) {
 }
 
 func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -372,6 +373,7 @@ func TestAStartedMemberIsTypedItsQuickCaptureMidTurnAndRungAtItsFirstPrompt(t *t
 }
 
 func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -403,6 +405,7 @@ func TestAQuickCaptureOutlastsFailedStartsUntilTheMemberIsUp(t *testing.T) {
 }
 
 func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		a := w.TrustedApp()
 		profileA := a.SelectedProfile()
@@ -456,7 +459,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 		if _, err := a.Attachment(protocol.AttachmentGetMessage{Cmd: protocol.CmdAttachmentGet, AttachmentID: file}); err != nil {
 			t.Fatalf("other-profile discard deleted A file: %v", err)
 		}
-		synctest.Wait()
+		w.settle()
 		for _, event := range b.Received() {
 			if event.Event == protocol.EventQuickCaptureRead {
 				t.Fatalf("other profile got quick capture event: %+v", event)
@@ -492,7 +495,7 @@ func TestQuickCapturesBelongToTheirProfileAcrossInboxReadsAndRestart(t *testing.
 				t.Fatal(err)
 			}
 		}
-		synctest.Wait()
+		w.settle()
 		readEvents := 0
 		for _, event := range a.Received() {
 			if event.Event == protocol.EventQuickCaptureRead {

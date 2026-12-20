@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -157,6 +156,7 @@ func readResponses(t *testing.T, path string) map[string]any {
 }
 
 func TestAViewsAnswersOutliveARestartAndSendingThemTypesOneLineIntoTheAgentThatOpenedIt(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "views_enabled", "true")
@@ -206,7 +206,7 @@ func TestAViewsAnswersOutliveARestartAndSendingThemTypesOneLineIntoTheAgentThatO
 			wantJSON, _ := json.MarshalIndent(want, "", "  ")
 			t.Errorf("the responses file reads\n%s\nwant\n%s", gotJSON, wantJSON)
 		}
-		synctest.Wait()
+		w.settle()
 		summary := twelveClipsSummary + "\nResponses: " + responses
 		if got := asker.promptsContaining(summary); got != 1 {
 			t.Errorf("the summary was typed %d times into the agent, want once: %q", got, asker.prompts())

@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/config"
@@ -24,6 +23,7 @@ func sessionTendingASeed(t *testing.T, w *world) (*bubbleClaude, string) {
 }
 
 func TestMailToACrewDaysSessionIDFollowsTheMemberAndRingsItsNextDayAtOnce(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -61,7 +61,7 @@ func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
 		readInbox(t, cli, day.id, 0)
 		crewHandoff(t, cli, day.id, "sleep after reading", false)
 		next := sendAgentMessage(t, cli, "sender", "trellis", "for the next day")
-		synctest.Wait()
+		w.settle()
 		if next.TargetSessionID == "" || string(next.TargetSessionID) == day.id {
 			t.Fatalf("the read left the first day's wake waiting: %+v", next)
 		}
@@ -69,6 +69,7 @@ func TestAMemberWhoReadItsMailIsStartedAtOnceForTheNextMessage(t *testing.T) {
 }
 
 func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		day := w.bubbleClaude(t, app, "shop")
@@ -96,6 +97,7 @@ func TestAReopenedSessionWaitsOutTheDoorbellItHadBeforeItsClose(t *testing.T) {
 }
 
 func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		day, _ := sessionTendingASeed(t, w)
@@ -123,6 +125,7 @@ func TestALapsedSteerUnderAnActiveDoorbellReArmsTheDoorbellTimer(t *testing.T) {
 }
 
 func TestAnUnreadablePendingSeedDoesNotBreakInboxResolutionForOtherSessions(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		w.stop()
 		db, err := store.NewWithDB(config.DBPath())

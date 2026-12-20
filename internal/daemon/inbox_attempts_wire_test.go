@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -11,6 +10,7 @@ import (
 )
 
 func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		recipient, seed := sessionTendingASeed(t, w)
@@ -53,6 +53,7 @@ func TestUnreadInboxRingsAtMostThreeTimesFiveMinutesApart(t *testing.T) {
 }
 
 func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)
@@ -76,6 +77,7 @@ func TestMailForAnAgentUnderAFreshDraftRingsOnceTheUserIsQuiet(t *testing.T) {
 }
 
 func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.bubbleClaude(t, app, "shop")
@@ -84,7 +86,7 @@ func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
 		recipient.reply("Later. <!-- attn:state=idle -->")
 		w.advance(time.Millisecond)
 		sendAgentMessage(t, cli, "sender", recipient.id, "second")
-		synctest.Wait()
+		w.settle()
 		if got := recipient.promptsContaining(inboxDoorbell); got != 1 {
 			t.Fatalf("outstanding ring repeated: %q", recipient.prompts())
 		}
@@ -100,6 +102,7 @@ func TestAReadReleasesTheOutstandingRingForNewMail(t *testing.T) {
 }
 
 func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -143,6 +146,7 @@ func TestInboxDeliveryStartsAgainOnlyAfterDelayAndFollowsTheMember(t *testing.T)
 }
 
 func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.bubbleClaude(t, app, "shop")
@@ -173,6 +177,7 @@ func TestInboxAttemptsSurviveRestartWithoutAFreshBudget(t *testing.T) {
 }
 
 func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, approval := range []string{"", "permission_prompt", "permission_request"} {
 		t.Run("approval="+approval, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -181,7 +186,7 @@ func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 				recipient := w.bubbleClaude(t, app, "shop")
 				registerSessions(t, w, cli, "sender")
 				app.TypeLine(recipient.id, "work without checking inbox")
-				synctest.Wait()
+				w.settle()
 				switch approval {
 				case "permission_prompt":
 					if err := cli.RecordNotification(protocol.TerminalID(w.Terminal(recipient.id)), protocol.HookTurnApproval, "Allow edit?"); err != nil {
@@ -228,6 +233,7 @@ func TestBusyAndApprovalBlockedInboxesKeepTheirFullAttemptBudget(t *testing.T) {
 }
 
 func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		registerSessions(t, w, cli, "sender", "tender", "heir")
@@ -249,7 +255,7 @@ func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 		if _, err := cli.SeedTransition(protocol.SessionID(next.id), seed, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		if next.promptsContaining(inboxDoorbell) != 1 {
 			t.Fatal("new tender was not rung")
 		}
@@ -271,6 +277,7 @@ func TestMailForASeedWithoutALiveTenderWaitsForItsNextTender(t *testing.T) {
 }
 
 func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
@@ -287,7 +294,7 @@ func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T
 		if _, err := cli.SeedNote("sender", seed, "the deployment is ready", "", true, nil); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		if dayID == "" {
 			t.Fatal("Garden bell did not wake the registered tender")
@@ -302,6 +309,7 @@ func TestAGardenBellForACaseVariantTenderReachesTheRegisteredMember(t *testing.T
 }
 
 func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -312,7 +320,7 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 		if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		initialID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		initial := w.bootBubbleClaude(t, string(initialID))
 		initial.reply("Ready. <!-- attn:state=idle -->")
@@ -334,6 +342,7 @@ func TestMailForAMemberTendedSeedResumesTheTender(t *testing.T) {
 }
 
 func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -364,6 +373,7 @@ func TestTheThirdMailStartCompletesItsRingAndNeverStartsAFourthSession(t *testin
 }
 
 func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.bubbleClaude(t, app, "recipient")
@@ -389,6 +399,7 @@ func TestAQueuedInboxItemNeverReopensAClosedSession(t *testing.T) {
 }
 
 func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -421,6 +432,7 @@ func TestMailArrivingDuringPrimingSharesTheRingAndItsThreeAttemptBudget(t *testi
 }
 
 func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -428,7 +440,7 @@ func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
 		giveImportedMemberAHarness(t, cli, "trellis")
 		registerSessions(t, w, cli, "sender")
 		sendAgentMessage(t, cli, "sender", "trellis", "read after restarting")
-		synctest.Wait()
+		w.settle()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		day := w.bootBubbleClaude(t, string(dayID))
 		w.restart()
@@ -452,6 +464,7 @@ func TestRestartDuringAMailStartWaitsAndSpendsAnotherAttempt(t *testing.T) {
 }
 
 func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		day := w.bubbleClaude(t, w.App(), "recipient")
@@ -467,7 +480,7 @@ func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing
 		}
 		day.reply("Later. <!-- attn:state=idle -->")
 		sendAgentMessage(t, cli, "sender", day.id, "third")
-		synctest.Wait()
+		w.settle()
 		if got := day.promptsContaining(inboxDoorbell); got != 2 {
 			t.Fatalf("old read released new ring: %d", got)
 		}
@@ -475,6 +488,7 @@ func TestRereadingAnOldPeerMessageDoesNotReleaseANewerOutstandingRing(t *testing
 }
 
 func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
@@ -484,7 +498,7 @@ func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
 		seed := plantSeedAs(t, cli, "sender", "Session watch")
 		gardenNudgeWatch(t, cli, day.id, seed, false)
 		gardenNudgeNote(t, cli, "sender", seed, "Watch update", true)
-		synctest.Wait()
+		w.settle()
 		day.reply("Later. <!-- attn:state=idle -->")
 		w.advance(time.Millisecond)
 		tended := plantSeedAs(t, cli, day.id, "Tended by the Chief")
@@ -500,7 +514,7 @@ func TestAPartialInboxReadAcknowledgesEveryHeldAddress(t *testing.T) {
 		if len(items) != 1 || items[0].Address != "member:chief" {
 			t.Fatalf("partial read=%+v", items)
 		}
-		synctest.Wait()
+		w.settle()
 		if got := day.promptsContaining(inboxDoorbell); got != 2 {
 			t.Fatalf("unread seed address was not acknowledged: %d", got)
 		}

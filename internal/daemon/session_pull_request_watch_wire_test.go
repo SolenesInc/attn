@@ -135,6 +135,7 @@ func TestAMergedWatchedPullRequestTellsItsAgentOnceAndEndsTheWatch(t *testing.T)
 }
 
 func TestAPullRequestWatchedOnASeedReportsToTheSeedsNextTender(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -212,6 +213,7 @@ func TestClosingASeedStopsItsPullRequestWatchesAndWithdrawsTheirUnreadNews(t *te
 }
 
 func TestEachWatchOfOnePullRequestReadsItsOwnReadiness(t *testing.T) {
+	inProcess(t, needsBubble)
 	const reviewer = "alice"
 	approvedByAlice := []map[string]any{{"id": "review-1", "state": "APPROVED", "bodyText": "Ship it", "submittedAt": "2026-11-04T10:00:00Z",
 		"author": map[string]any{"__typename": "User", "id": "u-1", "login": reviewer}}}

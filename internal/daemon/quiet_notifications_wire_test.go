@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -266,6 +265,7 @@ func TestAQuickCaptureThatSteersANotificationRunOpensItsTurnAtTheStop(t *testing
 }
 
 func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, quiet := range []string{"true", "false"} {
 		t.Run("quiet_notifications="+quiet, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -283,13 +283,13 @@ func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
 				if err := cli.RecordNotification(terminal, protocol.HookTurnApproval, "Allow edit?"); err != nil {
 					t.Fatal(err)
 				}
-				synctest.Wait()
+				w.settle()
 				sendAgentMessage(t, cli, "peer", agent.id, "the review is in")
 				sendQuickCapture(t, app, sessionMailbox(agent.id), "what did the reviewer say?")
 				if err := cli.UpdateState(terminal, protocol.StateWaitingInput); err != nil {
 					t.Fatal(err)
 				}
-				synctest.Wait()
+				w.settle()
 				rung := agent.prompts()
 				if len(rung) != 1 || !strings.Contains(rung[0], "what did the reviewer say?") || strings.Contains(rung[0], inboxDoorbell) {
 					t.Fatalf("once the question was answered the agent took %q, want the capture in a ring of its own", rung)
@@ -308,7 +308,7 @@ func TestAQuickCaptureRungWithOtherItemsOpensItsTurn(t *testing.T) {
 				for doorbell := 1; doorbell <= 2; doorbell++ {
 					if doorbell == 2 {
 						sendAgentMessage(t, cli, "peer", agent.id, "a second review is in")
-						synctest.Wait()
+						w.settle()
 						rung = agent.prompts()
 						if len(rung) != 3 || !strings.Contains(rung[2], inboxDoorbell) {
 							t.Fatalf("the agent took %q, want a second doorbell", rung)

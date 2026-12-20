@@ -10,6 +10,7 @@ import (
 )
 
 func TestAFullDeliveryHistoryRefusesNewInputAndStillAnswersRetries(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	const capacity = 65_536
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()

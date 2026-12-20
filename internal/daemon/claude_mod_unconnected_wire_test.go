@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/claudemod"
@@ -24,13 +23,14 @@ func claudeAtItsPromptBeforeItsModPolls(t *testing.T, w *world) *bubbleClaude {
 
 func (a *bubbleClaude) wasGivenNothing(when string) {
 	a.t.Helper()
-	synctest.Wait()
+	a.w.settle()
 	if given, pasted := a.givenContaining(""), a.term.Pasted(); given != 0 || len(pasted) != 0 {
 		a.t.Fatalf("%s the agent was given %q and its terminal was pasted %q, want neither", when, append(a.prompts(), a.term.HeldByMod()...), pasted)
 	}
 }
 
 func TestARingToAClaudeWhoseModHasNotPolledWaitsAndGoesThroughTheModOnceItPolls(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "peer")
@@ -51,6 +51,7 @@ func TestARingToAClaudeWhoseModHasNotPolledWaitsAndGoesThroughTheModOnceItPolls(
 }
 
 func TestAnAnnotationToAClaudeWhoseModHasNotPolledIsRefusedNamingTheModAndNeverTyped(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		agent := claudeAtItsPromptBeforeItsModPolls(t, w)
 

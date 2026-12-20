@@ -276,6 +276,7 @@ func TestAPullRequestIsAskedAboutLessAsItCoolsAndNotAtAllOnceMerged(t *testing.T
 }
 
 func TestUnwatchedPullRequestPollingPausesUntilItsSessionIsRevived(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	gh := serveRefreshedPullRequest(t)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
@@ -522,6 +523,7 @@ func TestAWatchEndsOnceGitHubCannotFindThePullRequestForAColdIntervalAndOutlives
 }
 
 func TestAWatchedPullRequestTellsTheAppOnlyAboutRealChangesEvenInAnOutage(t *testing.T) {
+	inProcess(t, needsBubble)
 	gh := serveRefreshedPullRequest(t)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -567,6 +569,7 @@ func watchPullRequestOn(t *testing.T, cli *client.Client, session string, mode p
 }
 
 func TestAMembersPullRequestWatchSurvivesItsCreatingDayAndCanBeStoppedFromTheNext(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	t.Run("survives_day_and_stops", func(t *testing.T) {
 		gh := serveRefreshedPullRequest(t)
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {

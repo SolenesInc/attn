@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/daemon"
@@ -14,12 +13,13 @@ import (
 )
 
 func TestAttnPressesEnterOnItsPasteOnlyAfterTheHarnessHadTimeToTakeIt(t *testing.T) {
+	inProcess(t, needsBubble)
 	daemon.UseShippedPasteGap(t)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		recipient := w.typedAgent(t, app)
 		registerSessions(t, w, cli, "sender")
-		synctest.Wait()
+		w.settle()
 		sendAgentMessage(t, cli, "sender", recipient.id, "the migration landed")
 
 		inputs := recipient.term.Inputs()
@@ -33,6 +33,7 @@ func TestAttnPressesEnterOnItsPasteOnlyAfterTheHarnessHadTimeToTakeIt(t *testing
 }
 
 func TestResendingAnAnnotationBatchNeverPressesEnterOnAnApprovalThatOpenedSince(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
@@ -66,6 +67,7 @@ func TestResendingAnAnnotationBatchNeverPressesEnterOnAnApprovalThatOpenedSince(
 }
 
 func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name   string
 		answer func(w *world, app *testworld.Peer, claude *bubbleClaude)
@@ -120,6 +122,7 @@ func TestAnAskUserQuestionHoldsAttnsRingUntilItIsAnswered(t *testing.T) {
 }
 
 func TestARingWaitsOutTheQuietWindowEvenAfterTheUserSubmitsTheirPrompt(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.typedAgent(t, app)

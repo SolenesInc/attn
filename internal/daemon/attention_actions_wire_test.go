@@ -9,7 +9,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/attention"
@@ -104,6 +103,7 @@ func TestAnOpenVerdictOnAQuietStopOpensATurnThatCarriesItsReason(t *testing.T) {
 }
 
 func TestARestartOpensNoTurnTheSupervisorAlreadyOpened(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		var judged atomic.Int32
 		w.AnswerHeadlessTasks(func(task *fakeagent.HeadlessTask) {
@@ -322,6 +322,7 @@ func TestStartingWorkDuringJudgingDiscardsStaleVerdict(t *testing.T) {
 }
 
 func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name    string
 		restart bool
@@ -363,7 +364,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				}
 				if tc.restart {
 					w.restart()
-					synctest.Wait()
+					w.settle()
 					claude.cli, app = w.Client(), w.TrustedApp()
 					if n := judged.Load(); n != 0 {
 						t.Fatalf("restarting while off asked a model %d times, want 0", n)
@@ -371,7 +372,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				}
 
 				setSetting(t, app, "attention_supervisor", "true")
-				synctest.Wait()
+				w.settle()
 				owed := testworld.AwaitSession(app, claude.id, func(s protocol.Session) bool { return protocol.Deref(s.TurnOwed) && s.Attention != nil })
 				if got := attentionLine(*owed.Attention); got != openLine {
 					t.Errorf("enabling the supervisor opened the turn with %q, want %q", got, openLine)
@@ -386,7 +387,7 @@ func TestEnablingTheSupervisorJudgesQuietStopsRecordedWhileOff(t *testing.T) {
 				settleFromApp(app, owed)
 				setSetting(t, app, "attention_supervisor", "false")
 				setSetting(t, app, "attention_supervisor", "true")
-				synctest.Wait()
+				w.settle()
 				if after := queriedSession(t, claude.cli, claude.id); protocol.Deref(after.TurnOwed) || after.Attention != nil {
 					t.Errorf("toggling the supervisor reopened a settled turn: %+v", after)
 				}

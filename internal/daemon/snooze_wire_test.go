@@ -11,6 +11,7 @@ import (
 )
 
 func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")
@@ -35,6 +36,7 @@ func TestASnoozeBeforeTheFirstConversationReportStillWakes(t *testing.T) {
 }
 
 func TestAClearedConversationsSnoozeStillWakes(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		cwd := w.Path("shop")

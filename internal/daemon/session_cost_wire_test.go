@@ -130,6 +130,7 @@ func TestCodexFastPricingSurvivesTogglesAndRestart(t *testing.T) {
 }
 
 func TestAWorkingAgentsUsageReachesTheAppAtOnceThenOncePerWindow(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")

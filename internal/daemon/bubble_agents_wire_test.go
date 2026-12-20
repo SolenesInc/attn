@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -21,6 +20,7 @@ func inBubbleWithAgents(t *testing.T, script func(t *testing.T, w *world)) {
 
 type typedAgent struct {
 	t      *testing.T
+	w      *world
 	id     string
 	term   *testworld.Terminal
 	driver *driverPeer
@@ -33,7 +33,7 @@ func (w *world) typedAgent(t *testing.T, app *testworld.Peer) *typedAgent {
 	t.Helper()
 	driver := connectDriver(t, w, "typed-plugin", "typed", map[string]bool{"state_reporting": true})
 	id, run := spawnDriven(w, app, driver, w.Path("shop"))
-	agent := &typedAgent{t: t, id: id, term: w.terminal(id), driver: driver, run: run}
+	agent := &typedAgent{t: t, w: w, id: id, term: w.terminal(id), driver: driver, run: run}
 	agent.reports(protocol.StateIdle)
 	return agent
 }
@@ -44,11 +44,12 @@ func (a *typedAgent) reports(state string) {
 	if err := a.driver.state(a.run, a.seq, state); err != nil {
 		a.t.Fatalf("%s reports %s: %v", a.id, state, err)
 	}
-	synctest.Wait()
+	a.w.settle()
 }
 
 type bubbleClaude struct {
 	t          *testing.T
+	w          *world
 	id         string
 	self       string
 	cli        *client.Client
@@ -88,11 +89,11 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	conversation := term.Options.ResumeSessionID
-	if conversation == "" {
-		conversation = string(term.Options.ID)
+	conversation := string(term.Options.ID)
+	if i := slices.Index(term.Options.AgentArgv, "-r"); i >= 0 && i+1 < len(term.Options.AgentArgv) && !strings.HasPrefix(term.Options.AgentArgv[i+1], "-") {
+		conversation = term.Options.AgentArgv[i+1]
 	}
-	agent := &bubbleClaude{t: t, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation)}
+	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation)}
 	term.OnSubmit(agent.take)
 	if polls {
 		term.ClaudeStarted()
@@ -108,7 +109,7 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 		}
 	}
 
-	synctest.Wait()
+	w.settle()
 	return agent
 }
 
@@ -122,12 +123,12 @@ func (a *bubbleClaude) take(prompt string) {
 
 func (a *bubbleClaude) reply(text string) {
 	a.t.Helper()
-	synctest.Wait()
+	a.w.settle()
 	a.transcript.Answer(text)
 	a.reportStop(client.StopFacts{})
-	synctest.Wait()
+	a.w.settle()
 	a.term.TurnEnded()
-	synctest.Wait()
+	a.w.settle()
 }
 
 func (a *bubbleClaude) stop(facts client.StopFacts) {
@@ -161,7 +162,7 @@ func (a *bubbleClaude) keepWorkingFor(w *world, d time.Duration) {
 
 func (a *bubbleClaude) tookDoorbells(want int) {
 	a.t.Helper()
-	synctest.Wait()
+	a.w.settle()
 	if got := a.promptsContaining(inboxDoorbell); got != want {
 		a.t.Fatalf("%s took the prompts %q, want %d of them the inbox doorbell", a.id, a.prompts(), want)
 	}

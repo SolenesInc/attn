@@ -15,6 +15,7 @@ import (
 )
 
 func TestProfileDeletionRefusesAnAutomationUntilItIsDeleted(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		side := createProfile(app, "Side")

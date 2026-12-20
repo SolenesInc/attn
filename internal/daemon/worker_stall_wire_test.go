@@ -10,6 +10,7 @@ import (
 )
 
 func TestARestartKeepsAWorkingAgentWhoseTerminalDoesNotAnswer(t *testing.T) {
+	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name     string
 		alive    bool

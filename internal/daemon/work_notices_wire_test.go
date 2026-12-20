@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/claudemod"
 	"github.com/victorarias/attn/internal/client"
@@ -14,7 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-func closedWhileWaiting(t *testing.T, cli *client.Client, delegated *protocol.DelegateResult) {
+func closedWhileWaiting(t *testing.T, w *world, cli *client.Client, delegated *protocol.DelegateResult) {
 	t.Helper()
 	if _, err := waitAs(t, cli, delegated, false); err != nil {
 		t.Fatalf("seed wait --stay: %v", err)
@@ -22,7 +21,7 @@ func closedWhileWaiting(t *testing.T, cli *client.Client, delegated *protocol.De
 	if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
 		t.Fatalf("close the tender: %v", err)
 	}
-	synctest.Wait()
+	w.settle()
 	stillClosed(t, cli, delegated, "the close")
 }
 
@@ -34,6 +33,7 @@ func wokenWithDetail(t *testing.T, cli *client.Client, seed string, cause protoc
 }
 
 func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -63,6 +63,7 @@ func TestAWaitEndsWhenAnotherAgentWithdrawsAnAskOfItsTender(t *testing.T) {
 }
 
 func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "views_enabled", "true")
@@ -75,7 +76,7 @@ func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *test
 		}
 		opened := awaitViewTile(app, view, func(protocol.DesktopTileContentMessage) bool { return true })
 		tile := viewTileOf{desktop: opened.DesktopID, tile: opened.TileID}
-		closedWhileWaiting(t, cli, delegated)
+		closedWhileWaiting(t, w, cli, delegated)
 
 		answerView(t, app, tile, transcribed("clip-01", "what clip 1 really said"))
 		if sent := sendView(t, app, tile); !sent.Told {

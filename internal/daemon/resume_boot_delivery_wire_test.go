@@ -2,7 +2,6 @@ package daemon_test
 
 import (
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -71,7 +70,7 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 	t.Helper()
 	term := w.terminal(session)
 	term.WorkerReportsItsProcessRunning()
-	synctest.Wait()
+	w.settle()
 	if taken := append(term.Submitted(), term.HeldByMod()...); len(taken) != 0 {
 		t.Fatalf("attn gave input to a harness that had not started: %q", taken)
 	}
@@ -82,6 +81,7 @@ func wantTypedOnlyOnceTheHarnessStarted(t *testing.T, w *world, session string) 
 }
 
 func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStarted(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, restart := range agentRestarts {
 		t.Run(restart.name, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -89,11 +89,11 @@ func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStart
 				agent, seed, answer := agentTendingAnAsk(t, w, app)
 				if restart.stop != nil {
 					restart.stop(t, w, app, agent)
-					synctest.Wait()
+					w.settle()
 				}
 				w.terms.StartNextClaudeLate()
 				restart.bringBack(t, app, agent.id, seed)
-				synctest.Wait()
+				w.settle()
 				answer()
 				wantTypedOnlyOnceTheHarnessStarted(t, w, agent.id)
 			})
@@ -102,6 +102,7 @@ func TestAnAnswerDuringTheBootOfARestartedAgentIsTypedOnlyOnceItsHarnessHasStart
 }
 
 func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, restart := range agentRestarts {
 		if restart.stop == nil {
 			continue
@@ -111,12 +112,12 @@ func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *t
 				app := w.App()
 				agent, seed, answer := agentTendingAnAsk(t, w, app)
 				restart.stop(t, w, app, agent)
-				synctest.Wait()
+				w.settle()
 				answer()
-				synctest.Wait()
+				w.settle()
 				w.terms.StartNextClaudeLate()
 				restart.bringBack(t, app, agent.id, seed)
-				synctest.Wait()
+				w.settle()
 				wantTypedOnlyOnceTheHarnessStarted(t, w, agent.id)
 			})
 		})
@@ -124,6 +125,7 @@ func TestAnAnswerWaitingForAStoppedAgentIsTypedAsSoonAsItsHarnessHasStarted(t *t
 }
 
 func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
+	inProcess(t, needsBubble)
 	for _, restart := range agentRestarts {
 		if restart.name == "reloading it after its process exited" {
 			continue
@@ -136,14 +138,14 @@ func TestRestartingASettledAgentOpensNoTurnAndKeepsItsState(t *testing.T) {
 				seed := plantSeedAs(t, cli, agent.id, "keep working")
 				gardenNudgeMove(t, cli, agent.id, seed, "tend")
 				app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(agent.id)})
-				synctest.Wait()
+				w.settle()
 				w.advance(time.Second)
 				if restart.stop != nil {
 					restart.stop(t, w, app, agent)
-					synctest.Wait()
+					w.settle()
 				}
 				restart.bringBack(t, app, agent.id, seed)
-				synctest.Wait()
+				w.settle()
 				if booting := queriedSession(t, cli, agent.id); booting.State != protocol.SessionStateIdle {
 					t.Fatalf("a settled agent shows %s while its harness boots, want idle", booting.State)
 				}

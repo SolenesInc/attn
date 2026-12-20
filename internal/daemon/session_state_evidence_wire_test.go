@@ -172,6 +172,7 @@ func TestAStopWithBackgroundWorkHoldsTheSessionUntilItClears(t *testing.T) {
 }
 
 func TestTheChiefStopsWithoutWaitingOnItsBackgroundWork(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		setCrew(t, cli, "chief", protocol.CrewSetMessage{Agent: protocol.Ptr("claude")})
@@ -188,6 +189,7 @@ func TestTheChiefStopsWithoutWaitingOnItsBackgroundWork(t *testing.T) {
 }
 
 func TestClaudeInAutoModeSurfacesApprovalsWithoutADelay(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		claude := w.bubbleClaude(t, app, "shop")

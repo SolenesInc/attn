@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -30,7 +29,7 @@ func (w *world) labeledBubbleClaude(t *testing.T, app *testworld.Peer) *bubbleCl
 
 func (a *bubbleClaude) stopWithBackgroundWork(text string) {
 	a.t.Helper()
-	synctest.Wait()
+	a.w.settle()
 	a.transcript.Answer(text)
 	a.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}})
 }
@@ -68,6 +67,7 @@ func settleAgentTurn(t *testing.T, w *world, app *testworld.Peer, id string) {
 }
 
 func TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn(t *testing.T) {
+	inProcess(t, needsBubble)
 	for _, tc := range []struct {
 		name        string
 		reply       string
@@ -128,6 +128,7 @@ func TestAnIdleCompactionLeavesAnOwedTurnOwed(t *testing.T) {
 }
 
 func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	for _, tc := range []struct {
 		name         string
 		verdict      string
@@ -178,6 +179,7 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 }
 
 func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
+	inProcess(t, needsBubble)
 	t.Run("a compaction in the middle of a run", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -239,6 +241,7 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 }
 
 func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgentsAndVerdicts(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.labeledBubbleClaude(t, app)
@@ -279,6 +282,7 @@ func TestAParkedAgentGetsRingsWithoutWaitingForItsWindowToExpire(t *testing.T) {
 }
 
 func TestAnAgentAttnCannotReadGetsRings(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.bubbleClaude(t, app, "shop")

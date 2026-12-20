@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -109,6 +108,7 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 }
 
 func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	t.Run("rings_alone_then_doorbell", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -121,7 +121,7 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 			}
 
 			app.TypeLine(asker.id, "move the cache")
-			synctest.Wait()
+			w.settle()
 			sendAgentMessage(t, cli, "peer", asker.id, "the staging cache is already Postgres")
 			answerCacheAsk(t, app, asked.ID)
 			asker.reply("Which store? <!-- attn:state=idle -->")
@@ -158,7 +158,7 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 
 			w.advance(time.Minute)
 			answerCacheAsk(t, app, asked.ID)
-			synctest.Wait()
+			w.settle()
 			prompts := asker.prompts()
 			if last := prompts[len(prompts)-1]; !strings.Contains(last, "Answer: Postgres") || strings.Contains(last, inboxDoorbell) {
 				t.Fatalf("a minute into the doorbell's quiet window the agent was typed %q, want the answer alone", last)
@@ -187,7 +187,7 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 				t.Fatalf("ask: %v", err)
 			}
 			app.TypeLine(asker.id, "move the cache")
-			synctest.Wait()
+			w.settle()
 			terminal := protocol.TerminalID(w.Terminal(asker.id))
 			if err := cli.UpdateState(terminal, protocol.StatePendingApproval); err != nil {
 				t.Fatal(err)
@@ -220,6 +220,7 @@ func TestAnAnswerRingsAloneAndTheDoorbellFollowsForTheItemsLeftUnread(t *testing
 }
 
 func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -255,6 +256,7 @@ func TestAnAnswerTypedIntoAWorkingAgentAfterARestartLeavesItsResultToTheUser(t *
 }
 
 func TestAnAskStoredBeforeDefaultsReadsItsDefaultLineAsContext(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -288,7 +290,7 @@ func TestAnAskStoredBeforeDefaultsReadsItsDefaultLineAsContext(t *testing.T) {
 			t.Fatalf("the stored ask's question reads %+v; want its Default: line as context and no default", shown.Ask.Parts[0].Question)
 		}
 		answerCacheAsk(t, app, asked[0])
-		synctest.Wait()
+		w.settle()
 		if got := asker.promptsContaining("Answer: Postgres"); got != 1 {
 			t.Fatalf("the answer was typed %d times: %q; want once", got, asker.prompts())
 		}
@@ -314,6 +316,7 @@ func answerCacheAsk(t *testing.T, app *testworld.Peer, askID string) {
 }
 
 func TestARepliedAskStaysForADayUnlessItsSessionClosesAndAFollowUpKeepsItsQuestionAndAnswer(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		setSetting(t, app, "asks_enabled", "true")
@@ -1093,6 +1096,7 @@ When: mode = Custom
 `
 
 func TestConditionalAndNumericAskValidationReplyAndHiddenAttachmentDiscard(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -1142,7 +1146,7 @@ func TestConditionalAndNumericAskValidationReplyAndHiddenAttachmentDiscard(t *te
 		if !ok.Success {
 			t.Fatalf("answering Simple failed: %s", protocol.Deref(ok.Error))
 		}
-		synctest.Wait()
+		w.settle()
 		prompts := asker.prompts()
 		last := prompts[len(prompts)-1]
 		if !strings.Contains(last, "## 1. Which rollout mode?\n\nAnswer: Simple (the recommended choice)") {

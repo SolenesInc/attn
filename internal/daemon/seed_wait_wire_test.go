@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -133,7 +132,7 @@ func resumedForItsOwnWork(t *testing.T, w *world, driver *driverPeer, delegated 
 	if err := driver.state(resumed, 1, "waiting_input"); err != nil {
 		t.Fatal(err)
 	}
-	synctest.Wait()
+	w.settle()
 	session := string(delegated.SessionID)
 	if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
 		t.Fatalf("the tender resumed by %s received %q, want its wait note", by, typed)
@@ -193,6 +192,7 @@ func TestAStayWaitWhoseTenderClosesResumesItAtTheDeadlineWithTheNote(t *testing.
 }
 
 func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterTheRestart(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		id := w.Spawn(app, fakeagent.Claude, w.Path("tender"))
@@ -236,6 +236,7 @@ func TestAWaitWhoseDeadlinePassedWhileTheDaemonWasDownWakesItsTenderOnceAfterThe
 }
 
 func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -250,7 +251,7 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 		}
 
 		lifeMove(t, cli, "verifier", unrelated, "harvest", "Tuned", "")
-		synctest.Wait()
+		w.settle()
 		stillClosed(t, cli, delegated, "the harvest of a seed the wait does not name")
 
 		lifeMove(t, cli, "verifier", awaited, "harvest", "Landed", "")
@@ -264,6 +265,7 @@ func TestAWaitEndsEarlyWhenASeedItWaitsOnCloses(t *testing.T) {
 }
 
 func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -282,7 +284,7 @@ func TestAGrandchildsNewsStaysUnreadUntilSomethingEndsTheWait(t *testing.T) {
 		lifeMove(t, cli, "verifier", grandchild.ID, "tend", "", "")
 		gardenNudgeNote(t, cli, "verifier", grandchild.ID, "Holds on the first target", true)
 		lifeMove(t, cli, "verifier", grandchild.ID, "harvest", "Holds", "")
-		synctest.Wait()
+		w.settle()
 		stillClosed(t, cli, delegated, "a grandchild's claim, note and harvest while its sibling stays open")
 		if !waitOpen(lifeShow(t, cli, seed).Seed) {
 			t.Fatalf("a grandchild's news ended the wait of %s", seed)
@@ -336,6 +338,7 @@ func TestAnOpenTenderEndsItsWaitByReadingAWakeButNotAGrandchildsNews(t *testing.
 }
 
 func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -352,7 +355,7 @@ func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
 		if err := driver.state(resumed, 1, "waiting_input"); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		if _, err := cli.SeedShow(delegated.SessionID, delegated.SeedID); err != nil {
 			t.Fatal(err)
 		}
@@ -361,6 +364,7 @@ func TestShowingTheSeedThatWokeATenderEndsItsWait(t *testing.T) {
 }
 
 func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -379,7 +383,7 @@ func TestClearingAWaitEndsItWithoutAWake(t *testing.T) {
 		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
 			t.Fatalf("close the tender: %v", err)
 		}
-		synctest.Wait()
+		w.settle()
 
 		w.advance(30 * time.Minute)
 		select {
@@ -414,6 +418,7 @@ func TestAWaitOnASeedNobodyTendsIsRefused(t *testing.T) {
 }
 
 func TestUnderTenderResumeOffADeadlineLeavesTheClosedTenderClosedAndItsWakeUnread(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -483,7 +488,7 @@ func replantAndWaitAgain(t *testing.T, cli *client.Client, tender, seed string) 
 
 func expectOnlyTheReplacementFires(t *testing.T, w *world, cli *client.Client, tender, seed string) {
 	t.Helper()
-	synctest.Wait()
+	w.settle()
 	if wait := lifeShow(t, cli, seed).Seed.Wait; !waitOpen(lifeShow(t, cli, seed).Seed) || wait.Note != "New wait" {
 		t.Fatalf("after the stale tick the seed shows wait %+v; want the replacement open", wait)
 	}
@@ -559,6 +564,7 @@ func TestWakeNowWakesAClosedTenderEarlyOnceAndCancelEndsAWaitWithoutWaking(t *te
 }
 
 func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -586,6 +592,7 @@ func TestADeadlineTickDoesNotClobberAPendingWakeNowNotice(t *testing.T) {
 }
 
 func TestReplacingAWaitWhoseWakeNoticeIsUnreadLetsTheReplacementDeadlineFire(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
@@ -626,7 +633,7 @@ func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t
 			t.Fatalf("first wait: %v", err)
 		}
 		lifeMove(t, cli, "other", first, "harvest", "Done.", "")
-		synctest.Wait()
+		w.settle()
 
 		if _, err := asTender.SeedWait(seed, client.SeedWaitOptions{Note: "After second closes", In: "1h", SeedCloses: []string{second}, Stay: true}); err != nil {
 			t.Fatalf("replacement wait: %v", err)
@@ -642,6 +649,7 @@ func TestAnUnawaitedConditionNoticeFromAnEarlierWaitDoesNotEndAReplacementWait(t
 }
 
 func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -656,7 +664,7 @@ func TestAWaitEndsEarlyOnAnAnswerToAnAskAboutItsSeed(t *testing.T) {
 		if _, err := cli.AgentClose(string(delegated.SessionID), delegated.SessionID, "the user told me to close"); err != nil {
 			t.Fatalf("close the tender: %v", err)
 		}
-		synctest.Wait()
+		w.settle()
 		stillClosed(t, cli, delegated, "the close")
 
 		answerCacheAsk(t, app, asked.ID)

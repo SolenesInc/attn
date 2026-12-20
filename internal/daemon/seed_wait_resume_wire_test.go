@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -466,6 +465,7 @@ func resumeBlockedNotice(t *testing.T, app *testworld.Peer, cli *client.Client, 
 }
 
 func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWindow(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
@@ -476,7 +476,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 		if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 		if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
@@ -523,6 +523,7 @@ func TestTheFortyNinthTenderResumeInADayIsRefusedLoudlyAndTheMailWaitsForTheWind
 }
 
 func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
+	inProcess(t, needsBubble)
 	t.Run("resumes_with_note", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			cli, seed, first := waitingCrewMember(t, w)
@@ -553,7 +554,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 			if _, err := cli.CrewHandoff(first, "Sleep until seed mail", false); err != nil {
 				t.Fatal(err)
 			}
-			synctest.Wait()
+			w.settle()
 
 			gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
 			w.advance(time.Minute)
@@ -574,7 +575,7 @@ func TestAWakeResumesAWaitingCrewMemberWithItsNote(t *testing.T) {
 			if _, err := cli.CrewHandoff(day, "Done for now", false); err != nil {
 				t.Fatal(err)
 			}
-			synctest.Wait()
+			w.settle()
 			deadline, err := time.ParseDuration(deadlineBeyondEveryResumeTest)
 			if err != nil {
 				t.Fatal(err)
@@ -619,7 +620,7 @@ func crewMemberTending(t *testing.T, w *world) (*client.Client, string, protocol
 	if _, err := cli.SeedTransition("", seed, "tend", "", false, client.SeedTransitionOptions{Assignee: "trellis"}); err != nil {
 		t.Fatal(err)
 	}
-	synctest.Wait()
+	w.settle()
 	first := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 	w.bootBubbleClaude(t, string(first)).reply("Ready. <!-- attn:state=idle -->")
 	readInbox(t, cli, string(first), 0)
@@ -710,6 +711,7 @@ func TestAnAnswerThatWakesAWaitingClaudeCrewMemberWaitsForItsStartupPromptAndMod
 }
 
 func TestNewsACrewMemberLeftUnreadBeforeItsWaitStillReachesItAfterItsHandoff(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli, seed, first := crewMemberTending(t, w)
 		gardenNudgeNote(t, cli, "sender", seed, "Build is red on main", true)
@@ -797,6 +799,7 @@ func waitPullRequests(m protocol.GardenSeedsChangedMessage, seed string, want fu
 }
 
 func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(t *testing.T) {
+	inProcess(t, needsBubble)
 	gh := serveWatchedPullRequest(t, watchedPullRequestGitHub{state: "OPEN", mergeStateStatus: "BLOCKED"})
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
@@ -864,14 +867,14 @@ func TestWaitingSeedsListWithTheirPullRequestWatchesAndTheGardenFollowsTheWatch(
 			return waitPullRequests(m, waiting, func(prs []protocol.SeedWatchedPullRequest) bool { return len(prs) == 0 })
 		})
 
-		synctest.Wait()
+		w.settle()
 		mark = len(app.Log())
 		gh.set(func(gh *watchedPullRequestGitHub) { gh.mergeStateStatus = "BLOCKED" })
 		w.advance(protocol.HeatHotInterval)
 		if got := protocol.Deref(onlySeedPullRequest(t, cli, watcher, growing).ReadinessState); got != "blocked" {
 			t.Fatalf("the watch of %s reads %q after the pull request was blocked again, want it blocked", growing, got)
 		}
-		synctest.Wait()
+		w.settle()
 		if pushes := gardenPushesSince(app, mark); pushes != 0 {
 			t.Fatalf("a pull request watched only by %s, which is not waiting, pushed the Garden %d times while %s is waiting", growing, pushes, waiting)
 		}
@@ -943,7 +946,7 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 	if err := driver.state(retried, 1, "waiting_input"); err != nil {
 		t.Fatal(err)
 	}
-	synctest.Wait()
+	w.settle()
 	if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
 		t.Fatalf("the woken tender received %q, want the wait note", typed)
 	}
@@ -953,6 +956,7 @@ func retriedResumeDeliversTheOriginalMail(t *testing.T, w *world, driver *driver
 }
 
 func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	t.Run("retries_after_inspection_failure", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -971,7 +975,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 				t.Fatalf("mail during the outage = %+v, want it queued naming the timeout", sent)
 			}
 			storage.stalled.Store(false)
-			synctest.Wait()
+			w.settle()
 			stillClosed(t, cli, delegated, "a failed inspection")
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 
@@ -994,7 +998,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 
 			w.advance(5 * time.Minute)
-			synctest.Wait()
+			w.settle()
 			select {
 			case launch := <-driver.launches:
 				t.Fatalf("a blocked wake launched %+v", launch)
@@ -1030,7 +1034,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 				t.Fatalf("answer: %s", protocol.Deref(answered.Error))
 			}
 			driver.launched()
-			synctest.Wait()
+			w.settle()
 			select {
 			case launch := <-driver.launches:
 				t.Fatalf("the failed wake retried at once with %+v, want it to wait for the retry", launch)
@@ -1043,7 +1047,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 			if err := driver.state(retried, 1, "waiting_input"); err != nil {
 				t.Fatal(err)
 			}
-			synctest.Wait()
+			w.settle()
 			if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) || !strings.Contains(typed, "Postgres") {
 				t.Fatalf("the woken tender received %q, want the wait note and the answer", typed)
 			}
@@ -1061,18 +1065,18 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 				t.Fatalf("mail during the outage = %+v, want it queued naming the outage", sent)
 			}
 			driver.launched()
-			synctest.Wait()
+			w.settle()
 			stillClosed(t, cli, delegated, "a failed launch")
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 			w.terms.RefuseNextSpawn(errors.New(reason))
 			w.advance(5 * time.Minute)
 			driver.launched()
-			synctest.Wait()
+			w.settle()
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 			w.terms.RefuseNextSpawn(errors.New(reason))
 			w.advance(5 * time.Minute)
 			driver.launched()
-			synctest.Wait()
+			w.settle()
 			stillClosed(t, cli, delegated, "the last failed attempt")
 			resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
@@ -1088,7 +1092,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 			if err := driver.state(retried, 1, "waiting_input"); err != nil {
 				t.Fatal(err)
 			}
-			synctest.Wait()
+			w.settle()
 			if typed := strings.Join(w.terminal(string(delegated.SessionID)).Submitted(), "\n"); !strings.Contains(typed, waitNote) {
 				t.Fatalf("the woken tender received %q, want the wait note", typed)
 			}
@@ -1103,6 +1107,7 @@ func TestATenderResumeWhoseInspectionFailsRetriesAndDeliversTheOriginalMail(t *t
 }
 
 func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
@@ -1120,13 +1125,13 @@ func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *tes
 			if _, err := cli.AgentClose(session, delegated.SessionID, "the user told me to close"); err != nil {
 				t.Fatalf("close the tender: %v", err)
 			}
-			synctest.Wait()
+			w.settle()
 			stillClosed(t, cli, delegated, "the close")
 			return asked.ID
 		}
 		resumedAndTypedTheAnswer := func(what string) {
 			t.Helper()
-			synctest.Wait()
+			w.settle()
 			var resumed driverLaunch
 			select {
 			case resumed = <-driver.launches:
@@ -1136,7 +1141,7 @@ func TestAnAnswerResumesAWaitingTenderAtOnceAfterAnEarlierAnswerResumedIt(t *tes
 			if err := driver.state(resumed, 1, "waiting_input"); err != nil {
 				t.Fatal(err)
 			}
-			synctest.Wait()
+			w.settle()
 			if typed := strings.Join(w.terminal(session).Submitted(), "\n"); !strings.Contains(typed, "Postgres") {
 				t.Fatalf("after %s the tender received %q, want the answer", what, typed)
 			}

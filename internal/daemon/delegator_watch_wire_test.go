@@ -10,6 +10,7 @@ import (
 )
 
 func TestDelegatorsHearTheirDelegatesUntilTheyUnwatchAcrossRestarts(t *testing.T) {
+	inProcess(t, needsBubble)
 	for _, assignment := range []string{"new", "seed", "handover"} {
 		t.Run(assignment, func(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
@@ -86,6 +87,7 @@ func TestDelegatorsHearTheirDelegatesUntilTheyUnwatchAcrossRestarts(t *testing.T
 }
 
 func TestACrewDelegatorsWatchStaysWithTheMemberAfterANap(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		_, first := crewDayInBubble(t, w, nil)
 		cli := w.Client()

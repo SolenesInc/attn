@@ -11,6 +11,7 @@ import (
 )
 
 func TestATakeoverKeepsUnreadForkUsageAndItsDeduplicationAcrossRestart(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		original := w.bubbleClaude(t, app, "shop")

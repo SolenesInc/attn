@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -270,6 +269,7 @@ func worktreeTender(t *testing.T, w *world, repo, branch string) (worktree strin
 }
 
 func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
+	inProcess(t, needsTrace)
 	t.Run("another_head_is_registered_at_its_path", func(t *testing.T) {
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, cli := w.App(), w.Client()
@@ -307,7 +307,7 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 					t.Fatal(err)
 				}
 				starting.Release()
-				synctest.Wait()
+				w.settle()
 				runGit(t, repo, "worktree", "prune")
 				if attempt < inbox.MaxAttempts {
 					noResumeBlocked(t, app, cli, delegated.SeedID)
@@ -329,16 +329,16 @@ func TestSeedMailForAWorktreeThatCannotComeBackSaysWhy(t *testing.T) {
 			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
 			held := setup.expect("worktree.before_create", nil)
 			sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
-			synctest.Wait()
+			w.settle()
 			reason := "the package cache is gone"
 			setup.fail(held, reason)
 			for range inbox.MaxAttempts {
-				synctest.Wait()
+				w.settle()
 				noResumeBlocked(t, app, cli, delegated.SeedID)
 				w.advance(inbox.AttemptDelay)
 				setup.fail(setup.expect("worktree.before_create", nil), reason)
 			}
-			synctest.Wait()
+			w.settle()
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 			stillClosed(t, cli, delegated, "a failed setup hook")
 			naming := slices.DeleteFunc(lifeShow(t, cli, delegated.SeedID).Notes, func(n protocol.SeedNote) bool { return !strings.Contains(n.Body, reason) })
@@ -365,6 +365,7 @@ func deleteThroughAttn(t *testing.T, app *testworld.Peer, path string) protocol.
 }
 
 func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
@@ -384,7 +385,7 @@ func TestABlockedTenderResumeIsAnnouncedOnceAcrossADaemonRestart(t *testing.T) {
 		registerSessions(t, w, cli, "sender")
 		blockedOnItsWorktree := func(when string) {
 			t.Helper()
-			synctest.Wait()
+			w.settle()
 			if wait := lifeShow(t, cli, delegated.SeedID).Seed.Wait; wait == nil || !strings.Contains(protocol.Deref(wait.ResumeBlocked), reason) {
 				t.Fatalf("%s the wait of %s is %+v, want resume_blocked naming %q", when, delegated.SeedID, wait, reason)
 			}
@@ -420,6 +421,7 @@ func blockAnnouncedOnce(t *testing.T, app *testworld.Peer, cli *client.Client, s
 }
 
 func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testing.T) {
+	inProcess(t, needsTrace)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
@@ -439,11 +441,11 @@ func TestSeedMailForAWorktreeWhoseRestoreStoppedPartwayBlocksAndSaysWhy(t *testi
 		}
 		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the checks passed too")
 		for range inbox.MaxAttempts {
-			synctest.Wait()
+			w.settle()
 			noResumeBlocked(t, app, cli, delegated.SeedID)
 			w.advance(inbox.AttemptDelay)
 		}
-		synctest.Wait()
+		w.settle()
 		resumeBlockedNotice(t, app, cli, delegated.SeedID, reason)
 		stillClosed(t, cli, delegated, "a restore that stopped partway")
 	})

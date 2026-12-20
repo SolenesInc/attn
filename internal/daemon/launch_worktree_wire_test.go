@@ -584,6 +584,7 @@ func TestAnOwnedCreateNeverClaimsACheckoutOnAnotherBranchOrPath(t *testing.T) {
 }
 
 func TestAWorktreeStepThatRunsPastThirtySecondsCompletes(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		repo := newRepo(t, "shop")

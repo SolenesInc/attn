@@ -7,7 +7,6 @@ import (
 	"sync"
 	"syscall"
 	"testing"
-	"testing/synctest"
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -105,6 +104,7 @@ func TestStoppingAProcessThatExitsCleanlyKeepsItsTile(t *testing.T) {
 }
 
 func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
@@ -132,6 +132,7 @@ func TestAPluginThatQuitsCleanlyDuringResumeClosesWithoutBlocking(t *testing.T) 
 }
 
 func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true})
@@ -152,7 +153,7 @@ func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T)
 		app.Send(protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24})
 		<-started
 		app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(session)})
-		synctest.Wait()
+		w.settle()
 		close(release)
 		result := testworld.Await(app, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
 		if !result.Success {
@@ -174,6 +175,7 @@ func TestStoppingAPluginDuringResumeKeepsItsTileWhenItExitsCleanly(t *testing.T)
 }
 
 func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -187,9 +189,9 @@ func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.
 		reloadRespawned(t, app, agent.id)
 		app.Send(protocol.KillSessionMessage{Cmd: protocol.CmdKillSession, ID: protocol.SessionID(agent.id)})
 		oldExit.Await()
-		synctest.Wait()
+		w.settle()
 		oldExit.Release()
-		synctest.Wait()
+		w.settle()
 		releaseStoppedExit()
 		exit := testworld.Await(app, protocol.EventSessionExited, func(e protocol.SessionExitedMessage) bool { return string(e.SessionID) == agent.id })
 		if exit.ExitCode != 0 {
@@ -203,6 +205,7 @@ func TestStoppingAReloadedAgentKeepsItsTileWhenTheOldExitArrivesLate(t *testing.
 }
 
 func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		agent := w.bubbleClaude(t, app, "shop")
@@ -215,7 +218,7 @@ func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
 		secondExit.Await()
 		firstExit.Release()
 		secondExit.Release()
-		synctest.Wait()
+		w.settle()
 		if state := queriedSession(t, w.Client(), agent.id); state.TerminalExit != nil {
 			t.Fatalf("the replaced agents' exits ended the agent the second reload started: %+v", state.TerminalExit)
 		}
@@ -223,6 +226,7 @@ func TestTwoReloadsWhoseOldExitsArriveLateLeaveTheAgentRunning(t *testing.T) {
 }
 
 func TestASecondFailedResumePublishesItsStoppedOutcome(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"resume": true, "state_reporting": true})
@@ -235,15 +239,15 @@ func TestASecondFailedResumePublishesItsStoppedOutcome(t *testing.T) {
 		if err := driver.state(run, 1, protocol.StateIdle); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		w.settle()
 		w.terminal(session).Exit(1)
 		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TerminalExit != nil && s.TerminalExit.Code == 1 })
-		synctest.Wait()
+		w.settle()
 		result := testworld.Request(app, protocol.ReloadSessionMessage{Cmd: protocol.CmdReloadSession, ID: protocol.SessionID(session), Cols: 80, Rows: 24}, protocol.EventReloadSessionResult, func(r protocol.ReloadSessionResultMessage) bool { return string(r.ID) == session })
 		if !result.Success {
 			t.Fatal(protocol.Deref(result.Error))
 		}
-		synctest.Wait()
+		w.settle()
 		w.terminal(session).Exit(2)
 		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TerminalExit != nil && s.TerminalExit.Code == 2 })
 	})

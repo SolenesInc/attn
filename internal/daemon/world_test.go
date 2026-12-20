@@ -39,6 +39,7 @@ type world struct {
 	diag         net.Listener
 	daemon       *daemon.WireDaemon
 	terms        *testworld.Terminals
+	ptyHost      []string
 	gardenClock  func() time.Time
 	clock        daemonClock
 	pauses       *testworld.Pauses
@@ -54,12 +55,12 @@ type world struct {
 type need string
 
 const (
-	needsFakeTerminals   need = "fake terminals"
 	needsScriptedOutpost need = "an outpost link scripted inside the daemon"
 	needsDaemonHook      need = "a hook into the daemon object"
 	needsBubble          need = "the synctest bubble"
 	needsTrace           need = "a trace of why it fails as a program"
 	needsEndingTerminals need = "terminals that end with the daemon"
+	needsSteppedClock    need = "daemon timers and time readings on the stepped clock"
 )
 
 var inProcessNeeds sync.Map
@@ -156,11 +157,11 @@ func inPreparedBubble(t *testing.T, prepared *testworld.World, script func(t *te
 	})
 }
 
-// inBubbleWithFakeTerminals runs script in a started world whose daemon runs its terminals in fake terminals, inside a
-// synctest bubble.
+// inBubbleWithFakeTerminals runs script in a started world whose daemon runs its terminals in fake terminals: a daemon
+// started as a program on the fake PTY host, or for a test marked inProcess, one inside a synctest bubble.
 func inBubbleWithFakeTerminals(t *testing.T, prepared *testworld.World, script func(t *testing.T, w *world)) {
 	t.Helper()
-	inWorldOf(t, prepared, needsFakeTerminals, testworld.NewTerminals, func(t *testing.T, w *world) {
+	inWorldOf(t, prepared, needOf(t), testworld.NewTerminals, func(t *testing.T, w *world) {
 		w.start()
 		script(t, w)
 	})
@@ -171,7 +172,11 @@ func inBubbleWithFakeTerminals(t *testing.T, prepared *testworld.World, script f
 func inWorldOf(t *testing.T, prepared *testworld.World, n need, terminals func(testing.TB) *testworld.Terminals, script func(t *testing.T, w *world)) {
 	t.Helper()
 	if n == "" {
-		script(t, &world{World: prepared})
+		w := &world{World: prepared}
+		if terminals != nil {
+			w.terms = terminals(t)
+		}
+		script(t, w)
 		return
 	}
 	synctest.Test(t, func(t *testing.T) {
@@ -216,8 +221,6 @@ func (w *world) program() *testworld.Stack {
 func (w *world) startProgram() {
 	w.T.Helper()
 	switch {
-	case w.terms != nil:
-		w.T.Fatalf("the world drives fake terminals: mark the test inProcess(t, %q)", needsFakeTerminals)
 	case w.gardenClock != nil:
 		w.T.Fatalf("the world sets the daemon's garden clock: mark the test inProcess(t, %q)", needsDaemonHook)
 	case w.bridgeDialer != nil:
@@ -233,7 +236,16 @@ func (w *world) startProgram() {
 	if checker := os.Getenv("ATTN_MODULE_CHECK_BIN"); checker != "" {
 		vars = append(vars, "ATTN_MODULE_CHECK_BIN="+checker)
 	}
+	if w.terms != nil {
+		if w.ptyHost == nil {
+			w.ptyHost = w.terms.ServePTYHost(w.T)
+		}
+		vars = append(vars, w.ptyHost...)
+	}
 	w.program().StartUntilReady(vars...)
+	if w.terms != nil {
+		w.terms.DaemonListening()
+	}
 	w.running = true
 }
 

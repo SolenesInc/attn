@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 
 	"nhooyr.io/websocket"
 
@@ -18,6 +17,7 @@ import (
 )
 
 func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSessionsStateChange(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app := w.App()
 		noisy := w.bubbleClaude(t, app, "noisy")
@@ -38,9 +38,9 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 		if err := behind.Write(ctx, websocket.MessageText, attach); err != nil {
 			t.Fatalf("attach the lagging app to %s: %v", noisy.id, err)
 		}
-		synctest.Wait()
+		w.settle()
 		app.Send(protocol.PtyInputMessage{Cmd: protocol.CmdPtyInput, ID: protocol.TerminalID(noisy.self), Data: strings.Repeat("x", 1000)})
-		synctest.Wait()
+		w.settle()
 
 		quiet.reply("Which alias should stay? <!-- attn:state=waiting_input -->")
 
@@ -51,7 +51,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 		if err := behind.Write(ctx, websocket.MessageText, input); err != nil {
 			t.Fatalf("type into %s from the lagging app: %v", noisy.id, err)
 		}
-		synctest.Wait()
+		w.settle()
 		if noisy.promptsContaining("stop printing") != 1 {
 			t.Fatalf("a prompt typed by an app behind on %s's output did not reach %s; it got %q", noisy.id, noisy.id, noisy.prompts())
 		}
@@ -71,7 +71,7 @@ func TestAnAppBehindOnATerminalsOutputStillReachesItsAgentAndIsToldOfAnotherSess
 				mu.Unlock()
 			}
 		}()
-		synctest.Wait()
+		w.settle()
 
 		mu.Lock()
 		defer mu.Unlock()
@@ -110,9 +110,9 @@ func TestAnAppThatSendsAheadOfABusyDaemonStaysConnectedAndGetsEveryAnswer(t *tes
 			}
 			sent <- nil
 		}()
-		synctest.Wait()
+		w.settle()
 		busy.Release()
-		synctest.Wait()
+		w.settle()
 
 		answered := map[string]bool{}
 		for len(answered) < reads {

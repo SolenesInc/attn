@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/client"
@@ -16,6 +15,7 @@ import (
 )
 
 func TestMailForATenderWhoseSavedWorktreeIsStillComingBackWaitsForIt(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		repo := reopenRepoWithOrigin(t)
@@ -28,7 +28,7 @@ func TestMailForATenderWhoseSavedWorktreeIsStillComingBackWaitsForIt(t *testing.
 		sendAgentMessage(t, cli, "sender", delegated.SeedID, "the pull request is approved")
 		puttingBack.Await()
 		w.advance(inbox.AttemptDelay)
-		synctest.Wait()
+		w.settle()
 		noResumeBlocked(t, app, cli, delegated.SeedID)
 		puttingBack.Release()
 
@@ -100,6 +100,7 @@ func TestASessionSharingAWorktreeThatIsComingBackStartsOnlyOnceItIsWhole(t *test
 }
 
 func TestAWaitingSeedWhoseTendersWorktreeIsGoneIsShownFromAStatAlone(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		repo := reopenRepoWithOrigin(t)

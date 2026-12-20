@@ -3,7 +3,6 @@ package daemon_test
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -14,6 +13,7 @@ import (
 const authorizationTyped = "authorization for seed"
 
 func TestADispatchersAuthorizationChangeIsTypedIntoTheTenderOnceItCanTakeInput(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
@@ -129,6 +129,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 }
 
 func TestTheUserChangesATendedSeedsAuthorizationFromTheApp(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		setSetting(t, app, "auto_approve_enabled", "false")
@@ -206,7 +207,7 @@ If this applies to work you delegated, update those seeds with ` + "`attn_do({sc
 }
 
 func typedAuthorizations(agent *bubbleClaude) []string {
-	synctest.Wait()
+	agent.w.settle()
 	var typed []string
 	for _, prompt := range agent.prompts() {
 		if strings.Contains(prompt, authorizationTyped) {
@@ -217,6 +218,7 @@ func typedAuthorizations(agent *bubbleClaude) []string {
 }
 
 func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	authorize := func(app *testworld.Peer, seed, words string) {
 		t.Helper()
 		message := protocol.SeedAuthorizationMessage{Cmd: protocol.CmdSeedAuthorization, RequestID: protocol.Ptr("authorize: " + words), SeedID: seed, Text: protocol.Ptr(words)}
@@ -293,9 +295,9 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 			cli := w.Client()
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
 			crewHandoff(t, cli, day.id, "Asleep until the user writes.", false)
-			synctest.Wait()
+			w.settle()
 			authorize(app, seed, "Ask before releasing.")
-			synctest.Wait()
+			w.settle()
 			woken := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 			if woken == "" || string(woken) == day.id {
 				t.Fatalf("the authorization woke %q, want a new session", woken)

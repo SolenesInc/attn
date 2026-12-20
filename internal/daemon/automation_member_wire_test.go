@@ -49,6 +49,7 @@ func checkMemberAutomationMessage(t *testing.T, w *world, cli *client.Client, se
 }
 
 func TestAnAutomationRunReachesAMemberInSessionThroughItsMailbox(t *testing.T) {
+	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, day := crewDayInBubble(t, w, nil)
 		cli := w.Client()
@@ -87,6 +88,7 @@ func TestARunForARetiredMemberFailsAndApplyRefusesTheMember(t *testing.T) {
 }
 
 func TestAScheduledAutomationForAMemberMessagesItWhenDue(t *testing.T) {
+	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
