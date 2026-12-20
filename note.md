@@ -1,0 +1,1 @@
+The recorded-CLI player now treats the idle frame after a result as coming before any stdin caught between them, so a parity recording that caught the SDK's next line (such as /compact) on either side of that idle replays the same way. This ends the even-odds hang of the attn-chat/compaction cut-replay test after each re-record.
