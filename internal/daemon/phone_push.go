@@ -794,6 +794,9 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, sessionID
 		return phonePushNote{}, false
 	}
 	episode, began := sessionEpisode(session)
+	if pushes.pushedEpisode[sessionID] == episode {
+		return phonePushNote{}, false
+	}
 	note := d.sessionNote(ctx, session, kind, episode)
 	if note.nothingWaits || pushes.pushedEpisode[sessionID] == note.episode {
 		return phonePushNote{}, false
