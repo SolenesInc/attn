@@ -379,3 +379,56 @@ describe('a phone asks its home for a command the home does not serve', () => {
     expect(cloudRelay.sockets).toHaveLength(1)
   })
 })
+
+describe('a message larger than one frame', () => {
+  const big = (label: string) => ({
+    event: 'attn_data',
+    changes: [{ path: ['attn', 'sessions', 's1'], value: { label } }],
+  })
+  const received = () => events.filter((event) => event._tag === 'AttnData')
+
+  it('reaches the phone as one message joined from its parts, with a character cut across two parts decoded whole', async () => {
+    await connect()
+    const message = big('a café on the way')
+    const cut = new TextEncoder().encode(JSON.stringify(message)).indexOf(0xc3) + 1
+    for (const part of cloudRelay.sockets[0]!.toPhoneInParts(message, 10, cut)) part()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(received()).toEqual([{ _tag: 'AttnData', changes: message.changes }])
+  })
+
+  it('handles a whole frame that comes between two parts at once', async () => {
+    await connect()
+    const socket = cloudRelay.sockets[0]!
+    const message = big('held in two parts')
+    const [first, last] = socket.toPhoneInParts(message, 20)
+    first!()
+    cloudRelay.sessions(socket, [])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(tags()).toEqual(['Welcomed', 'Sessions', 'Sessions'])
+
+    last!()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(tags()).toEqual(['Welcomed', 'Sessions', 'Sessions', 'AttnData'])
+  })
+
+  it('drops a message held in part when the home goes away and comes back on the same socket, so the next message decodes', async () => {
+    await connect()
+    const socket = cloudRelay.sockets[0]!
+    const [cutShort] = socket.toPhoneInParts(big('never finished'), 20)
+    cutShort!()
+    await vi.advanceTimersByTimeAsync(1)
+
+    socket.homeGoesAway()
+    await vi.advanceTimersByTimeAsync(1)
+    socket.homeComesBack()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(tags()).toEqual(['Welcomed', 'Sessions', 'HomeOffline', 'Welcomed', 'Sessions'])
+
+    const next = big('after the home came back')
+    for (const part of socket.toPhoneInParts(next, 20)) part()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(received()).toEqual([{ _tag: 'AttnData', changes: next.changes }])
+    expect(cloudRelay.sockets).toHaveLength(1)
+  })
+})

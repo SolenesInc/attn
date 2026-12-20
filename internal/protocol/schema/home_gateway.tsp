@@ -10,10 +10,14 @@ using TypeSpec.JsonSchema;
 // Since api 13, a command the home cannot decode gets the error form of its own
 // answer, naming the field (terminal_error for a terminal command), and the
 // conversation goes on.
+// Since api 29, the home sends a message larger than one Cloud Relay frame
+// as part frames: 0x05 | last u8 (1 on the message's last part, else 0) |
+// a slice of the message's bytes. The phone joins the slices and decodes them
+// as one message at the last part. Other frames may come between two parts.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 28;
+const HOME_GATEWAY_API_VERSION = 29;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

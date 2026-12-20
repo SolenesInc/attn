@@ -28,6 +28,7 @@ export const homePushReconcileApi = 17
 export const homeArtifactsApi = 18
 export const homePushRulesApi = 24
 const outputFrame = 0x01
+const partFrame = 0x05
 const firstRetryMs = 100
 const maxRetryMs = 10_000
 
@@ -205,6 +206,7 @@ const openSocket = (
   let refusal: string | undefined
   let homeAnswersPing = false
   let welcomed = false
+  let heldParts: Array<Uint8Array> = []
   const pending = new Map<string, Pending>()
   const asks = new Map<string, HomeGatewayAsk>()
   const seeds = new Map<string, HomeGatewaySeed>()
@@ -289,6 +291,7 @@ const openSocket = (
     )
     if (ended) return
     transport = undefined
+    heldParts = []
     homeAnswersPing = false
     welcomed = false
     asks.clear()
@@ -300,7 +303,18 @@ const openSocket = (
 
   const receive = (plaintext: Uint8Array) => {
     if (plaintext[0] === outputFrame) return onTerminal(decodeOutputFrame(plaintext))
-    const event = decodeHomeGatewayEvent(new TextDecoder().decode(plaintext))
+    if (plaintext[0] !== partFrame) return receiveMessage(plaintext)
+    const last = plaintext[1]
+    if (last !== 0 && last !== 1) throw new Error(`a part frame of ${plaintext.length} bytes is malformed`)
+    heldParts.push(plaintext.subarray(2))
+    if (last === 0) return
+    const message = concatBytes(...heldParts)
+    heldParts = []
+    receiveMessage(message)
+  }
+
+  const receiveMessage = (message: Uint8Array) => {
+    const event = decodeHomeGatewayEvent(new TextDecoder().decode(message))
     switch (event?.event) {
       case 'welcome':
         clearTimeout(deadline)
@@ -442,6 +456,7 @@ const openSocket = (
           answered()
           finishHandshake = undefined
           transport = undefined
+          heldParts = []
           welcomed = false
           failPending(`${home.homeName} went offline`)
           return onEvent({ _tag: 'HomeOffline' })

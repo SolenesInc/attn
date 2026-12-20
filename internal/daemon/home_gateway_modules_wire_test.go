@@ -9,6 +9,7 @@ import (
 
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -88,8 +89,8 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if screens := modules[0].Screens; len(screens) != 2 || screens[1].Name != "sessions" || screens[1].Place != "sidebar" {
 		t.Fatalf("sessions screens = %+v, want the title bar's bar and sessions in the sidebar", screens)
 	}
-	if _, sent := modules[0].Files["bar.luau"]; sent {
-		t.Fatal("the phone got bar.luau, the script of the title bar's screen, which a phone never shows")
+	if _, sent := modules[0].Files["bar.luau"]; !sent {
+		t.Fatal("the phone lacks bar.luau, the script of the title bar's screen")
 	}
 
 	data := phoneAttnData{}
@@ -142,20 +143,83 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 		t.Fatalf("attn.asks.s2 open = %v, want 1", got)
 	}
 
-	board := newModuleFolder(t, cli, "board")
+	newModuleFolder(t, cli, "board")
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
 	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
 		t.Fatalf("after applying board the phone got modules %+v, want board version 1 beside sessions", modules)
 	}
-	writeModuleFiles(t, board, map[string]string{"words.luau": "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"})
-	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
-	if modules := phone.moduleSources(); len(modules) != 1 || modules[0].Name != "sessions" {
-		t.Fatalf("after board grew past a frame the phone got modules %+v, want sessions alone", modules)
-	}
-
 	setSetting(t, app, "modules_enabled", "false")
 	if modules := phone.moduleSources(); len(modules) != 0 {
 		t.Fatalf("after modules turned off the phone got modules %+v, want none", modules)
 	}
 	phone.keepUntil(data, func(d phoneAttnData) bool { return len(d) == 0 })
+}
+
+func TestModulesAndValuesLargerThanAFrameReachAPhoneWhole(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
+	placeSessions(t, w, app, cli, "s1")
+	profile := app.SelectedProfile()
+	phone := connectPhone(t, w, "phone-a", profile)
+	phone.welcomed()
+	if modules := phone.moduleSources(); len(modules) != 1 || modules[0].Name != "sessions" {
+		t.Fatalf("modules = %+v, want the built-in sessions module", modules)
+	}
+
+	words := "-- " + strings.Repeat("x", cloudlink.MaxMessageBytes) + "\n"
+	board := newModuleFolder(t, cli, "board")
+	writeModuleFiles(t, board, map[string]string{"words.luau": words})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
+	modules := phone.moduleSources()
+	if len(modules) != 2 || modules[0].Name != "board" || modules[1].Name != "sessions" {
+		t.Fatalf("after applying a board past a frame the phone got modules %+v, want board beside sessions", modules)
+	}
+	if got, _ := modules[0].Files["words.luau"].(string); got != words {
+		t.Fatalf("board's words.luau reached the phone as %d bytes, want the %d the home holds", len(got), len(words))
+	}
+
+	label := strings.Repeat("l", cloudlink.MaxMessageBytes)
+	if err := w.InjectSession("long", label, w.Path("long"), "claude", profile); err != nil {
+		t.Fatal(err)
+	}
+	data := phoneAttnData{}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d["attn.sessions.long"] != nil })
+	if got := data.session(t, "long").Label; got != label {
+		t.Fatalf("attn.sessions.long reached the phone with a label of %d bytes, want %d", len(got), len(label))
+	}
+}
+
+func TestModulesSkipAPhoneBuiltBeforePartFrames(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app := w.App()
+	setSetting(t, app, "phone_access_enabled", "true")
+	setSetting(t, app, "modules_enabled", "true")
+	profile := app.SelectedProfile()
+	for _, phoneBuild := range []struct {
+		api     int
+		modules bool
+	}{{protocol.HomeGatewayPartsAPI - 1, false}, {homegateway.APIVersion, true}} {
+		phone := connectPhone(t, w, fmt.Sprintf("phone-%d", phoneBuild.api), profile)
+		phone.hello(phoneBuild.api)
+		var welcome homegateway.HomeGatewayWelcome
+		phone.next("welcome", &welcome)
+		phone.send(homegateway.HomeGatewayPing{Cmd: "ping"})
+		got := map[string]bool{}
+		guard := time.NewTimer(fakeagent.HangGuard)
+		for !got["pong"] {
+			var head struct {
+				Event string `json:"event"`
+			}
+			_ = json.Unmarshal(phone.receive(guard, "pong"), &head)
+			got[head.Event] = true
+		}
+		guard.Stop()
+		if got["module_sources"] != phoneBuild.modules || got["attn_data"] != phoneBuild.modules {
+			t.Fatalf("a phone of api %d got module_sources %v and attn_data %v before its pong, want %v", phoneBuild.api, got["module_sources"], got["attn_data"], phoneBuild.modules)
+		}
+	}
 }

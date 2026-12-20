@@ -14,6 +14,10 @@ const BinaryFrameTypeCourier byte = 0x03
 
 const BinaryFrameTypeChatRows byte = 0x04
 
+const BinaryFrameTypePart byte = 0x05
+
+const HomeGatewayPartsAPI = 29
+
 const binaryPtyHeaderBytes = 1 + 1 + 4
 
 func PtyOutputFrameHeaderBytes(terminalID TerminalID) int {

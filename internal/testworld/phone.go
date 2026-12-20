@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/flynn/noise"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 )
 
@@ -78,6 +80,8 @@ type PhoneSocket struct {
 	connID uint32
 	send   *noise.CipherState
 	recv   *noise.CipherState
+	api    atomic.Int64
+	parts  []byte
 }
 
 func (p *Phone) Dial(qr PhoneQR) (*PhoneSocket, error) {
@@ -301,6 +305,9 @@ func (s *PhoneSocket) handshakeReply() ([]byte, error) {
 
 func (s *PhoneSocket) Send(message any) {
 	s.t.Helper()
+	if hello, ok := message.(homegateway.HomeGatewayHello); ok {
+		s.api.Store(int64(hello.API))
+	}
 	plaintext := PhoneFrame(s.t, message)
 	sealed, err := s.send.Encrypt(nil, nil, plaintext)
 	if err != nil {
@@ -334,23 +341,52 @@ type PhoneDelivery struct {
 
 // Receive waits with no guard for what reaches the phone next, for a reader that runs until the socket closes.
 func (s *PhoneSocket) Receive() (PhoneDelivery, error) {
-	f, err := s.readUntil(context.Background())
-	if err != nil {
-		return PhoneDelivery{}, err
-	}
-	switch f.kind {
-	case framePresence:
-		online := len(f.payload) == 1 && f.payload[0] == 1
-		return PhoneDelivery{HomeOnline: &online}, nil
-	case frameData:
-		plaintext, err := s.recv.Decrypt(nil, nil, f.payload)
+	for {
+		f, err := s.readUntil(context.Background())
 		if err != nil {
-			return PhoneDelivery{}, fmt.Errorf("decrypting the home's message: %w", err)
+			return PhoneDelivery{}, err
 		}
-		return PhoneDelivery{Message: plaintext}, nil
-	default:
-		return PhoneDelivery{}, fmt.Errorf("phone socket: unexpected frame %d", f.kind)
+		switch f.kind {
+		case framePresence:
+			s.parts = nil
+			online := len(f.payload) == 1 && f.payload[0] == 1
+			return PhoneDelivery{HomeOnline: &online}, nil
+		case frameData:
+			message, whole, err := s.join(f.payload)
+			if err != nil {
+				return PhoneDelivery{}, err
+			}
+			if whole {
+				return PhoneDelivery{Message: message}, nil
+			}
+		default:
+			return PhoneDelivery{}, fmt.Errorf("phone socket: unexpected frame %d", f.kind)
+		}
 	}
+}
+
+// join decrypts a data frame and joins part frames into the message they carry, as a phone app of
+// protocol.HomeGatewayPartsAPI does; whole is false while a message is held in part.
+func (s *PhoneSocket) join(payload []byte) (message []byte, whole bool, err error) {
+	plaintext, err := s.recv.Decrypt(nil, nil, payload)
+	if err != nil {
+		return nil, false, fmt.Errorf("decrypting the home's message: %w", err)
+	}
+	if len(plaintext) == 0 || plaintext[0] != protocol.BinaryFrameTypePart {
+		return plaintext, true, nil
+	}
+	if api := s.api.Load(); api < protocol.HomeGatewayPartsAPI {
+		return nil, false, fmt.Errorf("the home sent a part frame to a phone of api %d, which reads none", api)
+	}
+	if len(plaintext) < 2 || plaintext[1] > 1 {
+		return nil, false, fmt.Errorf("a part frame of %d bytes is malformed: % x", len(plaintext), plaintext[:min(len(plaintext), 2)])
+	}
+	s.parts = append(s.parts, plaintext[2:]...)
+	if plaintext[1] == 0 {
+		return nil, false, nil
+	}
+	message, s.parts = s.parts, nil
+	return message, true, nil
 }
 
 // Close leaves the Cloud Relay as a phone app does when it goes away.
@@ -366,13 +402,16 @@ func (s *PhoneSocket) Next() (json.RawMessage, error) {
 		}
 		switch f.kind {
 		case framePresence:
+			s.parts = nil
 			continue
 		case frameData:
-			plaintext, err := s.recv.Decrypt(nil, nil, f.payload)
+			message, whole, err := s.join(f.payload)
 			if err != nil {
-				return nil, fmt.Errorf("decrypting the home's message: %w", err)
+				return nil, err
 			}
-			return plaintext, nil
+			if whole {
+				return message, nil
+			}
 		default:
 			return nil, fmt.Errorf("phone socket: unexpected frame %d", f.kind)
 		}

@@ -674,10 +674,24 @@ func homeGatewaySend(conn *homeGatewayConn, message any) error {
 	return conn.sendRaw(frame)
 }
 
-func (c *homeGatewayConn) sendRaw(frame []byte) error {
+func (c *homeGatewayConn) sendRaw(message []byte) error {
 	c.sendMu.Lock()
 	defer c.sendMu.Unlock()
-	return c.stream.Send(frame)
+	if len(message) <= cloudlink.MaxMessageBytes || c.api < protocol.HomeGatewayPartsAPI {
+		return c.stream.Send(message)
+	}
+	const sliceBytes = cloudlink.MaxMessageBytes - 2
+	for start := 0; start < len(message); start += sliceBytes {
+		end := min(start+sliceBytes, len(message))
+		last := byte(0)
+		if end == len(message) {
+			last = 1
+		}
+		if err := c.stream.Send(append([]byte{protocol.BinaryFrameTypePart, last}, message[start:end]...)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func homeGatewayMarshal(message any) ([]byte, error) {

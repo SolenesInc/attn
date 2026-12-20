@@ -164,6 +164,26 @@ export class FakeSocket implements Listener {
     this.deliver(frame(5, this.connId, this.transport!.send.seal(message)))
   }
 
+  toPhoneInParts(message: object, ...cuts: ReadonlyArray<number>) {
+    const bytes = text.encode(JSON.stringify(message))
+    const ends = [...cuts, bytes.length]
+    return ends.map(
+      (end, i) => () =>
+        this.toPhoneBytes(
+          join(Uint8Array.of(0x05, i === ends.length - 1 ? 1 : 0), bytes.subarray(ends[i - 1] ?? 0, end)),
+        ),
+    )
+  }
+
+  homeGoesAway() {
+    this.transport = undefined
+    this.deliver(frame(8, this.connId, Uint8Array.of(0)))
+  }
+
+  homeComesBack() {
+    this.deliver(frame(8, this.connId, Uint8Array.of(1)))
+  }
+
   output(terminalId: string, seq: number, data: string) {
     const id = text.encode(terminalId)
     const message = join(Uint8Array.of(1, id.length), id, new Uint8Array(4), text.encode(data))

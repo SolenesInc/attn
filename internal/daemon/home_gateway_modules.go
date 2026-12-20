@@ -7,19 +7,15 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/cloudlink"
-	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
 )
 
-const homeGatewayModulesAPI = 27
+const homeGatewayModulesAPI = 29
 
 // desktopShortcutSlots is the number of desktops a shortcut reaches, as the desktop app numbers them.
 const desktopShortcutSlots = 9
-
-// homeGatewayDataFrameBytes leaves room in a frame for the attn_data or module_sources envelope around what it carries.
-const homeGatewayDataFrameBytes = cloudlink.MaxMessageBytes - 1024
 
 type attnDataKey struct{ slice, key string }
 
@@ -70,20 +66,10 @@ func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayM
 		return []homegateway.HomeGatewayModule{}
 	}
 	out := make([]homegateway.HomeGatewayModule, 0, len(sources))
-	size := 0
 	for _, source := range sources {
-		onPhone, offPhone := map[string]bool{}, map[string]bool{}
-		for _, screen := range source.Manifest.Screens {
-			onPhone[screen.Script] = onPhone[screen.Script] || screen.Place == modules.PlaceSidebar
-		}
-		for _, screen := range source.Manifest.Screens {
-			offPhone[screen.Script] = !onPhone[screen.Script]
-		}
 		files := homegateway.RecordString{}
 		for name, content := range source.Files.Wire() {
-			if !offPhone[name] {
-				files[name] = content
-			}
+			files[name] = content
 		}
 		screens := []homegateway.HomeGatewayModuleScreen{}
 		for _, screen := range source.Manifest.Screens {
@@ -92,18 +78,7 @@ func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayM
 			}
 			screens = append(screens, homegateway.HomeGatewayModuleScreen{Name: screen.Name, Script: screen.Script, Place: string(screen.Place)})
 		}
-		module := homegateway.HomeGatewayModule{Name: source.Name, Version: source.Version, Screens: screens, Files: files}
-		raw, err := json.Marshal(module)
-		if err != nil {
-			d.logf("Home Gateway: encoding module %s: %v", source.Name, err)
-			continue
-		}
-		if size+len(raw) > homeGatewayDataFrameBytes {
-			d.logf("Home Gateway: module %s is %d bytes, past what is left of a frame's %d; the phone does not get it", source.Name, len(raw), homeGatewayDataFrameBytes-size)
-			continue
-		}
-		size += len(raw) + 1
-		out = append(out, module)
+		out = append(out, homegateway.HomeGatewayModule{Name: source.Name, Version: source.Version, Screens: screens, Files: files})
 	}
 	return out
 }
@@ -137,12 +112,7 @@ func (d *Daemon) homeGatewaySendAttnData(conn *homeGatewayConn, data map[attnDat
 		if err != nil {
 			return err
 		}
-		if len(raw) > homeGatewayDataFrameBytes {
-			d.logf("Home Gateway: %s is %d bytes, past a frame's %d; the phone does not get it", strings.Join(change.Path, "."), len(raw), homeGatewayDataFrameBytes)
-			delete(data, attnDataKey{change.Path[1], change.Path[2]})
-			continue
-		}
-		if size+len(raw) > homeGatewayDataFrameBytes {
+		if size+len(raw) > cloudlink.MaxMessageBytes {
 			if err := flush(); err != nil {
 				return err
 			}
