@@ -3,7 +3,7 @@
 # shows there; the home keeps the asks.
 groups:
   - name: ask
-    usage: "[list|show|amend|close]"
+    usage: "[list|show|amend|close|answer|pass]"
     summary: "ask the user something they answer from attn"
     map:
       lead: "When you need a decision or an answer from the user, open an ask (`ask`) instead of text or a view: asks reach the app and the phone, and carry pictures and GIFs."
@@ -50,7 +50,7 @@ groups:
 
           In one unconditional `:::question` with choices, `Default: <choice> after <duration>` (such as `Default: Job queue after 2h`) names the choice you take when no answer arrives by then. attn notifies you once, keeps the ask open, and delivers any later answer as usual. A conditional question or a permission question takes no default.
       - title: Asking
-        commands: [ask, ask list, ask show, ask amend, ask close]
+        commands: [ask, ask list, ask show, ask amend, ask close, ask answer, ask pass]
 
 commands:
   - name: ask
@@ -124,4 +124,30 @@ commands:
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
       - {name: reason, type: text, cli: "-m", placeholder: '"<why>"', doc: "why you withdraw an ask of an agent you oversee; required for those, and sent to the asker"}
+    result: AskCloseResult
+
+  - name: ask answer
+    summary: "spike: answer an ask of a worker you started, in the user's place"
+    runs: home
+    grant: own
+    effect: act
+    upfront: true
+    doc: |
+      Spike only. Answers an open ask of an agent you oversee, in the user's place, when you know the answer. The asker gets it as it would get the user's, marked as yours. Pick a choice of the ask's first question with `choice`, or write the answer in `text`.
+    args:
+      - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
+      - {name: choice, type: text, cli: "--choice", placeholder: '"<label>"', doc: "the label of the choice you pick in the ask's first question"}
+      - {name: text, type: text, cli: "--text", placeholder: '"<answer>"', doc: "a written answer, or a note with the choice"}
+    result: AskCloseResult
+
+  - name: ask pass
+    summary: "spike: bring a worker's ask to the user under your next message"
+    runs: home
+    grant: own
+    effect: act
+    upfront: true
+    doc: |
+      Spike only. Brings an open ask of an agent you oversee to the user: the ask's question and its choices show under your next message in your chat, and the user's answer goes to the asker.
+    args:
+      - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
     result: AskCloseResult

@@ -49,8 +49,12 @@ func place(entries []chatlog.Entry, o Options) []placed {
 			lastEnd = i
 		}
 	}
+	silent := silentTurns(entries, o.Over)
 	items := make([]placed, 0, len(entries))
 	for i, e := range entries {
+		if silent[i] {
+			continue
+		}
 		runOver := o.Over || i < lastEnd
 		streaming := o.Live && i == len(entries)-1 && !runOver && !chatlog.Posted(e.Data)
 		p := placed{id: e.ID, seq: e.Seq}
@@ -147,11 +151,60 @@ func endMessage(d chatlog.End) string {
 }
 
 func RoutineNoteLabel(input, text string) (string, bool) {
-	if !strings.HasPrefix(input, "routine-note/") {
+	if !strings.HasPrefix(input, "routine-note/") && !strings.HasPrefix(input, "worker-note/") {
 		return "", false
 	}
 	first, _, _ := strings.Cut(text, "\n")
-	return strings.TrimSuffix(strings.Replace(first, "From your routine", "From the routine", 1), "."), true
+	first = strings.Replace(first, "From your routine", "From the routine", 1)
+	first = strings.Replace(first, "From your worker", "From worker", 1)
+	return strings.TrimSuffix(first, "."), true
+}
+
+const quietMarker = "NO_REPLY"
+
+func silentTurns(entries []chatlog.Entry, over bool) map[int]bool {
+	hidden := map[int]bool{}
+	for i, e := range entries {
+		switch d := e.Data.(type) {
+		case chatlog.Assistant:
+			if d.Posted && strings.HasPrefix(e.ID, "post/wanswer/") {
+				hidden[i] = true
+			}
+			if !d.Posted && strings.TrimSpace(d.Text) == quietMarker {
+				hidden[i] = true
+			}
+		case chatlog.User:
+			if !strings.HasPrefix(d.Input, "worker-note/") {
+				continue
+			}
+			said, ended, j := "", over, i+1
+		turn:
+			for ; j < len(entries); j++ {
+				switch next := entries[j].Data.(type) {
+				case chatlog.Assistant:
+					if !next.Posted {
+						said += next.Text
+					}
+				case chatlog.User:
+					break turn
+				case chatlog.End:
+					ended = true
+					break turn
+				}
+			}
+			said = strings.TrimSpace(said)
+			if said != quietMarker && !(said == "" && ended) && !(!ended && strings.HasPrefix(quietMarker, said)) {
+				continue
+			}
+			for k := i; k < j && k < len(entries); k++ {
+				if a, ok := entries[k].Data.(chatlog.Assistant); ok && a.Posted {
+					continue
+				}
+				hidden[k] = true
+			}
+		}
+	}
+	return hidden
 }
 
 func author(a *chatlog.Author) *protocol.ChatAuthor {

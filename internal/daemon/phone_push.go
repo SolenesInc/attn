@@ -567,6 +567,9 @@ func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Even
 	case FactSessionStateChanged:
 		note, ok = d.waitingNote(ctx, pushes, protocol.SessionID(ev.Subject))
 	case FactAskOpened:
+		if heldForBot(ev.Subject) {
+			return phonePushNote{}, false
+		}
 		note, ok = d.askNote(ev.Subject)
 	}
 	return note, ok && d.clock.Now().Before(note.freshUntil)

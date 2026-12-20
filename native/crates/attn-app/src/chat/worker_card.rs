@@ -1,5 +1,5 @@
 use attn_client::Facts;
-use attn_protocol::{DesktopShowSessionMessage, Session};
+use attn_protocol::{AskAnswer, AskAnswerMessage, DesktopShowSessionMessage, Session};
 use attn_ui::Tokens;
 use attn_ui::system::{Button, Look, Radius, Size, Type, raised, words};
 use rune::{El, Tx, col, row};
@@ -11,6 +11,17 @@ use crate::sidebar::model::AgentState;
 pub(crate) const SETTING: &str = "spike_bot_worker_tiles";
 const WORKER_POST: &str = "post/worker/";
 const ROUTINE_POST: &str = "post/routine/";
+const ASK_POST: &str = "post/wask/";
+const STOP_POST: &str = "post/wstop/";
+const DONE: &str = "\n\ndone · ";
+
+pub(super) fn ask_of(row_id: &str) -> Option<&str> {
+    row_id.strip_prefix(ASK_POST)
+}
+
+pub(super) fn stop_of(row_id: &str) -> Option<&str> {
+    row_id.strip_prefix(STOP_POST)?.split('/').next()
+}
 
 pub(super) fn worker_of(row_id: &str) -> Option<&str> {
     row_id.strip_prefix(WORKER_POST)
@@ -34,9 +45,14 @@ pub(super) struct Card {
     pulse: Option<(String, String)>,
     tile: Option<(String, String)>,
     closed: bool,
+    done: Option<String>,
 }
 
 pub(super) fn card(facts: &Facts, bot: &str, worker: &str, said: &str, now_ms: i64) -> Card {
+    let (said, done) = match said.split_once(DONE) {
+        Some((said, line)) => (said, Some(line.to_owned())),
+        None => (said, None),
+    };
     let session = facts.sessions.iter().find(|s| s.id == worker);
     let Some(session) = session else {
         return Card {
@@ -52,6 +68,7 @@ pub(super) fn card(facts: &Facts, bot: &str, worker: &str, said: &str, now_ms: i
             pulse: None,
             tile: None,
             closed: true,
+            done,
         };
     };
     let tile = tile_of(facts, worker);
@@ -72,6 +89,7 @@ pub(super) fn card(facts: &Facts, bot: &str, worker: &str, said: &str, now_ms: i
         pulse: pulse_of(facts, session, now_ms),
         tile,
         closed: false,
+        done,
     }
 }
 
@@ -133,9 +151,15 @@ pub(crate) fn is_bot_worker(facts: &Facts, session: &Session) -> bool {
 pub(super) fn view(card: &Card, pane: &str, t: &Tokens) -> El {
     let key = |part: &str| format!("tile.{pane}.chat.worker.{}.{part}", card.worker);
     let state_ink = match (&card.needs, card.closed) {
+        _ if card.done.is_some() => t.text_secondary,
         (Some(_), _) => t.state_waiting,
         (None, true) => t.text_tertiary,
         _ => t.text_secondary,
+    };
+    let said = match (&card.done, &card.needs) {
+        (Some(_), _) => "done".to_owned(),
+        (None, Some(needs)) => needs.clone(),
+        (None, None) => card.state.clone(),
     };
     let head = row()
         .w_full()
@@ -151,13 +175,9 @@ pub(super) fn view(card: &Card, pane: &str, t: &Tokens) -> El {
                 .min_w(0.0),
         )
         .child(
-            words(
-                card.needs.clone().unwrap_or_else(|| card.state.clone()),
-                Type::Small,
-                state_ink,
-            )
-            .key(key("state"))
-            .single_line(),
+            words(said, Type::Small, state_ink)
+                .key(key("state"))
+                .single_line(),
         )
         .child(button(card, pane, t));
     let line = |source: &str, said: &Option<(String, String)>| {
@@ -170,12 +190,18 @@ pub(super) fn view(card: &Card, pane: &str, t: &Tokens) -> El {
             .w_full()
             .wrap()
     };
-    let body = col()
-        .w_full()
-        .gap(4.0)
-        .child(head)
-        .child(line("activity", &card.activity))
-        .child(line("pulse", &card.pulse));
+    let body = col().w_full().gap(4.0).child(head);
+    let body = match &card.done {
+        Some(closing) => body.child(
+            words(closing.clone(), Type::Small, t.text_tertiary)
+                .key(key("closing"))
+                .w_full()
+                .wrap(),
+        ),
+        None => body
+            .child(line("activity", &card.activity))
+            .child(line("pulse", &card.pulse)),
+    };
     raised(body.padding(12.0), Radius::Card, t)
         .w_full()
         .key(key("card"))
@@ -242,6 +268,152 @@ fn open_beside(state: &mut State, session: &str, bot: &str, tx: &mut Tx) {
         |state: &mut State, answer, tx: &mut Tx| {
             if let Err(reason) = answer.outcome() {
                 state.window.notify(format!("Could not open: {reason}"), tx);
+            }
+        },
+        tx,
+    );
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(super) struct AskCard {
+    ask: String,
+    worker: String,
+    bot: String,
+    prompt: String,
+    key: String,
+    choices: Vec<String>,
+    picked: Option<String>,
+}
+
+pub(super) fn ask_card(facts: &Facts, bot: &str, ask_id: &str, said: &str) -> AskCard {
+    let ask = facts.asks.iter().find(|a| a.id == ask_id);
+    let questions: Vec<_> = ask
+        .map(|a| a.parts.iter().filter_map(|p| p.question.clone()).collect())
+        .unwrap_or_default();
+    let first = (questions.len() == 1).then(|| questions[0].clone());
+    let picked = ask.and_then(|a| a.reply.as_ref()).map(|reply| {
+        reply
+            .answers
+            .iter()
+            .flat_map(|a| {
+                a.picked
+                    .iter()
+                    .cloned()
+                    .chain(a.text.clone())
+                    .chain(a.other.clone())
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    AskCard {
+        ask: ask_id.to_owned(),
+        worker: ask.map(|a| a.session_id.to_string()).unwrap_or_default(),
+        bot: bot.to_owned(),
+        prompt: first
+            .as_ref()
+            .map(|q| q.prompt.clone())
+            .unwrap_or_else(|| said.to_owned()),
+        key: first.as_ref().map(|q| q.key.clone()).unwrap_or_default(),
+        choices: first
+            .map(|q| q.choices.into_iter().map(|c| c.label).collect())
+            .unwrap_or_default(),
+        picked: picked.or_else(|| ask.is_none().then(|| "answered".to_owned())),
+    }
+}
+
+pub(super) fn ask_view(card: &AskCard, pane: &str, t: &Tokens) -> El {
+    let key = |part: &str| format!("tile.{pane}.chat.wask.{}.{part}", card.ask);
+    let mut actions = row().w_full().gap(8.0).items_center();
+    match &card.picked {
+        Some(picked) => {
+            actions = actions.child(
+                words(
+                    format!("You answered: {picked}"),
+                    Type::Small,
+                    t.text_secondary,
+                )
+                .key(key("picked")),
+            );
+        }
+        None => {
+            for (i, label) in card.choices.iter().enumerate() {
+                let (ask, question, choice) = (card.ask.clone(), card.key.clone(), label.clone());
+                actions = actions.child(
+                    El::from(
+                        Button::new(label.clone())
+                            .look(if i == 0 { Look::Primary } else { Look::Plain })
+                            .size(Size::Compact)
+                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                answer(state, &ask, &question, &choice, tx)
+                            })
+                            .build(t),
+                    )
+                    .key(key(&format!("choice.{i}")))
+                    .label(label.clone()),
+                );
+            }
+        }
+    }
+    if !card.worker.is_empty() {
+        actions = actions.child(open_worker(&card.worker, &card.bot, &key("open"), t));
+    }
+    let body = col()
+        .w_full()
+        .gap(8.0)
+        .child(
+            words(card.prompt.clone(), Type::Name, t.text_primary)
+                .key(key("prompt"))
+                .w_full()
+                .wrap(),
+        )
+        .child(actions);
+    raised(body.padding(12.0), Radius::Card, t)
+        .w_full()
+        .key(key("card"))
+}
+
+pub(super) fn stop_view(worker: &str, bot: &str, pane: &str, t: &Tokens) -> El {
+    open_worker(
+        worker,
+        bot,
+        &format!("tile.{pane}.chat.wstop.{worker}.open"),
+        t,
+    )
+}
+
+fn open_worker(worker: &str, bot: &str, key: &str, t: &Tokens) -> El {
+    let (worker, bot) = (worker.to_owned(), bot.to_owned());
+    El::from(
+        Button::new("Open worker")
+            .look(Look::Quiet)
+            .size(Size::Compact)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                open_beside(state, &worker, &bot, tx)
+            })
+            .build(t),
+    )
+    .key(key.to_owned())
+    .label("Open worker")
+}
+
+fn answer(state: &mut State, ask: &str, question: &str, choice: &str, tx: &mut Tx) {
+    let (ask_id, key, picked) = (ask.to_owned(), question.to_owned(), choice.to_owned());
+    state.ask(
+        |request_id| AskAnswerMessage {
+            request_id,
+            ask_id,
+            answers: vec![AskAnswer {
+                key,
+                picked: vec![picked],
+                ..AskAnswer::default()
+            }],
+            ..AskAnswerMessage::new()
+        },
+        |state: &mut State, answer, tx: &mut Tx| {
+            if let Err(reason) = answer.outcome() {
+                state
+                    .window
+                    .notify(format!("Could not answer: {reason}"), tx);
             }
         },
         tx,

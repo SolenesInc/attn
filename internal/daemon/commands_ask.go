@@ -29,6 +29,8 @@ func (d *Daemon) askCommands() map[string]command.Handler {
 		"ask close": command.Typed(func(_ context.Context, c command.Caller, a command.AskCloseArgs) (any, error) {
 			return d.askClose(c.Session, a.Ask, a.Reason)
 		}),
+		"ask answer": command.Typed(d.runAskAnswer),
+		"ask pass":   command.Typed(d.runAskPass),
 	}
 }
 

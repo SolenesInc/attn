@@ -584,6 +584,10 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	}
 	if bot != "" {
 		d.postWorkerCard(bot, session)
+		if d.speaksForWorkers() {
+			d.forgetLaunchWatch(sessionID, watch)
+			return result, nil
+		}
 	}
 	if err := d.confirmDelegatedLaunch(operationID, sessionID, agent, watch, result); err != nil {
 		return nil, err

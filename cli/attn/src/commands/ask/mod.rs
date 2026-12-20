@@ -268,6 +268,17 @@ impl Family for Ask {
                 let closed: AskCloseResult = command::decode(run, self, cmd, &result)?;
                 format!("Withdrew {}.\n", closed.id)
             }
+            "answer" => {
+                let answered: AskCloseResult = command::decode(run, self, cmd, &result)?;
+                format!("Answered {}. The worker has your answer.\n", answered.id)
+            }
+            "pass" => {
+                let passed: AskCloseResult = command::decode(run, self, cmd, &result)?;
+                format!(
+                    "Passed {} to the user. Its question shows under your next message.\n",
+                    passed.id
+                )
+            }
             _ => opened(&command::decode(run, self, cmd, &result)?),
         };
         print_stdout(&text);

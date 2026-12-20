@@ -59,4 +59,24 @@ pub const COMMANDS: &[Command] = &[
             Arg { name: "reason", cli: Cli::Flag("m"), value: Value::Text, source: Source::Given, required: false, list: false },
         ],
     },
+    Command {
+        name: "answer",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "ask", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+            Arg { name: "choice", cli: Cli::Flag("choice"), value: Value::Text, source: Source::Given, required: false, list: false },
+            Arg { name: "text", cli: Cli::Flag("text"), value: Value::Text, source: Source::Given, required: false, list: false },
+        ],
+    },
+    Command {
+        name: "pass",
+        result: true,
+        runs_without_daemon: false,
+        usage: &[],
+        args: &[
+            Arg { name: "ask", cli: Cli::Pos, value: Value::Text, source: Source::Given, required: true, list: false },
+        ],
+    },
 ];

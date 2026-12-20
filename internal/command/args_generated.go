@@ -172,6 +172,8 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"ask show":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask amend":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask close":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"ask answer":              {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"ask pass":                {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"automation apply":        {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"desktop_name_needs_desktop": "Pass {launch_desktop} own or an empty slot with {desktop_name}.", "validation": "Fix the definition; {attn automation validate --file <file>} checks it without saving.", "revision_conflict": "Read the automation again with {attn automation show <id>} and apply your change to it.", "deleted_elsewhere": "Remove the id from the definition to create it again.", "id_mismatch": "Remove the id from the definition to create a new automation."}},
 		"automation validate":     {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"automation list":         {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -464,6 +466,16 @@ type AskAmendArgs struct {
 type AskCloseArgs struct {
 	Ask    string `json:"ask,omitempty"`
 	Reason string `json:"reason,omitempty"`
+}
+
+type AskAnswerArgs struct {
+	Ask    string `json:"ask,omitempty"`
+	Choice string `json:"choice,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+type AskPassArgs struct {
+	Ask string `json:"ask,omitempty"`
 }
 
 type AutomationApplyArgs struct {

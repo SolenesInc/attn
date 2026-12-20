@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/courier"
@@ -178,6 +179,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		state.Context = nonzero(v.context)
 	}
 	for _, in := range inputs {
+		if strings.HasPrefix(in.ID, "worker-note/") {
+			continue
+		}
 		text := in.Text
 		if label, ok := RoutineNoteLabel(in.ID, in.Text); ok {
 			text = label

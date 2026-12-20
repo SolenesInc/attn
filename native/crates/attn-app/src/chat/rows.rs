@@ -54,6 +54,15 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let run = (item.row.kind() == Some(RowKind::Assistant))
         .then(|| super::worker_card::run_of(item.row.id()).map(str::to_owned))
         .flatten();
+    let ask_card = (item.row.kind() == Some(RowKind::Assistant))
+        .then(|| super::worker_card::ask_of(item.row.id()))
+        .flatten()
+        .map(|ask| {
+            super::worker_card::ask_card(&state.facts, session, ask, text(item.row.value(), "text"))
+        });
+    let stop = (item.row.kind() == Some(RowKind::Assistant))
+        .then(|| super::worker_card::stop_of(item.row.id()).map(str::to_owned))
+        .flatten();
     let version = (
         item.revision,
         open,
@@ -65,7 +74,12 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         is_anchor,
         item.within.is_some(),
         *t,
-        (worker_card.clone(), run.clone()),
+        (
+            worker_card.clone(),
+            run.clone(),
+            ask_card.clone(),
+            stop.clone(),
+        ),
     );
     let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
     let within = item.within.clone();
@@ -95,6 +109,8 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     combined_ms,
                     worker_card: worker_card.as_ref(),
                     run: run.as_deref(),
+                    ask_card: ask_card.as_ref(),
+                    stop: stop.as_deref(),
                 },
                 t,
             ),
@@ -189,6 +205,8 @@ struct RowCtx<'a> {
     combined_ms: Option<f64>,
     worker_card: Option<&'a super::worker_card::Card>,
     run: Option<&'a str>,
+    ask_card: Option<&'a super::worker_card::AskCard>,
+    stop: Option<&'a str>,
 }
 
 fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
@@ -223,6 +241,12 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::Assistant) => {
             if let Some(card) = ctx.worker_card {
                 return super::worker_card::view(card, ctx.pane, t);
+            }
+            if let Some(card) = ctx.ask_card {
+                return super::worker_card::ask_view(card, ctx.pane, t);
+            }
+            if let Some(worker) = ctx.stop {
+                return super::worker_card::stop_view(worker, ctx.session, ctx.pane, t);
             }
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
             let said = markdown(text(value, "text"), streaming, t);

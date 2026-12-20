@@ -165,7 +165,10 @@ func buildWireProjections() []projection {
 		{filter: bus.Filter{FactInboxRingReturned}, apply: func(d *Daemon, ev bus.Event) { d.projectReturnedRing(ev) }},
 		{
 			filter: bus.Filter{FactSessionStateChanged, FactSessionTitleChanged, FactSessionLaunchChanged},
-			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChanged(protocol.SessionID(ev.Subject)) },
+			apply: func(d *Daemon, ev bus.Event) {
+				d.projectSessionStateChanged(protocol.SessionID(ev.Subject))
+				d.workerStateChanged(protocol.SessionID(ev.Subject))
+			},
 		},
 		{
 			filter: bus.Filter{FactSessionRegistered},

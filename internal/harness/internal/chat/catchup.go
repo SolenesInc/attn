@@ -151,7 +151,7 @@ func renderCatchUp(ctx context.Context, log *chatlog.Chat, owed int64, budget in
 }
 
 func Posted(ctx context.Context, log *chatlog.Chat) (string, error) {
-	var posts []string
+	var posts, answers []string
 	for before := int64(0); ; {
 		page, err := log.Page(ctx, before, PageSize)
 		if err != nil {
@@ -160,26 +160,36 @@ func Posted(ctx context.Context, log *chatlog.Chat) (string, error) {
 		for i := len(page.Entries) - 1; i >= 0; i-- {
 			switch d := page.Entries[i].Data.(type) {
 			case chatlog.User:
-				return tellPosts(posts), nil
+				return tellPosts(posts, answers), nil
 			case chatlog.Assistant:
-				if d.Posted && !strings.HasPrefix(page.Entries[i].ID, "post/worker/") {
+				id := page.Entries[i].ID
+				switch {
+				case !d.Posted || strings.HasPrefix(id, "post/worker/") || strings.HasPrefix(id, "post/wask/") || strings.HasPrefix(id, "post/wstop/"):
+				case strings.HasPrefix(id, "post/wanswer/"):
+					answers = append(answers, d.Text)
+				default:
 					posts = append(posts, told(d))
 				}
 			}
 		}
 		if len(page.Entries) < PageSize {
-			return tellPosts(posts), nil
+			return tellPosts(posts, answers), nil
 		}
 		before = page.Entries[0].Seq
 	}
 }
 
-func tellPosts(posts []string) string {
-	if len(posts) == 0 {
-		return ""
+func tellPosts(posts, answers []string) string {
+	var told []string
+	if len(posts) > 0 {
+		slices.Reverse(posts)
+		told = append(told, "Since your last turn, your routines posted these messages in this chat as yours, and the user saw them as yours. A routine's run is you, working in a conversation of its own in your folder, so what a message says is what you found there. They are context, not a request.\n\n"+strings.Join(posts, "\n\n"))
 	}
-	slices.Reverse(posts)
-	return "Since your last turn, your routines posted these messages in this chat as yours, and the user saw them as yours. A routine's run is you, working in a conversation of its own in your folder, so what a message says is what you found there. They are context, not a request.\n\n" + strings.Join(posts, "\n\n")
+	if len(answers) > 0 {
+		slices.Reverse(answers)
+		told = append(told, "Since your last turn, the user answered these questions of your workers under your messages. They are context, not a request.\n\n"+strings.Join(answers, "\n\n"))
+	}
+	return strings.Join(told, "\n\n")
 }
 
 func told(d chatlog.Data) string {

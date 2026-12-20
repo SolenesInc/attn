@@ -69,3 +69,5 @@ In one unconditional `:::question` with choices, `Default: <choice> after <durat
 - `attn ask show <id> [--json]`: one ask, with who asked, its seed, its age and text
 - `attn ask amend <id> [--file <path>] [--json]`: add to an open ask when the facts change; the user keeps its place and their answer so far
 - `attn ask close <id> [-m "<why>"] [--json]`: withdraw an ask you no longer need answered
+- `attn ask answer <id> [--choice "<label>"] [--text "<answer>"] [--json]`: spike: answer an ask of a worker you started, in the user's place
+- `attn ask pass <id> [--json]`: spike: bring a worker's ask to the user under your next message

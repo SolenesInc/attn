@@ -121,6 +121,7 @@ func (d *Daemon) askOpen(msg *protocol.AskOpenMessage) (protocol.Ask, error) {
 		return protocol.Ask{}, err
 	}
 	d.announceCommitted()
+	d.workerAskOpened(session, opened.wire, msg.Markdown)
 	return opened.wire, nil
 }
 
@@ -461,6 +462,7 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 	if err := d.commitAnswer(profileID, stored, shown.wire, msg, to); err != nil {
 		return err
 	}
+	d.workerAskAnswered(stored.ID, msg)
 	d.kickInboxAfterCommit(to)
 	d.announceCommitted()
 	if holder := d.inboxHolder(stored.To); holder != nil && holder.State != protocol.SessionStatePendingApproval {
@@ -470,6 +472,10 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 }
 
 func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address) error {
+	return d.commitAnswerBy(profileID, stored, wire, msg, to, "")
+}
+
+func (d *Daemon) commitAnswerBy(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address, by string) error {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
 	ids := slices.Clone(msg.Attachments)
@@ -483,6 +489,9 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	text, err := ask.Reply(wire, msg.Answers, protocol.Deref(msg.Note), files, msg.ArtifactsSeen, d.answerArtifactNames(profileID, msg))
 	if err != nil {
 		return err
+	}
+	if by != "" {
+		text = fmt.Sprintf("%s answered this ask in the user's place; the user did not see it.\n\n%s", by, text)
 	}
 	reply := protocol.AskReply{Answers: msg.Answers, Note: msg.Note, Attachments: files}
 	answer := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
@@ -1126,7 +1135,7 @@ func (d *Daemon) projectAsks() {
 func (d *Daemon) asksSnapshot(profileID string, asks []shownAsk) *protocol.AsksUpdatedMessage {
 	message := &protocol.AsksUpdatedMessage{Event: protocol.EventAsksUpdated, ProfileID: profileID, Asks: []protocol.Ask{}}
 	for _, a := range asks {
-		if !askShownIn(profileID, a.profileID) {
+		if !askShownIn(profileID, a.profileID) || heldForBot(a.stored.ID) {
 			continue
 		}
 		wire := a.wire

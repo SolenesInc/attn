@@ -23,6 +23,8 @@ var CommandRuns = map[string]Locator{
 	"ask show":                LocatorHome,
 	"ask amend":               LocatorHere,
 	"ask close":               LocatorHome,
+	"ask answer":              LocatorHome,
+	"ask pass":                LocatorHome,
 	"automation apply":        LocatorHome,
 	"automation validate":     LocatorHome,
 	"automation list":         LocatorHome,
