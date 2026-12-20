@@ -108,6 +108,7 @@ struct List {
     cursor: Option<String>,
     keys: Option<Rc<[String]>>,
     sectioned: HashMap<Rc<[String]>, Rc<[String]>>,
+    shown: HashMap<Option<Rc<[String]>>, Rc<[Row]>>,
     moved: u64,
 }
 
@@ -125,6 +126,7 @@ impl List {
             cursor: None,
             keys: None,
             sectioned: HashMap::new(),
+            shown: HashMap::new(),
             moved: 0,
         }
     }
@@ -163,23 +165,26 @@ impl List {
         keys
     }
 
-    /// The rows `ui.list` shows for `keys`: with a head function, each section's head before
+    /// The rows `ui.list` shows of `sections`: with a head function, each section's head before
     /// its first item.
-    fn rows(&self, keys: &[String]) -> Rc<[Row]> {
-        if !self.headed {
-            return keys.iter().cloned().map(Row::Item).collect();
+    fn rows_in(&mut self, sections: Option<&Rc<[String]>>) -> Rc<[Row]> {
+        if let Some(rows) = self.shown.get(&sections.cloned()) {
+            return rows.clone();
         }
+        let keys = self.keys_in(sections);
         let mut rows = Vec::with_capacity(keys.len() + 8);
         let mut last = None;
-        for key in keys {
-            let section = self.ordered.section(key);
+        for key in keys.iter() {
+            let section = self.headed.then(|| self.ordered.section(key)).flatten();
             if section != last {
                 rows.extend(section.map(|s| Row::Head(s.to_owned())));
                 last = section;
             }
             rows.push(Row::Item(key.clone()));
         }
-        rows.into()
+        let rows: Rc<[Row]> = rows.into();
+        self.shown.insert(sections.cloned(), rows.clone());
+        rows
     }
 
     fn under(&self, key: &str) -> Path {
@@ -451,6 +456,7 @@ impl Screen {
         }
         list.keys = None;
         list.sectioned.clear();
+        list.shown.clear();
         list.moved += 1;
         drop(lists);
         if let Some(placing) = self.placing.borrow_mut().as_mut() {
@@ -559,17 +565,12 @@ impl Screen {
         let prefix = (self.script.borrow().upgrade())
             .map(|script| script.memo_prefix().to_owned())
             .unwrap_or_default();
-        let Some(keys) =
-            (self.lists.borrow_mut().get_mut(id)).map(|list| list.keys_in(sections.as_ref()))
-        else {
-            return col().key(key);
-        };
-        let (moved, rows) = {
-            let lists = self.lists.borrow();
-            let list = &lists[id];
+        let Some((moved, rows)) = (self.lists.borrow_mut().get_mut(id)).map(|list| {
             let mut h = DefaultHasher::new();
             (list.moved, sections.as_deref()).hash(&mut h);
-            (h.finish(), list.rows(&keys))
+            (h.finish(), list.rows_in(sections.as_ref()))
+        }) else {
+            return col().key(key);
         };
         let minute = self.shared.now_s() / 60;
         let row_keys = rows.clone();
