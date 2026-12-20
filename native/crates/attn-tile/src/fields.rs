@@ -34,6 +34,10 @@ impl Fields {
         &mut self.field(name, key).edit
     }
 
+    pub(crate) fn forget_one(&mut self, name: &str, key: &str) {
+        self.0.remove(&(name.to_owned(), key.to_owned()));
+    }
+
     pub(crate) fn of(&self, name: &str) -> BTreeMap<String, Field> {
         (self.0.iter())
             .filter(|((at, _), _)| at == name)

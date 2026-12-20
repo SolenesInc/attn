@@ -120,7 +120,7 @@ pub use prose::Prose;
 pub use rail::Rail;
 pub use reader::{Reader, Room};
 pub use remark::{Remark, Voice};
-pub use rhythm::{Inline, Stack};
+pub use rhythm::{Apart, Inline, Stack};
 pub use screen::Screen;
 pub use section::Section;
 pub use setting_row::SettingRow;

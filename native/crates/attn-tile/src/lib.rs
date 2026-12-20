@@ -7,10 +7,12 @@ mod fences;
 mod fields;
 mod host;
 pub mod kept;
+mod kinds;
 pub mod module;
 mod nodes;
 pub mod order;
 pub mod screen;
+mod surface;
 mod times;
 pub mod timing;
 

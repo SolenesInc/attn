@@ -17,6 +17,7 @@ use crate::doors::SharedDoors;
 use crate::fences;
 use crate::kept::{Change, Kept, Path, Touched};
 use crate::order::{Ordered, Part, Position, Readers, Run};
+use crate::surface::Surfaces;
 
 const KEPT: &str = r#"
 local declare, item_of, current, count, len, read, next_item, placed, items, heading, sections = ...
@@ -80,6 +81,7 @@ pub struct Shared {
     row_ms: Cell<f64>,
     logos: RefCell<Logos>,
     logos_at: Cell<Option<u64>>,
+    surfaces: Cell<bool>,
 }
 
 /// Each harness's logo by harness id, and the logo of a harness the host does not know.
@@ -104,6 +106,10 @@ impl Shared {
     pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
         let logos = self.logos.borrow();
         logos.of.get(harness).or(logos.other.as_ref()).cloned()
+    }
+
+    pub(crate) fn show_surfaces(&self) {
+        self.surfaces.set(true);
     }
 
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
@@ -422,6 +428,7 @@ pub(crate) struct Screen {
     script: RefCell<Weak<Script>>,
     revision: Cell<u64>,
     minute: Cell<i64>,
+    surfaces: RefCell<Surfaces>,
 }
 
 /// A turn of placing: when it started, what it may spend, what it placed, and the item whose order
@@ -468,7 +475,29 @@ impl Screen {
             script: RefCell::default(),
             revision: Cell::new(0),
             minute: Cell::new(0),
+            surfaces: RefCell::default(),
         })
+    }
+
+    pub(crate) fn shows_surfaces(&self) -> bool {
+        self.shared.surfaces.get()
+    }
+
+    pub(crate) fn kept(&self) -> std::cell::Ref<'_, Kept> {
+        self.shared.kept.borrow()
+    }
+
+    pub(crate) fn surfaces(&self) -> std::cell::Ref<'_, Surfaces> {
+        self.surfaces.borrow()
+    }
+
+    pub(crate) fn surfaces_mut(&self) -> std::cell::RefMut<'_, Surfaces> {
+        self.surfaces.borrow_mut()
+    }
+
+    /// Draws the screen again: what the person did to a surface, or its outcome, changed.
+    pub(crate) fn surface_moved(&self) {
+        self.moved();
     }
 
     /// Sets the lists of the VM before aside, for a new VM to declare its own: a list it declares
@@ -528,6 +557,7 @@ impl Screen {
             moved |= !affected.is_empty() || !redraw.is_empty();
             list.waiting.extend(affected);
         }
+        self.surfaces.borrow_mut().touched(&kept, touched);
         if moved {
             self.moved();
         }
@@ -1011,8 +1041,13 @@ impl Screen {
 
     fn read(&self, lua: &Lua, path: Path) -> mlua::Result<Value> {
         let value = frozen(lua, self.shared.kept.borrow().get(&path));
-        self.reads.borrow_mut().push(path);
+        self.reading(path);
         value
+    }
+
+    /// Notes that the render running now read `path`.
+    pub(crate) fn reading(&self, path: Path) {
+        self.reads.borrow_mut().push(path);
     }
 
     fn passed(&self, at: &str) -> bool {

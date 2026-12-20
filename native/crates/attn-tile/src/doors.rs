@@ -43,17 +43,27 @@ pub(crate) struct Doors {
     pub(crate) fields: BTreeMap<String, crate::fields::Field>,
     pub(crate) drawing: bool,
     pub(crate) fence_hits: Vec<String>,
+    pub(crate) cleared: Vec<(String, String)>,
     pub(crate) error: Option<String>,
     pub(crate) spent_ms: f64,
 }
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
 
-/// An attn command a screen ran with `attn.run`, whose outcome resumes the handler that ran it.
+/// An attn command a screen ran with `attn.run`, or an action a surface's node ran, and what
+/// takes its outcome.
 pub(crate) struct Call {
     pub(crate) command: String,
     pub(crate) args: Data,
-    pub(crate) done: Completer,
+    pub(crate) done: Done,
+}
+
+/// Takes a surface action's outcome and the reason given with it.
+pub(crate) type SurfaceDone = Box<dyn FnOnce(&str, Option<String>)>;
+
+pub(crate) enum Done {
+    Script(Completer),
+    Surface(SurfaceDone),
 }
 
 impl Doors {
@@ -310,7 +320,7 @@ pub(crate) fn bind_attn(
         d.calls.push(Call {
             command,
             args,
-            done,
+            done: Done::Script(done),
         });
         Ok(())
     })?;

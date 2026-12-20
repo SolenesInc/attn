@@ -197,6 +197,26 @@ impl Window {
         Window { rt }
     }
 
+    /// Module screens, each `(key, source)` in a `cell` of its own, one below the other.
+    pub fn screens(
+        screens: &[(&str, &str)],
+        cell: (f32, f32),
+        setup: impl FnOnce(&mut World),
+    ) -> Window {
+        let size = (cell.0, cell.1 * screens.len().max(1) as f32);
+        let mut window = Window::sized(Vec::new(), size);
+        window.update(|world| {
+            world.cell = cell;
+            setup(world);
+            for (key, source) in screens {
+                let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), (*source).to_owned())]));
+                world.screens.push(((*key).to_owned(), files));
+                world.shown.insert((*key).to_owned());
+            }
+        });
+        window
+    }
+
     /// A module's screen `key`, its script `source`, alone in the window and shown.
     pub fn screen(key: &str, source: &str) -> Window {
         Window::screen_beside(key, source, &[])

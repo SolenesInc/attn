@@ -2,6 +2,26 @@ use rune::{El, col, row};
 
 use crate::system::{Space, door};
 
+/// How far apart the parts of a stack or a line stand, as a surface node's `gap` names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Apart {
+    None,
+    Small,
+    Normal,
+    Large,
+}
+
+impl Apart {
+    const fn space(self) -> Space {
+        match self {
+            Apart::None => Space::S0,
+            Apart::Small => Space::S4,
+            Apart::Normal => Space::S8,
+            Apart::Large => Space::S16,
+        }
+    }
+}
+
 /// Things one after another across, for a one-off that fits no block, onto further lines when
 /// one runs out.
 pub struct Inline;
@@ -41,6 +61,11 @@ impl Inline {
     pub fn top() -> El {
         door::gap(row().w_full().items_start(), Space::S8)
     }
+
+    /// Parts side by side, `apart`, centered across.
+    pub fn spaced(apart: Apart) -> El {
+        door::gap(row().items_center(), apart.space())
+    }
 }
 
 /// Things one under another, for a one-off that fits no block.
@@ -61,6 +86,11 @@ impl Stack {
     /// Further apart: the parts of a column that each stand on their own, such as diagrams.
     pub fn apart() -> El {
         door::gap(col(), Space::S12)
+    }
+
+    /// One under another, `apart`.
+    pub fn spaced(apart: Apart) -> El {
+        door::gap(col(), apart.space())
     }
 
     /// `shown` in the room of the tallest of `others`, which are never seen, so what stands under

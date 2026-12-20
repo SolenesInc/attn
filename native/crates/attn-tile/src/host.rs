@@ -9,14 +9,16 @@ use attn_protocol::ViewPartScript;
 use attn_ui::blocks::{Notice, Reader};
 use attn_ui::system::{Button, Look};
 use rune::{El, Tx, Waker, col};
-use rune_luau::{Completer, Data, LogLevel, Script, ScriptOptions, Sources, mlua};
+use rune_luau::{Data, LogLevel, Script, ScriptOptions, Sources, mlua};
 
-use crate::doors::{self, Doors, SharedDoors};
+use crate::doors::{self, Done, Doors, SharedDoors};
 use crate::fences::{self, Account};
 use crate::fields::{Fields, FieldsOf, PastesOf};
 use crate::kept::Change;
+use crate::kinds;
 use crate::nodes::{self, Dragged};
 use crate::screen::{self, Screen, Shared};
+use crate::surface;
 use crate::times::{ChangeSummary, ChangeTimes};
 
 /// What a script asked of attn, which the app carries out as its other parts' doors do.
@@ -79,10 +81,10 @@ pub struct Called<K = String> {
     pub outcome: Outcome,
 }
 
-/// How a command a screen ran ended, and the run on the home it ended when it has one. Dropped
-/// without an answer, it ended unknown.
+/// How a command a screen ran, or a surface's action, ended, and the run on the home it ended
+/// when it has one. Dropped without an answer, it ended unknown.
 pub struct Outcome {
-    done: Option<Completer>,
+    done: Option<Done>,
     run: Option<String>,
 }
 
@@ -106,15 +108,19 @@ impl Outcome {
     }
 
     fn give(&mut self, outcome: &str, reason: Option<String>) {
-        if let Some(done) = self.done.take() {
-            let mut fields = BTreeMap::from([("outcome".to_owned(), Data::from(outcome))]);
-            if let Some(reason) = reason {
-                fields.insert("reason".to_owned(), Data::from(reason));
+        match self.done.take() {
+            Some(Done::Script(done)) => {
+                let mut fields = BTreeMap::from([("outcome".to_owned(), Data::from(outcome))]);
+                if let Some(reason) = reason {
+                    fields.insert("reason".to_owned(), Data::from(reason));
+                }
+                if let Some(run) = self.run.take() {
+                    fields.insert("run".to_owned(), Data::from(run));
+                }
+                done.complete(Data::Map(fields));
             }
-            if let Some(run) = self.run.take() {
-                fields.insert("run".to_owned(), Data::from(run));
-            }
-            done.complete(Data::Map(fields));
+            Some(Done::Surface(done)) => done(outcome, reason),
+            None => {}
         }
     }
 }
@@ -344,6 +350,12 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     /// what `of` says. Without it a field takes pasted text only.
     pub fn keep_pastes(&mut self, of: PastesOf<S>) {
         self.pastes_of = Some(of);
+    }
+
+    /// Lets module screens draw surfaces, `ui.surface`, and the kinds as `ui.<kind>`, from the
+    /// next screen that starts.
+    pub fn show_surfaces(&self) {
+        self.shared.show_surfaces();
     }
 
     /// What the person typed into screens' fields.
@@ -728,6 +740,13 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         waiting |= still_waiting;
         follow.changed |= placed_any;
         for tile in &tiles {
+            let cleared = std::mem::take(&mut tile.doors.borrow_mut().cleared);
+            for (name, key) in cleared {
+                self.fields.forget_one(&name, &key);
+                follow.changed = true;
+            }
+        }
+        for tile in &tiles {
             let calls = std::mem::take(&mut tile.doors.borrow_mut().calls);
             follow.called.extend(calls.into_iter().map(|call| Called {
                 tile: tile.key.borrow().clone(),
@@ -742,9 +761,12 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
             for (key, text) in texts {
+                let held = self.fields.edit(&tile.name.borrow(), &key);
                 let mut edit = rune::TextEdit::new(text);
                 edit.anchor = 0;
-                *self.fields.edit(&tile.name.borrow(), &key) = edit;
+                edit.focused = held.focused;
+                *held = edit;
+                follow.changed = true;
             }
         }
         for tile in &tiles {
@@ -1141,6 +1163,12 @@ pub(crate) fn options<S: 'static>(
         });
     for node in nodes::nodes::<S>(doors, screen, fields, pastes) {
         options = options.node(node);
+    }
+    if let Some(screen) = screen.filter(|screen| screen.shows_surfaces()) {
+        for node in kinds::nodes::<S>() {
+            options = options.node(node);
+        }
+        options = options.node(surface::node::<S>(screen.clone(), doors.clone(), fields));
     }
     options
 }

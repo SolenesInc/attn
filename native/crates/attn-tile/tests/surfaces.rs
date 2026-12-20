@@ -1,0 +1,481 @@
+#[allow(dead_code)]
+mod world;
+
+use std::sync::{Mutex, MutexGuard};
+
+use attn_tile::kept::Change;
+use attn_tile::{Data, Fields};
+use rune::{Key, KeyEvent, Mods};
+use world::{Window, World};
+
+const BOARD: &str = r#"
+local ui = require("@rune/ui")
+return {
+	render = function()
+		return ui.col({ grow = 1 }, { ui.surface({ from = "kanban.board" }) })
+	end,
+}
+"#;
+
+fn map(fields: &[(&str, Data)]) -> Data {
+    Data::Map(
+        fields
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect(),
+    )
+}
+
+fn at(id: &str) -> Vec<String> {
+    ["kanban", "board", "nodes", id].map(str::to_owned).to_vec()
+}
+
+fn node(id: &str, kind: &str, parent: &str, position: &str, props: Data) -> Change {
+    Change::put(
+        at(id),
+        map(&[
+            ("k", Data::from(kind)),
+            ("p", props),
+            ("parent", Data::from(parent)),
+            ("at", Data::from(position)),
+        ]),
+    )
+}
+
+fn text(id: &str, parent: &str, position: &str, said: &str) -> Change {
+    node(
+        id,
+        "text",
+        parent,
+        position,
+        map(&[("text", Data::from(said))]),
+    )
+}
+
+fn card(id: &str, parent: &str, position: &str, title: &str) -> Vec<Change> {
+    vec![
+        node(
+            id,
+            "card",
+            parent,
+            position,
+            map(&[("drag", Data::Bool(true))]),
+        ),
+        text(&format!("{id}.t"), id, "a", title),
+    ]
+}
+
+fn column(id: &str, position: &str, head: &str) -> Change {
+    node(
+        id,
+        "col",
+        "main",
+        position,
+        map(&[("head", Data::from(head)), ("drop", Data::from("move"))]),
+    )
+}
+
+fn field(value: &str) -> Change {
+    node(
+        "todo.new",
+        "field",
+        "todo",
+        "z",
+        map(&[
+            ("placeholder", Data::from("Add card")),
+            ("value", Data::from(value)),
+            ("actions", map(&[("submit", Data::from("add"))])),
+        ]),
+    )
+}
+
+fn start() -> Vec<Change> {
+    let mut changes = vec![
+        node("main", "row", "", "a", map(&[])),
+        column("todo", "a", "Todo"),
+        column("doing", "b", "Doing"),
+    ];
+    changes.extend(card("c1", "todo", "a", "Write the changelog"));
+    changes.extend(card("c2", "todo", "b", "Fix the flaky test"));
+    changes.extend(card("c3", "todo", "c", "Ship it"));
+    changes.push(field(""));
+    changes
+}
+
+fn end() -> Vec<Change> {
+    let mut changes = vec![
+        node("main", "row", "", "a", map(&[])),
+        column("todo", "a", "Todo"),
+        column("doing", "b", "Doing"),
+    ];
+    changes.extend(card("c1", "todo", "a", "Write the release notes"));
+    changes.extend(card("c2", "doing", "a", "Fix the flaky test"));
+    changes.push(field(""));
+    changes
+}
+
+fn fields(world: &mut World) -> &mut Fields {
+    world.scripts.fields_mut()
+}
+
+fn boards(names: &[&str]) -> Window {
+    let screens: Vec<(&str, &str)> = names.iter().map(|name| (*name, BOARD)).collect();
+    Window::screens(&screens, world::CELL, |world| {
+        world.scripts.show_surfaces();
+        world.scripts.keep_fields(fields);
+    })
+}
+
+fn apply(window: &mut Window, changes: Vec<Change>) {
+    window.update(|world| world.scripts.apply(changes));
+    window.frames(3);
+}
+
+fn said(window: &Window) -> String {
+    window.rt.accessibility_json().to_string()
+}
+
+#[test]
+fn a_surface_built_from_changes_draws_as_the_same_surface_built_whole() {
+    let mut changed = boards(&["board"]);
+    apply(&mut changed, start());
+    assert!(said(&changed).contains("Ship it"), "{}", said(&changed));
+    let put = |path: [&str; 5], value: &str| {
+        Change::put(path.map(str::to_owned).to_vec(), Data::from(value))
+    };
+    apply(
+        &mut changed,
+        vec![Change::put(
+            ["kanban", "board", "nodes", "c1.t", "p", "text"]
+                .map(str::to_owned)
+                .to_vec(),
+            Data::from("Write the release notes"),
+        )],
+    );
+    apply(
+        &mut changed,
+        vec![
+            put(["kanban", "board", "nodes", "c2", "parent"], "doing"),
+            put(["kanban", "board", "nodes", "c2", "at"], "a"),
+        ],
+    );
+    apply(&mut changed, vec![Change::remove(at("c3.t"))]);
+    apply(&mut changed, vec![Change::remove(at("c3"))]);
+
+    let mut whole = boards(&["board"]);
+    apply(&mut whole, end());
+
+    let drawn = said(&changed);
+    assert!(!drawn.contains("Ship it"), "{drawn}");
+    assert!(drawn.contains("Write the release notes"), "{drawn}");
+    let doing = drawn.find("Doing").expect("the Doing column is drawn");
+    let moved = drawn
+        .find("Fix the flaky test")
+        .expect("the moved card is drawn");
+    assert!(moved > doing, "the moved card is under Doing: {drawn}");
+    assert_eq!(drawn, said(&whole));
+}
+
+fn input<'a>(node: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::Value> {
+    if node["role"] == "text-input" && node["name"] == name {
+        return Some(node);
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| input(child, name))
+}
+
+/// The text the field of `tile` draws, and whether it holds the keyboard.
+fn drawn_input(window: &Window, tile: &str) -> (String, bool) {
+    let tree = window.rt.accessibility_json();
+    let name = format!("{tile}/kanban.board/todo.new");
+    let node = input(&tree, &name).unwrap_or_else(|| panic!("no field {name}"));
+    let focused = node["states"]
+        .as_array()
+        .is_some_and(|s| s.iter().any(|s| s == "focused"));
+    (
+        node["value"].as_str().unwrap_or_default().to_owned(),
+        focused,
+    )
+}
+
+/// Rune keeps one drag for the whole process, across windows, so tests that press or drag take
+/// turns, as Rune's own drag tests do.
+static POINTER: Mutex<()> = Mutex::new(());
+
+fn pointer() -> MutexGuard<'static, ()> {
+    POINTER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn press_at(window: &mut Window, key: &str) {
+    let (x, y) = window
+        .rt
+        .find(key)
+        .unwrap_or_else(|| panic!("{key} is drawn: {}", said(window)));
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(2);
+}
+
+fn type_text(window: &mut Window, text: &str) {
+    for c in text.chars() {
+        window.rt.key(KeyEvent {
+            key: Key::Text(c.to_string()),
+            mods: Mods::default(),
+        });
+        window.frames(1);
+    }
+    window.frames(1);
+}
+
+fn end_of_line(window: &mut Window) {
+    window.rt.key(KeyEvent {
+        key: Key::End,
+        mods: Mods::default(),
+    });
+    window.frames(1);
+}
+
+#[test]
+fn two_tiles_of_one_surface_keep_their_own_focus_and_typed_text() {
+    let _turn = pointer();
+    let mut window = boards(&["left", "right"]);
+    apply(&mut window, start());
+
+    press_at(&mut window, "left/kanban.board/todo.new");
+    type_text(&mut window, "left card");
+    assert_eq!(drawn_input(&window, "left"), ("left card".to_owned(), true));
+    assert_eq!(
+        drawn_input(&window, "right"),
+        (String::new(), false),
+        "the right tile's field holds nothing"
+    );
+
+    press_at(&mut window, "right/kanban.board/todo.new");
+    type_text(&mut window, "right");
+    assert_eq!(drawn_input(&window, "right"), ("right".to_owned(), true));
+    assert_eq!(
+        drawn_input(&window, "left"),
+        ("left card".to_owned(), false),
+        "the left tile keeps its text and loses the keyboard"
+    );
+}
+
+#[test]
+fn a_field_keeps_the_persons_text_when_the_program_sets_its_value_while_they_type() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    apply(&mut window, vec![field("from the program")]);
+    assert_eq!(drawn_input(&window, "board").0, "from the program");
+
+    press_at(&mut window, "board/kanban.board/todo.new");
+    end_of_line(&mut window);
+    type_text(&mut window, " and me");
+    apply(&mut window, vec![field("changed by the program")]);
+
+    assert_eq!(
+        drawn_input(&window, "board"),
+        ("from the program and me".to_owned(), true)
+    );
+}
+
+#[test]
+fn a_field_the_person_has_not_typed_in_follows_the_programs_value() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    apply(&mut window, vec![field("first")]);
+    press_at(&mut window, "board/kanban.board/todo.new");
+
+    apply(&mut window, vec![field("second")]);
+    assert_eq!(drawn_input(&window, "board"), ("second".to_owned(), true));
+
+    end_of_line(&mut window);
+    type_text(&mut window, " and me");
+    assert_eq!(drawn_input(&window, "board").0, "second and me");
+}
+
+fn check(id: &str, parent: &str, label: &str, checked: bool) -> Change {
+    node(
+        id,
+        "check",
+        parent,
+        "0",
+        map(&[
+            ("label", Data::from(label)),
+            ("checked", Data::Bool(checked)),
+            ("actions", map(&[("change", Data::from("done"))])),
+        ]),
+    )
+}
+
+fn checked(window: &Window, tile: &str, id: &str) -> bool {
+    let tree = window.rt.accessibility_json();
+    let key = format!("{tile}/kanban.board/{id}");
+    let node = find_key(&tree, &key).unwrap_or_else(|| panic!("no node {key}"));
+    node["states"]
+        .as_array()
+        .is_some_and(|states| states.iter().any(|state| state == "checked"))
+}
+
+fn find_key<'a>(node: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    if node["key"] == key {
+        return Some(node);
+    }
+    node["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| find_key(child, key))
+}
+
+fn calls(window: &mut Window) -> Vec<attn_tile::Called> {
+    window.frames(2);
+    let mut taken = Vec::new();
+    window.update(|world| taken = std::mem::take(&mut world.called));
+    taken
+}
+
+#[test]
+fn a_check_whose_action_runs_ignores_a_second_press_and_shows_a_refusal() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    let mut changes = start();
+    changes.push(check("c1.done", "c1", "Done", false));
+    apply(&mut window, changes);
+
+    let (x, y) = window
+        .rt
+        .find("board/kanban.board/c1.done")
+        .expect("the check is drawn");
+    for _ in 0..2 {
+        window.rt.pointer_down(x, y);
+        window.rt.pointer_up(x, y);
+    }
+    let mut runs = calls(&mut window);
+    assert_eq!(
+        runs.len(),
+        1,
+        "the second press while the first runs is ignored"
+    );
+    let run = runs.remove(0);
+    assert_eq!(run.command, "done");
+    let Data::Map(args) = &run.args else {
+        panic!("args are a map: {:?}", run.args)
+    };
+    assert_eq!(args.get("surface"), Some(&Data::from("kanban.board")));
+    assert_eq!(args.get("id"), Some(&Data::from("c1.done")));
+    assert_eq!(args.get("checked"), Some(&Data::Bool(true)));
+    assert!(
+        checked(&window, "board", "c1.done"),
+        "the mark holds while the action runs"
+    );
+
+    apply(
+        &mut window,
+        vec![text("c2.t", "c2", "a", "Fix the flaky test, again")],
+    );
+    assert!(
+        checked(&window, "board", "c1.done"),
+        "other changes keep the held mark"
+    );
+
+    window.update(|_| run.outcome.refused("the board is read-only"));
+    window.frames(3);
+    assert!(
+        !checked(&window, "board", "c1.done"),
+        "a refusal puts the mark back"
+    );
+    assert!(
+        said(&window).contains("the board is read-only"),
+        "{}",
+        said(&window)
+    );
+
+    press_at(&mut window, "board/kanban.board/c1.done");
+    assert_eq!(
+        calls(&mut window).len(),
+        1,
+        "after the outcome a press runs again"
+    );
+}
+
+fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32)) {
+    window.rt.pointer_down(from.0, from.1);
+    for step in 1..=10 {
+        let t = step as f32 / 10.0;
+        window
+            .rt
+            .pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        window.frames(1);
+    }
+    window.rt.pointer_up(to.0, to.1);
+}
+
+#[test]
+fn a_card_dropped_back_on_its_own_place_runs_nothing_and_stays() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    let before = said(&window);
+    let card = window
+        .rt
+        .find("board/kanban.board/c2")
+        .expect("c2 is drawn");
+    drag(&mut window, card, (card.0 + 20.0, card.1 - 2.0));
+    assert!(calls(&mut window).is_empty(), "{}", said(&window));
+    assert_eq!(said(&window), before);
+}
+
+#[test]
+fn a_card_dropped_on_another_column_runs_the_columns_action_and_stays_until_the_outcome() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(&mut window, start());
+    let from = window
+        .rt
+        .find("board/kanban.board/c2")
+        .expect("c2 is drawn");
+    let to = window
+        .rt
+        .find("board/kanban.board/doing")
+        .expect("doing is drawn");
+    window.rt.pointer_down(from.0, from.1);
+    for step in 1..=10 {
+        let t = step as f32 / 10.0;
+        window
+            .rt
+            .pointer_move(from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t);
+        window.frames(1);
+    }
+    window.rt.pointer_up(to.0, to.1);
+    let mut runs = calls(&mut window);
+    assert_eq!(runs.len(), 1, "{}", said(&window));
+    let run = runs.remove(0);
+    assert_eq!(run.command, "move");
+    let Data::Map(args) = &run.args else {
+        panic!("args are a map: {:?}", run.args)
+    };
+    assert_eq!(args.get("id"), Some(&Data::from("doing")));
+    assert_eq!(args.get("dragged"), Some(&Data::from("c2")));
+    let drawn = said(&window);
+    let doing = drawn.find("Doing").expect("Doing is drawn");
+    let card = drawn.find("Fix the flaky test").expect("the card is drawn");
+    assert!(
+        card > doing,
+        "the dropped card is held under Doing: {drawn}"
+    );
+
+    window.update(|_| run.outcome.unknown(None));
+    window.frames(3);
+    let drawn = said(&window);
+    let doing = drawn.find("Doing").expect("Doing is drawn");
+    let card = drawn.find("Fix the flaky test").expect("the card is drawn");
+    assert!(
+        card < doing,
+        "an unknown outcome puts the card back: {drawn}"
+    );
+}
