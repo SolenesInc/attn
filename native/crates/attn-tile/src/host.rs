@@ -791,11 +791,12 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
     }
 
     /// Moves whenever what a tile draws may have changed: a turn that changed it, a handler the
-    /// script ran, a restart, or what the view gives it. A host that keeps the tiles' elements
-    /// between builds builds them again when it moves.
+    /// script ran, a restart, what the view gives it, or what the person typed into a field. A
+    /// host that keeps the tiles' elements between builds builds them again when it moves.
     pub fn revision(&self) -> u64 {
         let mut h = DefaultHasher::new();
         self.changes.hash(&mut h);
+        self.fields.hash(&mut h);
         for (key, tile) in self.tiles.borrow().iter() {
             (
                 key,

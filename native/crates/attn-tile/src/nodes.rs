@@ -252,7 +252,7 @@ fn field<S: 'static>(doors: SharedDoors, fields: Option<FieldsOf<S>>) -> HostNod
                 input = input.on_submit(move |s: &mut S, tx: &mut Tx| {
                     let event = text(s, &name, &key);
                     if clears {
-                        *fields(s).edit(&name, &key) = rune::TextEdit::default();
+                        fields(s).edit(&name, &key).clear();
                     }
                     p.run(s, tx, event);
                 });

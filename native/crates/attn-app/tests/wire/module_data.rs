@@ -114,6 +114,23 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
 
     world.gesture(|app| app.click(Target::key("new-task")));
     world.gesture(|app| app.type_text("Call Ada"));
+    let field = |world: &World| {
+        (world
+            .screen()
+            .descendants(Target::key("new-task"))
+            .into_iter())
+        .find(|node| node.role == "text-input")
+        .expect("the field holds a text input")
+    };
+    assert!(
+        field(&world).is("focused"),
+        "a press on the field gives it the keyboard"
+    );
+    assert_eq!(
+        field(&world).value.as_deref().unwrap_or_default(),
+        "Call Ada",
+        "the field shows what was typed into it"
+    );
     world.gesture(|app| app.key(plain(rune::Key::Enter)));
     world.settle_until("the typed task comes back from the home", |world| {
         open_tasks(world) == ["Buy milk", "Call Ada"]
@@ -140,19 +157,34 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
         "",
         "the field empties once it submits"
     );
+    assert!(
+        field.is("focused"),
+        "the field keeps the keyboard once it submits"
+    );
+    world.gesture(|app| app.type_text("Water the plants"));
+    world.gesture(|app| app.key(plain(rune::Key::Enter)));
+    world.settle_until("a task typed straight after comes back too", |world| {
+        open_tasks(world) == ["Buy milk", "Call Ada", "Water the plants"]
+    });
+    let added = world.daemon.sent_of("change_module_data");
+    assert_eq!(
+        added[1]["path"][1].as_str().unwrap_or_default(),
+        format!("{}-2", added[0]["path"][1].as_str().unwrap_or_default()),
+        "a task added in the same second as another takes the next key"
+    );
 
     world.gesture(|app| app.click(Target::role("button").name("Complete Buy milk")));
     world.settle_until("the completed task leaves the list", |world| {
-        open_tasks(world) == ["Call Ada"]
+        open_tasks(world) == ["Call Ada", "Water the plants"]
     });
     let completed = world.daemon.sent_of("change_module_data");
     assert_eq!(
         (
             completed.len(),
-            &completed[1]["path"],
-            completed[1]["value"]["at"].is_string()
+            &completed[2]["path"],
+            completed[2]["value"]["at"].is_string()
         ),
-        (2, &json!(["done", "milk"]), true),
+        (3, &json!(["done", "milk"]), true),
         "completing puts the task's key into done, with the time"
     );
     assert_eq!(
@@ -160,7 +192,7 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
             .screen()
             .find(Target::key("open-count"))
             .and_then(|n| n.name),
-        Some("1 open".to_owned())
+        Some("2 open".to_owned())
     );
     let ada = completed[0]["path"][1]
         .as_str()
@@ -171,7 +203,7 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
         Some(json!("Call Ada back")),
     ));
     world.settle_until("a change to one field of a task redraws its row", |world| {
-        open_tasks(world) == ["Call Ada back"]
+        open_tasks(world) == ["Call Ada back", "Water the plants"]
     });
 
     world.advance(std::time::Duration::from_secs(1));

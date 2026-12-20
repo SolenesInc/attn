@@ -10,7 +10,7 @@ pub type FieldsOf<S> = fn(&mut S) -> &mut Fields;
 /// Each `ui.field`'s text, selection and undo, by the name its screen draws under and the
 /// field's key: a script that starts again, from the same source or a new one, finds its fields
 /// as the person left them.
-#[derive(Default)]
+#[derive(Default, Hash)]
 pub struct Fields(BTreeMap<(String, String), TextEdit>);
 
 impl Fields {
