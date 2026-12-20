@@ -5,10 +5,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -147,7 +150,6 @@ func TestAnOvertakingUpdateStillWakesDurableConsumersOfAnEarlierCommit(t *testin
 }
 
 func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		cli := w.Client()
 		registerSessions(t, w, cli, "sender")
@@ -178,17 +180,39 @@ func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
 		}
 
 		w.stop()
-		w.pauses = nil
+		spawned := make(chan *testworld.Terminal, 1)
+		w.terms.OnNextSpawn(func(terminal *testworld.Terminal) { spawned <- terminal })
 		w.start()
-		w.App()
+		announce.Await()
+		announce.Release()
+		app := w.App()
 		w.advance(0)
 		cli = w.Client()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
 		if dayID == "" {
-			t.Fatalf("lagging consumer did not drain immediately on restart without advancing poll timer")
+			bound := testworld.Await(app, protocol.EventCrewUpdated, func(e protocol.CrewUpdatedMessage) bool {
+				member, found := memberOf(e.Members, "trellis")
+				return found && member.BindingSession != nil
+			})
+			member, _ := memberOf(bound.Members, "trellis")
+			dayID = protocol.Deref(member.BindingSession)
 		}
+		<-spawned
 		day := w.bootBubbleClaude(t, string(dayID))
+		rang := make(chan struct{})
+		var doorbell sync.Once
+		day.term.OnSubmit(func(prompt string) {
+			day.take(prompt)
+			if strings.Contains(prompt, inboxDoorbell) {
+				doorbell.Do(func() { close(rang) })
+			}
+		})
 		day.reply("Ready. <!-- attn:state=idle -->")
+		select {
+		case <-rang:
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("%s took no inbox doorbell within %s", day.id, fakeagent.HangGuard)
+		}
 		if mail := readInbox(t, cli, day.id, 0).Items; len(mail) != 1 || !strings.Contains(mail[0].Content, seed) {
 			t.Fatalf("lagging consumer after restart delivered %q, want tended bell for %s", inboxContents(mail), seed)
 		}

@@ -27,6 +27,7 @@ func (h *outsideHolds) arm(what string) (string, *Pause) {
 	h.armed++
 	name := fmt.Sprintf("%s #%d", what, h.armed)
 	h.mu.Unlock()
+	h.t.Cleanup(h.pauses.Close)
 	return name, h.pauses.Arm(h.t, name, false)
 }
 

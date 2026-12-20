@@ -125,10 +125,6 @@ func (w *WireDaemon) Stop() error {
 	return errors.Join(<-w.stopped, w.d.store.Close())
 }
 
-func (w *WireDaemon) RefuseDatabaseCommits() func() {
-	return w.d.store.RefuseCommits()
-}
-
 func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {
 	w.d.outposts.remote = func(store.Machine) outpostRemote { return remote }
 }

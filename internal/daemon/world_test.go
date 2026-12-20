@@ -722,10 +722,7 @@ func (pipeAddr) Network() string { return "pipe" }
 func (pipeAddr) String() string  { return "localhost" }
 
 func (w *world) RefuseDatabaseCommits() func() {
-	if w.stack != nil {
-		return w.stack.Refuse(faultpoint.DatabaseCommits)
-	}
-	return w.daemon.RefuseDatabaseCommits()
+	return w.stack.Refuse(faultpoint.DatabaseCommits)
 }
 
 func (w *world) RefuseSessionDirectoryReads() func() {
