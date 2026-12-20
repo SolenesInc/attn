@@ -268,14 +268,29 @@ func (d *Daemon) botOfSession(id protocol.SessionID) (bot.Bot, bool) {
 	return b, ok
 }
 
-func (d *Daemon) decorateBot(session *protocol.Session) {
+func (d *Daemon) decorateBot(session *protocol.Session, botBySession map[protocol.SessionID]string) {
 	if session == nil {
 		return
 	}
 	session.Bot = nil
-	if b, ok := d.botOfSession(session.ID); ok {
-		session.Bot = protocol.Ptr(b.ID)
+	if id, ok := botBySession[session.ID]; ok {
+		session.Bot = protocol.Ptr(id)
 	}
+}
+
+func (d *Daemon) botsBySession() map[protocol.SessionID]string {
+	bySession := map[protocol.SessionID]string{}
+	if d.store == nil {
+		return bySession
+	}
+	bots, err := d.store.AllBots()
+	if err != nil {
+		d.logf("bots: read every bot: %v", err)
+	}
+	for _, b := range bots {
+		bySession[protocol.SessionID(b.SessionID)] = b.ID
+	}
+	return bySession
 }
 
 func (d *Daemon) botsFor(profile string) []protocol.Bot {

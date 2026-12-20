@@ -3506,6 +3506,7 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 		d.profileChiefs(),
 		d.delegatedFromChiefSessionIDs(),
 		d.crewMembersBySession(),
+		d.botsBySession(),
 		d.gardenDispatchSeedsBySession(),
 		dispatchers,
 		d.sessionRoutings(),
@@ -3540,6 +3541,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	chiefs map[string]protocol.SessionID,
 	delegatedFromChief map[protocol.SessionID]bool,
 	crewBySession map[protocol.SessionID]crew.Member,
+	botBySession map[protocol.SessionID]string,
 	seedBySession map[protocol.SessionID]string,
 	dispatcherBySession map[protocol.SessionID]who.Actor,
 	routings map[protocol.SessionID]string,
@@ -3557,7 +3559,7 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	d.decorateChiefOfStaff(clone, chiefs)
 	d.decorateDelegatedFromChief(clone, delegatedFromChief)
 	d.decorateCrewMember(clone, crewBySession)
-	d.decorateBot(clone)
+	d.decorateBot(clone, botBySession)
 	d.decorateSessionSeed(clone, seedBySession)
 	d.decorateSessionDispatcher(clone, dispatcherBySession, parties)
 	d.decorateSessionRouting(clone, routings, dispatcherBySession)
@@ -3582,6 +3584,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	chiefs := d.profileChiefs()
 	delegatedFromChief := d.delegatedFromChiefSessionIDs()
 	crewBySession := d.crewMembersBySession()
+	botBySession := d.botsBySession()
 	seedBySession := d.gardenDispatchSeedsBySession()
 	dispatcherBySession := d.gardenDispatchersBySession()
 	var parties parties
@@ -3602,7 +3605,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	pushBells, _ := d.store.LiveAllPhonesSessionBells(d.clock.Now())
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
-		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
+		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, botBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue[dispatchRoot(decorated.ID, dispatcherBySession)])

@@ -84,5 +84,14 @@ func TestABotsAgentStartsWithItsInstructionsTakesNewOnesWithTheNextMessageAndKee
 		t.Fatalf("after the restart the next words reached %q in session %q, want the chat's session %q resumed", third.Argv, third.Session, second.Session)
 	}
 	third.Answer("yes")
-	watchChat(t, app, session, "screen-2", nil).awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "yes" })
+	screen = watchChat(t, app, session, "screen-2", nil)
+	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "yes" })
+
+	if set := s.Attn("bot", "set", "Ledger", "--model", "claude-opus-fake", "--effort", "high"); set.Code != 0 {
+		t.Fatalf("attn bot set --model: %s%s", set.Stdout, set.Stderr)
+	}
+	requireTalked(t, "a send after the model change", talkToChat(app, "words-4", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-4", SessionID: protocol.SessionID(session), Text: "which model?"}))
+	if fourth := s.HeadlessTask(); fourth.Model != "claude-opus-fake" || fourth.Effort != "high" {
+		t.Fatalf("after attn bot set --model the bot ran on %q at %q, want claude-opus-fake at high", fourth.Model, fourth.Effort)
+	}
 }
