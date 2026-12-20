@@ -1,0 +1,1 @@
+Claude's stream-json chat mapper now turns Claude's frames into the same chat log entries the ACP chat showed: streamed text and reasoning, tool calls with their kind, subject, diff and bounded output, and each run's end with tokens, cost and context fill. Nothing uses it yet; the switch-over (s-wamere) puts Claude chats on it.
