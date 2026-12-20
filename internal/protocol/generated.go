@@ -2921,6 +2921,9 @@ type ChatCallRow struct {
 	// Tag corresponds to the JSON schema field "_tag".
 	Tag string `json:"_tag"`
 
+	// Calls corresponds to the JSON schema field "calls".
+	Calls RecordInt32 `json:"calls,omitempty,omitzero"`
+
 	// Diff corresponds to the JSON schema field "diff".
 	Diff *ChatCallDiff `json:"diff,omitempty,omitzero"`
 
@@ -2950,6 +2953,9 @@ type ChatCallRow struct {
 
 	// Summary corresponds to the JSON schema field "summary".
 	Summary *string `json:"summary,omitempty,omitzero"`
+
+	// To corresponds to the JSON schema field "to".
+	To *int `json:"to,omitempty,omitzero"`
 }
 
 type ChatCallStatus string
@@ -2985,6 +2991,9 @@ type ChatEndRow struct {
 
 	// Outcome corresponds to the JSON schema field "outcome".
 	Outcome ChatRunOutcome `json:"outcome"`
+
+	// RateLimit corresponds to the JSON schema field "rateLimit".
+	RateLimit *ChatRateLimit `json:"rateLimit,omitempty,omitzero"`
 
 	// Reason corresponds to the JSON schema field "reason".
 	Reason *string `json:"reason,omitempty,omitzero"`
@@ -3093,8 +3102,10 @@ type ChatModelSelection struct {
 
 type ChatNoticeEvent string
 
+const ChatNoticeEventBackground ChatNoticeEvent = "background"
 const ChatNoticeEventCompacted ChatNoticeEvent = "compacted"
 const ChatNoticeEventContinued ChatNoticeEvent = "continued"
+const ChatNoticeEventInfo ChatNoticeEvent = "info"
 const ChatNoticeEventInterrupted ChatNoticeEvent = "interrupted"
 const ChatNoticeEventModel ChatNoticeEvent = "model"
 const ChatNoticeEventReset ChatNoticeEvent = "reset"
@@ -3240,6 +3251,14 @@ type ChatQueuedInput struct {
 
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
+}
+
+type ChatRateLimit struct {
+	// ResetsAt corresponds to the JSON schema field "resetsAt".
+	ResetsAt *int `json:"resetsAt,omitempty,omitzero"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type *string `json:"type,omitempty,omitzero"`
 }
 
 type ChatReasoningRow struct {

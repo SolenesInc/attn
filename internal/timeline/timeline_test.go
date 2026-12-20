@@ -191,6 +191,37 @@ func TestTheCallsOfARunThatIsOverFoldIntoOneWorkRowThatChatRowsUnfolds(t *testin
 	s.matches()
 }
 
+func TestASubagentsCallsStandUnderTheCallThatStartedItWhichChatRowsUnfolds(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	agent := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Subject: "Read the readme", Status: chatlog.CallRunning, Started: 1100, Task: "task-1"}
+	commit(t, chat, user("u1", "ask a subagent", 1000), chatlog.Add{ID: "c2", Data: agent},
+		chatlog.Add{ID: "c3", Data: chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "README.md", Status: chatlog.CallDone, Started: 1200, Ended: 1250, Parent: "c2"}},
+		chatlog.Add{ID: "a4", Data: chatlog.Assistant{Text: "It reads on.", At: 1300}},
+		chatlog.Add{ID: "c5", Data: chatlog.Call{Tool: chatlog.ToolExecute, Name: "Bash", Subject: "wc -l README.md", Status: chatlog.CallDone, Started: 1400, Ended: 1450, Parent: "c2"}})
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 call:c2 assistant:a4" {
+		t.Fatalf("the subagent's calls are rows of their own: %s", got)
+	}
+	agent.Status, agent.Ended, agent.Output = chatlog.CallDone, 1600, chatlog.Output{Text: "The readme is one line long."}
+	commit(t, chat, chatlog.Set{ID: "c2", Data: agent},
+		call("c6", chatlog.ToolRead, "notes.txt", chatlog.CallDone, 1700), call("c7", chatlog.ToolRead, "todo.txt", chatlog.CallDone, 1800),
+		answered("e8", 50))
+	s.pull()
+	if got := tags(s.rows()); got != "user:u1 call:c2 assistant:a4 work:w6" {
+		t.Fatalf("the call that holds the subagent's calls folds into a work row: %s", got)
+	}
+	want := map[string]any{"_tag": "call", "id": "c2", "entry": 2.0, "kind": "agent", "name": "Agent", "subject": "Read the readme", "status": "done",
+		"output": map[string]any{"text": "The readme is one line long."}, "ms": 500.0, "calls": map[string]any{"read": 1.0, "execute": 1.0}, "to": 5.0}
+	if got := s.rows()[1]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("the subagent's row %v, want %v", got, want)
+	}
+	if got := tags(readRows(t, chat, timeline.Query{From: 2, To: 5, Work: "c2"})); got != "call:c3 call:c5" {
+		t.Fatalf("the subagent's row stands for %s", got)
+	}
+	s.matches()
+}
+
 func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *testing.T) {
 	chat, s := openChat(t)
 	s.pull()
@@ -205,6 +236,20 @@ func TestACallThatARunsEndLeftRunningReadsInterruptedAndACutShortRunSaysSo(t *te
 	end := map[string]any{"_tag": "end", "id": "e3", "entry": 3.0, "outcome": "cut_short", "message": "the agent stopped before it answered"}
 	if !reflect.DeepEqual(rows[2], end) {
 		t.Fatalf("end row %v, want %v", rows[2], end)
+	}
+	s.matches()
+}
+
+func TestARunAUsageLimitStoppedNamesTheLimitAndWhenItResets(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+	commit(t, chat, user("u1", "go on", 1000), chatlog.Add{ID: "e2", Data: chatlog.End{Outcome: chatlog.Failed, Message: "Claude Code ended the run: Usage limit reached",
+		Reason: chatlog.ReasonRateLimited, RateLimit: &chatlog.RateLimit{Type: "five_hour", ResetsAt: 4102444800}, At: 1500}})
+	s.pull()
+	want := map[string]any{"_tag": "end", "id": "e2", "entry": 2.0, "outcome": "failed", "message": "Claude Code ended the run: Usage limit reached",
+		"reason": "rate_limited", "rateLimit": map[string]any{"type": "five_hour", "resetsAt": 4102444800.0}}
+	if got := s.rows()[1]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("end row %v, want %v", got, want)
 	}
 	s.matches()
 }

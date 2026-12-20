@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "8de6cac73818";
+pub const PROTOCOL_VERSION: &str = "260fd0e440b4";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3177,6 +3177,8 @@ pub struct ChatCallOutput {
 pub struct ChatCallRow {
     pub _tag: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calls: Option<BTreeMap<String, i64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<ChatCallDiff>,
     pub entry: i64,
     pub id: String,
@@ -3191,12 +3193,15 @@ pub struct ChatCallRow {
     pub subject: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<i64>,
 }
 
 impl Default for ChatCallRow {
     fn default() -> Self {
         Self {
             _tag: "call".to_string(),
+            calls: Default::default(),
             diff: Default::default(),
             entry: Default::default(),
             id: Default::default(),
@@ -3207,6 +3212,7 @@ impl Default for ChatCallRow {
             status: Default::default(),
             subject: Default::default(),
             summary: Default::default(),
+            to: Default::default(),
         }
     }
 }
@@ -3250,6 +3256,8 @@ pub struct ChatEndRow {
     pub message: Option<String>,
     pub outcome: ChatRunOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rateLimit: Option<ChatRateLimit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
@@ -3261,6 +3269,7 @@ impl Default for ChatEndRow {
             id: Default::default(),
             message: Default::default(),
             outcome: Default::default(),
+            rateLimit: Default::default(),
             reason: Default::default(),
         }
     }
@@ -3531,6 +3540,13 @@ pub struct ChatQueuedInput {
     pub input: Option<String>,
     pub steer: bool,
     pub text: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatRateLimit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resetsAt: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatReasoningRow {

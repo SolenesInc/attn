@@ -26,7 +26,11 @@ type placed struct {
 }
 
 func Rows(entries []chatlog.Entry, o Options) []Row {
-	rows, made := fold(place(entries, o), o.Over)
+	items, held := place(entries, o)
+	rows, made := fold(items, o.Over)
+	for parent, calls := range held {
+		made[parent] = calls
+	}
 	if o.Work != "" {
 		rows = made[o.Work]
 	}
@@ -41,14 +45,23 @@ func Rows(entries []chatlog.Entry, o Options) []Row {
 	return out
 }
 
-func place(entries []chatlog.Entry, o Options) []placed {
+// place makes each entry's row. A call a subagent made is held under the call that started the subagent, when that
+// call is among the entries, and is not a row of its own.
+func place(entries []chatlog.Entry, o Options) (items []placed, held map[string][]placed) {
 	lastEnd := -1
+	parents := map[string]*protocol.ChatCallRow{}
 	for i, e := range entries {
-		if _, ok := e.Data.(chatlog.End); ok {
+		switch d := e.Data.(type) {
+		case chatlog.End:
 			lastEnd = i
+		case chatlog.Call:
+			if d.Parent == "" {
+				parents[e.ID] = nil
+			}
 		}
 	}
-	items := make([]placed, 0, len(entries))
+	held = map[string][]placed{}
+	items = make([]placed, 0, len(entries))
 	for i, e := range entries {
 		runOver := o.Over || i < lastEnd
 		streaming := o.Live && i == len(entries)-1 && !runOver
@@ -63,8 +76,15 @@ func place(entries []chatlog.Entry, o Options) []placed {
 			p.row = protocol.ChatReasoningRow{Tag: "reasoning", ID: e.ID, Entry: nonzero(e.Seq), Text: d.Text, Streaming: truthy(streaming), At: nonzero(d.At)}
 			p.folds, p.began = true, d.At
 		case chatlog.Call:
-			p.row = callRow(e, d, runOver)
-			p.folds, p.call, p.began, p.endedAt = true, &d, d.Started, d.Ended
+			row := callRow(e, d, runOver)
+			p.row, p.call, p.began, p.endedAt = &row, &d, d.Started, d.Ended
+			if _, ok := parents[d.Parent]; ok && d.Parent != "" {
+				held[d.Parent] = append(held[d.Parent], p)
+				holdCall(parents[d.Parent], d, e.Seq)
+				continue
+			}
+			p.folds = true
+			parents[e.ID] = &row
 		case chatlog.Notice:
 			if d.Quiet() {
 				continue
@@ -75,13 +95,27 @@ func place(entries []chatlog.Entry, o Options) []placed {
 			if d.Outcome == chatlog.Answered {
 				continue
 			}
-			p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason)}
+			p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), RateLimit: rateLimit(d.RateLimit)}
 		default:
 			continue
 		}
 		items = append(items, p)
 	}
-	return items
+	for i := range items {
+		if row, ok := items[i].row.(*protocol.ChatCallRow); ok && row.Calls != nil {
+			items[i].folds = false
+		}
+	}
+	return items, held
+}
+
+func holdCall(parent *protocol.ChatCallRow, d chatlog.Call, seq int64) {
+	if parent.Calls == nil {
+		parent.Calls = protocol.RecordInt32{}
+	}
+	n, _ := parent.Calls[string(d.Tool)].(int)
+	parent.Calls[string(d.Tool)] = n + 1
+	parent.To = nonzero(seq)
 }
 
 func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow {
@@ -132,6 +166,13 @@ func noticeRow(e chatlog.Entry, d chatlog.Notice) protocol.ChatNoticeRow {
 		row.Withdrawn = append(row.Withdrawn, protocol.ChatWithdrawnInput{Input: optional(w.Input), Author: protocol.ChatAuthor{ID: w.Author.ID, Name: w.Author.Name}, Text: w.Text})
 	}
 	return row
+}
+
+func rateLimit(l *chatlog.RateLimit) *protocol.ChatRateLimit {
+	if l == nil {
+		return nil
+	}
+	return &protocol.ChatRateLimit{Type: optional(l.Type), ResetsAt: nonzero(l.ResetsAt)}
 }
 
 func endMessage(d chatlog.End) string {

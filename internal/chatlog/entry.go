@@ -82,6 +82,8 @@ type Call struct {
 	Started int64           `json:"started"`
 	Ended   int64           `json:"ended,omitempty"`
 	Task    string          `json:"task,omitempty"`
+	// Parent is the id of the call entry whose subagent made this call.
+	Parent string `json:"parent,omitempty"`
 }
 
 type Diff struct {
@@ -104,6 +106,8 @@ const (
 	NoticeModel       NoticeEvent = "model"
 	NoticeCompacted   NoticeEvent = "compacted"
 	NoticeReset       NoticeEvent = "reset"
+	NoticeBackground  NoticeEvent = "background"
+	NoticeInfo        NoticeEvent = "info"
 )
 
 type Notice struct {
@@ -153,18 +157,27 @@ const (
 // ReasonSignedOut is the Reason of a run that ended because its agent asks for a sign-in first.
 const ReasonSignedOut = "signed_out"
 
+// ReasonRateLimited is the Reason of a run that ended because its agent reached a usage limit, which RateLimit names.
+const ReasonRateLimited = "rate_limited"
+
 type End struct {
-	Outcome    Outcome  `json:"outcome"`
-	StopReason string   `json:"stop_reason,omitempty"`
-	Message    string   `json:"message,omitempty"`
-	Reason     string   `json:"reason,omitempty"`
-	Calls      []string `json:"calls,omitempty"`
-	Usage      *Usage   `json:"usage,omitempty"`
-	Cost       *Cost    `json:"cost,omitempty"`
-	Context    *Context `json:"context,omitempty"`
-	Model      string   `json:"model,omitempty"`
-	Harness    string   `json:"harness,omitempty"`
-	At         int64    `json:"at"`
+	Outcome    Outcome    `json:"outcome"`
+	StopReason string     `json:"stop_reason,omitempty"`
+	Message    string     `json:"message,omitempty"`
+	Reason     string     `json:"reason,omitempty"`
+	RateLimit  *RateLimit `json:"rate_limit,omitempty"`
+	Calls      []string   `json:"calls,omitempty"`
+	Usage      *Usage     `json:"usage,omitempty"`
+	Cost       *Cost      `json:"cost,omitempty"`
+	Context    *Context   `json:"context,omitempty"`
+	Model      string     `json:"model,omitempty"`
+	Harness    string     `json:"harness,omitempty"`
+	At         int64      `json:"at"`
+}
+
+type RateLimit struct {
+	Type     string `json:"type,omitempty"`
+	ResetsAt int64  `json:"resets_at,omitempty"`
 }
 
 type Usage struct {

@@ -13021,6 +13021,11 @@ model ChatCallRow {
   output?: ChatCallOutput;
   // How long it took.
   ms?: safeint;
+  // A call that started a subagent: how many calls of each ChatToolKind the
+  // subagent made, and the newest entry among them. chat_rows with entry as
+  // from, to and this row's id as work answers those calls.
+  calls?: Record<int32>;
+  to?: safeint;
 }
 
 // Two or more calls that a run that is over made in a row, with what the
@@ -13039,13 +13044,17 @@ model ChatWorkRow {
 }
 
 // reset: the chat's agent started over without what came before, as an
-// agent that could not resume its session does.
+// agent that could not resume its session does. background: work the agent
+// left running in the background ended, and the agent carries on by itself.
+// info: a line the agent itself shows, such as why it retried a response.
 enum ChatNoticeEvent {
   interrupted,
   continued,
   `model`,
   compacted,
   reset,
+  background,
+  info,
 }
 
 // An input a stop took back before the agent read it.
@@ -13081,8 +13090,18 @@ model ChatEndRow {
   entry: safeint;
   outcome: ChatRunOutcome;
   message?: string;
-  // Why, when a screen acts on it: signed_out offers to sign in again.
+  // Why, when a screen acts on it: signed_out offers to sign in again;
+  // rate_limited names the limit in rateLimit.
   reason?: string;
+  rateLimit?: ChatRateLimit;
+}
+
+// The usage limit a run reached.
+model ChatRateLimit {
+  // Which limit, as the agent names it, such as five_hour or seven_day.
+  type?: string;
+  // When it resets, in seconds since the epoch.
+  resetsAt?: safeint;
 }
 
 enum ChatStatus { idle, working }
