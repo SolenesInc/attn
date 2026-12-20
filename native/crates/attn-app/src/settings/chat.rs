@@ -286,12 +286,14 @@ fn status(state: &State, harness: &Harness) -> (String, Vec<(String, Look, &'sta
                     "install",
                     accounts::install as Run,
                 );
+                if listed.and_then(|p| p.can_install) == Some(true) {
+                    return ("Not installed".to_owned(), vec![download]);
+                }
                 return (
-                    "Not installed".to_owned(),
-                    (listed.and_then(|p| p.can_install) == Some(true))
-                        .then_some(download)
-                        .into_iter()
-                        .collect(),
+                    listed
+                        .and_then(|p| p.message.clone())
+                        .unwrap_or_else(|| "Not installed".to_owned()),
+                    Vec::new(),
                 );
             }
             _ => (

@@ -579,7 +579,7 @@ fn an_outpost_s_programs_read_from_that_machine_and_save_to_it() {
     retype(
         &mut world,
         &far("claude_chat_executable"),
-        "/far/bin/claude-agent-acp",
+        "/far/bin/claude",
     );
     click(&mut world, "settings.heading");
     let set: Vec<(Value, Value, Value)> = (sent(&world, "set_setting").iter())
@@ -589,7 +589,7 @@ fn an_outpost_s_programs_read_from_that_machine_and_save_to_it() {
         set,
         [(
             "claude_chat_executable".into(),
-            "/far/bin/claude-agent-acp".into(),
+            "/far/bin/claude".into(),
             "outpost-1".into()
         )]
     );
@@ -685,14 +685,14 @@ fn the_program_each_harness_runs_in_a_chat_saves_as_its_chat_executable() {
     retype(
         &mut world,
         &field("claude_chat_executable"),
-        "/usr/local/bin/claude-agent-acp",
+        "/usr/local/bin/claude",
     );
     click(&mut world, "settings.heading");
     assert_eq!(
         writes(&world),
         [(
             "claude_chat_executable".to_owned(),
-            "/usr/local/bin/claude-agent-acp".to_owned()
+            "/usr/local/bin/claude".to_owned()
         )]
     );
     rest(&mut world);
@@ -951,6 +951,25 @@ fn an_agent_that_never_says_whether_it_is_signed_in_offers_sign_in_and_sign_out(
     );
     assert!(shows(&world, &format!("{CLAUDE}.sign_in")));
     assert!(shows(&world, &format!("{CLAUDE}.sign_out")));
+}
+
+#[test]
+fn a_harness_attn_does_not_download_says_how_to_install_it_on_its_row() {
+    let (daemon, stored) = home(&[ON]);
+    let how = "Claude Code is not installed on studio. Install it as https://code.claude.com/docs/en/setup says: curl -fsSL https://claude.ai/install.sh | bash";
+    let world = with_claude(
+        daemon,
+        &stored,
+        ChatProvider {
+            message: Some(how.into()),
+            ..account("claude", "not_installed", None)
+        },
+    );
+    assert_eq!(
+        named(&world, &format!("{CLAUDE}.status")).as_deref(),
+        Some(how)
+    );
+    assert!(!shows(&world, &format!("{CLAUDE}.install")));
 }
 
 fn downloaded(agent: &str, status: &str) -> ChatProvider {
