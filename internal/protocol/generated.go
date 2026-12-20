@@ -3007,6 +3007,9 @@ type ChatCallApproval struct {
 	// Pick corresponds to the JSON schema field "pick".
 	Pick *int `json:"pick,omitempty,omitzero"`
 
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
 	// Rule corresponds to the JSON schema field "rule".
 	Rule *ApprovalRule `json:"rule,omitempty,omitzero"`
 

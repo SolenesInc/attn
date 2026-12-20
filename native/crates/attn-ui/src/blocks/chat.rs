@@ -311,13 +311,14 @@ pub fn call_detail(
 }
 
 /// A call that waits on the person's answer, drawn where the call stands: what it needs in the
-/// warning ink, the question its agent asked, what the call would run or change, and `foot`, the
+/// warning ink, the question its agent asked, what the call would run or change, why its agent's
+/// mode left it to the person when the agent says, and `foot`, the
 /// buttons that answer it or the reason line with its own. The selected card is the one the keys
 /// answer, edged in the warning ink.
 pub fn approval_card(
     head: String,
     question: Option<String>,
-    shown: Vec<(DiffSign, String)>,
+    (shown, why): (Vec<(DiffSign, String)>, Option<String>),
     foot: Vec<El>,
     selected: bool,
     t: &Tokens,
@@ -339,6 +340,11 @@ pub fn approval_card(
     .child(words(head, Type::Small, t.warning).single_line().truncate())
     .children(question.map(|asked| words(asked, Type::Name, t.text_primary).w_full().wrap()))
     .children(shown)
+    .children(why.map(|why| {
+        words(format!("Why it asks: {why}"), Type::Small, t.text_secondary)
+            .w_full()
+            .wrap()
+    }))
     .children(foot);
     door::corner(card, Radius::Card)
 }

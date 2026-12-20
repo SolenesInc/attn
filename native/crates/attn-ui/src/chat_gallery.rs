@@ -267,7 +267,13 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 approval_card(
                     "Needs your OK · Run a command".to_owned(),
                     Some("Run git push on main?".to_owned()),
-                    vec![(DiffSign::Kept, subject("git push origin main"))],
+                    (
+                        vec![(DiffSign::Kept, subject("git push origin main"))],
+                        Some(
+                            "Your auto mode rule: a push to main needs explicit confirmation."
+                                .to_owned(),
+                        ),
+                    ),
                     vec![approval_answers(vec![
                         El::from(
                             Button::new("Now")
@@ -306,11 +312,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                 approval_card(
                     "Needs your OK · Edit a file".to_owned(),
                     Some("Edit a file outside the chat's folder?".to_owned()),
-                    vec![
-                        (DiffSign::Kept, subject("~/notes/arc.md")),
-                        (DiffSign::Removed, "- zfs_arc_max_gb: 0".to_owned()),
-                        (DiffSign::Added, "+ zfs_arc_max_gb: 12".to_owned()),
-                    ],
+                    (
+                        vec![
+                            (DiffSign::Kept, subject("~/notes/arc.md")),
+                            (DiffSign::Removed, "- zfs_arc_max_gb: 0".to_owned()),
+                            (DiffSign::Added, "+ zfs_arc_max_gb: 12".to_owned()),
+                        ],
+                        None,
+                    ),
                     vec![approval_answers(vec![button(
                         "Now",
                         "chat.card.next.now",

@@ -9529,9 +9529,16 @@ fn sign_in_shell(world: &mut World, after: &str) {
     );
 }
 
-fn chat_asking(id: &str, entry: i64, kind: &str, name: &str, subject: &str, asks: &str) -> Value {
+fn chat_asking(
+    id: &str,
+    entry: i64,
+    (kind, name): (&str, &str),
+    subject: &str,
+    asks: &str,
+    why: &str,
+) -> Value {
     json!({"_tag": "call", "id": id, "entry": entry, "kind": kind, "name": name, "subject": subject,
-           "summary": asks, "status": "running", "approval": {"state": "waiting"}})
+           "summary": asks, "status": "running", "approval": {"state": "waiting", "reason": why}})
 }
 
 fn chat_approval(dark: bool, name: &str, rows: Value, typed: Option<&str>) {
@@ -9549,7 +9556,7 @@ fn chat_approval_one(dark: bool) {
         {"_tag": "assistant", "id": "a1", "entry": 2, "text": "On it. I'll make a new token, put it in Vault, and apply it with the forgejo playbook in victor-cloud."},
         chat_call("c3", "read", "Read", "roles/forgejo/tasks/runner.yml", "done"),
         chat_call("c4", "execute", "Bash", "vault kv put secret/forgejo/runner token=…", "done"),
-        chat_asking("c5", 5, "execute", "Bash", "ansible-playbook -i inventory/savannah.yml playbooks/forgejo.yml --tags runner-token", "Run ansible-playbook on savannah?"),
+        chat_asking("c5", 5, ("execute", "Bash"), "ansible-playbook -i inventory/savannah.yml playbooks/forgejo.yml --tags runner-token", "Run ansible-playbook on savannah?", "Your auto mode rule: ansible-playbook writes to clusters/savannah/**/externalsecret*.yaml need explicit confirmation. This run writes clusters/savannah/forgejo/externalsecret-runner.yaml."),
     ]);
     chat_approval(dark, "chat-approval-one", rows, None);
 }
@@ -9558,17 +9565,17 @@ fn chat_approval_two(dark: bool) {
     let mut edit = chat_asking(
         "c4",
         4,
-        "edit",
-        "Edit",
+        ("edit", "Edit"),
         "~/projects/victor/victor-cloud/roles/truenas/defaults/main.yml",
         "Edit a file outside the chat's folder?",
+        "The file is outside the chat's folder.",
     );
     edit["diff"] =
         json!({"added": 1, "removed": 1, "patch": "- zfs_arc_max_gb: 0\n+ zfs_arc_max_gb: 12"});
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "ZFS on truenas is eating all the RAM again. Find a sane ARC limit and set it in victor-cloud."},
         {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Reading up on ARC limits for a 32 GB box, and checking the truenas role."},
-        chat_asking("c3", 3, "fetch", "WebFetch", "https://forum.zfs-tuning.example/t/arc-max-on-a-32-gb-nas/2231", "Read a page on forum.zfs-tuning.example?"),
+        chat_asking("c3", 3, ("fetch", "WebFetch"), "https://forum.zfs-tuning.example/t/arc-max-on-a-32-gb-nas/2231", "Read a page on forum.zfs-tuning.example?", "A site this chat has not used before, and Claude Code's check could not decide on it."),
         edit,
     ]);
     chat_approval(dark, "chat-approval-two", rows, None);
@@ -9594,10 +9601,10 @@ fn chat_approval_typing(dark: bool) {
     let mut edit = chat_asking(
         "c2",
         2,
-        "edit",
-        "Edit",
+        ("edit", "Edit"),
         "~/projects/victor/shell-config/claude/CLAUDE.md",
         "Edit your CLAUDE.md in shell-config?",
+        "The file is outside the chat's folder.",
     );
     edit["diff"] = json!({"added": 1, "removed": 0, "patch": "+ After a reboot oma's ssh-agent is empty: run ssh -t oma ssh-add."});
     let rows = json!([

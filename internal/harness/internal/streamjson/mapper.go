@@ -522,7 +522,8 @@ func (fx *effects) Ask(a claudesdk.Ask) {
 		return
 	}
 	call, asked := fx.heldCall(ask)
-	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, lastingSubject(asked), request, port{fx})
+	reason, _ := ask.Options.DecisionReason.Get()
+	approval.Ask(fx.st, fx.m.h.host, fx.m.c.ID(), call, lastingSubject(asked), reason, request, port{fx})
 }
 
 func lastingSubject(c chatlog.Call) *approvaljudge.Call {

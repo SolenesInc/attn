@@ -46,6 +46,8 @@ type headlessAnswer struct {
 type ToolAsk struct {
 	Name  string         `json:"name"`
 	Input map[string]any `json:"input"`
+	// Reason is the decision_reason the CLI sends with the request, as auto mode does when it leaves a call to the user.
+	Reason string `json:"reason,omitempty"`
 }
 
 // PermissionPrompt starts the prompt of the headless task a stand-in claude chat runs once attn answered its

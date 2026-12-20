@@ -13108,6 +13108,9 @@ model ChatCallApproval {
   rule?: ApprovalRule;
   // refuse's: the user's words.
   words?: string;
+  // While waiting: why the agent's permission mode left the call to the
+  // user, when the agent says (Claude's decisionReason; ACP sends none).
+  reason?: string;
 }
 
 enum ApprovalRuleScope { session, always }

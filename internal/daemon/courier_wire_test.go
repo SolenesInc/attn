@@ -40,6 +40,7 @@ type chatRow struct {
 		Choice   string                 `json:"choice"`
 		Rule     *protocol.ApprovalRule `json:"rule"`
 		Words    string                 `json:"words"`
+		Reason   string                 `json:"reason"`
 	} `json:"approval"`
 	Withdrawn []struct {
 		Text string `json:"text"`

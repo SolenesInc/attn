@@ -31,8 +31,8 @@ type Port interface {
 
 func On(host harness.Host) bool { return setting.ParseBool(host.Setting(setting.ChatApprovalsEnabled)) }
 
-func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, request json.RawMessage, port Port) {
-	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting}
+func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, reason string, request json.RawMessage, port Port) {
+	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting, Reason: reason}
 	if subject != nil {
 		waiting.Tool = subject.Tool
 		in, err := host.ApprovalRules().InScope(session)

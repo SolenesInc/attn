@@ -324,7 +324,10 @@ pub(super) fn card(
         }
     };
     let (select_s, select_k) = (s, k);
-    approval_card(head, question, shown, foot, selected, t)
+    let why = (value.pointer("/approval/reason").and_then(Value::as_str))
+        .filter(|why| !why.is_empty())
+        .map(str::to_owned);
+    approval_card(head, question, (shown, why), foot, selected, t)
         .key(format!("tile.{pane}.chat.card.{}", row.id()))
         .role("group")
         .label("Needs your OK")

@@ -461,7 +461,7 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(h.calls[asked.ToolCall.ToolCallID]), request, port{h, s})
+	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(h.calls[asked.ToolCall.ToolCallID]), "", request, port{h, s})
 	return s.failed
 }
 

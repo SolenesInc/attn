@@ -27,17 +27,22 @@ type approvalFake struct {
 	harness fakeagent.Harness
 	ask     func(t *testing.T, w *world, app *testworld.Peer, session, command string)
 	heard   func(t *testing.T, w *world) heard
+	// reason is why the agent says its mode left the call to the user; ACP has no field for it.
+	reason string
 }
+
+const autoModeReason = "Your auto mode rule: rm -rf needs explicit confirmation."
 
 func approvalFakes() []approvalFake {
 	return []approvalFake{
 		{
 			name:    string(fakeagent.Claude),
 			harness: fakeagent.Claude,
+			reason:  autoModeReason,
 			ask: func(t *testing.T, w *world, app *testworld.Peer, session, command string) {
 				request := uuid.NewString()
 				requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "run " + command}))
-				w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": command}})
+				w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": command}, Reason: autoModeReason})
 			},
 			heard: func(t *testing.T, w *world) heard {
 				task := w.HeadlessTask()
@@ -137,6 +142,24 @@ func person() string {
 		return name
 	}
 	return "you"
+}
+
+func TestAWaitingCallSaysWhyTheAgentsModeLeftItToTheUserWhenTheAgentSays(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session, screen, call := heldChat(t, w, app, fake)
+			if call.Approval.Reason != fake.reason {
+				t.Fatalf("the waiting call says why %q, want %q", call.Approval.Reason, fake.reason)
+			}
+			requireTalked(t, "now", approve(t, app, session, call.ID, "approve-1", "now", ""))
+			fake.heard(t, w)
+			if row := screen.awaitRow(func(r chatRow) bool { return r.ID == call.ID && r.Approval.State != "waiting" }); row.Approval.Reason != "" {
+				t.Fatalf("the answered call still says why %q, want only a waiting call to", row.Approval.Reason)
+			}
+		})
+	}
 }
 
 func TestAHeldCallKeepsTheSessionPendingApprovalUntilNowLetsTheAgentRunItOnce(t *testing.T) {

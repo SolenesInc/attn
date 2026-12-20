@@ -202,8 +202,11 @@ func (c *chatClaude) askToUse(ask ToolAsk) json.RawMessage {
 	use := map[string]any{"type": "tool_use", "id": toolUse, "name": ask.Name, "input": ask.Input}
 	assistant := map[string]any{"type": "assistant", "session_id": c.session, "parent_tool_use_id": nil,
 		"message": map[string]any{"id": "msg_fake_ask_" + n, "role": "assistant", "type": "message", "content": []any{use}}}
-	request := map[string]any{"type": "control_request", "request_id": id, "request": map[string]any{"subtype": "can_use_tool", "tool_name": ask.Name, "input": ask.Input, "tool_use_id": toolUse}}
-	c.write(assistant, request)
+	asked := map[string]any{"subtype": "can_use_tool", "tool_name": ask.Name, "input": ask.Input, "tool_use_id": toolUse}
+	if ask.Reason != "" {
+		asked["decision_reason"] = ask.Reason
+	}
+	c.write(assistant, map[string]any{"type": "control_request", "request_id": id, "request": asked})
 	return <-reply
 }
 

@@ -82,6 +82,37 @@ fn says(world: &World, words: &str) -> bool {
 }
 
 #[test]
+fn a_waiting_call_says_why_its_agent_left_it_to_the_person_only_when_the_agent_says() {
+    let mut told = asking("c1", 2, "git push origin main");
+    told["approval"]["reason"] =
+        json!("Your auto mode rule: a push to main needs explicit confirmation.");
+    let world = waiting_on(&[told, asking("c2", 3, "make deploy")]);
+    let card_says = |id: &str, words: &str| {
+        world
+            .screen()
+            .descendants(Target::key(card(id)))
+            .iter()
+            .any(|node| {
+                node.name
+                    .as_deref()
+                    .is_some_and(|name| name.contains(words))
+            })
+    };
+    assert!(
+        card_says(
+            "c1",
+            "Why it asks: Your auto mode rule: a push to main needs explicit confirmation."
+        ),
+        "the card says what the agent said:\n{}",
+        world.screen()
+    );
+    assert!(
+        !card_says("c2", "Why it asks"),
+        "a card whose agent said nothing has no line for it"
+    );
+}
+
+#[test]
 fn a_waiting_call_shows_its_card_and_return_allows_it_now_and_its_row_says_so() {
     let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
     assert!(

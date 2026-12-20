@@ -117,6 +117,7 @@ type Approval struct {
 	Choice   ApprovalChoice         `json:"choice,omitempty"`
 	Rule     *protocol.ApprovalRule `json:"rule,omitempty"`
 	Words    string                 `json:"words,omitempty"`
+	Reason   string                 `json:"reason,omitempty"`
 }
 
 type Diff struct {
