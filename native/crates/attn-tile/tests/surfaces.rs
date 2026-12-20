@@ -476,6 +476,33 @@ fn a_check_whose_action_runs_ignores_a_second_press_and_shows_a_refusal() {
     );
 }
 
+#[test]
+fn a_press_on_a_busy_check_reaches_nothing_under_it() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    let mut changes = start();
+    changes.push(set("c1", "actions", map(&[("press", Data::from("open"))])));
+    changes.push(check("c1.done", "c1", "", false));
+    apply(&mut window, changes);
+
+    let (x, y) = window
+        .rt
+        .find("board/kanban.board/c1.done")
+        .expect("the check is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    let first: Vec<String> = calls(&mut window).into_iter().map(|c| c.command).collect();
+    assert_eq!(first, ["done"], "the first press runs the check's action");
+
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    let second: Vec<String> = calls(&mut window).into_iter().map(|c| c.command).collect();
+    assert!(
+        second.is_empty(),
+        "a press on the check while its action runs reaches nothing, not the card's open: {second:?}"
+    );
+}
+
 fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32)) {
     window.rt.pointer_down(from.0, from.1);
     for step in 1..=10 {

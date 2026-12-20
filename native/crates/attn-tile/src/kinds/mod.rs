@@ -181,7 +181,6 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
             let change = on("change").filter(|_| !busy);
             Check::new(key, props.text("label").unwrap_or_default().to_owned())
                 .checked(checked)
-                .disabled(busy)
                 .build(&t, move |s: &mut S, tx: &mut Tx| {
                     if let Some(change) = &change {
                         change(s, tx, vec![("checked", Data::Bool(!checked))]);
@@ -196,9 +195,8 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 Some("danger") => Look::Danger,
                 _ => Look::Plain,
             };
-            let mut button = Button::new(props.text("label").unwrap_or_default().to_owned())
-                .look(look)
-                .disabled(busy);
+            let mut button =
+                Button::new(props.text("label").unwrap_or_default().to_owned()).look(look);
             if let Some(pressed) = on("press").filter(|_| !busy) {
                 button =
                     button.on_press_tx(move |s: &mut S, tx: &mut Tx| pressed(s, tx, Vec::new()));
@@ -236,7 +234,11 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         }
         other => return Err(format!("no kind \"{other}\"")),
     };
-    let el = if busy { el.opacity(0.6) } else { el };
+    let el = if busy {
+        el.opacity(0.6).on_press_tx(|_: &mut S, _: &mut Tx| {})
+    } else {
+        el
+    };
     Ok(match said {
         Some(said) => Stack::tight()
             .child(el)

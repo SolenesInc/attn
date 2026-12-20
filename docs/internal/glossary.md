@@ -83,12 +83,18 @@ module                  a folder in one profile that adds module screens,
 │                       attn; like a plugin. Its module.toml declares it
 ├─ module version (0..n)  one applied state of the folder; like a release.
 │                       Undo runs the version before it
-├─ module screen (0..n) a Luau script that draws
+├─ module screen (0..n) what a module shows: drawn by a Luau script, or
+│  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
 │  │                    sidebar or the title bar; like a mount point
-│  └─ screen subject (at most 1 per tile)  what a module screen in a tile is
-│                       open for, such as one agent; like the file in an
-│                       editor tab. Each screen subject has its own tile
+│  ├─ screen subject (at most 1 per tile)  what a module screen in a tile is
+│  │                    open for, such as one agent; like the file in an
+│  │                    editor tab. Each screen subject has its own tile
+│  └─ surface (0..1)    a tree of nodes that a module program writes to
+│     │                 module data for attn to draw; like a DOM
+│     └─ node (0..n)    one built-in UI element on a surface, such as a
+│                       card, field or button, with an id, properties and
+│                       child nodes; like a DOM element
 ├─ module data (0..n)   values of any shape that attn keeps for the module;
 │  │                    like a document
 │  └─ keyed list (0..n) a list in module data where each item has a key;
