@@ -1,0 +1,1 @@
+`make generate-types` links `scripts/harnessdoc`, which since fd3809665 reaches attnd's Rust judge through the harness adapters. The target now provides attnd-linked the way `make build` does, and the Generated types CI job sets up the pinned Rust toolchain, so main's Generated types job links again.
