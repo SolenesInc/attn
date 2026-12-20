@@ -75,6 +75,29 @@ func TestAChatSwitchesHarnessAndBackAndEachHarnessResumesItsOwnSessionToldOnlyWh
 	back.Answer("still flaky")
 }
 
+func TestAPickOfAnotherHarnessAsClaudeNotesItsModelShowsOneSwitchAndRunsThePick(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "find the flaky test")
+	noted := w.PauseAt(pausepoint.StreamJSONModelNoted)
+	w.HeadlessTask().Answer("found it")
+	noted.Await()
+	switching := len(app.Log())
+	requireTalked(t, "a pick of Codex's Astra as Claude notes its model", pickHarnessModel(t, app, session, "model-1", fakeagent.Codex, "gpt-6.2-astra"))
+	noted.Release()
+	testworld.AwaitSessionSince(app, switching, session, func(s protocol.Session) bool { return s.Agent == string(fakeagent.Codex) })
+
+	sending := sendToChat(t, app, session, "words-1", "model")
+	rows := rowTexts(turnRows(t, app, session, sending))
+	switches := slices.DeleteFunc(slices.Clone(rows), func(row string) bool { return !strings.Contains(row, " switched from ") })
+	if len(switches) != 1 || !strings.HasSuffix(switches[0], " to Codex · gpt-6.2-astra") || rows[len(rows)-1] != "assistant: on gpt-6.2-astra at low" {
+		t.Fatalf("the chat's rows are %q, want one row for the switch to Codex's Astra and the next turn on it", rows)
+	}
+	if got := chatModelShown(t, app, session, "screen-1"); got.Harness != string(fakeagent.Codex) || protocol.Deref(got.Model) != "gpt-6.2-astra" {
+		t.Fatalf("after the switch the chat shows %+v, want Codex's Astra", got)
+	}
+}
+
 func TestWordsGoingToAChatAsItSwitchesHarnessAreAnsweredOnceByTheHarnessPicked(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy, fakeagent.Codex)
 	app := w.App()

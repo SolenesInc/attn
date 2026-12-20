@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
+	"github.com/victorarias/attn/internal/pausepoint"
 )
 
 const (
@@ -584,6 +585,7 @@ func (fx *effects) noteModel(text string) {
 	}
 	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeModel, Text: text, Model: &now, At: fx.at()}})
 	fx.m.view.model = &now
+	pausepoint.At(pausepoint.StreamJSONModelNoted)
 }
 
 func (fx *effects) initialized(answer json.RawMessage) {
