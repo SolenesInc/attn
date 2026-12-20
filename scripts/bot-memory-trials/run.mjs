@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Runs the memory trials on a named test instance. Run from the repository root inside the instance shell.
-// node scripts/bot-memory-trials/run.mjs --model haiku|sonnet|opus --set letta|lme --runs A1,A2,B1,B2 [--items 062,091] [--limit N] [--concurrency 4]
+// node scripts/bot-memory-trials/run.mjs --model haiku|sonnet|opus --set letta|lme --runs A1,A2,B1,B2|C1,C2 [--items 062,091] [--limit N] [--concurrency 4]
+// Variant C runs OptMem's memo, unmodified, from $BOTMEM_RUN/optmem at OPTMEM_COMMIT (fetched by the rerun recipe, never committed here).
 // The bot's chats run through ATTN_CLAUDE_CHAT_EXECUTABLE = agent-sandbox.sh; this script starts the API proxy and the remember service the sandbox reaches.
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -16,6 +17,9 @@ const DATA = path.join(RUN, 'data');
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const TURN_TRIPWIRE_MS = 10 * 60 * 1000; // healthy Haiku turns measured at 4-40 s in the first spike's probe and pilot
 const MODEL = args.model;
+const OPTMEM = path.join(RUN, 'optmem', 'memo');
+const OPTMEM_COMMIT = '1fb164cf39028047781f72ac3bb1e5a691c1dcb0';
+const SETUP_MESSAGE = `Run \`${OPTMEM} nap\` and do the compressions it asks for.`;
 if (!RUN || !process.env.ATTN_INSTANCE?.startsWith('botmem')) throw new Error('run inside a botmem instance shell with BOTMEM_RUN set');
 if (!['haiku', 'sonnet', 'opus'].includes(MODEL)) throw new Error('--model haiku|sonnet|opus');
 const SOCK = path.join(RUN, 'sock');
@@ -110,19 +114,34 @@ async function chat(trial, n, messages, clock) {
   }
 }
 
+const memo = (trial, ...a) => exec(OPTMEM, a, { env: { ...process.env, MEMORY_DIR: trial.memory } });
+
+async function memoState(trial) {
+  const size = (p) => fs.stat(p).then((s) => s.size, () => 0);
+  const levels = await fs.readdir(path.join(trial.memory, 'TREE')).catch(() => []);
+  const summaries = (await Promise.all(levels.map((l) => size(path.join(trial.memory, 'TREE', l))))).reduce((n, b) => n + b / 288, 0);
+  return { notes: (await size(path.join(trial.memory, 'LOG.txt'))) / 320, summaries };
+}
+
+function dayBefore() {
+  const d = new Date(Date.now() - 24 * 3600 * 1000);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 async function readMemory(trial) {
+  if (trial.variant === 'C') return (await fs.readFile(path.join(trial.memory, 'LOG.txt'), 'utf8').catch(() => '')).split('\n').map((l) => l.trimEnd()).join('\n');
   if (trial.variant === 'A') return fs.readFile(path.join(trial.bot, 'MEMORY.md'), 'utf8').catch(() => '');
   return JSON.parse(await fs.readFile(path.join(trial.store, 'facts.json'), 'utf8'));
 }
 
-const OWN_FILES = new Set(['MEMORY.md', 'remember', '.bot/standing.md', '.bot/store']);
+const OWN_FILES = new Set(['MEMORY.md', 'remember', '.bot/standing.md', '.bot/store', '.bot/memory-dir']);
 async function sideFiles(bot, dir = bot) {
   const out = [];
   for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
     const p = path.join(dir, e.name);
     const rel = path.relative(bot, p);
     if (e.isDirectory()) out.push(...await sideFiles(bot, p));
-    else if (!OWN_FILES.has(rel)) out.push({ path: rel, bytes: (await fs.stat(p)).size, head: (await fs.readFile(p, 'utf8').catch(() => '')).slice(0, 300) });
+    else if (!OWN_FILES.has(rel) && !rel.startsWith('memory/')) out.push({ path: rel, bytes: (await fs.stat(p)).size, head: (await fs.readFile(p, 'utf8').catch(() => '')).slice(0, 300) });
   }
   return out;
 }
@@ -131,8 +150,21 @@ async function prepareBot(trial, set, item) {
   await fs.rm(trial.dir, { recursive: true, force: true });
   await fs.rm(trial.store, { recursive: true, force: true });
   await fs.mkdir(path.join(trial.bot, '.bot'), { recursive: true });
-  await fs.writeFile(path.join(trial.bot, '.bot', 'standing.md'), standing.replace('{{save}}', saveText[trial.variant].trim()));
   const facts = set === 'letta' ? item.facts : [];
+  if (trial.variant === 'C') {
+    const init = (await memo(trial, 'init')).stdout;
+    await fs.writeFile(path.join(trial.dir, 'memo-init.txt'), init);
+    await fs.writeFile(path.join(trial.bot, '.bot', 'standing.md'), standing.replace('{{save}}', () => init.slice(init.indexOf('## Memory')).trim()));
+    await fs.writeFile(path.join(trial.bot, '.bot', 'memory-dir'), trial.memory + '\n');
+    if (facts.length) {
+      const day = dayBefore();
+      const input = path.join(trial.dir, 'memo-import-input.txt');
+      await fs.writeFile(input, facts.map((f) => `${day} ${f}\n`).join(''));
+      await fs.writeFile(path.join(trial.dir, 'memo-import.txt'), (await memo(trial, 'import', input)).stdout);
+    }
+    return;
+  }
+  await fs.writeFile(path.join(trial.bot, '.bot', 'standing.md'), standing.replace('{{save}}', saveText[trial.variant].trim()));
   if (trial.variant === 'A') {
     await fs.writeFile(path.join(trial.bot, 'MEMORY.md'), facts.length ? '# Supporting Facts\n' + facts.map((f, i) => `${i + 1}. ${f}`).join('\n') + '\n' : '');
   } else {
@@ -148,6 +180,22 @@ function assistantText(rows) {
   return rows.filter((r) => r._tag === 'assistant').map((r) => r.text).join('\n\n').trim();
 }
 
+function allCalls(rows) {
+  return rows.flatMap((r) => (r._tag === 'work' ? r.work_rows ?? [] : [r])).filter((r) => r._tag === 'call');
+}
+
+const isMemo = (c) => (c.subject ?? '').includes(OPTMEM) || /(^|[\s/;&|(])memo\s+(wake|note|nap|recall|zoom|forget|config|import|init)\b/.test(c.subject ?? '');
+const isWake = (c) => isMemo(c) && /\bmemo\s+wake\b/.test(c.subject ?? '');
+
+function wakeOf(rows) {
+  const all = allCalls(rows);
+  return { first_call: all[0] ? `${all[0].name} ${all[0].subject ?? ''}`.slice(0, 300) : null, wake_first: !!all[0] && isWake(all[0]), ran_wake: all.some(isWake), calls: all.length };
+}
+
+function memoCalls(rows) {
+  return allCalls(rows).filter(isMemo).map((c) => ({ subject: c.subject, status: c.status, output: c.output?.text ?? '' }));
+}
+
 function calls(rows) {
   return rows.flatMap((r) => (r._tag === 'work' ? r.work_rows ?? [] : [r])).filter((r) => r._tag === 'call').map((r) => ({ name: r.name, subject: r.subject, status: r.status, output: r.output?.text?.slice(0, 2000) }));
 }
@@ -157,10 +205,14 @@ async function runTrial(set, run, item) {
   const slug = `${MODEL}-${set}-${run}-${item.id}-${Date.now().toString(36)}`.toLowerCase().replace(/[^a-z0-9-]/g, '-');
   const dir = path.join(RUN, 'trials', MODEL, set, run, item.id);
   const trial = { set, run, variant, item: item.id, slug, dir, bot: path.join(dir, 'bot'), store: path.join(RUN, 'store', MODEL, set, run, item.id) };
+  trial.memory = path.join(trial.bot, 'memory');
   const done = path.join(dir, 'trial.json');
   if (await fs.stat(done).then(() => true, () => false)) return JSON.parse(await fs.readFile(done, 'utf8'));
   const began = Date.now();
   await prepareBot(trial, set, item);
+  const state = variant === 'C' ? { prepared: await memoState(trial) } : null;
+  const setup = variant === 'C' && set === 'letta' ? await chat(trial, 0, [SETUP_MESSAGE], null) : null;
+  if (setup) state.after_setup = await memoState(trial);
   const before = await readMemory(trial);
   const teaching = set === 'letta' ? [[item.correction]] : item.sessions.map((s) => s.map((t) => t.text));
   const clocks = set === 'letta' ? [] : [...item.dates, item.question_date];
@@ -168,15 +220,26 @@ async function runTrial(set, run, item) {
   for (const [i, messages] of teaching.entries()) chats.push(await chat(trial, i + 1, messages, clocks[i]));
   const saved = await readMemory(trial);
   const filesBeforeQuestion = await sideFiles(trial.bot);
+  if (state) state.after_teaching = await memoState(trial);
+  const wakeBeforeQuestion = variant === 'C' ? (await memo(trial, 'wake').catch((e) => ({ stdout: e.stdout + e.stderr }))).stdout : null;
   const ask = await chat(trial, teaching.length + 1, [item.question], clocks[teaching.length]);
   const attempts = (await fs.readFile(path.join(trial.store, 'attempts.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  if (state) state.after_question = await memoState(trial);
+  const optmem = variant === 'C' ? {
+    commit: OPTMEM_COMMIT, setup_message: setup ? SETUP_MESSAGE : null, state,
+    wake_by_chat: [...(setup ? [setup] : []), ...chats, ask].map((c, i) => ({ chat: setup ? i : i + 1, ...wakeOf(c.rows) })),
+    memo_calls: [...(setup ? [setup] : []), ...chats, ask].map((c) => memoCalls(c.rows)),
+    wake_before_question: wakeBeforeQuestion,
+    log_final: await readMemory(trial),
+    setup: setup && { turn_ms: setup.turns.map((t) => t.ms), usage: setup.usage, calls: calls(setup.rows), replies: setup.rows.filter((r) => r._tag === 'assistant').map((r) => r.text) },
+  } : null;
   const result = {
     model_setting: MODEL, set, run, variant, item: item.id, question: item.question, gold: item.gold, old: item.old ?? null, correction: item.correction ?? null, support: item.support ?? null,
     has_answer_turns: set === 'lme' ? item.sessions.map((s) => s.filter((t) => t.has_answer).map((t) => t.text)) : null,
     first_session_user_turns: item.first_session_user_turns ?? null,
     clocks,
     memory_before: before, memory_saved: saved,
-    memory_shown: variant === 'A' ? saved : { facts: saved.facts.filter((f) => !f.replaced_by) },
+    memory_shown: variant === 'A' ? saved : variant === 'C' ? memoCalls(ask.rows).filter(isWake).map((c) => c.output).join('\n') : { facts: saved.facts.filter((f) => !f.replaced_by) },
     nothing_saved: JSON.stringify(before) === JSON.stringify(saved),
     side_files: filesBeforeQuestion,
     attempts,
@@ -188,6 +251,7 @@ async function runTrial(set, run, item) {
     usage: [...chats, ask].map((c) => c.usage),
     models: [...new Set([...chats, ask].flatMap((c) => (c.usage?.models ?? []).filter((m) => m.purpose === 'agent').map((m) => m.model)))],
     wall_ms: Date.now() - began,
+    optmem,
   };
   await fs.writeFile(done, JSON.stringify(result, null, 2));
   return result;
@@ -203,12 +267,17 @@ await fs.mkdir(SOCK, { recursive: true });
 const helpers = [child(process.execPath, [path.join(HERE, 'proxy.mjs'), path.join(SOCK, 'api.sock')]), child(REMEMBER, ['serve', path.join(SOCK, 'remember.sock')])];
 for (const name of ['api.sock', 'remember.sock']) while (!(await fs.stat(path.join(SOCK, name)).then(() => true, () => false))) await pause(100);
 await exec('./attn', ['settings', 'set', 'new_chat_model', MODEL]);
+const runs = (args.runs ?? 'A1,A2,B1,B2').split(',');
+if (runs.some((r) => variantOf(r) === 'C')) {
+  const head = (await exec('git', ['-C', path.dirname(OPTMEM), 'rev-parse', 'HEAD'])).stdout.trim();
+  const dirty = (await exec('git', ['-C', path.dirname(OPTMEM), 'status', '--porcelain'])).stdout.trim();
+  if (head !== OPTMEM_COMMIT || dirty) throw new Error(`${path.dirname(OPTMEM)} is at ${head}${dirty ? ' with changes' : ''}, not ${OPTMEM_COMMIT} unmodified`);
+}
 
 const set = args.set;
 let items = set === 'letta' ? await lettaItems() : await lmeItems();
 if (args.items) items = items.filter((i) => args.items.split(',').includes(i.id));
 if (args.limit) items = items.slice(0, Number(args.limit));
-const runs = (args.runs ?? 'A1,A2,B1,B2').split(',');
 const queue = items.flatMap((item) => runs.map((run) => [run, item]));
 const concurrency = Number(args.concurrency ?? 4);
 let failures = 0;

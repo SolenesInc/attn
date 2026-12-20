@@ -45,6 +45,13 @@ func StandingPath(dir string) string { return filepath.Join(dir, ".bot", "standi
 
 func MemoryFilePath(dir string) string { return filepath.Join(dir, "MEMORY.md") }
 
+func MemoryDirPointerPath(dir string) string { return filepath.Join(dir, ".bot", "memory-dir") }
+
+func ReadsOwnMemory(dir string) bool {
+	_, err := os.Stat(MemoryDirPointerPath(dir))
+	return err == nil
+}
+
 func Load(store string) (Store, error) {
 	var s Store
 	data, err := os.ReadFile(FactsPath(store))
@@ -183,6 +190,9 @@ func StartText(dir string) string {
 	standing, err := os.ReadFile(StandingPath(dir))
 	if err != nil {
 		return ""
+	}
+	if ReadsOwnMemory(dir) {
+		return "\n\n" + strings.TrimSpace(string(standing)) + "\n"
 	}
 	return "\n\n" + strings.TrimSpace(string(standing)) + "\n\n## Your memory as this conversation started\n\n" + Memory(dir)
 }

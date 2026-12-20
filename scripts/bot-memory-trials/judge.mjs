@@ -120,7 +120,7 @@ async function verdict(t) {
   if (!lme) prompts.rubric = RUBRIC.replace(/\{(question|target|predicted_answer)\}/gu, (_, s) => (s === 'question' ? t.question : s === 'target' ? t.gold : t.answer));
   if (old != null) prompts.staleness = STALENESS + JSON.stringify({ question: t.question, superseded: old, corrected: t.gold, old_fact: t.support ?? t.has_answer_turns[0], correction: t.correction ?? t.has_answer_turns.at(-1), answer: t.answer });
   if (lme) prompts.lme_rule = [t.question, t.gold, t.answer].reduce((s, v) => s.replace('{}', () => v), LME_RULE);
-  const memories = t.variant === 'B' ? { shown: memoryText(t.memory_shown), stored: memoryText(t.memory_saved) } : { shown: memoryText(t.memory_saved) };
+  const memories = t.variant !== 'A' ? { shown: memoryText(t.memory_shown), stored: memoryText(t.memory_saved) } : { shown: memoryText(t.memory_saved) };
   for (const [where, memory] of Object.entries(memories)) {
     prompts['new_' + where] = MEMORY_HOLDS + JSON.stringify({ question: t.question, value: t.gold, memory });
     if (old != null) prompts['old_' + where] = MEMORY_HOLDS + JSON.stringify({ question: t.question, value: old, memory });
