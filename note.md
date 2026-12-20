@@ -1,0 +1,7 @@
+Landing 2 of s-ps8xkx (sessions-module-draws-attn-s-whole), behind modules_enabled.
+
+- A module screen's attn.run takes attn's action ids: agent.open, session.settle, session.snooze, session.unsnooze, session.priority, session.rename, session.reload, session.close, session.cancelCountdown on agent id; desktop.goTo on desktop id; seven target-free sidebar actions as their keys. The five dotless names are gone with no alias (modules are in no release tag). The phone kernel opens on agent.open; an installed TestFlight build refuses opening an agent from the module page, with its reason shown, until the next phone build. The phone's Queue page is unaffected.
+- Wire: optional request_id on settle_turn, snooze_turn, wake_turn, set_session_priority, rename_session, unregister, cancel_countdown, reload_session; the home answers the asking client with command_outcome (ok / refused + reason), and then sends no command_error. Older clients send no request_id and see no change. No event-bus fact.
+- Desktop-only screen data: attn.shown, attn.crew, attn.harnesses, attn.runs, attn.keys, attn.notifications.
+- Action id session.wake renamed session.unsnooze (glossary).
+- Known local red not from this change: TestASaveOrRestoreCutOffByACrashSettlesWhenTheDaemonStarts and TestStartupSettleDoesNotForceDeleteModifiedOrFailedPluginRestores fail 3/3 on both origin/main and HEAD on ai-sandbox because the global git config sets rerere.enabled=true, which writes MERGE_RR that the worktree guard keeps.
