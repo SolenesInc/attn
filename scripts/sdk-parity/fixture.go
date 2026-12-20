@@ -215,7 +215,7 @@ func runFixture(spec fixtureSpec, spawn sdkparity.Spawn, initialize json.RawMess
 	}
 	stdinPipe.Close()
 	_, _ = io.Copy(io.Discard, stdout)
-	runErr = errors.Join(runErr, cmd.Wait(), awaitTaps(filepath.Join(root, "tap")))
+	runErr = errors.Join(runErr, cmd.Wait(), sdkparity.AwaitProcessLogs(filepath.Join(root, "tap")))
 	duration := time.Since(started)
 	for _, pgid := range tapGroups(filepath.Join(root, "tap")) {
 		runErr = errors.Join(runErr, endGroup(pgid))

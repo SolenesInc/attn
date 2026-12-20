@@ -183,7 +183,7 @@ func runReference(spec runSpec) (_ runResult, err error) {
 	finished := make(chan error, 1)
 	go func() {
 		err := node.Wait()
-		finished <- errors.Join(err, awaitTaps(filepath.Join(root, "tap")))
+		finished <- errors.Join(err, sdkparity.AwaitProcessLogs(filepath.Join(root, "tap")))
 	}()
 	var runErr error
 	select {
@@ -293,25 +293,6 @@ func endGroup(pgid int) error {
 	}
 	_ = syscall.Kill(-pgid, syscall.SIGKILL)
 	return fmt.Errorf("process group %d outlived the run", pgid)
-}
-
-func awaitTaps(dir string) error {
-	locks, err := filepath.Glob(filepath.Join(dir, "*.lock"))
-	if err != nil {
-		return err
-	}
-	for _, path := range locks {
-		lock, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-		lock.Close()
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func tapGroups(dir string) []int {

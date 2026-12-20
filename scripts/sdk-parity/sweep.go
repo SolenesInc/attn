@@ -540,7 +540,7 @@ func runSweep(root string, f fetched, versionDir string, order iter.Seq2[int, sw
 	finished := make(chan error, 1)
 	go func() {
 		err := node.Wait()
-		finished <- errors.Join(err, awaitTaps(tapDir))
+		finished <- errors.Join(err, sdkparity.AwaitProcessLogs(tapDir))
 	}()
 	var runErr error
 	select {

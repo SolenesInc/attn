@@ -75,6 +75,9 @@ func TestInForceScenariosReplayOutOfProcess(t *testing.T) {
 			if left, _ := os.ReadDir(filepath.Join(root, "home", ".claude", "spares")); len(left) > 0 {
 				t.Errorf("%d spare folders outlive the run, the first %s", len(left), left[0].Name())
 			}
+			if err := sdkparity.AwaitProcessLogs(tap); err != nil {
+				t.Fatal(err)
+			}
 			spawns, wires, err := sdkparity.ReadProcessLogs(tap)
 			if err != nil {
 				t.Fatal(err)

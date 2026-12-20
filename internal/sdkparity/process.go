@@ -258,6 +258,27 @@ func MergeWire(spawns []ProcessSpawn, wires [][]WireEvent) []WireEvent {
 	return out
 }
 
+// AwaitProcessLogs waits until every process that claimed a log under out, and its exit observer, is gone, so the
+// logs hold each process's end however soon the caller stopped waiting for the process itself.
+func AwaitProcessLogs(out string) error {
+	locks, err := filepath.Glob(filepath.Join(out, "*.lock"))
+	if err != nil {
+		return err
+	}
+	for _, path := range locks {
+		lock, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+		lock.Close()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ReadProcessLogs reads every process log under out, in the order the processes claimed them.
 func ReadProcessLogs(out string) ([]ProcessSpawn, [][]WireEvent, error) {
 	entries, err := os.ReadDir(out)
