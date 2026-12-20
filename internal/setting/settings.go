@@ -61,9 +61,9 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
-	ChatApprovalsEnabled = feature("chat_approvals_enabled", "Let a chat hold each permission request its agent sends until the user answers it, and start Claude in a chat in the user's own permission mode: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
+	ChatApprovalsEnabled = feature("chat_approvals_enabled", "Let a chat hold each permission request its agent sends until the user answers it: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Chat approvals",
-		Summary: "Let a chat hold each permission request its agent sends until you answer it on the call, and start Claude in a chat in your own permission mode. Off, attn allows every call at once. In progress: attn keeps This session and Always rules and checks them before each card, but the card in the app offers only Now and Refuse.",
+		Summary: "Let a chat hold each permission request its agent sends until you answer it on the call. Off, attn allows every call at once. In progress: attn keeps This session and Always rules and checks them before each card, but the card in the app offers only Now and Refuse.",
 		Group:   Agents,
 		Applies: Now,
 		Stage:   Experimental,

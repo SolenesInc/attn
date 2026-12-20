@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
-	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/launchenv"
@@ -68,7 +67,7 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	if dir != "" {
 		o.Cwd = claudesdk.Value(dir)
 	}
-	if !approval.On(m.h.host) && !claude.SettingsNameAMode(o.Env, dir) {
+	if !claude.SettingsNameAMode(o.Env, dir) {
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}

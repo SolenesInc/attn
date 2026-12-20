@@ -224,7 +224,6 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 // TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode: a chat answers every permission request itself, so a
 // Claude whose settings name no permission mode starts in auto, where Claude Code's own check judges each call, as
 // claude-agent-acp started it. A mode the settings name wins, so the chat passes none and Claude Code starts in it.
-// With approvals on the chat asks the user instead, so it never passes a mode and Claude starts in the user's own.
 func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
 	mode := func(m string) string { return `{"permissions":{"defaultMode":"` + m + `"}}` }
 	for _, c := range []struct {
@@ -240,8 +239,8 @@ func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
 		{"the folder's settings name plan", map[string]string{"work/.claude/settings.json": mode("plan")}, false, false},
 		{"the folder's local settings name acceptEdits", map[string]string{"work/.claude/settings.local.json": mode("acceptEdits")}, false, false},
 		{"the folder's settings name bypassPermissions, which Claude ignores there", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, false, true},
-		{"approvals on and no settings", nil, true, false},
-		{"approvals on and the folder's settings name bypassPermissions", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true, false},
+		{"approvals on and no settings", nil, true, true},
+		{"approvals on and the folder's settings name bypassPermissions", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
