@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: OpenCode chat tools test reads rows on the queued turn's idle (idleRows mark taken mid-turn)",
+  "at": "2026-12-20T10:38:16.140Z",
+  "fixesBug": "b68859c35c9057e4bce87cca26da893a08944d3b"
+}
