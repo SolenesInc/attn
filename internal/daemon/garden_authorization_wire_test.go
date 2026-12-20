@@ -218,7 +218,6 @@ func typedAuthorizations(agent *bubbleClaude) []string {
 }
 
 func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t *testing.T) {
-	inProcess(t, needsSteppedClock)
 	authorize := func(app *testworld.Peer, seed, words string) {
 		t.Helper()
 		message := protocol.SeedAuthorizationMessage{Cmd: protocol.CmdSeedAuthorization, RequestID: protocol.Ptr("authorize: " + words), SeedID: seed, Text: protocol.Ptr(words)}
