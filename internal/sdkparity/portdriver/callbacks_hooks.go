@@ -58,11 +58,16 @@ func (d *driver) hookAnswer(event string, h sdkparity.HookAnswer) claudesdk.Hook
 		}
 		aborted.settle(ctx)
 		d.record(&d.out.Callbacks, hookCallLine{Callback: event, Input: hookArguments{input, toolUseID}, Answer: answer})
-		var thrown struct {
-			Throw *string `json:"throw"`
+		var special struct {
+			Throw     *string `json:"throw"`
+			Undefined bool    `json:"undefined"`
 		}
-		if json.Unmarshal(answer, &thrown) == nil && thrown.Throw != nil {
-			return nil, errors.New(*thrown.Throw)
+		_ = json.Unmarshal(answer, &special)
+		switch {
+		case special.Throw != nil:
+			return nil, errors.New(*special.Throw)
+		case special.Undefined:
+			return nil, nil
 		}
 		return answer, nil
 	}

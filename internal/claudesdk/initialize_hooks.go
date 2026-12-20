@@ -81,6 +81,8 @@ type HookInput = json.RawMessage
 
 type HookJSONOutput = json.RawMessage
 
+// HookCallback answers one hook_callback. A nil HookJSONOutput is a hook that returns nothing, as a TypeScript hook
+// with no return statement does, and json null is one that returns null; the SDK answers the CLI for both.
 type HookCallback func(ctx context.Context, input HookInput, toolUseID Opt[string]) (HookJSONOutput, error)
 
 type HookCallbackMatcher struct {

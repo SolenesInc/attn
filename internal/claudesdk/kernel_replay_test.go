@@ -509,17 +509,24 @@ func (k *kernel) recordedAnswer(a claudesdk.Ask) (claudesdk.Answer, bool) {
 	}
 	k.used[i] = true
 	k.got.Callbacks = append(k.got.Callbacks, k.callbacks[i])
-	ev := claudesdk.Answer{At: k.at, ID: a.ID, Result: line.Answer}
-	var thrown struct {
-		Throw *string `json:"throw"`
+	return recordedResult(k.at, a.ID, line.Answer), true
+}
+
+// recordedResult is the Answer a recorded answer gives: an error for {"throw": …}, an undefined Result for
+// {"undefined": true}, and the answer itself otherwise.
+func recordedResult(at int64, id string, answer json.RawMessage) claudesdk.Answer {
+	var special struct {
+		Throw     *string `json:"throw"`
+		Undefined bool    `json:"undefined"`
 	}
+	_ = json.Unmarshal(answer, &special)
 	switch {
-	case json.Unmarshal(line.Answer, &thrown) == nil && thrown.Throw != nil:
-		ev = claudesdk.Answer{At: k.at, ID: a.ID, Err: *thrown.Throw}
-	case isNull(line.Answer):
-		ev = claudesdk.Answer{At: k.at, ID: a.ID, Silent: true}
+	case special.Throw != nil:
+		return claudesdk.Answer{At: at, ID: id, Err: *special.Throw}
+	case special.Undefined || len(answer) == 0:
+		return claudesdk.Answer{At: at, ID: id}
 	}
-	return ev, true
+	return claudesdk.Answer{At: at, ID: id, Result: answer}
 }
 
 type callbackLine struct {
@@ -539,7 +546,10 @@ func (k *kernel) nextCallback(name string) (int, callbackLine) {
 	return -1, callbackLine{}
 }
 
-func isNull(raw json.RawMessage) bool { return len(raw) == 0 || string(raw) == "null" }
+func isEmpty(raw json.RawMessage) bool {
+	a := recordedResult(0, "", raw)
+	return a.Err == "" && (a.Result == nil || string(a.Result) == "null")
+}
 
 // callbackName is the name the callbacks channel and a callback:<name> await give an ask: the hook event for a hook
 // callback, the Options callback for any other.
@@ -587,14 +597,14 @@ func (k *kernel) Yield(y claudesdk.Yield) {
 	}
 }
 
-// Ask opens an ask; a callback whose next recorded answer is null answers nothing at once, as it returns.
+// Ask opens an ask; a callback whose next recorded answer is null or undefined answers at once, as it returns.
 func (k *kernel) Ask(a claudesdk.Ask) {
 	name := callbackName(a)
 	k.event("callback:" + name)
-	if i, line := k.nextCallback(name); i >= 0 && isNull(line.Answer) {
+	if i, line := k.nextCallback(name); i >= 0 && isEmpty(line.Answer) {
 		k.used[i] = true
 		k.got.Callbacks = append(k.got.Callbacks, k.callbacks[i])
-		k.later = append(k.later, claudesdk.Answer{At: k.at, ID: a.ID, Silent: true})
+		k.later = append(k.later, recordedResult(k.at, a.ID, line.Answer))
 		return
 	}
 	k.asks[a.ID] = a

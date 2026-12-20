@@ -138,7 +138,7 @@ func decodeRequestUserDialog(id string, request json.RawMessage) (InboundRequest
 }
 
 func (UserDialogControlRequest) answerAlone(s *State) (Answer, bool) {
-	return Answer{Silent: true}, !s.d.Mcp.Dialogs
+	return Answer{}, !s.d.Mcp.Dialogs
 }
 
 func (UserDialogControlRequest) Subtype() string  { return "request_user_dialog" }

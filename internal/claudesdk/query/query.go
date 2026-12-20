@@ -294,7 +294,7 @@ func (fx effects) Yield(y claudesdk.Yield) {
 func (fx effects) Ask(a claudesdk.Ask) {
 	answer := fx.q.callback(a.Request.Callback())
 	if answer == nil {
-		go fx.q.step(claudesdk.Answer{At: now(), ID: a.ID, Silent: true})
+		go fx.q.step(claudesdk.Answer{At: now(), ID: a.ID})
 		return
 	}
 	ctx := fx.q.ctx
@@ -308,7 +308,7 @@ func (fx effects) Ask(a claudesdk.Ask) {
 	fx.q.callbacks.Go(func() {
 		fx.q.waitUntilReaderTook(before)
 		result, err := answer(ctx, a.Request.Input())
-		ev := claudesdk.Answer{At: now(), ID: a.ID, Result: result, Silent: err == nil && (result == nil || string(result) == "null")}
+		ev := claudesdk.Answer{At: now(), ID: a.ID, Result: result}
 		if err != nil {
 			ev.Err = err.Error()
 		}

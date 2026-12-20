@@ -255,7 +255,4 @@ changelog:0.3.353#9                              not-applicable  a CLI fix to Su
 # CHANGELOG from the floor (CLI 2.1.349) up to the pin, and each older entry a scenario names
 
 # Recorded scenarios the port does not match yet; the port's fix deletes the line
-scenario:hooks/null-answer  planned  s-m6qrzy C-c: the port writes nothing for a hook callback that returns null
-scenario:hooks/null-and-undefined-answers-cli  planned  s-m6qrzy C-c: the port writes nothing for a hook callback that returns null, so the CLI fails the tool call
-scenario:hooks/undefined-answer  planned  s-m6qrzy C-c: the port has no hook return that writes success with no response key
 scenario:hooks/startup-on-failure-block-unsupported  planned  s-m6qrzy C-h: the port's Startup returns a Warm and no error when initialize is refused

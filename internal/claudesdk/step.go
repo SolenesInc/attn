@@ -38,13 +38,12 @@ type Call struct {
 }
 
 // Answer is a callback's answer to the Ask named ID: Result is what the callback returned, as the TypeScript
-// callback's return value in JSON; Err is an error it threw; Silent says it gave no answer.
+// callback's return value in JSON, nil for undefined; Err is an error it threw.
 type Answer struct {
 	At     int64
 	ID     string
 	Result json.RawMessage
 	Err    string
-	Silent bool
 }
 
 type EndInput struct {
@@ -328,6 +327,10 @@ type answeredAlone interface {
 	answerAlone(s *State) (Answer, bool)
 }
 
+// emptyAnswered is an inbound request the SDK answers when its callback returns null or undefined; any other request
+// gets no answer then.
+type emptyAnswered interface{ answersEmpty() }
+
 func subtypeOf(request json.RawMessage) json.RawMessage {
 	var r struct {
 		Subtype json.RawMessage `json:"subtype"`
@@ -344,6 +347,8 @@ func (s *State) unsupported(id string, request json.RawMessage, to Effects) {
 func controlError(id, message, code string) []byte {
 	return controlResponse(ControlErrorResponse{Subtype: "error", RequestID: id, Error: message, Code: code})
 }
+
+func isEmptyAnswer(result json.RawMessage) bool { return result == nil || string(result) == "null" }
 
 func controlSuccess(id string, response json.RawMessage) []byte {
 	return controlResponse(ControlResponse{Subtype: "success", RequestID: id, Response: response})
@@ -376,9 +381,6 @@ func (s *State) answer(ev Answer, to Effects) {
 		}
 		s.d.Asks = append(s.d.Asks[:i:i], s.d.Asks[i+1:]...)
 		s.touch()
-		if ev.Silent {
-			return
-		}
 		if ev.Err != "" {
 			s.write(to, controlError(a.ID, ev.Err, ""))
 			return
@@ -387,6 +389,9 @@ func (s *State) answer(ev Answer, to Effects) {
 		req, err := row.decode(a.ID, a.Request)
 		if err != nil {
 			s.write(to, controlError(a.ID, err.Error(), ""))
+			return
+		}
+		if _, ok := req.(emptyAnswered); !ok && isEmptyAnswer(ev.Result) {
 			return
 		}
 		body, err := req.Response(ev.Result)

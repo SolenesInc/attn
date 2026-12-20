@@ -16,7 +16,7 @@ type ControlResponseFrame struct {
 type ControlResponse struct {
 	Subtype   string          `json:"subtype"`
 	RequestID string          `json:"request_id"`
-	Response  json.RawMessage `json:"response"`
+	Response  json.RawMessage `json:"response,omitempty"`
 }
 
 type ControlErrorResponse struct {
