@@ -8,7 +8,7 @@ groups:
       rows:
         - {need: "Change the sidebar or another module", tools: [module_guide]}
     doc: |
-      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. `module_guide` says how to write or change one. A program runs at the home only once the person starts it with `module_start`, and a version with any changed file stops it until the person starts it again. `module_run` hands one of the module's commands to its program and returns how the run ended: ok, refused with the program's reason, or unknown, with the program's reason or because the program ended before it answered. A module's data lives at the home, every Mac app showing the profile receives each change, and its screens read it as `<module>.<name>`. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
+      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. `module_guide` says how to write or change one. A program runs at the home only once the person starts it with `module_start`. A version that changes only screens, data or commands leaves it running; one that changes its `[program.<name>]` entry or any file but `module.toml` and the screens' scripts stops it until the person starts it again. `module_run` hands one of the module's commands to its program and returns how the run ended: ok, refused with the program's reason, or unknown, with the program's reason or because the program ended before it answered. A module's data lives at the home, every Mac app showing the profile receives each change, and its screens read it as `<module>.<name>`. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -150,7 +150,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one started on files the running version no longer has is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`.
+      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one whose `[program.<name>]` entry, or any file but `module.toml` and the screens' scripts, differs in the running version from the one it was started on is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -158,17 +158,17 @@ commands:
       - {code: not_found, fix: "Name a module listed by module_ls."}
 
   - name: module start
-    summary: start a module's program, and keep it running
+    summary: start a module's programs, and keep them running
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Starts a program the running version of the module declares, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version with any changed file.
+      Starts a program the running version of the module declares, or every program it declares when no program is named, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version that changes what it runs from: its `[program.<name>]` entry, or any file but `module.toml` and the screens' Luau files, which are the `.luau` and `.luaurc` files no program's `run` names. A version that changes only screens, data or commands leaves it running. Returns each program it started, as `module_programs` lists them.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: program, type: name, required: true, cli: pos, placeholder: "<program>"}
-    result: ModuleProgramResult
+      - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
+    result: ModuleProgramsResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}
@@ -176,17 +176,17 @@ commands:
       - {code: person_only, fix: "Ask the person to start it from a terminal outside an agent session."}
 
   - name: module stop
-    summary: stop a module's program until it is started again
+    summary: stop a module's programs until they are started again
     runs: home
     grant: full
     effect: act
     anyone: true
     doc: |
-      Stops a module's program: attn closes its standard input, and ends its processes if they have not exited soon after. It stays stopped, also when the home restarts, until the person starts it again.
+      Stops a module's program, or every program of the module when no program is named: attn closes its standard input, and ends its processes if they have not exited soon after. It stays stopped, also when the home restarts, until the person starts it again. Returns each program it stopped, as `module_programs` lists them.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
-      - {name: program, type: name, required: true, cli: pos, placeholder: "<program>"}
-    result: ModuleProgramResult
+      - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}
+    result: ModuleProgramsResult
     errors:
       - {code: not_found, fix: "Name a module listed by module_ls."}
       - {code: not_declared, fix: "Name a program module_programs lists for the module."}

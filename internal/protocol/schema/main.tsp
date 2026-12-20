@@ -5210,10 +5210,6 @@ model ModuleProgramsResult {
   programs: ModuleProgramListing[]; // By module, then program
 }
 
-model ModuleProgramResult {
-  program: ModuleProgramListing;
-}
-
 model ModuleDataResult {
   module: string;
   path: string[];

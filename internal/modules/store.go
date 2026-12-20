@@ -625,13 +625,29 @@ func writeFolder(dir string, files Files) error {
 	return nil
 }
 
-// Hash names the files' contents, so a program started on them stops when any file changes.
-func (f Files) Hash() string {
-	names := slices.Sorted(maps.Keys(f))
+// ProgramHash names what a program runs from: every file of the version but module.toml and the
+// screens' Luau files, and the program's own entry. A program the person started runs while it is
+// the same, so a version that changes only screens, data or commands leaves it running.
+func (s Source) ProgramHash(program Program) string {
+	named := map[string]bool{}
+	for _, declared := range s.Manifest.Programs {
+		for _, arg := range declared.Run {
+			named[path.Clean(arg)] = true
+		}
+	}
 	sum := sha256.New()
-	for _, name := range names {
-		fmt.Fprintf(sum, "%d:%s%d:", len(name), name, len(f[name]))
-		sum.Write(f[name])
+	field := func(text string) { fmt.Fprintf(sum, "%d:%s", len(text), text) }
+	for _, arg := range program.Run {
+		field(arg)
+	}
+	field(fmt.Sprintf("always=%t every=%s", program.Always, program.Every))
+	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
+		screen := (strings.HasSuffix(name, ".luau") || strings.HasSuffix(name, ".luaurc")) && !named[name]
+		if name == ManifestName || screen {
+			continue
+		}
+		field(name)
+		field(string(s.Files[name]))
 	}
 	return hex.EncodeToString(sum.Sum(nil))
 }

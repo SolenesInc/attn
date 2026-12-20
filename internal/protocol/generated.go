@@ -11626,11 +11626,6 @@ type ModuleProgramListing struct {
 	State ModuleProgramState `json:"state"`
 }
 
-type ModuleProgramResult struct {
-	// Program corresponds to the JSON schema field "program".
-	Program ModuleProgramListing `json:"program"`
-}
-
 type ModuleProgramSetMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

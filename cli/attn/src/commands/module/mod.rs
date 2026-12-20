@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 
 use attn_protocol::{
     ModuleApplyResult, ModuleCommandRunResult, ModuleDataChangeResult, ModuleDataResult,
-    ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramResult,
-    ModuleProgramsResult, ModuleRemoveResult, ModuleResult, ModuleShowResult,
+    ModuleListResult, ModuleListing, ModuleProgramListing, ModuleProgramsResult,
+    ModuleRemoveResult, ModuleResult, ModuleShowResult,
 };
 
 struct Module;
@@ -77,13 +77,9 @@ impl Family for Module {
                 let removed: ModuleRemoveResult = command::decode(run, self, cmd, &result)?;
                 format!("{}: removed\n", removed.module)
             }
-            "programs" => {
+            "programs" | "start" | "stop" => {
                 let listed: ModuleProgramsResult = command::decode(run, self, cmd, &result)?;
                 programs(&listed.programs)
-            }
-            "start" | "stop" => {
-                let changed: ModuleProgramResult = command::decode(run, self, cmd, &result)?;
-                program_summary(&changed.program)
             }
             "run" => {
                 let ran: ModuleCommandRunResult = command::decode(run, self, cmd, &result)?;
@@ -166,19 +162,6 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
         })
         .collect();
     aligned(PROGRAMS_HEADER, rows)
-}
-
-fn program_summary(program: &ModuleProgramListing) -> String {
-    let mut out = format!(
-        "{} of {}: {}",
-        program.program, program.module, program.state
-    );
-    if let Some(pid) = program.pid {
-        let _ = write!(out, ", pid {pid}");
-    }
-    out.push('\n');
-    let _ = writeln!(out, "log: {}", program.log);
-    out
 }
 
 fn runs(module: &ModuleListing) -> String {

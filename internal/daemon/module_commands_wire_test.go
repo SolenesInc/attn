@@ -66,7 +66,7 @@ func newDeskModule(t *testing.T, w *world, app *testworld.Peer, cli *client.Clie
 	mark := len(app.Log())
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "desk"})
 	profile = awaitModuleSource(app, mark, "desk", 1).ProfileID
-	asPerson[protocol.ModuleProgramResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
 	return filepath.Join(ctl, "calls"), profile
 }
 

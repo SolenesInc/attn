@@ -61,6 +61,8 @@ type modulePrograms struct {
 }
 
 type everyProgram struct {
+	source   modules.Source
+	program  modules.Program
 	stopped  bool
 	process  *programProcess
 	timer    stepclock.Timer
@@ -328,6 +330,9 @@ func (d *Daemon) runProgram(key programKey, source modules.Source, program modul
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	ps.keys[key.child()] = key
+	if p := ps.processes[key]; p != nil {
+		p.source = source
+	}
 	ps.mu.Unlock()
 	if program.Every > 0 {
 		d.runEvery(key, source, program)
@@ -353,18 +358,20 @@ func (d *Daemon) runEvery(key programKey, source modules.Source, program modules
 		e = &everyProgram{}
 		ps.every[key] = e
 	}
+	e.source, e.program = source, program
 	busy := ps.closing || e.stopped || e.process != nil || e.timer != nil
 	ps.mu.Unlock()
 	if busy {
 		return
 	}
-	d.everyRun(key, e, source, program)
+	d.everyRun(key, e)
 }
 
-func (d *Daemon) everyRun(key programKey, e *everyProgram, source modules.Source, program modules.Program) {
+func (d *Daemon) everyRun(key programKey, e *everyProgram) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	gone := e.stopped || ps.closing
+	source, program := e.source, e.program
 	ps.mu.Unlock()
 	if gone {
 		return
@@ -376,7 +383,7 @@ func (d *Daemon) everyRun(key programKey, e *everyProgram, source modules.Source
 	if err != nil {
 		d.logf("module %s program %s: %v", key.module, key.program, err)
 		e.lastExit = &supervise.Exit{At: d.clock.Now(), Error: err.Error()}
-		d.scheduleEveryLocked(key, e, source, program)
+		d.scheduleEveryLocked(key, e)
 		return
 	}
 	if e.stopped || ps.closing {
@@ -392,14 +399,14 @@ func (d *Daemon) everyRun(key programKey, e *everyProgram, source modules.Source
 		exit.At = d.clock.Now()
 		e.process, e.lastExit = nil, &exit
 		if !e.stopped && !ps.closing {
-			d.scheduleEveryLocked(key, e, source, program)
+			d.scheduleEveryLocked(key, e)
 		}
 	})
 }
 
-func (d *Daemon) scheduleEveryLocked(key programKey, e *everyProgram, source modules.Source, program modules.Program) {
-	e.next = d.clock.Now().Add(program.Every)
-	e.timer = d.clock.AfterFunc(moduleProgramEveryTimer, program.Every, func() { d.everyRun(key, e, source, program) })
+func (d *Daemon) scheduleEveryLocked(key programKey, e *everyProgram) {
+	e.next = d.clock.Now().Add(e.program.Every)
+	e.timer = d.clock.AfterFunc(moduleProgramEveryTimer, e.program.Every, func() { d.everyRun(key, e) })
 }
 
 func (d *Daemon) stopProgram(key programKey) {
@@ -423,7 +430,7 @@ func (d *Daemon) stopProgram(key programKey) {
 	}
 }
 
-// syncModulePrograms runs each program the person started on the files that run now, and stops the
+// syncModulePrograms runs each program the person started on what it runs from now, and stops the
 // others of the module.
 func (d *Daemon) syncModulePrograms(profile, module string) {
 	ps := d.modulePrograms()
@@ -434,10 +441,9 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 		if err != nil {
 			d.logf("module %s: reading its programs' starts: %v", module, err)
 		}
-		hash := source.Files.Hash()
 		for _, program := range source.Manifest.Programs {
 			key := programKey{profile, module, program.Name}
-			if starts[program.Name] == hash && source.Version > 0 {
+			if starts[program.Name] == source.ProgramHash(program) && source.Version > 0 {
 				wanted[key] = true
 				d.runProgram(key, source, program, false)
 			}
@@ -621,7 +627,7 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 	var next time.Time
 	switch {
 	case started == "":
-	case started != source.Files.Hash():
+	case started != source.ProgramHash(program):
 		listing.State = protocol.ModuleProgramStateChanged
 	case program.Every > 0:
 		listing.State = protocol.ModuleProgramStateWaiting
@@ -656,34 +662,42 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 }
 
 func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.ModuleStartArgs) (any, error) {
-	profile, source, program, err := d.moduleProgram(c, a.Module, a.Program)
+	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err
 	}
 	if callerKind(c) != modules.CallerPerson {
-		return nil, command.Refuse("person_only", "only the person starts a program; an agent session asked to start %s of %s", a.Program, a.Module)
+		return nil, command.Refuse("person_only", "only the person starts a program; an agent session asked to start %s", programsLabel(a.Module, a.Program))
 	}
 	if source.Version == 0 {
-		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, with no applied folder for %s to run in", a.Module, a.Program)
+		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, with no applied folder for a program to run in", a.Module)
 	}
-	hash := source.Files.Hash()
-	if err := d.modules.SetStart(profile, a.Module, a.Program, hash); err != nil {
-		return nil, refusedModule(err)
+	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
+	for _, program := range programs {
+		hash := source.ProgramHash(program)
+		if err := d.modules.SetStart(profile, a.Module, program.Name, hash); err != nil {
+			return nil, refusedModule(err)
+		}
+		d.runProgram(programKey{profile, a.Module, program.Name}, source, program, true)
+		result.Programs = append(result.Programs, d.programListing(profile, source, program, hash))
 	}
-	d.runProgram(programKey{profile, a.Module, a.Program}, source, program, true)
-	return protocol.ModuleProgramResult{Program: d.programListing(profile, source, program, hash)}, nil
+	return result, nil
 }
 
 func (d *Daemon) runModuleStop(_ context.Context, c command.Caller, a command.ModuleStopArgs) (any, error) {
-	profile, source, program, err := d.moduleProgram(c, a.Module, a.Program)
+	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err
 	}
-	if err := d.modules.SetStart(profile, a.Module, a.Program, ""); err != nil {
-		return nil, refusedModule(err)
+	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
+	for _, program := range programs {
+		if err := d.modules.SetStart(profile, a.Module, program.Name, ""); err != nil {
+			return nil, refusedModule(err)
+		}
+		d.stopProgram(programKey{profile, a.Module, program.Name})
+		result.Programs = append(result.Programs, d.programListing(profile, source, program, ""))
 	}
-	d.stopProgram(programKey{profile, a.Module, a.Program})
-	return protocol.ModuleProgramResult{Program: d.programListing(profile, source, program, "")}, nil
+	return result, nil
 }
 
 func (d *Daemon) handleModuleProgramSet(client *wsClient, msg *protocol.ModuleProgramSetMessage) {
@@ -698,24 +712,39 @@ func (d *Daemon) handleModuleProgramSet(client *wsClient, msg *protocol.ModulePr
 	event := protocol.ModuleProgramSetResultEvent{Event: protocol.EventModuleProgramSetResult, RequestID: msg.RequestID, Success: err == nil}
 	if err != nil {
 		event.Error = protocol.Ptr(err.Error())
-	} else {
-		event.Program = protocol.Ptr(result.(protocol.ModuleProgramResult).Program)
+	} else if listed := result.(protocol.ModuleProgramsResult).Programs; len(listed) > 0 {
+		event.Program = protocol.Ptr(listed[0])
 	}
 	d.sendToClient(client, event)
 }
 
-func (d *Daemon) moduleProgram(c command.Caller, module, name string) (string, modules.Source, modules.Program, error) {
+// namedPrograms is the program the running version of the module declares under name, or every
+// program it declares when name is empty.
+func (d *Daemon) namedPrograms(c command.Caller, module, name string) (string, modules.Source, []modules.Program, error) {
 	profile, err := d.modulesProfile(c)
 	if err != nil {
-		return "", modules.Source{}, modules.Program{}, err
+		return "", modules.Source{}, nil, err
 	}
 	source, err := d.modules.Running(profile, module)
 	if err != nil {
-		return "", modules.Source{}, modules.Program{}, refusedModule(err)
+		return "", modules.Source{}, nil, refusedModule(err)
+	}
+	if name == "" {
+		if len(source.Manifest.Programs) == 0 {
+			return "", modules.Source{}, nil, command.Refuse(modules.CodeNotDeclared, "the running version of %s declares no program", module)
+		}
+		return profile, source, source.Manifest.Programs, nil
 	}
 	program, ok := source.Manifest.ProgramNamed(name)
 	if !ok {
-		return "", modules.Source{}, modules.Program{}, command.Refuse(modules.CodeNotDeclared, "the running version of %s declares no program %s", module, name)
+		return "", modules.Source{}, nil, command.Refuse(modules.CodeNotDeclared, "the running version of %s declares no program %s", module, name)
 	}
-	return profile, source, program, nil
+	return profile, source, []modules.Program{program}, nil
+}
+
+func programsLabel(module, program string) string {
+	if program == "" {
+		return "every program of " + module
+	}
+	return program + " of " + module
 }
