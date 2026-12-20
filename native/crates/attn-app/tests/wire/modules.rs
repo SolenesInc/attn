@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
-    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, Seed,
-    Session,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage,
+    PhonePairing, PhonesUpdatedMessage, Seed, Session,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -494,7 +494,7 @@ const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
 const FIELDS: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
-local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs" }
+local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs", "phones" }
 local fed: { [string]: string } = {}
 local function fields(item): string
 	local names = {}
@@ -649,6 +649,16 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         harnesses: attn_testkit::built_in_harnesses(),
         ..HarnessCatalogMessage::new()
     });
+    world.daemon.emit(PhonesUpdatedMessage {
+        pairings: vec![PhonePairing {
+            device_id: "phone-1".into(),
+            name: "Pocket".into(),
+            profile_id: "work".into(),
+            connected: true,
+            ..PhonePairing::default()
+        }],
+        ..PhonesUpdatedMessage::new()
+    });
     world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
     let lists = [
         ("placements", "Placement"),
@@ -661,6 +671,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("crew", "Crew"),
         ("harnesses", "Harness"),
         ("runs", "Run"),
+        ("phones", "Phone"),
     ];
     world.settle_until("the screen saw an item of every list", |world| {
         lists.iter().all(|(list, _)| !fed(world, list).is_empty())

@@ -45,6 +45,14 @@ func TestACommandCarryingARequestIDIsAnsweredWithHowItEndedAtTheHome(t *testing.
 		t.Fatalf("a snooze = %+v, want ok", snoozed)
 	}
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.TurnSnoozedUntil != nil })
+	waited := outcomeOf(app, protocol.WaitSessionMessage{Cmd: protocol.CmdWaitSession, SessionID: id, Until: time.Now().Add(2 * time.Hour).UTC(), RequestID: protocol.Ptr("wait")}, "wait")
+	if waited.Outcome != protocol.CommandOutcomeOk {
+		t.Fatalf("a wait the home takes answers ok, got %+v", waited)
+	}
+	past := outcomeOf(app, protocol.WaitSessionMessage{Cmd: protocol.CmdWaitSession, SessionID: id, Until: time.Now().Add(-time.Hour).UTC(), RequestID: protocol.Ptr("past")}, "past")
+	if past.Outcome != protocol.CommandOutcomeRefused || past.Reason == nil || *past.Reason == "" {
+		t.Fatalf("a wait until a past instant is refused with the home's reason, got %+v", past)
+	}
 	woken := outcomeOf(app, protocol.WakeTurnMessage{Cmd: protocol.CmdWakeTurn, SessionID: id, RequestID: protocol.Ptr("wake")}, "wake")
 	if woken.Outcome != protocol.CommandOutcomeOk {
 		t.Fatalf("an unsnooze = %+v, want ok", woken)

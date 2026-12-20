@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent};
+use attn_protocol::{CrewMember, InitialStateMessage, ModuleScreen, ModuleSourceEvent};
 use attn_testkit::{Daemon, Target, World};
 use serde_json::{Value, json};
 
@@ -41,11 +41,15 @@ return {
 "#;
 
 fn the_runs_module() -> ModuleSourceEvent {
+    runs_of(RUNS)
+}
+
+fn runs_of(script: &str) -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "runs".into(),
         profile_id: "work".into(),
         version: 0,
-        files: BTreeMap::from([("runs.luau".to_owned(), RUNS.to_owned())]),
+        files: BTreeMap::from([("runs.luau".to_owned(), script.to_owned())]),
         screens: vec![ModuleScreen {
             name: "runs".into(),
             place: "sidebar".into(),
@@ -173,4 +177,142 @@ fn a_screen_runs_attns_commands_by_action_id_and_hears_the_homes_outcome() {
         "wake: refused a screen cannot run session.wake",
         "the old name is gone"
     );
+}
+
+#[test]
+fn a_screen_runs_the_commands_of_attns_row_menus_on_an_agent_and_on_a_crew_member() {
+    let mut state = with_the_runs_sidebar(queue(one_desktop(vec![turn("a", 30)])));
+    state.crew = Some(vec![CrewMember {
+        id: "scout".into(),
+        name: "Scout".into(),
+        profile_id: "work".into(),
+        ..CrewMember::default()
+    }]);
+    let world = World::start(Daemon::scripted().state(state));
+    world.daemon.emit(runs_of(&RUNS.replace(
+        "local RUNS = {",
+        r#"local RUNS = {
+	{ "crewstart", "crew.start", { member = "scout" } },
+	{ "crewclose", "crew.close", { member = "scout" } },
+	{ "crewdetails", "crew.details", { member = "scout" } },
+	{ "stranger", "crew.start", { member = "nobody" } },
+	{ "wait", "session.wait", { id = "a", ["until"] = "tomorrow" } },
+	{ "mute", "session.phoneNotifications", { id = "a", level = "none", ["until"] = "1h" } },
+	{ "unmute", "session.phoneNotifications", { id = "a", level = "default" } },
+	{ "loud", "session.phoneNotifications", { id = "a", level = "loud" } },
+	{ "move", "desktop.moveTo", { id = "a" } },
+	{ "manage", "crew.manage", {} },"#,
+    )));
+    let mut world = world;
+    world.settle_until("the runs screen draws", |world| {
+        said(world) == "nothing run"
+    });
+    world.daemon.on("crew_start", |request| {
+        vec![
+            json!({"event": "crew_start_result", "request_id": request["request_id"],
+            "success": true, "session_id": "a"}),
+        ]
+    });
+    world.daemon.on("crew_close", |request| {
+        vec![
+            json!({"event": "crew_close_result", "request_id": request["request_id"],
+            "success": false, "error": "Scout is not running"}),
+        ]
+    });
+    world.daemon.on("wait_session", |request| {
+        vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
+    });
+    for (cmd, event) in [
+        ("session_push_bell_set", "session_push_bell_set_result"),
+        ("session_push_bell_clear", "session_push_bell_clear_result"),
+    ] {
+        world.daemon.on(cmd, move |request| {
+            vec![json!({"event": event, "request_id": request["request_id"], "success": true})]
+        });
+    }
+
+    assert_eq!(run(&mut world, "crewstart"), "crewstart: ok");
+    assert_eq!(last_sent(&world, "crew_start")["member"], "member:scout");
+    assert_eq!(
+        last_sent(&world, "desktop_show_session")["session_id"],
+        "a",
+        "a started member's agent is shown, as attn's crew pill shows it"
+    );
+    assert_eq!(
+        run(&mut world, "crewclose"),
+        "crewclose: refused Scout is not running",
+        "the home's refusal reaches the screen"
+    );
+    world.gesture(|app| app.click(Target::role("button").name("crewdetails")));
+    world.settle_until(
+        "crew.details opens the member in attn's crew panel",
+        |world| {
+            world
+                .screen()
+                .find(Target::key("crew.roster.scout"))
+                .is_some()
+        },
+    );
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("the crew panel closes", |world| {
+        world
+            .screen()
+            .find(Target::key("crew.roster.scout"))
+            .is_none()
+    });
+    assert_eq!(said(&world), "crewdetails: ok");
+    assert_eq!(
+        run(&mut world, "stranger"),
+        "stranger: refused No crew member nobody in this profile"
+    );
+
+    assert_eq!(run(&mut world, "wait"), "wait: ok");
+    let wait = last_sent(&world, "wait_session");
+    assert_eq!(wait["session_id"], "a");
+    assert!(
+        wait["until"].as_str().is_some_and(|u| u.contains('T')) && wait["request_id"].is_string(),
+        "a wait sends an instant and asks the home to answer: {wait}"
+    );
+    assert_eq!(run(&mut world, "mute"), "mute: ok");
+    let muted = last_sent(&world, "session_push_bell_set");
+    assert_eq!(
+        (muted["session_id"].clone(), muted["level"].clone()),
+        (json!("a"), json!("none"))
+    );
+    assert!(muted["until"].is_string(), "a timed mute ends: {muted}");
+    assert_eq!(run(&mut world, "unmute"), "unmute: ok");
+    assert_eq!(
+        last_sent(&world, "session_push_bell_clear")["session_id"],
+        "a"
+    );
+    assert_eq!(
+        run(&mut world, "loud"),
+        "loud: refused level is all, attention, none or default"
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("move")));
+    world.settle_until(
+        "desktop.moveTo opens the palette to pick a desktop",
+        |world| world.screen().find(Target::key("palette.dialog")).is_some(),
+    );
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("the palette closes", |world| {
+        world.screen().find(Target::key("palette.dialog")).is_none()
+    });
+    assert_eq!(said(&world), "move: ok");
+    world.gesture(|app| app.click(Target::role("button").name("manage")));
+    world.settle_until("crew.manage opens attn's crew panel", |world| {
+        world
+            .screen()
+            .find(Target::key("crew.roster.scout"))
+            .is_some()
+    });
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("the crew panel closes", |world| {
+        world
+            .screen()
+            .find(Target::key("crew.roster.scout"))
+            .is_none()
+    });
+    assert_eq!(said(&world), "manage: ok");
 }

@@ -1,0 +1,206 @@
+use std::collections::BTreeMap;
+
+use attn_protocol::{InitialStateMessage, ModuleScreen, ModuleSourceEvent};
+use attn_testkit::{Daemon, Target, World};
+use serde_json::json;
+
+use super::queue::one_desktop;
+use super::sidebar::session;
+
+const MENUS: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+local menu_for: { id: string, name: string }? = nil
+local renaming: string? = nil
+local said = "nothing picked"
+local agents = kept.list("attn.sessions", {
+	order = function(s, read)
+		return { "all", s.id }
+	end,
+	row = function(s, read, at)
+		return ui.row({ key = s.id, h = 28, gap = 6, align = "center" }, {
+			ui.text(s.label, { grow = 1 }),
+			ui.row({ key = "menus.more." .. s.id, w = 20, h = 20, role = "button", label = "Actions for " .. s.id, onPress = function()
+				menu_for = { id = s.id, name = s.label }
+			end }, { ui.text("...") }),
+		})
+	end,
+})
+return {
+	render = function()
+		local children = { ui.text(said, { key = "menus.said" }) }
+		if menu_for then
+			local agent = menu_for
+			table.insert(children, ui.menu({
+				key = "menus.menu",
+				anchor = "menus.more." .. agent.id,
+				open = true,
+				label = "Actions for " .. agent.id,
+				title = "Agent",
+				items = {
+					{ key = "priority", label = "Mark priority", icon = "flag" },
+					{ key = "rename", label = "Rename session", icon = "pencil" },
+					{ separator = true },
+					{ key = "close", label = "Close session", detail = "now" },
+				},
+				note = "↑ ↓ choose",
+				onPick = function(e)
+					menu_for = nil
+					said = "picked " .. e.key
+					if e.key == "rename" then
+						renaming = agent.id
+						attn.setText("menus.name", agent.name)
+						attn.focus("menus.name")
+					end
+				end,
+				onDismiss = function()
+					menu_for = nil
+					said = "dismissed"
+				end,
+			}))
+		end
+		if renaming then
+			local id = renaming
+			table.insert(children, ui.popover({ key = "menus.renaming", anchor = "menus.more." .. id, open = true, w = 240, onDismiss = function()
+				renaming = nil
+			end }, {
+				ui.field({ key = "menus.name", label = "Name", onSubmit = function(e)
+					local result = attn.run("session.rename", { id = id, name = e.text })
+					said = "rename " .. result.outcome
+					renaming = nil
+				end }),
+			}))
+		end
+		table.insert(children, ui.list({ key = "menus.agents", from = agents }))
+		return ui.col({ grow = 1, minH = 0 }, children)
+	end,
+}
+"#;
+
+fn with_the_menus_sidebar(mut message: InitialStateMessage) -> InitialStateMessage {
+    let settings = message.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "menus/menus".into());
+    message
+}
+
+fn the_menus_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "menus".into(),
+        profile_id: "work".into(),
+        version: 0,
+        files: BTreeMap::from([("menus.luau".to_owned(), MENUS.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "menus".into(),
+            place: "sidebar".into(),
+            script: "menus.luau".into(),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn said(world: &World) -> String {
+    let node = world.screen().find(Target::key("menus.said"));
+    node.and_then(|n| n.name.or(n.value)).unwrap_or_default()
+}
+
+fn focused(world: &World) -> Option<String> {
+    world.screen().focused().and_then(|node| node.key)
+}
+
+fn name_field(world: &World) -> Option<attn_testkit::Node> {
+    (world
+        .screen()
+        .descendants(Target::key("menus.name"))
+        .into_iter())
+    .find(|node| node.role == "text-input")
+}
+
+#[test]
+fn a_screens_menu_on_a_row_takes_the_keyboard_and_its_rename_starts_from_the_agents_name() {
+    let world = World::start(
+        Daemon::scripted().state(with_the_menus_sidebar(one_desktop(vec![session(
+            "a1", "working",
+        )]))),
+    );
+    world.daemon.emit(the_menus_module());
+    let mut world = world;
+    world.settle_until("the menus screen draws", |world| {
+        said(world) == "nothing picked"
+    });
+    world.daemon.on("rename_session", |request| {
+        vec![json!({"event": "command_outcome", "request_id": request["request_id"], "outcome": "ok"})]
+    });
+
+    world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
+    world.settle_until(
+        "the menu opens holding the keyboard on its first item",
+        |world| focused(world).as_deref() == Some("menus.menu.priority"),
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("menus.menu.close"))
+            .is_some(),
+        "the menu draws every item"
+    );
+    world.gesture(|app| app.press("escape"));
+    world.settle_until("Escape runs onDismiss", |world| said(world) == "dismissed");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("menus.menu.priority"))
+            .is_none()
+    );
+
+    world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
+    world.settle_until("the menu opens again", |world| {
+        focused(world).as_deref() == Some("menus.menu.priority")
+    });
+    world.gesture(|app| app.click_at((700.0, 560.0)));
+    world.settle_until("a press outside the menu runs onDismiss", |world| {
+        world
+            .screen()
+            .find(Target::key("menus.menu.priority"))
+            .is_none()
+    });
+
+    world.gesture(|app| app.click(Target::role("button").name("Actions for a1")));
+    world.settle_until("the menu opens once more", |world| {
+        focused(world).as_deref() == Some("menus.menu.priority")
+    });
+    world.gesture(|app| app.press("down"));
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some("menus.menu.rename"),
+        "Down moves to the next item at once, as in attn's own menus"
+    );
+    world.gesture(|app| app.press("enter"));
+    world.settle_until(
+        "Return picks rename, whose field holds the agent's name and the keyboard",
+        |world| {
+            name_field(world).is_some_and(|field| {
+                field.value.as_deref() == Some("a1") && field.states.iter().any(|s| s == "focused")
+            })
+        },
+    );
+
+    world.gesture(|app| app.type_text("fresh"));
+    assert_eq!(
+        name_field(&world).and_then(|field| field.value).as_deref(),
+        Some("fresh"),
+        "typing replaces the whole name, which the field held selected"
+    );
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("the rename gives the home's outcome", |world| {
+        said(world) == "rename ok"
+    });
+    let sent = world.daemon.sent_of("rename_session");
+    let sent = sent.last().expect("a rename went to the home");
+    assert_eq!(
+        (sent["session_id"].clone(), sent["label"].clone()),
+        (json!("a1"), json!("fresh"))
+    );
+}

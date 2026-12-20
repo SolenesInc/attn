@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "156baba543a7";
+pub const PROTOCOL_VERSION: &str = "f6aed6b7d2e0";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -24468,6 +24468,8 @@ pub struct ViewVersionListing {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WaitSessionMessage {
     pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     pub session_id: SessionID,
     pub until: String,
 }
@@ -24476,6 +24478,7 @@ impl Default for WaitSessionMessage {
     fn default() -> Self {
         Self {
             cmd: "wait_session".to_string(),
+            request_id: Default::default(),
             session_id: Default::default(),
             until: Default::default(),
         }

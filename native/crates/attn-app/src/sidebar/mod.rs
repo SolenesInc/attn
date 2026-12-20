@@ -1658,7 +1658,7 @@ fn automation_row_at(state: &State, path: &str) -> Option<model::AutomationRunLi
         .find(|run| run.row.id == session)
 }
 
-pub(super) fn pane_of(state: &State, session: &str) -> Option<(String, String)> {
+pub(crate) fn pane_of(state: &State, session: &str) -> Option<(String, String)> {
     state.facts.desktops.iter().find_map(|d| {
         let pane = d.panes.iter().find(|p| p.session_id == session)?;
         Some((d.id.clone(), pane.pane_id.clone()))

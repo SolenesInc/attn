@@ -1,7 +1,8 @@
 use attn_protocol::{
-    CancelCountdownMessage, CommandOutcomeEvent, ReloadSessionMessage, RenameSessionMessage,
-    Session, SetSessionPriorityMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage,
-    WakeTurnMessage,
+    CancelCountdownMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage,
+    ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
+    SessionPushBellSetMessage, SetSessionPriorityMessage, SettleTurnMessage, SnoozeTurnMessage,
+    UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use rune::Tx;
@@ -19,7 +20,7 @@ pub(super) fn is_attns(command: &str) -> bool {
 }
 
 /// The actions a screen runs on one agent, named by `args.id`.
-const ON_AN_AGENT: [&str; 9] = [
+const ON_AN_AGENT: [&str; 12] = [
     "agent.open",
     "session.settle",
     "session.snooze",
@@ -29,12 +30,22 @@ const ON_AN_AGENT: [&str; 9] = [
     "session.reload",
     "session.close",
     "session.cancelCountdown",
+    "session.wait",
+    "session.phoneNotifications",
+    "desktop.moveTo",
 ];
+
+/// The actions a screen runs on one crew member, named by `args.member`.
+const ON_A_MEMBER: [&str; 3] = ["crew.start", "crew.close", "crew.details"];
 
 const DESKTOP_GO_TO: &str = "desktop.goTo";
 
 /// The actions without a target a screen runs as their keys would: those attn's sidebar offers.
-const AS_KEYS: [Action; 7] = [
+const AS_KEYS: [Action; 11] = [
+    Action::OpenCrew,
+    Action::OpenChiefSetup,
+    Action::ToggleNotifications,
+    Action::ToggleAutomations,
     Action::SessionGoToDashboard,
     Action::SessionJumpToWaiting,
     Action::SessionNextRun,
@@ -90,6 +101,15 @@ pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcom
             agent(state, &id).and_then(|session| on_agent(state, command, &session, &args, tx));
         return ask_home(state, ran, outcome, tx);
     }
+    if ON_A_MEMBER.contains(&command) {
+        let Some(member) = args.text("member") else {
+            return outcome.refused(format!(
+                "attn.run(\"{command}\") needs member, the crew member's id"
+            ));
+        };
+        let ran = on_member(state, command, &member, tx);
+        return ask_home(state, ran, outcome, tx);
+    }
     match (AS_KEYS.iter()).find(|action| action.id() == command) {
         Some(action) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
@@ -99,14 +119,58 @@ pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcom
 
 enum Ran {
     Here,
-    AtHome { request_id: String, message: Value },
+    AtHome {
+        request_id: String,
+        message: Value,
+        opens: bool,
+    },
 }
 
 fn at_home(request_id: String, message: impl Serialize) -> Result<Ran, String> {
     Ok(Ran::AtHome {
         request_id,
         message: serde_json::to_value(message).unwrap_or_default(),
+        opens: false,
     })
+}
+
+fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {
+    let chief = crate::chief::view(state).filter(|c| c.key == member);
+    let known = chief.is_some() || crate::crew::members(state).iter().any(|m| m.id == member);
+    if !known {
+        return Err(format!("No crew member {member} in this profile"));
+    }
+    let request_id = state.next_request_id();
+    let asked = Some(request_id.clone());
+    let member_ref = crate::crew::member_ref(member);
+    match command {
+        "crew.start" => Ok(Ran::AtHome {
+            request_id,
+            message: serde_json::to_value(CrewStartMessage {
+                member: member_ref,
+                request_id: asked,
+                ..CrewStartMessage::new()
+            })
+            .unwrap_or_default(),
+            opens: true,
+        }),
+        "crew.close" => at_home(
+            request_id,
+            CrewCloseMessage {
+                member: member_ref,
+                request_id: asked,
+                ..CrewCloseMessage::new()
+            },
+        ),
+        _ if chief.is_some() => {
+            crate::sidebar::crew::charter(state, member, None, tx);
+            Ok(Ran::Here)
+        }
+        _ => {
+            crate::sidebar::crew::details(state, member, None, tx);
+            Ok(Ran::Here)
+        }
+    }
 }
 
 /// Runs `command` on agent `id` for a view, which hears only a refusal the app makes itself.
@@ -123,6 +187,7 @@ pub(crate) fn act(state: &mut State, command: &str, id: &str, tx: &mut Tx) -> Re
         Ran::AtHome {
             request_id,
             message,
+            ..
         } => {
             let refused = move |state: &mut State, answer: Answer, tx: &mut Tx| {
                 if let Err(why) = outcome_of(answer) {
@@ -269,6 +334,62 @@ fn on_agent(
                 ..CancelCountdownMessage::new()
             },
         ),
+        "session.wait" => match args
+            .text("until")
+            .map(|until| (super::until_of(&until, now_ms), until))
+        {
+            None => Err(format!(
+                "attn.run(\"{command}\") needs until, when {name} is next looked at"
+            )),
+            Some((None, until)) => Err(format!(
+                "until is an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday or monday, not {until}"
+            )),
+            Some((Some(until), _)) => at_home(
+                request_id,
+                WaitSessionMessage {
+                    session_id: id,
+                    until,
+                    request_id: asked,
+                    ..WaitSessionMessage::new()
+                },
+            ),
+        },
+        "session.phoneNotifications" => {
+            let until = match args.text("until") {
+                None => None,
+                Some(until) => Some(super::until_of(&until, now_ms).ok_or_else(|| {
+                    format!("until is an RFC 3339 instant or one of 30m, 1h, 2h, 4h, 8h, tomorrow, saturday or monday, not {until}")
+                })?),
+            };
+            match args.text("level").as_deref() {
+                Some("default") => at_home(
+                    request_id.clone(),
+                    SessionPushBellClearMessage {
+                        session_id: id,
+                        request_id,
+                        ..SessionPushBellClearMessage::new()
+                    },
+                ),
+                Some(level @ ("all" | "attention" | "none")) => at_home(
+                    request_id.clone(),
+                    SessionPushBellSetMessage {
+                        session_id: id,
+                        level: level.to_owned(),
+                        until,
+                        request_id,
+                        ..SessionPushBellSetMessage::new()
+                    },
+                ),
+                _ => Err("level is all, attention, none or default".into()),
+            }
+        }
+        "desktop.moveTo" => match crate::sidebar::pane_of(state, &id) {
+            None => Err(format!("{name} is not in a tile")),
+            Some((desktop, leaf)) => {
+                crate::palette::open_move_to_desktop(state, desktop, leaf, tx);
+                Ok(Ran::Here)
+            }
+        },
         _ => Err(format!("a screen cannot run {command}")),
     }
 }
@@ -279,11 +400,23 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
         Ok(Ran::AtHome {
             request_id,
             message,
+            opens,
         }) => {
             state.ask_as(
                 request_id,
                 &message,
-                move |_, answer, _| answered(answer, outcome),
+                move |state, answer, tx| {
+                    let started = match &answer {
+                        Answer::Reply(reply) if opens => {
+                            reply.body["session_id"].as_str().map(str::to_owned)
+                        }
+                        _ => None,
+                    };
+                    answered(answer, outcome);
+                    if let Some(session) = started {
+                        crate::dispatch(state, Action::OpenAgent { session }, tx);
+                    }
+                },
                 tx,
             );
         }

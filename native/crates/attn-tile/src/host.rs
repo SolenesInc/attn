@@ -406,7 +406,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 surface::<S, K>(&tile, typed, dark, reduced_motion)
             }
         };
-        if *tile.reported.borrow() != Some(tile.told())
+        if (*tile.reported.borrow() != Some(tile.told()) || tile.doors.borrow().focus.is_some())
             && let Some(waker) = self.waker.borrow().clone()
         {
             waker();
@@ -724,11 +724,19 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
             }));
         }
         for tile in &tiles {
+            let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
+            for (key, text) in texts {
+                let mut edit = rune::TextEdit::new(text);
+                edit.anchor = 0;
+                *self.fields.edit(&tile.name.borrow(), &key) = edit;
+            }
+        }
+        for tile in &tiles {
             let (asked, root) = {
                 let mut doors = tile.doors.borrow_mut();
                 (doors.focus.take(), doors.root.clone())
             };
-            if let Some(key) = asked {
+            if let Some((key, ring)) = asked {
                 let name = tile.name.borrow();
                 tx.focus(
                     if root == Some(key.clone()) {
@@ -736,7 +744,7 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                     } else {
                         key
                     },
-                    false,
+                    ring,
                 );
             }
         }
@@ -1134,6 +1142,7 @@ fn surface<S: 'static, K>(
             let mut doors = tile.doors.borrow_mut();
             doors.keys.clear();
             doors.popovers.clear();
+            doors.menus_were = std::mem::take(&mut doors.menus);
             doors.typed = typed;
         }
         tile.screen.rendering();

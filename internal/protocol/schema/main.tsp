@@ -2516,6 +2516,8 @@ model WaitSessionMessage {
   cmd: "wait_session";
   session_id: SessionID;
   until: utcDateTime;
+  // Set, the home answers with command_outcome once the command has ended.
+  request_id?: string;
 }
 
 // WakeTurnMessage ends a snooze early. It clears the deadline; whether a turn

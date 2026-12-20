@@ -3,7 +3,7 @@ use std::rc::Rc;
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
-use rune_kit::TextInput;
+use rune_kit::{MenuItem, Placement, TextInput};
 use rune_luau::{Data, HostNode, NodeArgs, Press};
 
 use crate::doors::SharedDoors;
@@ -109,6 +109,7 @@ pub(crate) fn nodes<S: 'static>(
             well(),
             list::<S>(screen.clone()),
             popover::<S>(doors.clone()),
+            menu::<S>(doors.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
     }
@@ -175,7 +176,8 @@ fn align_of(align: Option<&str>) -> Result<Align, String> {
 
 /// A script's `ui.popover({ anchor = "pill", open = shown, onHover = f }, { ... })`: while `open`,
 /// its children in attn's panel, in the window's layers beside the element keyed `anchor`, so
-/// nothing the screen draws in clips it. `gap` is room between the two inside the popover's
+/// nothing the screen draws in clips it. `w` sets its width, which a field inside needs, as a field
+/// fills the width it is given. `gap` is room between the two inside the popover's
 /// hover region, so the pointer crosses it without leaving either. With `onDismiss` it holds the
 /// keyboard while open, and Escape or a press outside it runs `onDismiss`. In place it draws nothing.
 fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
@@ -200,6 +202,10 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
                     .min_h(0.0)
                     .child(children(args)),
             );
+            let panel = match args.number("w") {
+                Some(w) => panel.w(w as f32),
+                None => panel,
+            };
             let tall = matches!(side, Side::Bottom | Side::Top);
             let room = if tall { el().h(gap) } else { el().w(gap) };
             let parts = if matches!(side, Side::Bottom | Side::Right) {
@@ -231,7 +237,109 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "anchor" | "open" | "side" | "align" | "gap" | "label" | "onHover" | "onDismiss"
+            "anchor" | "open" | "side" | "align" | "gap" | "label" | "w" | "onHover" | "onDismiss"
+        )
+    })
+}
+
+/// A script's `ui.menu({ key = "menu", anchor = "row.actions", open = shown, items = { ... },
+/// onPick = f, onDismiss = g })`: while `open`, attn's row menu beside the element keyed
+/// `anchor`, holding the keyboard on its first item as attn's own menus do. Each item is `{ key, label, detail, icon }`,
+/// or `{ separator = true }` for a line between groups. Return or a press on an item runs
+/// `onPick` with the item's `key`; Escape or a press outside runs `onDismiss`. In place it
+/// draws nothing.
+fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
+    HostNode::new("menu", move |args| {
+        let key = args
+            .string("key")
+            .ok_or("ui.menu needs key = a name for the menu, its own on the screen")?
+            .to_owned();
+        let anchor = args
+            .string("anchor")
+            .ok_or("ui.menu needs anchor = the key of the element it opens beside")?
+            .to_owned();
+        if !args.flag("open") {
+            return Ok(el().absolute(0.0, 0.0));
+        }
+        let t = tokens(args.dark());
+        let placement = match args.string("align") {
+            None | Some("end") => Placement::BottomEnd,
+            Some("start") => Placement::BottomStart,
+            Some(other) => return Err(format!("align is start or end, not {other}")),
+        };
+        let mut built = attn_ui::system::row_menu(key.clone())
+            .anchor(anchor)
+            .placement(placement)
+            .min_width(190.0)
+            .open(true);
+        if let Some(label) = args.string("label") {
+            built = built.label(label.to_owned());
+        }
+        if let Some(title) = args.string("title") {
+            built = built.group_label(title.to_uppercase());
+        }
+        if let Some(p) = args.press_later("onDismiss") {
+            built = built.on_close_tx(move |s: &mut S, tx: &mut Tx| p.run(s, tx, Vec::new()));
+        }
+        let pick = args.press_later("onPick");
+        let mut first = None;
+        let Some(Data::List(items)) = args.data("items") else {
+            return Err("ui.menu needs items = a list of { key, label }".into());
+        };
+        for item in items {
+            let field = |name: &str| match &item {
+                Data::Map(fields) => match fields.get(name) {
+                    Some(Data::String(s)) => Some(s.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if matches!(&item, Data::Map(fields) if fields.get("separator") == Some(&Data::Bool(true)))
+            {
+                built = built.separator();
+                continue;
+            }
+            let (Some(item_key), Some(label)) = (field("key"), field("label")) else {
+                return Err("each item of ui.menu is { key, label } or { separator = true }".into());
+            };
+            let entry_key = format!("{key}.{item_key}");
+            first.get_or_insert_with(|| entry_key.clone());
+            let mut entry = MenuItem::new(label).key(entry_key);
+            if let Some(detail) = field("detail") {
+                entry = entry.detail(detail);
+            }
+            if let Some(name) = field("icon") {
+                entry = entry.lead(attn_ui::system::glyph(
+                    glyph_named(&name)?,
+                    IconSize::Regular,
+                    t.text_secondary,
+                ));
+            }
+            if let Some(p) = pick.clone() {
+                entry = entry.on_select_tx(move |s: &mut S, tx: &mut Tx| {
+                    p.run(s, tx, vec![("key", Data::from(item_key.as_str()))]);
+                });
+            }
+            built = built.item(entry);
+        }
+        if let Some(note) = args.string("note") {
+            built = built.note(note.to_owned());
+        }
+        let mut layer = Vec::new();
+        built.build(attn_ui::kit(&t), &mut layer);
+        let mut d = doors.borrow_mut();
+        d.popovers.extend(layer);
+        if let Some(item) = first.filter(|_| !d.menus_were.contains(&key)) {
+            d.focus = Some((item, true));
+        }
+        d.menus.insert(key);
+        Ok(el().absolute(0.0, 0.0))
+    })
+    .props(|n| {
+        matches!(
+            n,
+            "key" | "anchor" | "open" | "align" | "label" | "title" | "items" | "note" | "onPick"
+                | "onDismiss"
         )
     })
 }

@@ -20,6 +20,7 @@
 --   attn.keys        key: action id     string: the keys bound to the action, as attn's menus write them
 --   attn.notifications                  unread: number, critical: number, and critical_title: string
 --                                       while a critical notification is unread
+--   attn.phones      key: device id     Phone: each phone paired with the profile
 
 export type Placement = {
 	desktop: string, -- the id of the desktop the agent is on
@@ -53,6 +54,11 @@ export type Run = {
 	automation: string, -- the automation's name
 	definition: number, -- the automation's id
 	superseded: boolean, -- true once a newer run of the automation replaced it
+}
+
+export type Phone = {
+	name: string,
+	connected: boolean,
 }
 
 export type Machine = {
@@ -137,9 +143,17 @@ declare attn: {
 	--   session.reload           { id }
 	--   session.close            { id }
 	--   session.cancelCountdown  { id }
+	--   session.wait             { id, until }    until as for session.snooze
+	--   session.phoneNotifications { id, level, until? }  level: all, attention, none, or default
+	--   desktop.moveTo           { id }           asks the person which desktop
 	--   desktop.goTo             { id }           shows the desktop with that id in attn.desktops
-	-- These run as their keys would: session.goToDashboard, session.jumpToWaiting,
-	-- session.nextRun, sidebar.agentList, desktop.overview, ui.actionMenu, session.toggleSidebar.
+	-- On the crew member that member names, a key of attn.crew:
+	--   crew.start               { member }       starts the member and shows its agent
+	--   crew.close               { member }       asks the member to close
+	--   crew.details             { member }       opens the member in attn's crew panel
+	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
+	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
+	-- sidebar.agentList, desktop.overview, ui.actionMenu, session.toggleSidebar.
 	-- A command that changes the home gives its outcome once the home answers. On the phone
 	-- only agent.open runs; the others refuse.
 	-- The screen's own module's data, as the person, where its [data] by names the person:
@@ -148,6 +162,8 @@ declare attn: {
 	-- Any other name runs the module's own [command.<name>] with args as given.
 	run: (command: string, args: { [string]: any }?) -> Outcome,
 	now: () -> string, -- the time as RFC 3339, to the second, for a handler to stamp what it writes
+	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
+	setText: (key: string, text: string) -> (), -- puts text in the ui.field keyed key, all selected
 }
 
 -- local ui = require("@rune/ui"): ui.list shows a kept list; the module guide lists the rest of ui.

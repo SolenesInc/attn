@@ -42,6 +42,23 @@ pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {
     fed
 }
 
+/// The phones paired with this profile, by device id.
+pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
+    let Some(phones) = facts.phones.as_ref().as_ref() else {
+        return BTreeMap::new();
+    };
+    (phones.pairings.iter())
+        .filter(|p| super::in_profile(facts, &p.profile_id))
+        .map(|p| {
+            let fields = map([
+                ("name", Data::from(p.name.as_str())),
+                ("connected", Data::Bool(p.connected)),
+            ]);
+            (p.device_id.clone(), fields)
+        })
+        .collect()
+}
+
 pub(super) fn crew(facts: &Facts) -> BTreeMap<String, Data> {
     (facts.crew.iter())
         .filter(|m| super::in_profile(facts, &m.profile_id))

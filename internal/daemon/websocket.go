@@ -1251,8 +1251,11 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdWaitSession:
 		wait := msg.(*protocol.WaitSessionMessage)
 		d.offPumpInSessionOrder(client, protocol.TrimID(wait.SessionID), func() {
-			if err := d.handleWaitSession(wait); err != nil {
+			err := d.handleWaitSession(wait)
+			if err != nil {
 				d.logf("wait request rejected: %v", err)
+			}
+			if !d.answerCommand(client, wait.RequestID, err) && err != nil {
 				d.sendCommandError(client, protocol.CmdWaitSession, err.Error())
 			}
 		})

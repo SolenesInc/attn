@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
 use rune_luau::mlua;
@@ -23,7 +23,10 @@ pub(crate) struct Doors {
     pub(crate) passive: bool,
     pub(crate) asks: Vec<Ask>,
     pub(crate) calls: Vec<Call>,
-    pub(crate) focus: Option<String>,
+    pub(crate) focus: Option<(String, bool)>,
+    pub(crate) menus: BTreeSet<String>,
+    pub(crate) menus_were: BTreeSet<String>,
+    pub(crate) texts: Vec<(String, String)>,
     pub(crate) root: Option<String>,
     pub(crate) canvases: BTreeMap<String, Shared>,
     pub(crate) drawn: Rc<Cell<usize>>,
@@ -215,7 +218,8 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
 /// press or key, and returns its outcome once attn carried it out; `attn.now()` is the time `now`
 /// gives; `attn.focus(key)` hands the keyboard to the screen's part keyed `key` once the
-/// handler's change is drawn.
+/// handler's change is drawn; `attn.setText(key, text)` puts `text` in the screen's `ui.field`
+/// keyed `key`, all of it selected, so typing replaces it.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
@@ -227,9 +231,18 @@ pub(crate) fn bind_attn(
     m.raw_set(
         "focus",
         host.lua().create_function(move |_, key: String| {
-            d.borrow_mut().focus = Some(key);
+            d.borrow_mut().focus = Some((key, false));
             Ok(())
         })?,
+    )?;
+    let d = doors.clone();
+    m.raw_set(
+        "setText",
+        host.lua()
+            .create_function(move |_, (key, text): (String, String)| {
+                d.borrow_mut().texts.push((key, text));
+                Ok(())
+            })?,
     )?;
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();

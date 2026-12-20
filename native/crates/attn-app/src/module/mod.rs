@@ -418,6 +418,8 @@ pub(crate) struct Feed {
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
     harnesses_at: usize,
+    phones_at: usize,
+    phones_asked: bool,
     keymap_at: usize,
 }
 
@@ -582,6 +584,10 @@ impl Feed {
         if at(&facts.harnesses) != self.harnesses_at {
             self.harnesses_at = at(&facts.harnesses);
             self.slice("harnesses", app_data::harnesses(facts), &mut changes);
+        }
+        if at(&facts.phones) != self.phones_at {
+            self.phones_at = at(&facts.phones);
+            self.slice("phones", app_data::phones(facts), &mut changes);
         }
         if at(seen.keymap) != self.keymap_at {
             self.keymap_at = at(seen.keymap);
@@ -778,6 +784,13 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
         keymap: &state.keymap,
     };
     let changes = state.modules.feed(&state.facts, seen);
+    if state.facts.phones.is_none()
+        && !state.modules.phones_asked
+        && crate::setting::on(&state.facts.settings, "phone_access_enabled")
+    {
+        state.modules.phones_asked = true;
+        let _ = state.daemon.send(&attn_protocol::PhonesGetMessage::new());
+    }
     if !changes.is_empty() {
         state.views.scripts.apply(changes);
     }
