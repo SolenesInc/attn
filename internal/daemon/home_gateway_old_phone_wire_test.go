@@ -315,7 +315,6 @@ func recordedOldPhones(t *testing.T) map[int]string {
 }
 
 func TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	if *recordOldPhone != 0 {
 		recordOldPhoneConversation(t, *recordOldPhone)
 		return

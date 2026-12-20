@@ -18,7 +18,6 @@ import (
 )
 
 func TestHomeGatewaySendsAnArtifactInChunksAndTellsOnlyThePhonesHoldingItOpenOfNewVersions(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")

@@ -118,7 +118,6 @@ func (p *testPhone) toggleSeedBlock(seedID, blockID string, checked bool, bodyDo
 }
 
 func TestHomeGatewayAttnDocVersionSkewAndFlagOffSafety(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -228,7 +227,6 @@ func TestHomeGatewayAttnDocVersionSkewAndFlagOffSafety(t *testing.T) {
 }
 
 func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -317,7 +315,6 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 }
 
 func TestHomeGatewaySeedBlockTogglePersistsChecksCASAndSyncsLiveDesktop(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

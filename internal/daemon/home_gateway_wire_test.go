@@ -5,18 +5,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"nhooyr.io/websocket"
 
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -25,11 +24,13 @@ import (
 
 type testPhone struct {
 	t                *testing.T
-	toHome           chan []byte
+	socket           *testworld.PhoneSocket
 	fromHome         chan []byte
+	homeOnline       atomic.Bool
+	presence         chan struct{}
 	closed           chan struct{}
-	closeOnce        sync.Once
-	served           chan error
+	ended            error
+	left             chan struct{}
 	asks             map[string]homegateway.HomeGatewayAsk
 	askIDs           []string
 	seeds            map[string]homegateway.HomeGatewaySeed
@@ -37,63 +38,94 @@ type testPhone struct {
 	heldStartResults [][]byte
 }
 
-type phoneLink struct{ *testPhone }
-
-func (l phoneLink) Recv() ([]byte, error) {
-	select {
-	case frame := <-l.toHome:
-		return frame, nil
-	case <-l.closed:
-		return nil, io.EOF
-	}
-}
-
-func (l phoneLink) Send(frame []byte) error {
-	select {
-	case l.fromHome <- frame:
-		return nil
-	case <-l.closed:
-		return io.ErrClosedPipe
-	}
-}
-
-func (l phoneLink) Close() error {
-	l.closeOnce.Do(func() { close(l.closed) })
-	return nil
-}
-
-func connectPhone(t *testing.T, w *world, phoneID, profileID string) *testPhone {
+// connectPhone pairs a phone named name with profileID through the world's Cloud Relay stand-in, as the phone app does
+// once it scans the desktop's QR code, and leaves it to say hello.
+func connectPhone(t *testing.T, w *world, name, profileID string) *testPhone {
 	t.Helper()
-	w.inProcessOnly("connectPhone", needsPhoneStream)
-	p := &testPhone{t: t, toHome: make(chan []byte), fromHome: make(chan []byte, 64), closed: make(chan struct{}), served: make(chan error, 1), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
-	go func() {
-		p.served <- w.daemon.ServeHomeGateway(daemon.HomeGatewayPhone{PhoneID: phoneID, ProfileID: profileID}, phoneLink{p})
-	}()
+	if w.cloud == nil {
+		t.Fatalf("connectPhone pairs through the Cloud Relay stand-in, which a world in a synctest bubble does not start")
+	}
+	app := w.TrustedApp()
+	testworld.Request(app, protocol.PhonesGetMessage{Cmd: protocol.CmdPhonesGet}, protocol.EventPhonesUpdated, func(m protocol.PhonesUpdatedMessage) bool {
+		return m.Link.State == protocol.PhoneLinkStateConnected
+	})
+	begun := beginPhonePairing(app, profileID)
+	if !begun.Success {
+		t.Fatalf("phone_pair_begin for %s: %s", profileID, protocol.Deref(begun.Error))
+	}
+	qr := testworld.ParsePhoneQR(t, begun.PairingCode.Qr)
+	socket, err := testworld.NewPhone(t, w.cloud, name).DialToPair(qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := socket.Pair(qr); err != nil {
+		t.Fatal(err)
+	}
+	p := &testPhone{t: t, socket: socket, fromHome: make(chan []byte, 64), presence: make(chan struct{}, 1), closed: make(chan struct{}), left: make(chan struct{}), asks: map[string]homegateway.HomeGatewayAsk{}, seeds: map[string]homegateway.HomeGatewaySeed{}}
+	p.homeOnline.Store(true)
+	go p.listen()
 	t.Cleanup(func() {
-		phoneLink{p}.Close()
-		<-p.served
+		p.leave()
+		<-p.closed
 	})
 	return p
 }
 
+func beginPhonePairing(app *testworld.Peer, profileID string) protocol.PhonePairBeginResultMessage {
+	app.T.Helper()
+	requestID := uuid.NewString()
+	return testworld.Request(app, protocol.PhonePairBeginMessage{Cmd: protocol.CmdPhonePairBegin, RequestID: requestID, ProfileID: profileID},
+		protocol.EventPhonePairBeginResult, func(m protocol.PhonePairBeginResultMessage) bool { return m.RequestID == requestID })
+}
+
+func (p *testPhone) listen() {
+	defer close(p.closed)
+	for {
+		delivered, err := p.socket.Receive()
+		if err != nil {
+			p.ended = err
+			return
+		}
+		if delivered.HomeOnline != nil {
+			p.homeOnline.Store(*delivered.HomeOnline)
+			select {
+			case p.presence <- struct{}{}:
+			default:
+			}
+			continue
+		}
+		select {
+		case p.fromHome <- delivered.Message:
+		case <-p.left:
+			return
+		}
+	}
+}
+
+// leave closes the phone's socket, as a phone app does when it goes away.
+func (p *testPhone) leave() {
+	select {
+	case <-p.left:
+	default:
+		close(p.left)
+		p.socket.Close()
+	}
+}
+
 func (p *testPhone) hello(api int) {
 	p.t.Helper()
-	frame, _ := json.Marshal(homegateway.HomeGatewayHello{Cmd: "hello", API: api, DeviceID: "phone"})
-	select {
-	case p.toHome <- frame:
-	case <-p.closed:
-		p.t.Fatal("the home closed the link before hello")
-	}
+	p.send(homegateway.HomeGatewayHello{Cmd: "hello", API: api, DeviceID: "phone"})
 }
 
 func (p *testPhone) send(message any) {
 	p.t.Helper()
-	frame, _ := json.Marshal(message)
 	select {
-	case p.toHome <- frame:
 	case <-p.closed:
+		frame, _ := json.Marshal(message)
 		p.t.Fatalf("the home closed the link before %s", frame)
+	default:
 	}
+	p.socket.Send(message)
 }
 
 // next skips events until one of kind event arrives, keeping the asks it passes as a phone does.
@@ -199,6 +231,38 @@ func (p *testPhone) refusedWith(message string) {
 	}
 }
 
+// awaitUnserved waits until the Cloud Relay shows the phone its home offline, or the home closes the phone's link.
+func (p *testPhone) awaitUnserved() {
+	p.t.Helper()
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for p.homeOnline.Load() {
+		select {
+		case <-p.presence:
+		case <-p.closed:
+			return
+		case <-guard.C:
+			p.t.Fatalf("the home still served the phone after fakeagent.HangGuard=%s", fakeagent.HangGuard)
+		}
+	}
+}
+
+// awaitClosedBy waits until the phone's link closes with code: 4000 when the home closed it, 4403 when the Cloud
+// Relay's allowlist no longer admits the phone.
+func (p *testPhone) awaitClosedBy(code websocket.StatusCode) {
+	p.t.Helper()
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	select {
+	case <-p.closed:
+	case <-guard.C:
+		p.t.Fatalf("the phone's link stayed open for fakeagent.HangGuard=%s", fakeagent.HangGuard)
+	}
+	if got := websocket.CloseStatus(p.ended); got != code {
+		p.t.Fatalf("the phone's link closed with %v (%v), want %d", got, p.ended, code)
+	}
+}
+
 func homeGatewaySessionIDs(sessions []homegateway.HomeGatewaySession) []string {
 	ids := []string{}
 	for _, session := range sessions {
@@ -210,7 +274,6 @@ func homeGatewaySessionIDs(sessions []homegateway.HomeGatewaySession) []string {
 const phoneAccessOff = "Phone access is off. Turn it on in Settings → Experimental → Phone access (phone_access_enabled)"
 
 func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -267,7 +330,6 @@ func TestHomeGatewayServesOnlyThePairedProfilesSessionsAndKeepsThemCurrent(t *te
 }
 
 func TestHomeGatewayTellsAnAPI17PhoneWhichSessionsOweATurnInAnyState(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -291,7 +353,6 @@ func TestHomeGatewayTellsAnAPI17PhoneWhichSessionsOweATurnInAnyState(t *testing.
 }
 
 func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app := w.App()
 	profile := app.SelectedProfile()
@@ -301,23 +362,27 @@ func TestHomeGatewayRefusesPhonesItCannotServe(t *testing.T) {
 	served.sessions()
 
 	setSetting(t, app, "phone_access_enabled", "false")
-	served.refusedWith(phoneAccessOff)
-	phone := connectPhone(t, w, "phone", profile)
-	phone.hello(homegateway.APIVersion)
-	phone.refusedWith(phoneAccessOff)
+	served.awaitUnserved()
+	if refused := beginPhonePairing(app, profile); refused.Success || protocol.Deref(refused.Error) != phoneAccessOff {
+		t.Fatalf("phone_pair_begin with phone access off = %+v (error %q), want refused with %q", refused, protocol.Deref(refused.Error), phoneAccessOff)
+	}
 
 	setSetting(t, app, "phone_access_enabled", "true")
 	tooOld := connectPhone(t, w, "phone", profile)
 	tooOld.hello(0)
 	tooOld.refusedWith(fmt.Sprintf("this phone speaks api 0 and this home serves api %d to %d; update the attn phone app", homegateway.OldestAPIVersion, homegateway.APIVersion))
 
-	gone := connectPhone(t, w, "phone", "deleted-profile")
-	gone.hello(homegateway.APIVersion)
-	gone.refusedWith("profile deleted-profile is gone from this home; pair the phone again")
+	side := createProfile(app, "Side")
+	gone := connectPhone(t, w, "side-phone", side.ID)
+	gone.welcomed()
+	release := w.cloud.HoldAllowlists()
+	deleted := uuid.NewString()
+	mustProfileRequest(app, protocol.ProfileDeleteMessage{Cmd: protocol.CmdProfileDelete, RequestID: deleted, ProfileID: side.ID, ExpectedRevision: side.Revision}, deleted)
+	gone.awaitClosedBy(4000)
+	release()
 }
 
 func TestHomeGatewayAnswersACommandItCannotReadOrDoesNotServeAndKeepsThePhoneConnected(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app := w.App()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -436,7 +501,6 @@ func (p *testPhone) sendAnswer(command homegateway.HomeGatewayAskAnswerCommand) 
 }
 
 func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -523,7 +587,6 @@ func TestHomeGatewayShowsThePairedProfilesAsksAndAnswersThemAsTheDesktopDoes(t *
 }
 
 func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -554,7 +617,10 @@ func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	angledNote := strings.Repeat("<", 11_000)
-	controlNote := strings.Repeat("\x01", 11_000)
+	answerBytes := func(note string) int {
+		return len(testworld.PhoneFrame(t, homegateway.HomeGatewayAskAnswerCommand{Cmd: "ask_answer", RequestID: uuid.NewString(), AskID: control.ID, Note: &note}))
+	}
+	controlNote := strings.Repeat("\x01", (cloudlink.MaxMessageBytes-answerBytes(""))/(answerBytes("\x01")-answerBytes("")))
 	for id, note := range map[string]string{angled.ID: angledNote, control.ID: controlNote} {
 		if result := phone.answer(id, nil, note); result.Error != nil {
 			t.Fatalf("answering %s: %s", id, *result.Error)
@@ -588,7 +654,6 @@ func TestHomeGatewayTellsThePhoneAnAskIsTooLargeForAFrame(t *testing.T) {
 }
 
 func TestHomeGatewaySendsAnAsksImageInChunksAndSaysWhyOneCannotBeRead(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -723,7 +788,6 @@ func TestHomeGatewayNamesTheMachineAndPathOfEachFileAnAskLinks(t *testing.T) {
 }
 
 func TestHomeGatewayDowngradesConditionalQuestionsForOldPhonesAndServesThemToAPI15(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

@@ -34,7 +34,6 @@ func answerToChief(app *testworld.Peer, askID string) protocol.AskAnswerResultMe
 }
 
 func TestAnAskIsStrandedWhileNoAgentWouldTakeItsAnswer(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -92,7 +91,6 @@ func TestAnAskIsStrandedWhileNoAgentWouldTakeItsAnswer(t *testing.T) {
 }
 
 func TestAStrandedAnswerGoesToTheChiefAndStaysOnTheSeed(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")

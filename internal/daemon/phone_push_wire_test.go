@@ -14,7 +14,6 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
@@ -111,10 +110,9 @@ func phonePushWorldPairing(t *testing.T, queue, quiet bool, pair phonePairing) (
 
 func phonePushWorldRunning(t *testing.T, queue, quiet bool, pair phonePairing, agent fakeagent.Harness) (*world, *testworld.Peer, *client.Client, *pushedPhone) {
 	t.Helper()
-	cloud := testworld.StartCloud(t)
 	w := &world{World: prepareWorld(t, agent)}
-	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 	w.start()
+	cloud := w.cloud
 	app, cli := w.TrustedApp(), w.Client()
 	if queue {
 		setSetting(t, app, "queue_mode_enabled", "true")
@@ -737,11 +735,10 @@ func TestPhonePushSendsNoSilentClearToAPhoneThatSpeaksAnOlderApi(t *testing.T) {
 		phone.expectClear(profileID, "a:"+second.ID)
 	})
 	t.Run("relay_lacks_capability", func(t *testing.T) {
-		cloud := testworld.StartCloud(t)
-		cloud.SetPushSilent(false)
 		w := &world{World: prepareWorld(t, fakeagent.Claude)}
-		t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 		w.start()
+		cloud := w.cloud
+		cloud.SetPushSilent(false)
 		app, cli := w.TrustedApp(), w.Client()
 		setSetting(t, app, "asks_enabled", "true")
 		setSetting(t, app, "phone_access_enabled", "true")
@@ -964,10 +961,9 @@ func assertNoPendingNonSilentPush(t *testing.T, cloud *testworld.Cloud, phones m
 }
 
 func TestPhonePushBellPrecedenceProfileIsolationAndHomeGatewayAPI(t *testing.T) {
-	cloud := testworld.StartCloud(t)
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 	w.start()
+	cloud := w.cloud
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "queue_mode_enabled", "true")
 	setSetting(t, app, "auto_approve_enabled", "false")
@@ -1402,7 +1398,6 @@ func TestPhonePushBellExpiryHeldPushSnoozeQuietAndAutomationsQueue(t *testing.T)
 }
 
 func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w, app, cli, phone := phonePushWorld(t, true, true)
 	setSetting(t, app, "asks_enabled", "true")
 	session, agent, owed := owingIdleAgent(t, w, app, cli)

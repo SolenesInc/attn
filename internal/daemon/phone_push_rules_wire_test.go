@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
@@ -13,10 +12,9 @@ import (
 )
 
 func TestPhonePushRulesChooseWhichAgentsNotifyThePhone(t *testing.T) {
-	cloud := testworld.StartCloud(t)
 	w := &world{World: prepareWorld(t, fakeagent.Claude)}
-	t.Setenv(config.CloudURLEnv, cloud.HomeURL)
 	w.start()
+	cloud := w.cloud
 	app, cli := w.TrustedApp(), w.Client()
 	setSetting(t, app, "auto_approve_enabled", "false")
 	setSetting(t, app, "asks_enabled", "true")

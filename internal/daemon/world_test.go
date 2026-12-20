@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/faultpoint"
@@ -31,6 +32,7 @@ type world struct {
 	*testworld.World
 	need         need
 	stack        *testworld.Stack
+	cloud        *testworld.Cloud
 	bubbled      bool
 	unix         net.Listener
 	ws           net.Listener
@@ -53,7 +55,6 @@ type need string
 
 const (
 	needsFakeTerminals   need = "fake terminals"
-	needsPhoneStream     need = "a phone stream served inside the daemon"
 	needsScriptedOutpost need = "an outpost link scripted inside the daemon"
 	needsDaemonHook      need = "a hook into the daemon object"
 	needsBubble          need = "the synctest bubble"
@@ -223,10 +224,14 @@ func (w *world) startProgram() {
 		w.program().ServeDiagnostics(w.diagHost)
 		w.diagPort = w.program().DiagnosticsPort()
 	}
-	w.program().StartUntilReady(
-		sessionmonitor.EnvSubmitDelay+"="+sessionmonitor.SubmitDelay.String(),
-		sessionmonitor.EnvInputPlacementWindow+"="+sessionmonitor.InputPlacementWindow.String(),
-	)
+	vars := []string{
+		sessionmonitor.EnvSubmitDelay + "=" + sessionmonitor.SubmitDelay.String(),
+		sessionmonitor.EnvInputPlacementWindow + "=" + sessionmonitor.InputPlacementWindow.String(),
+	}
+	if checker := os.Getenv("ATTN_MODULE_CHECK_BIN"); checker != "" {
+		vars = append(vars, "ATTN_MODULE_CHECK_BIN="+checker)
+	}
+	w.program().StartUntilReady(vars...)
 	w.running = true
 }
 
@@ -272,6 +277,10 @@ func setWorldEnv(t testing.TB, prepared *testworld.World) *testworld.World {
 func (w *world) start() {
 	w.T.Helper()
 	testworld.RemoveTempDirsAfterTheDaemon(w.T)
+	if !w.bubbled && w.cloud == nil {
+		w.cloud = testworld.StartCloud(w.T)
+		w.T.Setenv(config.CloudURLEnv, w.cloud.HomeURL)
+	}
 	if w.asProgram() {
 		w.startProgram()
 		return

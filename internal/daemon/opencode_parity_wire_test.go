@@ -118,7 +118,6 @@ func TestClosingTheLastOpenCodeTerminalFilesItInTheLedgerAndReleasesItsServer(t 
 }
 
 func TestAnOpenCodeApprovalReachesThePhoneAndThePhoneAnswersItInTheTerminal(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	t.Run("push", func(t *testing.T) {
 		w, app, _, phone := phonePushWorldRunning(t, false, false, pairHybrid, fakeagent.OpenCode)
 		setSetting(t, app, "opencode_terminal_enabled", "true")

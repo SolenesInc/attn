@@ -101,7 +101,6 @@ func gardenByID(seeds []homegateway.HomeGatewaySeed) map[string]homegateway.Home
 }
 
 func TestHomeGatewayShowsThePairedProfilesGardenAndTendsItAsTheDesktopDoes(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -241,7 +240,6 @@ func (p *testPhone) showsWait(seedID string, match func(*homegateway.HomeGateway
 }
 
 func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -300,7 +298,6 @@ func TestThePhoneShowsASeedsWaitAndWakesOrCancelsItAsTheWaitingSectionDoes(t *te
 }
 
 func TestHomeGatewaySendsASeedsNewestLogThatFitsAFrameAndSaysWhenItsBodyCannot(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -408,7 +405,6 @@ func (p *testPhone) readChunkedSeedBody(seedID string, sha string) (string, int)
 }
 
 func TestHomeGatewayStreamsOversizedSeedBodiesPinnedBySHA256(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")
@@ -501,7 +497,6 @@ func (p *testPhone) seedChangesUntil(seedID string) []string {
 }
 
 func TestHomeGatewayTellsThePhoneWhenASeedsNotesOrBodyChange(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

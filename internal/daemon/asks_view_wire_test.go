@@ -105,7 +105,6 @@ func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *tes
 }
 
 func TestThePhoneSaysWhichOfAnAsksLinksAreViews(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")

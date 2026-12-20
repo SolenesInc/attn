@@ -194,7 +194,6 @@ func TestAnOpenArtifactStreamSaysWhoReceivesCommentsEachTimeThatChanges(t *testi
 }
 
 func TestCommentsOnAnArtifactReachItsSeedsTenderElseItsPublisherAsOneMessage(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

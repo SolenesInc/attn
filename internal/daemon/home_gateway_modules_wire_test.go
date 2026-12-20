@@ -65,7 +65,6 @@ func (d phoneAttnData) field(t *testing.T, key, field string) any {
 }
 
 func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	requireModuleChecker(t)
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()

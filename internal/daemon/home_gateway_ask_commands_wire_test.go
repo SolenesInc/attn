@@ -22,7 +22,6 @@ func (p *testPhone) runCommand(askID string, index, cols, rows int) homegateway.
 }
 
 func TestAPhoneRunsAnAsksBlockAtItsOwnSizeWhileTheAppShowsItsShellSeesHowItEndedAndRunningItAgainShowsTheSameShell(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

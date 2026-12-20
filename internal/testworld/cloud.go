@@ -52,7 +52,7 @@ const (
 )
 
 type Cloud struct {
-	t          *testing.T
+	t          testing.TB
 	URL        string
 	HomeURL    string
 	proxy      *cutProxy
@@ -67,7 +67,7 @@ type Push struct {
 	Silent     bool   `json:"silent,omitempty"`
 }
 
-func StartCloud(t *testing.T) *Cloud {
+func StartCloud(t testing.TB) *Cloud {
 	t.Helper()
 	cloudRelay := strings.TrimRight(os.Getenv("ATTN_TEST_CLOUD_URL"), "/")
 	var fake *fakeCloudRelay
@@ -102,6 +102,29 @@ func (c *Cloud) SetPushSilent(enabled bool) {
 	c.cloudRelay.mu.Lock()
 	c.cloudRelay.pushSilent = enabled
 	c.cloudRelay.mu.Unlock()
+}
+
+// HoldAllowlists has the Cloud Relay take each allowlist a home sends without applying or answering it, as a relay
+// that has not caught up yet, until release applies the last one.
+func (c *Cloud) HoldAllowlists() (release func()) {
+	if c.cloudRelay == nil {
+		c.t.Skip("holding allowlists is only available through the fake Cloud Relay; this run uses ATTN_TEST_CLOUD_URL")
+	}
+	r := c.cloudRelay
+	r.mu.Lock()
+	r.holdLists = true
+	r.mu.Unlock()
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.holdLists = false
+		for _, h := range r.homes {
+			if h.heldList != nil && h.home != nil {
+				r.applyAllowlist(context.Background(), h, h.heldList)
+			}
+			h.heldList = nil
+		}
+	}
 }
 
 func (c *Cloud) Dials() <-chan struct{} { return c.proxy.dials }
@@ -158,7 +181,7 @@ type proxiedConn struct {
 	opened, closed time.Time
 }
 
-func startCutProxy(t *testing.T, target string) *cutProxy {
+func startCutProxy(t testing.TB, target string) *cutProxy {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -296,6 +319,7 @@ type fakeCloudRelay struct {
 	homes      map[string]*fakeHome
 	pushes     chan Push
 	pushSilent bool
+	holdLists  bool
 }
 
 type fakeHome struct {
@@ -308,6 +332,7 @@ type fakeHome struct {
 	nextConn    uint32
 	tokens      map[string]string
 	listApplied chan struct{}
+	heldList    []byte
 }
 
 type fakePairing struct {
@@ -545,6 +570,10 @@ func (r *fakeCloudRelay) fromHome(ctx context.Context, h *fakeHome, f envelope) 
 			closeWithoutWaiting(dev.conn, 4000, "closed by home")
 		}
 	case frameAllowlist:
+		if r.holdLists {
+			h.heldList = f.payload
+			return
+		}
 		r.applyAllowlist(ctx, h, f.payload)
 	case framePush:
 		r.pushFromHome(ctx, h, f.payload)

@@ -9,7 +9,6 @@ import (
 )
 
 func TestHomeGatewayGivesEachDelegatedSessionItsRole(t *testing.T) {
-	inProcess(t, needsPhoneStream)
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "phone_access_enabled", "true")

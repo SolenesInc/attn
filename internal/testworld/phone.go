@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 	"nhooyr.io/websocket"
 
+	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 )
@@ -99,6 +100,7 @@ func (p *Phone) dial(qr PhoneQR, relayToken []byte) (*PhoneSocket, error) {
 	if err != nil {
 		return nil, err
 	}
+	conn.SetReadLimit(-1)
 	s := &PhoneSocket{t: p.t, phone: p, homeID: qr.HomeID, conn: conn}
 	p.t.Cleanup(func() { conn.CloseNow() })
 	challenge, err := s.read()
@@ -146,6 +148,10 @@ func (s *PhoneSocket) write(data []byte) {
 func (s *PhoneSocket) read() (envelope, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
+	return s.readUntil(ctx)
+}
+
+func (s *PhoneSocket) readUntil(ctx context.Context) (envelope, error) {
 	for {
 		kind, data, err := s.conn.Read(ctx)
 		if err != nil {
@@ -295,12 +301,61 @@ func (s *PhoneSocket) handshakeReply() ([]byte, error) {
 
 func (s *PhoneSocket) Send(message any) {
 	s.t.Helper()
-	plaintext, _ := json.Marshal(message)
+	plaintext := PhoneFrame(s.t, message)
 	sealed, err := s.send.Encrypt(nil, nil, plaintext)
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	s.write(encodeEnvelope(frameData, s.connID, sealed))
+}
+
+// PhoneFrame is message as the phone app frames a Home Gateway command: JSON without HTML escaping, no larger than the
+// frame the Cloud Relay carries to the home.
+func PhoneFrame(t testing.TB, message any) []byte {
+	t.Helper()
+	var frame bytes.Buffer
+	encoder := json.NewEncoder(&frame)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(message); err != nil {
+		t.Fatal(err)
+	}
+	plaintext := bytes.TrimSuffix(frame.Bytes(), []byte("\n"))
+	if len(plaintext) > cloudlink.MaxMessageBytes {
+		t.Fatalf("a phone app never sends a %d-byte command; a frame carries at most cloudlink.MaxMessageBytes=%d", len(plaintext), cloudlink.MaxMessageBytes)
+	}
+	return plaintext
+}
+
+// PhoneDelivery is a message from the home, or HomeOnline: the Cloud Relay saying whether the home is online.
+type PhoneDelivery struct {
+	Message    json.RawMessage
+	HomeOnline *bool
+}
+
+// Receive waits with no guard for what reaches the phone next, for a reader that runs until the socket closes.
+func (s *PhoneSocket) Receive() (PhoneDelivery, error) {
+	f, err := s.readUntil(context.Background())
+	if err != nil {
+		return PhoneDelivery{}, err
+	}
+	switch f.kind {
+	case framePresence:
+		online := len(f.payload) == 1 && f.payload[0] == 1
+		return PhoneDelivery{HomeOnline: &online}, nil
+	case frameData:
+		plaintext, err := s.recv.Decrypt(nil, nil, f.payload)
+		if err != nil {
+			return PhoneDelivery{}, fmt.Errorf("decrypting the home's message: %w", err)
+		}
+		return PhoneDelivery{Message: plaintext}, nil
+	default:
+		return PhoneDelivery{}, fmt.Errorf("phone socket: unexpected frame %d", f.kind)
+	}
+}
+
+// Close leaves the Cloud Relay as a phone app does when it goes away.
+func (s *PhoneSocket) Close() {
+	s.conn.CloseNow()
 }
 
 func (s *PhoneSocket) Next() (json.RawMessage, error) {
