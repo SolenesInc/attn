@@ -83,3 +83,9 @@ store, sets `CGO_CFLAGS`, isolates the data dir, and records receipts per
 - Before running bare `go` commands in a fresh checkout, run
   `./scripts/build-libghostty-vt.sh` and `./scripts/build-attnd-linked.sh`.
 - Sharded runs: `./scripts/test-go.sh --job daemon-3 --job attn-1`.
+
+## Running Rust tests
+
+Tests in the crates under `rust/attnd-linked` run in the landing group
+`attnd-linked` and in CI's `Native` jobs on Linux and macOS. By hand:
+`scripts/landing-tests.sh attnd-linked`.

@@ -54,7 +54,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: native
+          workspaces: |
+            native
+            rust/attnd-linked
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Node.js
@@ -88,6 +90,12 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Cargo test
+        run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
+
+      - name: Cargo test attnd-linked
+        working-directory: rust/attnd-linked
+        env:
+          CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/rust/attnd-linked/target
         run: go tool test-history capture cargo -- --locked --no-fail-fast --workspace
 
       - name: Wire suite acting as Linux

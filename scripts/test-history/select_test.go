@@ -375,7 +375,7 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	t.Setenv("CARGO_TERM_COLOR", "always")
 	repo := newCheckout(t)
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
-	repo.write("scripts/landing-tests", "group native ^native/\ncargo .\n")
+	repo.write("scripts/landing-tests", "group native ^native/\ncargo .\ngroup attnd-linked ^rust/attnd-linked/\ncargo rust/attnd-linked\n")
 	repo.write("native/.gitignore", "/target\n")
 	repo.write("native/Cargo.toml", "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n")
 	repo.write("native/crates/good/Cargo.toml", "[package]\nname = \"good\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
@@ -398,6 +398,7 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 
 	repo.git("checkout", "-q", "-b", "change")
 	repo.write("native/crates/good/src/lib.rs", fmt.Sprintf(cargoTestSource, "true")+"\npub fn more() {}\n")
+	repo.write("rust/attnd-linked/Cargo.toml", "[workspace]\n")
 	out, code := repo.history("select", "--main", "main", "--json")
 	if code != 0 {
 		t.Fatalf("select exited %d", code)
@@ -405,6 +406,9 @@ func TestACargoTestThatFailedOnMainRunsByNameUntilItClears(t *testing.T) {
 	selection := decode[testhistory.Selection](t, out)
 	if suite := choiceOf(t, selection, "cargo ."); !suite.Baseline || suite.Status != testhistory.Selected {
 		t.Fatalf("the whole native suite is the baseline: %+v", suite)
+	}
+	if linked := choiceOf(t, selection, "cargo rust/attnd-linked"); !linked.Baseline || linked.Status != testhistory.Selected || linked.Command != "(cd rust/attnd-linked && cargo test --workspace)" {
+		t.Fatalf("a change under rust/attnd-linked runs that workspace's whole suite from its own directory: %+v", linked)
 	}
 	failed := choiceOf(t, selection, "cargo good --lib")
 	if failed.Status != testhistory.Selected || failed.Standing == nil || failed.Standing.PassesSince != 1 {

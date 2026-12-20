@@ -340,6 +340,11 @@ printf '\n' >native/crates/attn-app/tests/wire/settings/example.rs
 gate 'Wire test change'
 expect_checks 'land --group native' 'lint-harness-apps check-native NATIVE_CLIPPY=' "landing-tests $selected_units" 'cargo in native: test -p attn-app --test wire -- wire::settings::example:: RUNE_PLATFORM=linux' sync
 
+mkdir -p rust/attnd-linked/bridge-transport/src
+printf '\n' >rust/attnd-linked/bridge-transport/src/lib.rs
+gate 'Linked crate change'
+expect_checks 'land --group attnd-linked' "landing-tests $selected_units" sync
+
 mkdir -p mobile/core/src
 printf 'export {};\n' >mobile/core/src/example.ts
 gate 'Phone change'
@@ -707,10 +712,15 @@ mkdir -p native
 scripts/landing-tests.sh --unit 'cargo example --lib' --unit 'cargo .' --unit 'cargo example --test wire' >"$work/output"
 [ "$(grep -c . "$LAND_CHECK_LOG")" = 1 ] && grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo . did not run the whole workspace once, from native/, in place of the narrower cargo units' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 : >"$LAND_CHECK_LOG"
+mkdir -p rust/attnd-linked
+: >"$LAND_CHECK_LOG"
+scripts/landing-tests.sh --unit 'cargo .' --unit 'cargo rust/attnd-linked' >"$work/output"
+grep -qE '^capture in native: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" && grep -qE '^capture in attnd-linked: cargo --receipt-out [^ ]+ -- --no-fail-fast --workspace$' "$LAND_CHECK_LOG" || { echo 'cargo rust/attnd-linked did not run its whole workspace from rust/attnd-linked/ beside the native one' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
+: >"$LAND_CHECK_LOG"
 scripts/landing-tests.sh --unit 'cargo example --test wire' >"$work/output"
 grep -qF -- "--unit cargo example --test wire --receipt-out" "$LAND_CHECK_LOG" && grep -qF -- '-- --no-fail-fast -p example --test wire' "$LAND_CHECK_LOG" || { echo 'a cargo unit did not run its own target' >&2; cat "$LAND_CHECK_LOG" >&2; exit 1; }
 if scripts/landing-tests.sh --unit 'cargo example' >"$work/output" 2>&1; then echo 'a cargo unit without a target ran' >&2; exit 1; fi
-expect_output "'cargo .', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+expect_output "'cargo .', 'cargo rust/attnd-linked', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 
 # Failing Go and cargo units print diagnostic repro and history commands rather than a single-run rerun.
 cat >"$work/bin/go" <<'EOF'
@@ -753,5 +763,10 @@ if LAND_SUMMARY_KIND=cargo scripts/landing-tests.sh --unit 'cargo example --test
 fi
 expect_output 'repro: (cd native && cargo test -p example --test wire)'
 expect_output "history: go tool test-history explain --test 'cargo example --test wire'"
+if LAND_SUMMARY_KIND=cargo scripts/landing-tests.sh --unit 'cargo rust/attnd-linked' >"$work/output" 2>&1; then
+  echo 'a failing unit of the attnd-linked workspace exited 0' >&2
+  exit 1
+fi
+expect_output 'repro: (cd rust/attnd-linked && cargo test -p example --test wire)'
 
 echo 'landing fast gate: OK'

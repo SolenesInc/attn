@@ -69,7 +69,7 @@ func checkLandingUnit(unit string) error {
 		return fmt.Errorf("%q: want \"go <package> <TestName>\"", unit)
 	case runner == RunnerCargo:
 		if _, ok := cargoTestArgs(unit); !ok {
-			return fmt.Errorf("%q: want \"cargo .\", \"cargo <package> --lib\", \"cargo <package> --doc\" or \"cargo <package> --test|--bin <name>\"", unit)
+			return fmt.Errorf("%q: want \"cargo .\", \"cargo rust/attnd-linked\", \"cargo <package> --lib\", \"cargo <package> --doc\" or \"cargo <package> --test|--bin <name>\"", unit)
 		}
 	}
 	return nil
@@ -102,7 +102,14 @@ func RecipeCommand(unit string) string {
 		return fmt.Sprintf("./scripts/test-go.sh --packages -count=1 -run '^%s$' %s", fields[2], fields[1])
 	}
 	args, _ := cargoTestArgs(unit)
-	return "(cd native && cargo test " + strings.Join(args, " ") + ")"
+	return "(cd " + cargoWorkspace(unit) + " && cargo test " + strings.Join(args, " ") + ")"
+}
+
+func cargoWorkspace(unit string) string {
+	if unit == CargoLinkedSuiteUnit {
+		return "rust/attnd-linked"
+	}
+	return "native"
 }
 
 func (list RecipeList) Named(names []string) ([]Group, error) {
@@ -125,7 +132,7 @@ func (list RecipeList) Named(names []string) ([]Group, error) {
 func cargoTestArgs(unit string) ([]string, bool) {
 	fields := strings.Fields(unit)
 	switch {
-	case unit == CargoSuiteUnit:
+	case unit == CargoSuiteUnit || unit == CargoLinkedSuiteUnit:
 		return []string{"--workspace"}, true
 	case len(fields) == 3 && (fields[2] == "--lib" || fields[2] == "--doc"):
 		return []string{"-p", fields[1], fields[2]}, true

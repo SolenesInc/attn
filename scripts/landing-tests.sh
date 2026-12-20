@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 list=scripts/landing-tests
 groups="$(awk '$1 == "group" { print $2 }' "$list")"
 usage="usage: scripts/landing-tests.sh [--no-go-vet] <group>... | --unit '<unit>'...; groups: $(paste -sd' ' - <<<"$groups")"
-cargo_unit_shape="'cargo .', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
+cargo_unit_shape="'cargo .', 'cargo rust/attnd-linked', 'cargo <package> --lib', 'cargo <package> --doc' or 'cargo <package> --test|--bin <name>'"
 go_vet_options=()
 if [ "${1:-}" = --no-go-vet ]; then
   go_vet_options=(-vet=off)
@@ -21,7 +21,7 @@ if [ "$1" = --unit ]; then
     [ "$1" = --unit ] && [ "$#" -ge 2 ] || { echo "$usage" >&2; exit 2; }
     read -r -a fields <<<"$2"
     case "${fields[0]}:${#fields[@]}:${fields[2]-${fields[1]-}}" in
-      go:3:* | cargo:2:. | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin) entries+="${fields[*]}"$'\n' ;;
+      go:3:* | cargo:2:. | cargo:2:rust/attnd-linked | cargo:3:--lib | cargo:3:--doc | cargo:4:--test | cargo:4:--bin) entries+="${fields[*]}"$'\n' ;;
       *) echo "landing tests: $2 is not a unit; units are 'go <package> <TestName>', $cargo_unit_shape" >&2; exit 2 ;;
     esac
     shift 2
@@ -39,8 +39,11 @@ else
 fi
 
 cargo_suite="cargo ."
+cargo_linked_suite="cargo rust/attnd-linked"
+is_cargo_suite() { [ "$1" = "$cargo_suite" ] || [ "$1" = "$cargo_linked_suite" ]; }
+cargo_workspace() { if [ "$1" = "$cargo_linked_suite" ]; then echo rust/attnd-linked; else echo native; fi; }
 if grep -qxF -- "$cargo_suite" <<<"$entries"; then
-  entries="$(awk -v suite="$cargo_suite" '$1 != "cargo" || $0 == suite' <<<"$entries")"
+  entries="$(awk -v suite="$cargo_suite" -v linked="$cargo_linked_suite" '$1 != "cargo" || $0 == suite || $0 == linked' <<<"$entries")"
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/attn-landing-tests.XXXXXX")"
@@ -60,13 +63,13 @@ summarize() {
     status=1
   fi
   awk '$1 != "PASS" && $1 != "SKIP"' "$lines" >"$work/unsettled"
-  if [ "$*" = "$cargo_suite" ]; then
+  if is_cargo_suite "$*"; then
     cat "$work/unsettled" >>"$summary"
     passed="$(awk '$1 == "PASS"' "$lines" | wc -l | tr -d ' ')"
     if [ "$passed" -eq 0 ]; then
       echo "MISSING $* - the run reported nothing that passed" | tee -a "$summary" >>"$work/unsettled"
     else
-      echo "PASS $cargo_suite: $passed test targets" >>"$summary"
+      echo "PASS $*: $passed test targets" >>"$summary"
     fi
   else
     cat "$lines" >>"$summary"
@@ -135,31 +138,33 @@ settle_all_go_units() {
 cargo_entries="$(awk '$1 == "cargo"' <<<"$entries")"
 awk '$1 == "cargo" { print NR, $0 }' <<<"$entries" >"$work/cargo-units"
 run_cargo_units() {
-  local run unit fields args unit_options status
+  local run unit fields args unit_options status workspace
   while read -r run unit; do
     read -r -a fields <<<"$unit"
+    workspace="$(cargo_workspace "$unit")"
     args=(--workspace)
     unit_options=()
-    if [ "$unit" != "$cargo_suite" ]; then
+    if ! is_cargo_suite "$unit"; then
       args=(-p "${fields[@]:1}")
       unit_options=(--unit "$unit")
     fi
-    echo "landing tests: cargo test ${args[*]} (in native/)"
+    echo "landing tests: cargo test ${args[*]} (in $workspace/)"
     status=0
-    (cd native && go tool test-history capture cargo ${unit_options[@]+"${unit_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
+    (cd "$workspace" && go tool test-history capture cargo ${unit_options[@]+"${unit_options[@]}"} --receipt-out "$work/cargo-$run.json" -- --no-fail-fast "${args[@]}") >"$work/cargo-$run.log" 2>&1 || status=$?
     echo "$status" >"$work/cargo-$run.status"
   done <"$work/cargo-units"
 }
 settle_cargo_units() {
-  local run unit
+  local run unit workspace
   while read -r run unit; do
+    workspace="$(cargo_workspace "$unit")"
     if ! summarize "$work/cargo-$run.json" "$(cat "$work/cargo-$run.status")" "$unit"; then
       failed=1
       cat "$work/cargo-$run.log" >&2
-      awk '$1 != "PASS" && $1 != "SKIP" {
-        if ($3 == ".") {
-          print "repro: (cd native && cargo test --workspace)"
-          print "history: go tool test-history explain --test '\''cargo .'\''"
+      awk -v suite="$unit" -v workspace="$workspace" '$1 != "PASS" && $1 != "SKIP" {
+        if ($2 " " $3 == suite) {
+          print "repro: (cd " workspace " && cargo test --workspace)"
+          print "history: go tool test-history explain --test '\''" suite "'\''"
         } else {
           args = "-p " $3 " " $4
           unit = $2 " " $3 " " $4
@@ -167,7 +172,7 @@ settle_cargo_units() {
             args = args " " $5
             unit = unit " " $5
           }
-          print "repro: (cd native && cargo test " args ")"
+          print "repro: (cd " workspace " && cargo test " args ")"
           print "history: go tool test-history explain --test '\''" unit "'\''"
         }
       }' "$work/lines" >>"$work/reruns"

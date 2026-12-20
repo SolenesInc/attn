@@ -11,6 +11,7 @@
 #
 #   go <package> <TestName>   a top-level Go test and its subtests
 #   cargo .                   the whole native/ workspace, in one run
+#   cargo rust/attnd-linked   the whole rust/attnd-linked workspace, in one run
 #   cargo <package> --lib     a native/ crate's unit tests; also --doc
 #   cargo <package> --test <name>   a native/ test target; also --bin <name>
 #
@@ -97,3 +98,6 @@ go ./internal/daemon TestAPhoneOfEveryHomeGatewayAPIKeepsWorkingAgainstThisHome
 
 group native ^native/|^internal/protocol/schema/|^cli/protocol/|^internal/colors/schemes/|^internal/livedoc/testdata/
 cargo .
+
+group attnd-linked ^rust/attnd-linked/
+cargo rust/attnd-linked

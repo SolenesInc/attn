@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-const CargoSuiteUnit = "cargo ."
+const (
+	CargoSuiteUnit       = "cargo ."
+	CargoLinkedSuiteUnit = "cargo rust/attnd-linked"
+)
 
 type cargoMessage struct {
 	Reason     string      `json:"reason"`

@@ -235,6 +235,7 @@ func (t tree) inventory() (testhistory.Inventory, error) {
 		}
 	}
 	inventory[testhistory.CargoSuiteUnit] = true
+	inventory[testhistory.CargoLinkedSuiteUnit] = true
 	return inventory, nil
 }
 
