@@ -607,6 +607,9 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
                 tile.doors.borrow_mut().held.clear();
             }
             tile.shown.set(here);
+            if here {
+                tile.screen.keep_keyboard(tx);
+            }
         }
         let mut cheapest_first: Vec<&Rc<Tile<K>>> = tiles
             .iter()

@@ -133,8 +133,15 @@ struct List {
     keys: Option<Rc<[String]>>,
     sectioned: HashMap<Shows, Rc<[String]>>,
     rows_by_sections: HashMap<Shows, Rc<[Row]>>,
-    drawn: Vec<(Shows, Option<Press>)>,
+    drawn: Vec<(String, Shows, Option<Press>)>,
+    held: Option<Held>,
     moved: u64,
+}
+
+/// The drawn list of a kept list that holds the keyboard, and whether it lost it by emptying.
+struct Held {
+    key: String,
+    emptied: bool,
 }
 
 impl List {
@@ -154,6 +161,7 @@ impl List {
             sectioned: HashMap::new(),
             rows_by_sections: HashMap::new(),
             drawn: Vec::new(),
+            held: None,
             moved: 0,
         }
     }
@@ -260,7 +268,9 @@ impl List {
     /// The keys the list's cursor walks: those of every `ui.list` the last render drew from this
     /// list, in the order it drew them.
     fn walked(&mut self) -> Vec<String> {
-        let drawn: Vec<Shows> = self.drawn.iter().map(|(shows, _)| shows.clone()).collect();
+        let drawn: Vec<Shows> = (self.drawn.iter())
+            .map(|(_, shows, _)| shows.clone())
+            .collect();
         (drawn.iter())
             .flat_map(|shows| self.keys_in(shows).to_vec())
             .collect()
@@ -270,8 +280,58 @@ impl List {
     fn open_of(&mut self, key: &str) -> Option<Press> {
         let drawn = self.drawn.clone();
         (drawn.into_iter())
-            .find(|(shows, _)| self.keys_in(shows).iter().any(|k| k == key))
-            .and_then(|(_, open)| open)
+            .find(|(_, shows, _)| self.keys_in(shows).iter().any(|k| k == key))
+            .and_then(|(_, _, open)| open)
+    }
+
+    /// Which drawn list should hold the keyboard now that `focused` does. A list that holds it
+    /// and empties draws 0 high and loses it, so another drawn list with rows takes it, and the
+    /// emptied one takes it back once it has rows again; focus moved anywhere else is left alone.
+    fn keyboard_to(&mut self, focused: Option<&str>) -> Option<String> {
+        let drawn: Vec<(String, Shows)> = (self.drawn.iter())
+            .map(|(key, shows, _)| (key.clone(), shows.clone()))
+            .collect();
+        if let Some((key, _)) = drawn.iter().find(|(key, _)| Some(key.as_str()) == focused) {
+            self.held = Some(Held {
+                key: key.clone(),
+                emptied: false,
+            });
+            return None;
+        }
+        if focused.is_some() {
+            self.held = None;
+            return None;
+        }
+        let held = self.held.take()?;
+        let shows = &drawn.iter().find(|(key, _)| *key == held.key)?.1;
+        if !self.rows_in(shows).is_empty() {
+            if !held.emptied {
+                return None;
+            }
+            let key = held.key;
+            self.held = Some(Held {
+                key: key.clone(),
+                emptied: false,
+            });
+            return Some(key);
+        }
+        let other = (drawn.iter()).find(|(_, shows)| !self.rows_in(shows).is_empty());
+        match other {
+            Some((key, _)) => {
+                self.held = Some(Held {
+                    key: key.clone(),
+                    emptied: false,
+                });
+                Some(key.clone())
+            }
+            None => {
+                self.held = Some(Held {
+                    emptied: true,
+                    ..held
+                });
+                None
+            }
+        }
     }
 
     fn forget_heads_of_empty_sections(&mut self) {
@@ -461,6 +521,16 @@ impl Screen {
             .borrow()
             .iter()
             .any(|list| list.shown && !list.clocked.is_empty())
+    }
+
+    /// Keeps the keyboard with a kept list whose focused `ui.list` emptied.
+    pub(crate) fn keep_keyboard(&self, tx: &mut Tx) {
+        let focused = tx.focused().map(str::to_owned);
+        for list in self.lists.borrow_mut().iter_mut() {
+            if let Some(key) = list.keyboard_to(focused.as_deref()) {
+                tx.focus(key, false);
+            }
+        }
     }
 
     /// Forgets which lists the last render drew, before the script renders again.
@@ -724,7 +794,7 @@ impl Screen {
             .unwrap_or_default();
         let Some((moved, rows)) = (self.lists.borrow_mut().get_mut(id)).map(|list| {
             list.shown = true;
-            list.drawn.push((shows.clone(), open.clone()));
+            list.drawn.push((key.clone(), shows.clone(), open.clone()));
             let mut h = DefaultHasher::new();
             (list.moved, &shows).hash(&mut h);
             (h.finish(), list.rows_in(&shows))

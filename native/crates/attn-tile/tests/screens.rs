@@ -891,3 +891,52 @@ fn lists_in_one_scroll_draw_their_sections_in_the_order_named_and_one_cursor_wal
         said(&window)
     );
 }
+
+#[test]
+fn a_focused_list_that_empties_hands_the_keys_to_another_list_of_its_kept_list_and_back() {
+    let mut window = Window::screen("items", SHARED);
+    window.update(|world| {
+        world.scripts.apply(
+            (1..=4)
+                .map(|rank| item(&format!("r{rank}"), rank))
+                .collect(),
+        )
+    });
+    window.frames(3);
+    let (x, y) = window.rt.find("first").expect("the first list is drawn");
+    window.rt.pointer_down(x, y);
+    window.rt.pointer_up(x, y);
+    window.frames(1);
+    down(&mut window, 1);
+    assert!(said(&window).contains("at item r1"), "{}", said(&window));
+
+    window.update(|world| {
+        world.scripts.apply(vec![
+            Change::remove(vec!["t".into(), "items".into(), "id-r1".into()]),
+            Change::remove(vec!["t".into(), "items".into(), "id-r3".into()]),
+        ])
+    });
+    window.frames(3);
+    down(&mut window, 1);
+    assert!(
+        said(&window).contains("at item r2"),
+        "Down walks the other list once the focused one empties: {}",
+        said(&window)
+    );
+
+    window.update(|world| {
+        world.scripts.apply(vec![
+            Change::remove(vec!["t".into(), "items".into(), "id-r2".into()]),
+            Change::remove(vec!["t".into(), "items".into(), "id-r4".into()]),
+        ])
+    });
+    window.frames(3);
+    window.update(|world| world.scripts.apply(vec![item("r2", 2)]));
+    window.frames(3);
+    down(&mut window, 1);
+    assert!(
+        said(&window).contains("at item r2"),
+        "a list that emptied with nothing else to take the keys takes them back once it has rows: {}",
+        said(&window)
+    );
+}
