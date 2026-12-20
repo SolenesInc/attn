@@ -25,9 +25,6 @@ mutant drop-argv capture.argv:--plugin-dir-no-mcp=
 mutant swap-argv capture.argv:--settings+ capture.argv:--await-claim
 	request: a prewarm scenario whose Options.settings the SDK writes as --settings (a settings path, or inline settings initialize does not deliver), to pin --await-claim after it; every lifecycle/spare-* prewarm spawns with no --settings
 
-branch spare.go ClaimSessionRequest.Subtype: return "claim_session" }
-	reason: ClaimSessionRequest is the lifecycle family's planned stub for prewarm()'s claim (s-4hq103); no judge scenario sends claim_session until that family ports it
-
 mutant swap-argv capture.argv:--thinking= capture.argv:--max-thinking-tokens=
 	request: a sweep case with thinking and a maxThinkingTokens that writes --max-thinking-tokens= on its own (such as {type: 'adaptive'} with 1024), to show whether the SDK writes both tokens and in which order; maxThinkingTokens+thinking#0 uses 0, which writes no token of its own
 
@@ -317,9 +314,6 @@ branch initialize_settings.go readFlagSettings: return settingsLayer{}, &OptionE
 
 branch initialize_settings.go readFlagSettings: return settingsLayer{}, &OptionError{Option: "sandbox", Reason: "sandbox is not a JSON object: " + err.Error()}
 	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it
-
-branch initialize_settings.go sandboxList: entries = []json.RawMessage{}
-	request: a sweep case whose settings' sandbox.filesystem.allowRead entries are all removed by the sandbox option's filesystem.denyRead, so the list the SDK writes then is pinned
 
 branch initialize_spawn.go SystemPrompt.UnmarshalJSON: return err
 	reason: a value of a JSON type sdk.d.ts does not allow for this option, which a TypeScript caller cannot pass; only a Go caller or a scenario typo reaches it

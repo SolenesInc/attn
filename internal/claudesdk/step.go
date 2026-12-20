@@ -327,10 +327,6 @@ type answeredAlone interface {
 	answerAlone(s *State) (Answer, bool)
 }
 
-// emptyAnswered is an inbound request the SDK answers when its callback returns null or undefined; any other request
-// gets no answer then.
-type emptyAnswered interface{ answersEmpty() }
-
 func subtypeOf(request json.RawMessage) json.RawMessage {
 	var r struct {
 		Subtype json.RawMessage `json:"subtype"`
@@ -348,6 +344,8 @@ func controlError(id, message, code string) []byte {
 	return controlResponse(ControlErrorResponse{Subtype: "error", RequestID: id, Error: message, Code: code})
 }
 
+// isEmptyAnswer is a callback that returned null or undefined: the SDK answers a hook with it and any other callback
+// with nothing (hooks/null-answer, hooks/undefined-answer, mcp/elicitation-null-answer, permissions/null-answer-then-interrupt).
 func isEmptyAnswer(result json.RawMessage) bool { return result == nil || string(result) == "null" }
 
 func controlSuccess(id string, response json.RawMessage) []byte {
@@ -391,7 +389,7 @@ func (s *State) answer(ev Answer, to Effects) {
 			s.write(to, controlError(a.ID, err.Error(), ""))
 			return
 		}
-		if _, ok := req.(emptyAnswered); !ok && isEmptyAnswer(ev.Result) {
+		if _, hook := req.(HookCallbackRequest); !hook && isEmptyAnswer(ev.Result) {
 			return
 		}
 		body, err := req.Response(ev.Result)

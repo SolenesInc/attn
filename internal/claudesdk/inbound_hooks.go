@@ -38,9 +38,6 @@ func (r HookCallbackRequest) Input() json.RawMessage {
 func (HookCallbackRequest) Response(answer json.RawMessage) (json.RawMessage, error) {
 	return answer, nil
 }
-
-func (HookCallbackRequest) answersEmpty() {}
-
 func (r HookCallbackRequest) answerAlone(s *State) (Answer, bool) {
 	if slices.Contains(s.d.Hooks.CallbackIDs, r.CallbackID) {
 		return Answer{}, false

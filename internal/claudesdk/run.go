@@ -60,13 +60,8 @@ func runCeiling(env []string) (ceiling time.Duration, none bool) {
 		if !ok {
 			continue
 		}
-		ms, err := strconv.ParseInt(value, 10, 64)
-		switch {
-		case err != nil || ms < 0:
-		case ms == 0:
-			return 0, true
-		default:
-			return time.Duration(ms) * time.Millisecond, false
+		if ms, err := strconv.ParseInt(value, 10, 64); err == nil && ms >= 0 {
+			return time.Duration(ms) * time.Millisecond, ms == 0
 		}
 	}
 	return 0, false
