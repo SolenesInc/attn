@@ -1,0 +1,3 @@
+**Chats show their compactions and how full they are (desktop).** A compaction now draws as a centred line with the compaction mark, the daemon's words and the time, in every detail preset (grey when done, the working colour while it runs, the warning colour when it failed). The state line says "Compacting for 18s" and shows a context meter "212k / 258k" with a tick where the harness compacts by itself. This is the desktop half of U1 of the long-conversations plan (s-zswk8h); the daemon half (U1a, s-ttvqq5) fills the new wire fields, so until it lands nothing sends them.
+
+![Picture 7 beside the built scene](https://land-feed.caketroll.cloud/m/SolenesInc/attn/ca666f59f208f33d6d3ea6333036faa0e86285feee3445cbc1a188561b41b875.png)
