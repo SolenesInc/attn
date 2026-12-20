@@ -2,7 +2,7 @@
 //! frame for each reference tile, an animated neighbor beside each hostile tile, 20 animated
 //! tiles with and without their accounts, canvas operations, and a hidden tile's CPU.
 //!
-//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface]... [--reps N]
+//!     cargo run --release -p attn-tile --example measure -- [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface|cards]... [--reps N]
 //!
 //! "update" is the drawing thread's CPU time for one `Runtime::frame`: poll, scripts, view,
 //! commit, layout and paint lists, before any GPU work. It is fed back to the tiles' accounts as
@@ -11,6 +11,8 @@
 //! `list` and `nested` time module code at 1,000 sessions and at 200 chats of 50 messages
 //! (`attn_tile::timing`), each case at least `--reps` times (1,000 by default). `surface` times a
 //! 4,000-node surface drawn by `ui.surface` beside a Luau screen that walks the same nodes.
+//! `cards` scrolls a chat of 200 and of 1,000 entries, every tenth a card, with one script for
+//! each card and with one script for every card.
 
 #[path = "../tests/world/mod.rs"]
 #[allow(dead_code)]
@@ -18,6 +20,9 @@ mod world;
 
 #[path = "measure/surfaces.rs"]
 mod surfaces;
+
+#[path = "measure/cards.rs"]
+mod cards;
 
 use world::{FRAME, Window, inline, tile};
 
@@ -400,7 +405,7 @@ fn main() {
     let run = |name: &str| all || asked.iter().any(|a| a == name);
     if asked.iter().any(|a| a == "--help" || a == "-h") {
         println!(
-            "measure [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface]... [--reps N]: prints markdown tables; no section runs all"
+            "measure [frames|hostile|twenty|desktop|ops|hidden|list|nested|surface|cards]... [--reps N]: prints markdown tables; no section runs all"
         );
         return;
     }
@@ -424,6 +429,9 @@ fn main() {
     }
     if run("surface") {
         surfaces::surfaces(reps);
+    }
+    if run("cards") {
+        cards::cards();
     }
     use attn_tile::timing::Case;
     let cases: Vec<Case> = Case::ALL

@@ -18,6 +18,7 @@ pub struct World {
     pub scripts: Scripts<World>,
     pub tiles: Vec<(String, ViewPartScript)>,
     pub screens: Vec<(String, Arc<BTreeMap<String, String>>)>,
+    pub subjects: BTreeMap<String, Data>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     pub asked: Vec<Asked>,
@@ -114,6 +115,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         None,
                         Given {
                             dark: true,
+                            subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
                             ..Given::default()
                         },
                     )),
@@ -183,6 +185,7 @@ impl Window {
             shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
             tiles,
             screens: Vec::new(),
+            subjects: BTreeMap::new(),
             update_ms: 0.0,
             asked: Vec::new(),
             called: Vec::new(),
