@@ -302,7 +302,8 @@ fn sidebar_target(state: &State, drag: &LeafDrag, path: &str) -> Option<Target> 
     if path.split('/').any(|s| s == "sidebar.new_desktop") {
         return Some(Target::NewDesktop);
     }
-    let desktop = crate::sidebar::desktop_at(state, path)?;
+    let desktop = crate::module::desktop_at(state, path)
+        .or_else(|| crate::sidebar::desktop_at(state, path))?;
     (desktop != drag.source.desktop()).then_some(Target::Desktop(desktop))
 }
 

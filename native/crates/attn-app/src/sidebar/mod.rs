@@ -164,7 +164,9 @@ pub fn rows_built() -> usize {
 }
 
 pub(crate) fn drop_scope(state: &State) -> &'static str {
-    if actions::queue_flow(state) && state.window.sidebar_hidden {
+    if crate::module::draws_sidebar(state) {
+        "module.sidebar"
+    } else if actions::queue_flow(state) && state.window.sidebar_hidden {
         "titlebar"
     } else {
         "sidebar"

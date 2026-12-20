@@ -790,6 +790,24 @@ impl<S: 'static, K: Ord + Hash + Clone> Scripts<S, K> {
         self.shared.set_now(now);
     }
 
+    /// The harness logos `ui.logo` draws, which `logos` makes when `revision` differs from the
+    /// last one given.
+    pub fn set_logos(&self, revision: u64, logos: impl FnOnce() -> crate::screen::Logos) {
+        self.shared.set_logos(revision, logos);
+    }
+
+    /// The desktop of the screen at `key`'s `ui.drop` that a part on `path` lies in, a path of
+    /// element keys joined by slashes.
+    pub fn drop_at(&self, key: &K, path: &str) -> Option<String> {
+        let tiles = self.tiles.borrow();
+        let doors = tiles.get(key)?.doors.borrow();
+        (path.split('/').rev()).find_map(|segment| {
+            (doors.drops.iter())
+                .find(|(drop, _)| rune::path_segment(drop) == segment)
+                .map(|(_, desktop)| desktop.clone())
+        })
+    }
+
     /// The keys of the first list the screen at `key` declared, in its order.
     pub fn order(&self, key: &K) -> Option<Rc<[String]>> {
         self.tiles.borrow().get(key)?.screen.order_keys()
@@ -1127,6 +1145,7 @@ fn surface<S: 'static, K>(
         reduced_motion,
         tile.account.borrow().strikes.len(),
         tile.screen.revision(),
+        tile.screen.logos_at(),
         &typed,
     )
         .hash(&mut h);

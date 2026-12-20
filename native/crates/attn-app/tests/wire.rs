@@ -96,6 +96,7 @@ mod wire {
     mod migration_failure;
     mod module_commands;
     mod module_data;
+    mod module_drops;
     mod module_menus;
     mod module_screens;
     mod modules;

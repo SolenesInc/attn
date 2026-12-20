@@ -12,7 +12,7 @@ use attn_testkit::{Daemon, Request, Target, World, key_event};
 use serde_json::{Value, json};
 
 /// Wide enough for two tiles at the narrowest width, and too narrow for three.
-const TWO_FIT: (f32, f32) = (1600.0, 900.0);
+pub(super) const TWO_FIT: (f32, f32) = (1600.0, 900.0);
 
 fn agent(desktop: &str, id: &str) -> DesktopPane {
     DesktopPane {
@@ -83,7 +83,7 @@ fn daemon(desktops: Vec<Desktop>) -> Daemon {
     Daemon::scripted().state(initial(desktops))
 }
 
-fn initial(desktops: Vec<Desktop>) -> InitialStateMessage {
+pub(super) fn initial(desktops: Vec<Desktop>) -> InitialStateMessage {
     let sessions = desktops
         .iter()
         .flat_map(|d| d.panes.iter())
@@ -139,7 +139,7 @@ fn width(world: &World, leaf: &str) -> f32 {
 
 /// Each command `cmd` the app sent, without its request id.
 /// What the app sent for `cmd` after `start` opened the current desktop from home.
-fn sent(world: &World, cmd: &str) -> Vec<Value> {
+pub(super) fn sent(world: &World, cmd: &str) -> Vec<Value> {
     let opening = usize::from(cmd == "desktop_set_current");
     world
         .daemon
@@ -1467,7 +1467,7 @@ fn a_drag_ends_when_the_tile_it_drags_leaves_the_desktop() {
     assert!(sent(&world, "desktop_move_leaf").is_empty());
 }
 
-fn two_desktops() -> Vec<Desktop> {
+pub(super) fn two_desktops() -> Vec<Desktop> {
     vec![
         four_in_a_row("a"),
         desktop(2, "x", Some(row([pane("x"), pane("y")]))),

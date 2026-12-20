@@ -70,16 +70,42 @@ pub(crate) const PLACE: &str = "__place";
 pub(crate) const ROW: &str = "__row";
 pub(crate) const HEAD: &str = "__head";
 
-/// What every screen of a window reads: attn's kept data, and the time as RFC 3339 in UTC.
+/// What every screen of a window reads: attn's kept data, the time as RFC 3339 in UTC, and the
+/// logos of the harnesses.
 #[derive(Default)]
 pub struct Shared {
     pub(crate) kept: RefCell<Kept>,
     now: RefCell<String>,
     now_s: Cell<i64>,
     row_ms: Cell<f64>,
+    logos: RefCell<Logos>,
+    logos_at: Cell<Option<u64>>,
+}
+
+/// Each harness's logo by harness id, and the logo of a harness the host does not know.
+#[derive(Default)]
+pub struct Logos {
+    pub of: HashMap<String, rune::IconSource>,
+    pub other: Option<rune::IconSource>,
 }
 
 impl Shared {
+    pub(crate) fn set_logos(&self, revision: u64, logos: impl FnOnce() -> Logos) {
+        if self.logos_at.get() != Some(revision) {
+            self.logos_at.set(Some(revision));
+            *self.logos.borrow_mut() = logos();
+        }
+    }
+
+    pub(crate) fn logos_at(&self) -> Option<u64> {
+        self.logos_at.get()
+    }
+
+    pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
+        let logos = self.logos.borrow();
+        logos.of.get(harness).or(logos.other.as_ref()).cloned()
+    }
+
     pub(crate) fn apply(&self, changes: Vec<Change>) -> Touched {
         self.kept.borrow_mut().apply(changes)
     }
@@ -459,6 +485,14 @@ impl Screen {
         self.revision.get()
     }
 
+    pub(crate) fn logos_at(&self) -> Option<u64> {
+        self.shared.logos_at()
+    }
+
+    pub(crate) fn logo(&self, harness: &str) -> Option<rune::IconSource> {
+        self.shared.logo(harness)
+    }
+
     fn moved(&self) {
         self.revision.set(self.revision.get().wrapping_add(1));
     }
@@ -813,7 +847,7 @@ impl Screen {
                 let list = &lists[id];
                 let selected = list.cursor.as_deref() == Some(key);
                 let mut h = DefaultHasher::new();
-                (list.versions.get(key), selected).hash(&mut h);
+                (list.versions.get(key), selected, screen.logos_at()).hash(&mut h);
                 if list.clocked.contains(key) {
                     minute.hash(&mut h);
                 }
@@ -833,7 +867,8 @@ impl Screen {
         let head = move |section: &str| {
             let key = format!("{HEAD_ROW}{section}");
             let mut h = DefaultHasher::new();
-            (moved, screen.lists.borrow()[id].versions.get(&key)).hash(&mut h);
+            let versions = screen.lists.borrow()[id].versions.get(&key).copied();
+            (moved, versions, screen.logos_at()).hash(&mut h);
             let memo = format!("{head_prefix}{key}");
             rune::memo::memo_with_hash(memo.clone(), h.finish(), || {
                 screen.build_head::<S>(id, section).key(memo)

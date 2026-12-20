@@ -21,6 +21,7 @@
 --   attn.notifications                  unread: number, critical: number, and critical_title: string
 --                                       while a critical notification is unread
 --   attn.phones      key: device id     Phone: each phone paired with the profile
+--   attn.drag                           from: string and to: string, the desktops of a tile dragged now
 
 export type Placement = {
 	desktop: string, -- the id of the desktop the agent is on

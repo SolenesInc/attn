@@ -34,6 +34,9 @@ pub(crate) struct Doors {
     pub(crate) held: HashSet<String>,
     pub(crate) keys: Vec<crate::nodes::TileKeys>,
     pub(crate) popovers: Vec<rune::El>,
+    /// Each `ui.drop` drawn since the screen started, by key, kept across renders as a list row
+    /// a render reuses runs no node.
+    pub(crate) drops: BTreeMap<String, String>,
     pub(crate) name: String,
     pub(crate) typed: BTreeMap<String, rune::TextEdit>,
     pub(crate) fence_hits: Vec<String>,

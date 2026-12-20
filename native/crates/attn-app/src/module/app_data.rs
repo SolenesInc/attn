@@ -42,6 +42,17 @@ pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {
     fed
 }
 
+pub(super) fn drag(drag: Option<&(String, Option<String>)>) -> BTreeMap<String, Data> {
+    let Some((from, to)) = drag else {
+        return BTreeMap::new();
+    };
+    let mut fed = BTreeMap::from([("from".to_owned(), Data::from(from.as_str()))]);
+    if let Some(to) = to {
+        fed.insert("to".to_owned(), Data::from(to.as_str()));
+    }
+    fed
+}
+
 /// The phones paired with this profile, by device id.
 pub(super) fn phones(facts: &Facts) -> BTreeMap<String, Data> {
     let Some(phones) = facts.phones.as_ref().as_ref() else {

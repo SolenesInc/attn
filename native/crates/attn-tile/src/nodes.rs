@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use attn_ui::blocks::{MemberState, state_mark};
 use attn_ui::system::{Beside, Button, FieldState, IconSize, ListRow, Look, switch};
 use attn_ui::{Frame, Tokens};
 use rune::{Align, Drag, El, KeyEvent, Phase, PointerEvent, Side, Tx, canvas_with, col, el, row};
@@ -110,6 +111,8 @@ pub(crate) fn nodes<S: 'static>(
             list::<S>(screen.clone()),
             popover::<S>(doors.clone()),
             menu::<S>(doors.clone()),
+            drop_on(doors.clone()),
+            logo(screen.clone()),
             field::<S>(doors.clone(), fields, pastes),
         ]);
     }
@@ -141,6 +144,54 @@ fn icon() -> HostNode {
         Ok(attn_ui::system::glyph(drawn, size, ink))
     })
     .props(|n| matches!(n, "name" | "size" | "color"))
+}
+
+/// A script's `ui.drop({ key, desktop }, { ... })`: its children laid out as `ui.col` lays them,
+/// where a tile the person drags out of a desktop and lets go lands on the desktop `desktop`
+/// names.
+fn drop_on(doors: SharedDoors) -> HostNode {
+    HostNode::new("drop", move |args| {
+        let key = args.string("key").ok_or("ui.drop needs a key")?.to_owned();
+        let desktop = args
+            .string("desktop")
+            .ok_or("ui.drop needs desktop = the id of the desktop a tile dropped on it moves to")?
+            .to_owned();
+        doors.borrow_mut().drops.insert(key.clone(), desktop);
+        let children = std::mem::take(&mut args.children);
+        Ok(col().child(col().key(key).children(children)))
+    })
+    .props(|n| matches!(n, "key" | "desktop"))
+}
+
+/// A script's `ui.logo({ harness, state, label })`: the logo of the harness `harness` names, as
+/// attn's sidebar marks an agent, ringed by the agent's `state` when one is given.
+fn logo(screen: Rc<Screen>) -> HostNode {
+    HostNode::new("logo", move |args| {
+        let harness = args
+            .string("harness")
+            .ok_or("ui.logo needs harness = a harness id, such as an agent's harness")?;
+        let face = screen
+            .logo(harness)
+            .ok_or("ui.logo draws only where attn gives screens its harness logos")?;
+        let state = match args.string("state") {
+            None | Some("launching") => None,
+            Some("working") => Some(MemberState::Working),
+            Some("waiting_input") => Some(MemberState::Waiting),
+            Some("pending_approval") => Some(MemberState::Approval),
+            Some("scheduled") => Some(MemberState::Scheduled),
+            Some("idle" | "recoverable") => Some(MemberState::Idle),
+            Some(_) => Some(MemberState::Unknown),
+        };
+        let t = tokens(args.dark());
+        let mark = state_mark(face, state, t.bg_panel, &t);
+        let label = args.string("label").map(str::to_owned);
+        let el = row().center().role("img").child(mark);
+        Ok(match label {
+            Some(label) => el.label(label),
+            None => el.role("none"),
+        })
+    })
+    .props(|n| matches!(n, "harness" | "state" | "label"))
 }
 
 /// A script's `ui.well({ key }, { ... })`: its children held in the quiet tonal well attn's

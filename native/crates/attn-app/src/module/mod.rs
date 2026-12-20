@@ -206,6 +206,19 @@ fn sidebar_key(screen: &Screen) -> TileKey {
     }
 }
 
+/// The desktop a part of the sidebar screen on `path` takes a dragged tile to, by its `ui.drop`.
+pub(crate) fn desktop_at(state: &State, path: &str) -> Option<String> {
+    let screen = sidebar_drawn(state)?;
+    let desktop = state.views.scripts.drop_at(&sidebar_key(&screen), path)?;
+    (state.facts.desktops.iter())
+        .any(|d| d.id == desktop && in_profile(&state.facts, &d.profile_id))
+        .then_some(desktop)
+}
+
+pub(crate) fn draws_sidebar(state: &State) -> bool {
+    sidebar_drawn(state).is_some()
+}
+
 fn sidebar_drawn(state: &State) -> Option<Screen> {
     if crate::desktop::shows_an_agent_alone(state) || state.window.sidebar_hidden {
         return None;
@@ -421,6 +434,7 @@ pub(crate) struct Feed {
     phones_at: usize,
     phones_asked: bool,
     keymap_at: usize,
+    drag: Option<Option<(String, Option<String>)>>,
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -428,6 +442,7 @@ pub(crate) struct Seen<'a> {
     on_screen: Option<String>,
     tiles: Vec<String>,
     keymap: &'a Arc<crate::Keymap>,
+    drag: Option<(String, Option<String>)>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -576,6 +591,10 @@ impl Feed {
             self.notifications = Some(facts.notifications.clone());
             let notifications = app_data::notifications(&facts.notifications);
             self.slice("notifications", notifications, &mut changes);
+        }
+        if self.drag.as_ref() != Some(&seen.drag) {
+            self.slice("drag", app_data::drag(seen.drag.as_ref()), &mut changes);
+            self.drag = Some(seen.drag);
         }
         if at(&facts.crew) != self.crew_at {
             self.crew_at = at(&facts.crew);
@@ -782,6 +801,7 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
             })
             .unwrap_or_default(),
         keymap: &state.keymap,
+        drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
     };
     let changes = state.modules.feed(&state.facts, seen);
     if state.facts.phones.is_none()
@@ -794,6 +814,25 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
     if !changes.is_empty() {
         state.views.scripts.apply(changes);
     }
+    let logos_at = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        (state.logos.revision(), at(&state.facts.harnesses)).hash(&mut h);
+        h.finish()
+    };
+    state
+        .views
+        .scripts
+        .set_logos(logos_at, || attn_tile::screen::Logos {
+            of: (state.facts.harnesses.iter())
+                .map(|h| (h.id.clone(), crate::harness::logo::of(state, &h.id)))
+                .chain([(
+                    crate::harness::catalog::TERMINAL.to_owned(),
+                    crate::harness::logo::of(state, crate::harness::catalog::TERMINAL),
+                )])
+                .collect(),
+            other: Some(crate::harness::logo::of(state, "")),
+        });
     let second = state.wall_ms().div_euclid(1000);
     if Some(second) != state.modules.second {
         state.modules.second = Some(second);
