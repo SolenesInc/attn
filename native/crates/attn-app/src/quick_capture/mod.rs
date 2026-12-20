@@ -50,7 +50,9 @@ pub enum HandBack {
     KeptByAttn,
     HidAttn,
     AttnNotInFront,
-    Returned { accepted: bool },
+    Returned,
+    OriginGone,
+    Declined,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

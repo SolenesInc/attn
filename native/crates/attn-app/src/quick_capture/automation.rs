@@ -91,8 +91,9 @@ fn capture(panel: &Panel) -> Value {
             HandBack::KeptByAttn => "kept_by_attn",
             HandBack::HidAttn => "hid_attn",
             HandBack::AttnNotInFront => "attn_not_in_front",
-            HandBack::Returned { accepted: true } => "returned",
-            HandBack::Returned { accepted: false } => "refused",
+            HandBack::Returned => "returned",
+            HandBack::OriginGone => "origin_gone",
+            HandBack::Declined => "declined",
         }),
     })
 }

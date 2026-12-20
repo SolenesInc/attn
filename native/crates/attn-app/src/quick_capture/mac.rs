@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 
 use attn_automation::{Host, Inspection, Server};
 use attn_client::{Commands, Pulse, Store, Subscription};
-use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
+use objc2::{msg_send, sel};
 use objc2_foundation::{NSMouseInRect, NSPoint, NSRect};
 use rune::{AppHandle, DisplayTarget, OverlayPlacement, Shortcut, ShortcutId, WindowOptions};
 
@@ -143,9 +143,7 @@ impl Window for MacPanel {
             return HandBack::AttnNotInFront;
         }
         match front.pid {
-            Some(pid) => HandBack::Returned {
-                accepted: activate(pid),
-            },
+            Some(pid) => hand_back(pid),
             None => HandBack::NoOrigin,
         }
     }
@@ -236,15 +234,33 @@ fn frontmost_pid() -> Option<i32> {
     }
 }
 
-fn activate(pid: i32) -> bool {
+fn hand_back(pid: i32) -> HandBack {
     let Some(class) = AnyClass::get(c"NSRunningApplication") else {
-        return false;
+        return HandBack::OriginGone;
     };
-    // SAFETY: the receiver is a live object or nil, and the option is `0`: none.
-    unsafe {
-        let target: Option<Retained<AnyObject>> =
+    // SAFETY: class methods that return live objects or nil; `yieldActivationToApplication:` and
+    // `activateFromApplication:options:` exist from macOS 14, which `respondsToSelector:` checks;
+    // the option is `0`: none.
+    let accepted: bool = unsafe {
+        let origin: Option<Retained<AnyObject>> =
             msg_send![class, runningApplicationWithProcessIdentifier: pid];
-        target.is_some_and(|target| msg_send![&target, activateWithOptions: 0usize])
+        let Some(origin) = origin else {
+            return HandBack::OriginGone;
+        };
+        match shared_app() {
+            Some(app) if msg_send![&app, respondsToSelector: sel!(yieldActivationToApplication:)] =>
+            {
+                let _: () = msg_send![&app, yieldActivationToApplication: &*origin];
+                let current: Retained<AnyObject> = msg_send![class, currentApplication];
+                msg_send![&origin, activateFromApplication: &*current, options: 0usize]
+            }
+            _ => msg_send![&origin, activateWithOptions: 0usize],
+        }
+    };
+    if accepted {
+        HandBack::Returned
+    } else {
+        HandBack::Declined
     }
 }
 

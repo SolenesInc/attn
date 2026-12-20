@@ -123,7 +123,7 @@ impl quick_capture::Window for HeadlessPanel {
         self.shown.store(false, Ordering::Release);
         self.pulse.beat();
         if holding_keys {
-            quick_capture::HandBack::Returned { accepted: true }
+            quick_capture::HandBack::Returned
         } else {
             quick_capture::HandBack::KeptByAttn
         }
