@@ -693,16 +693,26 @@ func coalesceRuns(runs []Run) []Run {
 		return nil
 	}
 	var out []Run
+	var text strings.Builder
+	settle := func() {
+		if len(out) > 0 {
+			out[len(out)-1].Text = text.String()
+		}
+	}
 	for _, r := range runs {
 		if r.Text == "" {
 			continue
 		}
 		if len(out) > 0 && marksEqual(out[len(out)-1].Marks, r.Marks) {
-			out[len(out)-1].Text += r.Text
+			text.WriteString(r.Text)
 			continue
 		}
+		settle()
+		text.Reset()
+		text.WriteString(r.Text)
 		out = append(out, r)
 	}
+	settle()
 	return out
 }
 
