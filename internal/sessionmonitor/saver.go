@@ -57,10 +57,10 @@ func (m *Monitor) releaseSaveIfIdle(view View) {
 	}
 	m.lockCommit()
 	m.mu.Lock()
-	applying := m.conversationApplying != nil
+	awaitsApply := m.savesAwaitApplyLocked()
 	m.mu.Unlock()
 	var after func()
-	if !applying {
+	if !awaitsApply {
 		after = m.releaseSaveLocked(view)
 	}
 	m.unlockCommit()
@@ -85,9 +85,10 @@ func (m *Monitor) Session() protocol.SessionID {
 }
 
 type conversationApply struct {
-	revision uint64
-	applied  bool
-	done     chan struct{}
+	revision  uint64
+	resolving bool
+	applied   bool
+	done      chan struct{}
 }
 
 var headMoved = &conversationApply{done: closedChannel()}
@@ -96,6 +97,10 @@ func closedChannel() chan struct{} {
 	done := make(chan struct{})
 	close(done)
 	return done
+}
+
+func (m *Monitor) savesAwaitApplyLocked() bool {
+	return m.conversationApplying != nil && !m.conversationApplying.resolving
 }
 
 func (m *Monitor) publish(view View) bool {
@@ -135,11 +140,11 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.mu.Unlock()
 	if stopped || !m.saveLocked(view) {
 		m.mu.Lock()
-		applying := m.conversationApplying != nil
+		awaitsApply := m.savesAwaitApplyLocked()
 		saved := m.saved.view
 		m.mu.Unlock()
 		var after func()
-		if !applying {
+		if !awaitsApply {
 			after = m.releaseSaveLocked(saved)
 		}
 		m.unlockCommit()
@@ -159,11 +164,11 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 		view = m.saved.view
 	}
 	alreadyApplied := m.appliedRevision >= view.Revision.V && !m.saved.force && view.PendingConversation.V.NativeID == ""
-	applying := m.conversationApplying != nil
+	awaitsApply := m.savesAwaitApplyLocked()
 	m.mu.Unlock()
 	if alreadyApplied {
 		var after func()
-		if !applying {
+		if !awaitsApply {
 			after = m.releaseSaveLocked(view)
 		}
 		m.unlockCommit()
@@ -172,11 +177,11 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	}
 	if !m.savePending() {
 		m.mu.Lock()
-		applying := m.conversationApplying != nil
+		awaitsApply := m.savesAwaitApplyLocked()
 		saved := m.saved.view
 		m.mu.Unlock()
 		var after func()
-		if !applying {
+		if !awaitsApply {
 			after = m.releaseSaveLocked(releaseView(view, saved))
 		}
 		m.unlockCommit()
@@ -185,11 +190,11 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	}
 	m.mu.Lock()
 	if view.PendingConversation.V != m.pendingHeadLocked() {
-		applying := m.conversationApplying != nil
+		awaitsApply := m.savesAwaitApplyLocked()
 		saved := m.saved.view
 		m.mu.Unlock()
 		var after func()
-		if !applying {
+		if !awaitsApply {
 			after = m.releaseSaveLocked(releaseView(view, saved))
 		}
 		m.unlockCommit()
@@ -197,8 +202,14 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 		return true, headMoved
 	}
 	if applying := m.conversationApplying; applying != nil {
+		awaitsApply := m.savesAwaitApplyLocked()
 		m.mu.Unlock()
+		var after func()
+		if !awaitsApply {
+			after = m.releaseSaveLocked(view)
+		}
 		m.unlockCommit()
+		runAfter(after)
 		return true, applying
 	}
 	if view.PendingConversation.V.NativeID == "" {
@@ -253,10 +264,11 @@ func (m *Monitor) applyConversation(view View, apply *conversationApply) {
 	}
 	m.mu.Unlock()
 	applied, after := m.applyCommittedLocked(view)
+	m.mu.Lock()
+	apply.resolving = applied
+	m.mu.Unlock()
 	m.unlockCommit()
-	if after != nil {
-		after()
-	}
+	runAfter(after)
 	if applied {
 		if outcome := m.home.ResolveConversation(view); outcome.Conversation != "" {
 			m.registry.host.ConversationApplied(m, outcome)

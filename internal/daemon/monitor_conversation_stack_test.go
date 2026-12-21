@@ -204,6 +204,27 @@ func TestARefusedConversationMoveLeavesTheTerminalOnItsSession(t *testing.T) {
 	}
 }
 
+func TestTheAppHearsOfChangesWhileAConversationMoveIsDecided(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	deciding := s.PauseAt(pausepoint.ConversationDecision)
+	s.Start()
+	app := s.App()
+	moving := s.Spawn(app, fakeagent.Claude, s.Path("shop"))
+	agent := s.Launched(moving)
+	app.TypeLine(moving, "before clear")
+	agent.Prompted()
+	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(app, moving, func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
+	app.TypeLine(moving, "/clear")
+	agent.Prompted()
+	deciding.Await()
+	settling := len(app.Log())
+	app.Send(protocol.SettleTurnMessage{Cmd: protocol.CmdSettleTurn, SessionID: protocol.SessionID(moving)})
+	testworld.AwaitSessionSince(app, settling, moving, func(x protocol.Session) bool { return !protocol.Deref(x.TurnOwed) })
+	deciding.Release()
+	awaitSuccessor(app, moving)
+}
+
 func TestAnAppliedObservationIsNotReplayedOverALaterHomeBinding(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
