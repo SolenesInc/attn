@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "ui.field with whenEmpty = { Escape } (or Escape bound without onKey) breaks Escape order and traps focus in a tile (native/crates/attn-tile/src/nodes.rs:667)",
+  "at": "2026-12-21T00:48:46.910Z",
+  "detail": "# Escape in a non-empty ui.field with whenEmpty skips enclosing keys and can trap focus\n\nCommit e11c22875def051a66a4d04fda00cdb2e1f60bfc (Back out of a module screen with Escape one step at a time, and key a ...; seed s-twfetg), native/crates/attn-tile/src/nodes.rs:509-532 and 667-671. Behind modules_enabled. Found by unit Z of Review main pass 178 (seed s-evasht), confirmed by a fresh verifier.\n\nTrigger: a focused non-empty ui.field declares keys = { { \"Escape\", \"...\" } }, whenEmpty = { \"Escape\" } (or binds Escape without onKey) and the user presses Escape. nodes.rs:667-671 returns Escape::Field without checking whenEmpty or onKey, so escape::order returns false; the field's on_key returns false (non-empty); Rune's TextEdit::key_in blurs directly without calling view::keep_unfocused or running an enclosing ui.keys. Wire repro: (a) with an enclosing ui.keys binding Escape, its Escape handler is skipped; (b) in a tile without an enclosing ui.keys, hand_keyboard (view/script.rs:146-162) sees unfocused == false and immediately re-focuses the field, trapping Escape in the field permanently (keyboard stuck: the same class as the pass-173 keyboard-theft lens).\n\nFix: return Escape::Field at nodes.rs:667-671 only when the field has onKey and Escape is active (not restricted by whenEmpty while the field text is non-empty); a regression test for both repro cases that fails without the fix.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/nodes.rs",
+    "line": 667
+  },
+  "culprit": "c1a7be882228437aac9a148995f29c0f95931fbd"
+}
