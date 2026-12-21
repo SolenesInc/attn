@@ -39,6 +39,14 @@ type ChatPart interface {
 	Leave(ctx context.Context, s SessionID, to Choice) error
 	Approve(ctx context.Context, s SessionID, call string, a Approval) error
 	Sync(ctx context.Context, s SessionID) error
+	Place(ctx context.Context, s SessionID, card Card) (id string, err error)
+}
+
+type Card struct {
+	Module  string
+	Screen  string
+	Subject json.RawMessage
+	Text    string
 }
 
 type ApprovalChoice string

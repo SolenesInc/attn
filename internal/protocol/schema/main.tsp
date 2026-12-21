@@ -2489,6 +2489,11 @@ model AgentTurnResult {
   outcome: AgentTurnOutcome;
 }
 
+// The card chat place placed: its row's id in the chat.
+model ChatPlaceResult {
+  id: string;
+}
+
 @extension("x-on", #{ home: true })
 model SetSessionPriorityMessage {
   cmd: "set_session_priority";
@@ -5019,7 +5024,7 @@ model MachineProcesses {
   cpu_window_ms: int32; // The span cpu_cores averages over
 }
 
-enum ModulePlace { tile, sidebar, title_bar: "title-bar" }
+enum ModulePlace { tile, sidebar, title_bar: "title-bar", chat }
 enum ModuleAt { start, middle, end }
 enum ModuleEffect { read, record, act }
 enum ModuleCaller { person, agent }
@@ -11203,7 +11208,8 @@ model SessionInstructionsResult {
 model SessionTranscriptEvent {
   cursor: string;
   timestamp?: string;
-  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error" | "compaction"
+  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error" | "compaction" | "card"
+                // "card" is a chat card's text line.
                 // "thinking" is the agent's own reasoning (Claude thinking blocks,
                 // Codex agent_reasoning), not text the user was shown.
   role?: string;
@@ -13233,7 +13239,7 @@ model ChatRowsResultMessage {
 model ChatTimeline {
   conversation: string;
   // Oldest first. Each row is the Chat*Row model its _tag names: user,
-  // assistant, reasoning, call, work, notice or end. A screen skips a row
+  // assistant, reasoning, call, work, notice, end or card. A screen skips a row
   // whose _tag it does not know.
   rows: unknown[];
   // The entry just before the window: chat_rows with it as to answers the
@@ -13499,6 +13505,20 @@ model ChatEndRow {
   rateLimit?: ChatRateLimit;
 }
 
+// A module screen placed in the chat. A card placed during a run comes after
+// that run's end. A screen that cannot draw it shows text.
+model ChatCardRow {
+  _tag: "card";
+  id: string;
+  entry: safeint;
+  module: string;
+  screen: string;
+  // What the screen is opened for, as the placer gave it.
+  subject?: unknown;
+  text: string;
+  at?: safeint;
+}
+
 // The usage limit a run reached.
 model ChatRateLimit {
   // Which limit, as a person reads it, such as Five-hour limit.
@@ -13607,6 +13627,18 @@ model ChatApproveMessage {
   choice: ChatApprovalChoice;
   patterns?: string[];                 // session and always: the choice the card shows
   words?: string;                      // refuse: the user's words
+}
+
+// Places a chat card in the chat of session_id, on the machine the chat runs
+// on. The home has checked the screen and the subject.
+@extension("x-on", #{ session: "session_id" })
+model ChatPlaceMessage {
+  cmd: "chat_place";
+  session_id: SessionID;
+  module: string;
+  screen: string;
+  subject?: unknown;
+  text: string;
 }
 
 // Runs a chat again from where its last run ended without an answer.

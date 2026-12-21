@@ -1,6 +1,6 @@
 use crate::commands::{
-    Run, Stop, activity, agent, artifact, ask, automation, bot, brout, browser, callout, codex,
-    conversation, crew, delegate, doc, enrollment, guide, handoff, home, instance_env,
+    Run, Stop, activity, agent, artifact, ask, automation, bot, brout, browser, callout, chat,
+    codex, conversation, crew, delegate, doc, enrollment, guide, handoff, home, instance_env,
     instance_resolve, journal, list, machine, model, module, nav, onboarding, open, pr, presence,
     print_stdout, review, seed, send, session, settings, skill, state, surface, tell, terminal,
     ticket, top_level, turn, vent, view, workflow, worktree,
@@ -81,6 +81,7 @@ fn native_command(name: &str, verb: Option<&str>, argv: &[OsString]) -> Option<N
         ("guide", _) => native(guide::run, false),
         ("ticket", _) => native(ticket::run, true),
         ("turn", _) => native(turn::run, true),
+        ("chat", _) => native(chat::run, true),
         ("vent", _) => native(vent::run, true),
         ("workflow", _) => native(workflow::run, true),
         ("onboarding", _) => native(onboarding::run, true),

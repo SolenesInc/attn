@@ -270,6 +270,8 @@ func entryEvents(log *chatlog.Chat, e chatlog.Entry, newest, over bool) ([]trans
 		} else if d.Event == chatlog.NoticeCompacted && d.Text != "" {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindCompaction, Text: d.Text})
 		}
+	case chatlog.Card:
+		events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindCard, Text: d.Text})
 	case chatlog.End:
 		if d.Outcome == chatlog.Failed || d.Outcome == chatlog.CutShort {
 			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindError, Text: endText(d)})
@@ -420,6 +422,8 @@ func changedAt(data chatlog.Data) int64 {
 	case chatlog.Notice:
 		return d.At
 	case chatlog.End:
+		return d.At
+	case chatlog.Card:
 		return d.At
 	}
 	return 0

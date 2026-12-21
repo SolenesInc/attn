@@ -87,10 +87,10 @@ module                  a folder in one profile that adds module screens,
 ├─ module screen (0..n) what a module shows: drawn by a Luau script, or
 │  │                    by attn from a surface
 │  ├─ screen place (1)  where attn shows the module screen: a tile, the
-│  │                    sidebar or the title bar; like a mount point
-│  ├─ screen subject (at most 1 per tile)  what a module screen in a tile is
-│  │                    open for, such as one agent; like the file in an
-│  │                    editor tab. Each screen subject has its own tile
+│  │                    sidebar, the title bar or a chat; like a mount point
+│  ├─ screen subject (at most 1 per tile or chat card)  what a module screen
+│  │                    is open for, such as one agent; like the file in an
+│  │                    editor tab
 │  └─ surface (0..1)    a tree of nodes that a module program writes to
 │     │                 module data for attn to draw; like a DOM
 │     └─ node (0..n)    one built-in UI element on a surface, such as a
@@ -227,8 +227,9 @@ timeline                the rows that a chat draws for 1 conversation; a
 │                       courier carries it; like a rendered transcript
 └─ row (0..n)           one item the user sees in a chat: a message, a tool
    │                    call or a notice
-   └─ work row          the finished work of a stretch, folded into 1 row
-                        that the user can unfold
+   ├─ work row          the finished work of a stretch, folded into 1 row
+   │                    that the user can unfold
+   └─ chat card         draws a module screen
 attn chat               a conversation that attn records in its chat log and
 │                       draws in a chat tile
 └─ chat log (1)         attn's record of one attn chat, in commit order, in

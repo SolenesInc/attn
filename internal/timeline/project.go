@@ -51,18 +51,23 @@ func Rows(entries []chatlog.Entry, o Options) []Row {
 // place makes each entry's row. A call a subagent made is never a row of its own: it is held under the call that
 // started the subagent, when that call is among the entries.
 func place(entries []chatlog.Entry, o Options) (items []placed, held map[string][]placed) {
-	lastEnd := -1
+	lastEnd, newest := -1, -1
 	for i, e := range entries {
-		if _, ok := e.Data.(chatlog.End); ok {
-			lastEnd = i
+		switch e.Data.(type) {
+		case chatlog.End:
+			lastEnd, newest = i, i
+		case chatlog.Card:
+		default:
+			newest = i
 		}
 	}
+	var cards []placed
 	parents := map[string]*protocol.ChatCallRow{}
 	held = map[string][]placed{}
 	items = make([]placed, 0, len(entries))
 	for i, e := range entries {
 		runOver := o.Over || i < lastEnd
-		streaming := o.Live && i == len(entries)-1 && !runOver
+		streaming := o.Live && i == newest && !runOver
 		p := placed{id: e.ID, seq: e.Seq}
 		switch d := e.Data.(type) {
 		case chatlog.User:
@@ -91,17 +96,26 @@ func place(entries []chatlog.Entry, o Options) (items []placed, held map[string]
 				continue
 			}
 			p.row = noticeRow(e, d)
-		case chatlog.End:
-			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})
-			if d.Outcome == chatlog.Answered {
+		case chatlog.Card:
+			p.row = protocol.ChatCardRow{Tag: "card", ID: e.ID, Entry: int(e.Seq), Module: d.Module, Screen: d.Screen, Subject: subject(d.Subject), Text: d.Text, At: nonzero(d.At)}
+			if d.Run != "" {
+				cards = append(cards, p)
 				continue
 			}
-			p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), RateLimit: rateLimit(d.RateLimit)}
+		case chatlog.End:
+			items = append(items, placed{id: e.ID, seq: e.Seq, end: true})
+			if d.Outcome != chatlog.Answered {
+				p.row = protocol.ChatEndRow{Tag: "end", ID: e.ID, Entry: int(e.Seq), Outcome: protocol.ChatRunOutcome(d.Outcome), Message: optional(endMessage(d)), Reason: optional(d.Reason), RateLimit: rateLimit(d.RateLimit)}
+				items = append(items, p)
+			}
+			items, cards = append(items, cards...), nil
+			continue
 		default:
 			continue
 		}
 		items = append(items, p)
 	}
+	items = append(items, cards...)
 	for i := range items {
 		if row, ok := items[i].row.(*protocol.ChatCallRow); ok && row.Calls != nil {
 			items[i].folds = false
@@ -242,6 +256,13 @@ func tokenCount(n int64) string {
 		return scaled(1e3, "k")
 	}
 	return strconv.FormatInt(n, 10)
+}
+
+func subject(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
 }
 
 func rateLimit(l *chatlog.RateLimit) *protocol.ChatRateLimit {

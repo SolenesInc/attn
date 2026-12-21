@@ -340,7 +340,7 @@ model HomeGatewayModule {
 model HomeGatewayModuleScreen {
   name: string;
   script: string;
-  // sidebar, tile or title-bar, as module.toml says.
+  // sidebar, tile, title-bar or chat, as module.toml says.
   place: string;
 }
 

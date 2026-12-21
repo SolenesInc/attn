@@ -1,0 +1,30 @@
+# The chat family: what an agent in an attn chat puts in its own chat.
+groups:
+  - name: chat
+    usage: "place"
+    summary: "put a chat card in your own chat"
+    map:
+      setting: modules_enabled
+      rows:
+        - {need: "Put a card in your chat", tools: [chat_place]}
+    doc: |
+      Acts on your own chat, so only an agent in an attn chat can run it.
+    sections:
+      - title: Cards
+        commands: [chat place]
+
+commands:
+  - name: chat place
+    summary: place a chat card
+    runs: home
+    grant: own
+    effect: record
+    doc: |
+      Places a chat card in your own chat: a module screen drawn among the messages. The screen must declare `place = "chat"`. The card is drawn below your answer. A key ask, seed or bot in `subject` must name one in your profile.
+    args:
+      - {name: card, type: card, required: true, cli: pos, doc: "the screen, as <module>/<screen>"}
+      - {name: subject, type: subject, cli: "--subject", doc: "what the screen is opened for, a JSON object"}
+      - {name: text, type: text, required: true, cli: "--text", doc: "the line shown where the screen cannot be drawn, such as the transcript"}
+    result: ChatPlaceResult
+    examples:
+      - {card: "notes/pinned", subject: {seed: "s-7k3f9m"}, text: "Pinned Clean up the flaky tests"}

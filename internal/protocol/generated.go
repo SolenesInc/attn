@@ -3255,6 +3255,32 @@ const ChatCallStatusFailed ChatCallStatus = "failed"
 const ChatCallStatusInterrupted ChatCallStatus = "interrupted"
 const ChatCallStatusRunning ChatCallStatus = "running"
 
+type ChatCardRow struct {
+	// Tag corresponds to the JSON schema field "_tag".
+	Tag string `json:"_tag"`
+
+	// At corresponds to the JSON schema field "at".
+	At *int `json:"at,omitempty,omitzero"`
+
+	// Entry corresponds to the JSON schema field "entry".
+	Entry int `json:"entry"`
+
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen string `json:"screen"`
+
+	// Subject corresponds to the JSON schema field "subject".
+	Subject interface{} `json:"subject,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
 type ChatContinueMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`
@@ -3472,6 +3498,31 @@ type ChatPicture struct {
 
 	// Width corresponds to the JSON schema field "width".
 	Width int `json:"width"`
+}
+
+type ChatPlaceMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Module corresponds to the JSON schema field "module".
+	Module string `json:"module"`
+
+	// Screen corresponds to the JSON schema field "screen".
+	Screen string `json:"screen"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+
+	// Subject corresponds to the JSON schema field "subject".
+	Subject interface{} `json:"subject,omitempty,omitzero"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text string `json:"text"`
+}
+
+type ChatPlaceResult struct {
+	// ID corresponds to the JSON schema field "id".
+	ID string `json:"id"`
 }
 
 type ChatProvider struct {
@@ -11868,6 +11919,7 @@ type ModulePictureReadResultEvent struct {
 
 type ModulePlace string
 
+const ModulePlaceChat ModulePlace = "chat"
 const ModulePlaceSidebar ModulePlace = "sidebar"
 const ModulePlaceTile ModulePlace = "tile"
 const ModulePlaceTitleBar ModulePlace = "title-bar"

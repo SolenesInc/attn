@@ -20,7 +20,7 @@ const catchUpChars = 100_000
 // (p90 1,943 chars, p99 14,411).
 const catchUpOutputChars = 2_000
 
-var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindCall}
+var toldKinds = []chatlog.Kind{chatlog.KindUser, chatlog.KindAssistant, chatlog.KindCall, chatlog.KindCard}
 
 func CatchUp(ctx context.Context, log *chatlog.Chat, owed int64, tools bool) (string, error) {
 	return renderCatchUp(ctx, log, owed, catchUpChars, tools)
@@ -175,6 +175,8 @@ func told(log *chatlog.Chat, d chatlog.Data) string {
 			b.WriteString("\n<output>\n" + cutOutput(d.Output.Text) + "\n</output>")
 		}
 		return b.String() + "\n</call>"
+	case chatlog.Card:
+		return fmt.Sprintf("<card screen=%q>\n%s\n</card>", d.Module+"/"+d.Screen, d.Text)
 	}
 	return ""
 }

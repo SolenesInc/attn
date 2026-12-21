@@ -7,6 +7,7 @@ pub mod bot;
 pub mod brout;
 pub mod browser;
 pub mod callout;
+pub mod chat;
 pub mod codex;
 pub mod conversation;
 pub mod crew;

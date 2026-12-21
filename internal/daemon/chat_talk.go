@@ -17,6 +17,7 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.stopChat)
 	runs(parts, false, d.approveChatCall)
 	runs(parts, false, d.continueChat)
+	runs(parts, false, d.placeChatCard)
 	runs(parts, false, d.chooseChatModel)
 	runs(parts, false, d.chooseChatPermissionMode)
 	runs(parts, false, d.saveSessionAgent)

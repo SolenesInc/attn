@@ -22,6 +22,7 @@ var catalogFamilies = map[string]bool{
 	"browser":            true,
 	"bus":                false,
 	"callout":            true,
+	"chat":               true,
 	"codex":              false,
 	"conversation":       false,
 	"crew":               true,

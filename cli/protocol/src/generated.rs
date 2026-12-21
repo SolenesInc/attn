@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "e45372f65b4e";
+pub const PROTOCOL_VERSION: &str = "4f56d1334a8f";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3573,6 +3573,41 @@ impl ChatCallRow {
 }
 pub type ChatCallStatus = String;
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatCardRow {
+    pub _tag: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
+    pub entry: i64,
+    pub id: String,
+    pub module: String,
+    pub screen: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
+    pub text: String,
+}
+
+impl Default for ChatCardRow {
+    fn default() -> Self {
+        Self {
+            _tag: "card".to_string(),
+            at: Default::default(),
+            entry: Default::default(),
+            id: Default::default(),
+            module: Default::default(),
+            screen: Default::default(),
+            subject: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
+impl ChatCardRow {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatContinueMessage {
     pub cmd: String,
     pub request_id: String,
@@ -3823,6 +3858,40 @@ pub struct ChatPicture {
     pub id: String,
     pub media_type: String,
     pub width: i64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatPlaceMessage {
+    pub cmd: String,
+    pub module: String,
+    pub screen: String,
+    pub session_id: SessionID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<serde_json::Value>,
+    pub text: String,
+}
+
+impl Default for ChatPlaceMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_place".to_string(),
+            module: Default::default(),
+            screen: Default::default(),
+            session_id: Default::default(),
+            subject: Default::default(),
+            text: Default::default(),
+        }
+    }
+}
+
+impl ChatPlaceMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatPlaceResult {
+    pub id: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {

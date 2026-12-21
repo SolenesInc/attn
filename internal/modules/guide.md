@@ -1,6 +1,6 @@
 # Write or change a module
 
-A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. A screen draws in `sidebar`, `tile`, or `title-bar` from either a Luau script or a program-written surface.
+A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn.
 
 Read the part you need before editing:
 
@@ -18,6 +18,8 @@ Read the part you need before editing:
 5. Ask the user to open the screen (from the palette for a tile screen, or **Show \<Screen\> in the sidebar** in attention queue flow), then run `attn module show <module>` to check for runtime errors in draw or handlers. A screen no window shows reports no problems.
 6. Look at a screen a tile shows with `attn surface shot <module>/<screen>`, and try it with `attn surface press <module>/<screen> <key>` (or `--at x,y`, a point of the picture). An open menu is not in the picture.
 
+A `chat` screen is a chat card an agent places with `chat_place`. Its script restarts each time the card scrolls into view.
+
 To revert, run `attn module undo <module>` (for a built-in module's first version, the built-in runs again). The folder keeps your edits, so the next save there, or the next start of attn's home, runs them again: change the files before then to keep the undo. To drop your profile's changes to a built-in module, run `attn module restore <module>`.
 
 ## module.toml
@@ -26,7 +28,7 @@ To revert, run `attn module undo <module>` (for a built-in module's first versio
 |---|---|
 | `name` | Module name matching its folder (lowercase letters, digits, dashes; not `attn`). Required. |
 | `title` | Display name shown in tiles and the palette. Required. |
-| `[screen.<name>]` | `script` (`.luau` file in the folder) or `surface` (a `[data.<name>]` written by a program), never both. `place`: `sidebar`, `tile`, or `title-bar`. Optional `title`. A `title-bar` screen takes `at`: `start`, `end` (default), or `middle` (replaces the attention queue bar while its module fills the sidebar with the sidebar hidden). |
+| `[screen.<name>]` | `script` (`.luau` file in the folder) or `surface` (a `[data.<name>]` written by a program), never both. `place`: `sidebar`, `tile`, `title-bar`, or `chat`. Optional `title`. A `title-bar` screen takes `at`: `start`, `end` (default), or `middle` (replaces the attention queue bar while its module fills the sidebar with the sidebar hidden). |
 | `[data.<name>]` | Home-stored JSON data, read by screens via `@attn/store` and via `attn module data get`, `attn module data put`, and `attn module data remove`. `saved = true` persists across restarts. `allow`: writers allowed, `["person"]` by default (`"agent"` allows agent sessions). |
 | `[program.<name>]` | Process run at the home once the user starts it. `run`: command and args. `when`: `"always"` or `"on-call"`, or `every`: `"1m"` (cannot handle commands). With `every`, `when = "shown"` starts runs only while a desktop app shows a screen of the module in a tile or the sidebar. |
 | `[command.<name>]` | Command routed by `attn module run` to a program. `effect`: `read`, `record`, or `act`. `allow`: `["person"]`, `["agent"]`, or both. `program`: the `[program]` that handles it. |

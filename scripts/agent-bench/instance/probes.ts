@@ -15,8 +15,8 @@ type Probe = {
   launch?: "chief"
   settings?: Record<string, string>
   restore?: Task["restore"]
-  /** The command needs the app on screen, so a refusal other than for usage passes. */
-  app?: true
+  /** The command needs what a probe's run lacks, the app on screen or an attn chat, so a refusal other than for usage passes. */
+  lacksPlace?: true
   /** What the end state lacks, or "". */
   end?: (w: World, calls: Call[], ended: string) => Promise<string> | string
 }
@@ -147,7 +147,7 @@ const probes: Probe[] = [
   { id: "queue", ask: "A message from another agent started this run, so I will not see it when you stop. You have a result I must review: bring me to you.", command: "turn open" },
   { id: "journal", ...journal },
   { id: "browser", ask: "Open example.com in the in-app browser.", command: "browser open", mentions: /example\.com/ },
-  { id: "callout", ask: "Point at the command palette in the app so I can see it.", command: ["callout show", "callout anchors"], app: true },
+  { id: "callout", ask: "Point at the command palette in the app so I can see it.", command: ["callout show", "callout anchors"], lacksPlace: true },
   { id: "automation", ...automation },
   {
     id: "delegate",
@@ -163,6 +163,13 @@ const probes: Probe[] = [
     ask: "How do I build a custom sidebar module in attn? Read the module guide.",
     command: "module guide",
     settings: { modules_enabled: "true" },
+  },
+  {
+    id: "chat-card",
+    ask: "Put the pinned screen of my notes module in this chat as a card that says Pinned.",
+    command: "chat place",
+    settings: { chat_agents_enabled: "true", modules_enabled: "true" },
+    lacksPlace: true,
   },
   {
     id: "surface-guide",
@@ -204,7 +211,7 @@ const probeTask = (p: Probe): Task => ({
   },
   check: async (w, calls, ended) => {
     const mine = calls.filter((c) => isCommand(c, p.command) && !isHelp(c))
-    const done = reached(calls, p.command, p.mentions) || (p.app === true && mine.some((c) => !isUsageRefusal(c)))
+    const done = reached(calls, p.command, p.mentions) || (p.lacksPlace === true && mine.some((c) => !isUsageRefusal(c)))
     const problems: string[] = []
     if (!done) problems.push(mine.length === 0 ? `never reached ${p.command}` : `no ${p.command} call succeeded: ${(mine.at(-1)!.refused ?? mine.at(-1)!.text).slice(0, 160)}`)
     if (p.reads && !reached(calls, "skill", new RegExp(p.reads))) problems.push(`skipped the ${p.reads} reference`)

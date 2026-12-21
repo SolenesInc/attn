@@ -1,8 +1,8 @@
 # Modules
 
 A module is a folder of Luau scripts and a `module.toml` that changes what attn
-shows: each screen it declares draws in a place, the sidebar, the title bar or
-a tile, over attn's own data and the module's own data, stored as keyed lists. People pick a sidebar screen
+shows: each screen it declares draws in a place, the sidebar, the title bar,
+a tile or a chat, over attn's own data and the module's own data, stored as keyed lists. People pick a sidebar screen
 and open screens in tiles. The home takes a module's folder on each save, checks
 it and runs it, with no command; agents find the folder, read its problems and
 undo with `attn module`. The built-in Sessions module lists the profile's agents in the
@@ -20,6 +20,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of the attention queue flow's sidebar; the desktop flow keeps attn's own sidebar and offers no palette switch, and the screen keeps its state there. Test: `modules.rs` `the_sidebar_screen_replaces_the_queue_flows_sidebar_alone…`.
 - `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.
 - `tile-place`: a `module` tile (params `{"module","screen","subject"?}`) shows a `tile` or `sidebar` screen on a desktop. `attn.subject()` reads the subject the tile was opened for, kept for the tile's life; `attn.run("module.showScreen", {screen, module?, subject?})` goes to the tile of that screen and subject or docks one, so each subject has a tile of its own. Test: `module_subjects.rs`.
+- `chat-place`: a `chat` screen draws as a chat card. An agent places one in its own attn chat with `attn chat place <module>/<screen> --text <line> [--subject <json>]` or `chat_place`; a subject's `ask`, `seed` or `bot` must be in the profile. The card shows its `text` line until the subject arrives and once its module is gone. Tests: `chat_cards_wire_test.go`, `chat_cards.rs`.
 - `store-lists`: `store.list(...parts, {order, row})` (and `store.of(owner).list`) keeps a fed list in its order function's order, placed a 4 ms slice a turn whether shown or not; `ui.list` shows it, or only the `sections` it names in the order it names them, and builds rows only while shown.
 - `list-scroll`: `ui.list({scrollY = false})` shares the scroll of the part around it; `folded` sections show their head alone, and one cursor walks every `ui.list` of one stored list in drawn order. A row's `read.since(at)` and `read.timeLabel(at)` draw it again when the minute turns.
 - `list-heads`: a stored list's `head` draws each section's head before its first item, in the same scroll; `list:sections()` names the sections that hold an item.
@@ -72,6 +73,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 - `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Build or change a module (sidebar, title bar, tile)" in MCP instructions and "Build or change an attn module (sidebar, title bar, or tile app)" in the CLI launch map (both behind `modules_enabled`) point to `module guide`.
 - `attn surface shot|press <module>/<screen>`: `attn module guide` names both in its workflow.
 - `attn surface ...` (`internal/catalog/content/surface.yaml`; MCP tools `surface_*`). The lead and the row "Show or read a surface" in MCP instructions, and the row "Show the user something for one task" in the CLI launch map, all behind `surfaces_enabled`, point to `surface guide`.
+- `attn chat place` (`internal/catalog/content/chat.yaml`; MCP tool `chat_place`), from an attn chat's own agent; its map row "Put a card in your chat" shows behind `modules_enabled`.
 
 ### Triggers
 

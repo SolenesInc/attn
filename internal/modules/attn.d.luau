@@ -288,7 +288,7 @@ declare attn: {
 	size: () -> { w: number, h: number }, -- the size of the screen's drawing, 0, 0 before its first layout; a render that reads it draws again when it changes
 	scrollIntoView: (key: string) -> (), -- scrolls the part keyed key into view, inside the screen's own drawing
 	focus: (key: string) -> (), -- hands the keyboard to the ui.field, ui.list or ui.keys keyed key
-	subject: () -> any?, -- what the screen's tile was opened for, kept for the tile's life; nil without one
+	subject: () -> any?, -- what the screen's tile or chat card was opened for, kept for its life; nil without one
 	text: (key: string) -> string, -- the text of the ui.field keyed key, or ""; a render that reads it draws again as it changes
 	-- Puts text in the ui.field keyed key, all selected, and returns whether it did: after the
 	-- handler waited on attn.run, only if the person has not typed in that field since the press.

@@ -209,6 +209,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"browser pdf":             {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"bad_capture": "Take the capture again; the host answered with data that is not base64.", "write_failed": "Pass a path in a folder you can write to."}},
 		"callout anchors":         {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Run inside an attn session, or pass {session} <id>.", "unknown_session": "Pass the id of a live session in {session}."}},
 		"callout show":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_session": "Run inside an attn session, or pass {session} <id>.", "unknown_session": "Pass the id of a live session in {session}.", "step_needs_text": "Give every step its text.", "unknown_anchor": "Use an anchor that callout_anchors lists.", "ambiguous_session": "Put the id of the session you mean in the anchor; the message lists each one's id.", "too_many_steps": "Show at most 20 steps.", "step_too_long": "Keep each step's text to 160 characters.", "not_on_screen": "Point at an anchor the message lists as on screen.", "app_not_showing_profile": "Ask the user to open the attn app on your profile."}},
+		"chat place":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"crew list":               {needsSession: false, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"crew create":             {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
 		"crew start":              {needsSession: true, anyone: false, sessionFlag: false, runsWithoutDaemon: false},
@@ -651,6 +652,12 @@ type CalloutAnchorsArgs struct {
 
 type CalloutShowArgs struct {
 	Steps json.RawMessage `json:"steps,omitempty"`
+}
+
+type ChatPlaceArgs struct {
+	Card    string          `json:"card,omitempty"`
+	Subject json.RawMessage `json:"subject,omitempty"`
+	Text    string          `json:"text,omitempty"`
 }
 
 type CrewListArgs struct {

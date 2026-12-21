@@ -62,7 +62,7 @@ program = "send"
 		{"the name of attn's own data", "name = \"attn\"\ntitle = \"Board\"\n", []string{`name "attn" is where screens read attn's own data`}},
 		{"an unknown key", head + "colour = \"red\"\n", []string{"colour is not a key module.toml takes"}},
 		{"a screen without a script or a known place", head + "[screen.board]\nplace = \"window\"\n", []string{
-			"screen.board: script or surface is required", `screen.board: place "window" is not tile, sidebar or title-bar`}},
+			"screen.board: script or surface is required", `screen.board: place "window" is not tile, sidebar, title-bar or chat`}},
 		{"a screen with both script and surface, or an undeclared surface", head + "[data.cards]\n[screen.a]\nscript = \"board.luau\"\nsurface = \"cards\"\nplace = \"tile\"\n[screen.b]\nsurface = \"missing\"\nplace = \"tile\"\n", []string{
 			"screen.a: give script or surface, not both", `screen.b: surface "missing" is not a [data] the module declares`}},
 		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{

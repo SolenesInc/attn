@@ -21,6 +21,7 @@ const (
 	PlaceTile     Place = "tile"
 	PlaceSidebar  Place = "sidebar"
 	PlaceTitleBar Place = "title-bar"
+	PlaceChat     Place = "chat"
 )
 
 // At is where a title-bar screen stands in the title bar.
@@ -210,9 +211,9 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 			problems = append(problems, fmt.Sprintf("%s: script %q is not in the module's folder", at, screen.Script))
 		}
 		switch parsed.Place {
-		case PlaceTile, PlaceSidebar, PlaceTitleBar:
+		case PlaceTile, PlaceSidebar, PlaceTitleBar, PlaceChat:
 		default:
-			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar or title-bar", at, screen.Place))
+			problems = append(problems, fmt.Sprintf("%s: place %q is not tile, sidebar, title-bar or chat", at, screen.Place))
 		}
 		switch spot := At(strings.TrimSpace(screen.At)); {
 		case parsed.Place != PlaceTitleBar && spot != "":

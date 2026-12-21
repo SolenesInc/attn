@@ -322,6 +322,14 @@ func (h *Harness) Approve(ctx context.Context, s harness.SessionID, call string,
 	return c.approve(ctx, call, a)
 }
 
+func (h *Harness) Place(ctx context.Context, s harness.SessionID, card harness.Card) (string, error) {
+	c, err := h.heldChat(s)
+	if err != nil {
+		return "", err
+	}
+	return c.place(ctx, card)
+}
+
 func (h *Harness) Continue(ctx context.Context, s harness.SessionID) error {
 	c, err := h.heldChat(s)
 	if err != nil {
