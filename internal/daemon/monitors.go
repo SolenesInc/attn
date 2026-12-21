@@ -208,7 +208,7 @@ func (r *monitorIndex) releaseSessionHoldsUpTo(id protocol.SessionID, epoch stri
 	entries := r.committedFacts[id]
 	var holds []bus.HoldToken
 	for i := range entries {
-		if entries[i].hold != 0 && (epoch == "" || entries[i].epoch != epoch || entries[i].revision <= revision) {
+		if entries[i].hold != 0 && (epoch == "" || (entries[i].epoch == epoch && entries[i].revision <= revision)) {
 			holds = append(holds, entries[i].hold)
 			entries[i].hold = 0
 		}

@@ -72,8 +72,8 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 	}
 	session, binding := r.bindingOf(h)
 	if session == "" {
-		if unbound := h.sessionID(); unbound != "" {
-			if d.releaseMonitorHolds(r.releaseSessionHolds(unbound)) {
+		if unbound := h.sessionID(); unbound != "" && view.Epoch.V != "" {
+			if d.releaseMonitorHolds(r.releaseSessionHoldsUpTo(unbound, view.Epoch.V, view.Revision.V)) {
 				d.announceCommitted()
 			}
 		}
@@ -82,8 +82,10 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 	binding.lockCommit()
 	if currentSession, currentBinding := r.bindingOf(h); currentSession != session || currentBinding != binding {
 		binding.unlockCommit()
-		if d.releaseMonitorHolds(r.releaseSessionHolds(session)) {
-			d.announceCommitted()
+		if view.Epoch.V != "" {
+			if d.releaseMonitorHolds(r.releaseSessionHoldsUpTo(session, view.Epoch.V, view.Revision.V)) {
+				d.announceCommitted()
+			}
 		}
 		return true, nil
 	}
@@ -153,14 +155,15 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 
 type storeSaver struct{ daemon *Daemon }
 
-func (s storeSaver) ReleaseSave(session protocol.SessionID, epoch string, revision uint64) {
+func (s storeSaver) ReleaseSave(session protocol.SessionID, epoch string, revision uint64) func() {
 	d := s.daemon
 	if d == nil || session == "" {
-		return
+		return nil
 	}
 	if d.releaseMonitorHolds(d.monitors().releaseSessionHoldsUpTo(session, epoch, revision)) {
-		d.announceCommitted()
+		return d.announceCommitted
 	}
+	return nil
 }
 
 func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionmonitor.View, cost *sessionmonitor.CostSave) error {

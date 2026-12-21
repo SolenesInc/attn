@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -1322,16 +1323,47 @@ func VerifyBusHoldBlocksUnappliedMonitorFactsAndReleasesOnApplyAndForget(t testi
 	default:
 	}
 
-	d.forgetMonitor(id)
+	t3 := t2.Add(time.Second)
+	replacement := aborted
+	replacement.Epoch.V = "ep-2"
+	replacement.Revision.V = 1
+	replacement.State.V = sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: t3, Updated: t3, Sequence: 1, Broadcast: true}
+	if err := (storeSaver{daemon: d}).SaveRuntime(id, aborted, replacement, nil); err != nil {
+		t.Fatalf("replacement epoch SaveRuntime: %v", err)
+	}
+	if announce := (storeSaver{daemon: d}).ReleaseSave(id, "ep-1", math.MaxUint64); announce != nil {
+		announce()
+	}
+	staleHome := &monitorHome{daemon: d, monitor: &sessionmonitor.Monitor{}}
+	staleHome.session.Store(id)
+	if _, staleAfter := staleHome.ApplyView(aborted); staleAfter != nil {
+		staleAfter()
+	}
+	d.announceCommitted()
 	for _, wantName := range []string{FactSessionStateChanged, FactAskOpened} {
 		select {
 		case ev := <-ephemeral:
 			if ev.Name != wantName {
-				t.Fatalf("ephemeral after forgetMonitor got %s, want %s", ev.Name, wantName)
+				t.Fatalf("ephemeral after releasing stale epoch got %s, want %s", ev.Name, wantName)
 			}
 		case <-time.After(fakeagent.HangGuard):
-			t.Fatalf("ephemeral did not receive %s after forgetMonitor", wantName)
+			t.Fatalf("ephemeral did not receive stale-epoch %s after releasing ep-1", wantName)
 		}
+	}
+	select {
+	case ev := <-ephemeral:
+		t.Fatalf("stale epoch release prematurely leaked replacement epoch event %s (seq %d)", ev.Name, ev.Seq)
+	default:
+	}
+
+	d.forgetMonitor(id)
+	select {
+	case ev := <-ephemeral:
+		if ev.Name != FactSessionStateChanged {
+			t.Fatalf("ephemeral after forgetMonitor got %s, want %s", ev.Name, FactSessionStateChanged)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatalf("ephemeral did not receive replacement epoch %s after forgetMonitor", FactSessionStateChanged)
 	}
 }
 

@@ -120,7 +120,6 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 	r.mu.Unlock()
 	candidate.Arm()
 	if !owner.save(view) {
-		owner.releaseSaveIfIdle(view)
 		return nil, false
 	}
 	if !owner.savePending() {
@@ -303,7 +302,6 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 	final := bound.viewLocked()
 	bound.mu.Unlock()
 	if !bound.save(final) {
-		bound.releaseSaveIfIdle(final)
 		return false
 	}
 	releaseTarget := final
@@ -379,7 +377,6 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 		}
 	}
 	next := bound.viewLocked()
-	releaseTarget = next
 	if bound != m {
 		bound.mu.Unlock()
 	}

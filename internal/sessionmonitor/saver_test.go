@@ -26,6 +26,7 @@ type fakeSaver struct {
 	saveErr      error
 	moveErr      error
 	onRelease    func(holdRecord)
+	onAnnounce   func(holdRecord)
 	saveCalls    int
 	releaseCalls int
 }
@@ -41,24 +42,31 @@ func (s *fakeSaver) SaveRuntime(session protocol.SessionID, _, view View, _ *Cos
 	return nil
 }
 
-func (s *fakeSaver) ReleaseSave(session protocol.SessionID, epoch string, revision uint64) {
+func (s *fakeSaver) ReleaseSave(session protocol.SessionID, epoch string, revision uint64) func() {
 	rec := holdRecord{session: session, epoch: epoch, revision: revision}
 	s.mu.Lock()
 	s.releaseCalls++
 	s.releases = append(s.releases, rec)
+	releasedAny := false
 	kept := s.holds[:0]
 	for _, h := range s.holds {
-		if h.session == session && (epoch == "" || h.epoch != epoch || h.revision <= revision) {
+		if h.session == session && (epoch == "" || (h.epoch == epoch && h.revision <= revision)) {
+			releasedAny = true
 			continue
 		}
 		kept = append(kept, h)
 	}
 	s.holds = kept
 	cb := s.onRelease
+	announceCb := s.onAnnounce
 	s.mu.Unlock()
 	if cb != nil {
 		cb(rec)
 	}
+	if !releasedAny || announceCb == nil {
+		return nil
+	}
+	return func() { announceCb(rec) }
 }
 
 func (s *fakeSaver) MovePending(_, _ protocol.SessionID, _, _ []Conversation) error {
@@ -358,4 +366,109 @@ func TestProposeAndSettleReleaseSaveWhenPublishFails(t *testing.T) {
 			t.Fatal("expected ReleaseSave on bound after SettleConversation publish failure")
 		}
 	})
+}
+
+func TestReleaseSaveDetachesUnderCommitGateAndAnnouncesAfterUnlock(t *testing.T) {
+	host := newFakeHost()
+	var m *Monitor
+	releaseHeldCommitGate := false
+	announceUnlockedCommitGate := false
+
+	saver := &fakeSaver{
+		onRelease: func(holdRecord) {
+			select {
+			case m.commitGate <- struct{}{}:
+				<-m.commitGate
+				releaseHeldCommitGate = false
+			default:
+				releaseHeldCommitGate = true
+			}
+		},
+		onAnnounce: func(holdRecord) {
+			select {
+			case m.commitGate <- struct{}{}:
+				<-m.commitGate
+				announceUnlockedCommitGate = true
+			default:
+				announceUnlockedCommitGate = false
+			}
+		},
+	}
+	_, m = newTestBoundMonitor(host, saver, "s-gate", "term-1")
+
+	convA := Conversation{ConversationObservation: ConversationObservation{NativeID: "conv-a"}, Terminal: "term-1"}
+	m.mu.Lock()
+	m.pendingConversations = []pendingConversation{{Conversation: convA, terminal: "term-1"}}
+	m.pendingDirty = false
+	m.pendingSession = "s-gate"
+	view := m.viewLocked()
+	m.pendingConversations = nil
+	m.mu.Unlock()
+
+	applied, queued := m.publishOrQueue(view)
+	if !applied || queued != headMoved {
+		t.Fatalf("publishOrQueue = (%v, %v), want (true, headMoved)", applied, queued)
+	}
+	if !releaseHeldCommitGate {
+		t.Fatal("ReleaseSave ran without holding commitGate")
+	}
+	if !announceUnlockedCommitGate {
+		t.Fatal("announce callback ran while commitGate was still held")
+	}
+}
+
+func TestReleaseSaveIfIdleAndStopProtectConcurrentApplyAndOtherEpochs(t *testing.T) {
+	host := newFakeHost()
+	applyEntered := make(chan struct{})
+	applyUnblock := make(chan struct{})
+	saver := &fakeSaver{}
+	host.homeFn = func(*Monitor) Home {
+		return &fakeHome{
+			applyFn: func(view View) (bool, func()) {
+				close(applyEntered)
+				<-applyUnblock
+				return true, nil
+			},
+		}
+	}
+
+	_, m := newTestBoundMonitor(host, saver, "s-iso", "term-1")
+	m.mu.Lock()
+	v1 := m.viewLocked()
+	v2 := m.viewLocked()
+	m.mu.Unlock()
+
+	donePublish := make(chan bool, 1)
+	go func() {
+		donePublish <- m.publish(v2)
+	}()
+	<-applyEntered
+
+	doneIdle := make(chan struct{})
+	go func() {
+		m.releaseSaveIfIdle(v1)
+		close(doneIdle)
+	}()
+
+	if open := saver.openHolds("s-iso"); len(open) != 1 || open[0].revision != v2.Revision.V {
+		t.Fatalf("open holds during active ApplyView(v2) = %+v, want hold for rev %d intact", open, v2.Revision.V)
+	}
+	close(applyUnblock)
+	if !<-donePublish {
+		t.Fatal("publish(v2) returned false")
+	}
+	<-doneIdle
+	if open := saver.openHolds("s-iso"); len(open) != 1 || open[0].revision != v2.Revision.V {
+		t.Fatalf("releaseSaveIfIdle(v1) prematurely cleared newer hold v2: open=%+v", open)
+	}
+
+	saver.mu.Lock()
+	saver.holds = append(saver.holds, holdRecord{session: "s-iso", epoch: "ep-replacement", revision: 1})
+	saver.mu.Unlock()
+
+	m.Stop()
+	open := saver.openHolds("s-iso")
+	if len(open) != 1 || open[0].epoch != "ep-replacement" {
+		t.Fatalf("Stop() clobbered replacement epoch hold or failed to clear own epoch: open=%+v", open)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"math"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -435,9 +436,11 @@ func (m *Monitor) Stop() {
 	m.resolvePending = false
 	m.stopped = true
 	m.stopSaveRetryLocked()
+	epoch := m.epoch
 	m.mu.Unlock()
+	after := m.releaseSaveLocked(View{Epoch: Value[string]{V: epoch}, Revision: Value[uint64]{V: math.MaxUint64}})
 	m.unlockCommit()
-	m.releaseSave(View{})
+	runAfter(after)
 }
 
 func (r *Registry) rearm() {
@@ -466,7 +469,13 @@ func (r *Registry) Close() {
 		lane.mu.Unlock()
 	}
 	for _, m := range monitors {
-		m.releaseSave(View{})
+		m.lockCommit()
+		m.mu.Lock()
+		epoch := m.epoch
+		m.mu.Unlock()
+		after := m.releaseSaveLocked(View{Epoch: Value[string]{V: epoch}, Revision: Value[uint64]{V: math.MaxUint64}})
+		m.unlockCommit()
+		runAfter(after)
 	}
 }
 
