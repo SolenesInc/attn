@@ -357,3 +357,149 @@ func TestReadEventPageHidesStateMarkers(t *testing.T) {
 		t.Fatalf("assistant event = %#v, want the reply without its marker", got)
 	}
 }
+
+func TestReadPageBackwardPagingQueryRedactionAndCodexDedup(t *testing.T) {
+	t.Run("multi-event Claude lines page backward as exact reverse of forward", func(t *testing.T) {
+		path := writeEventTranscript(t,
+			`{"timestamp":"2026-07-19T11:00:00Z","type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"text","text":"EarlyAlpha token=super-secret-value"}]}}`,
+			`{"timestamp":"2026-07-19T11:00:01Z","type":"assistant","message":{"content":[{"type":"thinking","thinking":"plan alpha"},{"type":"text","text":"working"},{"type":"tool_use","id":"tool-1","name":"Read","input":{"file_path":"/tmp/x"}}]}}`,
+			`{"timestamp":"2026-07-19T11:00:02Z","type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"done","is_error":false}]}}`,
+			`{"timestamp":"2026-07-19T11:00:03Z","type":"assistant","message":{"content":[{"type":"text","text":"LateAlpha complete"}]}}`,
+		)
+
+		var forward []Event
+		for cursor := ""; ; {
+			page, err := ReadPage(path, FormatClaude, PageOptions{Forward: true, Cursor: cursor, Limit: 2})
+			if err != nil {
+				t.Fatalf("forward read %q: %v", cursor, err)
+			}
+			forward = append(forward, page.Events...)
+			if page.AtEnd {
+				break
+			}
+			cursor = page.NextCursor
+		}
+
+		var backward []Event
+		var firstNext string
+		for before := ""; ; {
+			page, err := ReadPage(path, FormatClaude, PageOptions{Cursor: before, Limit: 2})
+			if err != nil {
+				t.Fatalf("backward read %q: %v", before, err)
+			}
+			if before == "" {
+				if !page.AtEnd || page.AtStart || page.BeforeCursor == "" || page.NextCursor == "" {
+					t.Fatalf("first backward page = (atEnd=%v atStart=%v before=%q next=%q), want atEnd, !atStart, and both cursors", page.AtEnd, page.AtStart, page.BeforeCursor, page.NextCursor)
+				}
+				firstNext = page.NextCursor
+			} else if page.AtEnd {
+				t.Fatalf("older backward page reported AtEnd=true")
+			}
+			backward = append(backward, page.Events...)
+			if page.AtStart {
+				if page.BeforeCursor != "" {
+					t.Fatalf("final backward page still returned BeforeCursor=%q", page.BeforeCursor)
+				}
+				break
+			}
+			before = page.BeforeCursor
+		}
+
+		if len(backward) != len(forward) || len(forward) != 6 {
+			t.Fatalf("backward got %d events, forward got %d, want 6", len(backward), len(forward))
+		}
+		for i := range forward {
+			rev := backward[len(backward)-1-i]
+			if rev.Kind != forward[i].Kind || rev.Text != forward[i].Text || rev.Cursor != forward[i].Cursor {
+				t.Fatalf("mismatch at forward[%d]: forward=%+v backward=%+v", i, forward[i], rev)
+			}
+		}
+
+		// Appending a new line is visible via the NextCursor returned by the newest-first read.
+		appendEventTranscript(t, path, `{"timestamp":"2026-07-19T11:00:04Z","type":"assistant","message":{"content":[{"type":"text","text":"follow-up"}]}}`)
+		resumed, err := ReadPage(path, FormatClaude, PageOptions{Forward: true, Cursor: firstNext, Limit: 10})
+		if err != nil {
+			t.Fatalf("resume after newest-first NextCursor: %v", err)
+		}
+		if len(resumed.Events) != 1 || resumed.Events[0].Text != "follow-up" || !resumed.AtEnd {
+			t.Fatalf("resumed = %+v, want only follow-up at end", resumed)
+		}
+
+		// Case-insensitive query reaches events older than the first page (limit 2) and pages matches newest first.
+		q1, err := ReadPage(path, FormatClaude, PageOptions{Query: "alpha", Limit: 2})
+		if err != nil {
+			t.Fatalf("query page 1: %v", err)
+		}
+		if len(q1.Events) != 2 || q1.Events[0].Text != "LateAlpha complete" || q1.Events[1].Text != "plan alpha" || q1.AtStart || q1.BeforeCursor == "" {
+			t.Fatalf("query page 1 = %+v", q1)
+		}
+		q2, err := ReadPage(path, FormatClaude, PageOptions{Cursor: q1.BeforeCursor, Query: "alpha", Limit: 2})
+		if err != nil {
+			t.Fatalf("query page 2: %v", err)
+		}
+		if len(q2.Events) != 1 || !strings.HasPrefix(q2.Events[0].Text, "EarlyAlpha token=[REDACTED]") || !q2.AtStart || q2.BeforeCursor != "" {
+			t.Fatalf("query page 2 = %+v", q2)
+		}
+
+		// Query runs after redaction, never matching unredacted secrets.
+		secretMatch, err := ReadPage(path, FormatClaude, PageOptions{Query: "super-secret-value", Limit: 10})
+		if err != nil {
+			t.Fatalf("query secret: %v", err)
+		}
+		if len(secretMatch.Events) != 0 || !secretMatch.AtStart {
+			t.Fatalf("query matched redacted secret: %+v", secretMatch)
+		}
+	})
+
+	t.Run("Codex backward read deduplicates paired assistant echo and ignores partial line", func(t *testing.T) {
+		path := writeEventTranscript(t,
+			`{"timestamp":"2026-07-19T10:00:00Z","type":"session_meta","payload":{"id":"native-id"}}`,
+			`{"timestamp":"2026-07-19T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"first"}}`,
+			`{"timestamp":"2026-07-19T10:00:02Z","type":"event_msg","payload":{"type":"agent_message","message":"checking now"}}`,
+			`{"timestamp":"2026-07-19T10:00:02Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"checking now"}]}}`,
+		)
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(`{"type":"event_msg","payload":{"type":"agent_message","message":"half`); err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		f.Close()
+
+		page, err := ReadPage(path, FormatCodex, PageOptions{Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Events) != 2 || page.Events[0].Text != "checking now" || page.Events[1].Text != "first" || !page.AtStart || !page.AtEnd {
+			t.Fatalf("codex backward page = %+v, want deduplicated reply then prompt", page)
+		}
+	})
+
+	t.Run("backward cursor validation", func(t *testing.T) {
+		path := writeEventTranscript(t,
+			`{"timestamp":"2026-07-19T11:00:00Z","type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"text","text":"one"}]}}`,
+		)
+		other := writeEventTranscript(t,
+			`{"timestamp":"2026-07-19T11:00:00Z","type":"user","origin":{"kind":"human"},"message":{"content":[{"type":"text","text":"two"}]}}`,
+		)
+		otherPage, err := ReadPage(other, FormatClaude, PageOptions{Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cases := []struct {
+			name   string
+			cursor string
+			want   error
+		}{
+			{"malformed", "not-a-cursor", ErrInvalidCursor},
+			{"mismatched", otherPage.NextCursor, ErrCursorMismatch},
+		}
+		for _, tc := range cases {
+			if _, err := ReadPage(path, FormatClaude, PageOptions{Cursor: tc.cursor, Limit: 10}); err != tc.want {
+				t.Errorf("%s: got err %v, want %v", tc.name, err, tc.want)
+			}
+		}
+	})
+}

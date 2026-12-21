@@ -355,6 +355,7 @@ fn mention(cmd: &Command, name: &str) -> Option<String> {
                 .collect::<Vec<_>>()
                 .join(" or "),
         ),
+        Cli::Pos | Cli::Rest(_) => Some(format!("<{}>", arg.name)),
         _ => None,
     }
 }

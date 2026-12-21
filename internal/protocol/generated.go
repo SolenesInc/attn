@@ -12109,6 +12109,12 @@ type MonitorTranscriptPageMessage struct {
 	// Cursor corresponds to the JSON schema field "cursor".
 	Cursor *string `json:"cursor,omitempty,omitzero"`
 
+	// Forward corresponds to the JSON schema field "forward".
+	Forward *bool `json:"forward,omitempty,omitzero"`
+
+	// Query corresponds to the JSON schema field "query".
+	Query *string `json:"query,omitempty,omitzero"`
+
 	// SessionID corresponds to the JSON schema field "session_id".
 	SessionID SessionID `json:"session_id"`
 }
@@ -18656,6 +18662,12 @@ type SessionTranscriptEvent struct {
 type SessionTranscriptResult struct {
 	// AtEnd corresponds to the JSON schema field "at_end".
 	AtEnd bool `json:"at_end"`
+
+	// AtStart corresponds to the JSON schema field "at_start".
+	AtStart *bool `json:"at_start,omitempty,omitzero"`
+
+	// BeforeCursor corresponds to the JSON schema field "before_cursor".
+	BeforeCursor *string `json:"before_cursor,omitempty,omitzero"`
 
 	// Events corresponds to the JSON schema field "events".
 	Events []SessionTranscriptEvent `json:"events"`

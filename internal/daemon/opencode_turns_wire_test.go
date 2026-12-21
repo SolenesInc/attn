@@ -348,9 +348,9 @@ func TestAnOpenCodeTerminalsHistoryLastReplyAndMessagesComeFromItsServer(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"user: say the coupon field is in", "assistant: the coupon field is in"}
-	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || read.NextCursor == "" {
-		t.Fatalf("the conversation's history = %q (at end %v, cursor %q), want %q with a cursor", got, read.AtEnd, read.NextCursor, want)
+	want := []string{"assistant: the coupon field is in", "user: say the coupon field is in"}
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || !protocol.Deref(read.AtStart) || read.NextCursor == "" {
+		t.Fatalf("the conversation's history = %q (at end %v, at start %v, cursor %q), want %q with a cursor", got, read.AtEnd, protocol.Deref(read.AtStart), read.NextCursor, want)
 	}
 
 	typeInto(app, terminal, "prompt fail\r")
@@ -447,13 +447,13 @@ func TestAClosedOpenCodeSessionsTranscriptAndLastReplyStayReadable(t *testing.T)
 		t.Fatalf("closed OpenCode session transcript failed: %v", err)
 	}
 	want := []string{
-		"user: say the coupon field is in",
-		"assistant: the coupon field is in",
-		"user: say the tax table is fine",
 		"assistant: the tax table is fine",
+		"user: say the tax table is fine",
+		"assistant: the coupon field is in",
+		"user: say the coupon field is in",
 	}
-	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd {
-		t.Fatalf("closed OpenCode transcript = %q (atEnd=%v), want %q", got, read.AtEnd, want)
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || !protocol.Deref(read.AtStart) {
+		t.Fatalf("closed OpenCode transcript = %q (atEnd=%v, atStart=%v), want %q", got, read.AtEnd, protocol.Deref(read.AtStart), want)
 	}
 
 	reply, err := w.daemon.MonitorLastAssistant(context.Background(), protocol.SessionID(checkout))

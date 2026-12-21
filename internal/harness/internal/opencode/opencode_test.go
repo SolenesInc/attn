@@ -385,7 +385,7 @@ func TestPageAndLastReplyTerminateOnExactMultipleWithEmptyNextCursor(t *testing.
 	h.sessions.list = []*protocol.Session{{ID: "sess_keep", ProfileID: "prof1", Agent: ID}}
 	attachTestServer(t, h, a, "prof1", srv, "opencode")
 
-	page, err := a.Page(context.Background(), harness.ConversationRef{Profile: "prof1", ID: "ses_exact"}, "", historyPage)
+	page, err := a.Page(context.Background(), harness.ConversationRef{Profile: "prof1", ID: "ses_exact"}, transcript.PageOptions{Forward: true, Limit: historyPage})
 	if err != nil {
 		t.Fatalf("Page error: %v", err)
 	}
@@ -414,6 +414,103 @@ func TestPageAndLastReplyTerminateOnExactMultipleWithEmptyNextCursor(t *testing.
 	}
 	if reply != "found across tool page" || lastReplyCalls.Load() != 2 {
 		t.Fatalf("LastReply two-page = (%q, %d calls), want %q in 2 calls", reply, lastReplyCalls.Load(), "found across tool page")
+	}
+}
+
+func TestOpenCodePageBackwardQueryAndForwardResume(t *testing.T) {
+	h, a := newTestHost(t)
+	ref := harness.ConversationRef{Profile: "prof1", ID: "ses_paged"}
+
+	var items []map[string]any
+	for i := 1; i <= 5; i++ {
+		text := fmt.Sprintf("msg %d", i)
+		if i == 1 {
+			text = "EarlyNeedle msg 1"
+		} else if i == 5 {
+			text = "LateNeedle msg 5"
+		}
+		items = append(items, map[string]any{
+			"id":      fmt.Sprintf("m%d", i),
+			"type":    "assistant",
+			"content": []any{map[string]any{"type": "text", "text": text}},
+			"time":    map[string]int64{"created": int64(i * 10), "completed": int64(i * 10)},
+		})
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		if limit <= 0 {
+			limit = 2
+		}
+		order := q.Get("order")
+		offset := 0
+		if c := q.Get("cursor"); c != "" {
+			parts := strings.SplitN(c, ":", 2)
+			order = parts[0]
+			offset, _ = strconv.Atoi(parts[1])
+		}
+		ordered := make([]map[string]any, len(items))
+		copy(ordered, items)
+		if order == "desc" {
+			slices.Reverse(ordered)
+		}
+		end := min(offset+limit, len(ordered))
+		next := ""
+		if end < len(ordered) {
+			next = fmt.Sprintf("%s:%d", order, end)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data":   ordered[offset:end],
+			"cursor": map[string]string{"next": next},
+		})
+	}))
+	defer srv.Close()
+
+	h.sessions.list = []*protocol.Session{{ID: "sess_keep", ProfileID: "prof1", Agent: ID}}
+	attachTestServer(t, h, a, "prof1", srv, "opencode")
+
+	p1, err := a.Page(context.Background(), ref, transcript.PageOptions{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p1.Events) != 2 || p1.Events[0].Text != "LateNeedle msg 5" || p1.Events[1].Text != "msg 4" || !p1.AtEnd || p1.AtStart || p1.BeforeCursor == "" || p1.NextCursor == "" {
+		t.Fatalf("page 1 = %+v", p1)
+	}
+	p2, err := a.Page(context.Background(), ref, transcript.PageOptions{Cursor: p1.BeforeCursor, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p2.Events) != 2 || p2.Events[0].Text != "msg 3" || p2.Events[1].Text != "msg 2" || p2.AtStart || p2.BeforeCursor == "" {
+		t.Fatalf("page 2 = %+v", p2)
+	}
+	p3, err := a.Page(context.Background(), ref, transcript.PageOptions{Cursor: p2.BeforeCursor, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p3.Events) != 1 || p3.Events[0].Text != "EarlyNeedle msg 1" || !p3.AtStart || p3.BeforeCursor != "" {
+		t.Fatalf("page 3 = %+v", p3)
+	}
+
+	found, err := a.Page(context.Background(), ref, transcript.PageOptions{Query: "needle", Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found.Events) != 2 || found.Events[0].Text != "LateNeedle msg 5" || found.Events[1].Text != "EarlyNeedle msg 1" || !found.AtStart {
+		t.Fatalf("query needle = %+v", found)
+	}
+
+	items = append(items, map[string]any{
+		"id":      "m6",
+		"type":    "assistant",
+		"content": []any{map[string]any{"type": "text", "text": "after default read"}},
+		"time":    map[string]int64{"created": 60, "completed": 60},
+	})
+	resumed, err := a.Page(context.Background(), ref, transcript.PageOptions{Forward: true, Cursor: p1.NextCursor, Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resumed.Events) != 1 || resumed.Events[0].Text != "after default read" || !resumed.AtEnd {
+		t.Fatalf("forward resume from default NextCursor = %+v", resumed)
 	}
 }
 

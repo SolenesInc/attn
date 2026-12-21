@@ -59,6 +59,10 @@ var surfaceValues = map[string]map[surface]string{
 		cliSurface:  "",
 		toolSurface: " `command` prints one command's signature and rules, or the signatures of a family's commands.",
 	},
+	"transcript_cli": {
+		cliSurface:  " `--json` prints one event per line.",
+		toolSurface: "",
+	},
 }
 
 var (

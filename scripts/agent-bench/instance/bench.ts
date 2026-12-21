@@ -345,7 +345,7 @@ async function declineDialogs(session: string) {
 }
 
 const transcript = (session: string): any[] =>
-  run(attnBinary, ["session", "transcript", session, "--json"], daemonEnv)
+  run(attnBinary, ["session", "transcript", session, "--after", "start", "--json"], daemonEnv)
     .stdout.split("\n")
     .filter((line) => line.startsWith("{"))
     .map((line) => JSON.parse(line))

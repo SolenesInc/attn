@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "83892e389e49";
+pub const PROTOCOL_VERSION: &str = "139a225e6fef";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -14174,6 +14174,10 @@ pub struct MonitorTranscriptPageMessage {
     pub cmd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forward: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
     pub session_id: SessionID,
 }
 
@@ -14182,6 +14186,8 @@ impl Default for MonitorTranscriptPageMessage {
         Self {
             cmd: "monitor_transcript_page".to_string(),
             cursor: Default::default(),
+            forward: Default::default(),
+            query: Default::default(),
             session_id: Default::default(),
         }
     }
@@ -21211,6 +21217,10 @@ pub struct SessionTranscriptEvent {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionTranscriptResult {
     pub at_end: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_start: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_cursor: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub events: Vec<SessionTranscriptEvent>,
     pub next_cursor: String,

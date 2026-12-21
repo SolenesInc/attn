@@ -228,7 +228,7 @@ type TerminalView struct {
 }
 
 type FileConversations interface {
-	Page(ctx context.Context, ref ConversationRef, cursor string, limit int) (transcript.EventPage, error)
+	Page(ctx context.Context, ref ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error)
 	LastReply(ctx context.Context, ref ConversationRef, max int) (string, error)
 	Window(ctx context.Context, ref ConversationRef) (AssistantWindow, bool)
 	Activity(ctx context.Context, ref ConversationRef, kind, cursor string) (protocol.TranscriptActivityResult, error)

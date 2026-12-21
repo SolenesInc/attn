@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	historyPage = 50
-	replySearch = 20
+	historyPage       = 50
+	replySearch       = 20
+	forwardAnchorKind = "after:"
 )
 
 func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at endpoint, done func(), err error) {
@@ -25,43 +26,119 @@ func (a adapter) history(ctx context.Context, ref harness.ConversationRef) (at e
 	return a.r.reachHeld(ctx, profile)
 }
 
-func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
+func (a adapter) Page(ctx context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
 	at, done, err := a.history(ctx, ref)
 	defer done()
 	if err != nil {
 		return transcript.EventPage{}, err
 	}
+	limit := opts.Limit
 	if limit <= 0 || limit > historyPage {
 		limit = historyPage
 	}
-	page, err := at.messages(ctx, ref.ID, "asc", cursor, "", limit)
-	if err != nil {
-		return transcript.EventPage{}, err
+	if opts.Forward {
+		return pageForward(ctx, at, ref.ID, opts.Cursor, opts.Query, limit)
 	}
-	out := transcript.EventPage{Events: []transcript.Event{}, NextCursor: page.Cursor.Next, AtEnd: len(page.Data) < limit || page.Cursor.Next == ""}
-	for i, m := range page.Data {
-		events, open := messageEvents(ref.ID, m)
-		if open {
-			out.AtEnd = true
-			out.NextCursor = cursor
-			if i > 0 {
-				done, err := at.messages(ctx, ref.ID, "asc", cursor, "", i)
-				if err != nil {
-					return transcript.EventPage{}, err
+	return pageBackward(ctx, at, ref.ID, opts.Cursor, opts.Query, limit)
+}
+
+func pageForward(ctx context.Context, at endpoint, sessionID, cursor, query string, limit int) (transcript.EventPage, error) {
+	needle := strings.ToLower(query)
+	anchor, anchored := strings.CutPrefix(cursor, forwardAnchorKind)
+	fetchCursor := cursor
+	if anchored {
+		fetchCursor = ""
+	}
+	seenAnchor := !anchored
+	out := transcript.EventPage{Events: []transcript.Event{}, NextCursor: cursor}
+	for {
+		page, err := at.messages(ctx, sessionID, "asc", fetchCursor, "", limit)
+		if err != nil {
+			return transcript.EventPage{}, err
+		}
+		out.NextCursor = page.Cursor.Next
+		out.AtEnd = len(page.Data) < limit || page.Cursor.Next == "" || page.Cursor.Next == fetchCursor
+		for i, m := range page.Data {
+			if !seenAnchor {
+				if m.ID == anchor {
+					seenAnchor = true
 				}
-				out.NextCursor = done.Cursor.Next
+				continue
 			}
-			break
+			events, open := messageEvents(sessionID, m)
+			if open {
+				out.AtEnd = true
+				out.NextCursor = fetchCursor
+				if i > 0 {
+					done, err := at.messages(ctx, sessionID, "asc", fetchCursor, "", i)
+					if err != nil {
+						return transcript.EventPage{}, err
+					}
+					out.NextCursor = done.Cursor.Next
+				}
+				if out.NextCursor == "" {
+					out.NextCursor = cursor
+				}
+				return out, nil
+			}
+			for j := range events {
+				events[j].Cursor = m.ID
+				if transcript.MatchesQuery(events[j], needle) {
+					out.Events = append(out.Events, events[j])
+				}
+			}
 		}
-		for j := range events {
-			events[j].Cursor = m.ID
+		if out.NextCursor == "" {
+			if fetchCursor != "" {
+				out.NextCursor = fetchCursor
+			} else {
+				out.NextCursor = cursor
+			}
 		}
-		out.Events = append(out.Events, events...)
+		if out.AtEnd || (seenAnchor && ((needle == "" && (!anchored || len(out.Events) > 0)) || len(out.Events) >= limit)) {
+			return out, nil
+		}
+		fetchCursor = page.Cursor.Next
 	}
-	if out.NextCursor == "" {
-		out.NextCursor = cursor
+}
+
+func pageBackward(ctx context.Context, at endpoint, sessionID, before, query string, limit int) (transcript.EventPage, error) {
+	needle := strings.ToLower(query)
+	cursor := before
+	out := transcript.EventPage{Events: []transcript.Event{}, AtEnd: before == ""}
+	for {
+		page, err := at.messages(ctx, sessionID, "desc", cursor, "", limit)
+		if err != nil {
+			return transcript.EventPage{}, err
+		}
+		for _, m := range page.Data {
+			events, open := messageEvents(sessionID, m)
+			if open {
+				continue
+			}
+			if before == "" && out.NextCursor == "" && len(events) > 0 {
+				out.NextCursor = forwardAnchorKind + m.ID
+			}
+			for j := len(events) - 1; j >= 0; j-- {
+				events[j].Cursor = m.ID
+				if transcript.MatchesQuery(events[j], needle) {
+					out.Events = append(out.Events, events[j])
+				}
+			}
+		}
+		atStart := len(page.Data) < limit || page.Cursor.Next == "" || page.Cursor.Next == cursor
+		if atStart {
+			out.AtStart = true
+			out.BeforeCursor = ""
+			return out, nil
+		}
+		cursor = page.Cursor.Next
+		if needle == "" || len(out.Events) >= limit {
+			out.AtStart = false
+			out.BeforeCursor = cursor
+			return out, nil
+		}
 	}
-	return out, nil
 }
 
 func (a adapter) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {

@@ -40,18 +40,21 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Reads provider-neutral, timestamped, redacted conversation and tool events of one session. `after` resumes strictly after the cursor an earlier read ended on. `follow` keeps reading until interrupted; `--json` prints one event per line.
+      Reads one session's messages, tool calls and tool results, newest first.{transcript_cli}
     args:
-      - {name: id, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the name of a live session, or the short id, full id or unique prefix of the session to read"}
-      - {name: after, type: text, cli: "--after", placeholder: "<cursor>", doc: "resume strictly after this cursor"}
+      - {name: id, type: text, cli: pos, placeholder: "<id>", doc: "the name of a live session, or the short id, full id or unique prefix of the session to read; yours when left out"}
+      - {name: before, type: text, cli: "--before", placeholder: "<cursor>", doc: "a `before_cursor` from an earlier read; reads the page older than it"}
+      - {name: after, type: text, cli: "--after", placeholder: "<cursor>", doc: "a `next_cursor` from an earlier read, or `start`; reads forward from it, oldest first"}
+      - {name: query, type: text, cli: "--query", placeholder: "<text>", doc: "only events whose text contains this, as plain text, in any case"}
       - {name: follow, type: bool, cli: "--follow", cli_only: true, doc: "keep reading new events until interrupted"}
     result: SessionTranscriptResult
     errors:
+      - {code: no_session, usage: true, fix: "Pass {id}, or run it inside an attn session."}
       - {code: session_not_found, fix: "Pass a live session's name, or the short id, full id or unique prefix of a session in the ledger."}
       - {code: ambiguous_session, fix: "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}
       - {code: transcript_unavailable, fix: "Read again once the session has written its conversation."}
-      - {code: invalid_cursor, fix: "Pass a cursor an earlier read ended on, or leave out {after}."}
-      - {code: cursor_mismatch, fix: "Pass a cursor from a read of this session, or leave out {after}."}
+      - {code: invalid_cursor, fix: "Pass a cursor an earlier read ended on, or leave out {before} and {after}."}
+      - {code: cursor_mismatch, fix: "Pass a cursor from a read of this session, or leave out {before} and {after}."}
       - {code: cursor_past_end, fix: "Pass the cursor the last read ended on."}
 
   - name: session list

@@ -213,8 +213,8 @@ func (h codexHarness) Health(context.Context) harness.Health {
 	return h.host.ExecutableHealth(codexID, harness.Terminal, h.Facts().Executable, true)
 }
 
-func (h codexHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
-	return h.host.Files().Page(ctx, ref, cursor, limit)
+func (h codexHarness) Page(ctx context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
+	return h.host.Files().Page(ctx, ref, opts)
 }
 
 func (h codexHarness) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {

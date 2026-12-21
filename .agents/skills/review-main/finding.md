@@ -6,7 +6,7 @@ already landed there. Read the
 seed first (`seed_show({seed: "<seed>"})`) and the plan of the plot that the seed is
 part of, then each commit (`git show <sha>`), then the code around the commit:
 the whole file, the callers, and the tests.
-`session_transcript({id: "<Attn-Session>"})` shows why a commit was made. Judge
+`session_transcript({id: "<Attn-Session>", query: "<words from the commit's subject>"})`, then `before` around the match, shows why a commit was made. Judge
 the code at the `<head>` you were given.
 
 A unit is often one slice of a larger plan, adding what later slices will

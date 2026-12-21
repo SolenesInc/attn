@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/statemarker"
+	"github.com/victorarias/attn/internal/timeline"
 	"github.com/victorarias/attn/internal/transcript"
 )
 
@@ -54,15 +55,26 @@ func (h *Harness) readable(ref harness.ConversationRef) (*chatlog.Chat, error) {
 	return c.log, nil
 }
 
-func (h *Harness) Page(ctx context.Context, ref harness.ConversationRef, at string, limit int) (transcript.EventPage, error) {
+func (h *Harness) Page(ctx context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
 	log, err := h.readable(ref)
 	if err != nil {
 		return transcript.EventPage{}, err
 	}
-	return page(ctx, log, at, limit)
+	return page(ctx, log, opts)
 }
 
-func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcript.EventPage, error) {
+func page(ctx context.Context, log *chatlog.Chat, opts transcript.PageOptions) (transcript.EventPage, error) {
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = PageSize
+	}
+	if opts.Forward {
+		return pageForward(ctx, log, opts.Cursor, opts.Query, limit)
+	}
+	return pageBackward(ctx, log, opts.Cursor, opts.Query, limit)
+}
+
+func pageForward(ctx context.Context, log *chatlog.Chat, at, query string, limit int) (transcript.EventPage, error) {
 	from, err := parseCursor(at)
 	if err != nil {
 		return transcript.EventPage{}, err
@@ -72,6 +84,8 @@ func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcr
 	if err != nil || newest == 0 {
 		return out, err
 	}
+	needle := strings.ToLower(query)
+	endCursor := out.NextCursor
 	for seq := from.seq; ; {
 		read, err := log.From(ctx, seq, PageSize)
 		if err != nil {
@@ -89,21 +103,120 @@ func page(ctx context.Context, log *chatlog.Chat, at string, limit int) (transcr
 				}
 				skip = from.events
 			}
-			if room := limit - len(out.Events); len(events)-skip > room {
-				out.Events = append(out.Events, events[skip:skip+room]...)
-				out.NextCursor, out.AtEnd = cursor{seq: e.Seq, events: skip + room}.String(), false
-				return out, nil
+			for i := skip; i < len(events); i++ {
+				if !transcript.MatchesQuery(events[i], needle) {
+					continue
+				}
+				if len(out.Events) >= limit {
+					out.NextCursor = cursor{seq: e.Seq, events: i}.String()
+					out.AtEnd = false
+					return out, nil
+				}
+				out.Events = append(out.Events, events[i])
+				out.NextCursor = events[i].Cursor
 			}
-			out.Events = append(out.Events, events[skip:]...)
-			out.NextCursor = cursor{seq: e.Seq, events: len(events)}.String()
+			endCursor = cursor{seq: e.Seq, events: len(events)}.String()
 			if open {
+				out.NextCursor = endCursor
 				return out, nil
 			}
 		}
 		if len(read.Entries) < PageSize {
+			out.NextCursor = endCursor
 			return out, nil
 		}
 		seq = read.Entries[len(read.Entries)-1].Seq + 1
+	}
+}
+
+func pageBackward(ctx context.Context, log *chatlog.Chat, before, query string, limit int) (transcript.EventPage, error) {
+	hasBefore := strings.TrimSpace(before) != ""
+	var bound cursor
+	if hasBefore {
+		var err error
+		bound, err = parseCursor(before)
+		if err != nil {
+			return transcript.EventPage{}, err
+		}
+	}
+	newest, err := newestSeq(ctx, log)
+	if err != nil {
+		return transcript.EventPage{}, err
+	}
+	if newest == 0 {
+		if hasBefore {
+			return transcript.EventPage{}, transcript.ErrCursorPastEnd
+		}
+		return transcript.EventPage{Events: []transcript.Event{}, AtEnd: true, AtStart: true}, nil
+	}
+	if hasBefore && bound.seq > newest {
+		return transcript.EventPage{}, transcript.ErrCursorPastEnd
+	}
+	out := transcript.EventPage{Events: []transcript.Event{}, AtEnd: !hasBefore}
+	pageBefore := int64(0)
+	if hasBefore {
+		switch {
+		case bound.events > 0:
+			pageBefore = bound.seq + 1
+		case bound.seq <= 1:
+			out.AtStart = true
+			return out, nil
+		default:
+			pageBefore = bound.seq
+		}
+	}
+	needle := strings.ToLower(query)
+	headSet := false
+	for {
+		read, err := log.Page(ctx, pageBefore, PageSize)
+		if err != nil {
+			return transcript.EventPage{}, err
+		}
+		if len(read.Entries) == 0 {
+			out.AtStart = true
+			out.BeforeCursor = ""
+			return out, nil
+		}
+		for i := len(read.Entries) - 1; i >= 0; i-- {
+			e := read.Entries[i]
+			events, open, err := readEvents(ctx, log, e, e.Seq == newest)
+			if err != nil {
+				return transcript.EventPage{}, err
+			}
+			if !hasBefore && (!headSet || open) {
+				out.NextCursor = cursor{seq: e.Seq, events: len(events)}.String()
+				headSet = true
+			}
+			end := len(events)
+			if hasBefore && e.Seq == bound.seq {
+				if bound.events > len(events) {
+					return transcript.EventPage{}, transcript.ErrInvalidCursor
+				}
+				end = bound.events
+			}
+			for j := end - 1; j >= 0; j-- {
+				if !transcript.MatchesQuery(events[j], needle) {
+					continue
+				}
+				if len(out.Events) >= limit {
+					out.AtStart = false
+					return out, nil
+				}
+				out.Events = append(out.Events, events[j])
+				out.BeforeCursor = cursor{seq: e.Seq, events: j}.String()
+			}
+		}
+		if len(read.Entries) < PageSize {
+			out.AtStart = true
+			out.BeforeCursor = ""
+			return out, nil
+		}
+		pageBefore = read.Entries[0].Seq
+		if pageBefore <= 1 {
+			out.AtStart = true
+			out.BeforeCursor = ""
+			return out, nil
+		}
 	}
 }
 
@@ -148,6 +261,14 @@ func entryEvents(e chatlog.Entry, newest, over bool) ([]transcript.Event, bool) 
 		}
 		if !open {
 			events = append(events, transcript.Event{Timestamp: stamp(d.Ended), Kind: transcript.EventKindToolResult, ToolName: d.Name, ToolCallID: e.ID, Text: d.Output.Text, IsError: d.Status != chatlog.CallDone})
+		}
+	case chatlog.Notice:
+		if d.Compaction != nil {
+			if open = d.Compacting(); !open {
+				events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindCompaction, Text: timeline.CompactionLine(d.Event, *d.Compaction)})
+			}
+		} else if d.Event == chatlog.NoticeCompacted && d.Text != "" {
+			events = append(events, transcript.Event{Timestamp: stamp(d.At), Kind: transcript.EventKindCompaction, Text: d.Text})
 		}
 	case chatlog.End:
 		if d.Outcome == chatlog.Failed || d.Outcome == chatlog.CutShort {
@@ -265,7 +386,7 @@ func (h *Harness) Activity(ctx context.Context, ref harness.ConversationRef, kin
 	case "events":
 		result.Available = true
 		window, err := activity.ReadPages(at, func(at string, limit int) (transcript.EventPage, error) {
-			return page(ctx, log, at, limit)
+			return pageForward(ctx, log, at, "", limit)
 		})
 		if err != nil {
 			kind := transcript.ReadErrorKind(err)

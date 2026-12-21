@@ -241,8 +241,8 @@ type ConversationStore interface {
 	Prepare(ctx context.Context, ref ConversationRef) (ready bool, err error)
 	// Admit refuses a conversation that another profile or harness holds open.
 	Admit(ref ConversationRef) error
-	// Page reads one page of a conversation's events from cursor.
-	Page(ctx context.Context, ref ConversationRef, cursor string, limit int) (transcript.EventPage, error)
+	// Page reads one page of a conversation's events.
+	Page(ctx context.Context, ref ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error)
 	// LastReply is the conversation's last assistant message, cut to its last max characters.
 	LastReply(ctx context.Context, ref ConversationRef, max int) (string, error)
 	// Window is the conversation's recent assistant messages, and whether it has any to read.

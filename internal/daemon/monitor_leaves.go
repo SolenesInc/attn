@@ -200,7 +200,13 @@ func (d *Daemon) readMonitorTranscriptPage(ctx context.Context, msg protocol.Mon
 	if session == nil {
 		return result, fmt.Errorf("session_not_found")
 	}
-	page, err := d.transcriptPage(ctx, session, protocol.Deref(msg.Cursor))
+	opts := transcript.PageOptions{
+		Forward: protocol.Deref(msg.Forward),
+		Cursor:  protocol.Deref(msg.Cursor),
+		Query:   protocol.Deref(msg.Query),
+		Limit:   sessionTranscriptPageSize,
+	}
+	page, err := d.transcriptPage(ctx, session, opts)
 	if err != nil {
 		result.ErrorKind = protocol.Ptr(protocol.MonitorReadErrorKind(transcript.ReadErrorKind(err)))
 		return result, nil
@@ -220,9 +226,9 @@ func (d *Daemon) readMonitorLastAssistant(ctx context.Context, msg protocol.Moni
 	return protocol.MonitorLastAssistantResult{Text: message}, err
 }
 
-func (d *Daemon) transcriptPage(ctx context.Context, session *protocol.SessionLedgerEntry, cursor string) (transcript.EventPage, error) {
+func (d *Daemon) transcriptPage(ctx context.Context, session *protocol.SessionLedgerEntry, opts transcript.PageOptions) (transcript.EventPage, error) {
 	ref := d.ledgerConversation(session)
-	return d.conversationsOf(ref).Page(ctx, ref, cursor, sessionTranscriptPageSize)
+	return d.conversationsOf(ref).Page(ctx, ref, opts)
 }
 
 func (d *Daemon) ledgerConversation(session *protocol.SessionLedgerEntry) harness.ConversationRef {

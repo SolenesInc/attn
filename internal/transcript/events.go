@@ -25,6 +25,7 @@ const (
 	EventKindToolCall   = "tool_call"
 	EventKindToolResult = "tool_result"
 	EventKindError      = "error"
+	EventKindCompaction = "compaction"
 
 	defaultEventPageSize = 200
 	cursorVersion        = "v1"
@@ -67,9 +68,25 @@ type Event struct {
 }
 
 type EventPage struct {
-	Events     []Event
-	NextCursor string
-	AtEnd      bool
+	Events       []Event
+	NextCursor   string
+	AtEnd        bool
+	BeforeCursor string
+	AtStart      bool
+}
+
+type PageOptions struct {
+	Forward bool
+	Cursor  string
+	Query   string
+	Limit   int
+}
+
+func MatchesQuery(event Event, needle string) bool {
+	if needle == "" {
+		return true
+	}
+	return strings.Contains(strings.ToLower(event.Text), needle)
 }
 
 func HeadCursor(path string) (string, error) {
@@ -114,15 +131,46 @@ func offsetAfterLastNewline(f *os.File, size int64) (int64, error) {
 }
 
 func ReadEventPage(path string, format Format, cursor string, maxEvents int) (EventPage, error) {
+	return ReadPage(path, format, PageOptions{Forward: true, Cursor: cursor, Limit: maxEvents})
+}
+
+func ReadPage(path string, format Format, opts PageOptions) (EventPage, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return EventPage{}, err
 	}
 	defer f.Close()
-	return ReadEventPageFrom(f, format, cursor, maxEvents)
+	return ReadPageFrom(f, format, opts)
 }
 
-func ReadEventPageFrom(f *os.File, format Format, cursor string, maxEvents int) (EventPage, error) {
+func ReadPageFrom(f *os.File, format Format, opts PageOptions) (EventPage, error) {
+	if opts.Forward {
+		return readEventPageForward(f, format, opts.Cursor, opts.Query, opts.Limit)
+	}
+	return readEventPageBackward(f, format, opts.Cursor, opts.Query, opts.Limit)
+}
+
+func validateCursor(f *os.File, size int64, fingerprint string, hasCompleteRecord bool, cursor string) (int64, int, error) {
+	cursorFingerprint, cursorOffset, cursorEventIndex, decodeErr := decodeEventCursor(cursor)
+	if decodeErr != nil {
+		return 0, 0, decodeErr
+	}
+	if !hasCompleteRecord || cursorFingerprint != fingerprint {
+		return 0, 0, ErrCursorMismatch
+	}
+	if cursorOffset > size {
+		return 0, 0, ErrCursorPastEnd
+	}
+	if cursorOffset > 0 {
+		var previous [1]byte
+		if _, err := f.ReadAt(previous[:], cursorOffset-1); err != nil || previous[0] != '\n' {
+			return 0, 0, ErrInvalidCursor
+		}
+	}
+	return cursorOffset, cursorEventIndex, nil
+}
+
+func readEventPageForward(f *os.File, format Format, cursor string, query string, maxEvents int) (EventPage, error) {
 	if maxEvents <= 0 {
 		maxEvents = defaultEventPageSize
 	}
@@ -138,24 +186,11 @@ func ReadEventPageFrom(f *os.File, format Format, cursor string, maxEvents int) 
 	offset := int64(0)
 	skipEvents := 0
 	if strings.TrimSpace(cursor) != "" {
-		cursorFingerprint, cursorOffset, cursorEventIndex, decodeErr := decodeEventCursor(cursor)
-		if decodeErr != nil {
-			return EventPage{}, decodeErr
+		var validateErr error
+		offset, skipEvents, validateErr = validateCursor(f, info.Size(), fingerprint, hasCompleteRecord, cursor)
+		if validateErr != nil {
+			return EventPage{}, validateErr
 		}
-		if !hasCompleteRecord || cursorFingerprint != fingerprint {
-			return EventPage{}, ErrCursorMismatch
-		}
-		if cursorOffset > info.Size() {
-			return EventPage{}, ErrCursorPastEnd
-		}
-		if cursorOffset > 0 {
-			var previous [1]byte
-			if _, err := f.ReadAt(previous[:], cursorOffset-1); err != nil || previous[0] != '\n' {
-				return EventPage{}, ErrInvalidCursor
-			}
-		}
-		offset = cursorOffset
-		skipEvents = cursorEventIndex
 	}
 
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
@@ -166,6 +201,7 @@ func ReadEventPageFrom(f *os.File, format Format, cursor string, maxEvents int) 
 		return EventPage{}, err
 	}
 
+	needle := strings.ToLower(query)
 	page := EventPage{Events: []Event{}, NextCursor: strings.TrimSpace(cursor)}
 	reader := bufio.NewReader(f)
 	for {
@@ -174,6 +210,9 @@ func ReadEventPageFrom(f *os.File, format Format, cursor string, maxEvents int) 
 		if !complete {
 			if readErr != nil && !errors.Is(readErr, io.EOF) {
 				return EventPage{}, readErr
+			}
+			if hasCompleteRecord {
+				page.NextCursor = encodeEventCursor(fingerprint, offset, 0)
 			}
 			page.AtEnd = true
 			return page, nil
@@ -193,38 +232,166 @@ func ReadEventPageFrom(f *os.File, format Format, cursor string, maxEvents int) 
 		}
 		events := allEvents[skipEvents:]
 
-		remaining := maxEvents - len(page.Events)
-		if len(events) > remaining {
-			events = events[:remaining]
-		}
 		for i := range events {
 			events[i].Cursor = encodeEventCursor(fingerprint, lineOffset, skipEvents+i+1)
 			redactEvent(&events[i])
-		}
-		page.Events = append(page.Events, events...)
-		if len(events) > 0 {
-			page.NextCursor = events[len(events)-1].Cursor
+			if !MatchesQuery(events[i], needle) {
+				continue
+			}
+			if len(page.Events) >= maxEvents {
+				page.NextCursor = encodeEventCursor(fingerprint, lineOffset, skipEvents+i)
+				page.AtEnd = false
+				return page, nil
+			}
+			page.Events = append(page.Events, events[i])
+			page.NextCursor = events[i].Cursor
 		}
 		previousEvent = nextPreviousEvent
 		hasPreviousEvent = nextHasPreviousEvent
 
-		if len(page.Events) >= maxEvents {
-			return page, nil
-		}
-
 		offset = nextOffset
 		skipEvents = 0
-		if hasCompleteRecord {
+		if hasCompleteRecord && len(page.Events) < maxEvents {
 			page.NextCursor = encodeEventCursor(fingerprint, offset, 0)
 		}
 		if readErr != nil {
 			if errors.Is(readErr, io.EOF) {
+				if hasCompleteRecord {
+					page.NextCursor = encodeEventCursor(fingerprint, offset, 0)
+				}
 				page.AtEnd = true
 				return page, nil
 			}
 			return EventPage{}, readErr
 		}
 	}
+}
+
+func decodeLineBackward(f *os.File, format Format, line []byte, lineOffset int64) ([]Event, error) {
+	parsed := parseEventLine(format, bytes.TrimSpace(line))
+	events := parsed.events
+	if parsed.assistantEchoCandidate && len(events) == 1 && events[0].Kind == EventKindAssistant {
+		prev, hasPrev, err := previousNormalizedEvent(f, format, lineOffset)
+		if err != nil {
+			return nil, err
+		}
+		if isDuplicateAssistantEcho(parsed, prev, hasPrev) {
+			events = nil
+		}
+	}
+	return events, nil
+}
+
+func readEventPageBackward(f *os.File, format Format, before string, query string, maxEvents int) (EventPage, error) {
+	if maxEvents <= 0 {
+		maxEvents = defaultEventPageSize
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return EventPage{}, err
+	}
+	fingerprint, hasCompleteRecord, err := transcriptFingerprint(f)
+	if err != nil {
+		return EventPage{}, err
+	}
+
+	endOffset, err := offsetAfterLastNewline(f, info.Size())
+	if err != nil {
+		return EventPage{}, err
+	}
+
+	hasBefore := strings.TrimSpace(before) != ""
+	if !hasCompleteRecord || endOffset == 0 {
+		if hasBefore {
+			if _, _, _, decodeErr := decodeEventCursor(before); decodeErr != nil {
+				return EventPage{}, decodeErr
+			}
+			return EventPage{}, ErrCursorMismatch
+		}
+		return EventPage{Events: []Event{}, AtEnd: true, AtStart: true}, nil
+	}
+
+	page := EventPage{Events: []Event{}}
+	needle := strings.ToLower(query)
+	var scanBefore int64
+
+	if hasBefore {
+		cursorOffset, cursorEventIndex, validateErr := validateCursor(f, info.Size(), fingerprint, hasCompleteRecord, before)
+		if validateErr != nil {
+			return EventPage{}, validateErr
+		}
+		if cursorEventIndex > 0 {
+			if _, err := f.Seek(cursorOffset, io.SeekStart); err != nil {
+				return EventPage{}, err
+			}
+			record, readErr := bufio.NewReader(f).ReadBytes('\n')
+			if len(record) == 0 || record[len(record)-1] != '\n' {
+				if readErr != nil && !errors.Is(readErr, io.EOF) {
+					return EventPage{}, readErr
+				}
+				return EventPage{}, ErrInvalidCursor
+			}
+			allEvents, err := decodeLineBackward(f, format, record, cursorOffset)
+			if err != nil {
+				return EventPage{}, err
+			}
+			if cursorEventIndex > len(allEvents) {
+				return EventPage{}, ErrInvalidCursor
+			}
+			for j := cursorEventIndex - 1; j >= 0; j-- {
+				ev := allEvents[j]
+				ev.Cursor = encodeEventCursor(fingerprint, cursorOffset, j+1)
+				redactEvent(&ev)
+				if !MatchesQuery(ev, needle) {
+					continue
+				}
+				if len(page.Events) >= maxEvents {
+					page.AtStart = false
+					return page, nil
+				}
+				page.Events = append(page.Events, ev)
+				page.BeforeCursor = encodeEventCursor(fingerprint, cursorOffset, j)
+			}
+		}
+		scanBefore = cursorOffset
+	} else {
+		page.NextCursor = encodeEventCursor(fingerprint, endOffset, 0)
+		page.AtEnd = true
+		scanBefore = endOffset
+	}
+
+	for scanBefore > 0 {
+		line, lineStart, ok, err := previousCompleteLine(f, scanBefore)
+		if err != nil {
+			return EventPage{}, err
+		}
+		if !ok {
+			break
+		}
+		allEvents, err := decodeLineBackward(f, format, line, lineStart)
+		if err != nil {
+			return EventPage{}, err
+		}
+		for j := len(allEvents) - 1; j >= 0; j-- {
+			ev := allEvents[j]
+			ev.Cursor = encodeEventCursor(fingerprint, lineStart, j+1)
+			redactEvent(&ev)
+			if !MatchesQuery(ev, needle) {
+				continue
+			}
+			if len(page.Events) >= maxEvents {
+				page.AtStart = false
+				return page, nil
+			}
+			page.Events = append(page.Events, ev)
+			page.BeforeCursor = encodeEventCursor(fingerprint, lineStart, j)
+		}
+		scanBefore = lineStart
+	}
+
+	page.AtStart = true
+	page.BeforeCursor = ""
+	return page, nil
 }
 
 func previousNormalizedEvent(f *os.File, format Format, before int64) (Event, bool, error) {

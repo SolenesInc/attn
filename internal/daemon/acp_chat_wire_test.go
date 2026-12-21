@@ -259,9 +259,9 @@ func TestAChatOverACPReadsAsATranscriptPageByPageAndPeeksAtItsLastReply(t *testi
 	if err != nil {
 		t.Fatalf("read the chat's transcript: %v", err)
 	}
-	want := []string{"user: deploy with token=[REDACTED]", "assistant: you said: deploy with token=[REDACTED]"}
-	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || read.NextCursor == "" {
-		t.Fatalf("the chat's transcript = %q (at end %v, cursor %q), want %q with a cursor", got, read.AtEnd, read.NextCursor, want)
+	want := []string{"assistant: you said: deploy with token=[REDACTED]", "user: deploy with token=[REDACTED]"}
+	if got := transcriptTexts(read.Events); !slices.Equal(got, want) || !read.AtEnd || !protocol.Deref(read.AtStart) || read.NextCursor == "" {
+		t.Fatalf("the chat's transcript = %q (at end %v, at start %v, cursor %q), want %q with a cursor", got, read.AtEnd, protocol.Deref(read.AtStart), read.NextCursor, want)
 	}
 
 	sending := len(app.Log())

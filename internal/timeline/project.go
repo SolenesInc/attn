@@ -177,7 +177,7 @@ var noticeWords = map[chatlog.NoticeEvent]string{
 func noticeRow(e chatlog.Entry, d chatlog.Notice) protocol.ChatNoticeRow {
 	text := d.Text
 	if d.Compaction != nil {
-		text = compactionLine(d.Event, *d.Compaction)
+		text = CompactionLine(d.Event, *d.Compaction)
 	}
 	if text == "" {
 		text = noticeWords[d.Event]
@@ -199,7 +199,7 @@ var compactionCause = map[chatlog.CompactTrigger]string{
 	chatlog.CompactReturn:  "before your message",
 }
 
-func compactionLine(event chatlog.NoticeEvent, c chatlog.Compaction) string {
+func CompactionLine(event chatlog.NoticeEvent, c chatlog.Compaction) string {
 	cause := compactionCause[c.Trigger]
 	switch event {
 	case chatlog.NoticeCompacting:

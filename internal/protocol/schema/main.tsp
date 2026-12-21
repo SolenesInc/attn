@@ -11041,7 +11041,7 @@ model SessionInstructionsResult {
 model SessionTranscriptEvent {
   cursor: string;
   timestamp?: string;
-  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error"
+  kind: string; // "user" | "assistant" | "thinking" | "tool_call" | "tool_result" | "error" | "compaction"
                 // "thinking" is the agent's own reasoning (Claude thinking blocks,
                 // Codex agent_reasoning), not text the user was shown.
   role?: string;
@@ -11056,6 +11056,8 @@ model SessionTranscriptResult {
   events: SessionTranscriptEvent[];
   next_cursor: string;
   at_end: boolean;
+  before_cursor?: string;
+  at_start?: boolean;
 }
 
 // A session as the ledger holds it. Distinct from Session, which is the live
@@ -13638,7 +13640,9 @@ model MonitorStateTraceResult { observations: string; }
 model MonitorTranscriptPageMessage {
   cmd: "monitor_transcript_page";
   session_id: SessionID;
+  forward?: boolean;
   cursor?: string;
+  query?: string;
 }
 model MonitorTranscriptPageResult {
   page?: string;

@@ -147,8 +147,8 @@ func (h claudeHarness) Health(context.Context) harness.Health {
 	return health
 }
 
-func (h claudeHarness) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
-	return h.host.Files().Page(ctx, ref, cursor, limit)
+func (h claudeHarness) Page(ctx context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
+	return h.host.Files().Page(ctx, ref, opts)
 }
 
 func (h claudeHarness) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {

@@ -20,16 +20,41 @@ import (
 const sessionTranscriptPageSize = 200
 
 func (d *Daemon) runSessionTranscript(ctx context.Context, c command.Caller, a command.SessionTranscriptArgs) (any, error) {
-	match, err := d.resolveTargetSession(a.ID, c.Profile)
+	after := strings.TrimSpace(a.After)
+	before := strings.TrimSpace(a.Before)
+	if before != "" && after != "" {
+		return nil, command.Usage("pass {before} or {after}, not both")
+	}
+
+	target := strings.TrimSpace(a.ID)
+	if target == "" {
+		if c.Session == "" {
+			return nil, command.Refuse(command.CodeNoSession, "no session: pass {id} or run inside an attn session")
+		}
+		target = string(c.Session)
+	}
+	match, err := d.resolveTargetSession(target, c.Profile)
 	if err != nil {
-		return nil, sessionRefusal(a.ID, err, sessionTranscriptRefusal(command.CodeSessionNotFound))
+		return nil, sessionRefusal(target, err, sessionTranscriptRefusal(command.CodeSessionNotFound))
 	}
 	session := d.store.SessionLedgerEntry(match.ID())
 	if session == nil || !c.Sees(session.ProfileID) {
 		return nil, sessionTranscriptRefusal(command.CodeSessionNotFound)
 	}
 
-	answer, err := Call[protocol.MonitorTranscriptPageResult](ctx, d.router(), protocol.MonitorTranscriptPageMessage{Cmd: protocol.CmdMonitorTranscriptPage, SessionID: session.ID, Cursor: protocol.Ptr(strings.TrimSpace(a.After))})
+	req := protocol.MonitorTranscriptPageMessage{Cmd: protocol.CmdMonitorTranscriptPage, SessionID: session.ID}
+	if after != "" {
+		req.Forward = protocol.Ptr(true)
+		if after != "start" {
+			req.Cursor = protocol.Ptr(after)
+		}
+	} else if before != "" {
+		req.Cursor = protocol.Ptr(before)
+	}
+	if a.Query != "" {
+		req.Query = protocol.Ptr(a.Query)
+	}
+	answer, err := Call[protocol.MonitorTranscriptPageResult](ctx, d.router(), req)
 	if err != nil {
 		d.logf("session transcript %s: %v", session.ID, err)
 		return nil, sessionTranscriptRefusal("transcript_unavailable")
@@ -69,12 +94,19 @@ func (d *Daemon) runSessionTranscript(ctx context.Context, c command.Caller, a c
 		events = append(events, item)
 	}
 
-	return protocol.SessionTranscriptResult{
+	result := protocol.SessionTranscriptResult{
 		SessionID:  session.ID,
 		Events:     events,
 		NextCursor: page.NextCursor,
 		AtEnd:      page.AtEnd,
-	}, nil
+	}
+	if after == "" {
+		result.AtStart = protocol.Ptr(page.AtStart)
+		if page.BeforeCursor != "" {
+			result.BeforeCursor = protocol.Ptr(page.BeforeCursor)
+		}
+	}
+	return result, nil
 }
 
 func sessionTranscriptRefusal(code string) *command.Refusal {
@@ -130,7 +162,7 @@ func SessionTranscriptErrorMessage(code string) string {
 
 type fileConversations struct{ d *Daemon }
 
-func (f fileConversations) Page(_ context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
+func (f fileConversations) Page(_ context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
 	file := f.d.openInspectableTranscript(ref.Session, string(ref.Harness))
 	if file == nil {
 		return transcript.EventPage{}, harness.ErrTranscriptUnavailable
@@ -141,7 +173,7 @@ func (f fileConversations) Page(_ context.Context, ref harness.ConversationRef, 
 	if t, ok := harness.As[harness.Transcript](f.d.adapterOf(ref.Harness, f.d.kindOf(ref.Session))); ok {
 		format = t.Format()
 	}
-	return transcript.ReadEventPageFrom(file, format, cursor, limit)
+	return transcript.ReadPageFrom(file, format, opts)
 }
 
 func (f fileConversations) LastReply(_ context.Context, ref harness.ConversationRef, max int) (string, error) {

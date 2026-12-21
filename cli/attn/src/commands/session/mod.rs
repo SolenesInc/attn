@@ -141,6 +141,14 @@ fn stop_following_on_interrupt() {
 
 fn transcript(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed) -> Result<(), Stop> {
     let follow = parsed.on("follow");
+    let after = parsed.text("after").trim().to_string();
+    let before = parsed.text("before").trim().to_string();
+    if follow && !before.is_empty() {
+        return Err(Session.usage_error(cmd.name, "pass --before or --follow, not both"));
+    }
+    if after.is_empty() && !follow {
+        return transcript_once(run, cmd, parsed);
+    }
     if follow {
         stop_following_on_interrupt();
     }
@@ -150,32 +158,30 @@ fn transcript(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed) -> Result<(), S
         profile: parsed.profile.clone(),
         session: parsed.session.clone(),
     };
-    let mut cursor = parsed.text("after").trim().to_string();
-    let done = |cursor: &str| {
-        if !cursor.is_empty() {
+    let mut cursor = if after.is_empty() {
+        "start".to_string()
+    } else {
+        after
+    };
+    let print_cursor = |cursor: &str| {
+        if !cursor.is_empty() && cursor != "start" {
             eprintln!("cursor: {cursor}");
         }
-        Ok(())
     };
     loop {
-        if cursor.is_empty() {
-            ask.args.remove("after");
-        } else {
-            ask.args
-                .insert("after".to_string(), Json::from(cursor.clone()));
-        }
+        ask.args
+            .insert("after".to_string(), Json::from(cursor.clone()));
         let answer = match command::send(run, &Session, cmd, &ask) {
             Ok(reply) => command::answer(run, reply),
             Err(_) if follow => {
                 if !wait_for_poll() {
-                    return done(&cursor);
+                    print_cursor(&cursor);
+                    return Ok(());
                 }
                 continue;
             }
             Err(error) => {
-                if !cursor.is_empty() {
-                    eprintln!("cursor: {cursor}");
-                }
+                print_cursor(&cursor);
                 return Err(run.fail_send(&Session.label(cmd.name), &error));
             }
         };
@@ -184,54 +190,98 @@ fn transcript(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed) -> Result<(), S
                 if follow && FOLLOW_WAITS_ON.contains(&refusal.code.as_str()) =>
             {
                 if !wait_for_poll() {
-                    return done(&cursor);
+                    print_cursor(&cursor);
+                    return Ok(());
                 }
             }
-            Answer::Refused(_, refusal) if refusal.code == command::CODE_USAGE => {
+            Answer::Refused(_, refusal)
+                if refusal.code == command::CODE_USAGE
+                    || cmd.usage.contains(&refusal.code.as_str()) =>
+            {
                 return Err(
                     Session.usage_error(cmd.name, &command::render_mentions(cmd, &refusal.message))
                 );
             }
             Answer::Refused(_, refusal) => {
-                if !cursor.is_empty() {
-                    eprintln!("cursor: {cursor}");
-                }
+                print_cursor(&cursor);
                 eprintln!("{}", refusal.message);
                 return Err(Stop(1));
             }
             Answer::Result(reply) => {
                 let result = command::result(&reply);
                 let page: SessionTranscriptResult = command::decode(run, &Session, cmd, &result)?;
-                let mut out = String::new();
-                if parsed.json {
-                    let raw: Json = command::decode(run, &Session, cmd, &result)?;
-                    for event in raw["events"].as_array().into_iter().flatten() {
-                        let line = attn::go::json::encode(event).unwrap_or_default();
-                        out.push_str(&String::from_utf8_lossy(&line));
-                        out.push('\n');
-                    }
-                } else {
-                    for event in &page.events {
-                        transcript_event(&mut out, event);
-                    }
+                if !write_transcript_page(run, cmd, parsed, &result, &page)? {
+                    print_cursor(&cursor);
+                    return Ok(());
                 }
-                let written = std::io::stdout()
-                    .lock()
-                    .write_all(out.as_bytes())
-                    .and_then(|()| std::io::stdout().lock().flush());
-                if written.is_err() {
-                    return done(&cursor);
+                if !page.next_cursor.is_empty() {
+                    cursor = page.next_cursor;
                 }
-                cursor = page.next_cursor;
                 if !page.at_end {
                     continue;
                 }
                 if !follow || !wait_for_poll() {
-                    return done(&cursor);
+                    print_cursor(&cursor);
+                    return Ok(());
                 }
             }
         }
     }
+}
+
+fn transcript_once(run: &mut Run<'_>, cmd: &Command, parsed: &Parsed) -> Result<(), Stop> {
+    let reply = command::send(run, &Session, cmd, parsed)
+        .map_err(|error| run.fail_send(&Session.label(cmd.name), &error))?;
+    match command::answer(run, reply) {
+        Answer::Refused(_, refusal)
+            if refusal.code == command::CODE_USAGE
+                || cmd.usage.contains(&refusal.code.as_str()) =>
+        {
+            Err(Session.usage_error(cmd.name, &command::render_mentions(cmd, &refusal.message)))
+        }
+        Answer::Refused(_, refusal) => {
+            eprintln!("{}", refusal.message);
+            Err(Stop(1))
+        }
+        Answer::Result(reply) => {
+            let result = command::result(&reply);
+            let page: SessionTranscriptResult = command::decode(run, &Session, cmd, &result)?;
+            let _ = write_transcript_page(run, cmd, parsed, &result, &page)?;
+            if page.at_start != Some(true)
+                && let Some(before) = trimmed(page.before_cursor.as_deref())
+            {
+                eprintln!("before: {before}");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn write_transcript_page(
+    run: &mut Run<'_>,
+    cmd: &Command,
+    parsed: &Parsed,
+    result: &Reply,
+    page: &SessionTranscriptResult,
+) -> Result<bool, Stop> {
+    let mut out = String::new();
+    if parsed.json {
+        let raw: Json = command::decode(run, &Session, cmd, result)?;
+        for event in raw["events"].as_array().into_iter().flatten() {
+            let line = attn::go::json::encode(event).unwrap_or_default();
+            out.push_str(&String::from_utf8_lossy(&line));
+            out.push('\n');
+        }
+    } else {
+        for event in &page.events {
+            transcript_event(&mut out, event);
+        }
+    }
+    let written = std::io::stdout()
+        .lock()
+        .write_all(out.as_bytes())
+        .and_then(|()| std::io::stdout().lock().flush());
+    Ok(written.is_ok())
 }
 
 fn transcript_event(out: &mut String, event: &attn_protocol::SessionTranscriptEvent) {

@@ -363,8 +363,8 @@ func (c conversations) resumable(refs []harness.ConversationRef) map[harness.Con
 	return availability
 }
 
-func (c conversations) Page(ctx context.Context, ref harness.ConversationRef, cursor string, limit int) (transcript.EventPage, error) {
-	return c.src.host.Files().Page(ctx, ref, cursor, limit)
+func (c conversations) Page(ctx context.Context, ref harness.ConversationRef, opts transcript.PageOptions) (transcript.EventPage, error) {
+	return c.src.host.Files().Page(ctx, ref, opts)
 }
 
 func (c conversations) LastReply(ctx context.Context, ref harness.ConversationRef, max int) (string, error) {

@@ -52,7 +52,7 @@ async function attnJSON(...args) {
 
 function streamTranscript(id, onEvent) {
   return new Promise((resolve, reject) => {
-    const child = spawn('attn', ['session', 'transcript', id, '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('attn', ['session', 'transcript', id, '--after', 'start', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     readline.createInterface({ input: child.stdout }).on('line', (line) => {
