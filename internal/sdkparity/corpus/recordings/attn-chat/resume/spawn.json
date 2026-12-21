@@ -12,7 +12,9 @@
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
       "--include-partial-messages",
-      "--await-initialize"
+      "--await-initialize",
+      "--settings",
+      "{\"idleCompaction\":false}"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",
@@ -33,11 +35,13 @@
       "--effort=high",
       "--model=opus",
       "--permission-prompt-tool=stdio",
-      "--resume=0d45308e-cada-46ca-a5a7-887cd2ac880c",
+      "--resume=12cf7ce2-706b-4668-9cae-924dc3b888bd",
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
       "--include-partial-messages",
-      "--await-initialize"
+      "--await-initialize",
+      "--settings",
+      "{\"idleCompaction\":false}"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",

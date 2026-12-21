@@ -19,7 +19,10 @@
         },
         "includePartialMessages": true,
         "title": "attn chat",
-        "permissionMode": "auto"
+        "permissionMode": "auto",
+        "settings": {
+          "idleCompaction": false
+        }
       },
       "steps": [
         {
@@ -52,7 +55,10 @@
         },
         "includePartialMessages": true,
         "resume": "$session:0",
-        "permissionMode": "auto"
+        "permissionMode": "auto",
+        "settings": {
+          "idleCompaction": false
+        }
       },
       "steps": [
         {

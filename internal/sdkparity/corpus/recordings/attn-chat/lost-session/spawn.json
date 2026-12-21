@@ -13,7 +13,9 @@
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
       "--include-partial-messages",
-      "--await-initialize"
+      "--await-initialize",
+      "--settings",
+      "{\"idleCompaction\":false}"
     ],
     "env": [
       "+BUN_ENABLE_CRASH_REPORTING=0",

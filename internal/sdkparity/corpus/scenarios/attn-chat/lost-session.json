@@ -19,7 +19,10 @@
         },
         "includePartialMessages": true,
         "resume": "5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a",
-        "permissionMode": "auto"
+        "permissionMode": "auto",
+        "settings": {
+          "idleCompaction": false
+        }
       },
       "steps": [
         {

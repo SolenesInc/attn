@@ -19,7 +19,10 @@
         },
         "includePartialMessages": true,
         "title": "attn chat",
-        "permissionMode": "auto"
+        "permissionMode": "auto",
+        "settings": {
+          "idleCompaction": false
+        }
       },
       "steps": [
         {

@@ -650,12 +650,13 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 				t.Fatalf("the chat holds calls %s, want the one Agent call", jsonOf(t, calls))
 			}
 			agent := calls[0]
-			want := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Subject: "Inspect the readme", Status: chatlog.CallDone, Output: chatlog.Output{Text: "The readme is one line long."}, Task: "a8a54617024ef02d4"}
+			taskID, duration := recordedTaskNotification(t, *r.e.Recording)
+			want := chatlog.Call{Tool: chatlog.ToolAgent, Name: "Agent", Subject: "Inspect the readme", Status: chatlog.CallDone, Output: chatlog.Output{Text: "The readme is one line long."}, Task: taskID}
 			if got := shown(agent); !reflect.DeepEqual(got, want) {
 				t.Errorf("the subagent shows %s, want %s", jsonOf(t, got), jsonOf(t, want))
 			}
-			if took := agent.Ended - agent.Started; took != 84 {
-				t.Errorf("the subagent ran %d ms, want the 84 ms its task_notification counts", took)
+			if took := agent.Ended - agent.Started; took != duration {
+				t.Errorf("the subagent ran %d ms, want the %d ms its task_notification counts", took, duration)
 			}
 		},
 		"attn-chat/background-command": func(t *testing.T, r *replay) {
@@ -667,7 +668,8 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 			}
 		},
 		"attn-chat/compaction": func(t *testing.T, r *replay) {
-			want := []chatlog.Compaction{{Trigger: chatlog.CompactRequest, Before: 1202, After: 2847}}
+			before, after := recordedCompactBoundary(t, *r.e.Recording)
+			want := []chatlog.Compaction{{Trigger: chatlog.CompactRequest, Before: before, After: after}}
 			if got := compactionsOf(r, chatlog.NoticeCompacted); !slices.Equal(got, want) {
 				t.Errorf("the chat notes the compactions %+v, want %+v from compact_boundary", got, want)
 			}
@@ -692,6 +694,54 @@ func TestTheAttnChatRecordingsShowWhatTheSDKAddsToAChat(t *testing.T) {
 			check(t, r)
 		})
 	}
+}
+
+func recordedTaskNotification(t *testing.T, rec sdkparity.Recording) (taskID string, durationMS int64) {
+	t.Helper()
+	for _, e := range rec.Wire {
+		if e.Dir != sdkparity.DirOut || sdkparity.FrameKind(e.Line) != "system/task_notification" {
+			continue
+		}
+		var frame struct {
+			TaskID string `json:"task_id"`
+			Usage  struct {
+				DurationMS int64 `json:"duration_ms"`
+			} `json:"usage"`
+		}
+		if err := json.Unmarshal(e.Line, &frame); err != nil {
+			t.Fatalf("decode task_notification: %v", err)
+		}
+		if frame.TaskID == "" || frame.Usage.DurationMS <= 0 {
+			t.Fatalf("task_notification %s lacks task_id or positive duration_ms", e.Line)
+		}
+		return frame.TaskID, frame.Usage.DurationMS
+	}
+	t.Fatal("the recording has no system/task_notification")
+	return "", 0
+}
+
+func recordedCompactBoundary(t *testing.T, rec sdkparity.Recording) (before, after int64) {
+	t.Helper()
+	for _, e := range rec.Wire {
+		if e.Dir != sdkparity.DirOut || sdkparity.FrameKind(e.Line) != "system/compact_boundary" {
+			continue
+		}
+		var frame struct {
+			Metadata struct {
+				PreTokens  int64 `json:"pre_tokens"`
+				PostTokens int64 `json:"post_tokens"`
+			} `json:"compact_metadata"`
+		}
+		if err := json.Unmarshal(e.Line, &frame); err != nil {
+			t.Fatalf("decode compact_boundary: %v", err)
+		}
+		if frame.Metadata.PreTokens <= 0 || frame.Metadata.PostTokens <= 0 {
+			t.Fatalf("compact_boundary %s lacks positive token counts", e.Line)
+		}
+		return frame.Metadata.PreTokens, frame.Metadata.PostTokens
+	}
+	t.Fatal("the recording has no system/compact_boundary")
+	return 0, 0
 }
 
 func compactionsOf(r *replay, event chatlog.NoticeEvent) []chatlog.Compaction {

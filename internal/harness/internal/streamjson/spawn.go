@@ -22,6 +22,8 @@ const (
 
 var disallowedTools = []string{"AskUserQuestion"}
 
+var chatSettings = claudesdk.SettingsOption(`{"idleCompaction":false}`)
+
 var inheritedEnvSDKAdds = []string{"NoDefaultCurrentDirectoryInExePath=1"}
 
 func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error) {
@@ -63,6 +65,7 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 		CanUseTool:                 chatAnswersEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),
+		Settings:                   claudesdk.Value(chatSettings),
 	}
 	if dir != "" {
 		o.Cwd = claudesdk.Value(dir)

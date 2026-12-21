@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/thinking",
-  "scenario_sha256": "6063bc744bca0fe2c2d38fdaae2ff54689d157c88a4d918dc41c344f9979517f",
+  "scenario_sha256": "4a79e8c843018ef3383ff9cbe74cbe11744d60b72120308134ae2393a5eb81ff",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 380,
+  "duration_ms": 187,
   "identical_runs": 10
 }

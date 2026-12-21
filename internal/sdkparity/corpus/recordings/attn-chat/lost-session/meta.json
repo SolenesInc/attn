@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/lost-session",
-  "scenario_sha256": "3cd13b5bd5be6d2704f22e823b3ea516a9a8d2bd24541676231cc45cc8fb36c6",
+  "scenario_sha256": "b1a69245f7f0aff16c6d386dac560177bd47114edaa192b0232cda62213b1f50",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 857,
+  "duration_ms": 188,
   "identical_runs": 10
 }

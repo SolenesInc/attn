@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/refusal-retry",
-  "scenario_sha256": "327f4f70e257f994c74d555f7fc25a69adbf34b84bb913f49b98871e762c8bcd",
+  "scenario_sha256": "979aa7ef71f17f0a9754beb8f177d39b88dd9cec1613809be2354b77422ed4d4",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 536,
+  "duration_ms": 224,
   "identical_runs": 10
 }
