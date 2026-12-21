@@ -983,15 +983,6 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         nodes::escape(&doors.field_keys, &doors.keys, tx)
     }
 
-    /// Whether a `ui.field` of the tile at `key` has the keyboard, while its script runs.
-    pub fn typing(&self, key: &K, tx: &Tx) -> bool {
-        (self.tiles.borrow().get(key))
-            .filter(|tile| tile.running())
-            .is_some_and(|tile| {
-                (tile.doors.borrow().field_keys.iter()).any(|field| tx.focus_within(&field.at))
-            })
-    }
-
     /// The `ui.keys` that the tile at `key` drew last, while its script runs.
     pub fn keys(&self, key: &K) -> Vec<nodes::TileKeys> {
         (self.tiles.borrow().get(key))

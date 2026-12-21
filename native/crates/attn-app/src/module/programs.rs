@@ -66,8 +66,7 @@ fn waiting(states: &BTreeMap<String, String>) -> Vec<(&'static str, Vec<&str>)> 
 }
 
 fn waits(state: &State, module: &str) -> bool {
-    (state.facts.module_programs.get(module))
-        .is_some_and(|states| states.values().any(|s| s != "started"))
+    (state.facts.module_programs.get(module)).is_some_and(|states| !waiting(states).is_empty())
 }
 
 /// The notice above a module's screen in `tile` while a program of the module waits for the
@@ -164,7 +163,7 @@ pub(crate) fn unfocused(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn key(state: &mut State, place: &TileKey, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let plain_r = matches!(&ev.key, Key::Text(text) if text == "r")
         && !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || tx.key_repeat());
-    if !plain_r || state.views.scripts.typing(place, tx) {
+    if !plain_r || tx.in_text_field() {
         return false;
     }
     let Some(module) = super::module_of(&state.facts, place) else {

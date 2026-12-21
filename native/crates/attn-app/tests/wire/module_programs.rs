@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 
 use attn_app::Action;
 use attn_protocol::{
-    ModuleProgramSetResultEvent, ModuleProgramsEvent, ModuleScreen, ModuleScreenProgram,
-    ModuleSourceEvent,
+    ModuleDataChange, ModuleDataChangedEvent, ModuleProgramSetResultEvent, ModuleProgramsEvent,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent,
 };
 use attn_testkit::{Daemon, Node, Target, World, message};
 
 use super::browser::press;
-use super::module_screens::{in_a_tile_beside_an_agent, says};
+use super::module_screens::{in_a_tile_beside_an_agent, in_a_tile_beside_an_agent_with, says};
 use super::queue::one_desktop;
 use super::sidebar::session;
 
@@ -57,8 +57,12 @@ fn the_watch_module(place: &str) -> ModuleSourceEvent {
 }
 
 fn programs(states: &[(&str, &str)]) -> ModuleProgramsEvent {
+    programs_of("watch", states)
+}
+
+fn programs_of(module: &str, states: &[(&str, &str)]) -> ModuleProgramsEvent {
     ModuleProgramsEvent {
-        module: "watch".into(),
+        module: module.into(),
         profile_id: "work".into(),
         programs: (states.iter())
             .map(|(program, state)| ModuleScreenProgram {
@@ -358,5 +362,98 @@ fn r_starts_the_programs_from_the_screen_s_list_and_the_tile_but_not_from_its_fi
         starts(&world).len(),
         2,
         "r on the tile holding attn's keyboard, nothing in it focused, starts them"
+    );
+}
+
+const NOTE: &str = r#"
+local ui = require("@rune/ui")
+local heard = 0
+return {
+	render = function()
+		return ui.keys({ key = "note.keys", keys = { { "j", "next" } }, onKey = function()
+			heard += 1
+		end }, { ui.col({ grow = 1, minH = 0 }, {
+			ui.text(`heard {heard}`, { key = "note.heard" }),
+			ui.surface({ from = "note.note" }),
+		}) })
+	end,
+}
+"#;
+
+fn the_note_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "note".into(),
+        title: "Note".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("note.luau".to_owned(), NOTE.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "note".into(),
+            place: "tile".into(),
+            script: Some("note.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn a_note_field() -> ModuleDataChangedEvent {
+    ModuleDataChangedEvent {
+        module: "note".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["note".into()],
+            value: Some(serde_json::json!({"nodes": {
+                "line": {"k": "field", "parent": "", "at": "a0", "p": {"placeholder": "Note"}},
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    }
+}
+
+const LINE: &str = "module-tile/note.note/line";
+
+#[test]
+fn r_typed_in_a_surface_field_goes_into_the_field_and_escape_lets_go_of_it_in_the_tile() {
+    let mut world =
+        in_a_tile_beside_an_agent_with(the_note_module(), &[("surfaces_enabled", "true")]);
+    starts_answering(&world, None);
+    world.daemon.emit(a_note_field());
+    world
+        .daemon
+        .emit(programs_of("note", &[("feed", "changed")]));
+    world.settle_until("the surface's field and the notice show", |world| {
+        text_input(world, LINE).is_some() && notice(world).is_some()
+    });
+
+    world.gesture(|app| app.click(Target::key(LINE)));
+    world.gesture(|app| app.type_text("xr"));
+    world.settle();
+    assert_eq!(
+        text_input(&world, LINE).and_then(|field| field.value),
+        Some("xr".to_owned()),
+        "r typed in a surface's field goes into the field"
+    );
+    assert!(starts(&world).is_empty(), "and starts nothing");
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    world.gesture(|app| app.press("j"));
+    world.settle();
+    assert_eq!(
+        says(&world, "note.heard").as_deref(),
+        Some("heard 1"),
+        "Escape let go of the field, as a ui.field does, and the screen's keys around it have the keyboard"
+    );
+    assert_eq!(
+        text_input(&world, LINE).and_then(|field| field.value),
+        Some("xr".to_owned()),
+        "the field keeps its text"
+    );
+    world.gesture(|app| app.press("r"));
+    world.settle();
+    assert_eq!(
+        starts(&world),
+        [("note".to_owned(), String::new(), true)],
+        "outside the field, r starts the programs"
     );
 }

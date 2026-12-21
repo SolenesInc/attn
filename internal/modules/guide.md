@@ -75,7 +75,7 @@ return {
   1. attn closes its own open layer, such as the palette or a dialog.
   2. An open `ui.menu` or `ui.popover` with `onDismiss` closes.
   3. The screen's keys run. A focused `ui.field` whose `keys` name Escape takes the press. Otherwise the innermost `ui.keys` around the focus that names Escape takes it.
-  4. A focused `ui.field` lets go of the keyboard. It keeps its text, its `onFocus` hears false, and the `ui.keys` around it take the keyboard.
+  4. A focused field, a `ui.field` or a surface's `field`, lets go of the keyboard. It keeps its text, a `ui.field`'s `onFocus` hears false, and the `ui.keys` around it take the keyboard.
   5. In a tile, attn leaves the tile, and ↩ on the tile goes back in. In the sidebar and the title bar, attn takes its keys back.
 
   attn's own keys, such as the palette and the move to another tile, always work before the screen's keys. Name Escape in a screen only while it has somewhere to go back to, such as the list behind an open chat, so the person can always leave.
@@ -149,7 +149,7 @@ A program whose `start` is `"on-call"` runs no process while it waits. A call fo
 
 On the desktop a screen reads each program's state in `attn.programs`, keyed `<module>/<program>`: `stopped`, `changed`, `crashed` when attn stopped restarting it, or `started` while the person has it started, whether a process runs now or not. It changes as a program starts, stops or crashes for good, or a version is applied.
 
-In a tile, attn draws a notice above the screen, naming each program of its module that is `stopped`, `changed` or `crashed`, with a Start button that starts every program of the module. The key `r` does the same while no `ui.field` of the screen has the keyboard. attn takes that `r` before the screen's keys hear it, so a screen's own binding of `r` works again once the notice is gone.
+In a tile, attn draws a notice above the screen, naming each program of its module that is `stopped`, `changed` or `crashed`, with a Start button that starts every program of the module. The key `r` does the same while no field of the screen has the keyboard. attn takes that `r` before the screen's keys hear it, so a screen's own binding of `r` works again once the notice is gone.
 
 A picture for `ui.image` goes in the module's files folder too. Write the whole file under another name in the folder and rename it, and only then put its name into the module's data, so a screen never reads half a file. attn reads a picture once while a screen shows it, so give a changed picture a new name.
 

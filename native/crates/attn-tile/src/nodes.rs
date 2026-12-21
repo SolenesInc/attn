@@ -674,9 +674,9 @@ pub(crate) fn escape(fields: &[TileKeys], keys: &[TileKeys], tx: &Tx) -> Escape 
     if let Some(keys) = around.clone().find(|k| k.binds("escape")) {
         return Escape::Keys(keys.clone());
     }
-    match field {
-        Some(_) => Escape::LetGo(around.next().map(|k| k.at.to_string())),
-        None => Escape::Leave,
+    match field.is_some() || tx.in_text_field() {
+        true => Escape::LetGo(around.next().map(|k| k.at.to_string())),
+        false => Escape::Leave,
     }
 }
 

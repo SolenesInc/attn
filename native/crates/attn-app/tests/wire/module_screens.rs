@@ -320,8 +320,22 @@ fn a_module_screens_tile_holding_the_keyboard_as_its_desktop_first_shows_hands_i
 /// `module`'s first screen in a tile on the right of the desktop's agent, which holds the
 /// keyboard, with attn's own sidebar.
 pub(super) fn in_a_tile_beside_an_agent(module: ModuleSourceEvent) -> World {
+    in_a_tile_beside_an_agent_with(module, &[])
+}
+
+/// A module's screen in a tile beside an agent, with `settings` on before the screen starts.
+pub(super) fn in_a_tile_beside_an_agent_with(
+    module: ModuleSourceEvent,
+    settings: &[(&str, &str)],
+) -> World {
     let mut message = with_modules(one_desktop(vec![session("a1", "working")]));
-    (message.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let all = message.settings.as_mut().expect("settings");
+    all.remove("sidebar.screen");
+    all.extend(
+        settings
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
+    );
     let desktop = (message.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
     let named = serde_json::json!({"module": module.module, "screen": module.screens[0].name});
     let tile = serde_json::json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
