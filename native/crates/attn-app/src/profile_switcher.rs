@@ -104,7 +104,7 @@ fn cycle(state: &mut State, held: Option<Mods>, tx: &mut Tx) {
     if held.is_some() {
         step(state, 1);
     }
-    state.window.layer = Some(Layer::ProfileSwitcher);
+    state.window.open_layer(Layer::ProfileSwitcher);
     tx.focus(MENU, false);
 }
 
@@ -135,8 +135,7 @@ pub(crate) fn on_modifiers(state: &mut State, mods: Mods, tx: &mut Tx) -> bool {
 
 fn close(state: &mut State, tx: &mut Tx) {
     state.window.profile_switcher = Switcher::default();
-    state.window.layer = None;
-    crate::picker::refocus_inline(state, tx);
+    crate::focus::close_layer(state, Layer::ProfileSwitcher, tx);
 }
 
 fn dismiss(state: &mut State, tx: &mut Tx) {
@@ -221,7 +220,7 @@ pub(crate) fn select(state: &mut State, profile: &str, tx: &mut Tx) {
 
 fn choose(state: &mut State, profile: &str, tx: &mut Tx) {
     close(state, tx);
-    state.window.show_desktop(tx);
+    crate::shell::show_desktop(state, tx);
     select(state, profile, tx);
 }
 
@@ -320,7 +319,7 @@ fn create(state: &mut State, name: String, tx: &mut Tx) {
                 |state, answer, tx| {
                     if refused(state, answer).is_some() && is_open(state) {
                         close(state, tx);
-                        state.window.show_desktop(tx);
+                        crate::shell::show_desktop(state, tx);
                     }
                 },
                 tx,

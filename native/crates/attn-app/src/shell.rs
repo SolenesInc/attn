@@ -39,6 +39,7 @@ pub struct Window {
     pub sidebar_hidden: bool,
     pub drawers: Vec<Drawer>,
     pub layer: Option<Layer>,
+    pub(crate) focus: crate::focus::FocusStack,
     pub overview: Option<crate::desktop::Overview>,
     pub(crate) main_size: (f32, f32),
     pub(crate) callout: Option<crate::callouts::Callout>,
@@ -163,14 +164,14 @@ pub enum Band {
 pub(crate) fn opens_details(band: Band) -> impl Fn(&mut State, &mut Tx) + 'static {
     move |state: &mut State, _: &mut Tx| {
         if let Some(message) = message(state, band) {
-            state.window.layer = Some(Layer::BannerDetails(band, message));
+            state.window.open_layer(Layer::BannerDetails(band, message));
         }
     }
 }
 
-pub(crate) fn close_details(state: &mut State) {
-    if matches!(state.window.layer, Some(Layer::BannerDetails(..))) {
-        state.window.layer = None;
+pub(crate) fn close_details(state: &mut State, tx: &mut Tx) {
+    if let Some(layer @ Layer::BannerDetails(..)) = state.window.layer {
+        crate::focus::close_layer(state, layer, tx);
     }
 }
 
@@ -190,12 +191,12 @@ fn message(state: &State, band: Band) -> Option<u64> {
 }
 
 pub(crate) fn follow_details(state: &mut State) -> bool {
-    let Some(Layer::BannerDetails(band, shown)) = state.window.layer else {
+    let Some(layer @ Layer::BannerDetails(band, shown)) = state.window.layer else {
         return false;
     };
     let moved_on = message(state, band) != Some(shown);
     if moved_on {
-        state.window.layer = None;
+        state.window.leave_layer(layer);
     }
     moved_on
 }
@@ -215,56 +216,9 @@ fn banner_details(state: &State, band: Band, shown: u64, t: &Tokens, layers: &mu
     if let Some(banner) = banner {
         banner.build_details(
             t,
-            |state: &mut State, _: &mut Tx| close_details(state),
+            |state: &mut State, tx: &mut Tx| close_details(state, tx),
             layers,
         );
-    }
-}
-
-impl Layer {
-    pub(crate) fn holds(self, action: &Action) -> bool {
-        let captures_navigation = matches!(
-            self,
-            Layer::Palette(_)
-                | Layer::ShortcutEditor
-                | Layer::Overview
-                | Layer::Ledger
-                | Layer::ProfileSwitcher
-                | Layer::WhatsNew
-                | Layer::Notebook
-                | Layer::Crew
-                | Layer::Asks
-        );
-        let own = matches!(
-            (self, action),
-            (
-                Layer::Palette(Palette::Search),
-                Action::SidebarAgentList
-                    | Action::SessionSettle
-                    | Action::SessionPriority
-                    | Action::SessionSnooze
-            ) | (
-                Layer::Palette(Palette::Files) | Layer::Notebook,
-                Action::FileOpen
-            ) | (
-                Layer::Notebook,
-                Action::NotebookToggleFiles
-                    | Action::NotebookNextReview
-                    | Action::NotebookComment
-                    | Action::NotebookChooseAgent
-                    | Action::NoteNew
-                    | Action::SessionNew
-                    | Action::SessionHistoryBack
-                    | Action::SessionHistoryForward
-            ) | (Layer::Overview, Action::DesktopOverview)
-                | (Layer::ProfileSwitcher, Action::ProfileSwitch)
-                | (Layer::Asks, Action::DockAsks)
-                | (Layer::Asks | Layer::Crew, Action::TerminalLabelIds)
-        );
-        let tiles = self == Layer::Overview
-            && action.category() == crate::action::Category::Panes
-            && action.walks_toward().is_none();
-        tiles || (captures_navigation && action.yields_to_overlays() && !own)
     }
 }
 
@@ -304,8 +258,6 @@ pub(crate) struct Leader {
     pub(crate) until: f64,
 }
 
-const PALETTE_FIELD: &str = "palette.field";
-
 pub(crate) fn escape_drawers(state: &mut State, tx: &mut Tx) -> bool {
     if crate::garden::mode(state) == crate::garden::Mode::Full {
         crate::garden::close(state);
@@ -339,9 +291,8 @@ impl Window {
     }
 
     pub(crate) fn close_overview(&mut self) -> bool {
-        let open = self.layer == Some(Layer::Overview);
+        let open = self.leave_layer(Layer::Overview);
         if open {
-            self.layer = None;
             self.overview = None;
         }
         open
@@ -423,19 +374,6 @@ impl Window {
 
     pub(crate) fn close_drawer(&mut self, drawer: Drawer) {
         self.drawers.retain(|d| *d != drawer);
-    }
-
-    pub(crate) fn toggle_layer(&mut self, layer: Layer, tx: &mut Tx) {
-        if self.layer == Some(layer) {
-            self.layer = None;
-            crate::picker::refocus_inline_window(self, tx);
-            return;
-        }
-        self.layer = Some(layer);
-        if let Layer::Palette(_) = layer {
-            self.search.query = rune::TextEdit::default();
-            tx.focus(PALETTE_FIELD, false);
-        }
     }
 
     pub(crate) fn notify(&mut self, text: String, tx: &mut Tx) {
@@ -1114,8 +1052,15 @@ pub(crate) fn uncover_tiles(state: &mut State, tx: &mut Tx) {
 }
 
 fn close_layer(state: &mut State, tx: &mut Tx) {
-    state.window.layer = None;
-    crate::picker::refocus_inline(state, tx);
+    if let Some(layer) = state.window.layer {
+        crate::focus::close_layer(state, layer, tx);
+    }
+}
+
+pub(crate) fn show_desktop(state: &mut State, tx: &mut Tx) {
+    state.window.show_desktop(tx);
+    crate::picker::follow(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
 }
 
 fn shortcuts(state: &State, t: &Tokens, layers: &mut Vec<El>) {

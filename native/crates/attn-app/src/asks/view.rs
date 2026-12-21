@@ -18,7 +18,7 @@ use super::{Chip, Item, Kind, Lists, Owner, Stop, attach, mentions, questions};
 use crate::State;
 use crate::browser::PageId;
 use crate::desktop::header_pop::{self, Pop, What};
-use crate::keymap::{Focus, Press};
+use crate::keymap::Press;
 use crate::markdown::{self, ids, images, links};
 use crate::sidebar::queue;
 use crate::terminal::{Known, Subject};
@@ -110,23 +110,8 @@ pub(super) fn remove_file_key(file: &str) -> String {
 const QUOTE: &str = "asks.quote";
 pub(super) const FOLLOW_UP: &str = "asks.follow-up.field";
 
-/// The panel's tab keys. ⌘] and ⌘[ walk tile history, so the tabs take Shift beside them.
-const NEXT_TAB: &str = "mod+shift+]";
-const PREVIOUS_TAB: &str = "mod+shift+[";
-
-fn close_tab_chord() -> &'static str {
-    if rune::KeyPlatform::current() == rune::KeyPlatform::Mac {
-        "mod+w"
-    } else {
-        "mod+shift+w"
-    }
-}
-
-fn chord_label(spec: &str) -> String {
-    rune::Chord::parse(spec)
-        .into_iter()
-        .map(|chord| chord.label_on(rune::KeyPlatform::current()))
-        .collect()
+fn scoped_label(command: crate::keymap::ScopedCommand) -> String {
+    crate::keymap::scoped_label(command, rune::KeyPlatform::current())
 }
 
 fn send_chord() -> &'static str {
@@ -2099,9 +2084,12 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
         .panels
         .of(&ask.id)
         .map(|panel| panel.tabs.len());
-    let tab_keys = [chord_label(NEXT_TAB), chord_label(PREVIOUS_TAB)];
+    let tab_keys = [
+        scoped_label(crate::keymap::ScopedCommand::AsksNextTab),
+        scoped_label(crate::keymap::ScopedCommand::AsksPrevTab),
+    ];
     let tab_keys: Vec<&str> = tab_keys.iter().map(String::as_str).collect();
-    let close_key = [chord_label(close_tab_chord())];
+    let close_key = [scoped_label(crate::keymap::ScopedCommand::AsksCloseTab)];
     let close_key: Vec<&str> = close_key.iter().map(String::as_str).collect();
     if tabs.is_some_and(|n| n > 1) {
         hints.push((&tab_keys, "next · previous tab"));
@@ -2411,23 +2399,19 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    let m = ev.mods;
-    if ev.key == Key::Enter && (m.cmd || m.ctrl) {
-        super::send(state, tx);
-        return true;
+    match state
+        .keymap
+        .scoped_command(crate::keymap::CommandScope::AsksPanel, ev, tx)
+    {
+        Some(crate::keymap::ScopedCommand::AsksSend) => {
+            super::send(state, tx);
+            true
+        }
+        Some(crate::keymap::ScopedCommand::AsksNextTab) => super::panel::step(state, 1, tx),
+        Some(crate::keymap::ScopedCommand::AsksPrevTab) => super::panel::step(state, -1, tx),
+        Some(crate::keymap::ScopedCommand::AsksCloseTab) => super::panel::close_tab(state, tx),
+        _ => false,
     }
-    let pressed = |spec: &str| {
-        rune::Chord::parse(spec)
-            .into_iter()
-            .any(|chord| chord.matches_tx_on(ev, tx, rune::KeyPlatform::current()))
-    };
-    if pressed(NEXT_TAB) {
-        return super::panel::step(state, 1, tx);
-    }
-    if pressed(PREVIOUS_TAB) {
-        return super::panel::step(state, -1, tx);
-    }
-    pressed(close_tab_chord()) && super::panel::close_tab(state, tx)
 }
 
 fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -2435,7 +2419,10 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if crate::artifact::comments::send_key(state, &PageId::Asks, ev, tx) {
         return true;
     }
-    let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
+    let Press::Action(action) = state
+        .keymap
+        .resolve(ev, tx, &crate::keymap::KeyContext::default())
+    else {
         return false;
     };
     match action {
@@ -2445,8 +2432,7 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 tx.focus(super::SHEET, false);
             } else {
                 crate::browser::asks_page_lets_go(state);
-                state.window.asks.take_keyboard = true;
-                super::follow(state, tx);
+                super::focus_active(state, tx);
             }
             true
         }
@@ -2465,7 +2451,10 @@ fn artifact_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 fn view_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     use crate::action::Action;
-    let Press::Action(action) = state.keymap.press(ev, tx, Focus::default()) else {
+    let Press::Action(action) = state
+        .keymap
+        .resolve(ev, tx, &crate::keymap::KeyContext::default())
+    else {
         return false;
     };
     match action {

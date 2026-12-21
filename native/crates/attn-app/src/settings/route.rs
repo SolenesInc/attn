@@ -2396,7 +2396,7 @@ pub(crate) fn take_back_from_shell(state: &mut State, owner: &Owner, tx: &mut Tx
 }
 
 pub(crate) fn shell_key(state: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(keys) = state.window.shells.holding().cloned() else {
+    let Some(keys) = crate::held_shell::holding(state).cloned() else {
         return false;
     };
     let shows = setup_shown(state).is_some_and(|(_, provider)| provider.shell() == keys);

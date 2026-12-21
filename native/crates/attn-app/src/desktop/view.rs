@@ -177,7 +177,7 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
                     (
                         state.views.revision,
                         state.views.scripts.revision(),
-                        state.views.typing_in().map(str::to_owned),
+                        state.window.focus.scripted_inside().map(str::to_owned),
                         reduced,
                     ),
                     crate::view::ticks(&facts.tile_contents, state.window.now_ms),
@@ -629,6 +629,7 @@ pub(super) fn lone(
         outposts: &state.facts.outposts,
         pictures: &state.pictures,
         view_tiles: &state.views,
+        typing_script: state.window.focus.scripted_inside(),
         notebook: &state.notebook,
         machines: crate::machines::TileReads {
             machines: &state.window.machines,
@@ -762,6 +763,7 @@ fn screen(
                     outposts: &facts.outposts,
                     pictures,
                     view_tiles,
+                    typing_script: state.window.focus.scripted_inside(),
                     notebook,
                     machines,
                     acting: &acting,
@@ -863,6 +865,7 @@ struct TileCx<'a> {
     outposts: &'a [attn_protocol::OutpostInfo],
     pictures: &'a crate::markdown::Pictures,
     view_tiles: &'a crate::view::Tiles,
+    typing_script: Option<&'a str>,
     notebook: &'a crate::notebook::Notebook,
     machines: crate::machines::TileReads<'a>,
     acting: &'a str,
@@ -1261,7 +1264,12 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
                             (content, view),
                             machines,
                             (cx.view_tiles, cx.pictures),
-                            (cx.now_ms, cx.following, cx.reduced),
+                            (
+                                cx.now_ms,
+                                cx.following,
+                                cx.reduced,
+                                cx.typing_script == Some(leaf.id.as_str()),
+                            ),
                             t,
                         )
                     }

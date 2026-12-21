@@ -23,6 +23,10 @@ impl Doc {
     }
 }
 
+pub(crate) fn is_held(state: &State) -> bool {
+    held_editor_tile(state).is_some() || held(state).is_some()
+}
+
 fn held(state: &State) -> Option<Doc> {
     if !state.window.tiles_in_front() {
         return None;

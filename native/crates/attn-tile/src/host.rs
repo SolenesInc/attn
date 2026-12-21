@@ -704,6 +704,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 tile.last_frame.set(None);
                 tile.doors.borrow_mut().held.clear();
                 tile.screen.give_pictures(None);
+                tile.screen.release_keyboard();
             }
             tile.shown.set(here);
             if here {
@@ -1007,6 +1008,15 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .filter(|tile| tile.running())
             .map(|tile| tile.screen.pictures_drawn())
             .unwrap_or_default()
+    }
+
+    /// Releases remembered list focus for the screen whose drawing name is `name`.
+    pub fn release_keyboard_by_name(&self, name: &str) {
+        for tile in self.tiles.borrow().values() {
+            if *tile.name.borrow() == name {
+                tile.screen.release_keyboard();
+            }
+        }
     }
 
     /// Where Escape goes in the module screen at `key` while it holds the keyboard; a screen

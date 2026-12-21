@@ -796,6 +796,39 @@ fn the_empty_desktops_launcher_keeps_the_keyboard_and_never_goes_on_escape() {
 }
 
 #[test]
+fn closing_any_layer_on_an_empty_desktop_returns_focus_to_the_inline_launcher() {
+    let mut world = on_empty_desktop(&[("new_session_agent".to_owned(), "claude".to_owned())]);
+    assert!(launcher_focused(&world));
+
+    for open in [
+        Action::UiCommandPalette,
+        Action::UiOpenSettings,
+        Action::UiShowShortcuts,
+        Action::OpenShortcutEditor,
+        Action::OpenWhatsNew,
+        Action::DesktopOverview,
+    ] {
+        world.gesture(|app| {
+            app.update(|state, tx| {
+                attn_app::dispatch(state, open.clone(), tx);
+            })
+        });
+        press(&mut world, Key::Escape);
+        assert!(
+            !dialog_open(&world),
+            "{} stayed open after Escape",
+            open.id()
+        );
+        assert!(
+            launcher_focused(&world),
+            "closing {} dropped focus from the inline launcher",
+            open.id()
+        );
+    }
+    rest(&mut world);
+}
+
+#[test]
 fn a_start_under_way_finishes_though_a_tab_answered_after_it() {
     let mut world = open("main_repo");
     let held: Arc<Mutex<Vec<attn_testkit::Request>>> = Arc::default();

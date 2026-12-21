@@ -26,7 +26,6 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, memo, row};
 use rune_kit::ScrollBar;
 
 use crate::State;
-use crate::keymap::{Focus, Press};
 use crate::vim::{self, Command};
 use document::Part;
 use frames::{Frame, MapPlace, Side};
@@ -1239,6 +1238,20 @@ fn shift_selects(ev: &KeyEvent) -> bool {
     ev.mods.shift && matches!(ev.key, Key::Up | Key::Down)
 }
 
+pub(crate) fn surface_mode(state: &State) -> Option<bool> {
+    let (tile, message) = held(state)?;
+    message.review.as_ref()?;
+    let overlay = state
+        .readings
+        .reviews
+        .tiles
+        .get(&tile)
+        .is_some_and(|review| {
+            review.sending.is_some() || review.nav.picking.is_some() || review.nav.panel.is_some()
+        });
+    Some(overlay)
+}
+
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() {
         return false;
@@ -1256,13 +1269,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         .entry(tile.clone())
         .or_default();
     let reads_labels = review.sending.is_some() || review.nav.picking.is_some();
-    if !reads_labels
-        && review.nav.panel.is_none()
-        && ev.key != Key::Escape
-        && state.keymap.press(ev, tx, Focus::default()) != Press::Unbound
-    {
-        return false;
-    }
     let step = if reads_labels {
         vim::Step::None
     } else {

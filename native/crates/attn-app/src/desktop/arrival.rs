@@ -126,7 +126,7 @@ fn land(state: &mut State, tx: &mut Tx) {
     {
         state.window.desk.awaited = None;
         if awaited.started && desktop == shown {
-            state.window.show_desktop(tx);
+            crate::shell::show_desktop(state, tx);
             state.window.follow_next_turn = false;
             super::activate_started(state, &desktop, &pane, tx);
         }

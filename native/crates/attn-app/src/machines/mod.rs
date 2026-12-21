@@ -273,7 +273,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         .find(|l| matches!(l.tile(), Some((KIND, _))))
         .map(|l| l.id.clone())
     {
-        state.window.show_desktop(tx);
+        crate::shell::show_desktop(state, tx);
         crate::desktop::show_leaf(state, &desktop_id, &leaf, tx);
         tx.focus_when_shown(FILTER, true);
         return;
@@ -293,7 +293,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         Refused::Prefixed("Could not open Machines"),
         move |state, _, tx| {
             let (desktop, tile) = docked;
-            state.window.show_desktop(tx);
+            crate::shell::show_desktop(state, tx);
             crate::desktop::show_leaf(state, &desktop, &tile, tx);
             tx.focus_when_shown(FILTER, true);
         },

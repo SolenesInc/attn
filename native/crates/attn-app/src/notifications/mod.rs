@@ -97,7 +97,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     if is_open(state) {
         return;
     }
-    state.window.layer = Some(Layer::Notifications);
+    state.window.open_layer(Layer::Notifications);
     tx.focus(view::PANEL, false);
     read(state, tx);
 }
@@ -109,8 +109,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     let panel = &mut state.window.notifications;
     panel.epoch += 1;
     panel.expanded = None;
-    state.window.layer = None;
-    crate::picker::refocus_inline(state, tx);
+    crate::focus::close_layer(state, Layer::Notifications, tx);
 }
 
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {

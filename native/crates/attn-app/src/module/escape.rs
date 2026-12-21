@@ -45,12 +45,20 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
         Escape::LetGo(Some(keys)) => tx.focus(keys, false),
         Escape::LetGo(None) => match last {
             Last::LeaveTile => crate::view::keep_unfocused(state, tx),
-            Last::GiveBack => tx.blur(),
+            Last::GiveBack => give_back(state, place, tx),
         },
         Escape::Leave => match last {
             Last::LeaveTile => crate::view::leave_tile(state, tx),
-            Last::GiveBack => tx.blur(),
+            Last::GiveBack => give_back(state, place, tx),
         },
     }
     true
+}
+
+fn give_back(state: &mut State, place: &TileKey, tx: &mut Tx) {
+    if state.window.focus.asks_view() == Some(place) {
+        tx.focus(crate::asks::panel::VIEW_KEYS, false);
+    } else {
+        tx.blur();
+    }
 }

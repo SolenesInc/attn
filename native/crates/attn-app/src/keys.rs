@@ -6,8 +6,9 @@ use rune::{
 use crate::State;
 use crate::action::Action;
 use crate::dispatch::{Outcome, run};
-use crate::keymap::{Focus, Keymap, Press};
-use crate::shell::{LEADER_TIMEOUT, Leader};
+use crate::focus::ActiveFocus;
+use crate::keymap::{CommandScope, Focus, KeyContext, Keymap, Press, SurfaceContext};
+use crate::shell::{LEADER_TIMEOUT, Layer, Leader};
 use crate::terminal::{Decision, Heard, Target, TraceId, Typed};
 
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -28,13 +29,68 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn keyboard_terminal(state: &State, tx: &Tx) -> Option<String> {
-    match tx.focused() {
-        None => crate::asks::panel::keys_terminal(state)
-            .or_else(|| state.window.typing_terminal(&state.facts)),
-        Some(crate::asks::panel::TERMINAL) => crate::asks::panel::keys_terminal(state),
-        focused if crate::held_shell::focused(focused) => crate::held_shell::keys_terminal(state),
-        Some(_) => None,
+    match crate::focus::active(state, tx) {
+        ActiveFocus::HeldShell(_) => crate::held_shell::keys_terminal(state),
+        ActiveFocus::AsksTerminal => crate::asks::panel::keys_terminal(state),
+        ActiveFocus::Tile(_) => state.window.typing_terminal(&state.facts),
+        ActiveFocus::AsksView(_)
+        | ActiveFocus::WebView(_)
+        | ActiveFocus::Field
+        | ActiveFocus::Control
+        | ActiveFocus::None => None,
     }
+}
+
+fn key_context(state: &State, tx: &Tx, field: bool) -> KeyContext {
+    let terminal = !field && keyboard_terminal(state, tx).is_some();
+    let page = !field && crate::browser::holds_keys(state);
+    let surface = if field {
+        SurfaceContext::None
+    } else {
+        surface_context(state, terminal, page)
+    };
+    let chat_composer = field && crate::chat::composer_focused(state, tx);
+    KeyContext {
+        layer: state.window.layer,
+        modal: modal(state),
+        surface,
+        field,
+        chat_composer,
+        terminal,
+        page,
+        detail_sheet: crate::desktop::header_pop::is_in_sheet(state),
+    }
+}
+
+fn surface_context(state: &State, terminal: bool, page: bool) -> SurfaceContext {
+    if crate::markdown::annotating::is_open(state) {
+        return SurfaceContext::MarkdownAnnotating;
+    }
+    if let Some(overlay) = crate::review::surface_mode(state) {
+        return SurfaceContext::Review { overlay };
+    }
+    if crate::launch_tile::is_held_failure(state) {
+        return SurfaceContext::LaunchFailed;
+    }
+    if crate::chat::is_held(state) {
+        return SurfaceContext::Chat;
+    }
+    if terminal {
+        return SurfaceContext::Terminal;
+    }
+    if page {
+        return SurfaceContext::Browser;
+    }
+    if crate::view::script_holder(state).is_some() {
+        return SurfaceContext::Module;
+    }
+    if crate::view::is_held(state) {
+        return SurfaceContext::View;
+    }
+    if crate::markdown::keys::is_held(state) {
+        return SurfaceContext::MarkdownReading;
+    }
+    SurfaceContext::None
 }
 
 fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool {
@@ -80,8 +136,9 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     }
     let escape = ev.key == Key::Escape;
     let disarmed = escape && crate::sidebar::crew::disarm(state);
-    if modal(state) {
-        return bound(state, ev, tx) || disarmed;
+    let ctx = key_context(state, tx, tx.in_text_field());
+    if ctx.modal {
+        return bound(state, ev, &ctx, tx) || disarmed;
     }
     if escape && crate::chief::setup_shows(state) {
         crate::chief::dismiss(state, true, tx);
@@ -91,14 +148,16 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     if closed {
         crate::desktop::header_pop::close(state);
     }
-    route(state, ev, trace, tx) || disarmed || closed
+    route(state, ev, &ctx, trace, tx) || disarmed || closed
 }
 
 fn held_shell_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool {
     if crate::settings::route::shell_key(state, ev, tx) {
         return true;
     }
-    if let Press::Action(Action::UiOpenSettings) = state.keymap.press(ev, tx, Focus::default()) {
+    if let Press::Action(Action::UiOpenSettings) =
+        state.keymap.resolve(ev, tx, &KeyContext::default())
+    {
         return crate::held_shell::hand_back(state, tx);
     }
     let terminal = crate::held_shell::keys_terminal(state);
@@ -118,8 +177,7 @@ fn ask_terminal_key(
     trace: &TraceId,
     tx: &mut Tx,
 ) -> bool {
-    let focus = Focus::default();
-    match state.keymap.press(ev, tx, focus) {
+    match state.keymap.resolve(ev, tx, &KeyContext::default()) {
         Press::Action(Action::DockAsks) => return crate::asks::panel::hand_back(state, tx),
         Press::Action(Action::TerminalLabelIds) if crate::hints::start(state, tx) => return true,
         _ => {}
@@ -135,79 +193,39 @@ fn ask_terminal_key(
         || send_to_terminal(state, terminal, ev, trace, tx)
 }
 
-fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool {
+fn route(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, trace: &TraceId, tx: &mut Tx) -> bool {
     if let Some(second) = follow_leader(&mut state.window.leader, &state.keymap, ev, tx) {
         if let Some(action) = second
             && !crate::browser::press_page_key(state, &action, tx)
-            && !held(state, &action)
+            && !ctx.layer_holds(&action)
         {
             run_shortcut(state, action, tx);
         }
         return true;
     }
-    let field = tx.in_text_field();
-    if !field && crate::desktop::overview_key(state, ev, tx) {
+    if !ctx.field && route_layer(state, ev, ctx, tx) {
         return true;
     }
-    if !field && crate::desktop::arrange::key(state, ev, tx) {
+    if ev.key == Key::Escape && route_escape(state, ev, ctx, tx) {
         return true;
     }
-    if !field && crate::markdown::annotating::on_key(state, ev, tx) {
+    if ctx.field {
+        return false;
+    }
+    if route_surface_overlay(state, ev, ctx, tx) {
         return true;
     }
-    if !field && crate::review::on_key(state, ev, tx) {
-        return true;
-    }
-    if !field && ev.key == Key::Escape && crate::markdown::reading_key(state, ev, tx) {
-        return true;
-    }
-    if ev.key == Key::Escape
-        && tx.focused().is_none()
-        && crate::annotations::draft::escape(state, tx)
-    {
-        return true;
-    }
-    if let Key::Text(typed) = &ev.key
-        && tx.focused().is_none()
+    if tx.focused().is_none()
         && !ev.mods.cmd
         && !ev.mods.ctrl
-        && let Some(digit) = typed.chars().next().and_then(|c| c.to_digit(10))
+        && let Key::Text(typed) = &ev.key
         && typed.chars().count() == 1
+        && let Some(digit) = typed.chars().next().and_then(|c| c.to_digit(10))
         && crate::annotations::draft::digit(state, digit, tx)
     {
         return true;
     }
-    if ev.key == Key::Escape && !field && crate::markdown::sending::escape(state) {
-        return true;
-    }
-    if ev.key == Key::Escape && tx.focused().is_none() && crate::shell::escape_drawers(state, tx) {
-        return true;
-    }
-    if !field && crate::launch_tile::on_key(state, ev, tx) {
-        return true;
-    }
-    if !field && crate::chat::on_key(state, ev, tx) {
-        return true;
-    }
-    if ev.key == Key::Escape && tx.focused().is_none() && crate::desktop::escape(state, tx) {
-        return true;
-    }
-    if ev.key == Key::Escape
-        && tx.focused().is_none()
-        && crate::module::escape_unfocused(state, ev, tx)
-    {
-        return true;
-    }
-    if ev.key == Key::Escape && crate::garden::plan_editor::escape_tile(state, tx) {
-        return true;
-    }
-    if ev.key == Key::Escape && crate::garden::climb_tile(state, tx) {
-        return true;
-    }
-    if field {
-        return false;
-    }
-    let terminal = keyboard_terminal(state, tx);
+    let terminal = ctx.terminal.then(|| keyboard_terminal(state, tx)).flatten();
     if let Some(id) = &terminal
         && let Some(chord) = clipboard_chord(ev)
         && clipboard(state, id, chord, tx)
@@ -217,30 +235,29 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
     if terminal.is_some() && (types_text(ev) || is_shell_ctrl_letter(ev)) {
         return send_to_terminal(state, terminal, ev, trace, tx);
     }
+    if ctx.surface == SurfaceContext::Chat
+        && tx.focused().is_none()
+        && let Some(command) = state.keymap.scoped_command(CommandScope::Chat, ev, tx)
+        && crate::chat::run_scoped(state, command, tx)
+    {
+        return true;
+    }
     if let Some(page) = crate::browser::holding_keys(state)
         && crate::artifact::comments::send_key(state, &page, ev, tx)
     {
         return true;
     }
-    let focus = Focus {
-        field: false,
-        terminal: terminal.is_some(),
-        page: crate::browser::holds_keys(state),
-    };
-    match state.keymap.press(ev, tx, focus) {
+    match state.keymap.resolve(ev, tx, ctx) {
         Press::Action(action) => {
             state.window.vim_prefix = None;
             crate::artifact::tile::key(state, &action, tx)
                 || crate::browser::press_page_key(state, &action, tx)
-                || held(state, &action)
+                || ctx.layer_holds(&action)
                 || run_chord(state, action, tx)
                 || send_to_terminal(state, terminal, ev, trace, tx)
         }
         Press::Unbound => {
-            (ev.key != Key::Escape
-                && (crate::view::on_key(state, ev, tx)
-                    || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
-                    || crate::markdown::reading_key(state, ev, tx)))
+            (ev.key != Key::Escape && route_surface_unbound(state, ev, ctx, tx))
                 || send_to_terminal(state, terminal, ev, trace, tx)
         }
         Press::Leader { chord, sequences } => {
@@ -249,6 +266,77 @@ fn route(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> bool
             true
         }
     }
+}
+
+fn route_layer(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx: &mut Tx) -> bool {
+    match ctx.layer {
+        Some(Layer::Overview) => crate::desktop::overview_key(state, ev, tx),
+        Some(Layer::Arrange) => crate::desktop::arrange::key(state, ev, tx),
+        _ => false,
+    }
+}
+
+fn route_surface_overlay(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx: &mut Tx) -> bool {
+    match ctx.surface {
+        SurfaceContext::MarkdownAnnotating => crate::markdown::annotating::on_key(state, ev, tx),
+        SurfaceContext::Review { overlay: true } => crate::review::on_key(state, ev, tx),
+        _ => false,
+    }
+}
+
+fn route_escape(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx: &mut Tx) -> bool {
+    if !ctx.field {
+        if ctx.surface == SurfaceContext::MarkdownAnnotating
+            && crate::markdown::annotating::on_key(state, ev, tx)
+        {
+            return true;
+        }
+        if matches!(ctx.surface, SurfaceContext::Review { .. })
+            && crate::review::on_key(state, ev, tx)
+        {
+            return true;
+        }
+        if crate::markdown::reading_key(state, ev, tx) {
+            return true;
+        }
+        if tx.focused().is_none() && crate::annotations::draft::escape(state, tx) {
+            return true;
+        }
+        if crate::markdown::sending::escape(state) {
+            return true;
+        }
+        if tx.focused().is_none() && crate::shell::escape_drawers(state, tx) {
+            return true;
+        }
+        if ctx.surface == SurfaceContext::LaunchFailed && crate::launch_tile::on_key(state, ev, tx)
+        {
+            return true;
+        }
+        if ctx.surface == SurfaceContext::Chat && crate::chat::on_key(state, ev, tx) {
+            return true;
+        }
+        if tx.focused().is_none() && crate::desktop::escape(state, tx) {
+            return true;
+        }
+        if tx.focused().is_none() && crate::module::escape_unfocused(state, ev, tx) {
+            return true;
+        }
+    }
+    crate::garden::plan_editor::escape_tile(state, tx) || crate::garden::climb_tile(state, tx)
+}
+
+fn route_surface_unbound(state: &mut State, ev: &KeyEvent, ctx: &KeyContext, tx: &mut Tx) -> bool {
+    match ctx.surface {
+        SurfaceContext::Review { overlay: false } if crate::review::on_key(state, ev, tx) => {
+            return true;
+        }
+        SurfaceContext::LaunchFailed if crate::launch_tile::on_key(state, ev, tx) => return true,
+        SurfaceContext::Chat if crate::chat::on_key(state, ev, tx) => return true,
+        _ => {}
+    }
+    crate::view::on_key(state, ev, tx)
+        || (tx.focused().is_none() && crate::module::start_unfocused(state, ev, tx))
+        || crate::markdown::reading_key(state, ev, tx)
 }
 
 pub(crate) fn start_leader(
@@ -571,27 +659,26 @@ pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
     if crate::hints::on_key(state, ev, tx) || crate::desktop::overview_held_key(state, ev, tx) {
         return true;
     }
-    if modal(state) {
+    let ctx = key_context(state, tx, true);
+    if ctx.modal {
         return false;
     }
-    if crate::asks::is_open(state) && crate::asks::panel_key(state, ev, tx) {
+    if ctx.layer == Some(Layer::Asks) && crate::asks::panel_key(state, ev, tx) {
         return true;
     }
-    if crate::chat::on_field_key(state, ev, tx) {
+    if ctx.chat_composer
+        && let Some(command) = state.keymap.scoped_command(CommandScope::Chat, ev, tx)
+        && crate::chat::run_scoped(state, command, tx)
+    {
         return true;
     }
-    let focus = Focus {
-        field: true,
-        ..Focus::default()
-    };
-    match state.keymap.press(ev, tx, focus) {
-        Press::Action(action) => held(state, &action) || run_chord(state, action, tx),
+    match state.keymap.resolve(ev, tx, &ctx) {
+        Press::Action(action) => ctx.layer_holds(&action) || run_chord(state, action, tx),
         Press::Leader { .. } | Press::Unbound => false,
     }
 }
 
 fn modal(state: &State) -> bool {
-    use crate::shell::Layer;
     state.window.snooze.is_some()
         || crate::garden::modal_open(state)
         || matches!(
@@ -600,15 +687,9 @@ fn modal(state: &State) -> bool {
         )
 }
 
-fn held(state: &State, action: &Action) -> bool {
-    let acts_in_layer =
-        *action == Action::SessionDetails && crate::desktop::header_pop::is_in_sheet(state);
-    !acts_in_layer && (state.window.layer).is_some_and(|layer| layer.holds(action))
-}
-
-fn bound(state: &State, ev: &KeyEvent, tx: &Tx) -> bool {
+fn bound(state: &State, ev: &KeyEvent, ctx: &KeyContext, tx: &Tx) -> bool {
     let focus = Focus {
-        field: tx.in_text_field(),
+        field: ctx.field,
         ..Focus::default()
     };
     state.keymap.press(ev, tx, focus) != Press::Unbound

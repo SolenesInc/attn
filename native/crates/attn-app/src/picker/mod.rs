@@ -204,9 +204,17 @@ fn open_dialog(state: &mut State, direction: Direction, agent: Option<&str>, tx:
 
 pub(crate) fn show_launcher(state: &mut State, launcher: Launcher, tx: &mut Tx) {
     let key = launcher.field_key();
+    let stacked = launcher.choosing.is_some();
     state.window.launching.openings = launcher.opening;
     state.window.launching.dialog = Some(Box::new(launcher));
-    state.window.layer = Some(crate::shell::Layer::NewSession);
+    if stacked {
+        state.window.push_layer(
+            crate::shell::Layer::NewSession,
+            crate::focus::FocusReturn::control_or_modal(tx),
+        );
+    } else {
+        state.window.open_layer(crate::shell::Layer::NewSession);
+    }
     tx.focus(key, false);
     opened(state, Which::Dialog, tx);
 }
@@ -235,21 +243,10 @@ pub(crate) fn close_with(state: &mut State, folder: Option<String>, tx: &mut Tx)
         .dialog
         .take()
         .and_then(|mut launcher| launcher.choosing.take());
-    let (layer, focus) = chooser.as_ref().map(|c| c.back.clone()).unwrap_or_default();
-    if state.window.layer == Some(crate::shell::Layer::NewSession) {
-        state.window.layer = layer;
-    }
-    match focus {
-        Some(key) => tx.focus(key, false),
-        None => refocus_inline(state, tx),
-    }
+    crate::focus::close_layer(state, crate::shell::Layer::NewSession, tx);
     if let Some(chooser) = chooser {
         crate::folders::answered(state, chooser.purpose, folder, tx);
     }
-}
-
-pub(crate) fn refocus_inline(state: &State, tx: &mut Tx) {
-    refocus_inline_window(&state.window, tx);
 }
 
 pub(crate) fn rests_on_inline(state: &State, focused: &str) -> bool {
@@ -258,15 +255,6 @@ pub(crate) fn rests_on_inline(state: &State, focused: &str) -> bool {
         .launching
         .shown_inline()
         .is_some_and(|launcher| launcher.field_key() == focused)
-}
-
-pub(crate) fn refocus_inline_window(window: &crate::shell::Window, tx: &mut Tx) {
-    if window.layer.is_none()
-        && !window.drawer_has_keyboard(tx)
-        && let Some(launcher) = window.launching.shown_inline()
-    {
-        tx.focus(launcher.field_key(), false);
-    }
 }
 
 pub(crate) fn agent_key(state: &mut State, which: Which, ev: &KeyEvent, tx: &mut Tx) -> bool {
@@ -682,9 +670,9 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
             state.window.launching.openings = launcher.opening;
             state.window.launching.inline = Some(Box::new(launcher));
             opened(state, Which::Inline, tx);
-            refocus_inline(state, tx);
+            state.window.focus_inline_if_empty(tx);
         } else if arrived {
-            refocus_inline(state, tx);
+            state.window.focus_inline_if_empty(tx);
         }
     }
     state.window.launching.kept() != before

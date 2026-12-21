@@ -36,7 +36,6 @@ pub(crate) enum Reference {
 pub(crate) struct Panel {
     pub(crate) tabs: Vec<Reference>,
     pub(crate) shown: usize,
-    pub(crate) keys: bool,
     commands: HashMap<usize, String>,
     artifacts: HashMap<String, Shown>,
     seen: HashMap<String, u32>,
@@ -103,9 +102,10 @@ impl Panels {
         listed: &[String],
         held: &[TerminalBinding],
         shown_ask: Option<&str>,
+        panel_has_keys: bool,
     ) -> Keep {
         self.by_ask.retain(|ask, _| listed.contains(ask));
-        let kept = self.follow_terminals(listed, held, shown_ask);
+        let kept = self.follow_terminals(listed, held, shown_ask, panel_has_keys);
         self.forget_unread();
         kept
     }
@@ -115,6 +115,7 @@ impl Panels {
         listed: &[String],
         held: &[TerminalBinding],
         shown_ask: Option<&str>,
+        panel_has_keys: bool,
     ) -> Keep {
         let Panels {
             by_ask,
@@ -166,7 +167,8 @@ impl Panels {
             panel.shown = shown
                 .and_then(|shown| panel.tabs.iter().position(|tab| *tab == shown))
                 .unwrap_or_else(|| panel.shown.min(panel.tabs.len().saturating_sub(1)));
-            if panel.keys
+            if panel_has_keys
+                && shown_ask == Some(ask.as_str())
                 && !matches!(
                     panel.shown(),
                     Some(
@@ -174,10 +176,7 @@ impl Panels {
                     )
                 )
             {
-                panel.keys = false;
-                if shown_ask == Some(ask.as_str()) {
-                    left_terminal = true;
-                }
+                left_terminal = true;
             }
             let tabs = &panel.tabs;
             (panel.commands)
@@ -393,10 +392,7 @@ pub(crate) fn ask_at(state: &State, place: &TileKey) -> Option<String> {
     })
 }
 
-pub(crate) fn follow_view(state: &mut State, tx: &mut Tx) {
-    if keys_view(state).is_some() && tx.focused().is_none() {
-        tx.focus(VIEW_KEYS, false);
-    }
+pub(crate) fn follow_view(state: &mut State, _tx: &mut Tx) {
     let shown = shown_view(state);
     let panels = &mut state.window.asks.panels;
     if panels.told_view == shown {
@@ -425,19 +421,17 @@ pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
     if crate::shell::covered(state).asks {
         return None;
     }
-    let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
-    panel.keys.then(|| {
-        shown_view(state)
-            .map(|(place, ..)| place)
-            .or_else(|| shown_surface(state).map(|(place, _)| place))
-    })?
+    state.window.focus.asks_view()?;
+    shown_view(state)
+        .map(|(place, ..)| place)
+        .or_else(|| shown_surface(state).map(|(place, _)| place))
 }
 
 pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
     };
-    let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
+    let Some(panel) = state.window.asks.panels.by_ask.get(&ask) else {
         return false;
     };
     if !matches!(
@@ -446,14 +440,19 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     ) {
         return false;
     }
-    panel.keys = true;
-    let place = shown_view(state)
+    let Some(place) = shown_view(state)
         .map(|(place, ..)| place)
-        .or_else(|| shown_surface(state).map(|(place, _)| place));
-    let script = place.and_then(|place| {
-        crate::view::scripted_key(state, &place)
-            .or_else(|| Some(format!("tile.{}.script", place.tile)))
-    });
+        .or_else(|| shown_surface(state).map(|(place, _)| place))
+    else {
+        return false;
+    };
+    state.window.focus.push_asks_panel(
+        crate::focus::FocusScope::AsksView(place.clone()),
+        crate::focus::FocusReturn::None,
+    );
+    state.window.focus.set_scripted_inside(place.clone());
+    let script = crate::view::scripted_key(state, &place)
+        .or_else(|| Some(format!("tile.{}.script", place.tile)));
     tx.focus(script.as_deref().unwrap_or(VIEW_KEYS), false);
     true
 }
@@ -539,8 +538,8 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     let Some(ask) = shown_ask(state) else {
         return;
     };
+    let was_keys = state.window.focus.asks_terminal() || state.window.focus.asks_view().is_some();
     let panel = state.window.asks.panels.by_ask.entry(ask).or_default();
-    let was_keys = panel.keys;
     let was_shown = panel.shown().cloned();
     panel.shown = match panel.tabs.iter().position(|tab| *tab == reference) {
         Some(at) => {
@@ -556,8 +555,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
         && was_shown.as_ref() != panel.shown()
         && !matches!(panel.shown(), Some(Reference::Terminal(_)));
     if left_terminal {
-        panel.keys = false;
-        state.window.asks.take_keyboard = true;
+        state.window.focus.clear_asks_panel();
     }
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
@@ -573,7 +571,7 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
         }
     }
     if left_terminal {
-        super::follow(state, tx);
+        super::focus_active(state, tx);
         crate::follow_terminals(state, tx);
     }
 }
@@ -597,24 +595,33 @@ pub(crate) fn open_command(state: &mut State, ask_id: &str, n: usize, tx: &mut T
     let opened = (earlier.clone())
         .map(Reference::Terminal)
         .and_then(|tab| panel.tabs.iter().position(|t| *t == tab));
-    panel.keys = true;
-    tx.focus(TERMINAL, false);
     let refused = (earlier.as_ref())
         .and_then(|session| panels.spawns.get(session))
         .is_some_and(|spawn| matches!(spawn, Spawn::Refused(_)));
-    match opened {
+    let already_open = match opened {
         Some(at) if !refused => {
             panel.shown = at;
-            crate::follow_terminals(state, tx);
-            return;
+            true
         }
         Some(at) => {
             panel.tabs.remove(at);
             earlier.map(|session| panels.spawns.remove(&session));
+            false
         }
-        None => {}
+        None => false,
+    };
+    state.window.focus.push_asks_panel(
+        crate::focus::FocusScope::AsksTerminal,
+        crate::focus::FocusReturn::None,
+    );
+    tx.focus(TERMINAL, false);
+    if already_open {
+        crate::follow_terminals(state, tx);
+        return;
     }
     let session = uuid::Uuid::new_v4().to_string();
+    let panels = &mut state.window.asks.panels;
+    let panel = panels.by_ask.entry(ask_id.to_owned()).or_default();
     panel.commands.insert(n, session.clone());
     panel.tabs.push(Reference::Terminal(session.clone()));
     panel.shown = panel.tabs.len() - 1;
@@ -705,11 +712,11 @@ fn show_open_shell(
 }
 
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
-    if crate::shell::covered(state).asks {
+    if crate::shell::covered(state).asks || !state.window.focus.asks_terminal() {
         return None;
     }
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
-    let Reference::Terminal(session) = panel.shown().filter(|_| panel.keys)? else {
+    let Reference::Terminal(session) = panel.shown()? else {
         return None;
     };
     runtime_of(&state.facts, session).map(str::to_owned)
@@ -719,35 +726,25 @@ fn take_keys(state: &mut State, tx: &mut Tx) {
     let Some(ask) = shown_ask(state) else {
         return;
     };
-    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
-        panel.keys = true;
+    if state.window.asks.panels.by_ask.contains_key(&ask) {
+        state.window.focus.push_asks_panel(
+            crate::focus::FocusScope::AsksTerminal,
+            crate::focus::FocusReturn::None,
+        );
         tx.focus(TERMINAL, false);
         crate::follow_terminals(state, tx);
     }
 }
 
 pub(crate) fn let_keys_go(state: &mut State) -> bool {
-    let Some(ask) = shown_ask(state) else {
-        return false;
-    };
-    if let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) {
-        return std::mem::take(&mut panel.keys);
-    }
-    false
+    state.window.focus.clear_asks_panel()
 }
 
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
-    let Some(ask) = shown_ask(state) else {
-        return false;
-    };
-    let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
-        return false;
-    };
-    if !std::mem::take(&mut panel.keys) {
+    if state.window.focus.pop_asks_panel().is_none() {
         return false;
     }
-    state.window.asks.take_keyboard = true;
-    super::follow(state, tx);
+    super::focus_active(state, tx);
     crate::follow_terminals(state, tx);
     true
 }
@@ -794,12 +791,11 @@ fn let_go_shown(state: &mut State) -> Option<(String, Option<Spawn>)> {
     };
     panel.tabs.remove(panel.shown);
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
-    panel.keys = false;
     let spawn = panels.spawns.remove(&session);
     if !matches!(spawn, Some(Spawn::Refused(_) | Spawn::Unsized(_))) {
         panels.let_go.insert(session.clone());
     }
-    state.window.asks.take_keyboard = true;
+    state.window.focus.clear_asks_panel();
     Some((session, spawn))
 }
 
@@ -807,7 +803,7 @@ pub(crate) fn move_to_desktop(state: &mut State, tx: &mut Tx) {
     let Some((session, _)) = let_go_shown(state) else {
         return;
     };
-    super::follow(state, tx);
+    super::focus_active(state, tx);
     let session_id = session.clone();
     state.ask(
         |request_id| DesktopShowSessionMessage {
@@ -876,6 +872,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     let Some(ask) = shown_ask(state) else {
         return false;
     };
+    let was_keys = state.window.focus.asks_terminal() || state.window.focus.asks_view().is_some();
     let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
         return false;
     };
@@ -883,15 +880,13 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
     if count == 0 {
         return false;
     }
-    let was_keys = panel.keys;
     let before = panel.shown;
     panel.shown = (panel.shown as isize + by).rem_euclid(count) as usize;
     let after = panel.shown;
     let shown = panel.shown().cloned();
     let left_terminal = was_keys && !matches!(shown, Some(Reference::Terminal(_)));
     if left_terminal {
-        panel.keys = false;
-        state.window.asks.take_keyboard = true;
+        state.window.focus.clear_asks_panel();
     }
     match shown {
         Some(Reference::Markdown { host, path }) => read(state, host, path, tx),
@@ -903,7 +898,7 @@ pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) -> bool {
         _ => crate::garden::follow(state, tx),
     }
     if left_terminal {
-        super::follow(state, tx);
+        super::focus_active(state, tx);
         crate::follow_terminals(state, tx);
     }
     true
@@ -916,7 +911,7 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
         if starting {
             state.window.asks.panels.closing.insert(session.clone());
         }
-        super::follow(state, tx);
+        super::focus_active(state, tx);
         crate::follow_terminals(state, tx);
         if !unopened
             && state
@@ -944,12 +939,11 @@ pub(crate) fn close_tab(state: &mut State, tx: &mut Tx) -> bool {
     panel.tabs.remove(panel.shown);
     panel.shown = panel.shown.min(panel.tabs.len().saturating_sub(1));
     panel.forget_closed_artifacts();
-    let left_view = std::mem::take(&mut panel.keys);
     panels.forget_unread();
+    let left_view = state.window.focus.clear_asks_panel();
     crate::garden::follow(state, tx);
     if left_view {
-        state.window.asks.take_keyboard = true;
-        super::follow(state, tx);
+        super::focus_active(state, tx);
     }
     true
 }
@@ -1091,7 +1085,7 @@ pub(crate) fn view(
                     holding_keys(crate::desktop::ask_terminal(
                         state,
                         (runtime, session),
-                        panel.keys,
+                        state.window.focus.asks_terminal(),
                         scale,
                         t,
                     ))
@@ -1200,12 +1194,21 @@ pub(crate) fn view(
                     ),
                     Some((content, Some(view), None)) => sheet.drawing(
                         holding_view_keys(crate::view::body(
-                            (&place.tile, panel.keys, &tab_name(state, &machines, shown)),
+                            (
+                                &place.tile,
+                                state.window.focus.asks_view().is_some(),
+                                &tab_name(state, &machines, shown),
+                            ),
                             (None, None),
                             (content, view),
                             crate::machine::Machines::of(&state.facts),
                             (&state.views, &state.pictures),
-                            (state.window.now_ms, state.window.follow_next_turn, reduced),
+                            (
+                                state.window.now_ms,
+                                state.window.follow_next_turn,
+                                reduced,
+                                state.window.focus.scripted_inside() == Some(place.tile.as_str()),
+                            ),
                             t,
                         ))
                         .w_full()

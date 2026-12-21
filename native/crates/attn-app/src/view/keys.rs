@@ -433,6 +433,10 @@ pub(super) fn resting_highlight(
     }
 }
 
+pub(crate) fn is_held(state: &State) -> bool {
+    held(state).is_some()
+}
+
 pub(super) fn held(state: &State) -> Option<(String, &attn_client::TileContent)> {
     if state.views.confirming.is_some() {
         return None;
@@ -613,8 +617,8 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focused().is_some() || ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
         return false;
     }
-    if let Some(tile) = super::script::holder(state)
-        && super::script::enter(state, &tile, ev, tx)
+    if let Some(place) = super::script::holder(state)
+        && super::script::enter(state, &place.tile, ev, tx)
     {
         return true;
     }

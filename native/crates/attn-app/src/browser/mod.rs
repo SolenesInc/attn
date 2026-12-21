@@ -138,7 +138,6 @@ impl Tabs {
 struct AsksPage {
     url: String,
     shown: Option<Placement>,
-    keys_beside: Option<String>,
 }
 
 struct Out {
@@ -446,15 +445,12 @@ fn keep_asks_page(state: &mut State) -> bool {
             host::with_host(|h| h.close(&PageId::Asks));
             browsers.asks = None;
             browsers.focused.take_if(|f| *f == PageId::Asks);
+            state.window.focus.leave_asks_webview();
             true
         }
         (None, true, Some(url)) => {
             host::with_host(|h| h.open(&PageId::Asks, profile, &[Tab::at(&url)], 0));
-            browsers.asks = Some(AsksPage {
-                url,
-                shown: None,
-                keys_beside: None,
-            });
+            browsers.asks = Some(AsksPage { url, shown: None });
             true
         }
         (Some(page), true, Some(url)) if page.url != url => {
@@ -465,8 +461,8 @@ fn keep_asks_page(state: &mut State) -> bool {
                 host::with_host(|h| h.close(&PageId::Asks));
                 host::with_host(|h| h.open(&PageId::Asks, profile, &[Tab::at(&url)], 0));
                 page.shown = None;
-                page.keys_beside = None;
                 browsers.focused.take_if(|f| *f == PageId::Asks);
+                state.window.focus.leave_asks_webview();
             }
             page.url = url;
             true
@@ -579,8 +575,12 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 page: PageId::Tile(page),
             } => changed |= page_focused(state, page, tx),
             Heard::Focused { page: PageId::Asks } => {
-                if let Some(page) = state.browser.asks.as_mut() {
-                    page.keys_beside = tx.focused().map(str::to_owned);
+                if state.browser.asks.is_some() {
+                    let ret = crate::focus::FocusReturn::from_tx(tx);
+                    state
+                        .window
+                        .focus
+                        .push_asks_panel(crate::focus::FocusScope::WebView(PageId::Asks), ret);
                     state.browser.focused = Some(PageId::Asks);
                     changed = true;
                 }
@@ -1723,40 +1723,40 @@ pub(crate) fn claim_keys(keymap: &crate::keymap::Keymap) {
 }
 
 pub(crate) fn asks_page_lets_go(state: &mut State) {
-    if let Some(page) = state.browser.asks.as_mut() {
-        page.keys_beside = None;
-    }
+    state.window.focus.leave_asks_webview();
 }
 
 pub(crate) fn asks_page_takes_keys(state: &mut State, tx: &Tx) -> bool {
-    let Some(page) = state
+    if !state
         .browser
         .asks
-        .as_mut()
-        .filter(|page| page.shown.is_some())
-    else {
+        .as_ref()
+        .is_some_and(|page| page.shown.is_some())
+    {
         return false;
-    };
-    page.keys_beside = tx.focused().map(str::to_owned);
+    }
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state
+        .window
+        .focus
+        .push_asks_panel(crate::focus::FocusScope::WebView(PageId::Asks), ret);
     state.browser.focused = Some(PageId::Asks);
     host::with_host(|h| h.focus(&PageId::Asks, true));
     true
 }
 
 pub(crate) fn asks_page_keys_beside(state: &mut State, key: &str) {
-    if let Some(page) = state
-        .browser
-        .asks
-        .as_mut()
-        .filter(|p| p.keys_beside.is_some())
-    {
-        page.keys_beside = Some(key.to_owned());
+    if state.window.focus.asks_webview() {
+        state.window.focus.set_asks_webview_prior(key.to_owned());
     }
 }
 
 fn keyboard_page(state: &State, tx: &Tx) -> Option<PageId> {
-    let asks_keeps = (state.browser.asks.as_ref())
-        .is_some_and(|page| page.shown.is_some() && page.keys_beside.as_deref() == tx.focused());
+    let asks_keeps = state.browser.asks.as_ref().is_some_and(|page| {
+        page.shown.is_some()
+            && state.window.focus.asks_webview()
+            && state.window.focus.asks_webview_prior() == tx.focused()
+    });
     if asks_keeps && state.browser.focused == Some(PageId::Asks) {
         return Some(PageId::Asks);
     }
@@ -2040,7 +2040,7 @@ pub(crate) fn show_page(state: &mut State, page: &TileKey, tx: &mut Tx) {
     }
     crate::shell::uncover_tiles(state, tx);
     crate::notebook::close_fullscreen(state, tx);
-    state.window.show_desktop(tx);
+    crate::shell::show_desktop(state, tx);
     crate::desktop::show_leaf(state, &page.desktop, &page.tile, tx);
 }
 

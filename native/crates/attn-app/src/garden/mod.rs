@@ -33,7 +33,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col};
 
 use crate::State;
 use crate::action::Action;
-use crate::keymap::{Focus, Press};
+use crate::keymap::Press;
 use crate::requests::Refused;
 use crate::shell::Drawer;
 
@@ -1746,11 +1746,11 @@ fn app_key(state: &State, ev: &KeyEvent, find: bool, tx: &Tx) -> bool {
     if ev.key == Key::Escape {
         return false;
     }
-    let focus = Focus {
+    let ctx = crate::keymap::KeyContext {
         page: crate::browser::holds_keys(state),
-        ..Focus::default()
+        ..crate::keymap::KeyContext::default()
     };
-    match state.keymap.press(ev, tx, focus) {
+    match state.keymap.resolve(ev, tx, &ctx) {
         Press::Unbound => false,
         Press::Action(Action::TerminalFind) => !find,
         _ => true,

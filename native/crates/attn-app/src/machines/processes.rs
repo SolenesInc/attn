@@ -13,7 +13,7 @@ use rune::{Key, KeyEvent, TextEdit, Tx};
 
 use crate::State;
 use crate::action::Action;
-use crate::keymap::{Focus, Press};
+use crate::keymap::Press;
 
 /// The filter field, which holds the keyboard while the tile has it.
 pub(crate) const FILTER: &str = "machines.filter";
@@ -410,7 +410,10 @@ pub(crate) fn receive(state: &mut State, reply: &Reply) -> Option<bool> {
 }
 
 pub(crate) fn field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    match state.keymap.press(ev, tx, Focus::default()) {
+    match state
+        .keymap
+        .resolve(ev, tx, &crate::keymap::KeyContext::default())
+    {
         Press::Action(Action::MachinesKill) => return tx.key_repeat() || kill(state, tx),
         Press::Action(Action::MachinesSort) => return tx.key_repeat() || sort(state, tx),
         Press::Action(Action::MachinesRoute) => return super::take_route(state, tx),

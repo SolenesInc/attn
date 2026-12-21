@@ -25,6 +25,7 @@ pub mod desktop;
 mod diagnostic_report;
 mod dispatch;
 mod editor;
+mod focus;
 mod folders;
 mod frame;
 pub mod frame_recorder;
@@ -103,7 +104,10 @@ pub use editor::{EditorLaunch, record_editor_launches, take_editor_launches};
 pub use frame::{Folders, use_folders, use_prefs};
 pub use home::BuiltInView;
 pub use home::pull_requests::Role as PullRequestRole;
-pub use keymap::{Binding, Keymap, PageKey, Zoom, page_key};
+pub use keymap::{
+    Binding, CommandScope, KeyContext, Keymap, PageKey, ScopedCommand, SurfaceContext, Zoom,
+    page_key,
+};
 pub use requests::reply_sink;
 pub use review::places_built;
 pub use shell::{Drawer, Holder, Layer, View, Window};
@@ -385,6 +389,7 @@ pub fn bind(
             crew::follow(state, tx);
             automations::follow(state, tx);
             follow_terminals(state, tx);
+            focus::sync_tile_keyboard(state, tx);
             annotations::draft::follow(state, tx);
             presence::follow(state);
         }));
@@ -483,9 +488,8 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     view::keep_writing(state, now, tx);
     annotations::draft::follow(state, tx);
     let expired = annotations::draft::expire(state, now) | annotations::draft::due(state, now, tx);
-    let launched = picker::follow(state, tx)
-        | launch_desktop::poll(state, tx)
-        | launcher::follow_highlight(state, answered, tx);
+    let launched =
+        launch_desktop::poll(state, tx) | launcher::follow_highlight(state, answered, tx);
     let browsed = launcher::tick(state, tx) | opener::browse_due(state, tx);
     let pictured = markdown::follow_images(state, now, tx)
         | harness::logo::poll(state, tx)

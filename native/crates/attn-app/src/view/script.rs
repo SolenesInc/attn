@@ -96,8 +96,10 @@ fn leave(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Leaves the tile holding attn's keyboard: attn's keys work again, and Return goes back in.
 pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
-    state.views.keyboard.inside = false;
-    state.views.keyboard.unfocused = false;
+    if let Some(tile) = state.window.focus.scripted_holder().map(str::to_owned) {
+        state.views.scripts.release_keyboard_by_name(&tile);
+    }
+    state.window.focus.step_out_scripted();
     tx.blur();
 }
 
@@ -105,85 +107,43 @@ pub(crate) fn leave_tile(state: &mut State, tx: &mut Tx) {
 /// with nothing around it to take the keys.
 pub(crate) fn keep_unfocused(state: &mut State, tx: &mut Tx) {
     tx.blur();
-    state.views.keyboard.unfocused = true;
+    state.window.focus.keep_scripted_unfocused();
 }
 
 /// The tile whose screen has attn's keyboard inside it.
 pub(crate) fn inside(state: &State) -> Option<&str> {
-    state.views.keyboard.typing_in()
+    state.window.focus.scripted_inside()
 }
 
-pub(super) fn key(tile: &str) -> String {
+pub(crate) fn key(tile: &str) -> String {
     format!("tile.{tile}.script")
 }
 
-#[derive(Default)]
-pub(crate) struct Keyboard {
-    holder: Option<String>,
-    inside: bool,
-    focus_asked: bool,
-    unfocused: bool,
-}
-
-pub(super) fn holder(state: &State) -> Option<String> {
-    (super::keys::held(state).map(|(tile, _)| tile)).or_else(|| crate::module::held(state))
-}
-
-fn hand_keyboard(state: &mut State, shown: &HashSet<TileKey>, tx: &mut Tx) {
-    let holder = holder(state).filter(|tile| shown.iter().any(|place| &place.tile == tile));
-    let keyboard = &mut state.views.keyboard;
-    if keyboard.holder != holder {
-        if let Some(left) = keyboard.holder.take()
-            && tx.focus_within(&key(&left))
-        {
-            tx.blur();
-        }
-        keyboard.inside = holder.is_some();
-        keyboard.holder = holder;
-        keyboard.focus_asked = false;
-        keyboard.unfocused = false;
-    }
-    let Some(tile) =
-        (keyboard.holder.as_deref()).filter(|_| keyboard.inside && !keyboard.unfocused)
-    else {
-        return;
-    };
-    let layered = (shown.iter())
-        .any(|place| place.tile == tile && !state.views.scripts.popovers(place).is_empty());
-    if layered {
-        state.views.keyboard.focus_asked = false;
-        return;
-    }
-    if tx.focused().is_some() {
-        keyboard.focus_asked = false;
-    } else if !keyboard.focus_asked {
-        tx.focus_when_shown(key(tile), false);
-        keyboard.focus_asked = true;
-    }
-}
-
-impl Keyboard {
-    pub(super) fn typing_in(&self) -> Option<&str> {
-        self.holder.as_deref().filter(|_| self.inside)
-    }
+pub(crate) fn holder(state: &State) -> Option<TileKey> {
+    (super::keys::held(state)
+        .filter(|(_, content)| content.message.view.as_ref().and_then(of).is_some())
+        .map(|(tile, content)| TileKey {
+            desktop: content.message.desktop_id.clone(),
+            tile,
+        }))
+    .or_else(|| {
+        let tile = crate::module::held(state)?;
+        let desktop = state.window.keyboard.as_ref()?.desktop.clone();
+        Some(TileKey { desktop, tile })
+    })
 }
 
 pub(super) fn step_out(state: &mut State) -> bool {
-    let keyboard = &mut state.views.keyboard;
-    if keyboard.holder.is_none() || !keyboard.inside {
-        return false;
+    if let Some(tile) = state.window.focus.scripted_holder().map(str::to_owned) {
+        state.views.scripts.release_keyboard_by_name(&tile);
     }
-    keyboard.inside = false;
-    keyboard.unfocused = false;
-    true
+    state.window.focus.step_out_scripted()
 }
 
 pub(super) fn enter(state: &mut State, tile: &str, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if ev.key != Key::Enter || state.views.keyboard.holder.as_deref() != Some(tile) {
+    if ev.key != Key::Enter || !state.window.focus.enter_scripted(tile) {
         return false;
     }
-    state.views.keyboard.inside = true;
-    state.views.keyboard.unfocused = false;
     tx.focus(key(tile), true);
     true
 }
@@ -367,7 +327,6 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut shown = shown(state, tx);
     let modules = crate::module::shown(state, tx);
     shown.extend(modules.iter().cloned());
-    hand_keyboard(state, &shown, tx);
     for place in &shown {
         if let Some(content) = scripted(state, place) {
             let view = content

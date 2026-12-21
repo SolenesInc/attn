@@ -296,25 +296,20 @@ pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> 
         name: bot.name,
         folder: bot.folder,
     });
-    state.window.layer = Some(Layer::RemoveBot);
+    state.window.open_layer(Layer::RemoveBot);
     Ok(())
 }
 
 fn cancel_remove(state: &mut State, tx: &mut Tx) {
-    if state.window.layer == Some(Layer::RemoveBot) {
-        state.window.layer = None;
-    }
     state.window.bots.removing = None;
-    crate::picker::refocus_inline(state, tx);
+    crate::focus::close_layer(state, Layer::RemoveBot, tx);
 }
 
 fn confirm_remove(state: &mut State, tx: &mut Tx) {
     let Some(removing) = state.window.bots.removing.take() else {
         return;
     };
-    if state.window.layer == Some(Layer::RemoveBot) {
-        state.window.layer = None;
-    }
+    crate::focus::close_layer(state, Layer::RemoveBot, tx);
     let bot_id = removing.bot_id.clone();
     state.ask(
         |request_id| BotRemoveMessage {
@@ -423,9 +418,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         && !state.facts.bots.iter().any(|b| b.id == removing.bot_id)
     {
         state.window.bots.removing = None;
-        if state.window.layer == Some(Layer::RemoveBot) {
-            state.window.layer = None;
-        }
+        crate::focus::close_layer(state, Layer::RemoveBot, tx);
     }
 }
 

@@ -135,15 +135,14 @@ pub(crate) fn greet(state: &mut State, tx: &mut Tx) -> bool {
 
 pub(crate) fn open(state: &mut State, tx: &mut Tx) {
     state.window.whats_new.step = 0;
-    state.window.layer = Some(Layer::WhatsNew);
+    state
+        .window
+        .open_layer_with(Layer::WhatsNew, crate::focus::FocusReturn::Blur);
     tx.focus(PRIMARY, false);
 }
 
 pub(crate) fn dismiss(state: &mut State, tx: &mut Tx) {
-    if state.window.layer == Some(Layer::WhatsNew) {
-        state.window.layer = None;
-        tx.blur();
-    }
+    crate::focus::close_layer(state, Layer::WhatsNew, tx);
     crate::frame::set_pref_string(SEEN_PREF, RELEASE);
 }
 
@@ -176,7 +175,7 @@ fn open_launcher(state: &mut State, tx: &mut Tx) {
 
 fn view_shortcuts(state: &mut State, tx: &mut Tx) {
     dismiss(state, tx);
-    state.window.layer = Some(Layer::Shortcuts);
+    state.window.open_layer(Layer::Shortcuts);
 }
 
 fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {

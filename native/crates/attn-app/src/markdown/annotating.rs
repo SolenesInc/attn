@@ -413,6 +413,10 @@ fn save_comment(state: &mut State, tile: &str, tx: &mut Tx) {
     tx.blur();
 }
 
+pub(crate) fn is_open(state: &State) -> bool {
+    open(state).is_some()
+}
+
 pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(tile) = open(state) else {
         return false;

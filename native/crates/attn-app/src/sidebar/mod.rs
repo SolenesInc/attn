@@ -1551,7 +1551,7 @@ pub(crate) fn show_agent(state: &mut State, session: &str, tx: &mut Tx) {
     let from_home = state.window.view == View::Home;
     state.window.shows_asked += 1;
     let this_show = state.window.shows_asked;
-    state.window.show_desktop(tx);
+    crate::shell::show_desktop(state, tx);
     state.window.follow_next_turn = false;
     if let Some((desktop, leaf)) = &shown
         && crate::desktop::show_here(state, desktop, leaf, tx)

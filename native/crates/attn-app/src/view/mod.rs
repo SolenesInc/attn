@@ -23,12 +23,13 @@ use crate::markdown::Document;
 
 pub(crate) use answers::{Answers, keep_paused as keep_writing};
 pub(crate) use commands::{Commands, confirmation};
-pub(crate) use keys::{on_key, send_key};
+pub(crate) use keys::{is_held, on_key, send_key};
 pub use script::FrameCost;
 pub(crate) use script::{
-    PASTE_LIMIT, data as data_of, follow as follow_scripts, inside as script_inside,
-    keep_unfocused, leave_tile, paste_image as paste_into_script,
-    reconnected as scripts_reconnected, type_text as type_into_script, value_of,
+    PASTE_LIMIT, data as data_of, follow as follow_scripts, holder as script_holder,
+    inside as script_inside, keep_unfocused, key as script_key, leave_tile,
+    paste_image as paste_into_script, reconnected as scripts_reconnected,
+    type_text as type_into_script, value_of,
 };
 pub(crate) use sounds::follow as follow_sounds;
 pub(crate) use values::{Data, Scope};
@@ -44,7 +45,6 @@ pub struct Tiles {
     pub(crate) entries: HashMap<TileKey, HashMap<String, rune::TextEdit>>,
     pub(crate) confirming: Option<commands::Confirming>,
     pub(crate) scripts: script::Scripts,
-    keyboard: script::Keyboard,
 }
 
 impl Default for Tiles {
@@ -63,16 +63,11 @@ impl Default for Tiles {
             entries: HashMap::new(),
             confirming: None,
             scripts,
-            keyboard: Default::default(),
         }
     }
 }
 
 impl Tiles {
-    pub(crate) fn typing_in(&self) -> Option<&str> {
-        self.keyboard.typing_in()
-    }
-
     fn of(&self, place: &TileKey) -> TileState {
         self.tiles.get(place).cloned().unwrap_or_default()
     }
@@ -421,7 +416,7 @@ pub(crate) fn body(
     (content, view): (&attn_client::TileContent, &ViewDocument),
     machines: crate::machine::Machines,
     (tiles, pictures): (&Tiles, &crate::markdown::Pictures),
-    (now_ms, following, reduced_motion): (i64, bool, bool),
+    (now_ms, following, reduced_motion, typing): (i64, bool, bool, bool),
     t: &Tokens,
 ) -> El {
     let scroll_key = crate::markdown::keys::view(tile);
@@ -503,7 +498,7 @@ pub(crate) fn body(
                 t.dark,
                 reduced_motion,
             ),
-            typing: tiles.typing_in() == Some(tile),
+            typing,
         },
         room: room(),
     };

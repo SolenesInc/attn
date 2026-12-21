@@ -148,7 +148,7 @@ fn shell(state: &State, owner: &Owner, key: &str, scale: f32, t: &Tokens) -> El 
                 &state.terminals,
                 &colors,
                 (&binding.terminal_id, &binding.session_id),
-                state.window.shells.holds_keys(owner),
+                held_shell::holds_keys(state, owner),
                 scale,
             )
         }

@@ -315,7 +315,6 @@ fn host_of(r: &RecentLocation) -> Option<String> {
 
 pub(crate) struct Chooser {
     pub(crate) purpose: FolderFor,
-    pub(crate) back: (Option<crate::shell::Layer>, Option<String>),
 }
 
 pub(crate) fn choose_folder(
@@ -324,9 +323,8 @@ pub(crate) fn choose_folder(
     start: Option<String>,
     tx: &mut Tx,
 ) {
-    let back = (state.window.layer, tx.focused().map(str::to_owned));
     let mut launcher = Launcher::open(Which::Dialog, None, None, Direction::Vertical, None, state);
-    launcher.choosing = Some(Chooser { purpose, back });
+    launcher.choosing = Some(Chooser { purpose });
     crate::picker::show_launcher(state, launcher, tx);
     let start = start.map_or_else(
         || "~/".to_owned(),

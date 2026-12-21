@@ -111,7 +111,7 @@ pub(crate) fn run(state: &mut State, action: &Action, tx: &mut Tx) -> bool {
         _ => return false,
     }
     if goes_to_a_desktop(action) {
-        state.window.show_desktop(tx);
+        crate::shell::show_desktop(state, tx);
     }
     true
 }
@@ -519,7 +519,7 @@ pub(crate) fn show_unseen(state: &mut State, tx: &mut Tx) -> bool {
     let Some(leaf) = state.window.desk.row(&desktop).unseen.first().cloned() else {
         return false;
     };
-    state.window.show_desktop(tx);
+    crate::shell::show_desktop(state, tx);
     state.window.follow_next_turn = false;
     show_leaf(state, &desktop, &leaf, tx);
     true
@@ -546,7 +546,7 @@ pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Doc
         refused,
     } = docked;
     if let Some(shown) = shown {
-        state.window.show_desktop(tx);
+        crate::shell::show_desktop(state, tx);
         show_leaf(state, &desktop, &shown, tx);
         return;
     }
@@ -564,7 +564,7 @@ pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Doc
         Refused::Prefixed(refused),
         move |state, _, tx| {
             let (desktop, tile) = goes_to;
-            state.window.show_desktop(tx);
+            crate::shell::show_desktop(state, tx);
             show_leaf(state, &desktop, &tile, tx);
         },
         tx,
@@ -583,7 +583,7 @@ pub(crate) fn reveal_leaf(
     keyboard: bool,
     tx: &mut Tx,
 ) {
-    state.window.show_desktop(tx);
+    crate::shell::show_desktop(state, tx);
     if keyboard {
         give_keyboard(state, desktop, leaf, tx);
     }
@@ -648,6 +648,8 @@ pub(crate) fn activate_pressed(state: &mut State, desktop: &str, leaf: &str, tx:
         tx.blur();
     }
     hold_keyboard(state, desktop, leaf);
+    crate::focus::enter_tile_pressed(state, leaf, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
     crate::notebook::finder_takes_keyboard(state, leaf, tx);
     if !is_active(state, desktop, leaf) {
         show_leaf_only(state, desktop, leaf, true, tx);
@@ -669,6 +671,7 @@ pub(crate) fn show_here(state: &mut State, desktop: &str, leaf: &str, tx: &mut T
     state.window.follow(&facts);
     super::settle(state, tx);
     crate::follow_terminals(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
     let keyboard = state.window.keyboard_terminal(&state.facts);
     state.terminals.focus(keyboard);
     true
@@ -750,6 +753,7 @@ fn move_keyboard(state: &mut State, desktop: &str, leaf: &str, tx: &mut Tx) -> b
     state.window.hold_keyboard(desktop, leaf);
     let lost = drop_left_behind(state, ahead);
     crate::follow_terminals(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
     crate::notebook::finder_takes_keyboard(state, leaf, tx);
     lost
 }

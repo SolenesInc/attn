@@ -151,7 +151,9 @@ fn open_at(state: &mut State, from: Spot, at: Spot, mode: Mode) {
         seen: leaves_of(state, &desktop),
         mode,
     });
-    state.window.layer = Some(Layer::Overview);
+    state
+        .window
+        .open_layer_with(Layer::Overview, crate::focus::FocusReturn::Blur);
     state.terminals.forget_snapshots();
     ask_snapshots(state, &desktop);
 }
@@ -251,10 +253,8 @@ pub(super) fn dismiss(state: &mut State, tx: &mut Tx) {
 }
 
 fn close(state: &mut State, tx: &mut Tx) {
-    if state.window.close_overview() {
-        tx.blur();
-    }
-    crate::picker::refocus_inline(state, tx);
+    state.window.overview = None;
+    crate::focus::close_layer(state, Layer::Overview, tx);
 }
 
 fn ask_snapshots(state: &mut State, desktop: &str) {
@@ -333,7 +333,9 @@ pub(super) fn preview(state: &mut State, desktop: &str, tx: &mut Tx) {
 }
 
 pub(super) fn land(state: &mut State, spot: Spot, tx: &mut Tx) {
-    close(state, tx);
+    if state.window.close_overview() {
+        tx.blur();
+    }
     match spot.leaf {
         Some(tile) => {
             let desktop = spot.desktop;

@@ -310,7 +310,7 @@ pub(crate) fn open(state: &mut State, section: Section, tx: &mut Tx) {
     harnesses::opened(state);
     state.window.settings.after_flush = None;
     hygiene::forget(state);
-    state.window.layer = Some(Layer::Settings);
+    state.window.open_layer(Layer::Settings);
     plugins::open(state, tx);
     arrive(state, tx);
 }
@@ -392,8 +392,7 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
             chat::forget(state);
             if is_open(state) {
                 state.window.settings.route_picker = None;
-                state.window.layer = None;
-                crate::picker::refocus_inline(state, tx);
+                crate::focus::close_layer(state, Layer::Settings, tx);
             }
         }
         Leave::Show(section) if section != state.window.settings.section => {

@@ -403,6 +403,10 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+pub(crate) fn is_held_failure(state: &State) -> bool {
+    held_failure(state).is_some()
+}
+
 fn held_failure(state: &State) -> Option<String> {
     if !state.window.tiles_in_front() {
         return None;

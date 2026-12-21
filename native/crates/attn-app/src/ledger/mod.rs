@@ -224,7 +224,7 @@ fn open_on(
         priced_with: pricing(state),
         ..Ledger::default()
     };
-    state.window.layer = Some(Layer::Ledger);
+    state.window.open_layer(Layer::Ledger);
     tx.focus(LIST, false);
     read_tab(state, tx);
 }
@@ -281,8 +281,7 @@ pub(crate) fn close(state: &mut State, tx: &mut Tx) {
         return;
     }
     forget_reads(&mut state.window.ledger);
-    state.window.layer = None;
-    crate::picker::refocus_inline(state, tx);
+    crate::focus::close_layer(state, Layer::Ledger, tx);
 }
 
 pub(crate) fn follow(state: &mut State, was_connected: bool, tx: &mut Tx) {

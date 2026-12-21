@@ -173,7 +173,7 @@ pub(crate) fn dismiss(state: &mut State, return_focus: bool, tx: &mut Tx) {
         (true, true) => focus_row(state, tx),
         (true, false) => {
             tx.blur();
-            crate::picker::refocus_inline(state, tx);
+            state.window.focus_inline_if_empty(tx);
         }
     }
 }

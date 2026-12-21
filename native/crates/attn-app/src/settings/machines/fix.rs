@@ -92,7 +92,7 @@ fn hint(state: &State, binding: &TerminalBinding, owner: &Owner) -> String {
     match held_shell::last_exit(state, binding) {
         Some(Some(0)) => "Done.".to_owned(),
         Some(Some(code)) => format!("It exited with {code}."),
-        _ if state.window.shells.holds_keys(owner) => {
+        _ if held_shell::holds_keys(state, owner) => {
             match state.keymap.binding(&Action::UiOpenSettings) {
                 Some(chord) => format!(
                     "Press Enter to run it. {} goes back to the checks.",

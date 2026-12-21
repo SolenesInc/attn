@@ -74,7 +74,9 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         took_snapshot,
         tx,
     );
-    state.window.layer = Some(Layer::DiagnosticReport);
+    state
+        .window
+        .open_layer_with(Layer::DiagnosticReport, crate::focus::FocusReturn::Blur);
     tx.focus(SAVE, false);
 }
 
@@ -231,10 +233,7 @@ fn close(state: &mut State, tx: &mut Tx) {
         return;
     }
     state.window.diagnostic_report = None;
-    if state.window.layer == Some(Layer::DiagnosticReport) {
-        state.window.layer = None;
-        tx.blur();
-    }
+    crate::focus::close_layer(state, Layer::DiagnosticReport, tx);
 }
 
 fn start_saving(state: &mut State, tx: &mut Tx) {

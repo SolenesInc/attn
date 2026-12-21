@@ -92,7 +92,7 @@ pub(crate) fn notebook_root_for_path(
 }
 
 pub(crate) fn open_fullscreen(state: &mut State, tx: &mut Tx) {
-    state.window.layer = Some(Layer::Notebook);
+    state.window.open_layer(Layer::Notebook);
     if state.notebook.fullscreen.is_none() {
         start_fullscreen(state, tx);
     }
@@ -113,14 +113,12 @@ fn start_fullscreen(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn close_fullscreen(state: &mut State, tx: &mut Tx) {
-    io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, _| {
+    io::leave_then(state, &SurfaceId::Fullscreen, tx, |state, tx| {
         collab::forget(state, &SurfaceId::Fullscreen);
         live_docs::cancel_attach(state, &SurfaceId::Fullscreen);
         block_docs::detach(state, &SurfaceId::Fullscreen);
         state.notebook.fullscreen = None;
-        if state.window.layer == Some(Layer::Notebook) {
-            state.window.layer = None;
-        }
+        crate::focus::close_layer(state, Layer::Notebook, tx);
     });
 }
 
@@ -217,7 +215,7 @@ pub(crate) fn open_tile_at(state: &mut State, params: Params, tx: &mut Tx) {
         Refused::Prefixed("Could not open the notebook"),
         move |state, _, tx| {
             let (desktop, tile) = docked;
-            state.window.show_desktop(tx);
+            crate::shell::show_desktop(state, tx);
             crate::desktop::show_leaf(state, &desktop, &tile, tx);
         },
         tx,

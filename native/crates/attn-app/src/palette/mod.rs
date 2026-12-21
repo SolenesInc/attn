@@ -281,7 +281,7 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
         search.highlight = None;
         return;
     }
-    state.window.layer = Some(Layer::Palette(Palette::Search));
+    state.window.open_layer(Layer::Palette(Palette::Search));
     state.tick(tx);
     state.window.search.tile = state.window.forwarded.clone();
     let search = &mut state.window.search;
@@ -316,7 +316,7 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
         return;
     }
     let fresh = !is_open(state);
-    state.window.layer = Some(Layer::Palette(Palette::Search));
+    state.window.open_layer(Layer::Palette(Palette::Search));
     if fresh {
         state.window.search.tile = state.window.forwarded.clone();
     }
@@ -435,12 +435,20 @@ fn at_end(text: String) -> TextEdit {
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
-    state.window.layer = None;
+    clear_search_modes(state);
+    crate::focus::close_layer(state, Layer::Palette(Palette::Search), tx);
+}
+
+fn leave_for_action(state: &mut State) {
+    clear_search_modes(state);
+    state.window.leave_layer(Layer::Palette(Palette::Search));
+}
+
+fn clear_search_modes(state: &mut State) {
     state.window.search.tile = None;
     state.window.search.snoozing = None;
     state.window.search.moving = None;
     state.window.search.routing = None;
-    crate::picker::refocus_inline(state, tx);
 }
 
 fn is_open(state: &State) -> bool {
@@ -791,7 +799,7 @@ fn leave_move(state: &mut State) {
         state.window.search.query = query;
         state.window.search.highlight = Some("command:move-to-desktop".into());
     } else if is_open(state) {
-        state.window.layer = None;
+        state.window.leave_layer(Layer::Palette(Palette::Search));
     }
 }
 
@@ -893,7 +901,7 @@ fn pick(state: &mut State, row: Row, tx: &mut Tx) {
         Some(Pick::Open(action)) => action,
     };
     let tile = state.window.search.tile.take();
-    close(state, tx);
+    leave_for_action(state);
     match tile {
         Some(tile) => crate::desktop::run_from(state, &tile.desktop, &tile.pane, action, tx),
         None => {

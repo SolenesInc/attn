@@ -23,13 +23,6 @@ const MAX_STASH: usize = 32;
 const MAX_HISTORY: usize = 200;
 const STASH_SNIPPET_CHARS: usize = 90;
 
-const CONTINUE_CHORD: &str = "mod+enter";
-const MODEL_CHORD: &str = "mod+shift+m";
-const EFFORT_CHORD: &str = "mod+alt+f";
-const STASH_CHORD: &str = "mod+s";
-const DETAIL_CHORD: &str = "mod+alt+v";
-const DELETE_STASH_CHORD: &str = "mod+backspace";
-
 #[derive(Clone)]
 pub(super) struct StashEntry {
     pub(super) id: u64,
@@ -40,7 +33,6 @@ pub(super) struct StashMenu {
     pub(super) session: String,
     pub(super) pane: String,
     pub(super) highlighted: usize,
-    pub(super) return_focus: Option<String>,
 }
 
 #[derive(Clone)]
@@ -623,7 +615,10 @@ fn stash_menu_view(
             })
         })
         .collect();
-    let delete_label = chord_label(DELETE_STASH_CHORD);
+    let delete_label = crate::keymap::scoped_label(
+        crate::keymap::ScopedCommand::ChatDeleteStash,
+        rune::KeyPlatform::current(),
+    );
     let hint = keys_hint(
         ["↑↓", "↩", delete_label.as_str(), "esc"],
         "restore · delete",
@@ -646,23 +641,29 @@ fn stash_menu_key_event(
     ev: &KeyEvent,
     tx: &mut Tx,
 ) -> bool {
-    if chord(STASH_CHORD).matches(ev) {
-        close_stash_menu(state, tx);
-        return true;
-    }
-    if chord(DELETE_STASH_CHORD).matches(ev) {
-        let entry_id = {
-            let chats = &state.window.desk.chats;
-            chats
-                .stash_menu
-                .as_ref()
-                .and_then(|m| chats.stash.get(m.highlighted))
-                .map(|e| e.id)
-        };
-        if let Some(id) = entry_id {
-            delete_stash_by_id(state, pane, session, id, tx);
+    match state
+        .keymap
+        .scoped_command(crate::keymap::CommandScope::ChatStashMenu, ev, tx)
+    {
+        Some(crate::keymap::ScopedCommand::ChatStash) => {
+            close_stash_menu(state, tx);
+            return true;
         }
-        return true;
+        Some(crate::keymap::ScopedCommand::ChatDeleteStash) => {
+            let entry_id = {
+                let chats = &state.window.desk.chats;
+                chats
+                    .stash_menu
+                    .as_ref()
+                    .and_then(|m| chats.stash.get(m.highlighted))
+                    .map(|e| e.id)
+            };
+            if let Some(id) = entry_id {
+                delete_stash_by_id(state, pane, session, id, tx);
+            }
+            return true;
+        }
+        _ => {}
     }
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.shift {
         return false;
@@ -713,13 +714,16 @@ fn step_stash_highlight(state: &mut State, delta: isize) {
 }
 
 fn close_stash_menu(state: &mut State, tx: &mut Tx) {
-    let Some(menu) = state.window.desk.chats.stash_menu.take() else {
+    if state.window.desk.chats.stash_menu.take().is_none() {
         return;
-    };
+    }
     changed(state);
-    match menu.return_focus {
-        Some(key) => tx.focus(key, false),
-        None => tx.blur(),
+    if state
+        .window
+        .pop_overlay(crate::focus::Overlay::ChatStash, tx)
+        .is_none()
+    {
+        tx.blur();
     }
 }
 
@@ -738,12 +742,20 @@ fn toggle_stash_menu_from_badge(state: &mut State, pane: &str, session: &str, tx
     if state.window.desk.chats.stash.is_empty() {
         return;
     }
-    let return_focus = tx.focused().map(str::to_owned);
+    let ret = match tx.focused() {
+        Some(key) => crate::focus::FocusReturn::Control {
+            key: key.to_owned(),
+            ring: false,
+        },
+        None => crate::focus::FocusReturn::Blur,
+    };
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::ChatStash, ret);
     state.window.desk.chats.stash_menu = Some(StashMenu {
         session: session.to_owned(),
         pane: pane.to_owned(),
         highlighted: 0,
-        return_focus,
     });
     changed(state);
     tx.focus(stash_menu_key(pane), true);
@@ -767,6 +779,7 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     talk.history_nav = None;
     talk.writing = false;
     chats.revision += 1;
+    state.window.leave_overlay(crate::focus::Overlay::ChatStash);
     tx.focus(composer_key(pane), false);
 }
 
@@ -780,6 +793,7 @@ fn delete_stash_by_id(state: &mut State, pane: &str, _session: &str, entry_id: u
     if remaining == 0 {
         chats.stash_menu = None;
         chats.revision += 1;
+        state.window.leave_overlay(crate::focus::Overlay::ChatStash);
         tx.focus(composer_key(pane), false);
         return;
     }
@@ -834,12 +848,20 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
             restore_stash_by_id(state, pane, session, entry_id, tx);
         }
         _ => {
-            let return_focus = tx.focused().map(str::to_owned);
+            let ret = match tx.focused() {
+                Some(key) => crate::focus::FocusReturn::Control {
+                    key: key.to_owned(),
+                    ring: false,
+                },
+                None => crate::focus::FocusReturn::Blur,
+            };
+            state
+                .window
+                .push_overlay(crate::focus::Overlay::ChatStash, ret);
             state.window.desk.chats.stash_menu = Some(StashMenu {
                 session: session.to_owned(),
                 pane: pane.to_owned(),
                 highlighted: 0,
-                return_focus,
             });
             changed(state);
             tx.focus(stash_menu_key(pane), true);
@@ -895,6 +917,7 @@ fn field(
                     .is_some_and(|m| m.pane == pane_focus && m.session == focused_s);
                 if closed_stash {
                     state.window.desk.chats.stash_menu = None;
+                    state.window.leave_overlay(crate::focus::Overlay::ChatStash);
                 }
                 talk_of(state, &focused_s).writing = false;
                 if closed_stash {
@@ -911,50 +934,55 @@ fn field(
         })
 }
 
-pub(super) fn chord(spec: &str) -> rune::Chord {
-    rune::Chord::parse(spec).expect("a chat chord parses")
-}
-
 pub(super) fn chord_label(spec: &str) -> String {
-    chord(spec).label_on(rune::KeyPlatform::current())
+    rune::Chord::parse(spec)
+        .expect("a chat chord parses")
+        .label_on(rune::KeyPlatform::current())
 }
 
-pub(super) fn chords(
+pub(super) fn run_scoped(
     state: &mut State,
     pane: &str,
     session: &str,
-    ev: &KeyEvent,
+    command: crate::keymap::ScopedCommand,
     tx: &mut Tx,
 ) -> bool {
     let Some(chat) = state.facts.chats.get(session) else {
         return false;
     };
-    if chord(STASH_CHORD).matches(ev) {
-        smart_stash(state, pane, session, tx);
-        return true;
+    match command {
+        crate::keymap::ScopedCommand::ChatStash => {
+            smart_stash(state, pane, session, tx);
+            true
+        }
+        crate::keymap::ScopedCommand::ChatDetail => {
+            super::cycle_detail_preset(state, session);
+            true
+        }
+        crate::keymap::ScopedCommand::ChatModel if super::state_line::names_a_model(chat) => {
+            crate::settings::open_route_picker(
+                state,
+                model_target(session),
+                composer_key(pane),
+                tx,
+            );
+            true
+        }
+        crate::keymap::ScopedCommand::ChatEffort if super::state_line::names_a_model(chat) => {
+            crate::settings::open_route_picker_effort(
+                state,
+                model_target(session),
+                composer_key(pane),
+                tx,
+            );
+            true
+        }
+        crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat) => {
+            continue_run(state, session, tx);
+            true
+        }
+        _ => false,
     }
-    if chord(DETAIL_CHORD).matches(ev) {
-        super::cycle_detail_preset(state, session);
-        return true;
-    }
-    if chord(MODEL_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
-        crate::settings::open_route_picker(state, model_target(session), composer_key(pane), tx);
-        return true;
-    }
-    if chord(EFFORT_CHORD).matches(ev) && super::state_line::names_a_model(chat) {
-        crate::settings::open_route_picker_effort(
-            state,
-            model_target(session),
-            composer_key(pane),
-            tx,
-        );
-        return true;
-    }
-    if chord(CONTINUE_CHORD).matches(ev) && ended_unanswered(chat) {
-        continue_run(state, session, tx);
-        return true;
-    }
-    false
 }
 
 fn at_top_edge(draft: &TextEdit) -> bool {
@@ -1271,7 +1299,11 @@ fn composer_keys(
     tx: &mut Tx,
 ) -> bool {
     talk_of(state, session).writing = false;
-    if chords(state, pane, session, ev, tx) {
+    if let Some(command) = state
+        .keymap
+        .scoped_command(crate::keymap::CommandScope::Chat, ev, tx)
+        && run_scoped(state, pane, session, command, tx)
+    {
         return true;
     }
     if ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && ev.key == Key::Up {
@@ -1320,7 +1352,10 @@ fn footer(
             "Model and effort",
             t,
         ))
-        .description(chord_label(MODEL_CHORD))
+        .description(crate::keymap::scoped_label(
+            crate::keymap::ScopedCommand::ChatModel,
+            rune::KeyPlatform::current(),
+        ))
     });
     let act = |label: &'static str,
                key: &str,
@@ -1353,7 +1388,10 @@ fn footer(
             acts.push(act(
                 "Continue",
                 "continue",
-                chord_label(CONTINUE_CHORD),
+                crate::keymap::scoped_label(
+                    crate::keymap::ScopedCommand::ChatContinue,
+                    rune::KeyPlatform::current(),
+                ),
                 Look::Plain,
                 continue_click,
             ));

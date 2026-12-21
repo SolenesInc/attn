@@ -1265,26 +1265,38 @@ pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
         .is_some_and(|m| m.pane == pane && m.session == session)
     {
         chats.stash_menu = None;
+        state.window.leave_overlay(crate::focus::Overlay::ChatStash);
     }
-    let talk = chats.talks.entry(session).or_default();
+    let talk = state.window.desk.chats.talks.entry(session).or_default();
     talk.writing = false;
     talk.history_nav = None;
     talk.draft.insert(text);
-    chats.revision += 1;
+    state.window.desk.chats.revision += 1;
     tx.focus(talk::composer_key(&pane), false);
     state.tick(tx);
     true
 }
 
-pub(crate) fn on_field_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+pub(crate) fn is_held(state: &State) -> bool {
+    held(state).is_some()
+}
+
+pub(crate) fn composer_focused(state: &State, tx: &Tx) -> bool {
+    let Some((_, pane)) = held(state) else {
+        return false;
+    };
+    tx.focused() == Some(talk::composer_key(&pane).as_str())
+}
+
+pub(crate) fn run_scoped(
+    state: &mut State,
+    command: crate::keymap::ScopedCommand,
+    tx: &mut Tx,
+) -> bool {
     let Some((session, pane)) = held(state) else {
         return false;
     };
-    let focused = tx.focused();
-    if focused != Some(talk::composer_key(&pane).as_str()) {
-        return false;
-    }
-    talk::chords(state, &pane, &session, ev, tx)
+    talk::run_scoped(state, &pane, &session, command, tx)
 }
 
 enum Read {
@@ -1366,9 +1378,6 @@ pub(crate) fn on_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some((session, pane)) = held(state) else {
         return false;
     };
-    if talk::chords(state, &pane, &session, ev, tx) {
-        return true;
-    }
     if approval::key(state, (&pane, &session), ev, tx) {
         return true;
     }

@@ -4,6 +4,7 @@ use rune::{Chord, KeyEvent, KeyPlatform, Tx};
 use serde_json::Value;
 
 use crate::action::Action;
+use crate::shell::{Layer, Palette};
 
 /// The daemon setting that holds the user's rebinds and the dock.
 pub const SETTING: &str = "keybindings_config";
@@ -54,6 +55,208 @@ pub struct Focus {
     pub page: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ScopedCommand {
+    ChatContinue,
+    ChatModel,
+    ChatEffort,
+    ChatStash,
+    ChatDetail,
+    ChatDeleteStash,
+    AsksSend,
+    AsksNextTab,
+    AsksPrevTab,
+    AsksCloseTab,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CommandScope {
+    Chat,
+    ChatStashMenu,
+    AsksPanel,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SurfaceContext {
+    #[default]
+    None,
+    Terminal,
+    Browser,
+    Chat,
+    Review {
+        overlay: bool,
+    },
+    MarkdownAnnotating,
+    MarkdownReading,
+    LaunchFailed,
+    View,
+    Module,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyContext {
+    pub layer: Option<Layer>,
+    pub modal: bool,
+    pub surface: SurfaceContext,
+    pub field: bool,
+    pub chat_composer: bool,
+    pub terminal: bool,
+    pub page: bool,
+    pub detail_sheet: bool,
+}
+
+impl KeyContext {
+    pub fn focus(&self) -> Focus {
+        Focus {
+            field: self.field,
+            terminal: self.terminal,
+            page: self.page,
+        }
+    }
+
+    pub fn layer_holds(&self, action: &Action) -> bool {
+        let acts_in_layer = *action == Action::SessionDetails && self.detail_sheet;
+        !acts_in_layer && self.layer.is_some_and(|layer| layer_holds(layer, action))
+    }
+}
+
+pub(crate) fn layer_holds(layer: Layer, action: &Action) -> bool {
+    let captures_navigation = matches!(
+        layer,
+        Layer::Palette(_)
+            | Layer::ShortcutEditor
+            | Layer::Overview
+            | Layer::Ledger
+            | Layer::ProfileSwitcher
+            | Layer::WhatsNew
+            | Layer::Notebook
+            | Layer::Crew
+            | Layer::Asks
+    );
+    let own = matches!(
+        (layer, action),
+        (
+            Layer::Palette(Palette::Search),
+            Action::SidebarAgentList
+                | Action::SessionSettle
+                | Action::SessionPriority
+                | Action::SessionSnooze
+        ) | (
+            Layer::Palette(Palette::Files) | Layer::Notebook,
+            Action::FileOpen
+        ) | (
+            Layer::Notebook,
+            Action::NotebookToggleFiles
+                | Action::NotebookNextReview
+                | Action::NotebookComment
+                | Action::NotebookChooseAgent
+                | Action::NoteNew
+                | Action::SessionNew
+                | Action::SessionHistoryBack
+                | Action::SessionHistoryForward
+        ) | (Layer::Overview, Action::DesktopOverview)
+            | (Layer::ProfileSwitcher, Action::ProfileSwitch)
+            | (Layer::Asks, Action::DockAsks)
+            | (Layer::Asks | Layer::Crew, Action::TerminalLabelIds)
+    );
+    let tiles = layer == Layer::Overview
+        && action.category() == crate::action::Category::Panes
+        && action.walks_toward().is_none();
+    tiles || (captures_navigation && action.yields_to_overlays() && !own)
+}
+
+#[derive(Clone, Debug)]
+struct ScopedEntry {
+    scope: CommandScope,
+    command: ScopedCommand,
+    chord: Chord,
+}
+
+const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatStash,
+        "mod+s",
+        "mod+s",
+    ),
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatDetail,
+        "mod+alt+v",
+        "mod+alt+v",
+    ),
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatModel,
+        "mod+shift+m",
+        "mod+shift+m",
+    ),
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatEffort,
+        "mod+alt+f",
+        "mod+alt+f",
+    ),
+    (
+        CommandScope::Chat,
+        ScopedCommand::ChatContinue,
+        "mod+enter",
+        "mod+enter",
+    ),
+    (
+        CommandScope::ChatStashMenu,
+        ScopedCommand::ChatStash,
+        "mod+s",
+        "mod+s",
+    ),
+    (
+        CommandScope::ChatStashMenu,
+        ScopedCommand::ChatDeleteStash,
+        "mod+backspace",
+        "mod+backspace",
+    ),
+    (
+        CommandScope::AsksPanel,
+        ScopedCommand::AsksSend,
+        "mod+enter",
+        "mod+enter",
+    ),
+    (
+        CommandScope::AsksPanel,
+        ScopedCommand::AsksNextTab,
+        "mod+shift+]",
+        "mod+shift+]",
+    ),
+    (
+        CommandScope::AsksPanel,
+        ScopedCommand::AsksPrevTab,
+        "mod+shift+[",
+        "mod+shift+[",
+    ),
+    (
+        CommandScope::AsksPanel,
+        ScopedCommand::AsksCloseTab,
+        "mod+w",
+        "mod+shift+w",
+    ),
+];
+
+pub fn scoped_label(command: ScopedCommand, platform: KeyPlatform) -> String {
+    SCOPED_BINDINGS
+        .iter()
+        .find(|&&(_, cmd, _, _)| cmd == command)
+        .and_then(|&(_, _, mac, linux)| {
+            let spec = if platform == KeyPlatform::Mac {
+                mac
+            } else {
+                linux
+            };
+            Chord::parse(spec).ok()
+        })
+        .map(|chord| chord.label_on(platform))
+        .unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PageKey {
     Reload,
@@ -84,6 +287,7 @@ pub enum Press {
 pub struct Keymap {
     platform: KeyPlatform,
     entries: Vec<Entry>,
+    scoped: Vec<ScopedEntry>,
     customized: BTreeSet<Action>,
 }
 
@@ -132,9 +336,27 @@ impl Keymap {
             entries.push(entry);
         }
         entries.sort_by_key(|entry| !TERMINAL_ONLY.contains(&entry.action));
+        let scoped = SCOPED_BINDINGS
+            .iter()
+            .map(|&(scope, command, mac, linux)| {
+                let spec = if platform == KeyPlatform::Mac {
+                    mac
+                } else {
+                    linux
+                };
+                let chord =
+                    Chord::parse(spec).unwrap_or_else(|why| panic!("scoped chord {spec:?}: {why}"));
+                ScopedEntry {
+                    scope,
+                    command,
+                    chord,
+                }
+            })
+            .collect();
         Keymap {
             platform,
             entries,
+            scoped,
             customized: overrides.into_keys().collect(),
         }
     }
@@ -197,6 +419,34 @@ impl Keymap {
         self.entries
             .iter()
             .any(|entry| entry.action == *action && entry.kept == Kept::ByFieldsAndPages)
+    }
+
+    pub fn resolve(&self, ev: &KeyEvent, tx: &Tx, ctx: &KeyContext) -> Press {
+        self.press(ev, tx, ctx.focus())
+    }
+
+    pub fn scoped_command(
+        &self,
+        scope: CommandScope,
+        ev: &KeyEvent,
+        tx: &Tx,
+    ) -> Option<ScopedCommand> {
+        if scope == CommandScope::AsksPanel
+            && ev.key == rune::Key::Enter
+            && (ev.mods.cmd || ev.mods.ctrl)
+            && !ev.mods.alt
+            && !ev.mods.shift
+        {
+            return Some(ScopedCommand::AsksSend);
+        }
+        self.scoped
+            .iter()
+            .find(|entry| entry.scope == scope && entry.chord.matches_tx_on(ev, tx, self.platform))
+            .map(|entry| entry.command)
+    }
+
+    pub fn scoped_label(&self, command: ScopedCommand) -> String {
+        scoped_label(command, self.platform)
     }
 
     pub fn press(&self, ev: &KeyEvent, tx: &Tx, focus: Focus) -> Press {

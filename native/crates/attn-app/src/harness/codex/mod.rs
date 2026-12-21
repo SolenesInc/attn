@@ -201,9 +201,7 @@ pub(crate) fn poll(state: &mut State, tx: &mut Tx) -> bool {
     };
     if !applies {
         window.confirm = None;
-        if state.window.layer == Some(Layer::SharedCodex) {
-            state.window.layer = None;
-        }
+        state.window.leave_layer(Layer::SharedCodex);
         changed = true;
     }
     if let Some(at) = codex
@@ -290,7 +288,7 @@ fn request_install(state: &mut State, machine: Option<String>, notify: bool, tx:
 }
 
 fn restart(state: &mut State, now: bool, tx: &mut Tx) {
-    close_confirm(state);
+    close_confirm(state, tx);
     let profile_id = state.facts.profiles.selected.clone();
     if profile_id.is_empty() {
         return;
@@ -319,18 +317,16 @@ pub(crate) fn retry(state: &mut State, tx: &mut Tx) {
 
 pub(crate) fn open_confirm(state: &mut State, confirm: Confirm) {
     state.window.shared_codex.confirm = Some(confirm);
-    state.window.layer = Some(Layer::SharedCodex);
+    state.window.open_layer(Layer::SharedCodex);
 }
 
-fn close_confirm(state: &mut State) {
+fn close_confirm(state: &mut State, tx: &mut Tx) {
     state.window.shared_codex.confirm = None;
-    if state.window.layer == Some(Layer::SharedCodex) {
-        state.window.layer = None;
-    }
+    crate::focus::close_layer(state, Layer::SharedCodex, tx);
 }
 
 fn reload_old_tiles(state: &mut State, tx: &mut Tx) {
-    close_confirm(state);
+    close_confirm(state, tx);
     let sessions = current(state)
         .map(|c| stale(c).to_vec())
         .unwrap_or_default();
@@ -710,7 +706,7 @@ pub(crate) fn confirm(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 )
             }
         };
-    let close = |state: &mut State, _: &mut Tx| close_confirm(state);
+    let close = |state: &mut State, tx: &mut Tx| close_confirm(state, tx);
     let cancel = Button::new("Cancel")
         .on_press_tx(close)
         .build(t)

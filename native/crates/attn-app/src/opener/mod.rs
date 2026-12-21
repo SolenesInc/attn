@@ -119,7 +119,7 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         opening,
         ..Opener::default()
     };
-    state.window.layer = Some(Layer::Palette(Palette::Files));
+    state.window.open_layer(Layer::Palette(Palette::Files));
     tx.focus(FIELD, false);
     state.ask(
         |id| RecentFilesMessage {
@@ -183,10 +183,7 @@ pub(crate) fn behind_screen(state: &State) -> Option<&attn_protocol::Session> {
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
-    if state.window.layer == Some(Layer::Palette(Palette::Files)) {
-        state.window.layer = None;
-        crate::picker::refocus_inline(state, tx);
-    }
+    crate::focus::close_layer(state, Layer::Palette(Palette::Files), tx);
 }
 
 pub(crate) fn rows(state: &State) -> (Vec<Row>, String) {

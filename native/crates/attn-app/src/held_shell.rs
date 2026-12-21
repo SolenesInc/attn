@@ -65,7 +65,6 @@ pub(crate) fn focused(key: Option<&str>) -> bool {
 
 #[derive(Default)]
 pub(crate) struct Shells {
-    keys: Option<Owner>,
     starting: HashMap<Owner, Spawn>,
     closed: HashSet<String>,
     closed_starting: HashSet<String>,
@@ -150,24 +149,22 @@ pub(crate) fn drawn_terminals<'f>(
 }
 
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
-    let keys = state.window.shells.keys.as_ref()?;
+    let keys = state.window.focus.held_shell()?;
     (on_screen(state).into_iter())
         .find(|b| Owner::of(&state.facts, b).as_ref() == Some(keys))
         .map(|b| b.terminal_id.clone())
 }
 
 pub(crate) fn holds(state: &State) -> bool {
-    state.window.shells.keys.is_some()
+    state.window.focus.held_shell().is_some()
 }
 
-impl Shells {
-    pub(crate) fn holds_keys(&self, owner: &Owner) -> bool {
-        self.keys.as_ref() == Some(owner)
-    }
+pub(crate) fn holds_keys(state: &State, owner: &Owner) -> bool {
+    state.window.focus.held_shell() == Some(owner)
+}
 
-    pub(crate) fn holding(&self) -> Option<&Owner> {
-        self.keys.as_ref()
-    }
+pub(crate) fn holding(state: &State) -> Option<&Owner> {
+    state.window.focus.held_shell()
 }
 
 pub(crate) fn quoted(word: &str) -> String {
@@ -187,6 +184,8 @@ pub(crate) fn paste(state: &mut State, content: &rune::ClipboardContent, tx: &mu
 }
 
 pub(crate) fn open(state: &mut State, owner: Owner, spawn: SpawnSessionMessage, tx: &mut Tx) {
+    let ret = crate::focus::FocusReturn::from_tx(tx);
+    state.window.focus.push_held_shell(owner.clone(), ret);
     if held(state, &owner).is_some() {
         return tx.focus(owner.terminal_key(), false);
     }
@@ -335,7 +334,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn hand_back(state: &mut State, tx: &mut Tx) -> bool {
-    let Some(owner) = state.window.shells.keys.clone() else {
+    let Some((owner, _)) = state.window.focus.pop_held_shell() else {
         return false;
     };
     match owner {
@@ -361,7 +360,7 @@ pub(crate) fn terminal(
     crate::desktop::ask_terminal(
         state,
         (&binding.terminal_id, &binding.session_id),
-        state.window.shells.holds_keys(owner),
+        holds_keys(state, owner),
         scale,
         t,
     )
@@ -380,11 +379,12 @@ pub(crate) fn holding_keys(shown: El, owner: &Owner) -> El {
             crate::keys::on_key(state, ev, tx) || !matches!(ev.key, rune::Key::Modifier { .. })
         })
         .on_press_within(move |_: &mut State, tx: &mut Tx| tx.focus(pressed.clone(), false))
-        .on_focus_change(move |state: &mut State, now_focused, _: &mut Tx| {
+        .on_focus_change(move |state: &mut State, now_focused, tx: &mut Tx| {
             if now_focused {
-                shells(state).keys = Some(focused.clone());
+                let ret = crate::focus::FocusReturn::from_tx(tx);
+                state.window.focus.push_held_shell(focused.clone(), ret);
             } else {
-                shells(state).keys.take_if(|keys| *keys == blurred);
+                state.window.focus.leave_held_shell(&blurred);
             }
         })
         .w_full()

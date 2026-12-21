@@ -56,17 +56,17 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
         written,
         ..Editor::default()
     };
-    state.window.layer = Some(Layer::ShortcutEditor);
+    state.window.open_layer(Layer::ShortcutEditor);
     tx.focus(FILTER, false);
 }
 
-fn close(state: &mut State) {
+fn close(state: &mut State, tx: &mut Tx) {
     let editor = &mut state.window.shortcut_editor;
     if editor.pending.take().is_some() {
         return;
     }
     editor.recording = None;
-    state.window.layer = None;
+    crate::focus::close_layer(state, Layer::ShortcutEditor, tx);
 }
 
 pub(crate) fn setting(state: &State) -> Option<&str> {
@@ -564,7 +564,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
         .close_button()
         .lead("Click a shortcut to rebind it. Changes save automatically.")
         .size(DialogSize::Sheet)
-        .on_close(close)
+        .on_close_tx(close)
         .top(
             Stack::tight()
                 .key("shortcut-editor.search")
@@ -587,7 +587,7 @@ pub(crate) fn view(state: &State, t: &Tokens, layers: &mut Vec<El>) {
                 .push(
                     Button::new("Done")
                         .look(Look::Primary)
-                        .on_press(close)
+                        .on_press_tx(close)
                         .build(t)
                         .key("shortcut-editor.done"),
                 ),

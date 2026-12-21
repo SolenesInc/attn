@@ -50,15 +50,14 @@ pub(crate) fn toggle(state: &mut State, tx: &mut Tx) {
         return;
     }
     state.window.desk.arranging = Some(desktop.id.clone());
-    state.window.layer = Some(Layer::Arrange);
+    state
+        .window
+        .open_layer_with(Layer::Arrange, crate::focus::FocusReturn::None);
     tx.blur();
 }
 
 pub(crate) fn end(window: &mut Window) -> bool {
-    let was = window.layer == Some(Layer::Arrange);
-    if was {
-        window.layer = None;
-    }
+    let was = window.leave_layer(Layer::Arrange);
     window.desk.arranging = None;
     was
 }

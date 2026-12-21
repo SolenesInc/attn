@@ -716,6 +716,13 @@ impl Screen {
         }
     }
 
+    /// Releases remembered list focus so a hidden or exited screen never reclaims focus.
+    pub(crate) fn release_keyboard(&self) {
+        for list in self.lists.borrow_mut().iter_mut() {
+            list.held = None;
+        }
+    }
+
     /// Forgets which lists the last render drew and what it read, before the script renders
     /// again.
     pub(crate) fn rendering(&self) {

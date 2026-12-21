@@ -213,7 +213,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
         Action::ConfirmReloadCodexTiles => {
             crate::harness::codex::open_confirm(state, crate::harness::codex::Confirm::Reload)
         }
-        Action::UiShowShortcuts => window.toggle_layer(Layer::Shortcuts, tx),
+        Action::UiShowShortcuts => crate::focus::toggle_layer(state, Layer::Shortcuts, tx),
         Action::OpenShortcutEditor => crate::shortcut_editor::open(state, tx),
         Action::OpenQuickCapture => crate::quick_capture::open(state),
         Action::ProfileSwitch => crate::profile_switcher::toggle(state, tx),

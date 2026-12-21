@@ -71,7 +71,7 @@ pub(crate) fn request(state: &mut State, desktop_id: &str, tx: &mut Tx) {
         desktop_id: desktop.id.clone(),
         revision: desktop.revision,
     });
-    state.window.layer = Some(Layer::CloseDesktop);
+    state.window.open_layer(Layer::CloseDesktop);
 }
 
 fn send(state: &mut State, desktop_id: String, expected_revision: i64, tx: &mut Tx) {
@@ -89,9 +89,8 @@ fn send(state: &mut State, desktop_id: String, expected_revision: i64, tx: &mut 
 }
 
 fn cancel(state: &mut State, tx: &mut Tx) {
-    state.window.layer = None;
     state.window.closing_desktop = None;
-    crate::picker::refocus_inline(state, tx);
+    crate::focus::close_layer(state, Layer::CloseDesktop, tx);
 }
 
 fn confirm(state: &mut State, tx: &mut Tx) {

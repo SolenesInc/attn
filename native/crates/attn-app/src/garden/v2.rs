@@ -756,19 +756,26 @@ pub(crate) struct BedForm {
     name: TextEdit,
     note: TextEdit,
     repos: TextEdit,
-    return_focus: Option<String>,
     error: Option<String>,
     saving: bool,
 }
 
 pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: &mut Tx) {
     state.window.garden.bed_picker = None;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::GardenBedPicker);
+    let ret = return_focus.map_or(crate::focus::FocusReturn::None, |key| {
+        crate::focus::FocusReturn::Control { key, ring: false }
+    });
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::GardenBedForm, ret);
     state.window.garden.bed_form = Some(BedForm {
         id: None,
         name: TextEdit::default(),
         note: TextEdit::default(),
         repos: TextEdit::default(),
-        return_focus,
         error: None,
         saving: false,
     });
@@ -777,6 +784,13 @@ pub(crate) fn open_new_bed(state: &mut State, return_focus: Option<String>, tx: 
 
 pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
     state.window.garden.bed_picker = None;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::GardenBedPicker);
+    state.window.push_overlay(
+        crate::focus::Overlay::GardenBedForm,
+        crate::focus::FocusReturn::None,
+    );
     let mut name = TextEdit::new(bed.name);
     name.anchor = 0;
     state.window.garden.bed_form = Some(BedForm {
@@ -784,7 +798,6 @@ pub(crate) fn open_edit_bed(state: &mut State, bed: GardenBed, tx: &mut Tx) {
         name,
         note: TextEdit::new(bed.note.unwrap_or_default()),
         repos: TextEdit::new(bed.repos.join("\n")),
-        return_focus: None,
         error: None,
         saving: false,
     });
@@ -801,20 +814,15 @@ pub(crate) fn close_bed_form(state: &mut State, tx: &mut Tx) {
     {
         return;
     }
-    let back = state
-        .window
-        .garden
-        .bed_form
-        .take()
-        .and_then(|f| f.return_focus);
-    restore_focus(state, back, tx);
+    state.window.garden.bed_form = None;
+    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
 }
 
-fn restore_focus(state: &State, back: Option<String>, tx: &mut Tx) {
-    match back {
-        Some(key) => tx.focus(key, false),
-        None if state.window.tile.is_none() => super::focus_frame(state, tx),
-        None => {}
+fn pop_garden_overlay(state: &mut State, overlay: crate::focus::Overlay, tx: &mut Tx) {
+    let popped = state.window.pop_overlay(overlay, tx);
+    if matches!(popped, None | Some(crate::focus::FocusReturn::None)) && state.window.tile.is_none()
+    {
+        super::focus_frame(state, tx);
     }
 }
 
@@ -862,13 +870,8 @@ fn submit_bed_form(state: &mut State, tx: &mut Tx) {
             });
             match outcome {
                 Ok(_) => {
-                    let back = state
-                        .window
-                        .garden
-                        .bed_form
-                        .take()
-                        .and_then(|f| f.return_focus);
-                    restore_focus(state, back, tx);
+                    state.window.garden.bed_form = None;
+                    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
                 }
                 Err(reason) => {
                     if let Some(form) = state.window.garden.bed_form.as_mut() {
@@ -911,16 +914,11 @@ fn delete_bed_form(state: &mut State, tx: &mut Tx) {
             });
             match outcome {
                 Ok(()) => {
-                    let back = state
-                        .window
-                        .garden
-                        .bed_form
-                        .take()
-                        .and_then(|f| f.return_focus);
+                    state.window.garden.bed_form = None;
                     if state.window.garden.bed == BedFilter::Bed(deleted_id.clone()) {
                         state.window.garden.bed = BedFilter::All;
                     }
-                    restore_focus(state, back, tx);
+                    pop_garden_overlay(state, crate::focus::Overlay::GardenBedForm, tx);
                 }
                 Err(reason) => {
                     if let Some(form) = state.window.garden.bed_form.as_mut() {
@@ -1075,7 +1073,6 @@ pub(crate) struct BedPicker {
     pub(crate) seed_id: String,
     pub(crate) seed_title: String,
     pub(crate) current_bed_id: Option<String>,
-    pub(crate) return_focus: Option<String>,
     pub(crate) error: Option<String>,
     pub(crate) busy: bool,
 }
@@ -1108,11 +1105,19 @@ pub(crate) fn open_bed_picker(
         root.bed_id.clone().filter(|id| !id.is_empty()),
     );
     state.window.garden.bed_form = None;
+    state
+        .window
+        .leave_overlay(crate::focus::Overlay::GardenBedForm);
+    let ret = return_focus.map_or(crate::focus::FocusReturn::None, |key| {
+        crate::focus::FocusReturn::Control { key, ring: false }
+    });
+    state
+        .window
+        .push_overlay(crate::focus::Overlay::GardenBedPicker, ret);
     state.window.garden.bed_picker = Some(BedPicker {
         seed_id: id,
         seed_title: title,
         current_bed_id,
-        return_focus,
         error: None,
         busy: false,
     });
@@ -1131,13 +1136,8 @@ pub(crate) fn close_bed_picker(state: &mut State, tx: &mut Tx) {
     {
         return;
     }
-    let back = state
-        .window
-        .garden
-        .bed_picker
-        .take()
-        .and_then(|p| p.return_focus);
-    restore_focus(state, back, tx);
+    state.window.garden.bed_picker = None;
+    pop_garden_overlay(state, crate::focus::Overlay::GardenBedPicker, tx);
 }
 
 fn assign_bed(state: &mut State, bed_id: Option<String>, tx: &mut Tx) {
@@ -1214,12 +1214,14 @@ fn picker_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 assign_bed(state, None, tx);
                 true
             } else if focused == PICKER_NEW {
-                let back = state
+                let back = match state
                     .window
-                    .garden
-                    .bed_picker
-                    .as_ref()
-                    .and_then(|p| p.return_focus.clone());
+                    .focus
+                    .pop_overlay(crate::focus::Overlay::GardenBedPicker)
+                {
+                    Some(crate::focus::FocusReturn::Control { key, .. }) => Some(key),
+                    _ => None,
+                };
                 open_new_bed(state, back, tx);
                 true
             } else {
@@ -1290,12 +1292,14 @@ fn bed_picker_popover(state: &State, picker: &BedPicker, t: &Tokens) -> El {
             .on(t.bg_elevated)
             .build(t)
             .on_press_tx(|state: &mut State, tx: &mut Tx| {
-                let back = state
+                let back = match state
                     .window
-                    .garden
-                    .bed_picker
-                    .as_ref()
-                    .and_then(|p| p.return_focus.clone());
+                    .focus
+                    .pop_overlay(crate::focus::Overlay::GardenBedPicker)
+                {
+                    Some(crate::focus::FocusReturn::Control { key, .. }) => Some(key),
+                    _ => None,
+                };
                 open_new_bed(state, back, tx)
             }),
     );

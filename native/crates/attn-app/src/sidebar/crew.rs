@@ -590,7 +590,12 @@ fn open_menu(state: &mut State, member: &str, under: &str, tx: &mut Tx) {
 
 pub(crate) fn details(state: &mut State, member: &str, opener: Option<String>, tx: &mut Tx) {
     crate::crew::open(state, Some(member.to_owned()), tx);
-    state.window.crew.opener = opener;
+    if let Some(key) = opener {
+        state.window.focus.set_layer_return(
+            crate::shell::Layer::Crew,
+            crate::focus::FocusReturn::Control { key, ring: true },
+        );
+    }
 }
 
 pub(crate) fn charter(state: &mut State, member: &str, opener: Option<String>, tx: &mut Tx) {
@@ -600,7 +605,12 @@ pub(crate) fn charter(state: &mut State, member: &str, opener: Option<String>, t
         crate::crew::Tab::Charter,
         tx,
     );
-    state.window.crew.opener = opener;
+    if let Some(key) = opener {
+        state.window.focus.set_layer_return(
+            crate::shell::Layer::Crew,
+            crate::focus::FocusReturn::Control { key, ring: true },
+        );
+    }
 }
 
 pub(crate) fn menu_view(state: &State, t: &Tokens) -> Vec<El> {

@@ -53,7 +53,6 @@ pub struct Asks {
     pub(crate) dropping_on: Option<String>,
     pub(crate) error: Option<(String, String)>,
     focused_on: Option<(String, bool)>,
-    take_keyboard: bool,
     mentions: Option<mentions::Mentions>,
     pub(crate) quotable: Option<String>,
     pub(crate) motion: motion::Motion,
@@ -1359,25 +1358,47 @@ fn on_screen_ask(state: &State) -> Option<String> {
 
 pub(crate) fn show(state: &mut State, ask: Option<&str>, tx: &mut Tx) {
     let ask = ask.map(str::to_owned).or_else(|| on_screen_ask(state));
-    state.window.layer = Some(Layer::Asks);
+    state
+        .window
+        .open_layer_with(Layer::Asks, crate::focus::FocusReturn::Blur);
     state.tick(tx);
     if let Some(ask) = ask {
         state.window.asks.selected = Some(ask);
     }
-    state.window.asks.take_keyboard = true;
     follow(state, tx);
+    focus_active(state, tx);
 }
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     panel::let_keys_go(state);
-    if is_open(state) {
-        state.window.layer = None;
-    }
     state.window.asks.focused_on = None;
+    let closed = crate::focus::close_layer(state, Layer::Asks, tx);
+    if !closed {
+        tx.blur();
+        state.window.focus_inline_if_empty(tx);
+    }
     panel::follow_drawn(state, tx);
     crate::garden::follow(state, tx);
-    tx.blur();
-    crate::picker::refocus_inline(state, tx);
+}
+
+pub(crate) fn focus_active(state: &mut State, tx: &mut Tx) {
+    if !is_open(state) {
+        return;
+    }
+    let shown = state.shown_ask();
+    state.window.asks.focused_on = shown;
+    state.window.asks.quotable = None;
+    if panel::let_keys_go(state) {
+        crate::follow_terminals(state, tx);
+    }
+    let ring = tx.by_keys() || tx.focus_visible();
+    match shown_open(state) {
+        Some(ask) => {
+            let input = input_of(state, &ask, &active(state, &ask));
+            tx.focus(input, ring)
+        }
+        None => tx.focus(SHEET, ring),
+    }
 }
 
 pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
@@ -1399,19 +1420,19 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     let shown_before = is_open(state)
         .then(|| state.shown_ask().map(|(id, _)| id))
         .flatten();
-    let kept = state
-        .window
-        .asks
-        .panels
-        .keep(&listed, &held, shown_before.as_deref());
+    let panel_has_keys =
+        state.window.focus.asks_terminal() || state.window.focus.asks_view().is_some();
+    let kept =
+        state
+            .window
+            .asks
+            .panels
+            .keep(&listed, &held, shown_before.as_deref(), panel_has_keys);
     for session in kept.unregister {
         let _ = state.daemon.send(&attn_protocol::UnregisterMessage {
             id: session,
             ..attn_protocol::UnregisterMessage::new()
         });
-    }
-    if kept.left_terminal {
-        state.window.asks.take_keyboard = true;
     }
     saving::restore(state);
     motion::sync(state, tx);
@@ -1433,8 +1454,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     state.window.asks.selected = shown.as_ref().map(|(id, _)| id.clone());
     mentions::follow(state, shown.as_ref().map(|(id, _)| id.as_str()), tx);
     crate::garden::follow(state, tx);
-    let take_keyboard = std::mem::take(&mut state.window.asks.take_keyboard);
-    if shown == state.window.asks.focused_on && !take_keyboard {
+    if shown == state.window.asks.focused_on && !kept.left_terminal {
         return;
     }
     if let Some((ask, _)) = &state.window.asks.focused_on
@@ -1442,19 +1462,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
     {
         state.window.asks.error = None;
     }
-    state.window.asks.focused_on = shown.clone();
-    state.window.asks.quotable = None;
-    if panel::let_keys_go(state) {
-        crate::follow_terminals(state, tx);
-    }
-    let ring = tx.by_keys() || tx.focus_visible();
-    match shown_open(state) {
-        Some(ask) => {
-            let input = input_of(state, &ask, &active(state, &ask));
-            tx.focus(input, ring)
-        }
-        None => tx.focus(SHEET, ring),
-    }
+    focus_active(state, tx);
 }
 
 pub(crate) fn step(state: &mut State, by: isize, tx: &mut Tx) {
