@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use attn_app::Action;
 use attn_protocol::{
-    Ask, AskAnswer, AskAnswerResultMessage, AskChoice, AskFollowUpResultMessage, AskNumberSpec,
-    AskPart, AskQuestion, AskReference, AskReply, AskThread, AskWhen, AsksUpdatedMessage,
-    CrewMember, InitialStateMessage, OutpostInfo, Session, SessionStateChangedMessage,
-    TileDocumentReadResultMessage,
+    Ask, AskAnswer, AskAnswerResultMessage, AskChoice, AskDismissResultMessage,
+    AskFollowUpResultMessage, AskNumberSpec, AskPart, AskQuestion, AskReference, AskReply,
+    AskThread, AskWhen, AsksUpdatedMessage, CrewMember, InitialStateMessage, OutpostInfo, Session,
+    SessionStateChangedMessage, TileDocumentReadResultMessage,
 };
 use attn_protocol::{
     PartyView, Seed, SeedDocument, SeedDocumentGetResultMessage, SeedWaitView, WaitTender,
@@ -130,9 +130,21 @@ fn replied(mut ask: Ask, answers: Vec<AskAnswer>, note: Option<&str>) -> Ask {
         answers,
         note: note.map(str::to_owned),
         attachments: None,
+        dismissed: None,
         answered_at: ago(1),
     });
     ask
+}
+
+fn dismissed(ask: Ask) -> Ask {
+    let mut ask = replied(ask, vec![], None);
+    ask.reply.as_mut().unwrap().dismissed = Some(true);
+    ask
+}
+
+fn landed(id: &str, subject: &str, minutes_ago: i64) -> Ask {
+    let said = format!("{subject} on main. All four checks passed.");
+    ask(id, "api", subject, minutes_ago, vec![prose(&said)])
 }
 
 fn picked(key: &str, labels: &[&str]) -> AskAnswer {
@@ -190,6 +202,14 @@ pub(super) fn start_on(
             ask_id: r["ask_id"].as_str().unwrap().into(),
             success: true,
             ..AskAnswerResultMessage::new()
+        })
+    });
+    daemon.on("ask_dismiss", |r| {
+        message(AskDismissResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            ask_id: r["ask_id"].as_str().unwrap().into(),
+            success: true,
+            ..AskDismissResultMessage::new()
         })
     });
     World::start(daemon)
@@ -708,7 +728,7 @@ fn an_answer_the_daemon_leaves_unanswered_gives_send_back_to_send_again() {
     world.advance(Duration::from_millis(1));
     assert_eq!(
         name(&world, "asks.error"),
-        "The daemon has not answered yet and may still take this. Send again to retry."
+        "The daemon has not answered yet and may still take this. Try again."
     );
     assert!(!disabled(&world, "asks.send"));
     assert!(checked(&world, "asks.q.q1.choice.1"));
@@ -829,6 +849,97 @@ fn nothing_is_sent_until_a_question_is_answered_or_a_note_written() {
     send_key(&mut world);
 
     assert!(world.daemon.sent_of("ask_answer").is_empty());
+}
+
+fn sent_dismissals(world: &World) -> Vec<String> {
+    let sent = world.daemon.sent_of("ask_dismiss");
+    (sent.iter())
+        .map(|r| r["ask_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_send_chord_dismisses_an_ask_without_questions_then_brings_the_next_and_a_held_chord_stops_there()
+ {
+    let (unit_3, unit_4) = (
+        landed("a-unit3", "Unit 3", 9),
+        landed("a-unit4", "Unit 4", 8),
+    );
+    let mut world = start(vec![unit_3.clone(), unit_4.clone()], vec![api_working()]);
+    open_sheet(&mut world);
+    assert_eq!(shown(&world).as_deref(), Some("Unit 3"));
+    assert!(name(&world, "asks.dismiss").starts_with("Dismiss "));
+    assert!(!has(&world, "asks.send"));
+
+    send_key(&mut world);
+    assert_eq!(sent_dismissals(&world), ["a-unit3"]);
+    assert_eq!(shown(&world).as_deref(), Some("Unit 4"));
+    let held = KeyEvent {
+        key: Key::Enter,
+        mods: Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    };
+    world.gesture(|app| app.runtime.repeat_key(held));
+    assert_eq!(sent_dismissals(&world), ["a-unit3"]);
+
+    click(&mut world, "asks.dismiss");
+    assert_eq!(sent_dismissals(&world), ["a-unit3", "a-unit4"]);
+    assert!(sent_answers(&world).is_empty());
+
+    update_asks(&mut world, vec![dismissed(unit_3), dismissed(unit_4)]);
+    assert!(empty_says(&world).contains(&"All done.".to_owned()));
+    letter(&mut world, "r");
+    let row = world.screen().get(Target::key("asks.row.a-unit3"));
+    assert!(row.name.unwrap().contains("dismissed"));
+    assert_eq!(name(&world, "asks.replied-when"), "Dismissed 1m ago");
+    assert!(has(&world, "asks.follow-up"));
+    world.advance(Duration::from_secs(10));
+    assert!(!has(&world, "asks.error"));
+    rest_but_for_ages(&mut world);
+}
+
+#[test]
+fn a_note_on_an_ask_without_questions_turns_dismiss_into_send_until_it_is_empty_again() {
+    let mut world = start(vec![landed("a-unit3", "Unit 3", 9)], vec![api_working()]);
+    open_sheet(&mut world);
+
+    type_into(&mut world, NOTE, "?");
+    assert!(!has(&world, "asks.dismiss"));
+    assert!(!disabled(&world, "asks.send"));
+    plain(&mut world, Key::Backspace);
+    assert!(has(&world, "asks.dismiss"));
+    assert!(!has(&world, "asks.send"));
+
+    world.gesture(|app| app.type_text("Which checks?"));
+    send_key(&mut world);
+    assert_eq!(
+        sent_answers(&world),
+        [serde_json::json!({"ask_id": "a-unit3", "answers": [], "note": "Which checks?"})]
+    );
+    assert!(sent_dismissals(&world).is_empty());
+}
+
+#[test]
+fn a_refused_dismissal_leaves_the_ask_open_and_says_why() {
+    let mut world = start(vec![landed("a-unit3", "Unit 3", 9)], vec![api_working()]);
+    world.daemon.on("ask_dismiss", |r| {
+        message(AskDismissResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            ask_id: r["ask_id"].as_str().unwrap().into(),
+            success: false,
+            error: Some("this ask was already answered or withdrawn".into()),
+            ..AskDismissResultMessage::new()
+        })
+    });
+    open_sheet(&mut world);
+    click(&mut world, "asks.dismiss");
+    assert_eq!(
+        name(&world, "asks.error"),
+        "this ask was already answered or withdrawn"
+    );
+    assert!(!disabled(&world, "asks.dismiss"));
 }
 
 fn landing() -> Ask {
@@ -1133,7 +1244,7 @@ fn empty_says(world: &World) -> Vec<String> {
 }
 
 #[test]
-fn answering_the_last_open_ask_says_all_answered_and_lists_the_replies_dimmed_under_it() {
+fn answering_the_last_open_ask_says_all_done_and_lists_the_replies_dimmed_under_it() {
     let mut world = start(vec![release_day()], vec![web_waiting()]);
     open_sheet(&mut world);
     letter(&mut world, "r");
@@ -1146,7 +1257,7 @@ fn answering_the_last_open_ask_says_all_answered_and_lists_the_replies_dimmed_un
     );
 
     assert_eq!(shown(&world), None);
-    assert!(empty_says(&world).contains(&"All answered.".to_owned()));
+    assert!(empty_says(&world).contains(&"All done.".to_owned()));
     assert_eq!(rows(&world), ["a-release"]);
     let row = world.screen().get(Target::key("asks.row.a-release"));
     assert!(row.name.unwrap().contains("replied"));
@@ -1160,12 +1271,12 @@ fn answering_the_last_open_ask_says_all_answered_and_lists_the_replies_dimmed_un
     letter(&mut world, "r");
     assert!(has(&world, "asks.empty"));
     let empty = empty_says(&world);
-    assert!(empty.contains(&"All answered.".to_owned()));
-    assert!(empty.contains(&"r shows the one you replied to in the last day".to_owned()));
+    assert!(empty.contains(&"All done.".to_owned()));
+    assert!(empty.contains(&"r shows the one you closed in the last day".to_owned()));
 }
 
 #[test]
-fn an_ask_answered_elsewhere_while_shown_gives_way_to_the_next_open_ask_then_to_all_answered() {
+fn an_ask_answered_elsewhere_while_shown_gives_way_to_the_next_open_ask_then_to_all_done() {
     let mut world = start(
         vec![release_day(), cache_store()],
         vec![web_waiting(), api_working()],
@@ -1191,7 +1302,7 @@ fn an_ask_answered_elsewhere_while_shown_gives_way_to_the_next_open_ask_then_to_
         ],
     );
     assert_eq!(shown(&world), None);
-    assert!(empty_says(&world).contains(&"All answered.".to_owned()));
+    assert!(empty_says(&world).contains(&"All done.".to_owned()));
 }
 
 #[test]
@@ -2929,7 +3040,14 @@ fn the_rail_groups_by_current_holder_across_handover_crew_waiting_and_stranded_a
     let mut ask_chief = ask("a-chief", "s-chief", "Chief question", 15, vec![prose("C")]);
     ask_chief.crew_member = Some("chief".into());
 
-    let mut ask_orphan1 = ask("a-orp1", "s-gone1", "Orphan one", 12, vec![prose("O1")]);
+    let orphans_question = question("q1", "text", "Which queue?", &[]);
+    let mut ask_orphan1 = ask(
+        "a-orp1",
+        "s-gone1",
+        "Orphan one",
+        12,
+        vec![orphans_question],
+    );
     ask_orphan1.seed_id = Some("s-orphan".into());
     ask_orphan1.seed_title = Some("Orphan seed".into());
     ask_orphan1.stranded = Some(true);

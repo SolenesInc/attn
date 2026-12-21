@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_client::Facts;
 use attn_protocol::{
-    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskFollowUpMessage, AskPart, AskQuestion,
-    AskWhen, Session, WaitTender,
+    Ask, AskAnswer, AskAnswerMessage, AskDefault, AskDismissMessage, AskFollowUpMessage, AskPart,
+    AskQuestion, AskWhen, Session, WaitTender,
 };
 use pulldown_cmark::Parser;
 use rune::{TextEdit, Tx};
@@ -77,8 +77,7 @@ pub(crate) struct Sending {
 /// stalled after 40 s (seed s-qg8sdq). A reply that comes later still lands.
 const UNANSWERED_SECONDS: f64 = 10.0;
 
-const UNANSWERED: &str =
-    "The daemon has not answered yet and may still take this. Send again to retry.";
+const UNANSWERED: &str = "The daemon has not answered yet and may still take this. Try again.";
 
 pub(crate) fn give_up_unanswered(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let Some(sending) = &mut state.window.asks.sending else {
@@ -1228,6 +1227,16 @@ impl Draft {
     }
 }
 
+pub(crate) fn dismissible(ask: &Ask, draft: Option<&Draft>) -> bool {
+    ask.reply.is_none()
+        && questions(ask).next().is_none()
+        && draft.is_none_or(|d| d.note.text.trim().is_empty() && d.files.is_empty())
+}
+
+pub(crate) fn dismissed(ask: &Ask) -> bool {
+    ask.reply.as_ref().and_then(|r| r.dismissed) == Some(true)
+}
+
 pub(crate) fn recommended_plan(ask: &Ask, draft: Option<&Draft>) -> Vec<(String, Kind, String)> {
     let mut simulated: HashMap<String, (Vec<String>, bool)> = draft
         .map(|d| {
@@ -1594,11 +1603,61 @@ pub(crate) fn send(state: &mut State, tx: &mut Tx) {
             let Some(ask) = state.facts.asks.iter().find(|a| a.id == id) else {
                 return;
             };
+            if dismissible(ask, state.window.asks.drafts.get(&id)) {
+                return dismiss_ask(state, id, tx);
+            }
             let to_chief = ToChief(to_chief(ask, &state.facts));
             send_ask(state, id, to_chief, tx)
         }
         Some((id, true)) => send_follow_up(state, id, tx),
         None => {}
+    }
+}
+
+fn dismiss_ask(state: &mut State, id: String, tx: &mut Tx) {
+    if state.window.asks.sending.is_some() || tx.key_repeat() {
+        return;
+    }
+    let after = next_open(state, &id);
+    let request = start_sending(state, &id);
+    let message = AskDismissMessage {
+        request_id: request.clone(),
+        ask_id: id.clone(),
+        ..AskDismissMessage::new()
+    };
+    state.ask_as(
+        request.clone(),
+        &message,
+        move |state, answer, tx| {
+            end_send(state, &request);
+            match answer.outcome() {
+                Ok(_) => leave_closed(state, &id, after, tx),
+                Err(why) => state.window.asks.error = Some((id, why)),
+            }
+        },
+        tx,
+    );
+}
+
+fn next_open(state: &State, id: &str) -> Option<String> {
+    let lists = Lists::of(&state.facts, state.window.now_ms);
+    let section = if lists.snoozed.iter().any(|i| i.ask.id == id) {
+        lists.snoozed
+    } else {
+        lists.live
+    };
+    let at = section.iter().position(|i| i.ask.id == id).unwrap_or(0);
+    section
+        .get(at + 1)
+        .or(at.checked_sub(1).and_then(|before| section.get(before)))
+        .map(|i| i.ask.id.clone())
+}
+
+fn leave_closed(state: &mut State, id: &str, after: Option<String>, tx: &mut Tx) {
+    took(state, id);
+    if state.shown_ask().is_some_and(|(shown, _)| shown == id) {
+        state.window.asks.selected = after;
+        follow(state, tx);
     }
 }
 
@@ -1648,19 +1707,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
             }
         }
     };
-    let after = {
-        let lists = Lists::of(&state.facts, state.window.now_ms);
-        let section = if lists.snoozed.iter().any(|i| i.ask.id == id) {
-            lists.snoozed
-        } else {
-            lists.live
-        };
-        let at = section.iter().position(|i| i.ask.id == id).unwrap_or(0);
-        section
-            .get(at + 1)
-            .or(at.checked_sub(1).and_then(|before| section.get(before)))
-            .map(|i| i.ask.id.clone())
-    };
+    let after = next_open(state, &id);
     let request = start_sending(state, &id);
     let message = AskAnswerMessage {
         request_id: request.clone(),
@@ -1688,11 +1735,7 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
                     {
                         draft.answer_submission = None;
                     }
-                    took(state, &ask.id);
-                    if state.shown_ask().is_some_and(|(shown, _)| shown == ask.id) {
-                        state.window.asks.selected = after;
-                        follow(state, tx);
-                    }
+                    leave_closed(state, &ask.id, after, tx);
                 }
                 Err(why) => state.window.asks.error = Some((ask.id.clone(), why)),
             }

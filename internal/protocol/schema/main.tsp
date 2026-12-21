@@ -7237,9 +7237,9 @@ model AskDraftFile {
 // The earlier ask a follow-up ask follows, copied when the follow-up opens,
 // because a replied ask is forgotten a day after its reply. subject, answer
 // and answered_at are absent when the earlier ask was already gone, and answer
-// and answered_at while it was unanswered. answer is markdown: each question
-// with the user's answer, their note and the names of the files they attached,
-// or that the user dismissed it. answered_at is an ISO timestamp.
+// and answered_at while it was unanswered or when the user dismissed it. answer
+// is markdown: each question with the user's answer, their note and the names of
+// the files they attached. answered_at is an ISO timestamp.
 model AskThread {
   ask_id: string;
   subject?: string;

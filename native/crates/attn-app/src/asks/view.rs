@@ -289,9 +289,9 @@ pub(crate) fn sheet(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) ->
 
 fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
     let help = if on {
-        "Hide the asks you replied to in the last day (r)"
+        "Hide the asks you replied to or dismissed in the last day (r)"
     } else {
-        "Show the asks you replied to in the last day (r)"
+        "Show the asks you replied to or dismissed in the last day (r)"
     };
     let said = if replied > 0 {
         format!("Replied {replied}")
@@ -312,11 +312,11 @@ fn replied_toggle(replied: usize, on: bool, t: &Tokens) -> El {
 fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
     let replies = match (replied, showing) {
         (0, _) | (_, true) => None,
-        (1, _) => Some("r shows the one you replied to in the last day".to_owned()),
-        (n, _) => Some(format!("r shows the {n} you replied to in the last day")),
+        (1, _) => Some("r shows the one you closed in the last day".to_owned()),
+        (n, _) => Some(format!("r shows the {n} you closed in the last day")),
     };
     let said = if replied > 0 {
-        "All answered."
+        "All done."
     } else {
         "No open asks."
     };
@@ -328,7 +328,7 @@ fn empty(replied: usize, showing: bool, t: &Tokens) -> Block {
             .child(words(said, Type::Body, t.text_tertiary).wrap())
             .child(
                 words(
-                    "When an agent needs a decision from you, its ask lands here.",
+                    "When an agent asks or tells you something, it lands here.",
                     Type::Small,
                     t.text_tertiary,
                 )
@@ -367,7 +367,7 @@ fn list(state: &State, items: &[Item<'_>], shown: &str, now_ms: i64, t: &Tokens)
         put_away.push(divider(
             "asks.list.replied",
             first,
-            "Replied in the last day",
+            "Replied or dismissed in the last day",
             t,
         ));
         for (at, item) in items[snoozed_end..].iter().enumerate() {
@@ -522,7 +522,14 @@ fn list_row(item: &Item<'_>, selected: bool, now_ms: i64, t: &Tokens) -> El {
     said.extend(default.iter().cloned());
     said.extend(until);
     if ask.reply.is_some() {
-        said.push("replied".into());
+        said.push(
+            if super::dismissed(ask) {
+                "dismissed"
+            } else {
+                "replied"
+            }
+            .into(),
+        );
     }
     let waiting = ask.reply.is_none()
         && item.snoozed_until.is_none()
@@ -2118,10 +2125,15 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
     let action = match &ask.reply {
         Some(reply) => {
             let age = queue::turn_age(Some(&reply.answered_at), state.window.now_ms);
-            let said = if age == "now" {
-                "Replied just now".to_owned()
+            let did = if super::dismissed(ask) {
+                "Dismissed"
             } else {
-                format!("Replied {age} ago")
+                "Replied"
+            };
+            let said = if age == "now" {
+                format!("{did} just now")
+            } else {
+                format!("{did} {age} ago")
             };
             let when = words(said.clone(), Type::Small, t.text_tertiary)
                 .key("asks.replied-when")
@@ -2147,23 +2159,23 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
                 .is_some_and(|d| d.sends_after_upload.is_some());
             let sendable = sendable && !waiting;
             let stops = super::panel::runs_command(state, &ask.id);
-            let said = match (sending || waiting, item.to_chief, stops) {
-                (true, ..) => "Sending…",
-                (false, true, false) => "Send to Chief",
-                (false, true, true) => "Send to Chief and stop",
-                (false, false, false) => "Send",
-                (false, false, true) => "Send and stop",
-            };
-            El::from(
-                Button::new(said)
-                    .look(Look::Primary)
-                    .disabled(!sendable)
-                    .trailing(keycaps([send_chord()], t))
-                    .on_press_tx(super::send)
-                    .build(t)
-                    .key("asks.send"),
-            )
-            .label(format!("{said} {}", send_chord()))
+            if super::dismissible(ask, draft) {
+                let said = match (sending, stops) {
+                    (true, _) => "Dismissing…",
+                    (false, true) => "Dismiss and stop",
+                    (false, false) => "Dismiss",
+                };
+                primary_action("asks.dismiss", said, !sending, t)
+            } else {
+                let said = match (sending || waiting, item.to_chief, stops) {
+                    (true, ..) => "Sending…",
+                    (false, true, false) => "Send to Chief",
+                    (false, true, true) => "Send to Chief and stop",
+                    (false, false, false) => "Send",
+                    (false, false, true) => "Send and stop",
+                };
+                primary_action("asks.send", said, sendable, t)
+            }
         }
     };
     let showing_keys = state.window.asks.keys_shown;
@@ -2214,6 +2226,19 @@ fn footer(state: &State, item: &Item<'_>, several: bool, has_commands: bool, t: 
             .children(accept)
             .child(action),
     )
+}
+
+fn primary_action(key: &'static str, said: &'static str, enabled: bool, t: &Tokens) -> El {
+    El::from(
+        Button::new(said)
+            .look(Look::Primary)
+            .disabled(!enabled)
+            .trailing(keycaps([send_chord()], t))
+            .on_press_tx(super::send)
+            .build(t)
+            .key(key),
+    )
+    .label(format!("{said} {}", send_chord()))
 }
 
 fn keyed_path(path: &str) -> String {
@@ -2283,16 +2308,12 @@ fn follow_up_button(state: &State, item: &Item<'_>, t: &Tokens) -> El {
     } else {
         "Send follow-up"
     };
-    El::from(
-        Button::new(said)
-            .look(Look::Primary)
-            .disabled(sending || draft.edit.text.trim().is_empty())
-            .trailing(keycaps([send_chord()], t))
-            .on_press_tx(super::send)
-            .build(t)
-            .key("asks.follow-up.send"),
+    primary_action(
+        "asks.follow-up.send",
+        said,
+        !sending && !draft.edit.text.trim().is_empty(),
+        t,
     )
-    .label(format!("{said} {}", send_chord()))
 }
 
 fn toggle_keys(state: &mut State, _: &mut Tx) {

@@ -152,7 +152,7 @@ func (d *Daemon) askThread(sessionID protocol.SessionID, earlierID string) (*pro
 		return nil, protocol.Refuse(protocol.RefusalInvalidInput, "%s is not an ask of this session or of an agent it oversees, so a new ask cannot follow it; ask without naming an earlier ask", earlierID)
 	}
 	thread := &protocol.AskThread{AskID: earlier.stored.ID, Subject: protocol.Ptr(earlier.stored.Subject)}
-	if reply := earlier.wire.Reply; reply != nil {
+	if reply := earlier.wire.Reply; reply != nil && !protocol.Deref(reply.Dismissed) {
 		answer, err := ask.Answered(earlier.wire)
 		if err != nil {
 			return nil, err

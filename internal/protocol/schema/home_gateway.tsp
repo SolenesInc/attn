@@ -506,8 +506,8 @@ model HomeGatewayAskReply {
 }
 
 // The earlier ask this one follows. subject, answer and answered_at are
-// absent when the earlier ask was already gone when this one opened; answer
-// is markdown.
+// absent when the earlier ask was already gone when this one opened, and answer
+// and answered_at when you dismissed it; answer is markdown.
 model HomeGatewayAskThread {
   ask_id: string;
   subject?: string;

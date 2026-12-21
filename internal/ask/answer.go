@@ -71,9 +71,6 @@ func Answered(ask protocol.Ask) (string, error) {
 	if ask.Reply == nil {
 		return "", nil
 	}
-	if protocol.Deref(ask.Reply.Dismissed) {
-		return "Dismissed without a reply.", nil
-	}
 	questions := Questions(ask.Parts)
 	byKey, active, err := resolveAnswers(questions, ask.Reply.Answers)
 	if err != nil {
