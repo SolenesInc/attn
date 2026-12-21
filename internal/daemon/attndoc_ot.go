@@ -182,20 +182,77 @@ func (d *Daemon) reloadBlockDocFromBackingLocked(ctx context.Context, bd *blockD
 }
 
 func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
+	var prevDoc attndoc.Doc
+	var prevRawFallback bool
+	var prevStamp string
+	var prevSyncConflict bool
+	if bd.loaded {
+		prevDoc = bd.doc
+		prevRawFallback = bd.rawFallback
+		prevStamp = bd.stamp
+		prevSyncConflict = attndoc.HasSyncConflict(bd.doc)
+	}
 	wasLoaded, changed, err := d.reloadBlockDocFromBackingLocked(ctx, bd)
-	if err != nil || !changed {
+	if err != nil || !changed || !wasLoaded {
 		return err
 	}
-	if wasLoaded {
-		bd.rev++
-		for clientID, member := range bd.members {
-			d.sendToClient(member, protocol.DocBlockRefusedMessage{
-				Event:  protocol.EventDocBlockRefused,
-				Doc:    bd.id,
-				Client: clientID,
-				Error:  errBlockDocConflict.Error(),
-			})
+	if !prevRawFallback && !bd.rawFallback && prevSyncConflict == attndoc.HasSyncConflict(bd.doc) {
+		if prevStamp == bd.stamp {
+			return nil
 		}
+		if diffOps := attndoc.PlanDocDiff(prevDoc, bd.doc); len(diffOps) > 0 {
+			nextRev := bd.rev + 1
+			opID := "disk-" + uuid.NewString()[:12]
+			author := livedoc.Author{Kind: livedoc.AuthorUnknown}
+			edit := livedoc.Edit{
+				ID:       opID,
+				Author:   author,
+				Activity: "File write",
+				At:       time.Now().UTC(),
+			}
+			updateSidecarForOps(&bd.sidecar, diffOps, edit)
+			opsBytes, _ := json.Marshal(diffOps)
+			authorBytes, _ := json.Marshal(author)
+			sidecarBytes, _ := json.Marshal(bd.sidecar)
+			if err := d.store.AppendAttnDocSidecarOp(bd.profileID, bd.backing.Key(), store.AttnDocSidecarOp{
+				Rev:      nextRev,
+				OpID:     opID,
+				ClientID: liveDocDaemonClient,
+				Ops:      opsBytes,
+				Author:   authorBytes,
+			}, sidecarBytes); err == nil {
+				bd.rev = nextRev
+				protoAuthor := protocolLiveDocAuthor(author)
+				for clientID, member := range bd.members {
+					if member.selectedProfile() != bd.profileID {
+						continue
+					}
+					d.sendToClient(member, protocol.DocBlockOpsMessage{
+						Event:       protocol.EventDocBlockOps,
+						Doc:         bd.id,
+						Client:      clientID,
+						Rev:         nextRev,
+						OpID:        opID,
+						Stamp:       bd.stamp,
+						OpsJson:     string(opsBytes),
+						SidecarJson: protocol.Ptr(string(sidecarBytes)),
+						Author:      &protoAuthor,
+					})
+				}
+				return nil
+			}
+		}
+	}
+	bd.rev++
+	sidecarBytes, _ := json.Marshal(bd.sidecar)
+	_ = d.store.SaveAttnDocSidecar(bd.profileID, bd.backing.Key(), bd.rev, sidecarBytes)
+	for clientID, member := range bd.members {
+		d.sendToClient(member, protocol.DocBlockRefusedMessage{
+			Event:  protocol.EventDocBlockRefused,
+			Doc:    bd.id,
+			Client: clientID,
+			Error:  errBlockDocConflict.Error(),
+		})
 	}
 	return nil
 }

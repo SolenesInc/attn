@@ -2088,3 +2088,68 @@ fn attndoc_page_is_horizontally_centered_in_normal_and_wide_modes() {
     world.advance(Duration::from_secs(3));
     assert!(world.runtime_is_at_rest());
 }
+
+#[test]
+fn a_remote_replace_on_the_same_block_preserves_concurrent_local_typing() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello world"]}
+]}
+"#;
+    let (daemon, _disk) = block_ot_daemon(initial, |_| (1, initial.to_owned()), |_| None);
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    let key = "notebook.tile.n.editor.block.b_01.input";
+
+    world.gesture(|d| {
+        d.click(Target::key(key));
+        d.type_text("!");
+    });
+    world.settle();
+    assert_eq!(input_value(&world, key), "Hello world!");
+
+    world.gesture(|d| {
+        d.type_text("?");
+    });
+    world.settle();
+    assert_eq!(input_value(&world, key), "Hello world!?");
+
+    let sent_before = world.daemon.sent_of("doc_block_op");
+    assert_eq!(sent_before.len(), 1);
+    let first_op_id = sent_before[0]["op_id"].as_str().unwrap().to_owned();
+
+    world.daemon.emit(attn_protocol::DocBlockOpsMessage {
+        doc: "bd-live".into(),
+        client: "c-app".into(),
+        rev: 2,
+        op_id: "remote-replace".into(),
+        ops_json: r#"[{"op":"replace","block_id":"b_01","block":{"id":"b_01","t":"h2","c":["Say: Hello world"]}}]"#.into(),
+        ..attn_protocol::DocBlockOpsMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(
+        input_value(&world, key),
+        "Say: Hello world!?",
+        "concurrent local typing must survive a remote BlockOp::Replace on the same block"
+    );
+
+    world.daemon.emit(attn_protocol::DocBlockOpsMessage {
+        doc: "bd-live".into(),
+        client: "c-app".into(),
+        rev: 3,
+        op_id: first_op_id,
+        ops_json: r#"[{"op":"splice","block_id":"b_01","at":16,"del":0,"ins":"!"}]"#.into(),
+        ..attn_protocol::DocBlockOpsMessage::new()
+    });
+    world.settle();
+
+    let sent_after = world.daemon.sent_of("doc_block_op");
+    assert_eq!(sent_after.len(), 2, "queued second op must flush after ack");
+    assert_eq!(sent_after[1]["base_rev"], json!(3));
+    let second_ops: Value =
+        serde_json::from_str(sent_after[1]["ops_json"].as_str().unwrap()).unwrap();
+    assert_eq!(second_ops[0]["op"], json!("splice"));
+    assert_eq!(second_ops[0]["at"], json!(17));
+    assert_eq!(second_ops[0]["ins"], json!("?"));
+    assert_eq!(input_value(&world, key), "Say: Hello world!?");
+}

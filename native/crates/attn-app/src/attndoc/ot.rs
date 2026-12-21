@@ -35,6 +35,7 @@ pub(crate) enum BlockOp {
         block_id: String,
         block: Block,
         deleted_ids: Vec<String>,
+        old_text: Option<String>,
     },
     Splice {
         block_id: String,
@@ -139,6 +140,10 @@ pub(crate) fn decode_op(val: &Value) -> Result<BlockOp, String> {
                 block_id,
                 block,
                 deleted_ids: str_vec("deleted_ids"),
+                old_text: obj
+                    .get("old_text")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
             })
         }
         "splice" => Ok(BlockOp::Splice {
@@ -262,6 +267,7 @@ pub(crate) fn encode_op(op: &BlockOp) -> Value {
             block_id,
             block,
             deleted_ids,
+            old_text,
         } => {
             let mut m = serde_json::Map::new();
             m.insert("op".into(), json!("replace"));
@@ -269,6 +275,9 @@ pub(crate) fn encode_op(op: &BlockOp) -> Value {
             m.insert("block".into(), encode_block_value(block));
             if !deleted_ids.is_empty() {
                 m.insert("deleted_ids".into(), json!(deleted_ids));
+            }
+            if let Some(old) = old_text {
+                m.insert("old_text".into(), json!(old));
             }
             Value::Object(m)
         }
@@ -564,6 +573,7 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
             }
             let blk = find_block_mut(&mut doc.blocks, &block_id)
                 .ok_or_else(|| format!("block {block_id} not found"))?;
+            let old_text = runs_plain_text(&blk.c);
             let deleted_ids: Vec<String> = old_ids
                 .into_iter()
                 .filter(|id| id != &block_id && !new_ids.contains(id))
@@ -573,6 +583,7 @@ fn apply_op(doc: &mut Doc, op: BlockOp) -> Result<BlockOp, String> {
                 block_id,
                 block,
                 deleted_ids,
+                old_text: Some(old_text),
             })
         }
         BlockOp::Splice {
@@ -881,23 +892,42 @@ fn transform_op_pair(a: BlockOp, b: BlockOp, a_first: bool) -> (Vec<BlockOp>, Ve
         return (vec![a], Vec::new());
     }
 
+    if let (BlockOp::Replace { block_id: a_id, .. }, BlockOp::Replace { block_id: b_id, .. }) =
+        (&a, &b)
+        && a_id == b_id
+    {
+        return if a_first {
+            (vec![a], Vec::new())
+        } else {
+            (Vec::new(), vec![b])
+        };
+    }
+
     if let BlockOp::Replace {
-        block_id: b_id,
-        deleted_ids: b_del,
-        ..
+        deleted_ids: b_del, ..
     } = &b
-        && (op_targets_list(&a, b_del) || (is_inline_op_on(&a, b_id)))
+        && op_targets_list(&a, b_del)
     {
         return (Vec::new(), vec![b]);
     }
     if let BlockOp::Replace {
-        block_id: a_id,
-        deleted_ids: a_del,
-        ..
+        deleted_ids: a_del, ..
     } = &a
-        && (op_targets_list(&b, a_del) || (is_inline_op_on(&b, a_id)))
+        && op_targets_list(&b, a_del)
     {
         return (vec![a], Vec::new());
+    }
+
+    if let BlockOp::Replace { block_id: b_id, .. } = &b
+        && is_inline_op_on(&a, b_id)
+    {
+        return transform_inline_vs_replace(a, b, a_first);
+    }
+    if let BlockOp::Replace { block_id: a_id, .. } = &a
+        && is_inline_op_on(&b, a_id)
+    {
+        let (b_after, a_after) = transform_inline_vs_replace(b, a, !a_first);
+        return (a_after, b_after);
     }
 
     match (a, b) {
@@ -1175,6 +1205,214 @@ fn is_inline_op_on(op: &BlockOp, target_id: &str) -> bool {
         | BlockOp::Format { block_id, .. }
         | BlockOp::Split { block_id, .. } => block_id == target_id,
         _ => false,
+    }
+}
+
+fn supports_inline_text_block_type(t: &str) -> bool {
+    matches!(
+        t,
+        "p" | "h1" | "h2" | "h3" | "li" | "todo" | "toggle" | "code" | "mermaid" | "td" | "raw_md"
+    )
+}
+
+fn diff_replace_text_ops(block_id: &str, old_text: &str, new_text: &str) -> Vec<BlockOp> {
+    if old_text == new_text {
+        return Vec::new();
+    }
+    let old_bytes = old_text.as_bytes();
+    let new_bytes = new_text.as_bytes();
+    let mut start = 0;
+    while start < old_bytes.len() && start < new_bytes.len() && old_bytes[start] == new_bytes[start]
+    {
+        start += 1;
+    }
+    while start > 0 && (!old_text.is_char_boundary(start) || !new_text.is_char_boundary(start)) {
+        start -= 1;
+    }
+    let mut old_end = old_bytes.len();
+    let mut new_end = new_bytes.len();
+    while old_end > start && new_end > start && old_bytes[old_end - 1] == new_bytes[new_end - 1] {
+        old_end -= 1;
+        new_end -= 1;
+    }
+    while (old_end < old_bytes.len() && !old_text.is_char_boundary(old_end))
+        || (new_end < new_bytes.len() && !new_text.is_char_boundary(new_end))
+    {
+        old_end += 1;
+        new_end += 1;
+    }
+    expand_atomic_ops(&[BlockOp::Splice {
+        block_id: block_id.to_owned(),
+        at: start,
+        del: old_end - start,
+        ins: new_text[start..new_end].to_owned(),
+    }])
+}
+
+fn transform_inline_vs_replace(
+    inline_op: BlockOp,
+    repl: BlockOp,
+    inline_first: bool,
+) -> (Vec<BlockOp>, Vec<BlockOp>) {
+    let BlockOp::Replace {
+        ref block_id,
+        ref block,
+        ref deleted_ids,
+        ref old_text,
+    } = repl
+    else {
+        unreachable!()
+    };
+    let Some(old_text) = old_text.as_deref() else {
+        return (Vec::new(), vec![repl]);
+    };
+    if !supports_inline_text_block_type(&block.t) {
+        return (Vec::new(), vec![repl]);
+    }
+    match &inline_op {
+        BlockOp::Splice { at, del, .. } => {
+            if at.saturating_add(*del) > old_text.len()
+                || !old_text.is_char_boundary(*at)
+                || !old_text.is_char_boundary(*at + *del)
+            {
+                return (Vec::new(), vec![repl]);
+            }
+        }
+        BlockOp::Format { start, end, .. } => {
+            if *end < *start
+                || *end > old_text.len()
+                || !old_text.is_char_boundary(*start)
+                || !old_text.is_char_boundary(*end)
+            {
+                return (Vec::new(), vec![repl]);
+            }
+        }
+        BlockOp::Split { at, .. } => {
+            if *at > old_text.len() || !old_text.is_char_boundary(*at) {
+                return (Vec::new(), vec![repl]);
+            }
+        }
+        _ => return (Vec::new(), vec![repl]),
+    }
+
+    let new_text = runs_plain_text(&block.c);
+    let diff_ops = diff_replace_text_ops(block_id, old_text, &new_text);
+    let (rebased_inline, _) = transform_op_seq(vec![inline_op.clone()], diff_ops, inline_first);
+
+    match inline_op {
+        BlockOp::Splice { at, del, ins, .. } => {
+            let mut next_block = block.clone();
+            for sp in &rebased_inline {
+                if let BlockOp::Splice {
+                    at: s_at,
+                    del: s_del,
+                    ins: s_ins,
+                    ..
+                } = sp
+                {
+                    let Ok(next_runs) = apply_splice_to_runs(&next_block.c, *s_at, *s_del, s_ins)
+                    else {
+                        return (Vec::new(), vec![repl]);
+                    };
+                    next_block.c = next_runs;
+                }
+            }
+            let mut next_old = String::with_capacity(old_text.len() - del + ins.len());
+            next_old.push_str(&old_text[..at]);
+            next_old.push_str(&ins);
+            next_old.push_str(&old_text[at + del..]);
+            (
+                rebased_inline,
+                vec![BlockOp::Replace {
+                    block_id: block_id.clone(),
+                    block: next_block,
+                    deleted_ids: deleted_ids.clone(),
+                    old_text: Some(next_old),
+                }],
+            )
+        }
+        BlockOp::Format { .. } => {
+            let mut next_block = block.clone();
+            for fm in &rebased_inline {
+                if let BlockOp::Format {
+                    start,
+                    end,
+                    mark,
+                    add,
+                    ..
+                } = fm
+                {
+                    let Ok(next_runs) =
+                        apply_format_to_runs(&next_block.c, *start, *end, mark, *add)
+                    else {
+                        return (Vec::new(), vec![repl]);
+                    };
+                    next_block.c = next_runs;
+                }
+            }
+            (
+                rebased_inline,
+                vec![BlockOp::Replace {
+                    block_id: block_id.clone(),
+                    block: next_block,
+                    deleted_ids: deleted_ids.clone(),
+                    old_text: Some(old_text.to_owned()),
+                }],
+            )
+        }
+        BlockOp::Split { at, .. } => {
+            let [
+                BlockOp::Split {
+                    at: new_at,
+                    new_id,
+                    new_type,
+                    ..
+                },
+            ] = rebased_inline.as_slice()
+            else {
+                return (Vec::new(), vec![repl]);
+            };
+            let Ok((left_runs, right_runs)) = split_runs_at(&block.c, *new_at) else {
+                return (Vec::new(), vec![repl]);
+            };
+            let mut left_block = block.clone();
+            left_block.c = left_runs;
+            let resolved_type = if !new_type.is_empty() {
+                new_type.clone()
+            } else if left_block.t == "li" || left_block.t == "todo" {
+                left_block.t.clone()
+            } else {
+                "p".to_owned()
+            };
+            let mut right_attrs = BTreeMap::new();
+            if resolved_type == "todo" {
+                right_attrs.insert("checked".to_owned(), json!(false));
+            }
+            let right_block = Block {
+                id: new_id.clone(),
+                t: resolved_type,
+                attrs: right_attrs,
+                c: right_runs,
+                kids: Vec::new(),
+                extra: BTreeMap::new(),
+            };
+            let old_left = old_text[..at].to_owned();
+            let old_right = old_text[at..].to_owned();
+            let left_repl = BlockOp::Replace {
+                block_id: block_id.clone(),
+                block: left_block,
+                deleted_ids: deleted_ids.clone(),
+                old_text: Some(old_left),
+            };
+            let right_repl = BlockOp::Replace {
+                block_id: new_id.clone(),
+                block: right_block,
+                deleted_ids: Vec::new(),
+                old_text: Some(old_right),
+            };
+            (rebased_inline, vec![left_repl, right_repl])
+        }
+        _ => (Vec::new(), vec![repl]),
     }
 }
 
@@ -2197,7 +2435,10 @@ mod tests {
 
             let (after_server, committed_server) =
                 apply_ops(&base, &server_ops).unwrap_or_else(|e| panic!("{name}: server: {e}"));
-            let transformed_client = transform_ops(&client_ops, &committed_server, client_first);
+            let (after_client, committed_client) =
+                apply_ops(&base, &client_ops).unwrap_or_else(|e| panic!("{name}: client_arm: {e}"));
+            let transformed_client =
+                transform_ops(&committed_client, &committed_server, client_first);
             let (server_first_doc, _) = apply_ops(&after_server, &transformed_client)
                 .unwrap_or_else(|e| panic!("{name}: client: {e}"));
             assert_eq!(
@@ -2206,9 +2447,8 @@ mod tests {
                 "{name} (server-first)"
             );
 
-            let (after_client, committed_client) =
-                apply_ops(&base, &client_ops).unwrap_or_else(|e| panic!("{name}: client_arm: {e}"));
-            let transformed_server = transform_ops(&server_ops, &committed_client, !client_first);
+            let transformed_server =
+                transform_ops(&committed_server, &committed_client, !client_first);
             let (client_first_doc, _) = apply_ops(&after_client, &transformed_server)
                 .unwrap_or_else(|e| panic!("{name}: server_arm: {e}"));
             assert_eq!(
@@ -2234,5 +2474,115 @@ mod tests {
                 "{name}: got {err:?}, want {want:?}"
             );
         }
+    }
+
+    #[test]
+    fn remote_replace_on_same_block_preserves_multi_op_local_typing() {
+        use super::super::session::{BlockOtSession, OnOpsOutcome};
+        use attn_protocol::DocBlockOpsMessage;
+
+        let base = parse_strict(
+            "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+        )
+        .unwrap();
+        let mut session = BlockOtSession::detached(base.clone());
+        let mut view =
+            session.adopt_snapshot("bd-1".into(), "c-1".into(), 0, base.clone(), None, None);
+
+        let local_batch_1 = vec![BlockOp::Splice {
+            block_id: "b1".into(),
+            at: 11,
+            del: 0,
+            ins: " A".into(),
+        }];
+        let local_batch_2 = vec![BlockOp::Splice {
+            block_id: "b1".into(),
+            at: 13,
+            del: 0,
+            ins: "B!".into(),
+        }];
+        view = apply_ops(&view, &local_batch_1).unwrap().0;
+        session.push_ops(local_batch_1);
+        let in_flight = session.next_message().expect("first op in flight");
+
+        view = apply_ops(&view, &local_batch_2).unwrap().0;
+        session.push_ops(local_batch_2);
+
+        let remote_replace = vec![BlockOp::Replace {
+            block_id: "b1".into(),
+            block: Block {
+                id: "b1".into(),
+                t: "h2".into(),
+                attrs: BTreeMap::new(),
+                c: vec![Run {
+                    text: "Say: Hello world".into(),
+                    marks: Vec::new(),
+                }],
+                kids: Vec::new(),
+                extra: BTreeMap::new(),
+            },
+            deleted_ids: Vec::new(),
+            old_text: None,
+        }];
+        let (server_after_replace, committed_replace) = apply_ops(&base, &remote_replace).unwrap();
+        let remote_msg = DocBlockOpsMessage {
+            doc: "bd-1".into(),
+            client: "c-1".into(),
+            rev: 1,
+            op_id: "remote-replace-1".into(),
+            ops_json: encode_ops_json(&committed_replace),
+            ..DocBlockOpsMessage::new()
+        };
+
+        match session.on_ops(&remote_msg) {
+            OnOpsOutcome::Remote { apply_to_view, .. } => {
+                view = apply_ops(&view, &apply_to_view).unwrap().0;
+            }
+            _ => panic!("expected Remote outcome for concurrent replace"),
+        }
+        assert_eq!(view.blocks[0].t, "h2");
+        assert_eq!(view.blocks[0].plain_text(), "Say: Hello world AB!");
+
+        let in_flight_ops = decode_ops_json(&in_flight.ops_json).unwrap();
+        let rebased_on_server = transform_ops(&in_flight_ops, &committed_replace, false);
+        let (server_after_1, committed_1) =
+            apply_ops(&server_after_replace, &rebased_on_server).unwrap();
+        match session.on_ops(&DocBlockOpsMessage {
+            doc: "bd-1".into(),
+            client: "c-1".into(),
+            rev: 2,
+            op_id: in_flight.op_id,
+            ops_json: encode_ops_json(&committed_1),
+            ..DocBlockOpsMessage::new()
+        }) {
+            OnOpsOutcome::Acked { settled } => assert!(!settled),
+            _ => panic!("expected Acked for first batch"),
+        }
+
+        let second_msg = session.next_message().expect("second batch ready");
+        assert_eq!(second_msg.base_rev, 2);
+        let second_ops = decode_ops_json(&second_msg.ops_json).unwrap();
+        let (server_after_2, committed_2) = apply_ops(&server_after_1, &second_ops).unwrap();
+        match session.on_ops(&DocBlockOpsMessage {
+            doc: "bd-1".into(),
+            client: "c-1".into(),
+            rev: 3,
+            op_id: second_msg.op_id,
+            ops_json: encode_ops_json(&committed_2),
+            ..DocBlockOpsMessage::new()
+        }) {
+            OnOpsOutcome::Acked { settled } => assert!(settled),
+            _ => panic!("expected Acked for second batch"),
+        }
+
+        assert_eq!(marshal_canonical(&view), marshal_canonical(&server_after_2));
+        assert_eq!(
+            marshal_canonical(session.confirmed()),
+            marshal_canonical(&server_after_2)
+        );
+        assert_eq!(
+            server_after_2.blocks[0].plain_text(),
+            "Say: Hello world AB!"
+        );
     }
 }

@@ -42,7 +42,11 @@ func TestGoldenBlockOTVectors(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ApplyOps(server): %v", err)
 			}
-			transformedClient := attndoc.TransformOps(tc.ClientOps, committedServer, tc.ClientFirst)
+			afterClient, committedClient, err := attndoc.ApplyOps(base, tc.ClientOps)
+			if err != nil {
+				t.Fatalf("ApplyOps(client): %v", err)
+			}
+			transformedClient := attndoc.TransformOps(committedClient, committedServer, tc.ClientFirst)
 			serverFirstDoc, _, err := attndoc.ApplyOps(afterServer, transformedClient)
 			if err != nil {
 				t.Fatalf("ApplyOps(transformedClient): %v", err)
@@ -55,11 +59,7 @@ func TestGoldenBlockOTVectors(t *testing.T) {
 				t.Fatalf("server-first mismatch:\ngot:\n%s\nwant:\n%s", gotServerFirst, tc.Want)
 			}
 
-			afterClient, committedClient, err := attndoc.ApplyOps(base, tc.ClientOps)
-			if err != nil {
-				t.Fatalf("ApplyOps(client): %v", err)
-			}
-			transformedServer := attndoc.TransformOps(tc.ServerOps, committedClient, !tc.ClientFirst)
+			transformedServer := attndoc.TransformOps(committedServer, committedClient, !tc.ClientFirst)
 			clientFirstDoc, _, err := attndoc.ApplyOps(afterClient, transformedServer)
 			if err != nil {
 				t.Fatalf("ApplyOps(transformedServer): %v", err)
@@ -119,7 +119,7 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 
 		drawOp := func(label, splitID string) attndoc.Op {
 			bs := boundaries(initialText)
-			kind := rapid.IntRange(0, 2).Draw(t, label+"_kind")
+			kind := rapid.IntRange(0, 3).Draw(t, label+"_kind")
 			switch kind {
 			case 0:
 				at := rapid.SampledFrom(bs).Draw(t, label+"_at")
@@ -134,8 +134,8 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 				return attndoc.Op{Op: attndoc.OpSplice, BlockID: "b1", At: at, Del: del, Ins: ins}
 			case 1:
 				at := rapid.SampledFrom(bs).Draw(t, label+"_split_at")
-				return attndoc.Op{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID}
-			default:
+				return attndoc.Op{Op: attndoc.OpSplit, BlockID: "b1", At: at, NewID: splitID, NewType: attndoc.BlockParagraph}
+			case 2:
 				s := rapid.SampledFrom(bs).Draw(t, label+"_fmt_start")
 				var ends []int
 				for _, b := range bs {
@@ -145,6 +145,14 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 				}
 				e := rapid.SampledFrom(ends).Draw(t, label+"_fmt_end")
 				return attndoc.Op{Op: attndoc.OpFormat, BlockID: "b1", Start: s, End: e, Mark: &attndoc.Mark{Tag: attndoc.MarkBold}, Mode: attndoc.FormatAdd}
+			default:
+				newText := rapid.StringOfN(rapid.SampledFrom([]rune{'a', 'b', 'c', 'z', '日', '🚀'}), 0, 8, -1).Draw(t, label+"_replace_text")
+				newType := rapid.SampledFrom([]string{attndoc.BlockParagraph, attndoc.BlockHeading2}).Draw(t, label+"_replace_type")
+				var runs []attndoc.Run
+				if newText != "" {
+					runs = []attndoc.Run{{Text: newText}}
+				}
+				return attndoc.Op{Op: attndoc.OpReplace, BlockID: "b1", Block: &attndoc.Block{ID: "b1", T: newType, C: runs}}
 			}
 		}
 
@@ -163,11 +171,11 @@ func TestBlockOTTP1ConvergenceProperty(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ApplyOps(b): %v", err)
 		}
-		aThenB, _, err := attndoc.ApplyOps(afterA, attndoc.TransformOps([]attndoc.Op{bOp}, committedA, !aFirst))
+		aThenB, _, err := attndoc.ApplyOps(afterA, attndoc.TransformOps(committedB, committedA, !aFirst))
 		if err != nil {
 			t.Fatalf("ApplyOps(a then b'): %v", err)
 		}
-		bThenA, _, err := attndoc.ApplyOps(afterB, attndoc.TransformOps([]attndoc.Op{aOp}, committedB, aFirst))
+		bThenA, _, err := attndoc.ApplyOps(afterB, attndoc.TransformOps(committedA, committedB, aFirst))
 		if err != nil {
 			t.Fatalf("ApplyOps(b then a'): %v", err)
 		}

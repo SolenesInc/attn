@@ -56,6 +56,7 @@ type Op struct {
 	SourceID     string          `json:"source_id,omitempty"`
 	TargetLen    int             `json:"target_len,omitempty"`
 	DeletedIDs   []string        `json:"deleted_ids,omitempty"`
+	OldText      *string         `json:"old_text,omitempty"`
 }
 
 func ApplyOps(doc Doc, ops []Op) (Doc, []Op, error) {
@@ -254,11 +255,13 @@ func applyOpInPlace(doc *Doc, op Op) (Doc, Op, error) {
 				removedDescendants = append(removedDescendants, id)
 			}
 		}
+		oldText := RunsPlainText(blkPtr.C)
 		*blkPtr = cp
 		rec := op
 		rec.BlockID = targetID
 		rec.Block = &cp
 		rec.DeletedIDs = removedDescendants
+		rec.OldText = &oldText
 		return *doc, rec, nil
 
 	case OpSplice:
@@ -458,11 +461,24 @@ func transformOpPair(a, b Op, aFirst bool) ([]Op, []Op) {
 		return []Op{a}, nil
 	}
 
-	if b.Op == OpReplace && (opTargetsRemovedByReplace(a, b) || (a.BlockID == b.BlockID && isInlineBlockOp(a.Op))) {
+	if a.Op == OpReplace && b.Op == OpReplace && a.BlockID == b.BlockID {
+		if aFirst {
+			return []Op{a}, nil
+		}
 		return nil, []Op{b}
 	}
-	if a.Op == OpReplace && (opTargetsRemovedByReplace(b, a) || (b.BlockID == a.BlockID && isInlineBlockOp(b.Op))) {
+	if b.Op == OpReplace && opTargetsRemovedByReplace(a, b) {
+		return nil, []Op{b}
+	}
+	if a.Op == OpReplace && opTargetsRemovedByReplace(b, a) {
 		return []Op{a}, nil
+	}
+	if b.Op == OpReplace && a.BlockID == b.BlockID && isInlineBlockOp(a.Op) {
+		return transformInlineVsReplace(a, b, aFirst)
+	}
+	if a.Op == OpReplace && b.BlockID == a.BlockID && isInlineBlockOp(b.Op) {
+		bAfter, aAfter := transformInlineVsReplace(b, a, !aFirst)
+		return aAfter, bAfter
 	}
 
 	if a.Op == OpSplice && b.Op == OpSplice {
@@ -580,6 +596,147 @@ func idInDeleted(id, rootID string, deleted []string) bool {
 
 func isInlineBlockOp(k OpKind) bool {
 	return k == OpSplice || k == OpFormat || k == OpSplit
+}
+
+func supportsInlineTextBlockType(t string) bool {
+	switch t {
+	case BlockParagraph, BlockHeading1, BlockHeading2, BlockHeading3,
+		BlockListItem, BlockTodo, BlockToggle, BlockCode, BlockMermaid,
+		BlockTableCell, BlockRawMD:
+		return true
+	default:
+		return false
+	}
+}
+
+func diffReplaceTextSplices(blockID, oldText, newText string) []Op {
+	if oldText == newText {
+		return nil
+	}
+	start := 0
+	for start < len(oldText) && start < len(newText) && oldText[start] == newText[start] {
+		start++
+	}
+	for start > 0 && (!isUTF8Start(oldText, start) || !isUTF8Start(newText, start)) {
+		start--
+	}
+	oldEnd, newEnd := len(oldText), len(newText)
+	for oldEnd > start && newEnd > start && oldText[oldEnd-1] == newText[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	for (oldEnd < len(oldText) && !isUTF8Start(oldText, oldEnd)) || (newEnd < len(newText) && !isUTF8Start(newText, newEnd)) {
+		oldEnd++
+		newEnd++
+	}
+	return expandAtomicOps([]Op{{
+		Op:      OpSplice,
+		BlockID: blockID,
+		At:      start,
+		Del:     oldEnd - start,
+		Ins:     newText[start:newEnd],
+	}})
+}
+
+func transformInlineVsReplace(inlineOp, repl Op, inlineFirst bool) ([]Op, []Op) {
+	if repl.OldText == nil || repl.Block == nil || !supportsInlineTextBlockType(repl.Block.T) {
+		return nil, []Op{repl}
+	}
+	oldText := *repl.OldText
+	switch inlineOp.Op {
+	case OpSplice:
+		if inlineOp.At < 0 || inlineOp.Del < 0 || inlineOp.At+inlineOp.Del > len(oldText) ||
+			!utf8.ValidString(oldText[:inlineOp.At]) || !utf8.ValidString(oldText[:inlineOp.At+inlineOp.Del]) {
+			return nil, []Op{repl}
+		}
+	case OpFormat:
+		if inlineOp.Start < 0 || inlineOp.End < inlineOp.Start || inlineOp.End > len(oldText) ||
+			!utf8.ValidString(oldText[:inlineOp.Start]) || !utf8.ValidString(oldText[:inlineOp.End]) {
+			return nil, []Op{repl}
+		}
+	case OpSplit:
+		if inlineOp.At < 0 || inlineOp.At > len(oldText) || !utf8.ValidString(oldText[:inlineOp.At]) {
+			return nil, []Op{repl}
+		}
+	default:
+		return nil, []Op{repl}
+	}
+
+	newText := RunsPlainText(repl.Block.C)
+	diffOps := diffReplaceTextSplices(repl.BlockID, oldText, newText)
+	rebasedInline, _ := transformOpSeq([]Op{inlineOp}, diffOps, inlineFirst)
+
+	switch inlineOp.Op {
+	case OpSplice:
+		nextBlock := CloneBlock(*repl.Block)
+		for _, sp := range rebasedInline {
+			nextRuns, err := applySpliceToRuns(nextBlock.C, sp.At, sp.Del, sp.Ins)
+			if err != nil {
+				return nil, []Op{repl}
+			}
+			nextBlock.C = nextRuns
+		}
+		nextOld := oldText[:inlineOp.At] + inlineOp.Ins + oldText[inlineOp.At+inlineOp.Del:]
+		nextRepl := repl
+		nextRepl.Block = &nextBlock
+		nextRepl.OldText = &nextOld
+		return rebasedInline, []Op{nextRepl}
+
+	case OpFormat:
+		nextBlock := CloneBlock(*repl.Block)
+		for _, fm := range rebasedInline {
+			if fm.Mark == nil {
+				continue
+			}
+			nextRuns, err := applyFormatToRuns(nextBlock.C, fm.Start, fm.End, *fm.Mark, fm.Mode)
+			if err != nil {
+				return nil, []Op{repl}
+			}
+			nextBlock.C = nextRuns
+		}
+		nextOld := oldText
+		nextRepl := repl
+		nextRepl.Block = &nextBlock
+		nextRepl.OldText = &nextOld
+		return rebasedInline, []Op{nextRepl}
+
+	case OpSplit:
+		if len(rebasedInline) != 1 || rebasedInline[0].Op != OpSplit {
+			return nil, []Op{repl}
+		}
+		sp := rebasedInline[0]
+		leftRuns, rightRuns, err := splitRunsAt(repl.Block.C, sp.At)
+		if err != nil {
+			return nil, []Op{repl}
+		}
+		leftBlock := CloneBlock(*repl.Block)
+		leftBlock.C = leftRuns
+		resolvedType := sp.NewType
+		if resolvedType == "" {
+			if leftBlock.T == BlockListItem || leftBlock.T == BlockTodo {
+				resolvedType = leftBlock.T
+			} else {
+				resolvedType = BlockParagraph
+			}
+		}
+		rightBlock := Block{ID: sp.NewID, T: resolvedType, C: rightRuns}
+		if resolvedType == BlockTodo {
+			rightBlock.Attrs = map[string]json.RawMessage{"checked": json.RawMessage("false")}
+		}
+		oldLeft := oldText[:inlineOp.At]
+		oldRight := oldText[inlineOp.At:]
+		leftRepl := repl
+		leftRepl.Block = &leftBlock
+		leftRepl.OldText = &oldLeft
+		rightRepl := Op{
+			Op:      OpReplace,
+			BlockID: sp.NewID,
+			Block:   &rightBlock,
+			OldText: &oldRight,
+		}
+		return rebasedInline, []Op{leftRepl, rightRepl}
+	}
+	return nil, []Op{repl}
 }
 
 func opTargetsAnyBlock(op Op, rootID string, deleted []string) bool {

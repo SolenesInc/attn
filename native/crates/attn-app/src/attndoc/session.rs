@@ -179,7 +179,9 @@ impl BlockOtSession {
         let mut staged_confirmed = self.confirmed.clone();
         let mut staged_queue = self.queue.clone();
         for (rev, op_id, server_ops) in decoded {
-            let Ok((next_confirmed, _)) = ot::apply_ops(&staged_confirmed, &server_ops) else {
+            let Ok((next_confirmed, committed_server)) =
+                ot::apply_ops(&staged_confirmed, &server_ops)
+            else {
                 return false;
             };
             staged_confirmed = next_confirmed;
@@ -187,7 +189,7 @@ impl BlockOtSession {
                 continue;
             }
             staged_queue.advance_rev(rev);
-            let mut to_transform = server_ops;
+            let mut to_transform = committed_server;
             staged_queue.transform_pending(|ops| {
                 let next = ot::transform_ops(ops, &to_transform, false);
                 to_transform = ot::transform_ops(&to_transform, ops, true);
@@ -239,10 +241,13 @@ impl BlockOtSession {
             ops
         };
 
-        match ot::apply_ops(&self.confirmed, &server_ops) {
-            Ok((confirmed, _)) => self.confirmed = confirmed,
+        let committed_server = match ot::apply_ops(&self.confirmed, &server_ops) {
+            Ok((confirmed, committed)) => {
+                self.confirmed = confirmed;
+                committed
+            }
             Err(_) => return OnOpsOutcome::NeedsReattach,
-        }
+        };
 
         if acks_in_flight {
             self.queue.ack(&msg.op_id, msg.rev);
@@ -252,7 +257,7 @@ impl BlockOtSession {
         }
 
         self.queue.advance_rev(msg.rev);
-        let mut to_apply = server_ops;
+        let mut to_apply = committed_server;
         self.queue.transform_pending(|ops| {
             let next = ot::transform_ops(ops, &to_apply, false);
             to_apply = ot::transform_ops(&to_apply, ops, true);

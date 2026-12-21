@@ -36,18 +36,6 @@ type collabIndexEntry struct {
 	collab  livedoc.Collab
 }
 
-// Tripwire past concurrent open live docs (typical < 10); bounds in-memory op-id dedup
-// retained across clean close of non-collab docs.
-const maxClosedLiveDocDedupPaths = 64
-
-// Tripwire matching store's retained op window for live_doc_ops.
-const maxClosedLiveDocDedupOps = 500
-
-type closedLiveDocOps struct {
-	byID  map[string]liveDocEntry
-	order []string
-}
-
 type liveDocs struct {
 	mu              sync.Mutex
 	byPath          map[string]*liveDoc
@@ -56,90 +44,8 @@ type liveDocs struct {
 	collabGen       uint64
 	collabsHydrated bool
 	collabTouched   map[string]bool
-	closedOps       map[string]*closedLiveDocOps
-	closedOrder     []string
 	opened          int
 	gone            liveDocsGone
-}
-
-func (r *liveDocs) rememberClosedOps(key string, entries []liveDocEntry) {
-	if len(entries) == 0 {
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closedOps == nil {
-		r.closedOps = map[string]*closedLiveDocOps{}
-	}
-	bucket := r.closedOps[key]
-	if bucket == nil {
-		bucket = &closedLiveDocOps{byID: map[string]liveDocEntry{}}
-		r.closedOps[key] = bucket
-	} else {
-		r.closedOrder = slices.DeleteFunc(r.closedOrder, func(k string) bool { return k == key })
-	}
-	r.closedOrder = append(r.closedOrder, key)
-	for _, e := range entries {
-		if e.Op == nil || e.Op.ID == "" {
-			continue
-		}
-		if _, exists := bucket.byID[e.Op.ID]; !exists {
-			bucket.order = append(bucket.order, e.Op.ID)
-		}
-		bucket.byID[e.Op.ID] = e
-	}
-	if len(bucket.order) > maxClosedLiveDocDedupOps {
-		drop := len(bucket.order) - maxClosedLiveDocDedupOps
-		for _, id := range bucket.order[:drop] {
-			delete(bucket.byID, id)
-		}
-		bucket.order = slices.Clone(bucket.order[drop:])
-	}
-	for len(r.closedOrder) > maxClosedLiveDocDedupPaths {
-		evict := r.closedOrder[0]
-		r.closedOrder = r.closedOrder[1:]
-		delete(r.closedOps, evict)
-	}
-}
-
-func (r *liveDocs) findClosedOp(key, opID string) (liveDocEntry, bool) {
-	if opID == "" {
-		return liveDocEntry{}, false
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	bucket := r.closedOps[key]
-	if bucket == nil {
-		return liveDocEntry{}, false
-	}
-	e, ok := bucket.byID[opID]
-	return e, ok
-}
-
-func (r *liveDocs) moveClosedOps(from, to string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closedOps == nil {
-		return
-	}
-	bucket, ok := r.closedOps[from]
-	if !ok {
-		return
-	}
-	delete(r.closedOps, from)
-	r.closedOps[to] = bucket
-	r.closedOrder = slices.DeleteFunc(r.closedOrder, func(k string) bool { return k == from || k == to })
-	r.closedOrder = append(r.closedOrder, to)
-}
-
-func (r *liveDocs) deleteClosedOps(key string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closedOps == nil {
-		return
-	}
-	delete(r.closedOps, key)
-	r.closedOrder = slices.DeleteFunc(r.closedOrder, func(k string) bool { return k == key })
 }
 
 type liveDoc struct {
@@ -433,7 +339,17 @@ func (ld *liveDoc) load() error {
 		if !exists {
 			return fmt.Errorf("%s does not exist", ld.backing.Display())
 		}
+		maxRev, err := ld.d.store.MaxLiveDocOpRev(key)
+		if err != nil {
+			return err
+		}
 		ld.doc, ld.fileText = livedoc.NewDocument(content), content
+		if maxRev > 0 {
+			ld.rev = maxRev + 1
+			ld.writtenRev = ld.rev
+			ld.fileRev = ld.rev
+			ld.textRev = ld.rev
+		}
 		return ld.storeWritten()
 	}
 	if !exists && len(row.Ops) == 0 {
@@ -550,9 +466,6 @@ func (ld *liveDoc) findCommittedOp(opID string) (liveDocEntry, bool) {
 		if json.Unmarshal(row.Entry, &e) == nil {
 			return e, true
 		}
-	}
-	if e, found := ld.d.liveDocs.findClosedOp(ld.backing.Key(), opID); found {
-		return e, true
 	}
 	return liveDocEntry{}, false
 }
@@ -889,25 +802,6 @@ func (ld *liveDoc) hasRetainedState() bool {
 		(ld.doc.Collab != nil && ld.doc.Collab.Active)
 }
 
-func (ld *liveDoc) preserveOpIDsBeforeDelete(key string) {
-	if ld.rev <= 0 {
-		return
-	}
-	var entries []liveDocEntry
-	if rows, err := ld.d.store.LiveDocOpsSince(key, max(0, ld.rev-maxClosedLiveDocDedupOps)); err == nil && len(rows) > 0 {
-		entries = make([]liveDocEntry, 0, len(rows))
-		for _, row := range rows {
-			var e liveDocEntry
-			if json.Unmarshal(row.Entry, &e) == nil {
-				entries = append(entries, e)
-			}
-		}
-	} else {
-		entries = ld.history
-	}
-	ld.d.liveDocs.rememberClosedOps(key, entries)
-}
-
 func (ld *liveDoc) close() {
 	wrote := false
 	key := ld.backing.Key()
@@ -917,20 +811,20 @@ func (ld *liveDoc) close() {
 			var knownExists, exists bool
 			wrote, knownExists, exists = ld.writeOut()
 			if knownExists && ld.rev == ld.writtenRev && (!exists || !ld.hasRetainedState()) {
+				var err error
 				if exists {
-					ld.preserveOpIDsBeforeDelete(key)
+					err = ld.d.store.CloseLiveDocKeepOps(key)
 				} else {
-					ld.d.liveDocs.deleteClosedOps(key)
+					err = ld.d.store.DeleteLiveDoc(key)
 				}
-				if err := ld.d.store.DeleteLiveDoc(key); err != nil {
-					ld.d.logf("live document %s: delete its row: %v", key, err)
+				if err != nil {
+					ld.d.logf("live document %s: close its row: %v", key, err)
 				}
 				ld.d.liveDocs.setCollab(ld.backing, nil)
 			}
 		} else if !ld.hasRetainedState() {
-			ld.preserveOpIDsBeforeDelete(key)
-			if err := ld.d.store.DeleteLiveDoc(key); err != nil {
-				ld.d.logf("live document %s: delete its row: %v", key, err)
+			if err := ld.d.store.CloseLiveDocKeepOps(key); err != nil {
+				ld.d.logf("live document %s: close its row: %v", key, err)
 			}
 			ld.d.liveDocs.setCollab(ld.backing, nil)
 		}
@@ -966,7 +860,6 @@ func (ld *liveDoc) moveTo(rel string) {
 	ld.backing = next
 	r.mu.Unlock()
 	r.moveCollab(oldKey, next)
-	r.moveClosedOps(oldKey, newKey)
 	for clientID := range ld.floors {
 		ld.sendSnapshot(clientID, "", nil, "")
 	}
@@ -1175,7 +1068,6 @@ func (ld *liveDoc) discard(reason string) {
 		ld.d.logf("live document %s: delete its row: %v", key, err)
 	}
 	r.setCollab(ld.backing, nil)
-	r.deleteClosedOps(key)
 }
 
 func (d *Daemon) changeLiveDocBackingForAgent(backing docBacking, open, requireFileSync bool, change func(ld *liveDoc) error) (string, bool, error) {
@@ -1444,7 +1336,6 @@ func (d *Daemon) followLiveDoc(root, from, to string) {
 		d.logf("live documents: follow %s to %s: %v", from, to, err)
 		return
 	}
-	d.liveDocs.moveClosedOps(from, to)
 	if rel, err := filepath.Rel(root, to); err == nil {
 		d.liveDocs.moveCollab(from, d.notebookDocBacking(root, filepath.ToSlash(rel)))
 	} else {
@@ -1488,7 +1379,6 @@ func (d *Daemon) forgetGoneLiveDocs() {
 			continue
 		}
 		d.liveDocs.deleteCollabKey(path)
-		d.liveDocs.deleteClosedOps(path)
 	}
 }
 

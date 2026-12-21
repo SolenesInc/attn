@@ -873,3 +873,74 @@ func TestLiveDocOpIDDedupAcrossWriteOutReconnectAndRestart(t *testing.T) {
 		t.Fatalf("replayed op-dedup-1 duplicated text on disk: %q", got)
 	}
 }
+
+func TestLiveDocOpIDDedupAfterCleanCloseAndRestart(t *testing.T) {
+	w, root := liveWorld(t)
+	app := w.App()
+	path := filepath.Join(root, "clean-dedup.md")
+	fsWriteFile(t, path, []byte("hello\n"))
+
+	editor := liveOpen(t, app, "clean-dedup.md")
+	editor.send("op-clean-1", insertAt(len("hello"), " world"))
+	rev1 := editor.confirm("op-clean-1")
+	editor.close()
+	liveAwaitWrittenOut(t, app, root, "clean-dedup.md")
+	if got := liveFile(t, root, "clean-dedup.md"); got != "hello world\n" {
+		t.Fatalf("after clean close file holds %q", got)
+	}
+
+	w.restart()
+	app2 := w.App()
+	reopened := fsRequest[protocol.LiveDocSnapshotMessage](app2, protocol.EventLiveDocSnapshot, func(id *string) any {
+		return protocol.LiveDocOpenMessage{
+			Cmd:         protocol.CmdLiveDocOpen,
+			Path:        "clean-dedup.md",
+			RequestID:   id,
+			SinceRev:    protocol.Ptr(0),
+			PendingOpID: protocol.Ptr("op-clean-1"),
+		}
+	})
+	if !reopened.Success || !protocol.Deref(reopened.PendingOpApplied) {
+		t.Fatalf("reopen after clean close + restart did not report pending_op_applied=true: %+v", reopened)
+	}
+	if len(reopened.SinceEntries) != 0 {
+		t.Fatalf("reopen across clean close should not serve stale since_entries, got %+v", reopened.SinceEntries)
+	}
+
+	docID := protocol.Deref(reopened.Doc)
+	clientID := protocol.Deref(reopened.Client)
+	baseRev := protocol.Deref(reopened.Rev)
+	app2.Send(protocol.LiveDocOpMessage{
+		Cmd:    protocol.CmdLiveDocOp,
+		Doc:    docID,
+		Client: clientID,
+		Op:     liveWireOp(t, livedoc.Op{ID: "op-clean-1", Base: baseRev, Splices: []livedoc.Splice{insertAt(len("hello"), " world")}}),
+	})
+	dedup := testworld.Await(app2, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
+		return m.Doc == docID && m.Client == clientID && len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "op-clean-1"
+	})
+	if dedup.Entries[0].Rev != rev1 {
+		t.Fatalf("replayed op-clean-1 returned rev %d, want existing rev %d", dedup.Entries[0].Rev, rev1)
+	}
+	if got := liveFile(t, root, "clean-dedup.md"); got != "hello world\n" {
+		t.Fatalf("replayed op-clean-1 duplicated text on disk: %q", got)
+	}
+
+	app2.Send(protocol.LiveDocOpMessage{
+		Cmd:    protocol.CmdLiveDocOp,
+		Doc:    docID,
+		Client: clientID,
+		Op:     liveWireOp(t, livedoc.Op{ID: "op-clean-2", Base: baseRev, Splices: []livedoc.Splice{insertAt(len("hello world"), "!")}}),
+	})
+	nextEntry := testworld.Await(app2, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
+		return m.Doc == docID && m.Client == clientID && len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "op-clean-2"
+	})
+	if nextEntry.Entries[0].Rev <= baseRev {
+		t.Fatalf("new op after clean close + restart got rev %d, want > %d", nextEntry.Entries[0].Rev, baseRev)
+	}
+	app2.Send(protocol.LiveDocCloseMessage{Cmd: protocol.CmdLiveDocClose, Doc: docID, Client: clientID})
+	liveAwaitWrittenOut(t, app2, root, "clean-dedup.md")
+	if got := liveFile(t, root, "clean-dedup.md"); got != "hello world!\n" {
+		t.Fatalf("new op after clean close + restart left %q on disk, want %q", got, "hello world!\n")
+	}
+}

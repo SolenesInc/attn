@@ -158,7 +158,7 @@
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"p2\",\"t\":\"p\",\"c\":[\"Keep\"]}\n]}\n"
     },
     {
-      "name": "concurrent replace supersedes pre-replace splice on same block cleanly",
+      "name": "concurrent replace rebases pre-replace splice on same text block without losing typing",
       "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Old text\"]}\n]}\n",
       "client_ops": [
         {"op": "splice", "block_id": "b1", "at": 8, "ins": "!"}
@@ -167,7 +167,44 @@
         {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["🚀"]}}
       ],
       "client_first": false,
-      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"🚀\"]}\n]}\n"
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"🚀!\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace editing prefix and block type preserves local typing at end",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 11, "ins": " today"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Say: Hello world"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Say: Hello world today\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace rebases local format and split on same block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "format", "block_id": "b1", "start": 6, "end": 11, "mark": ["b"], "mode": "add"},
+        {"op": "split", "block_id": "b1", "at": 6, "new_id": "b2", "new_type": "p"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["Say: Hello world"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Say: Hello \"]},\n  {\"id\":\"b2\",\"t\":\"p\",\"c\":[[\"world\",[[\"b\"]]]]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace to non-text block supersedes pre-replace splice cleanly",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Old text\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 8, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "divider"}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"}\n]}\n"
     },
     {
       "name": "concurrent set_attr on distinct keys preserves both",

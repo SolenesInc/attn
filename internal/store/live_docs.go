@@ -258,6 +258,42 @@ func (s *Store) SetLiveDocReconcile(path string, reconcile json.RawMessage) erro
 	})
 }
 
+func (s *Store) MaxLiveDocOpRev(path string) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var maxRev sql.NullInt64
+	if err := s.db.QueryRow(`SELECT MAX(rev) FROM live_doc_ops WHERE path = ?`, path).Scan(&maxRev); err != nil {
+		return 0, err
+	}
+	if !maxRev.Valid {
+		return 0, nil
+	}
+	return int(maxRev.Int64), nil
+}
+
+func (s *Store) CloseLiveDocKeepOps(path string) error {
+	return s.liveDocTx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM live_docs WHERE path = ?`, path); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM live_doc_ops
+			WHERE path = ?
+			  AND (
+				json_extract(entry, '$.op.id') IS NULL
+				OR json_extract(entry, '$.op.id') = ''
+				OR rev NOT IN (
+					SELECT rev FROM live_doc_ops
+					WHERE path = ?
+					  AND json_extract(entry, '$.op.id') IS NOT NULL
+					  AND json_extract(entry, '$.op.id') != ''
+					ORDER BY rev DESC
+					LIMIT ?
+				)
+			  )`, path, path, maxLiveDocOps)
+		return err
+	})
+}
+
 func (s *Store) DeleteLiveDoc(path string) error {
 	return s.liveDocTx(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM live_doc_ops WHERE path = ?`, path); err != nil {
