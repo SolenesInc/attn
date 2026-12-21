@@ -137,16 +137,14 @@ func TestAnAppWhoseHomeIsUnreachableIsToldWhyAndConnectsWhenItReturns(t *testing
 	}
 	t.Logf("with the home down the laptop answers its app: %+v (%s)", told, protocol.Deref(told.Reason))
 	lossHeld.Release()
-	away.Send(protocol.RetryHomeMessage{Cmd: protocol.CmdRetryHome})
-	if closed := away.Closed(); closed.Code != websocket.StatusTryAgainLater {
-		t.Fatalf("retry_home closed the connection with %v, want %v", closed, websocket.StatusTryAgainLater)
-	}
 
 	waiting := awaitHomeDial(t, w.laptop, "dialing")
 	w.home.Start()
 	w.app = w.home.App()
-	stopRetries := w.laptop.FireTimers(bridge.RetryTimer)
-	defer stopRetries()
+	away.Send(protocol.RetryHomeMessage{Cmd: protocol.CmdRetryHome})
+	if closed := away.Closed(); closed.Code != websocket.StatusTryAgainLater {
+		t.Fatalf("retry_home closed the connection with %v, want %v", closed, websocket.StatusTryAgainLater)
+	}
 	if closed := waiting.Closed(); closed.Code != websocket.StatusTryAgainLater {
 		t.Fatalf("the waiting app's connection closed with %v once the home returned, want %v", closed, websocket.StatusTryAgainLater)
 	}
