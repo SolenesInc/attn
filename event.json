@@ -1,0 +1,7 @@
+{
+  "kind": "finding",
+  "state": "fail",
+  "title": "TestAQueuedInboxItemNeverReopensAClosedSession flakes under -race after its move to program mode: 10/80 head, 0/80 parent (internal/daemon/inbox_attempts_wire_test.go:375)",
+  "at": "2026-12-21T01:01:48.157Z",
+  "detail": "# TestAQueuedInboxItemNeverReopensAClosedSession flakes in program mode\n\nCommit 9f616207e26d0dd3e2aff51b1b156d3fcb9840e8 (Run fifteen more fake-terminal Wire tests as a program; seed s-6keh91), internal/daemon/inbox_attempts_wire_test.go:375-385. Found by unit AB of Review main pass 178 (seed s-8tdzyz), confirmed by a fresh verifier.\n\nUnder -race at f43d21ef3: 10/80 in review, 2/20 in the verifier; paired 9f616207e~1: 80/80 and 20/20 pass. Failure: Status:notified. app.TypeLine(recipient.id, \"keep working\") triggers go agent.take(...) asynchronously (internal/testworld/terminals.go:175), and w.advance(0) in program mode does not wait for UpdateStateFromHookEvidence(..., working) to reach the child daemon before sendAgentMessage runs.\n\nFix: await the recipient reaching SessionStateWorking on the daemon after app.TypeLine before sendAgentMessage (a real signal, not a sleep). Prove: paired -race -count=20 x 4 copies, head 0/80."
+}
