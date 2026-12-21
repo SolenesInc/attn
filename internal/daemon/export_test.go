@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/inbox"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/notebook"
@@ -389,6 +391,15 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	ps.every[progKey] = every
 	ps.mu.Unlock()
 
+	if _, err := st.PutInbox(inbox.Item{
+		ID:   "held-mail-1",
+		To:   who.ToSession("s1"),
+		Kind: inbox.Notice,
+		Text: "do not deliver while held",
+	}, time.Now()); err != nil {
+		t.Fatalf("PutInbox: %v", err)
+	}
+
 	d.holdForMove("move-nb-hold")
 
 	select {
@@ -420,23 +431,26 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	if err != nil {
 		t.Fatalf("deliverInbox while held returned error: %v", err)
 	}
-	if receipt.Detail == "" {
-		t.Fatal("deliverInbox while held returned empty refusal detail")
+	if !strings.Contains(receipt.Detail, homeHeldReason) {
+		t.Fatalf("deliverInbox while held detail = %q, want %q", receipt.Detail, homeHeldReason)
 	}
 	wake := d.lockMailboxWake(who.ToSession("s1"))
-	_, mailboxErr := d.deliverMailboxLocked(who.ToSession("s1"), wake)
+	mailboxReceipt, mailboxErr := d.deliverMailboxLocked(who.ToSession("s1"), wake)
 	wake.gate.unlock()
-	if mailboxErr != nil {
-		t.Fatalf("deliverMailboxLocked while held returned error: %v", mailboxErr)
+	if mailboxErr != nil || mailboxReceipt.Detail != "" {
+		t.Fatalf("deliverMailboxLocked while held = (%+v, %v), want zero receipt and nil error", mailboxReceipt, mailboxErr)
 	}
 	if _, err := d.ringSession("s1", true); err != nil {
 		t.Fatalf("ringSession while held returned error: %v", err)
 	}
-	if _, err := d.runModuleStart(context.Background(), command.Caller{}, command.ModuleStartArgs{Module: "mod1"}); err == nil {
-		t.Fatal("runModuleStart succeeded while home was held, want refusal")
+	if _, err := d.runModuleStart(context.Background(), command.Caller{}, command.ModuleStartArgs{Module: "mod1"}); err == nil || !strings.Contains(err.Error(), homeHeldReason) {
+		t.Fatalf("runModuleStart while held = %v, want refusal mentioning %q", err, homeHeldReason)
 	}
-	if _, err := d.runModuleStop(context.Background(), command.Caller{}, command.ModuleStopArgs{Module: "mod1"}); err == nil {
-		t.Fatal("runModuleStop succeeded while home was held, want refusal")
+	if _, err := d.runModuleStop(context.Background(), command.Caller{}, command.ModuleStopArgs{Module: "mod1"}); err == nil || !strings.Contains(err.Error(), homeHeldReason) {
+		t.Fatalf("runModuleStop while held = %v, want refusal mentioning %q", err, homeHeldReason)
+	}
+	if _, err := d.writeModuleData(command.Caller{}, "mod1", []string{"k"}, "v"); err == nil || !strings.Contains(err.Error(), homeHeldReason) {
+		t.Fatalf("writeModuleData while held = %v, want refusal mentioning %q", err, homeHeldReason)
 	}
 	if _, err := d.store.CreateUpdateRun("fenced-probe-while-held", "fleet", string(protocol.UpdatePhaseStaging), "", time.Now()); err == nil {
 		t.Fatal("CreateUpdateRun succeeded while home was held and fenced, want rejection")

@@ -47,6 +47,9 @@ func (d *Daemon) changeModuleData(profile string, manifest modules.Manifest, cha
 // module's data, asks frame for the changes to make, applies them all or none, saves each kept
 // name it changed once, and sends what changed to the profile's apps as one event.
 func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest, frame func(modules.Tree) ([]modules.Change, error)) (bool, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return false, err
+	}
 	d.moduleData.mu.Lock()
 	defer d.moduleData.mu.Unlock()
 	tree, err := d.moduleTreeLocked(profile, manifest)
@@ -237,6 +240,9 @@ func (d *Daemon) handleChangeModuleData(client *wsClient, msg *protocol.ChangeMo
 }
 
 func (d *Daemon) writeModuleData(c command.Caller, module string, path []string, value any) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, manifest, change, declared, err := d.moduleDataTarget(c, module, path)
 	if err != nil {
 		return nil, err
