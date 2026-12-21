@@ -20,6 +20,8 @@
 --   attn.keys        key: action id     string: the keys bound to the action, as attn's menus write them
 --   attn.notifications                  unread: number, critical: number, and critical_title: string
 --                                       while a critical notification is unread
+--   attn.app                            name: string, tagline: string, whats_new_release: string,
+--                                       whats_new_banner: string, whats_new_dismissed: boolean
 --   attn.phones      key: device id     Phone: each phone paired with the profile
 --   attn.programs    key: module/program  Program: each program of the profile's modules
 --   attn.drag                           from: string and to: string, the desktops of a tile dragged now
@@ -177,7 +179,8 @@ declare attn: {
 	--   crew.details             { member }       opens the member in attn's crew panel
 	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
-	-- sidebar.agentList, desktop.overview, ui.actionMenu, session.toggleSidebar.
+	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
+	-- session.toggleSidebar. whatsNew.dismiss hides the What's new banner for this release.
 	-- A command that changes the home gives its outcome once the home answers. On the phone
 	-- only agent.open runs; the others refuse.
 	-- The screen's own module's data, as the person, where its [data] by names the person:

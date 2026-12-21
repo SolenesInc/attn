@@ -678,6 +678,7 @@ func (d *Daemon) Start() error {
 	d.resumeHomeMoveAtStart()
 	d.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
+	d.initBuiltInModules()
 	d.listHomeDesktops()
 	d.sweepOrphanSurfaceTiles("")
 	d.removeLegacyStateFile()

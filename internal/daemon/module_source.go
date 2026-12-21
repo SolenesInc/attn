@@ -347,9 +347,37 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 	}
 }
 
+func (d *Daemon) initBuiltInModules() {
+	d.modules.SetSurfacesEnabled(d.on(setting.SurfacesEnabled))
+}
+
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
 	d.startModulePrograms()
+}
+
+func (d *Daemon) syncSurfaceBuiltInModules(on bool) {
+	if !d.on(setting.ModulesEnabled) {
+		return
+	}
+	if on {
+		d.wsHub.ForEachClient(d.sendModuleSources)
+		d.startModulePrograms()
+		d.homeGateway.nudgeModules()
+		return
+	}
+	d.wsHub.ForEachClient(func(client *wsClient) {
+		profile := client.selectedProfile()
+		if profile == "" {
+			return
+		}
+		for _, name := range modules.SurfaceBuiltIns() {
+			if _, err := d.modules.Running(profile, name); err != nil {
+				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
+			}
+		}
+	})
+	d.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) toProfileClients(profile string, message any) {

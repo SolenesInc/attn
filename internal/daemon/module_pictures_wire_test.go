@@ -72,3 +72,32 @@ func TestAScreenReadsAPictureItsModulesProgramWroteAndNothingOutsideItsFilesFold
 		}
 	}
 }
+
+func TestAScreenReadsAPictureBundledInItsModuleFolder(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "poster")
+	if err := os.Remove(filepath.Join(folder, "poster.luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, folder, map[string]string{"module.toml": "name = \"poster\"\ntitle = \"Poster\"\n"})
+	png, err := base64.StdEncoding.DecodeString(redPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "logo.png"), png, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "poster"}); !applied.Applied {
+		t.Fatalf("apply = %+v, want poster applied", applied)
+	}
+	profile := awaitModuleSource(app, 0, "poster", 1).ProfileID
+	id := uuid.NewString()
+	got := testworld.Request(app, protocol.ModulePictureReadMessage{Cmd: protocol.CmdModulePictureRead, ProfileID: profile, Module: "poster", Path: "logo.png", RequestID: &id},
+		protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool { return protocol.Deref(m.RequestID) == id })
+	if !got.Success || protocol.Deref(got.DataUri) != "data:image/png;base64,"+redPNG {
+		t.Fatalf("bundled module picture = %+v, want PNG data URI", got)
+	}
+}

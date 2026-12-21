@@ -1,0 +1,6 @@
+name  = "about"
+title = "attn"
+
+[screen.attn]
+script = "attn.luau"
+place  = "tile"

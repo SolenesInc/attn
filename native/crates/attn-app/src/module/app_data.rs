@@ -28,6 +28,25 @@ pub(super) fn shown(on_screen: Option<&str>, tiles: &[String]) -> BTreeMap<Strin
     shown
 }
 
+pub(super) fn app(facts: &Facts) -> BTreeMap<String, Data> {
+    let release = attn_protocol::go_values::WHATS_NEW_RELEASE;
+    let dismissed = facts
+        .settings
+        .get("whats_new.dismissed")
+        .map(String::as_str)
+        == Some(release);
+    BTreeMap::from([
+        ("name".to_owned(), Data::from("attn")),
+        ("tagline".to_owned(), Data::from("attention hub")),
+        ("whats_new_release".to_owned(), Data::from(release)),
+        (
+            "whats_new_banner".to_owned(),
+            Data::from(attn_protocol::go_values::WHATS_NEW_BANNER),
+        ),
+        ("whats_new_dismissed".to_owned(), Data::Bool(dismissed)),
+    ])
+}
+
 pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {
     let mut fed = BTreeMap::from([
         ("unread".to_owned(), Data::Integer(i64::from(n.unread))),

@@ -55,6 +55,14 @@ func (f Files) Wire() map[string]string {
 //go:embed builtin
 var builtInFiles embed.FS
 
+var surfaceBuiltIns = map[string]bool{
+	"about": true,
+}
+
+func SurfaceBuiltIns() []string {
+	return slices.Sorted(maps.Keys(surfaceBuiltIns))
+}
+
 func BuiltIns() []string {
 	entries, _ := fs.ReadDir(builtInFiles, "builtin")
 	var names []string
@@ -138,11 +146,33 @@ type Check func(dir string, manifest Manifest) error
 // <root>/<profile>/<name>/, and a numbered copy of each applied version at
 // <root>/<profile>/.versions/<name>/<n>/, beside versions.json naming the one that runs.
 type Store struct {
-	root string
-	mu   sync.Mutex
+	root     string
+	mu       sync.Mutex
+	surfaces bool
 }
 
 func NewStore(root string) *Store { return &Store{root: root} }
+
+func (s *Store) SetSurfacesEnabled(on bool) {
+	s.mu.Lock()
+	s.surfaces = on
+	s.mu.Unlock()
+}
+
+func (s *Store) builtInsLocked() []string {
+	var names []string
+	for _, name := range BuiltIns() {
+		if surfaceBuiltIns[name] && !s.surfaces {
+			continue
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+func (s *Store) isBuiltInLocked(name string) bool {
+	return BuiltIn(name) && (!surfaceBuiltIns[name] || s.surfaces)
+}
 
 func (s *Store) Folder(profile, name string) string { return filepath.Join(s.root, profile, name) }
 
@@ -199,7 +229,7 @@ func (s *Store) ProgramLogs() string { return filepath.Join(s.root, ".logs") }
 func (s *Store) List(profile string) ([]Module, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	names := BuiltIns()
+	names := s.builtInsLocked()
 	for _, dir := range []string{filepath.Join(s.root, profile), filepath.Join(s.root, profile, ".versions")} {
 		entries, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -240,7 +270,7 @@ func (s *Store) module(profile, name string) (Module, error) {
 	if err != nil {
 		return Module{}, err
 	}
-	m := Module{Name: name, BuiltIn: BuiltIn(name), Running: h.Running, Versions: h.Versions}
+	m := Module{Name: name, BuiltIn: s.isBuiltInLocked(name), Running: h.Running, Versions: h.Versions}
 	folder := s.Folder(profile, name)
 	if info, err := os.Stat(folder); err == nil && info.IsDir() {
 		m.Folder = folder
@@ -285,7 +315,7 @@ func (s *Store) running(profile, name string) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
-	if h.Running == 0 && !BuiltIn(name) {
+	if h.Running == 0 && !s.isBuiltInLocked(name) {
 		return Source{}, notFound(name)
 	}
 	files, err := s.runningFiles(profile, name, h.Running)
@@ -340,7 +370,7 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 	defer s.mu.Unlock()
 	folder := s.Folder(profile, name)
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		if BuiltIn(name) {
+		if s.isBuiltInLocked(name) {
 			return Module{}, false, refused(CodeNotFound, "this profile has no folder for the built-in module %s: edit it first", name)
 		}
 		return Module{}, false, notFound(name)
@@ -373,7 +403,7 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 	if err := manifest.refuseCallsToTimedPrograms(); err != nil {
 		return Module{}, false, err
 	}
-	if h.Running == 0 && BuiltIn(name) {
+	if h.Running == 0 && s.isBuiltInLocked(name) {
 		shipped, err := s.runningFiles(profile, name, 0)
 		if err != nil {
 			return Module{}, false, err
@@ -438,7 +468,7 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 		return Module{}, err
 	}
 	if h.Running == 0 {
-		if BuiltIn(name) {
+		if s.isBuiltInLocked(name) {
 			return Module{}, refused(CodeNothingToUndo, "the built-in %s runs: no version ran before it", name)
 		}
 		if _, err := s.module(profile, name); err != nil {
@@ -447,7 +477,7 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 		return Module{}, refused(CodeNothingToUndo, "no version of %s runs: apply it first", name)
 	}
 	current, _ := h.version(h.Running)
-	if current.Previous == 0 && !BuiltIn(name) {
+	if current.Previous == 0 && !s.isBuiltInLocked(name) {
 		return Module{}, refused(CodeNothingToUndo, "version %d is the first applied version of %s", current.Number, name)
 	}
 	h.Running = current.Previous
@@ -465,7 +495,7 @@ func (s *Store) Restore(profile, name string) (Module, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !BuiltIn(name) {
+	if !s.isBuiltInLocked(name) {
 		if _, err := s.module(profile, name); err != nil {
 			return Module{}, err
 		}
@@ -487,7 +517,7 @@ func (s *Store) Remove(profile, name string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if BuiltIn(name) {
+	if s.isBuiltInLocked(name) {
 		return refused(CodeBuiltIn, "%s is a built-in module: restore it to drop this profile's copy", name)
 	}
 	if _, err := s.module(profile, name); err != nil {
@@ -511,7 +541,7 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if BuiltIn(name) {
+	if s.isBuiltInLocked(name) {
 		return Module{}, refused(CodeExists, "%s is a built-in module: edit it to change it", name)
 	}
 	if _, err := s.module(profile, name); err == nil {

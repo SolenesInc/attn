@@ -657,6 +657,7 @@ impl Feed {
                 .map(|(key, value)| (key.clone(), Data::from(value.as_str())))
                 .collect();
             self.slice("settings", settings, &mut changes);
+            self.slice("app", app_data::app(facts), &mut changes);
         }
         let reach_at = (
             at(&facts.sessions),

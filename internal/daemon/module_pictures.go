@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -13,7 +14,7 @@ import (
 )
 
 // handleModulePictureRead answers the app that asked with a picture its module's programs wrote into
-// the module's files folder, for a screen that draws it.
+// the module's files folder, or a picture shipped in the module's folder, for a screen that draws it.
 func (d *Daemon) handleModulePictureRead(client *wsClient, msg *protocol.ModulePictureReadMessage) {
 	d.life.Go("handleModulePictureRead", func() {
 		result := protocol.ModulePictureReadResultEvent{Event: protocol.EventModulePictureReadResult, RequestID: msg.RequestID}
@@ -33,26 +34,48 @@ func (d *Daemon) readModulePicture(msg *protocol.ModulePictureReadMessage) (stri
 	if err != nil {
 		return "", err
 	}
-	if _, err := d.modules.Running(profile, msg.Module); err != nil {
+	source, err := d.modules.Running(profile, msg.Module)
+	if err != nil {
 		return "", refusedModule(err)
 	}
 	mimeType, err := assetMimeTypeFor(msg.Path)
 	if err != nil || !strings.HasPrefix(mimeType, "image/") {
 		return "", fmt.Errorf("%s is not a picture attn shows", msg.Path)
 	}
-	root, err := os.OpenRoot(d.modules.FilesFolder(profile, msg.Module))
-	if err != nil {
-		return "", err
+	var fileErr error
+	if root, err := os.OpenRoot(d.modules.FilesFolder(profile, msg.Module)); err == nil {
+		defer root.Close()
+		file, openErr := root.OpenFile(filepath.FromSlash(msg.Path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if openErr == nil {
+			defer file.Close()
+			content, err := readAsset(file, msg.Path)
+			if err != nil {
+				return "", err
+			}
+			return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(content), nil
+		}
+		fileErr = openErr
+	} else {
+		fileErr = err
 	}
-	defer root.Close()
-	file, err := root.OpenFile(filepath.FromSlash(msg.Path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return "", fmt.Errorf("%s is not a file in %s's files folder: %w", msg.Path, msg.Module, err)
+	if clean, ok := cleanModuleAssetPath(msg.Path); ok {
+		if content, exists := source.Files[clean]; exists {
+			if len(content) > maxAssetBytes {
+				return "", fmt.Errorf("%s is %d bytes; attn loads files up to %d bytes", msg.Path, len(content), maxAssetBytes)
+			}
+			return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(content), nil
+		}
 	}
-	defer file.Close()
-	content, err := readAsset(file, msg.Path)
-	if err != nil {
-		return "", err
+	return "", fmt.Errorf("%s is not a file in %s's files folder: %w", msg.Path, msg.Module, fileErr)
+}
+
+func cleanModuleAssetPath(raw string) (string, bool) {
+	if raw == "" || strings.HasPrefix(raw, "/") || strings.Contains(raw, "\\") {
+		return "", false
 	}
-	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(content), nil
+	clean := path.Clean(raw)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	return clean, true
 }

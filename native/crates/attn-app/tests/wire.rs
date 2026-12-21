@@ -95,6 +95,7 @@ mod wire {
     mod markdown_annotations;
     mod markdown_ids;
     mod migration_failure;
+    mod module_about;
     mod module_commands;
     mod module_data;
     mod module_drops;

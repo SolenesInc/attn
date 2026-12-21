@@ -1,8 +1,8 @@
 use attn_protocol::{
     CancelCountdownMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage,
     ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
-    SessionPushBellSetMessage, SetSessionPriorityMessage, SettleTurnMessage, SnoozeTurnMessage,
-    UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
+    SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
+    SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use rune::Tx;
@@ -41,9 +41,10 @@ const ON_A_MEMBER: [&str; 3] = ["crew.start", "crew.close", "crew.details"];
 const DESKTOP_GO_TO: &str = "desktop.goTo";
 
 const LINK_OPEN: &str = "link.open";
+const WHATS_NEW_DISMISS: &str = "whatsNew.dismiss";
 
-/// The actions without a target a screen runs as their keys would: those attn's sidebar offers.
-const AS_KEYS: [Action; 11] = [
+/// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
+const AS_KEYS: [Action; 13] = [
     Action::OpenCrew,
     Action::OpenChiefSetup,
     Action::ToggleNotifications,
@@ -54,6 +55,8 @@ const AS_KEYS: [Action; 11] = [
     Action::SidebarAgentList,
     Action::DesktopOverview,
     Action::UiActionMenu,
+    Action::UiOpenSettings,
+    Action::OpenWhatsNew,
     Action::SessionToggleSidebar,
 ];
 
@@ -100,6 +103,19 @@ pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcom
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
         };
+    }
+    if command == WHATS_NEW_DISMISS {
+        let request_id = state.next_request_id();
+        let ran = at_home(
+            request_id.clone(),
+            SetSettingMessage {
+                request_id: Some(request_id),
+                key: "whats_new.dismissed".to_owned(),
+                value: attn_protocol::go_values::WHATS_NEW_RELEASE.to_owned(),
+                ..SetSettingMessage::new()
+            },
+        );
+        return ask_home(state, ran, outcome, tx);
     }
     if ON_AN_AGENT.contains(&command) {
         let Some(id) = id else {

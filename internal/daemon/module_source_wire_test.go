@@ -488,3 +488,44 @@ func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.
 		}
 	})
 }
+
+func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		awaitModuleSource(app, 0, "sessions", 0)
+		if _, ok := listedModule(t, cli, "about"); ok {
+			t.Fatal("about is listed while surfaces_enabled is off")
+		}
+
+		mark := len(app.Log())
+		setSetting(t, app, "surfaces_enabled", "true")
+		about := awaitModuleSource(app, mark, "about", 0)
+		if about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
+			t.Fatalf("about source = %+v, want title attn with screen attn", about)
+		}
+		if _, ok := listedModule(t, cli, "about"); !ok {
+			t.Fatal("about is not listed while surfaces_enabled is on")
+		}
+
+		reqID := "about-logo"
+		pic := testworld.Request(app, protocol.ModulePictureReadMessage{
+			Cmd: protocol.CmdModulePictureRead, ProfileID: about.ProfileID, Module: "about", Path: "logo.png", RequestID: &reqID,
+		}, protocol.EventModulePictureReadResult, func(m protocol.ModulePictureReadResultEvent) bool {
+			return protocol.Deref(m.RequestID) == reqID
+		})
+		if !pic.Success || !strings.HasPrefix(protocol.Deref(pic.DataUri), "data:image/png;base64,") {
+			t.Fatalf("about logo.png read = %+v, want PNG data URI", pic)
+		}
+
+		mark = len(app.Log())
+		setSetting(t, app, "surfaces_enabled", "false")
+		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
+			return m.Module == "about"
+		})
+		if _, ok := listedModule(t, cli, "about"); ok {
+			t.Fatal("about is still listed after surfaces_enabled turned off")
+		}
+	})
+}

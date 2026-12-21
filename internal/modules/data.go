@@ -134,7 +134,7 @@ func (s *Store) LoadSaved(profile string, manifest Manifest) (Tree, error) {
 func (s *Store) Save(profile, module string, tree Tree, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := os.Stat(s.versions(profile, module)); !BuiltIn(module) && err != nil {
+	if _, err := os.Stat(s.versions(profile, module)); !s.isBuiltInLocked(module) && err != nil {
 		return notFound(module)
 	}
 	path := s.savedFile(profile, module, name)
