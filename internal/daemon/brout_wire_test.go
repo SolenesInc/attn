@@ -607,7 +607,9 @@ func broutStored(t *testing.T, w *world, keychain *testworld.Keychain) broutAtRe
 	}
 	defer db.Close()
 	var rest broutAtRest
-	_ = db.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.BroutConfig.Key).Scan(&rest.document)
+	if err := db.QueryRow(`SELECT value FROM settings WHERE key = ?`, setting.BroutConfig.Key).Scan(&rest.document); err != nil && err != sql.ErrNoRows {
+		t.Fatalf("read %s from home.db: %v", setting.BroutConfig.Key, err)
+	}
 	var rows int
 	_ = db.QueryRow(`SELECT count(*) FROM settings WHERE key = ?`, setting.BroutTypeSafeKey.Key).Scan(&rows)
 	_ = db.QueryRow(`SELECT count(*) + ? FROM secrets WHERE key = ?`, rows, setting.BroutTypeSafeKey.Key).Scan(&rows)

@@ -1,11 +1,20 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { queryDaemonDb, writeDaemonSettings } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 
 export function readStoredSettings(dbPath) {
-  if (!fs.existsSync(dbPath)) return new Map();
-  const rows = queryDaemonDb(dbPath, "SELECT key, value FROM settings WHERE copied_from = '' AND value != '';", { json: true });
-  return new Map(rows.map(({ key, value }) => [key, value]));
+  const settings = new Map();
+  if (fs.existsSync(dbPath)) {
+    const rows = queryDaemonDb(dbPath, "SELECT key, value FROM settings WHERE value != '';", { json: true });
+    for (const { key, value } of rows) settings.set(key, value);
+  }
+  const machineDbPath = path.join(path.dirname(dbPath), 'machine.db');
+  if (fs.existsSync(machineDbPath)) {
+    const rows = queryDaemonDb(machineDbPath, "SELECT key, value FROM machine_settings WHERE value != '';", { json: true });
+    for (const { key, value } of rows) settings.set(key, value);
+  }
+  return settings;
 }
 
 export function storedSettingsChangedBetween(before, after) {

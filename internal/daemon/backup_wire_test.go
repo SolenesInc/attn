@@ -41,7 +41,7 @@ func TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation(t *testing.
 			t.Fatalf("after starting within the second that already holds %d backups, the daemon has taken %v, want one", len(earlier), first)
 		}
 
-		setSetting(t, w.App(), "capture.shortcut", "the later shortcut")
+		setSetting(t, w.App(), "theme", "light")
 		w.restart()
 		w.advance(0)
 
@@ -52,11 +52,11 @@ func TestBackupsTakenWithinOneSecondKeepTheLaterStateThroughRotation(t *testing.
 		if kept := backupsNamed(t, backups, "attn-2000"); len(kept) != backupRotationKeep || !slices.Contains(kept, first[0]) {
 			t.Errorf("the rotation kept %v, want %d backups including %s", kept, backupRotationKeep, first[0])
 		}
-		if got := backedUpSetting(t, filepath.Join(backups, first[0]), "capture.shortcut"); got != "" {
-			t.Errorf("the backup taken at the first start holds capture.shortcut %q, want the state from before the change", got)
+		if got := backedUpSetting(t, filepath.Join(backups, first[0]), "theme"); got != "" {
+			t.Errorf("the backup taken at the first start holds theme %q, want the state from before the change", got)
 		}
-		if got := backedUpSetting(t, filepath.Join(backups, later[0]), "capture.shortcut"); got != "the later shortcut" {
-			t.Errorf("the backup taken after the restart holds capture.shortcut %q, want the changed value", got)
+		if got := backedUpSetting(t, filepath.Join(backups, later[0]), "theme"); got != "light" {
+			t.Errorf("the backup taken after the restart holds theme %q, want the changed value", got)
 		}
 	})
 }
