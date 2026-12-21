@@ -114,6 +114,7 @@ type CheckActions struct {
 
 // FieldProps are the props of a field node. One line the person types in.
 type FieldProps struct {
+	Label       string            `json:"label,omitempty"`
 	Placeholder string            `json:"placeholder,omitempty"`
 	Value       string            `json:"value,omitempty"`
 	Clears      bool              `json:"clears,omitempty"`
@@ -141,8 +142,80 @@ type ButtonActions struct {
 	Press string `json:"press,omitempty"`
 }
 
+// FormProps are the props of a form node. Groups fields, checks and choices into one submit.
+type FormProps struct {
+	Gap     Gap               `json:"gap,omitempty"`
+	Submit  string            `json:"submit,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+	Actions FormActions       `json:"actions,omitempty"`
+}
+
+type FormActions struct {
+	Submit string `json:"submit,omitempty"`
+}
+
+// ChoiceProps are the props of a choice node. A question where the person picks one choice, or several with multiple.
+type ChoiceProps struct {
+	Label       string            `json:"label,omitempty"`
+	Options     []string          `json:"options"`
+	Multiple    bool              `json:"multiple,omitempty"`
+	Value       string            `json:"value,omitempty"`
+	Recommended string            `json:"recommended,omitempty"`
+	Drag        bool              `json:"drag,omitempty"`
+	Drop        string            `json:"drop,omitempty"`
+	Keys        map[string]string `json:"keys,omitempty"`
+	Actions     ChoiceActions     `json:"actions,omitempty"`
+}
+
+type ChoiceActions struct {
+	Change string `json:"change,omitempty"`
+}
+
+// StepsProps are the props of a steps node. Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
+type StepsProps struct {
+	Submit  string            `json:"submit,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+	Actions StepsActions      `json:"actions,omitempty"`
+}
+
+type StepsActions struct {
+	Submit string `json:"submit,omitempty"`
+}
+
+// FactsProps are the props of a facts node. Label and value pairs, aligned in two columns.
+type FactsProps struct {
+	Rows [][]string        `json:"rows"`
+	Drag bool              `json:"drag,omitempty"`
+	Drop string            `json:"drop,omitempty"`
+	Keys map[string]string `json:"keys,omitempty"`
+}
+
+// TableProps are the props of a table node. Rows of cells under column headings.
+type TableProps struct {
+	Caption string            `json:"caption,omitempty"`
+	Head    []string          `json:"head"`
+	Rows    [][]string        `json:"rows"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+}
+
+// MediaProps are the props of a media node. A picture or an audio clip from a file path.
+type MediaProps struct {
+	Src     string            `json:"src"`
+	Alt     string            `json:"alt,omitempty"`
+	Caption string            `json:"caption,omitempty"`
+	Drag    bool              `json:"drag,omitempty"`
+	Drop    string            `json:"drop,omitempty"`
+	Keys    map[string]string `json:"keys,omitempty"`
+}
+
 // Kinds are the kinds attn draws, in the catalog's order.
-var Kinds = []string{"row", "col", "card", "text", "md", "badge", "date", "check", "field", "button"}
+var Kinds = []string{"row", "col", "card", "text", "md", "badge", "date", "check", "field", "button", "form", "choice", "steps", "facts", "table", "media"}
 
 // NewProps is an empty props value of kind, to decode a node's props into.
 func NewProps(kind string) (any, bool) {
@@ -167,6 +240,18 @@ func NewProps(kind string) (any, bool) {
 		return &FieldProps{}, true
 	case "button":
 		return &ButtonProps{}, true
+	case "form":
+		return &FormProps{}, true
+	case "choice":
+		return &ChoiceProps{}, true
+	case "steps":
+		return &StepsProps{}, true
+	case "facts":
+		return &FactsProps{}, true
+	case "table":
+		return &TableProps{}, true
+	case "media":
+		return &MediaProps{}, true
 	}
 	return nil, false
 }

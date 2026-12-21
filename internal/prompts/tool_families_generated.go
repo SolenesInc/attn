@@ -59,6 +59,7 @@ var catalogFamilies = map[string]bool{
 	"settings":           true,
 	"skill":              true,
 	"state":              true,
+	"surface":            true,
 	"terminal":           true,
 	"ticket":             false,
 	"turn":               true,

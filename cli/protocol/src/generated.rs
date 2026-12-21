@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "139a225e6fef";
+pub const PROTOCOL_VERSION: &str = "f660911c661c";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -22397,6 +22397,182 @@ impl Default for SupportSnapshotResultMessage {
 }
 
 impl SupportSnapshotResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SurfaceActionMessage {
+    pub action: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<BTreeMap<String, serde_json::Value>>,
+    pub cmd: String,
+    pub node_id: String,
+    pub profile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub run_id: String,
+    pub surface: String,
+}
+
+impl Default for SurfaceActionMessage {
+    fn default() -> Self {
+        Self {
+            action: Default::default(),
+            args: Default::default(),
+            cmd: "surface_action".to_string(),
+            node_id: Default::default(),
+            profile_id: Default::default(),
+            request_id: Default::default(),
+            run_id: Default::default(),
+            surface: Default::default(),
+        }
+    }
+}
+
+impl SurfaceActionMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SurfaceActionResultEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<ModuleCommandOutcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    pub success: bool,
+}
+
+impl Default for SurfaceActionResultEvent {
+    fn default() -> Self {
+        Self {
+            error: Default::default(),
+            event: "surface_action_result".to_string(),
+            outcome: Default::default(),
+            reason: Default::default(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl SurfaceActionResultEvent {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceCloseResult {
+    pub closed: bool,
+    pub surface: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceListResult {
+    #[serde(deserialize_with = "null_as_default")]
+    pub surfaces: Vec<SurfaceListing>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceListing {
+    pub address: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_id: Option<String>,
+    pub nodes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streaming: Option<bool>,
+    pub surface: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceOpenResult {
+    pub address: String,
+    pub desktop_id: String,
+    pub nodes: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Vec<SurfaceRefusal>>,
+    pub surface: String,
+    pub tile_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfacePressResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missed: Option<Vec<String>>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceReadResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<BTreeMap<String, serde_json::Value>>,
+    pub nodes: i64,
+    pub plain: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Vec<SurfaceRefusal>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<bool>,
+    pub surface: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceRefusal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<i64>,
+    pub reason: String,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SurfaceShotResult {
+    pub file: String,
+    pub height: i64,
+    pub width: i64,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SurfaceStreamMessage {
+    pub cmd: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_focus: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionID>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+impl Default for SurfaceStreamMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "surface_stream".to_string(),
+            directory: Default::default(),
+            no_focus: Default::default(),
+            profile_id: Default::default(),
+            session_id: Default::default(),
+            surface: Default::default(),
+            title: Default::default(),
+        }
+    }
+}
+
+impl SurfaceStreamMessage {
     #[must_use]
     pub fn new() -> Self {
         Self::default()

@@ -83,11 +83,12 @@ A mark the person checks and unchecks.
 
 One line the person types in.
 
+- `label`: the heading above the field.
 - `placeholder`: the hint shown while it is empty.
 - `value`: its text, while the person is not in the field and has not typed in it.
 - `clears`: a submit empties it once the action's outcome is ok.
 - event `submit`: the person pressed Return. It hears text: what the person typed.
-- plain form: > then its text, or its placeholder.
+- plain form: its label, then > and its text or placeholder.
 
 ## button
 
@@ -97,3 +98,57 @@ A labelled button.
 - `look`: how strongly it draws: one of `plain`, `primary`, `quiet`, `danger`.
 - event `press`: the person pressed it.
 - plain form: the label in parentheses.
+
+## form
+
+Groups fields, checks and choices into one submit. It holds children.
+
+- `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
+- `submit`: the label of the form's submit button; leave out when a button inside submits the form.
+- event `submit`: the person submitted the form. It hears values: each input node's value under the form, by its id.
+- plain form: its children, each on its own line.
+
+## choice
+
+A question where the person picks one choice, or several with multiple.
+
+- `label`: the question above the choices.
+- `options`, required: the choices the person picks from.
+- `multiple`: the person may pick any number of choices instead of one.
+- `value`: the choice picked at first.
+- `recommended`: the choice marked as recommended.
+- event `change`: the person changed their pick. It hears value: the picked choice, or values when multiple is true.
+- plain form: its label, then numbered choices with (*) or [x] on picked ones.
+
+## steps
+
+Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending. It holds children.
+
+- `submit`: the label of the send button on the summary step (Send answers by default).
+- event `submit`: the person sent their answers from the summary step. It hears items: each child's verdict (kept, skipped or unseen) and answers by child id; values: all input values by node id.
+- plain form: each child under a numbered 1/N..N/N header.
+
+## facts
+
+Label and value pairs, aligned in two columns.
+
+- `rows`, required: pairs of [label, value] text.
+- plain form: each label: value on its own line.
+
+## table
+
+Rows of cells under column headings.
+
+- `caption`: an optional heading above the table.
+- `head`, required: the column headings.
+- `rows`, required: the rows, each a list of cell strings.
+- plain form: an aligned table of its headings and rows.
+
+## media
+
+A picture or an audio clip from a file path.
+
+- `src`, required: the path to a picture (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio clip (MP3, WAV, OGG, FLAC, M4A, AAC).
+- `alt`: what the media shows, drawn when the file cannot be shown and in the plain form.
+- `caption`: a caption below the media.
+- plain form: [media: alt or src] and its caption.

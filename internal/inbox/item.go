@@ -16,12 +16,13 @@ const (
 	Notice            Kind = "maintenance_prompt"
 	AutomationMessage Kind = "automation"
 	ViewAnswers       Kind = "view_answers"
+	SurfaceAnswers    Kind = "surface_answers"
 	ArtifactComments  Kind = "artifact_comments"
 )
 
 func UsersVoice(kind Kind, peer *Message) bool {
 	switch kind {
-	case AskAnswer, QuickCapture, Authorization, ViewAnswers, ArtifactComments:
+	case AskAnswer, QuickCapture, Authorization, ViewAnswers, SurfaceAnswers, ArtifactComments:
 		return true
 	case PeerMessage:
 		return peer != nil && peer.AsUser

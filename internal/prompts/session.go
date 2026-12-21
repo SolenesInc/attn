@@ -21,6 +21,7 @@ var (
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
 	viewsEnabled           = FlagField("views_enabled", "List views when the session launched with views_enabled on.")
 	modulesEnabled         = FlagField("modules_enabled", "List modules when the session launched with modules_enabled on.")
+	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces when the session launched with surfaces_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
@@ -115,12 +116,14 @@ func attnMapNode(launch, tools bool) Node {
 	artifactRows := []attnMapRow{{"artifact", []string{"artifact"}}}
 	viewRows := []attnMapRow{{"view", []string{"view"}}}
 	moduleRows := []attnMapRow{{"module", []string{"module"}}}
-	everyRow := slices.Concat(attnMapRows, artifactRows, viewRows, moduleRows)
+	surfaceRows := []attnMapRow{{"surface", []string{"surface"}}}
+	everyRow := slices.Concat(attnMapRows, artifactRows, viewRows, moduleRows, surfaceRows)
 	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
 	parts = append(parts, attnMapTable(attnMapRows, true)...)
 	parts = append(parts, When(Enabled(artifactsEnabled), Join("", attnMapTable(artifactRows, true)...)))
 	parts = append(parts, When(Enabled(viewsEnabled), Join("", attnMapTable(viewRows, true)...)))
 	parts = append(parts, When(Enabled(modulesEnabled), Join("", attnMapTable(moduleRows, true)...)))
+	parts = append(parts, When(Enabled(surfacesEnabled), Join("", attnMapTable(surfaceRows, true)...)))
 	return Trim(Join("", parts...))
 }
 
@@ -233,6 +236,7 @@ type Launch struct {
 	ToolVents              bool
 	Views                  bool
 	Modules                bool
+	Surfaces               bool
 	Artifacts              bool
 	Crew                   string
 	Bot                    LaunchBot
@@ -258,6 +262,7 @@ func (l Launch) Values() Values {
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
 		viewsEnabled.Name:           strconv.FormatBool(l.Views),
 		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
+		surfacesEnabled.Name:        strconv.FormatBool(l.Surfaces),
 		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
 		crewPriming.Name:            l.Crew,
 		botName.Name:                l.Bot.Name,

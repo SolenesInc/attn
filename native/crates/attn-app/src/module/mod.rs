@@ -21,6 +21,18 @@ mod programs;
 
 pub(crate) use escape::unfocused as escape_unfocused;
 pub(crate) use programs::{Refusals, notices_read, unfocused as start_unfocused};
+
+pub(crate) fn escape_order(drawn: El, place: TileKey, leave_tile: bool) -> El {
+    escape::order(
+        drawn,
+        place,
+        if leave_tile {
+            escape::Last::LeaveTile
+        } else {
+            escape::Last::GiveBack
+        },
+    )
+}
 pub(crate) mod commands;
 mod pastes;
 use crate::sidebar::{actions, snooze};
@@ -98,8 +110,10 @@ impl Screen {
                 scripts.draw_screen(key, name, entry, &self.files, Some(&pictures), given)
             }
             Draws::Surface(data) => {
+                let pictures =
+                    (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
                 let from = format!("{}.{data}", self.module);
-                scripts.draw_surface_screen(key, name, &from, t.dark)
+                scripts.draw_surface_screen(key, name, &from, Some(&pictures), t.dark)
             }
         }
     }
@@ -391,6 +405,9 @@ pub(crate) fn held(state: &State) -> Option<String> {
     if !state.window.tiles_in_front() {
         return None;
     }
+    if let Some(tile) = crate::surface::held(state) {
+        return Some(tile);
+    }
     let holder = state.window.keyboard.as_ref()?;
     module_tiles(&state.facts)
         .find(|(key, _)| key.desktop == holder.desktop && key.tile == holder.pane)
@@ -424,18 +441,24 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
 
 pub(crate) fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
-    if !enabled(facts) {
-        return Vec::new();
+    let mut out: Vec<TileKey> = if enabled(facts) {
+        (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
+            .chain(
+                [At::Start, At::Middle, At::End]
+                    .into_iter()
+                    .flat_map(|at| title_bar_screens(state, at))
+                    .map(|s| title_bar_key(&s)),
+            )
+            .chain(module_tiles(facts).map(|(key, _)| key))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if crate::surface::enabled(facts) {
+        out.extend(crate::surface::tiles(facts).map(|(key, _)| key));
+        out.extend(crate::asks::panel::surface_places(state));
     }
-    (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
-        .chain(
-            [At::Start, At::Middle, At::End]
-                .into_iter()
-                .flat_map(|at| title_bar_screens(state, at))
-                .map(|s| title_bar_key(&s)),
-        )
-        .chain(module_tiles(facts).map(|(key, _)| key))
-        .collect()
+    out
 }
 
 /// The module screen drawn at `key` and the module version it runs, while its module runs.
@@ -453,27 +476,36 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
 }
 
 pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
-    if !enabled(&state.facts) {
-        return HashSet::new();
+    let mut shown: HashSet<TileKey> = HashSet::new();
+    if enabled(&state.facts) {
+        shown.extend(sidebar_in_view(state, tx).map(|s| sidebar_key(&s)));
+        if tx.window_visible() && crate::connection::shows_desktops(&state.facts.connection) {
+            shown.extend(
+                [At::Start, At::Middle, At::End]
+                    .into_iter()
+                    .flat_map(|at| title_bar_screens(state, at))
+                    .map(|s| title_bar_key(&s)),
+            );
+        }
+        if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
+            shown.extend(
+                module_tiles(&state.facts)
+                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                    .map(|(key, _)| key),
+            );
+        }
     }
-    let mut shown: HashSet<TileKey> = sidebar_in_view(state, tx)
-        .map(|s| sidebar_key(&s))
-        .into_iter()
-        .collect();
-    if tx.window_visible() && crate::connection::shows_desktops(&state.facts.connection) {
-        shown.extend(
-            [At::Start, At::Middle, At::End]
-                .into_iter()
-                .flat_map(|at| title_bar_screens(state, at))
-                .map(|s| title_bar_key(&s)),
-        );
-    }
-    if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
-        shown.extend(
-            module_tiles(&state.facts)
-                .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
-                .map(|(key, _)| key),
-        );
+    if crate::surface::enabled(&state.facts) {
+        if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
+            shown.extend(
+                crate::surface::tiles(&state.facts)
+                    .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
+                    .map(|(key, _)| key),
+            );
+        }
+        if let Some((place, _)) = crate::asks::panel::shown_surface(state) {
+            shown.insert(place);
+        }
     }
     shown
 }
@@ -538,6 +570,22 @@ impl Feed {
             changes.push(Change::remove(path(&["attn", name, key])));
         }
         *old = now;
+    }
+
+    fn feed_surfaces(&mut self, facts: &Facts) -> Vec<Change> {
+        let mut changes = Vec::new();
+        if self.profile.as_deref() != Some(facts.profiles.selected.as_str()) {
+            self.profile = Some(facts.profiles.selected.clone());
+            for module in std::mem::take(&mut self.module_data).into_keys() {
+                changes.push(Change::remove(path(&[&module])));
+            }
+            self.module_data_at = 0;
+        }
+        if at(&facts.module_data) != self.module_data_at {
+            self.module_data_at = at(&facts.module_data);
+            self.own_data(facts, &mut changes);
+        }
+        changes
     }
 
     fn feed(&mut self, facts: &Facts, seen: Seen) -> Vec<Change> {
@@ -859,7 +907,17 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
 }
 
 pub(crate) fn feed(state: &mut State, tx: &Tx) {
-    if !enabled(&state.facts) {
+    let modules_on = enabled(&state.facts);
+    let surfaces_on = crate::surface::enabled(&state.facts);
+    if !modules_on && !surfaces_on {
+        return;
+    }
+    (state.views.scripts).show_surfaces(surfaces_on);
+    if !modules_on {
+        let changes = state.modules.feed_surfaces(&state.facts);
+        if !changes.is_empty() {
+            state.views.scripts.apply(changes);
+        }
         return;
     }
     let seen = Seen {
@@ -875,7 +933,6 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
     };
-    (state.views.scripts).show_surfaces(setting::on(&state.facts.settings, SURFACES));
     let changes = state.modules.feed(&state.facts, seen);
     state
         .module_starts
@@ -940,6 +997,9 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         args,
         outcome,
     } = called;
+    if owner.as_deref() == Some(crate::surface::OWNER) {
+        return crate::surface::act(state, command, &args, outcome, tx);
+    }
     if let Some(module) = owner {
         return run_command(state, module, command, &args, outcome, tx);
     }

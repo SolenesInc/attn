@@ -60,6 +60,7 @@ func topLevelCommands() []topLevelCommand {
 		{names: []string{"_reverse-bridge"}, run: runReverseBridge, unrecorded: true},
 		{names: []string{"_probe-tui"}, run: runProbeTUI},
 		{names: []string{"_run-command"}, run: runWithoutDaemon, checks: checkNothing, unrecorded: true},
+		{names: []string{"_surface-plain"}, run: func() { runSurfacePlain(os.Args[2:]) }, checks: checkNothing, unrecorded: true},
 		{names: []string{script.Command}, run: runScript, checks: checkNothing, unrecorded: true},
 	}
 }

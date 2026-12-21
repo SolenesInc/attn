@@ -1020,6 +1020,7 @@ pub(crate) fn tile_kind_label(kind: &str) -> &str {
         crate::machines::KIND => "Machines",
         crate::artifact::tile::KIND => "Artifact",
         crate::module::KIND => "Module",
+        crate::surface::KIND => "Surface",
         other => other,
     }
 }
@@ -1325,6 +1326,15 @@ fn tile(leaf: &Leaf, cx: &TileCx) -> El {
         }
         (LeafKind::Tile { kind, params, .. }, _) if kind == crate::module::KIND => {
             crate::module::tile_body(
+                cx.state,
+                &desktop.id,
+                &leaf.id,
+                params.as_deref().unwrap_or(""),
+                t,
+            )
+        }
+        (LeafKind::Tile { kind, params, .. }, _) if kind == crate::surface::KIND => {
+            crate::surface::tile_body(
                 cx.state,
                 &desktop.id,
                 &leaf.id,

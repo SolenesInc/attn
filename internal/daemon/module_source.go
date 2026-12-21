@@ -329,6 +329,7 @@ func moduleSourceEvent(profile string, source modules.Source) protocol.ModuleSou
 }
 
 func (d *Daemon) sendModuleSources(client *wsClient) {
+	d.sendSessionSurfaces(client)
 	profile := client.selectedProfile()
 	if profile == "" || !d.on(setting.ModulesEnabled) {
 		return

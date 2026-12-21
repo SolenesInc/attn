@@ -228,6 +228,8 @@ var Placements = map[string][]Placement{
 	"state":                          {Placement{LocatorHere, ""}},
 	"stop":                           {Placement{LocatorHere, ""}},
 	"supply_outpost_build":           {Placement{LocatorMachine, "host"}},
+	"surface_action":                 {Placement{LocatorHome, ""}},
+	"surface_stream":                 {Placement{LocatorHome, ""}},
 	"terminal_exited":                {Placement{LocatorHome, ""}},
 	"terminal_kill":                  {Placement{LocatorTerminal, "terminal_id"}},
 	"terminal_launch":                {Placement{LocatorTerminal, "terminal_id"}},
@@ -2803,6 +2805,30 @@ func (m SupplyOutpostBuildMessage) Placement() Placement {
 
 func (m SupplyOutpostBuildMessage) Locate() string {
 	return string(m.Host)
+}
+
+func (SurfaceActionMessage) CommandName() string {
+	return "surface_action"
+}
+
+func (m SurfaceActionMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SurfaceActionMessage) Locate() string {
+	return ""
+}
+
+func (SurfaceStreamMessage) CommandName() string {
+	return "surface_stream"
+}
+
+func (m SurfaceStreamMessage) Placement() Placement {
+	return Placement{LocatorHome, ""}
+}
+
+func (m SurfaceStreamMessage) Locate() string {
+	return ""
 }
 
 func (TerminalExitedMessage) CommandName() string {

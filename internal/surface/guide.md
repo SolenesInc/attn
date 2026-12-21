@@ -1,0 +1,101 @@
+# Show a surface for one task
+
+A surface is a tree of built-in UI nodes that attn draws in a tile beside your session, or beside a question in an ask. You describe the nodes in JSON, and attn handles layout, themes, keyboard navigation, typing, and sending the person's answers back to your inbox.
+
+## When to use a surface, a module, or an ask
+
+- **Surface** (`attn surface`): one task in this session — stepping through items one at a time, reviewing a table or facts, filling out a form, or streaming live status from a short script. Lives with your session and closes when your session closes.
+- **Ask** (`attn ask`): a decision the person answers in their own time in the asks view (and on the phone). You can link a live surface from an ask with `[label](attn://surface/<id>)` to draw it beside the question.
+- **Module** (`attn module`): persistent UI that belongs to the profile across sessions — a sidebar, a board with saved data, or a tool opened from the palette.
+
+## Opening a surface from a file
+
+Write a JSON file (one object with `title` and `nodes`, or JSON Lines with `{"nodes": [...]}` / `{"ops": [...]}`), then open it:
+
+```sh
+attn surface open review.surface.json
+```
+
+`attn surface open` opens the tile beside your session and prints its id (such as `sf-7k3f9m`) and address (`attn://surface/sf-7k3f9m`). Pass `--id sf-7k3f9m` to update that surface in place without opening a second tile. Outside attn, `attn surface open review.surface.json` prints the surface's plain form to standard output.
+
+When the person submits a `form` or finishes a `steps` surface (and no live script is attached), attn delivers their answers directly to your session's inbox and saves them so `attn surface read <id>` shows them too.
+
+## Example: stepping through items one at a time (`steps`)
+
+Use `steps` when the person should go through several items one by one with progress, keyboard shortcuts (`Enter` keeps and advances, `s` skips, `Left`/`Right` step, `1`–`9` pick choices, `e` edits a field), and a summary before sending:
+
+```json
+{
+  "title": "Review release items",
+  "nodes": [
+    {
+      "id": "review",
+      "k": "steps",
+      "p": {"submit": "Send decisions"},
+      "c": [
+        {
+          "id": "item-1",
+          "k": "col",
+          "p": {"head": "1. Retry uploads on 503"},
+          "c": [
+            {"id": "item-1.facts", "k": "facts", "p": {"rows": [["File", "upload.go"], ["Risk", "Low"]]}},
+            {"id": "item-1.pick", "k": "choice", "p": {"label": "Ship in 2.4?", "options": ["Include", "Defer"], "recommended": "Include"}},
+            {"id": "item-1.note", "k": "field", "p": {"label": "Note", "placeholder": "Optional note"}}
+          ]
+        },
+        {
+          "id": "item-2",
+          "k": "col",
+          "p": {"head": "2. Drop legacy v1 endpoint"},
+          "c": [
+            {"id": "item-2.facts", "k": "facts", "p": {"rows": [["File", "api.go"], ["Risk", "High"]]}},
+            {"id": "item-2.pick", "k": "choice", "p": {"label": "Ship in 2.4?", "options": ["Include", "Defer"], "recommended": "Defer"}},
+            {"id": "item-2.note", "k": "field", "p": {"label": "Note", "placeholder": "Optional note"}}
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+## Example: a form
+
+```json
+{
+  "title": "Deploy settings",
+  "nodes": [
+    {
+      "id": "deploy",
+      "k": "form",
+      "p": {"submit": "Submit"},
+      "c": [
+        {"id": "env", "k": "choice", "p": {"label": "Environment", "options": ["staging", "production"], "recommended": "staging"}},
+        {"id": "tag", "k": "field", "p": {"label": "Release tag", "placeholder": "v2.4.0"}},
+        {"id": "notify", "k": "check", "p": {"label": "Notify Slack", "checked": true}}
+      ]
+    }
+  ]
+}
+```
+
+## Checking and driving a surface
+
+- `attn surface read <id>` — prints the plain form of the surface right now, plus any submitted answers. Also accepts `<module>/<surface>` or `--path <file>`.
+- `attn surface shot <id> [--to file.png]` — saves a PNG screenshot of the tile as the person sees it, so you can inspect your layout.
+- `attn surface press <id> <keys...>` — sends keys (`Right`, `Enter`, `s`, `1`, `Escape`, ...) or `--at x,y` / `--from x,y --to x,y` to test interactions, then take another `shot`.
+- `attn surface ls` — lists open session surfaces in this profile.
+- `attn surface close <id>` — closes the surface and its tile.
+
+## Streaming from a live script
+
+Pipe JSON Lines into `attn surface open` (with no file, or `-`) to drive a live surface and receive actions back on standard output:
+
+- Write `{"hello": 1}` to hear `{"hello": 1, "version": 2, "kinds": [...]}`.
+- Write `{"surface": "main", "nodes": [...]}` or `{"surface": "main", "ops": [...]}` to update the tree atomically.
+- Read `{"call": "<run>", "command": "<action>", "args": {...}}` when the person acts, then write `{"done": "<run>", "outcome": "ok"}` (or `"refused"` with `"reason"`).
+- Read `{"closed": "<surface>"}` followed by EOF when the person closes the tile.
+
+## Linking a surface from an ask
+
+Open the surface first with `attn surface open`, then link its address in the ask markdown: `[inspect items](attn://surface/sf-7k3f9m)`. The app draws the surface beside the ask's questions.

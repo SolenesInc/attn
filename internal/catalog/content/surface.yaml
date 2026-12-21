@@ -1,0 +1,138 @@
+# The surface family: one-task surfaces owned by a session or streamed from a script outside a module.
+groups:
+  - name: surface
+    usage: "<command>"
+    summary: "open, read, check, press and close one-task surfaces"
+    map:
+      setting: surfaces_enabled
+      rows:
+        - {need: "Show a one-task surface", tools: [surface_guide]}
+    doc: |
+      A surface is a tree of attn's built-in UI nodes that an agent or script describes as JSON, drawn in a tile beside the calling session and closed when the session closes. Use a surface for one task (a form, stepping through items one at a time, a table, facts, media, or a live script); use an ask for a decision the user answers in their own time (linking `attn://surface/<id>` to draw a surface beside the question); use a module for persistent UI across sessions. Outside attn, `attn surface open` prints the surface's plain form. Requires the experimental setting `surfaces_enabled`.
+    flags:
+      - {name: profile, placeholder: "<name|id>", doc: "the surfaces of this profile; required outside attn when several profiles exist"}
+      - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
+    sections:
+      - title: Opening and closing surfaces
+        commands: [surface guide, surface open, surface ls, surface close]
+      - title: Reading, seeing and pressing
+        commands: [surface read, surface shot, surface press]
+
+commands:
+  - name: surface guide
+    summary: read when to use a surface, a module or an ask, and how to write a surface
+    runs: here
+    grant: any
+    effect: read
+    upfront: true
+    doc: |
+      Returns the surface guide: when to choose a surface, a module or an ask, how to write a surface file or stream lines from a script, working examples for forms and stepping through items one at a time (`steps`), how to link a surface from an ask, and every kind attn draws. With `kinds`, returns the catalog of kinds alone.
+    args:
+      - {name: part, type: name, cli: pos, placeholder: "kinds", doc: "kinds, for the catalog of node kinds alone"}
+    errors:
+      - {code: not_found, fix: "Pass kinds, or leave the part out."}
+
+  - name: surface open
+    summary: open or update a session surface from a file or stdin
+    runs: home
+    grant: full
+    effect: record
+    doc: |
+      Reads surface frames from `path` (a single JSON object with `nodes`/`ops`, or JSON Lines) and shows the surface in a tile beside your session, returning its id (such as `sf-7k3f9m`) and `attn://surface/<id>` address. Pass `id` to update an existing surface in place without opening another tile. When the user submits a `form` or finishes `steps` with no script attached, their answers go to your session's inbox. On the CLI, omitting `path` or passing `-` streams lines bidirectionally over stdin/stdout (`hello`, `ops`/`nodes`, `call`/`done`, and `closed` when the tile closes). Outside attn, prints the surface's plain form.
+    args:
+      - {name: path, type: path, cli: pos, placeholder: "<file|->", doc: "surface JSON or JSONL file; leave out or pass - on the CLI to stream from stdin"}
+      - {name: title, type: text, cli: "--title", placeholder: "<title>", doc: "title shown on the tile"}
+      - {name: id, type: name, cli: "--id", placeholder: "<surface>", doc: "existing session surface id to update in place"}
+      - {name: no_focus, type: bool, cli: "--no-focus", doc: "open the tile without moving keyboard focus to it"}
+      - {name: plain, type: bool, cli: "--plain", cli_only: true, doc: "print the plain form locally without connecting to attn"}
+    result: SurfaceOpenResult
+    receipt: [surface, address, tile_id, nodes]
+    errors:
+      - {code: not_found, fix: "Check the file path or surface id."}
+      - {code: bad_value, fix: "Fix the JSON or frame syntax in the input."}
+      - {code: refused, fix: "Check the message; turn on surfaces_enabled if surfaces are off."}
+
+  - name: surface ls
+    summary: list open session surfaces in this profile
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Lists every live session surface in this profile, with its id, title, address, owning session, tile, node count, and whether a script stream is attached.
+    result: SurfaceListResult
+
+  - name: surface read
+    summary: read a surface as plain text and see any submitted answers
+    runs: home
+    grant: full
+    effect: read
+    anyone: true
+    doc: |
+      Returns the plain form of what a surface shows now, plus any answers the user submitted. Pass a session surface id (such as `sf-7k3f9m`), a module surface (`<module>/<data>`), or `path` for a surface file.
+    args:
+      - {name: surface, type: name, cli: pos, one_of: target, placeholder: "<id|module/surface>", doc: "a session surface id or <module>/<data>"}
+      - {name: path, type: path, cli: "--path", one_of: target, placeholder: "<file>", doc: "a surface file to read as plain text"}
+    result: SurfaceReadResult
+    errors:
+      - {code: no_target, usage: true, fix: "Pass {surface} or {path}."}
+      - {code: not_found, fix: "Name a surface listed by surface_ls, a module surface, or an existing file."}
+
+  - name: surface shot
+    summary: take a picture of a surface's tile
+    runs: home
+    grant: full
+    effect: act
+    upfront: true
+    doc: |
+      Saves a PNG of the tile showing the surface, in the state the user sees now, and returns the file and its size. Through attn's tools it returns the picture too when your harness displays tool images. The picture is one pixel a point, matching the coordinates `surface_press` takes. Pass a session surface id (such as `sf-7k3f9m`) or `<module>/<screen>`.
+    args:
+      - {name: surface, type: name, required: true, cli: pos, placeholder: "<id|module/screen>", doc: "a session surface id or <module>/<screen>"}
+      - {name: to, type: path, cli: "--to", placeholder: "<file.png>", doc: "where to save the PNG"}
+    result: SurfaceShotResult
+    receipt: [file, width, height]
+    picture: file
+    errors:
+      - {code: not_found, fix: "Name a surface listed by surface_ls or a module surface screen."}
+      - {code: not_shown, fix: "Show the tile first (with surface_open or in the app), then try again."}
+      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: bad_capture, fix: "Take the picture again."}
+      - {code: write_failed, fix: "Pass a {to} in a folder you can write to."}
+
+  - name: surface press
+    summary: press keys, or move, press or drag the pointer, in a surface's tile
+    runs: home
+    grant: full
+    effect: act
+    doc: |
+      Presses keys or pointer points in the tile showing `surface`, as the user's input would, while the user keeps the keyboard and pointer. Pass `keys` (Up, Down, Left, Right, Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Space, or one character, with optional `Shift+`), `hover`, `at`, or `from` with `to` in points from the tile's top left. Returns any keys nothing in the tile took. Take a `surface_shot` to see the result.
+    args:
+      - {name: surface, type: name, required: true, cli: pos, placeholder: "<id|module/screen>", doc: "a session surface id or <module>/<screen>"}
+      - {name: keys, type: text, list: true, cli: rest, one_of: input, placeholder: "<key>", doc: "the keys to press, in order"}
+      - {name: hover, type: tile_point, cli: "--hover", one_of: input, doc: "the point to move the pointer to, with no button down"}
+      - {name: at, type: tile_point, cli: "--at", one_of: input, doc: "the point to press"}
+      - {name: from, type: tile_point, cli: "--from", one_of: input, doc: "where a drag starts; pass to with it"}
+      - {name: to, type: tile_point, cli: "--to", doc: "where a drag ends"}
+    result: SurfacePressResult
+    receipt: [missed]
+    errors:
+      - {code: not_found, fix: "Name a surface listed by surface_ls or a module surface screen."}
+      - {code: not_shown, fix: "Show the tile first (with surface_open or in the app), then try again."}
+      - {code: app_unavailable, fix: "The app did not answer: ask the user to show the tile in a visible window, then try again."}
+      - {code: unknown_key, fix: "Use a key name the message lists."}
+      - {code: refused, fix: "The tile refused the press; the message says why."}
+
+  - name: surface close
+    summary: close a session surface and remove its tile
+    runs: home
+    grant: full
+    effect: act
+    anyone: true
+    doc: |
+      Closes a session surface, removes its tile from its desktop, and tells any attached script stream that the surface closed.
+    args:
+      - {name: surface, type: name, required: true, cli: pos, placeholder: "<id>", doc: "the session surface id to close"}
+    result: SurfaceCloseResult
+    receipt: [surface, closed]
+    errors:
+      - {code: not_found, fix: "Name a surface listed by surface_ls."}

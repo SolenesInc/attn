@@ -5290,6 +5290,100 @@ model ModuleDataChangedEvent {
   changes: ModuleDataChange[];
 }
 
+// One op or node refused while applying a surface frame.
+model SurfaceRefusal {
+  `op`?: int32;
+  id?: string;
+  reason: string;
+}
+
+// Result of opening or updating a session surface from a file.
+model SurfaceOpenResult {
+  surface: string;
+  title?: string;
+  address: string;
+  desktop_id: string;
+  tile_id: string;
+  nodes: int32;
+  refused?: SurfaceRefusal[];
+}
+
+// Result of reading a surface's plain form and any submitted answers.
+model SurfaceReadResult {
+  surface: string;
+  title?: string;
+  plain: string;
+  nodes: int32;
+  shown?: boolean;
+  answers?: Record<unknown>;
+  refused?: SurfaceRefusal[];
+}
+
+// One open session surface in the profile.
+model SurfaceListing {
+  surface: string;
+  title?: string;
+  address: string;
+  session_id?: SessionID;
+  desktop_id?: string;
+  tile_id?: string;
+  nodes: int32;
+  streaming?: boolean;
+}
+
+model SurfaceListResult {
+  surfaces: SurfaceListing[];
+}
+
+model SurfaceCloseResult {
+  surface: string;
+  closed: boolean;
+}
+
+model SurfaceShotResult {
+  file: string;
+  width: int32;
+  height: int32;
+}
+
+model SurfacePressResult {
+  missed?: string[];
+}
+
+// An app runs an action on a session surface (outside any module) for the person.
+@extension("x-on", #{ home: true })
+model SurfaceActionMessage {
+  cmd: "surface_action";
+  profile_id: string;
+  surface: string;
+  action: string;
+  node_id: string;
+  args?: Record<unknown>;
+  run_id: string;
+  request_id?: string;
+}
+
+model SurfaceActionResultEvent {
+  event: "surface_action_result";
+  request_id?: string;
+  success: boolean;
+  outcome?: ModuleCommandOutcome;
+  reason?: string;
+  error?: string;
+}
+
+// Opens a bidirectional line stream for a script outside a module to draw a session surface and hear actions and close.
+@extension("x-on", #{ home: true })
+model SurfaceStreamMessage {
+  cmd: "surface_stream";
+  profile_id?: string;
+  session_id?: SessionID;
+  surface?: string;
+  title?: string;
+  directory?: string;
+  no_focus?: boolean;
+}
+
 enum MachineSignal {
   term,
   kill,

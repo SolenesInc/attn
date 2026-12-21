@@ -446,6 +446,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		}
 		d.evictProfileViewStoreSchemas(deleted.ID)
 		d.forgetProfileFollowRefusals(deleted.ID)
+		d.closeProfileSurfaces(deleted.ID)
 		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()
 		if err != nil {
@@ -526,6 +527,7 @@ func (d *Daemon) handleDesktopClose(client *wsClient, msg *protocol.DesktopClose
 					failures = append(failures, d.desktopSessionName(tile.SessionID)+": "+err.Error())
 				}
 			}
+			d.closeDesktopSurfaces(msg.DesktopID)
 			d.publishArrangementChanged(profile.ID)
 		})
 		if err != nil {
@@ -707,6 +709,9 @@ func (d *Daemon) handleDesktopMoveLeaf(client *wsClient, msg *protocol.DesktopMo
 			changed = append(changed, move.Target)
 		}
 		moved := leavesMoved(move)
+		if err == nil {
+			d.surfaceTilesMoved(moved)
+		}
 		return profileActionOutcome{desktops: changed, paneID: move.FinalLeafID, moved: moved, arranges: true, publish: func() {
 			d.publishArrangement(move.Source.ProfileID, moved)
 		}}, err
@@ -737,6 +742,9 @@ func layoutDockEdge(edge protocol.LayoutDockEdge) (layouttree.Direction, bool) {
 func (d *Daemon) handleDesktopRemoveLeaf(client *wsClient, msg *protocol.DesktopRemoveLeafMessage) {
 	d.runProfileAction(client, msg.Cmd, msg.RequestID, func() (profileActionOutcome, error) {
 		desktop, err := d.store.RemoveLeaf(msg.DesktopID, msg.LeafID)
+		if err == nil {
+			d.surfaceTileClosed(msg.DesktopID, msg.LeafID)
+		}
 		return d.desktopChanged(desktop), err
 	})
 }

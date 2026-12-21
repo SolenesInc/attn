@@ -36,6 +36,7 @@ const (
 	TileKindMachines TileKind = "machines"
 	TileKindArtifact TileKind = "artifact"
 	TileKindModule   TileKind = "module"
+	TileKindSurface  TileKind = "surface"
 )
 
 type ColumnTraits struct {

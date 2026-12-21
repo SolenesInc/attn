@@ -401,6 +401,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
                 line,
                 ..ModuleScreenReportMessage::new()
             }),
+            None if crate::surface::has_tile(state, &report.tile) => Ok(()),
             None => state.daemon.send(&ViewScriptReportMessage {
                 desktop_id: report.tile.desktop,
                 tile_id: report.tile.tile,

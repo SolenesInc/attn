@@ -1673,6 +1673,11 @@ pub(crate) fn follow_link(state: &mut State, key: &str, href: &str, tx: &mut Tx)
                 }
                 None => crate::artifact::open(state, artifact, at, true, tx),
             },
+            Some(crate::markdown::links::Target::Surface { id: surface }) => {
+                let anchor = tile_desktop(state, &id)
+                    .map(|(desktop, tile)| attn_client::TileKey { desktop, tile });
+                crate::surface::open_beside(state, anchor.as_ref(), surface, tx);
+            }
             Some(crate::markdown::links::Target::Local(abs)) => {
                 let session = agent::of(state, &id).map(|s| s.id.clone());
                 let machines = crate::machine::Machines::of(&state.facts);

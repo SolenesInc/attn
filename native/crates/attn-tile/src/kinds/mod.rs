@@ -10,7 +10,7 @@ use std::sync::Arc;
 use attn_ui::Tokens;
 use attn_ui::blocks::{Apart, Card, Inline, Stack};
 use attn_ui::system::{
-    Button, Check, FieldState, ListRow, Look, Type, line_box, tinted_pill, words,
+    Button, Check, FieldState, ListRow, Look, Radius, Type, line_box, rounded, tinted_pill, words,
 };
 use rune::{Color, DragPayload, El, KeyEvent, Tx};
 use rune_kit::TextInput;
@@ -18,12 +18,39 @@ use rune_kit::markdown::Markdown;
 use rune_luau::{Data, HostNode, NodeArgs};
 
 use crate::nodes::tokens;
+use crate::pictures::Shown as MediaShown;
 pub(crate) use catalog_generated as catalog;
 
 /// What one node's event runs, with the event's fields.
 pub(crate) type On<S> = Rc<dyn Fn(&mut S, &mut Tx, Vec<(&'static str, Data)>)>;
 pub(crate) type Edit<S> = Rc<dyn Fn(&mut S) -> &mut rune::TextEdit>;
 pub(crate) type Hook<S> = Rc<dyn Fn(&mut S)>;
+pub(crate) type Pick<S> = Rc<dyn Fn(&mut S, &mut Tx, String)>;
+pub(crate) type Jump<S> = Rc<dyn Fn(&mut S, &mut Tx, usize)>;
+pub(crate) type StepKey<S> = Rc<dyn Fn(&mut S, &KeyEvent, &mut Tx) -> bool>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StepVerdict {
+    Kept,
+    Skipped,
+}
+
+pub(crate) struct ChoiceParts<S> {
+    pub(crate) picked: Vec<String>,
+    pub(crate) on_pick: Pick<S>,
+}
+
+pub(crate) struct StepsParts<S> {
+    pub(crate) index: usize,
+    pub(crate) labels: Vec<String>,
+    pub(crate) verdicts: Vec<Option<StepVerdict>>,
+    pub(crate) on_prev: On<S>,
+    pub(crate) on_keep: On<S>,
+    pub(crate) on_skip: On<S>,
+    pub(crate) on_submit: On<S>,
+    pub(crate) on_jump: Jump<S>,
+    pub(crate) on_key: StepKey<S>,
+}
 
 /// A node's props, from a screen's call or from a surface's stored node.
 pub(crate) enum Props<'a> {
@@ -43,6 +70,40 @@ impl Props<'_> {
         match self {
             Props::Luau(args) => args.flag(name),
             Props::Data(props) => matches!(props.and_then(|p| p.get(name)), Some(Data::Bool(true))),
+        }
+    }
+
+    pub(crate) fn list(&self, name: &str) -> Vec<String> {
+        let data = match self {
+            Props::Luau(args) => args.data(name),
+            Props::Data(props) => props.and_then(|p| p.get(name)).cloned(),
+        };
+        match data {
+            Some(Data::List(items)) => items
+                .into_iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn rows(&self, name: &str) -> Vec<Vec<String>> {
+        let data = match self {
+            Props::Luau(args) => args.data(name),
+            Props::Data(props) => props.and_then(|p| p.get(name)).cloned(),
+        };
+        match data {
+            Some(Data::List(rows)) => rows
+                .into_iter()
+                .map(|row| match row {
+                    Data::List(cells) => cells
+                        .into_iter()
+                        .filter_map(|c| c.as_str().map(str::to_owned))
+                        .collect(),
+                    _ => Vec::new(),
+                })
+                .collect(),
+            _ => Vec::new(),
         }
     }
 }
@@ -67,6 +128,9 @@ pub(crate) struct Node<'a, S> {
     pub(crate) busy: bool,
     pub(crate) said: Option<String>,
     pub(crate) field: Option<FieldParts<S>>,
+    pub(crate) choice: Option<ChoiceParts<S>>,
+    pub(crate) steps: Option<StepsParts<S>>,
+    pub(crate) media: Option<MediaShown>,
 }
 
 pub(crate) fn apart(props: &Props) -> Apart {
@@ -121,6 +185,9 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
         busy,
         said,
         field,
+        choice,
+        steps,
+        media,
         ..
     } = node;
     let el: El = match kind {
@@ -230,7 +297,347 @@ pub(crate) fn build<S: 'static>(kind: &str, node: Node<S>) -> Result<El, String>
                 });
             }
             let field: El = line_box(input, FieldState::Ready, &t).into();
-            field.key(key)
+            match props.text("label") {
+                Some(label) if !label.is_empty() => Stack::tight()
+                    .key(key)
+                    .child(words(label.to_owned(), Type::Label, t.text_secondary))
+                    .child(field),
+                _ => field.key(key),
+            }
+        }
+        "form" => {
+            let mut stack = Stack::spaced(apart(&props))
+                .key(key.clone())
+                .children(children);
+            if let Some(submit_label) = props.text("submit").filter(|s| !s.is_empty()) {
+                let mut btn = Button::new(submit_label.to_owned()).look(Look::Primary);
+                if let Some(submit) = on("submit").filter(|_| !busy) {
+                    btn = btn.on_press_tx(move |s: &mut S, tx: &mut Tx| submit(s, tx, Vec::new()));
+                }
+                let submit_el: El = btn.build(&t).into();
+                stack = stack.child(
+                    Inline::spaced(Apart::Small).child(submit_el.key(format!("{key}.submit"))),
+                );
+            }
+            stack
+        }
+        "choice" => {
+            let options = props.list("options");
+            let multiple = props.flag("multiple");
+            let recommended = props.text("recommended").map(str::to_owned);
+            let picked = choice
+                .as_ref()
+                .map(|c| c.picked.clone())
+                .unwrap_or_else(|| {
+                    props
+                        .text("value")
+                        .map(|v| vec![v.to_owned()])
+                        .unwrap_or_default()
+                });
+            let on_pick = choice.as_ref().map(|c| c.on_pick.clone());
+            let mut stack = Stack::tight().key(key.clone());
+            if let Some(label) = props.text("label").filter(|l| !l.is_empty()) {
+                stack = stack.child(words(label.to_owned(), Type::Label, t.text_secondary));
+            }
+            for (i, opt) in options.iter().enumerate() {
+                let is_picked = picked.iter().any(|p| p == opt);
+                let mark = match (multiple, is_picked) {
+                    (true, true) => "[x]",
+                    (true, false) => "[ ]",
+                    (false, true) => "●",
+                    (false, false) => "○",
+                };
+                let mut row = rounded(
+                    Inline::spaced(Apart::Small)
+                        .key(format!("{key}.opt.{i}"))
+                        .role(if multiple { "checkbox" } else { "radio" })
+                        .label(opt.clone())
+                        .child(words(
+                            format!("{}. {mark}", i + 1),
+                            Type::Small,
+                            if is_picked {
+                                t.primary
+                            } else {
+                                t.text_tertiary
+                            },
+                        ))
+                        .child(
+                            words(opt.clone(), Type::Body, t.text_primary)
+                                .wrap()
+                                .min_w(0.0)
+                                .shrink(),
+                        ),
+                    Radius::Control,
+                );
+                if recommended.as_deref() == Some(opt.as_str()) {
+                    row = row.child(tinted_pill(
+                        format!("{key}.rec.{i}"),
+                        "Recommended".to_owned(),
+                        t.accent,
+                        &t,
+                    ));
+                }
+                if is_picked {
+                    row = row.fill(t.bg_selected).checked(true);
+                }
+                if let Some(pick) = on_pick.clone().filter(|_| !busy) {
+                    let value = opt.clone();
+                    row = row.on_press_tx(move |s: &mut S, tx: &mut Tx| pick(s, tx, value.clone()));
+                }
+                stack = stack.child(row);
+            }
+            if let Some(pick) = on_pick.filter(|_| !busy) {
+                let opts = options;
+                stack
+                    .focusable(true)
+                    .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
+                        let Some(name) = crate::nodes::key_name(k) else {
+                            return false;
+                        };
+                        if let Some(d) = name
+                            .chars()
+                            .next()
+                            .filter(|_| name.len() == 1)
+                            .and_then(|c| c.to_digit(10))
+                            && d >= 1
+                            && let Some(opt) = opts.get((d - 1) as usize)
+                        {
+                            pick(s, tx, opt.clone());
+                            return true;
+                        }
+                        false
+                    })
+            } else {
+                stack
+            }
+        }
+        "steps" => {
+            let total = children.len();
+            let Some(parts) = steps else {
+                return Ok(Stack::spaced(Apart::Normal).key(key).children(children));
+            };
+            let idx = parts.index.min(total);
+            let at_summary = idx >= total;
+            let header_text = if at_summary {
+                format!(
+                    "Summary — {total} item{}",
+                    if total == 1 { "" } else { "s" }
+                )
+            } else {
+                format!("Item {} of {total}", idx + 1)
+            };
+            let mut dots = Inline::spaced(Apart::Small);
+            for i in 0..total {
+                let verdict = parts.verdicts.get(i).copied().flatten();
+                let color = if i == idx {
+                    t.primary
+                } else if verdict == Some(StepVerdict::Kept) {
+                    t.success
+                } else if verdict == Some(StepVerdict::Skipped) {
+                    t.text_muted
+                } else {
+                    t.text_tertiary
+                };
+                let jump = parts.on_jump.clone();
+                let pill = tinted_pill(format!("{key}.dot.{i}"), format!("{}", i + 1), color, &t)
+                    .on_press_tx(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                dots = dots.child(pill);
+            }
+            let header = Inline::spaced(Apart::Normal)
+                .child(words(header_text, Type::Label, t.text_secondary))
+                .child(dots);
+
+            let body: El = if at_summary {
+                let mut summary = Stack::tight();
+                for (i, label) in parts.labels.iter().enumerate() {
+                    let verdict = match parts.verdicts.get(i).copied().flatten() {
+                        Some(StepVerdict::Kept) => ("kept", t.success),
+                        Some(StepVerdict::Skipped) => ("skipped", t.text_muted),
+                        None => ("unseen", t.text_tertiary),
+                    };
+                    let jump = parts.on_jump.clone();
+                    let row = Inline::spaced(Apart::Small)
+                        .key(format!("{key}.sum.{i}"))
+                        .child(words(
+                            format!("{}. {label}", i + 1),
+                            Type::Body,
+                            t.text_primary,
+                        ))
+                        .child(tinted_pill(
+                            format!("{key}.v.{i}"),
+                            verdict.0.to_owned(),
+                            verdict.1,
+                            &t,
+                        ))
+                        .on_press_tx(move |s: &mut S, tx: &mut Tx| jump(s, tx, i));
+                    summary = summary.child(row);
+                }
+                Card::new(format!("{key}.summary")).push(summary).build(&t)
+            } else {
+                children.into_iter().nth(idx).unwrap_or_else(rune::el)
+            };
+
+            let prev_on = parts.on_prev.clone();
+            let mut back_btn = Button::new("Back".to_owned()).look(Look::Quiet);
+            if idx > 0 && !busy {
+                back_btn =
+                    back_btn.on_press_tx(move |s: &mut S, tx: &mut Tx| prev_on(s, tx, Vec::new()));
+            }
+            let footer = if at_summary {
+                let submit_label = props.text("submit").unwrap_or("Send answers").to_owned();
+                let submit_on = parts.on_submit.clone();
+                let mut send_btn = Button::new(submit_label).look(Look::Primary);
+                if !busy {
+                    send_btn = send_btn
+                        .on_press_tx(move |s: &mut S, tx: &mut Tx| submit_on(s, tx, Vec::new()));
+                }
+                let back_el: El = back_btn.build(&t).into();
+                let send_el: El = send_btn.build(&t).into();
+                Inline::spaced(Apart::Small)
+                    .child(back_el.key(format!("{key}.back")))
+                    .child(send_el.key(format!("{key}.send")))
+            } else {
+                let skip_on = parts.on_skip.clone();
+                let keep_on = parts.on_keep.clone();
+                let mut skip_btn = Button::new("Skip".to_owned()).look(Look::Quiet);
+                let mut next_btn = Button::new(
+                    if idx + 1 == total {
+                        "Review & send"
+                    } else {
+                        "Keep & next"
+                    }
+                    .to_owned(),
+                )
+                .look(Look::Primary);
+                if !busy {
+                    skip_btn = skip_btn
+                        .on_press_tx(move |s: &mut S, tx: &mut Tx| skip_on(s, tx, Vec::new()));
+                    next_btn = next_btn
+                        .on_press_tx(move |s: &mut S, tx: &mut Tx| keep_on(s, tx, Vec::new()));
+                }
+                let back_el: El = back_btn.build(&t).into();
+                let skip_el: El = skip_btn.build(&t).into();
+                let next_el: El = next_btn.build(&t).into();
+                Inline::spaced(Apart::Small)
+                    .child(back_el.key(format!("{key}.back")))
+                    .child(skip_el.key(format!("{key}.skip")))
+                    .child(next_el.key(format!("{key}.next")))
+            };
+
+            let on_key = parts.on_key;
+            Stack::spaced(Apart::Normal)
+                .key(key)
+                .child(header)
+                .child(body)
+                .child(footer)
+                .focusable(true)
+                .on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| on_key(s, k, tx))
+        }
+        "facts" => {
+            let mut stack = Stack::tight().key(key);
+            for (i, row) in props.rows("rows").into_iter().enumerate() {
+                let label = row.first().cloned().unwrap_or_default();
+                let value = row.get(1).cloned().unwrap_or_default();
+                stack = stack.child(
+                    Inline::spaced(Apart::Normal)
+                        .key(format!("fact.{i}"))
+                        .child(words(label, Type::Small, t.text_tertiary).min_w(110.0))
+                        .child(
+                            words(value, Type::Body, t.text_primary)
+                                .wrap()
+                                .min_w(0.0)
+                                .shrink(),
+                        ),
+                );
+            }
+            stack
+        }
+        "table" => {
+            let mut stack = Stack::tight().key(key.clone());
+            if let Some(caption) = props.text("caption").filter(|c| !c.is_empty()) {
+                stack = stack.child(words(caption.to_owned(), Type::Label, t.text_secondary));
+            }
+            let head = props.list("head");
+            if !head.is_empty() {
+                let mut hrow =
+                    Inline::spaced(Apart::Normal).border_sides([0.0, 0.0, 1.0, 0.0], t.border);
+                for cell in &head {
+                    hrow = hrow.child(
+                        words(cell.clone(), Type::Label, t.text_secondary)
+                            .grow_from(1.0, 0.0)
+                            .min_w(0.0),
+                    );
+                }
+                stack = stack.child(hrow);
+            }
+            let cols = head.len();
+            for (r, row) in props.rows("rows").into_iter().enumerate() {
+                let mut drow = Inline::spaced(Apart::Normal)
+                    .key(format!("{key}.r.{r}"))
+                    .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle);
+                let count = cols.max(row.len());
+                for c in 0..count {
+                    let cell = row.get(c).cloned().unwrap_or_default();
+                    drow = drow.child(
+                        words(cell, Type::Body, t.text_primary)
+                            .wrap()
+                            .grow_from(1.0, 0.0)
+                            .min_w(0.0),
+                    );
+                }
+                stack = stack.child(drow);
+            }
+            stack
+        }
+        "media" => {
+            let src = props.text("src").unwrap_or_default();
+            let alt = props.text("alt").filter(|a| !a.is_empty()).unwrap_or(src);
+            let is_audio = is_audio_src(src);
+            let main: El = if is_audio {
+                Card::new(format!("{key}.audio"))
+                    .push(
+                        Inline::spaced(Apart::Small)
+                            .child(tinted_pill(
+                                format!("{key}.kind"),
+                                "Audio".to_owned(),
+                                t.accent,
+                                &t,
+                            ))
+                            .child(words(alt.to_owned(), Type::Body, t.text_primary).wrap()),
+                    )
+                    .build(&t)
+            } else {
+                let frame = rounded(
+                    rune::el()
+                        .w(320.0)
+                        .h(200.0)
+                        .role("image")
+                        .label(alt.to_owned()),
+                    Radius::Control,
+                );
+                match media {
+                    Some(MediaShown::Image(image)) => {
+                        frame.pixels_fit(image.pixels(), rune::SurfaceFit::Fit)
+                    }
+                    Some(MediaShown::Coming) => frame.fill(t.bg_tile).center().child(words(
+                        "Loading…".to_owned(),
+                        Type::Small,
+                        t.text_muted,
+                    )),
+                    _ => frame.fill(t.bg_tile).center().child(words(
+                        alt.to_owned(),
+                        Type::Small,
+                        t.text_muted,
+                    )),
+                }
+            };
+            match props.text("caption").filter(|c| !c.is_empty()) {
+                Some(caption) => Stack::tight()
+                    .key(key)
+                    .child(main)
+                    .child(words(caption.to_owned(), Type::Small, t.text_tertiary).wrap()),
+                None => main.key(key),
+            }
         }
         other => return Err(format!("no kind \"{other}\"")),
     };
@@ -391,10 +798,20 @@ pub(crate) fn nodes<S: 'static>() -> Vec<HostNode> {
                         busy: false,
                         said: None,
                         field: None,
+                        choice: None,
+                        steps: None,
+                        media: None,
                     },
                 )
             })
             .props(known(spec))
         })
         .collect()
+}
+
+pub(crate) fn is_audio_src(src: &str) -> bool {
+    let lower = src.to_ascii_lowercase();
+    [".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
 }

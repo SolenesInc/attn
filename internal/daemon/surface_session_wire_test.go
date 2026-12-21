@@ -1,0 +1,307 @@
+package daemon_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/command"
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/layouttree"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+func runSurface[T any](t *testing.T, cli *client.Client, session protocol.SessionID, name string, args any) T {
+	t.Helper()
+	var out T
+	if err := cli.RunCommand(name, session, args, &out); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return out
+}
+
+func TestSessionSurfaceOpensFromFileSubmitsToInboxAndClosesWithSession(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "surfaces_enabled", "true")
+	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
+	agent := w.Launched(asker)
+	app.TypeLine(asker, "open the deploy form")
+	agent.Prompted()
+	agent.Reply("Opening the form. <!-- attn:state=waiting_input -->")
+
+	dir := t.TempDir()
+	file := filepath.Join(dir, "deploy.surface.json")
+	doc := `{
+		"title": "Deploy form",
+		"nodes": [
+			{"id": "f", "k": "form", "p": {"submit": "Ship"}, "c": [
+				{"id": "env", "k": "choice", "p": {"label": "Environment", "options": ["staging", "prod"], "recommended": "staging"}},
+				{"id": "tag", "k": "field", "p": {"label": "Tag", "placeholder": "v2.0"}},
+				{"id": "ok", "k": "check", "p": {"label": "Notify", "checked": true}}
+			]}
+		]
+	}`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mark := len(app.Log())
+	opened := runSurface[protocol.SurfaceOpenResult](t, cli, protocol.SessionID(asker), "surface open", command.SurfaceOpenArgs{
+		Path: file,
+	})
+	if !strings.HasPrefix(opened.Surface, "sf-") {
+		t.Fatalf("opened surface id = %q, want sf-...", opened.Surface)
+	}
+	if opened.Address != "attn://surface/"+opened.Surface {
+		t.Fatalf("address = %q, want attn://surface/%s", opened.Address, opened.Surface)
+	}
+	if opened.Nodes != 4 {
+		t.Fatalf("nodes = %d, want 4", opened.Nodes)
+	}
+
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "_surface" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return len(c.Path) >= 3 && c.Path[0] == opened.Surface && c.Path[1] == "nodes" && c.Path[2] == "f"
+		})
+	})
+
+	read := runSurface[protocol.SurfaceReadResult](t, cli, protocol.SessionID(asker), "surface read", command.SurfaceReadArgs{
+		Surface: opened.Surface,
+	})
+	for _, want := range []string{"Environment", "1. ( ) staging (recommended)", "Tag", "> v2.0", "[x] Notify", "(Ship)"} {
+		if !strings.Contains(read.Plain, want) {
+			t.Errorf("plain form missing %q:\n%s", want, read.Plain)
+		}
+	}
+
+	reqID := "act-" + uuid.NewString()[:8]
+	actionMark := len(app.Log())
+	app.Send(protocol.SurfaceActionMessage{
+		Cmd:       protocol.CmdSurfaceAction,
+		ProfileID: app.SelectedProfile(),
+		Surface:   opened.Surface,
+		Action:    "submit",
+		NodeID:    "f",
+		RunID:     "run-1",
+		RequestID: protocol.Ptr(reqID),
+		Args: protocol.RecordUnknown{
+			"surface": opened.Surface,
+			"id":      "f",
+			"values": map[string]any{
+				"env": "prod",
+				"tag": "v2.4.1",
+				"ok":  true,
+			},
+		},
+	})
+	res := testworld.AwaitSince(app, actionMark, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool {
+		return protocol.Deref(m.RequestID) == reqID
+	})
+	if !res.Success || res.Outcome == nil || *res.Outcome != protocol.ModuleCommandOutcomeOk {
+		t.Fatalf("surface_action result = %+v, want success/ok", res)
+	}
+
+	typed := agent.Prompted()
+	for _, want := range []string{"Deploy form", "prod", "v2.4.1"} {
+		if !strings.Contains(typed, want) {
+			t.Fatalf("expected submitted form value %q delivered to session inbox/prompt, got:\n%s", want, typed)
+		}
+	}
+
+	readAfter := runSurface[protocol.SurfaceReadResult](t, cli, protocol.SessionID(asker), "surface read", command.SurfaceReadArgs{
+		Surface: opened.Surface,
+	})
+	if len(readAfter.Answers) == 0 {
+		t.Fatalf("expected surface read to include submitted answers, got %+v", readAfter)
+	}
+
+	closeMark := len(app.Log())
+	if err := cli.Unregister(protocol.SessionID(asker)); err != nil {
+		t.Fatalf("unregister %s: %v", asker, err)
+	}
+	testworld.AwaitSince(app, closeMark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "_surface" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return len(c.Path) == 1 && c.Path[0] == opened.Surface && c.Value == nil
+		})
+	})
+
+	listed := runSurface[protocol.SurfaceListResult](t, cli, "", "surface ls", command.SurfaceLsArgs{})
+	if len(listed.Surfaces) != 0 {
+		t.Fatalf("expected 0 surfaces after session close, got %+v", listed.Surfaces)
+	}
+}
+
+func TestSessionSurfaceStreamHelloOpsCallDoneAndClosedOnTileRemoval(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "surfaces_enabled", "true")
+
+	conn, err := w.DialUnix()
+	if err != nil {
+		t.Fatalf("dial socket: %v", err)
+	}
+	defer conn.Close()
+
+	start := protocol.SurfaceStreamMessage{
+		Cmd:       protocol.CmdSurfaceStream,
+		ProfileID: protocol.Ptr(app.SelectedProfile()),
+		SessionID: protocol.Ptr(protocol.SessionID("s1")),
+		Surface:   protocol.Ptr("demo"),
+		Title:     protocol.Ptr("Demo stream"),
+	}
+	rawStart, _ := json.Marshal(start)
+	if _, err := conn.Write(append(rawStart, '\n')); err != nil {
+		t.Fatalf("write stream header: %v", err)
+	}
+
+	reader := bufio.NewReader(conn)
+	ackLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read ack: %v", err)
+	}
+	var ack struct {
+		OK        bool   `json:"ok"`
+		Surface   string `json:"surface"`
+		DesktopID string `json:"desktop_id"`
+		TileID    string `json:"tile_id"`
+		Error     string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(ackLine), &ack); err != nil || !ack.OK {
+		t.Fatalf("stream ack failed: %q (%v)", ackLine, err)
+	}
+
+	if _, err := io.WriteString(conn, "{\"hello\":1}\n"); err != nil {
+		t.Fatal(err)
+	}
+	helloLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read hello: %v", err)
+	}
+	for _, kind := range []string{"form", "choice", "steps", "facts", "table", "media"} {
+		if !strings.Contains(helloLine, `"`+kind+`"`) {
+			t.Errorf("hello reply missing kind %q: %s", kind, helloLine)
+		}
+	}
+
+	mark := len(app.Log())
+	if _, err := io.WriteString(conn, "{\"surface\":\"demo\",\"ops\":[[\"add\",\"btn\",null,null,{\"id\":\"btn\",\"k\":\"button\",\"p\":{\"label\":\"Ping\",\"actions\":{\"press\":\"ping\"}}}]]}\n"); err != nil {
+		t.Fatal(err)
+	}
+	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
+		return m.Module == "_surface" && slices.ContainsFunc(m.Changes, func(c protocol.ModuleDataChange) bool {
+			return len(c.Path) >= 3 && c.Path[0] == ack.Surface && c.Path[2] == "btn"
+		})
+	})
+
+	reqID := "stream-act-1"
+	actMark := len(app.Log())
+	app.Send(protocol.SurfaceActionMessage{
+		Cmd:       protocol.CmdSurfaceAction,
+		ProfileID: app.SelectedProfile(),
+		Surface:   ack.Surface,
+		Action:    "ping",
+		NodeID:    "btn",
+		RunID:     "r-42",
+		RequestID: protocol.Ptr(reqID),
+	})
+	callLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read call: %v", err)
+	}
+	if !strings.Contains(callLine, `"call":"r-42"`) || !strings.Contains(callLine, `"command":"ping"`) {
+		t.Fatalf("unexpected call line: %s", callLine)
+	}
+	if _, err := io.WriteString(conn, "{\"done\":\"r-42\",\"outcome\":\"ok\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	res := testworld.AwaitSince(app, actMark, protocol.EventSurfaceActionResult, func(m protocol.SurfaceActionResultEvent) bool {
+		return protocol.Deref(m.RequestID) == reqID
+	})
+	if !res.Success || res.Outcome == nil || *res.Outcome != protocol.ModuleCommandOutcomeOk {
+		t.Fatalf("stream action result = %+v, want ok", res)
+	}
+
+	app.Send(protocol.DesktopRemoveLeafMessage{
+		Cmd:       protocol.CmdDesktopRemoveLeaf,
+		DesktopID: ack.DesktopID,
+		LeafID:    ack.TileID,
+		RequestID: "rm-stream-tile-1",
+	})
+	closedLine, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read closed line: %v", err)
+	}
+	if strings.TrimSpace(closedLine) != `{"closed":"demo"}` {
+		t.Fatalf("closed line = %q, want {\"closed\":\"demo\"}", closedLine)
+	}
+	if _, err := reader.ReadByte(); err != io.EOF {
+		t.Fatalf("expected EOF after closed line, got %v", err)
+	}
+}
+
+func TestSessionSurfacesStayIsolatedAcrossProfilesAndRefuseWhenDisabled(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+
+	file := filepath.Join(t.TempDir(), "one.json")
+	if err := os.WriteFile(file, []byte(`{"nodes":[{"id":"t","k":"text","p":{"text":"hi"}}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var dummy map[string]any
+	if err := cli.RunCommand("surface open", "s1", command.SurfaceOpenArgs{Path: file}, &dummy); err == nil || !strings.Contains(err.Error(), "surfaces_enabled") {
+		t.Fatalf("surface open with surfaces_enabled off: got %v, want surfaces_enabled refusal", err)
+	}
+	if err := cli.RunCommand("surface guide", "", command.SurfaceGuideArgs{}, &dummy); err == nil || !strings.Contains(err.Error(), "surfaces_enabled") {
+		t.Fatalf("surface guide with surfaces_enabled off: got %v, want surfaces_enabled refusal", err)
+	}
+
+	setSetting(t, app, "surfaces_enabled", "true")
+	mark := len(app.Log())
+	opened := runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file})
+
+	testworld.AwaitSince(app, mark, protocol.EventProfileArrangementChanged, func(m protocol.ProfileArrangementChangedMessage) bool {
+		return slices.ContainsFunc(m.Desktops, func(d protocol.Desktop) bool {
+			if d.ID != opened.DesktopID {
+				return false
+			}
+			var tree layouttree.Node
+			if err := json.Unmarshal([]byte(d.TreeJson), &tree); err != nil {
+				return false
+			}
+			return slices.ContainsFunc(layouttree.TileLeaves(tree), func(l layouttree.TileLeaf) bool {
+				return l.TileID == opened.TileID && l.TileKind == string(layouttree.TileKindSurface)
+			})
+		})
+	})
+
+	other := createProfile(app, "other")
+	otherApp := w.AppOn(other.ID)
+	testworld.Await(otherApp, protocol.EventHarnessCatalog, func(protocol.HarnessCatalogMessage) bool { return true })
+	otherCli := cli.WithGardenProfile(other.ID, "")
+	if err := otherCli.RunCommand("surface read", "", command.SurfaceReadArgs{Surface: opened.Surface}, &dummy); err == nil {
+		t.Fatalf("expected cross-profile surface read to fail")
+	}
+	listed := runSurface[protocol.SurfaceListResult](t, otherCli, "", "surface ls", command.SurfaceLsArgs{})
+	if len(listed.Surfaces) != 0 {
+		t.Fatalf("expected 0 surfaces in other profile, got %+v", listed.Surfaces)
+	}
+	runSurface[protocol.SurfaceOpenResult](t, cli, "s1", "surface open", command.SurfaceOpenArgs{Path: file, ID: opened.Surface})
+	selectProfile(otherApp, other.ID)
+	for _, ev := range otherApp.Log() {
+		if strings.Contains(string(ev), opened.Surface) {
+			t.Fatalf("surface %s leaked to other profile's app: %s", opened.Surface, string(ev))
+		}
+	}
+}

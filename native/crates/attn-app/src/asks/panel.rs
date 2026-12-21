@@ -29,6 +29,7 @@ pub(crate) enum Reference {
     Artifact(String),
     Terminal(String),
     View { host: Option<String>, path: String },
+    Surface { id: String },
 }
 
 #[derive(Default)]
@@ -45,7 +46,9 @@ pub(crate) struct Panel {
 impl Reference {
     fn widens(&self) -> Option<Reference> {
         match self {
-            Reference::Artifact(_) | Reference::View { .. } => Some(self.clone()),
+            Reference::Artifact(_) | Reference::View { .. } | Reference::Surface { .. } => {
+                Some(self.clone())
+            }
             Reference::Seed(_)
             | Reference::Markdown { .. }
             | Reference::Web(_)
@@ -157,7 +160,8 @@ impl Panels {
                 | Reference::Markdown { .. }
                 | Reference::Web(_)
                 | Reference::Artifact(_)
-                | Reference::View { .. } => true,
+                | Reference::View { .. }
+                | Reference::Surface { .. } => true,
             });
             panel.shown = shown
                 .and_then(|shown| panel.tabs.iter().position(|tab| *tab == shown))
@@ -165,7 +169,9 @@ impl Panels {
             if panel.keys
                 && !matches!(
                     panel.shown(),
-                    Some(Reference::Terminal(_) | Reference::View { .. })
+                    Some(
+                        Reference::Terminal(_) | Reference::View { .. } | Reference::Surface { .. }
+                    )
                 )
             {
                 panel.keys = false;
@@ -201,7 +207,8 @@ impl Panels {
                 | Reference::Web(_)
                 | Reference::Artifact(_)
                 | Reference::Terminal(_)
-                | Reference::View { .. } => None,
+                | Reference::View { .. }
+                | Reference::Surface { .. } => None,
             })
             .collect();
         self.reads.retain(|file, _| read.contains(file));
@@ -255,7 +262,8 @@ pub(crate) fn shown_seed(state: &State) -> Option<String> {
         | Reference::Web(_)
         | Reference::Artifact(_)
         | Reference::Terminal(_)
-        | Reference::View { .. } => None,
+        | Reference::View { .. }
+        | Reference::Surface { .. } => None,
     }
 }
 
@@ -283,7 +291,8 @@ pub(crate) fn shown_web(state: &State) -> Option<String> {
         Reference::Seed(_)
         | Reference::Markdown { .. }
         | Reference::Terminal(_)
-        | Reference::View { .. } => None,
+        | Reference::View { .. }
+        | Reference::Surface { .. } => None,
     }
 }
 
@@ -326,6 +335,31 @@ fn view_place(ask: &str, host: Option<&str>, path: &str) -> TileKey {
         desktop: attn_client::ASKS_DESKTOP.to_owned(),
         tile: format!("{ask}-{:x}", hasher.finish()),
     }
+}
+
+fn surface_place(ask: &str, id: &str) -> TileKey {
+    TileKey {
+        desktop: attn_client::ASKS_DESKTOP.to_owned(),
+        tile: format!("{ask}-surface-{id}"),
+    }
+}
+
+pub(crate) fn shown_surface(state: &State) -> Option<(TileKey, String)> {
+    let ask = shown_ask(state)?;
+    let Reference::Surface { id } = state.window.asks.panels.of(&ask)?.shown()? else {
+        return None;
+    };
+    Some((surface_place(&ask, id), id.clone()))
+}
+
+pub(crate) fn surface_places(state: &State) -> Vec<TileKey> {
+    (state.window.asks.panels.by_ask.iter())
+        .flat_map(|(ask, panel)| panel.tabs.iter().map(move |tab| (ask, tab)))
+        .filter_map(|(ask, tab)| match tab {
+            Reference::Surface { id } => Some(surface_place(ask, id)),
+            _ => None,
+        })
+        .collect()
 }
 
 pub(crate) fn shown_view(state: &State) -> Option<(TileKey, Option<String>, String)> {
@@ -392,9 +426,11 @@ pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
         return None;
     }
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;
-    panel
-        .keys
-        .then(|| shown_view(state).map(|(place, ..)| place))?
+    panel.keys.then(|| {
+        shown_view(state)
+            .map(|(place, ..)| place)
+            .or_else(|| shown_surface(state).map(|(place, _)| place))
+    })?
 }
 
 pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
@@ -404,12 +440,20 @@ pub(crate) fn give_view_keys(state: &mut State, tx: &mut Tx) -> bool {
     let Some(panel) = state.window.asks.panels.by_ask.get_mut(&ask) else {
         return false;
     };
-    if !matches!(panel.shown(), Some(Reference::View { .. })) {
+    if !matches!(
+        panel.shown(),
+        Some(Reference::View { .. } | Reference::Surface { .. })
+    ) {
         return false;
     }
     panel.keys = true;
-    let script =
-        (shown_view(state)).and_then(|(place, ..)| crate::view::scripted_key(state, &place));
+    let place = shown_view(state)
+        .map(|(place, ..)| place)
+        .or_else(|| shown_surface(state).map(|(place, _)| place));
+    let script = place.and_then(|place| {
+        crate::view::scripted_key(state, &place)
+            .or_else(|| Some(format!("tile.{}.script", place.tile)))
+    });
     tx.focus(script.as_deref().unwrap_or(VIEW_KEYS), false);
     true
 }
@@ -518,7 +562,10 @@ pub(crate) fn open(state: &mut State, reference: Reference, tx: &mut Tx) {
     match reference {
         Reference::Markdown { host, path } => read(state, host, path, tx),
         Reference::Seed(_) => crate::garden::follow(state, tx),
-        Reference::Web(_) | Reference::Artifact(_) | Reference::View { .. } => {}
+        Reference::Web(_)
+        | Reference::Artifact(_)
+        | Reference::View { .. }
+        | Reference::Surface { .. } => {}
         Reference::Terminal(_) => {
             if was_shown != Some(reference) {
                 crate::follow_terminals(state, tx);
@@ -1004,6 +1051,7 @@ fn icon_of(tab: &Reference) -> &'static rune::Icon {
         Reference::Web(_) | Reference::Artifact(_) => &attn_ui::icon::BROWSER,
         Reference::Terminal(_) => &attn_ui::icon::TERMINAL,
         Reference::View { .. } => &attn_ui::icon::MARKDOWN,
+        Reference::Surface { .. } => &attn_ui::icon::BOARD,
     }
 }
 
@@ -1195,6 +1243,19 @@ pub(crate) fn view(
                 false => sheet,
             }
         }
+        Reference::Surface { id } => {
+            let place = surface_place(ask, id);
+            let sheet = sheet.drawing(
+                holding_view_keys(crate::surface::panel_body(state, &place, id, t))
+                    .w_full()
+                    .grow(1.0)
+                    .min_h(0.0),
+            );
+            match wide(state) {
+                true => sheet.top(question_strip(state, ask, t)),
+                false => sheet,
+            }
+        }
     };
     Some(
         sheet
@@ -1356,6 +1417,7 @@ fn tab_name(state: &State, machines: &crate::machine::Machines, tab: &Reference)
         Reference::Artifact(id) => (state.window.artifacts.feeds.of(id))
             .and_then(|feed| feed.name.clone())
             .unwrap_or_else(|| id.clone()),
+        Reference::Surface { id } => id.clone(),
         Reference::Web(url) => {
             let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
             rest.split(['/', '?', '#'])

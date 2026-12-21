@@ -375,6 +375,15 @@ impl<'a> Client<'a> {
         })
     }
 
+    pub fn open_duplex<M: Serialize>(&self, message: &M) -> Result<UnixStream, SendError> {
+        let frame = self.frame(message)?;
+        let mut connection = self.connect()?;
+        connection.write_all(&frame).map_err(|error| {
+            SendError::plain(format!("send message: {}", os_error_text(&error)))
+        })?;
+        Ok(connection)
+    }
+
     pub fn is_running(&self) -> bool {
         UnixStream::connect(&self.socket_path).is_ok()
     }

@@ -121,3 +121,128 @@ fn a_surface_screen_draws_nothing_while_surfaces_are_off() {
         "the board stays hidden while surfaces_enabled is off"
     );
 }
+
+#[test]
+fn a_session_surface_tile_draws_and_sends_surface_action_without_running_a_module_command() {
+    let params = json!({"surface": "sf-demo01", "title": "Release form"}).to_string();
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "tile-surface-sf-demo01",
+        "tile_kind": "surface",
+        "tile_params": params,
+    });
+    let desktop = attn_protocol::Desktop {
+        id: "d1".into(),
+        profile_id: "work".into(),
+        name: "Desktop 1".into(),
+        shortcut_slot: Some(1),
+        order_key: "a".into(),
+        tree_json: tile.to_string(),
+        active_pane_id: "tile-surface-sf-demo01".into(),
+        panes: Vec::new(),
+        revision: 1,
+        ..attn_protocol::Desktop::default()
+    };
+    let mut initial = super::sidebar::state(Vec::new(), vec![desktop]);
+    let settings = initial.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "false".into());
+    settings.insert("surfaces_enabled".into(), "true".into());
+
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.open_desktop();
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-demo01".into()],
+            value: Some(json!({"nodes": {
+                "f": node("form", "", "a0", json!({"submit": "Ship"})),
+                "env": node("choice", "f", "a0", json!({"label": "Target", "options": ["staging", "prod"], "value": "staging"})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    world.daemon.on("surface_action", |request| {
+        message(attn_protocol::SurfaceActionResultEvent {
+            request_id: request["request_id"].as_str().map(str::to_owned),
+            success: true,
+            outcome: Some("ok".into()),
+            ..attn_protocol::SurfaceActionResultEvent::default()
+        })
+    });
+
+    world.settle_until("the session surface draws its form", |world| {
+        shows(world, "Target")
+            && world
+                .screen()
+                .find(Target::role("button").name("Ship"))
+                .is_some()
+    });
+
+    world.gesture(|app| {
+        app.click(Target::key(
+            "tile-surface-sf-demo01/_surface.sf-demo01/env.opt.1",
+        ))
+    });
+    world.settle();
+    world.gesture(|app| app.click(Target::role("button").name("Ship")));
+    world.settle_until("surface_action reaches the daemon", |world| {
+        !world.daemon.sent_of("surface_action").is_empty()
+    });
+
+    let sent = world.daemon.sent_of("surface_action");
+    assert_eq!(sent.len(), 1, "expected 1 surface_action: {sent:?}");
+    assert_eq!(sent[0]["surface"], "sf-demo01");
+    assert_eq!(sent[0]["action"], "submit");
+    assert_eq!(sent[0]["args"]["values"]["env"], "prod");
+    assert!(
+        world.daemon.sent_of("run_module_command").is_empty(),
+        "a session surface must never run a module command"
+    );
+}
+
+#[test]
+fn a_session_surface_linked_from_an_ask_draws_beside_the_question() {
+    let href = "attn://surface/sf-ask001";
+    let asked = super::asks::ask(
+        "a-surf",
+        "web",
+        "Check these items",
+        5,
+        vec![
+            super::asks::prose(&format!("Open [the review]({href}).")),
+            super::asks::question("go", "one", "Proceed?", &["Yes", "No"]),
+        ],
+    );
+    let mut world = super::asks::start(
+        vec![asked],
+        vec![super::asks::api_working(), super::asks::web_waiting()],
+    );
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([("surfaces_enabled".into(), "true".into())])),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    let node = |k: &str, parent: &str, at: &str, p: serde_json::Value| json!({"k": k, "parent": parent, "at": at, "p": p});
+    world.daemon.emit(ModuleDataChangedEvent {
+        module: "_surface".into(),
+        profile_id: "work".into(),
+        changes: vec![ModuleDataChange {
+            path: vec!["sf-ask001".into()],
+            value: Some(json!({"nodes": {
+                "t": node("text", "", "a0", json!({"text": "Surface beside the ask"})),
+            }})),
+        }],
+        ..ModuleDataChangedEvent::new()
+    });
+    super::asks::open_sheet(&mut world);
+    world.settle();
+    world.gesture(|app| app.click(Target::key(href)));
+    world.settle_until("the linked surface draws beside the question", |world| {
+        shows(world, "Surface beside the ask")
+    });
+    assert!(
+        super::asks::has(&world, "asks.ask"),
+        "the question remains visible beside the surface"
+    );
+}

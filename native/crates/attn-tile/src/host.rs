@@ -439,14 +439,31 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
 
     /// The body of a module's surface screen drawn at `key`: the surface the module keeps under
     /// `from`, `<module>.<data>`, drawn as a screen whose script is `ui.surface` alone.
-    pub fn draw_surface_screen(&self, key: &K, name: &str, from: &str, dark: bool) -> El {
+    pub fn draw_surface_screen(
+        &self,
+        key: &K,
+        name: &str,
+        from: &str,
+        pictures: Option<&Pictures>,
+        dark: bool,
+    ) -> El {
         let source = Source::Surface {
             from: from.to_owned(),
         };
-        self.draw_source(key, name, source, u64::from(dark), None, || Given {
+        self.draw_source(key, name, source, u64::from(dark), pictures, || Given {
             dark,
             ..Given::default()
         })
+    }
+
+    /// Sends a synthetic key press (such as from `attn surface press`) to the surface drawn at
+    /// `key`.
+    pub fn press_surface_key(&self, key: &K, ev: &rune::KeyEvent) -> bool {
+        let tile = self.tiles.borrow().get(key).cloned();
+        let Some(tile) = tile.filter(|t| t.running()) else {
+            return false;
+        };
+        crate::surface::press_key(&tile.screen, &tile.doors, ev)
     }
 
     fn draw_source(

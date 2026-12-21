@@ -14,6 +14,7 @@ pub(crate) enum Target {
     External(String),
     Local(String),
     Artifact { id: String, state: Option<String> },
+    Surface { id: String },
 }
 
 const SAFE_DOCUMENTS: [&str; 7] = ["attndoc", "md", "markdown", "pdf", "rst", "text", "txt"];
@@ -39,9 +40,9 @@ pub(crate) fn resolve_with_root(
         return match scheme.to_ascii_lowercase().as_str() {
             "http" | "https" | "mailto" => Some(Target::External(href.to_owned())),
             "file" => file_url_path(&href[scheme.len() + 1..]).map(Target::Local),
-            "attn" => {
-                crate::artifact::link(href).map(|(id, at)| Target::Artifact { id, state: at })
-            }
+            "attn" => crate::artifact::link(href)
+                .map(|(id, at)| Target::Artifact { id, state: at })
+                .or_else(|| crate::surface::link(href).map(|id| Target::Surface { id })),
             _ => None,
         };
     }
@@ -90,9 +91,15 @@ pub(crate) fn verdict(target: Option<&Target>, away: Option<&str>) -> Verdict {
     };
     match (target, away) {
         (None, _) => shown(None),
-        (Some(Target::Fragment(_) | Target::External(_) | Target::Artifact { .. }), _) => {
-            follows(None)
-        }
+        (
+            Some(
+                Target::Fragment(_)
+                | Target::External(_)
+                | Target::Artifact { .. }
+                | Target::Surface { .. },
+            ),
+            _,
+        ) => follows(None),
         (Some(Target::Local(path)), None) if is_safe_local(path) => follows(Some(path.clone())),
         (Some(Target::Local(path)), None) => shown(Some(format!("Blocked local target: {path}"))),
         (Some(Target::Local(path)), Some(name)) if is_markdown(path) => {
@@ -387,6 +394,13 @@ fn follow_as(state: &mut State, document: &Document, href: &str, browser: Browse
             ),
             _ => crate::artifact::open(state, id, at, browser != Browser::Usual, tx),
         },
+        (Some(Target::Surface { id }), _) => {
+            if crate::asks::is_open(state) {
+                crate::asks::panel::open(state, crate::asks::panel::Reference::Surface { id }, tx);
+            } else {
+                crate::surface::open_beside(state, document.tile.as_ref(), id, tx);
+            }
+        }
         (Some(Target::External(url)), _)
             if is_web(&url)
                 && browser == Browser::Usual

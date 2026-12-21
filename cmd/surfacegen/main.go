@@ -43,6 +43,10 @@ func goType(kind catalog.Kind, prop catalog.Prop) string {
 		return choiceType(kind, prop)
 	case catalog.Keys:
 		return "map[string]string"
+	case catalog.TextList:
+		return "[]string"
+	case catalog.Rows:
+		return "[][]string"
 	}
 	return "string"
 }
@@ -158,6 +162,10 @@ func luauType(kind catalog.Kind, prop catalog.Prop) string {
 		return "boolean"
 	case catalog.Keys:
 		return "{ [string]: string }"
+	case catalog.TextList:
+		return "{ string }"
+	case catalog.Rows:
+		return "{ { string } }"
 	case catalog.Choice:
 		quoted := make([]string, len(prop.Choices))
 		for i, choice := range prop.Choices {

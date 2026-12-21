@@ -12,6 +12,18 @@ export type Kinds = {
 	date: (props: { value: string, tone: ("normal" | "muted" | "accent" | "success" | "warning" | "error")? }) -> any,
 	-- A mark the person checks and unchecks.
 	check: (props: { checked: boolean?, label: string?, onChange: ((event: { [string]: any }) -> ())? }) -> any,
+	-- Groups fields, checks and choices into one submit.
+	form: (props: { gap: ("none" | "small" | "normal" | "large")?, submit: string?, onSubmit: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
+	-- A question where the person picks one choice, or several with multiple.
+	choice: (props: { label: string?, options: { string }, multiple: boolean?, value: string?, recommended: string?, onChange: ((event: { [string]: any }) -> ())? }) -> any,
+	-- Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.
+	steps: (props: { submit: string?, onSubmit: ((event: { [string]: any }) -> ())? }, children: { any }?) -> any,
+	-- Label and value pairs, aligned in two columns.
+	facts: (props: { rows: { { string } } }) -> any,
+	-- Rows of cells under column headings.
+	table: (props: { caption: string?, head: { string }, rows: { { string } } }) -> any,
+	-- A picture or an audio clip from a file path.
+	media: (props: { src: string, alt: string?, caption: string? }) -> any,
 	-- The surface a module keeps under the data name from, such as "kanban.board".
 	surface: (props: { from: string }) -> any,
 }

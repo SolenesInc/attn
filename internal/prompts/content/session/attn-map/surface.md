@@ -1,0 +1,1 @@
+| Show the user a surface for one task (forms, items one by one, tables, facts, media, or a live script), inspect it, or read answers | `attn surface guide`, `attn surface open`, `attn surface shot`, `attn surface read` | |

@@ -789,6 +789,46 @@
                             ]
                           }
                         ]
+                      },
+                      {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "surfaces_enabled",
+                            "kind": "flag",
+                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "join",
+                            "children": [
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.attn-map.surface",
+                                    "source": "content/session/attn-map/surface.md",
+                                    "keep_final_newline": true
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -1229,6 +1269,27 @@
                                             "source": "content/ask/visuals-view.md"
                                           }
                                         ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "name": "surface",
+                                  "node": {
+                                    "kind": "when",
+                                    "condition": {
+                                      "field": {
+                                        "name": "surfaces_enabled",
+                                        "kind": "flag",
+                                        "description": "List surfaces when the session launched with surfaces_enabled on."
+                                      },
+                                      "test": "enabled"
+                                    },
+                                    "children": [
+                                      {
+                                        "kind": "text",
+                                        "id": "ask.visuals-surface",
+                                        "source": "content/ask/visuals-surface.md"
                                       }
                                     ]
                                   }
@@ -9334,6 +9395,27 @@
                           }
                         ]
                       }
+                    },
+                    {
+                      "name": "surface",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "surfaces_enabled",
+                            "kind": "flag",
+                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "ask.visuals-surface",
+                            "source": "content/ask/visuals-surface.md"
+                          }
+                        ]
+                      }
                     }
                   ]
                 }
@@ -9446,6 +9528,27 @@
                                 "source": "content/ask/visuals-view.md"
                               }
                             ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "surface",
+                      "node": {
+                        "kind": "when",
+                        "condition": {
+                          "field": {
+                            "name": "surfaces_enabled",
+                            "kind": "flag",
+                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                          },
+                          "test": "enabled"
+                        },
+                        "children": [
+                          {
+                            "kind": "text",
+                            "id": "ask.visuals-surface",
+                            "source": "content/ask/visuals-surface.md"
                           }
                         ]
                       }
@@ -10889,6 +10992,57 @@
                     "name": "responses",
                     "kind": "text",
                     "description": "The path of the responses file, on the machine that holds the view."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "surface",
+      "description": "Session surfaces: trees of UI nodes an agent opens for one task, and the answers the user submits back.",
+      "events": [
+        {
+          "id": "answers-sent",
+          "delivery": "inbox_content",
+          "description": "The user submitted a form or steps surface owned by a session, typed into the session's inbox.",
+          "body": {
+            "kind": "text",
+            "id": "surface.answers-sent",
+            "source": "content/surface/answers-sent.md",
+            "bindings": [
+              {
+                "name": "title",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "title",
+                    "kind": "text",
+                    "description": "Quoted surface title, or its surface id."
+                  }
+                }
+              },
+              {
+                "name": "surface",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "surface",
+                    "kind": "text",
+                    "description": "The surface id, such as sf-7k3f9m."
+                  }
+                }
+              },
+              {
+                "name": "summary",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "summary",
+                    "kind": "text",
+                    "description": "The values and item verdicts the user submitted, formatted for the agent."
                   }
                 }
               }
@@ -12621,5 +12775,5 @@
       ]
     }
   ],
-  "definitions_hash": "3c2826e8cf501f7c573141367de02800cc9056e2071924ed62541379abaa7d5f"
+  "definitions_hash": "7ed2181f2377ccf602b4eebcd4e993ba7c78a5c8694352cfa55166c412205662"
 }

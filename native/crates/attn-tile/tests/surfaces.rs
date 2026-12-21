@@ -614,3 +614,360 @@ fn a_card_dropped_on_another_column_runs_the_columns_action_and_stays_until_the_
         "an unknown outcome puts the card back: {drawn}"
     );
 }
+
+fn click(window: &mut Window, pt: (f32, f32)) {
+    window.rt.pointer_down(pt.0, pt.1);
+    window.rt.pointer_up(pt.0, pt.1);
+    window.frames(2);
+}
+
+#[test]
+fn a_form_collects_choice_field_and_local_check_values_on_submit() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(
+        &mut window,
+        vec![
+            node("f", "form", "", "a", map(&[("submit", Data::from("Ship"))])),
+            node(
+                "env",
+                "choice",
+                "f",
+                "a",
+                map(&[
+                    ("label", Data::from("Environment")),
+                    (
+                        "options",
+                        Data::List(vec![Data::from("staging"), Data::from("prod")]),
+                    ),
+                    ("value", Data::from("staging")),
+                    ("recommended", Data::from("staging")),
+                ]),
+            ),
+            node(
+                "tag",
+                "field",
+                "f",
+                "b",
+                map(&[
+                    ("label", Data::from("Tag")),
+                    ("placeholder", Data::from("v2.0")),
+                ]),
+            ),
+            node(
+                "notify",
+                "check",
+                "f",
+                "c",
+                map(&[
+                    ("label", Data::from("Notify")),
+                    ("checked", Data::Bool(false)),
+                ]),
+            ),
+        ],
+    );
+
+    let prod = window
+        .rt
+        .find("board/kanban.board/env.opt.1")
+        .expect("second option is drawn");
+    click(&mut window, prod);
+
+    let field_pt = window
+        .rt
+        .find("board/kanban.board/tag.input")
+        .or_else(|| window.rt.find("board/kanban.board/tag"))
+        .expect("tag field is drawn");
+    click(&mut window, field_pt);
+    for ch in "v2.4".chars() {
+        window.rt.key(KeyEvent {
+            key: Key::Text(ch.to_string()),
+            mods: Mods::default(),
+        });
+    }
+    window.frames(2);
+
+    let chk = window
+        .rt
+        .find("board/kanban.board/notify")
+        .expect("check is drawn");
+    click(&mut window, chk);
+
+    let submit = window
+        .rt
+        .find("board/kanban.board/f.submit")
+        .expect("submit button is drawn");
+    click(&mut window, submit);
+
+    let runs = calls(&mut window);
+    assert_eq!(runs.len(), 1, "expected 1 submit call: {runs:?}");
+    assert_eq!(runs[0].command, "submit");
+    let Data::Map(args) = &runs[0].args else {
+        panic!("expected map args: {:?}", runs[0].args);
+    };
+    let Some(Data::Map(values)) = args.get("values") else {
+        panic!("expected values map in submit args: {args:?}");
+    };
+    assert_eq!(values.get("env"), Some(&Data::from("prod")));
+    assert_eq!(values.get("tag"), Some(&Data::from("v2.4")));
+    assert_eq!(values.get("notify"), Some(&Data::Bool(true)));
+}
+
+#[test]
+fn steps_walks_items_with_press_surface_key_and_submits_verdicts_and_values() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    apply(
+        &mut window,
+        vec![
+            node(
+                "review",
+                "steps",
+                "",
+                "a",
+                map(&[("submit", Data::from("Finish"))]),
+            ),
+            node(
+                "item1",
+                "col",
+                "review",
+                "a",
+                map(&[("head", Data::from("First item"))]),
+            ),
+            node(
+                "pick1",
+                "choice",
+                "item1",
+                "a",
+                map(&[
+                    ("label", Data::from("Verdict")),
+                    (
+                        "options",
+                        Data::List(vec![Data::from("Keep"), Data::from("Drop")]),
+                    ),
+                ]),
+            ),
+            node(
+                "item2",
+                "col",
+                "review",
+                "b",
+                map(&[("head", Data::from("Second item"))]),
+            ),
+            text("t2", "item2", "a", "Body of second item"),
+        ],
+    );
+
+    assert!(said(&window).contains("Item 1 of 2"), "{}", said(&window));
+    assert!(said(&window).contains("First item"), "{}", said(&window));
+    assert!(
+        !said(&window).contains("Body of second item"),
+        "{}",
+        said(&window)
+    );
+
+    let press = |window: &mut Window, key: Key| {
+        window.update(|w| {
+            let ev = KeyEvent {
+                key,
+                mods: Mods::default(),
+            };
+            assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+        });
+        window.frames(2);
+    };
+
+    press(&mut window, Key::Text("2".into()));
+    press(&mut window, Key::Enter);
+    assert!(said(&window).contains("Item 2 of 2"), "{}", said(&window));
+    assert!(
+        said(&window).contains("Body of second item"),
+        "{}",
+        said(&window)
+    );
+
+    press(&mut window, Key::Text("s".into()));
+    assert!(said(&window).contains("Summary"), "{}", said(&window));
+    assert!(said(&window).contains("kept"), "{}", said(&window));
+    assert!(said(&window).contains("skipped"), "{}", said(&window));
+
+    let send = window
+        .rt
+        .find("board/kanban.board/review.send")
+        .expect("Finish button is drawn on summary");
+    click(&mut window, send);
+
+    let runs = calls(&mut window);
+    assert_eq!(runs.len(), 1, "expected 1 submit call: {runs:?}");
+    assert_eq!(runs[0].command, "submit");
+    let Data::Map(args) = &runs[0].args else {
+        panic!("expected map args: {:?}", runs[0].args);
+    };
+    let Some(Data::Map(items)) = args.get("items") else {
+        panic!("expected items map: {args:?}");
+    };
+    let Some(Data::Map(first)) = items.get("item1") else {
+        panic!("expected item1 entry: {items:?}");
+    };
+    assert_eq!(first.get("verdict"), Some(&Data::from("kept")));
+    let Some(Data::Map(first_vals)) = first.get("values") else {
+        panic!("expected item1 values: {first:?}");
+    };
+    assert_eq!(first_vals.get("pick1"), Some(&Data::from("Drop")));
+    let Some(Data::Map(second)) = items.get("item2") else {
+        panic!("expected item2 entry: {items:?}");
+    };
+    assert_eq!(second.get("verdict"), Some(&Data::from("skipped")));
+}
+
+#[test]
+fn facts_table_and_media_render_their_content() {
+    let mut window = boards(&["board"]);
+    apply(
+        &mut window,
+        vec![
+            node(
+                "info",
+                "facts",
+                "",
+                "a",
+                map(&[(
+                    "rows",
+                    Data::List(vec![
+                        Data::List(vec![Data::from("Branch"), Data::from("main")]),
+                        Data::List(vec![Data::from("SHA"), Data::from("abc123")]),
+                    ]),
+                )]),
+            ),
+            node(
+                "tbl",
+                "table",
+                "",
+                "b",
+                map(&[
+                    (
+                        "head",
+                        Data::List(vec![Data::from("File"), Data::from("Status")]),
+                    ),
+                    (
+                        "rows",
+                        Data::List(vec![Data::List(vec![
+                            Data::from("main.go"),
+                            Data::from("clean"),
+                        ])]),
+                    ),
+                ]),
+            ),
+            node(
+                "clip",
+                "media",
+                "",
+                "c",
+                map(&[
+                    ("src", Data::from("take1.wav")),
+                    ("alt", Data::from("Clip 1")),
+                    ("caption", Data::from("4.2s recording")),
+                ]),
+            ),
+        ],
+    );
+    let out = said(&window);
+    for want in [
+        "Branch",
+        "main",
+        "SHA",
+        "abc123",
+        "File",
+        "Status",
+        "main.go",
+        "clean",
+        "Audio",
+        "Clip 1",
+        "4.2s recording",
+    ] {
+        assert!(out.contains(want), "missing {want:?} in:\n{out}");
+    }
+}
+
+#[test]
+fn nested_steps_and_digit_press_preserve_multiple_initial_value_and_dispatch_change() {
+    let mut window = boards(&["board"]);
+    apply(
+        &mut window,
+        vec![
+            node(
+                "wrap",
+                "col",
+                "",
+                "a",
+                map(&[("head", Data::from("Wrapper"))]),
+            ),
+            node("review", "steps", "wrap", "a", map(&[])),
+            node(
+                "item1",
+                "col",
+                "review",
+                "a",
+                map(&[("head", Data::from("Step 1"))]),
+            ),
+            node(
+                "tags",
+                "choice",
+                "item1",
+                "a",
+                map(&[
+                    ("label", Data::from("Tags")),
+                    (
+                        "options",
+                        Data::List(vec![Data::from("alpha"), Data::from("beta")]),
+                    ),
+                    ("multiple", Data::Bool(true)),
+                    ("value", Data::from("alpha")),
+                    ("actions", map(&[("change", Data::from("tag_changed"))])),
+                ]),
+            ),
+            node(
+                "item2",
+                "col",
+                "review",
+                "b",
+                map(&[("head", Data::from("Step 2"))]),
+            ),
+            text("t2", "item2", "a", "Second step body"),
+        ],
+    );
+
+    window.update(|w| {
+        let ev = KeyEvent {
+            key: Key::Text("2".into()),
+            mods: Mods::default(),
+        };
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+    });
+    window.frames(2);
+
+    let runs = calls(&mut window);
+    assert_eq!(runs.len(), 1, "expected change action call: {runs:?}");
+    assert_eq!(runs[0].command, "tag_changed");
+    let Data::Map(args) = &runs[0].args else {
+        panic!("expected map args: {:?}", runs[0].args);
+    };
+    assert_eq!(
+        args.get("values"),
+        Some(&Data::List(vec![Data::from("alpha"), Data::from("beta")]))
+    );
+
+    window.update(|w| {
+        let ev = KeyEvent {
+            key: Key::Enter,
+            mods: Mods::default(),
+        };
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+    });
+    window.frames(2);
+    assert!(
+        said(&window).contains("Second step body"),
+        "{}",
+        said(&window)
+    );
+}

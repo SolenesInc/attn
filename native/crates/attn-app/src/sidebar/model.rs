@@ -203,6 +203,7 @@ impl TileRow {
             crate::machines::KIND => "MACH",
             crate::artifact::tile::KIND => "ART",
             crate::module::KIND => "MOD",
+            crate::surface::KIND => "SRF",
             _ => "TILE",
         }
     }
@@ -223,6 +224,7 @@ pub fn tile_icon(kind: &str) -> &'static rune::Icon {
         crate::machines::KIND => &attn_ui::icon::MACHINES,
         crate::artifact::tile::KIND => &attn_ui::icon::ARTIFACT,
         crate::module::KIND => &attn_ui::icon::BOARD,
+        crate::surface::KIND => &attn_ui::icon::BOARD,
         _ => &attn_ui::icon::NOTEBOOK,
     }
 }
@@ -297,6 +299,7 @@ pub(crate) fn tile_title_with_draft(
         "browser" if !params.is_empty() => web_site(params),
         crate::machines::KIND => "Machines".into(),
         crate::module::KIND => crate::module::tile_title(modules, params),
+        crate::surface::KIND => crate::surface::tile_title(params),
         crate::artifact::tile::KIND => crate::artifact::tile::title(artifacts, params),
         "notebook" => crate::notebook::Params::parse(params)
             .path

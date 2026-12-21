@@ -182,6 +182,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.SurfacesEnabled.Key {
 		d.restartSurfacePrograms()
+		d.surfacesSettingChanged(setting.ParseBool(value))
 	}
 	if spec, ok := setting.Lookup(key); ok && spec.Stage != setting.NotAFeature && spec.Group == setting.Agents {
 		d.ensurePluginSkills()

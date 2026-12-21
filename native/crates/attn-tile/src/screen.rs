@@ -572,6 +572,7 @@ impl Screen {
                 list.redraw(key);
             }
         }
+        changed |= self.surfaces.borrow_mut().pictures_moved(moved);
         *held = now.cloned();
         drop(held);
         if changed {
@@ -604,6 +605,7 @@ impl Screen {
                 pictures::draw(&mut all, src, *w);
             }
         }
+        self.surfaces.borrow().pictures_drawn(&mut all);
         all
     }
 

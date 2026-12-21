@@ -1,7 +1,7 @@
 package catalog
 
 // Version moves when a kind is added or a prop changes meaning.
-const Version = 1
+const Version = 2
 
 type Type int
 
@@ -12,6 +12,8 @@ const (
 	Date
 	Action
 	Keys
+	TextList
+	Rows
 )
 
 type Prop struct {
@@ -95,18 +97,52 @@ var Kinds = []Kind{
 		{Name: "change", Fields: "checked: the mark the person set", Doc: "the person checked or unchecked it"},
 	}, Plain: "[x] or [ ], then its label"},
 	{Name: "field", Summary: "One line the person types in.", Props: []Prop{
+		{Name: "label", Type: Text, Doc: "the heading above the field"},
 		{Name: "placeholder", Type: Text, Doc: "the hint shown while it is empty"},
 		{Name: "value", Type: Text, Doc: "its text, while the person is not in the field and has not typed in it"},
 		{Name: "clears", Type: Flag, Doc: "a submit empties it once the action's outcome is ok"},
 	}, Events: []Event{
 		{Name: "submit", Fields: "text: what the person typed", Doc: "the person pressed Return"},
-	}, Plain: "> then its text, or its placeholder", Rune: true},
+	}, Plain: "its label, then > and its text or placeholder", Rune: true},
 	{Name: "button", Summary: "A labelled button.", Props: []Prop{
 		{Name: "label", Type: Text, Required: true, Doc: "the button's text"},
 		{Name: "look", Type: Choice, Choices: []string{"plain", "primary", "quiet", "danger"}, Doc: "how strongly it draws"},
 	}, Events: []Event{
 		{Name: "press", Doc: "the person pressed it"},
 	}, Plain: "the label in parentheses", Rune: true},
+	{Name: "form", Summary: "Groups fields, checks and choices into one submit.", Children: true, Props: []Prop{
+		gap,
+		{Name: "submit", Type: Text, Doc: "the label of the form's submit button; leave out when a button inside submits the form"},
+	}, Events: []Event{
+		{Name: "submit", Fields: "values: each input node's value under the form, by its id", Doc: "the person submitted the form"},
+	}, Plain: "its children, each on its own line"},
+	{Name: "choice", Summary: "A question where the person picks one choice, or several with multiple.", Props: []Prop{
+		{Name: "label", Type: Text, Doc: "the question above the choices"},
+		{Name: "options", Type: TextList, Required: true, Doc: "the choices the person picks from"},
+		{Name: "multiple", Type: Flag, Doc: "the person may pick any number of choices instead of one"},
+		{Name: "value", Type: Text, Doc: "the choice picked at first"},
+		{Name: "recommended", Type: Text, Doc: "the choice marked as recommended"},
+	}, Events: []Event{
+		{Name: "change", Fields: "value: the picked choice, or values when multiple is true", Doc: "the person changed their pick"},
+	}, Plain: "its label, then numbered choices with (*) or [x] on picked ones"},
+	{Name: "steps", Summary: "Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, Left, Right), and a summary before sending.", Children: true, Props: []Prop{
+		{Name: "submit", Type: Text, Doc: "the label of the send button on the summary step (Send answers by default)"},
+	}, Events: []Event{
+		{Name: "submit", Fields: "items: each child's verdict (kept, skipped or unseen) and answers by child id; values: all input values by node id", Doc: "the person sent their answers from the summary step"},
+	}, Plain: "each child under a numbered 1/N..N/N header"},
+	{Name: "facts", Summary: "Label and value pairs, aligned in two columns.", Props: []Prop{
+		{Name: "rows", Type: Rows, Required: true, Doc: "pairs of [label, value] text"},
+	}, Plain: "each label: value on its own line"},
+	{Name: "table", Summary: "Rows of cells under column headings.", Props: []Prop{
+		{Name: "caption", Type: Text, Doc: "an optional heading above the table"},
+		{Name: "head", Type: TextList, Required: true, Doc: "the column headings"},
+		{Name: "rows", Type: Rows, Required: true, Doc: "the rows, each a list of cell strings"},
+	}, Plain: "an aligned table of its headings and rows"},
+	{Name: "media", Summary: "A picture or an audio clip from a file path.", Props: []Prop{
+		{Name: "src", Type: Text, Required: true, Doc: "the path to a picture (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio clip (MP3, WAV, OGG, FLAC, M4A, AAC)"},
+		{Name: "alt", Type: Text, Doc: "what the media shows, drawn when the file cannot be shown and in the plain form"},
+		{Name: "caption", Type: Text, Doc: "a caption below the media"},
+	}, Plain: "[media: alt or src] and its caption"},
 }
 
 func Named(name string) (Kind, bool) {

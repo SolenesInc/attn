@@ -205,14 +205,18 @@ func (d *Daemon) validatedNewTileParams(profileID, kind, params string) (string,
 		return "", nil
 	case layouttree.TileKindModule:
 		return d.moduleTileParams(params)
+	case layouttree.TileKindSurface:
+		return d.surfaceTileParams(profileID, params)
 	}
-	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook, machines, artifact or module", kind)
+	return "", profiles.Errorf(profiles.CodeInvalid, "tile kind %q is not one of markdown, browser, seed, notebook, machines, artifact, module or surface", kind)
 }
 
 func (d *Daemon) validatedTileParams(profileID, kind, params string) (string, error) {
 	switch kind {
 	case string(layouttree.TileKindArtifact):
 		return d.artifactTileParams(profileID, params)
+	case string(layouttree.TileKindSurface):
+		return d.surfaceTileParams(profileID, params)
 	case string(layouttree.TileKindBrowser):
 		url, err := validateBrowserURL(params)
 		if err != nil {

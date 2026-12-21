@@ -288,6 +288,7 @@ type Daemon struct {
 	vitals              *machinevitals.Sampler
 	modules             *modules.Store
 	moduleData          moduleData
+	surfaces            sessionSurfaces
 	programsOnce        sync.Once
 	programs            *modulePrograms
 	processes           *machinevitals.Processes
@@ -2412,6 +2413,7 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		d.publishFact(FactSessionUnregistered, string(sessionID), unregistered)
 	}
 	d.releaseCrewBindingIfSession(sessionID)
+	d.closeSessionSurfaces(sessionID)
 	return closure, nil
 }
 
@@ -2434,6 +2436,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	d.forgetMonitor(sessionID)
 	d.announceClosedAsks(closedAsks)
 	d.releaseCrewBindingIfSession(sessionID)
+	d.closeSessionSurfaces(sessionID)
 }
 
 func (d *Daemon) handlePTYState(terminal harness.TerminalID, obs pty.Observation) {
@@ -3280,6 +3283,8 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 		d.handleWorktreeSweepLog(conn, msg.(*protocol.WorktreeSweepLogMessage))
 	case protocol.CmdWorktreeRemovalPreview:
 		d.handleWorktreeRemovalPreview(ctx, conn, msg.(*protocol.WorktreeRemovalPreviewMessage))
+	case protocol.CmdSurfaceStream:
+		d.handleSurfaceStream(ctx, conn, reader, msg.(*protocol.SurfaceStreamMessage), caller, callerProfile)
 	case protocol.CmdWorktreeRestore:
 		d.handleWorktreeRestore(ctx, conn, msg.(*protocol.WorktreeRestoreMessage), caller, callerProfile)
 	case protocol.CmdWorktreeDiscard:

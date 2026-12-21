@@ -343,6 +343,13 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"settings set":            {needsSession: true, anyone: true, sessionFlag: false, runsWithoutDaemon: false},
 		"skill":                   {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: true, fixes: map[string]string{"no_such_reference": "Use one of the names `skill` with `list` prints.", "list_and_reference": "Pass {reference} or {list}, not both.", "no_such_command": "Use a command's name, such as seed_harvest, or a family's, such as crew."}},
 		"state explain":           {needsSession: false, anyone: true, sessionFlag: false, runsWithoutDaemon: false, fixes: map[string]string{"session_not_found": "Pass the name, short id, full id or unique prefix of a live session.", "ambiguous_session": "Pass the id of the session you mean, or more of the full id; agent_list and session_list carry full ids."}},
+		"surface guide":           {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Pass kinds, or leave the part out."}},
+		"surface open":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Check the file path or surface id.", "bad_value": "Fix the JSON or frame syntax in the input.", "refused": "Check the message; turn on surfaces_enabled if surfaces are off."}},
+		"surface ls":              {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false},
+		"surface read":            {needsSession: false, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"no_target": "Pass {surface} or {path}.", "not_found": "Name a surface listed by surface_ls, a module surface, or an existing file."}},
+		"surface shot":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a surface listed by surface_ls or a module surface screen.", "not_shown": "Show the tile first (with surface_open or in the app), then try again.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "bad_capture": "Take the picture again.", "write_failed": "Pass a {to} in a folder you can write to."}},
+		"surface press":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a surface listed by surface_ls or a module surface screen.", "not_shown": "Show the tile first (with surface_open or in the app), then try again.", "app_unavailable": "The app did not answer: ask the user to show the tile in a visible window, then try again.", "unknown_key": "Use a key name the message lists.", "refused": "The tile refused the press; the message says why."}},
+		"surface close":           {needsSession: true, anyone: true, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name a surface listed by surface_ls."}},
 		"terminal ls":             {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"terminal open":           {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"terminal run":            {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -1453,6 +1460,44 @@ type SkillArgs struct {
 
 type StateExplainArgs struct {
 	ID string `json:"id,omitempty"`
+}
+
+type SurfaceGuideArgs struct {
+	Part string `json:"part,omitempty"`
+}
+
+type SurfaceOpenArgs struct {
+	Path    string `json:"path,omitempty"`
+	Title   string `json:"title,omitempty"`
+	ID      string `json:"id,omitempty"`
+	NoFocus bool   `json:"no_focus,omitempty"`
+	Plain   bool   `json:"plain,omitempty"`
+}
+
+type SurfaceLsArgs struct {
+}
+
+type SurfaceReadArgs struct {
+	Surface string `json:"surface,omitempty"`
+	Path    string `json:"path,omitempty"`
+}
+
+type SurfaceShotArgs struct {
+	Surface string `json:"surface,omitempty"`
+	To      string `json:"to,omitempty"`
+}
+
+type SurfacePressArgs struct {
+	Surface string   `json:"surface,omitempty"`
+	Keys    []string `json:"keys,omitempty"`
+	Hover   string   `json:"hover,omitempty"`
+	At      string   `json:"at,omitempty"`
+	From    string   `json:"from,omitempty"`
+	To      string   `json:"to,omitempty"`
+}
+
+type SurfaceCloseArgs struct {
+	Surface string `json:"surface,omitempty"`
 }
 
 type TerminalLsArgs struct {

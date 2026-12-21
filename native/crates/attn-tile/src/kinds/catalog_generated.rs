@@ -58,7 +58,7 @@ pub(crate) const KINDS: &[KindSpec] = &[
     },
     KindSpec {
         name: "field",
-        props: &["placeholder", "value", "clears"],
+        props: &["label", "placeholder", "value", "clears"],
         events: &["submit"],
         rune: true,
     },
@@ -67,5 +67,41 @@ pub(crate) const KINDS: &[KindSpec] = &[
         props: &["label", "look"],
         events: &["press"],
         rune: true,
+    },
+    KindSpec {
+        name: "form",
+        props: &["gap", "submit"],
+        events: &["submit"],
+        rune: false,
+    },
+    KindSpec {
+        name: "choice",
+        props: &["label", "options", "multiple", "value", "recommended"],
+        events: &["change"],
+        rune: false,
+    },
+    KindSpec {
+        name: "steps",
+        props: &["submit"],
+        events: &["submit"],
+        rune: false,
+    },
+    KindSpec {
+        name: "facts",
+        props: &["rows"],
+        events: &[],
+        rune: false,
+    },
+    KindSpec {
+        name: "table",
+        props: &["caption", "head", "rows"],
+        events: &[],
+        rune: false,
+    },
+    KindSpec {
+        name: "media",
+        props: &["src", "alt", "caption"],
+        events: &[],
+        rune: false,
     },
 ];

@@ -19633,6 +19633,187 @@ type SupportSnapshotResultMessage struct {
 	WarningCodes []string `json:"warning_codes"`
 }
 
+type SurfaceActionMessage struct {
+	// Action corresponds to the JSON schema field "action".
+	Action string `json:"action"`
+
+	// Args corresponds to the JSON schema field "args".
+	Args RecordUnknown `json:"args,omitempty,omitzero"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// NodeID corresponds to the JSON schema field "node_id".
+	NodeID string `json:"node_id"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID string `json:"profile_id"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// RunID corresponds to the JSON schema field "run_id".
+	RunID string `json:"run_id"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+}
+
+type SurfaceActionResultEvent struct {
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *ModuleCommandOutcome `json:"outcome,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason *string `json:"reason,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
+type SurfaceCloseResult struct {
+	// Closed corresponds to the JSON schema field "closed".
+	Closed bool `json:"closed"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+}
+
+type SurfaceListResult struct {
+	// Surfaces corresponds to the JSON schema field "surfaces".
+	Surfaces []SurfaceListing `json:"surfaces"`
+}
+
+type SurfaceListing struct {
+	// Address corresponds to the JSON schema field "address".
+	Address string `json:"address"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID *string `json:"desktop_id,omitempty,omitzero"`
+
+	// Nodes corresponds to the JSON schema field "nodes".
+	Nodes int `json:"nodes"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+
+	// Streaming corresponds to the JSON schema field "streaming".
+	Streaming *bool `json:"streaming,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID *string `json:"tile_id,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+}
+
+type SurfaceOpenResult struct {
+	// Address corresponds to the JSON schema field "address".
+	Address string `json:"address"`
+
+	// DesktopID corresponds to the JSON schema field "desktop_id".
+	DesktopID string `json:"desktop_id"`
+
+	// Nodes corresponds to the JSON schema field "nodes".
+	Nodes int `json:"nodes"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused []SurfaceRefusal `json:"refused,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+
+	// TileID corresponds to the JSON schema field "tile_id".
+	TileID string `json:"tile_id"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+}
+
+type SurfacePressResult struct {
+	// Missed corresponds to the JSON schema field "missed".
+	Missed []string `json:"missed,omitempty,omitzero"`
+}
+
+type SurfaceReadResult struct {
+	// Answers corresponds to the JSON schema field "answers".
+	Answers RecordUnknown `json:"answers,omitempty,omitzero"`
+
+	// Nodes corresponds to the JSON schema field "nodes".
+	Nodes int `json:"nodes"`
+
+	// Plain corresponds to the JSON schema field "plain".
+	Plain string `json:"plain"`
+
+	// Refused corresponds to the JSON schema field "refused".
+	Refused []SurfaceRefusal `json:"refused,omitempty,omitzero"`
+
+	// Shown corresponds to the JSON schema field "shown".
+	Shown *bool `json:"shown,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface string `json:"surface"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+}
+
+type SurfaceRefusal struct {
+	// ID corresponds to the JSON schema field "id".
+	ID *string `json:"id,omitempty,omitzero"`
+
+	// Op corresponds to the JSON schema field "op".
+	Op *int `json:"op,omitempty,omitzero"`
+
+	// Reason corresponds to the JSON schema field "reason".
+	Reason string `json:"reason"`
+}
+
+type SurfaceShotResult struct {
+	// File corresponds to the JSON schema field "file".
+	File string `json:"file"`
+
+	// Height corresponds to the JSON schema field "height".
+	Height int `json:"height"`
+
+	// Width corresponds to the JSON schema field "width".
+	Width int `json:"width"`
+}
+
+type SurfaceStreamMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Directory corresponds to the JSON schema field "directory".
+	Directory *string `json:"directory,omitempty,omitzero"`
+
+	// NoFocus corresponds to the JSON schema field "no_focus".
+	NoFocus *bool `json:"no_focus,omitempty,omitzero"`
+
+	// ProfileID corresponds to the JSON schema field "profile_id".
+	ProfileID *string `json:"profile_id,omitempty,omitzero"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID *SessionID `json:"session_id,omitempty,omitzero"`
+
+	// Surface corresponds to the JSON schema field "surface".
+	Surface *string `json:"surface,omitempty,omitzero"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title *string `json:"title,omitempty,omitzero"`
+}
+
 type Task struct {
 	// Attempts corresponds to the JSON schema field "attempts".
 	Attempts int `json:"attempts"`

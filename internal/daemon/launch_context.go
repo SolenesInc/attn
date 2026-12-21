@@ -19,6 +19,7 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		ToolVents:              vents.ToolVents,
 		Views:                  d.on(setting.ViewsEnabled),
 		Modules:                d.on(setting.ModulesEnabled),
+		Surfaces:               d.on(setting.SurfacesEnabled),
 		Artifacts:              d.on(setting.ArtifactsEnabled),
 		SelfReportPullRequests: selfReportPullRequests,
 	}

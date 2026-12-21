@@ -546,26 +546,37 @@ fn positional_values(
         values.insert(arg.name.to_string(), word_items(cmd, positionals, fields)?);
         return Ok(values);
     }
-    if let Some(arg) = cmd.args.iter().find(|arg| matches!(arg.cli, Cli::Rest(_))) {
-        if arg.list {
-            if arg.required && positionals.is_empty() {
-                return Err(ParseStop::Usage(wrong_args(cmd, positionals)));
-            }
-            values.insert(arg.name.to_string(), Json::from(positionals.to_vec()));
-            return Ok(values);
-        }
-        let words = positionals.join(" ");
-        if arg.required && words.trim().is_empty() {
-            return Err(ParseStop::Usage(wrong_args(cmd, positionals)));
-        }
-        values.insert(arg.name.to_string(), Json::from(words));
-        return Ok(values);
-    }
     let pos: Vec<&Arg> = cmd
         .args
         .iter()
         .filter(|arg| matches!(arg.cli, Cli::Pos))
         .collect();
+    if let Some(rest_arg) = cmd.args.iter().find(|arg| matches!(arg.cli, Cli::Rest(_))) {
+        let required = pos.iter().filter(|arg| arg.required).count();
+        if positionals.len() < required {
+            return Err(ParseStop::Usage(wrong_args(cmd, positionals)));
+        }
+        let consumed = pos.len().min(positionals.len());
+        for (arg, raw) in pos.iter().zip(&positionals[..consumed]) {
+            values.insert(arg.name.to_string(), Json::from(raw.clone()));
+        }
+        let tail = &positionals[consumed..];
+        if rest_arg.list {
+            if rest_arg.required && tail.is_empty() {
+                return Err(ParseStop::Usage(wrong_args(cmd, positionals)));
+            }
+            if !tail.is_empty() {
+                values.insert(rest_arg.name.to_string(), Json::from(tail.to_vec()));
+            }
+            return Ok(values);
+        }
+        let words = tail.join(" ");
+        if rest_arg.required && words.trim().is_empty() {
+            return Err(ParseStop::Usage(wrong_args(cmd, positionals)));
+        }
+        values.insert(rest_arg.name.to_string(), Json::from(words));
+        return Ok(values);
+    }
     let required = pos.iter().filter(|arg| arg.required).count();
     if positionals.len() < required || positionals.len() > pos.len() {
         return Err(ParseStop::Usage(wrong_args(cmd, positionals)));

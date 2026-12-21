@@ -491,6 +491,35 @@ func checkValue(prop catalog.Prop, value any) error {
 				return fmt.Errorf("maps each key to the action it runs, such as {\"Backspace\": \"delete\"}")
 			}
 		}
+	case catalog.TextList:
+		items, ok := value.([]any)
+		if !ok {
+			return fmt.Errorf("is a list of text")
+		}
+		if prop.Required && len(items) == 0 {
+			return fmt.Errorf("needs at least one entry")
+		}
+		for _, item := range items {
+			if _, ok := item.(string); !ok {
+				return fmt.Errorf("is a list of text")
+			}
+		}
+	case catalog.Rows:
+		rows, ok := value.([]any)
+		if !ok {
+			return fmt.Errorf("is a list of rows, each a list of text")
+		}
+		for _, row := range rows {
+			cells, ok := row.([]any)
+			if !ok {
+				return fmt.Errorf("is a list of rows, each a list of text")
+			}
+			for _, cell := range cells {
+				if _, ok := cell.(string); !ok {
+					return fmt.Errorf("is a list of rows, each a list of text")
+				}
+			}
+		}
 	}
 	return nil
 }

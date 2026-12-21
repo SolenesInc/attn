@@ -290,6 +290,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         &notebook,
         tile_notebook_key,
         &nb_root,
+        state.views.scripts.pictures_drawn(),
     ));
     if state.pictures.followed != Some(followed) {
         state.pictures.followed = Some(followed);
@@ -409,7 +410,10 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
             seen.insert(root, changes);
             wanted.entry(source).or_default();
         }
-        for (tile, host, path) in crate::notebook::tile_images(state) {
+        for (tile, host, path) in crate::notebook::tile_images(state)
+            .into_iter()
+            .chain(crate::surface::tile_images(state))
+        {
             wanted
                 .entry(Source {
                     reader: Reader::Tile { host },

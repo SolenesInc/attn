@@ -2406,7 +2406,9 @@ pub(crate) fn panel_key(state: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         crate::artifact::comments::leave(state, &PageId::Asks, tx);
         return true;
     }
-    if super::panel::shown_view(state).is_some() && view_key(state, ev, tx) {
+    if (super::panel::shown_view(state).is_some() || super::panel::shown_surface(state).is_some())
+        && view_key(state, ev, tx)
+    {
         return true;
     }
     let m = ev.mods;

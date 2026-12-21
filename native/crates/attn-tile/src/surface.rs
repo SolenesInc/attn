@@ -19,7 +19,10 @@ use rune_luau::{Data, HostNode};
 use crate::doors::{Call, Done, SharedDoors};
 use crate::fields::{Field, FieldsOf};
 use crate::kept::{Kept, Path, Touched};
-use crate::kinds::{self, Edit, FieldParts, Hook, Node, On, Props};
+use crate::kinds::{
+    self, ChoiceParts, Edit, FieldParts, Hook, Jump, Node, On, Pick, Props, StepKey, StepVerdict,
+    StepsParts,
+};
 use crate::nodes::tokens;
 use crate::screen::Screen;
 
@@ -233,13 +236,23 @@ enum Run {
     Refused(String),
 }
 
-/// A tile's surfaces: each one's tree, the actions its nodes run, and the person's text in its
-/// fields as last drawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct StepState {
+    index: usize,
+    verdicts: HashMap<String, StepVerdict>,
+}
+
+/// A tile's surfaces: each one's tree, the actions its nodes run, the person's text in its
+/// fields as last drawn, and view-only state for choices, local checks, steps, and media pictures.
 #[derive(Default)]
 pub(crate) struct Surfaces {
     trees: HashMap<Path, Tree>,
     runs: HashMap<(Path, String), Run>,
     typed: HashMap<(Path, String), u64>,
+    choices: HashMap<(Path, String), Vec<String>>,
+    checks: HashMap<(Path, String), bool>,
+    steps: HashMap<(Path, String), StepState>,
+    pictured: std::cell::RefCell<HashMap<(Path, String), (String, f32)>>,
 }
 
 impl Surfaces {
@@ -253,6 +266,52 @@ impl Surfaces {
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
         });
+        self.choices.retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+        self.checks.retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+        self.steps.retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+        self.pictured.borrow_mut().retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+    }
+
+    pub(crate) fn note_picture(&self, surface: &Path, id: &str, src: &str, w: f32) {
+        self.pictured
+            .borrow_mut()
+            .insert((surface.clone(), id.to_owned()), (src.to_owned(), w));
+    }
+
+    pub(crate) fn pictures_moved(&mut self, moved: impl Fn(&String) -> bool) -> bool {
+        let dirty: Vec<(Path, String)> = self
+            .pictured
+            .borrow()
+            .iter()
+            .filter(|(_, (src, _))| moved(src))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for (surface, id) in &dirty {
+            self.touch(surface, &[id]);
+        }
+        !dirty.is_empty()
+    }
+
+    pub(crate) fn pictures_drawn(&self, into: &mut crate::pictures::Drawn) {
+        for (src, w) in self.pictured.borrow().values() {
+            crate::pictures::draw(into, src, *w);
+        }
     }
 
     fn touch(&mut self, surface: &Path, ids: &[&str]) {
@@ -461,6 +520,15 @@ impl<S: 'static> Walk<'_, S> {
             props
                 .get_or_insert_default()
                 .insert("checked".to_owned(), Data::Bool(*checked));
+        } else if kind == "check"
+            && let Some(&local_checked) = self
+                .surfaces
+                .checks
+                .get(&(self.place.surface.clone(), id.to_owned()))
+        {
+            props
+                .get_or_insert_default()
+                .insert("checked".to_owned(), Data::Bool(local_checked));
         }
         let actions = match props.as_ref().and_then(|p| p.get("actions")) {
             Some(Data::Map(actions)) => actions.clone(),
@@ -497,12 +565,58 @@ impl<S: 'static> Walk<'_, S> {
         let clears = props
             .as_ref()
             .is_some_and(|p| matches!(p.get("clears"), Some(Data::Bool(true))));
+        let enclosing_form = (kind == "button")
+            .then(|| self.enclosing_form(id))
+            .flatten();
         let on = |event: &str| -> Option<On<S>> {
+            if kind == "check" && event == "change" && !actions.contains_key("change") {
+                return Some(self.local_check(id));
+            }
+            if kind == "form" && event == "submit" {
+                let action = actions
+                    .get("submit")
+                    .and_then(Data::as_str)
+                    .unwrap_or("submit");
+                return Some(self.form_action(id, id, action, "submit"));
+            }
             let action = actions.get(event)?.as_str()?;
+            if kind == "button"
+                && event == "press"
+                && let Some(form_id) = &enclosing_form
+            {
+                return Some(self.form_action(id, form_id, action, event));
+            }
             Some(self.action(id, action, event, clears && event == "submit"))
         };
         let key = self.place.key(id);
         let field = (kind == "field").then(|| self.field(id, text("value").unwrap_or_default()));
+        let choice = (kind == "choice").then(|| {
+            let multiple = props
+                .as_ref()
+                .is_some_and(|p| matches!(p.get("multiple"), Some(Data::Bool(true))));
+            let initial = text("value");
+            let change_action = actions
+                .get("change")
+                .and_then(Data::as_str)
+                .map(str::to_owned);
+            self.choice(id, multiple, initial, change_action)
+        });
+        let steps = (kind == "steps").then(|| {
+            let submit_action = actions
+                .get("submit")
+                .and_then(Data::as_str)
+                .unwrap_or("submit")
+                .to_owned();
+            self.steps(id, submit_action)
+        });
+        let media = (kind == "media")
+            .then(|| text("src").unwrap_or_default())
+            .filter(|src| !src.is_empty() && !kinds::is_audio_src(src))
+            .map(|src| {
+                self.surfaces
+                    .note_picture(&self.place.surface, id, &src, 320.0);
+                self.place.screen.picture(&src, 320.0)
+            });
         let built = kinds::build::<S>(
             kind,
             Node {
@@ -517,6 +631,9 @@ impl<S: 'static> Walk<'_, S> {
                     _ => None,
                 },
                 field,
+                choice,
+                steps,
+                media,
             },
         );
         let el = match built {
@@ -599,75 +716,910 @@ impl<S: 'static> Walk<'_, S> {
         let (id, action, event) = (id.to_owned(), action.to_owned(), event.to_owned());
         Rc::new(
             move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
-                if !screen.shows_surfaces() || screen.surfaces().busy(&surface, &id) {
-                    return;
-                }
-                let dragged = field_text(&fields, "dragged");
-                if let Some(dragged) = &dragged
-                    && !screen.surfaces().takes_drop(&surface, &id, dragged)
-                {
-                    return;
-                }
-                let held = match event.as_str() {
-                    "change" => fields
-                        .iter()
-                        .find(|(name, _)| *name == "checked")
-                        .map_or(Held::Nothing, |(_, checked)| {
-                            Held::Checked(matches!(checked, Data::Bool(true)))
-                        }),
-                    "drop" => Held::Moved {
-                        dragged: dragged.unwrap_or_default(),
-                        before: field_text(&fields, "before"),
-                    },
-                    _ => Held::Nothing,
-                };
-                let (owner, data) = from.split_once('.').unwrap_or(("", from.as_str()));
-                let mut args = BTreeMap::from([
-                    ("surface".to_owned(), Data::from(data)),
-                    ("id".to_owned(), Data::from(id.clone())),
-                ]);
-                args.extend(
-                    fields
-                        .into_iter()
-                        .map(|(name, value)| (name.to_owned(), value)),
-                );
-                screen
-                    .surfaces_mut()
-                    .set_run(&surface, &id, Some(Run::Busy(held)));
-                screen.surface_moved();
-                let (screen, doors_done, surface, id, tile, from, keyed) = (
-                    screen.clone(),
-                    doors.clone(),
-                    surface.clone(),
-                    id.clone(),
-                    tile.clone(),
-                    from.clone(),
+                dispatch_action(
+                    &screen,
+                    &doors,
+                    &surface,
+                    &from,
+                    &tile,
+                    &id,
+                    &action,
+                    &event,
+                    clears,
                     keyed.clone(),
+                    fields,
                 );
-                let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
-                    let run = (outcome != "ok")
-                        .then(|| Run::Refused(reason.unwrap_or_else(|| outcome.to_owned())));
-                    screen.surfaces_mut().set_run(&surface, &id, run);
-                    if clears && outcome == "ok" {
-                        doors_done
-                            .borrow_mut()
-                            .cleared
-                            .push((tile, format!("{from}/{id}")));
-                    }
-                    if let Some(keyed) = keyed.filter(|_| outcome == "ok") {
-                        doors_done.borrow_mut().focus = Some((keyed, true));
-                    }
-                    screen.surface_moved();
-                }));
-                doors.borrow_mut().calls.push(Call {
-                    owner: Some(owner.to_owned()),
-                    command: action.clone(),
-                    args: Data::Map(args),
-                    done,
-                });
             },
         )
     }
+
+    fn enclosing_form(&self, id: &str) -> Option<String> {
+        let mut at = self.tree.parent(id);
+        let mut path = self.tree.nodes.clone();
+        path.push(String::new());
+        let last = path.len() - 1;
+        for _ in 0..=self.tree.at.len() {
+            let Some(parent) = at else { break };
+            if parent == ROOT {
+                break;
+            }
+            path[last].clear();
+            path[last].push_str(parent);
+            if let Some(Data::Map(node)) = self.kept.get(&path)
+                && node.get("k").and_then(Data::as_str) == Some("form")
+            {
+                return Some(parent.to_owned());
+            }
+            at = self.tree.parent(parent);
+        }
+        None
+    }
+
+    fn local_check(&self, id: &str) -> On<S> {
+        let screen = self.place.screen.clone();
+        let surface = self.place.surface.clone();
+        let id = id.to_owned();
+        Rc::new(
+            move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
+                let checked = fields
+                    .iter()
+                    .find(|(n, _)| *n == "checked")
+                    .is_some_and(|(_, v)| matches!(v, Data::Bool(true)));
+                {
+                    let mut surfaces = screen.surfaces_mut();
+                    surfaces
+                        .checks
+                        .insert((surface.clone(), id.clone()), checked);
+                    surfaces.touch(&surface, &[&id]);
+                }
+                screen.surface_moved();
+            },
+        )
+    }
+
+    fn form_action(&self, node_id: &str, form_id: &str, action: &str, event: &str) -> On<S> {
+        let screen = self.place.screen.clone();
+        let doors = self.place.doors.clone();
+        let surface = self.place.surface.clone();
+        let from = self.place.from.to_owned();
+        let tile = self.place.tile.to_owned();
+        let (node_id, form_id, action, event) = (
+            node_id.to_owned(),
+            form_id.to_owned(),
+            action.to_owned(),
+            event.to_owned(),
+        );
+        Rc::new(
+            move |_: &mut S, _: &mut Tx, mut fields: Vec<(&'static str, Data)>| {
+                let values = {
+                    let kept = screen.kept();
+                    let surfaces = screen.surfaces();
+                    let doors_ref = doors.borrow();
+                    collect_values(
+                        &kept,
+                        &surfaces,
+                        &doors_ref.fields,
+                        &surface,
+                        &from,
+                        &form_id,
+                    )
+                };
+                fields.push(("values", Data::Map(values)));
+                dispatch_action(
+                    &screen, &doors, &surface, &from, &tile, &node_id, &action, &event, false,
+                    None, fields,
+                );
+            },
+        )
+    }
+
+    fn choice(
+        &self,
+        id: &str,
+        multiple: bool,
+        initial: Option<String>,
+        change_action: Option<String>,
+    ) -> ChoiceParts<S> {
+        let key = (self.place.surface.clone(), id.to_owned());
+        let picked = self
+            .surfaces
+            .choices
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| initial.clone().into_iter().collect());
+        let screen = self.place.screen.clone();
+        let doors = self.place.doors.clone();
+        let surface = self.place.surface.clone();
+        let from = self.place.from.to_owned();
+        let tile = self.place.tile.to_owned();
+        let id = id.to_owned();
+        let on_pick: Pick<S> = Rc::new(move |_: &mut S, _: &mut Tx, opt: String| {
+            let next = {
+                let mut surfaces = screen.surfaces_mut();
+                let entry = surfaces
+                    .choices
+                    .entry((surface.clone(), id.clone()))
+                    .or_insert_with(|| initial.clone().into_iter().collect());
+                if multiple {
+                    if let Some(pos) = entry.iter().position(|v| v == &opt) {
+                        entry.remove(pos);
+                    } else {
+                        entry.push(opt.clone());
+                    }
+                } else {
+                    *entry = vec![opt.clone()];
+                }
+                let cloned = entry.clone();
+                surfaces.touch(&surface, &[&id]);
+                cloned
+            };
+            screen.surface_moved();
+            if let Some(action) = &change_action {
+                let payload = if multiple {
+                    vec![(
+                        "values",
+                        Data::List(next.into_iter().map(Data::from).collect()),
+                    )]
+                } else {
+                    vec![("value", Data::from(opt))]
+                };
+                dispatch_action(
+                    &screen, &doors, &surface, &from, &tile, &id, action, "change", false, None,
+                    payload,
+                );
+            }
+        });
+        ChoiceParts { picked, on_pick }
+    }
+
+    fn steps(&self, id: &str, submit_action: String) -> StepsParts<S> {
+        let child_ids = self.children(id);
+        let labels: Vec<String> = child_ids
+            .iter()
+            .map(|cid| {
+                let mut path = self.tree.nodes.clone();
+                path.push(cid.clone());
+                self.kept
+                    .get(&path)
+                    .and_then(|d| match d {
+                        Data::Map(m) => m.get("p"),
+                        _ => None,
+                    })
+                    .and_then(|p| match p {
+                        Data::Map(m) => m
+                            .get("head")
+                            .or_else(|| m.get("label"))
+                            .or_else(|| m.get("text")),
+                        _ => None,
+                    })
+                    .and_then(Data::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| cid.clone())
+            })
+            .collect();
+        let state = self
+            .surfaces
+            .steps
+            .get(&(self.place.surface.clone(), id.to_owned()))
+            .cloned()
+            .unwrap_or_default();
+        let verdicts: Vec<Option<StepVerdict>> = child_ids
+            .iter()
+            .map(|cid| state.verdicts.get(cid).copied())
+            .collect();
+        let total = child_ids.len();
+
+        let make_submit = {
+            let screen = self.place.screen.clone();
+            let doors = self.place.doors.clone();
+            let surface = self.place.surface.clone();
+            let from = self.place.from.to_owned();
+            let tile = self.place.tile.to_owned();
+            let id = id.to_owned();
+            let submit_action = submit_action.clone();
+            let child_ids = child_ids.clone();
+            Rc::new(move || {
+                let (items, values) = {
+                    let kept = screen.kept();
+                    let surfaces = screen.surfaces();
+                    let doors_ref = doors.borrow();
+                    let st = surfaces
+                        .steps
+                        .get(&(surface.clone(), id.clone()))
+                        .cloned()
+                        .unwrap_or_default();
+                    let mut items = BTreeMap::new();
+                    for cid in &child_ids {
+                        let verdict = match st.verdicts.get(cid) {
+                            Some(StepVerdict::Kept) => "kept",
+                            Some(StepVerdict::Skipped) => "skipped",
+                            None => "unseen",
+                        };
+                        let item_vals = collect_values(
+                            &kept,
+                            &surfaces,
+                            &doors_ref.fields,
+                            &surface,
+                            &from,
+                            cid,
+                        );
+                        items.insert(
+                            cid.clone(),
+                            Data::Map(BTreeMap::from([
+                                ("verdict".to_owned(), Data::from(verdict)),
+                                ("values".to_owned(), Data::Map(item_vals)),
+                            ])),
+                        );
+                    }
+                    let values =
+                        collect_values(&kept, &surfaces, &doors_ref.fields, &surface, &from, &id);
+                    (items, values)
+                };
+                dispatch_action(
+                    &screen,
+                    &doors,
+                    &surface,
+                    &from,
+                    &tile,
+                    &id,
+                    &submit_action,
+                    "submit",
+                    false,
+                    None,
+                    vec![("items", Data::Map(items)), ("values", Data::Map(values))],
+                );
+            })
+        };
+
+        let on_prev: On<S> = {
+            let screen = self.place.screen.clone();
+            let surface = self.place.surface.clone();
+            let id = id.to_owned();
+            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+                step_move(&screen, &surface, &id, total, |st| {
+                    st.index = st.index.saturating_sub(1);
+                });
+            })
+        };
+        let on_keep: On<S> = {
+            let screen = self.place.screen.clone();
+            let surface = self.place.surface.clone();
+            let id = id.to_owned();
+            let child_ids = child_ids.clone();
+            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+                step_move(&screen, &surface, &id, total, |st| {
+                    if let Some(cid) = child_ids.get(st.index) {
+                        st.verdicts.insert(cid.clone(), StepVerdict::Kept);
+                        st.index = (st.index + 1).min(total);
+                    }
+                });
+            })
+        };
+        let on_skip: On<S> = {
+            let screen = self.place.screen.clone();
+            let surface = self.place.surface.clone();
+            let id = id.to_owned();
+            let child_ids = child_ids.clone();
+            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+                step_move(&screen, &surface, &id, total, |st| {
+                    if let Some(cid) = child_ids.get(st.index) {
+                        st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
+                        st.index = (st.index + 1).min(total);
+                    }
+                });
+            })
+        };
+        let on_jump: Jump<S> = {
+            let screen = self.place.screen.clone();
+            let surface = self.place.surface.clone();
+            let id = id.to_owned();
+            Rc::new(move |_: &mut S, _: &mut Tx, target: usize| {
+                step_move(&screen, &surface, &id, total, |st| {
+                    st.index = target.min(total);
+                });
+            })
+        };
+        let on_submit: On<S> = {
+            let submit = make_submit.clone();
+            Rc::new(move |_: &mut S, _: &mut Tx, _| submit())
+        };
+        let key_action = {
+            let screen = self.place.screen.clone();
+            let doors = self.place.doors.clone();
+            let surface = self.place.surface.clone();
+            let tile = self.place.tile.clone();
+            let from = self.place.from.clone();
+            let id = id.to_owned();
+            let child_ids = child_ids.clone();
+            let submit = make_submit;
+            Rc::new(move |k: &rune::KeyEvent| -> bool {
+                handle_steps_key(
+                    &screen, &doors, &surface, &tile, &from, &id, &child_ids, k, &*submit,
+                )
+            })
+        };
+        let on_key: StepKey<S> = {
+            let key_action = key_action.clone();
+            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| key_action(k))
+        };
+        StepsParts {
+            index: state.index,
+            labels,
+            verdicts,
+            on_prev,
+            on_keep,
+            on_skip,
+            on_submit,
+            on_jump,
+            on_key,
+        }
+    }
+}
+
+fn step_move(
+    screen: &Rc<Screen>,
+    surface: &Path,
+    id: &str,
+    total: usize,
+    edit: impl FnOnce(&mut StepState),
+) {
+    {
+        let mut surfaces = screen.surfaces_mut();
+        let st = surfaces
+            .steps
+            .entry((surface.clone(), id.to_owned()))
+            .or_default();
+        if st.index > total {
+            st.index = total;
+        }
+        edit(st);
+        surfaces.touch(surface, &[id]);
+    }
+    screen.surface_moved();
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_steps_key(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    surface: &Path,
+    tile: &str,
+    from: &str,
+    id: &str,
+    child_ids: &[String],
+    k: &rune::KeyEvent,
+    submit: &dyn Fn(),
+) -> bool {
+    let Some(name) = crate::nodes::key_name(k) else {
+        return false;
+    };
+    let total = child_ids.len();
+    match name.as_str() {
+        "Left" => {
+            step_move(screen, surface, id, total, |st| {
+                st.index = st.index.saturating_sub(1);
+            });
+            true
+        }
+        "Right" => {
+            step_move(screen, surface, id, total, |st| {
+                st.index = (st.index + 1).min(total);
+            });
+            true
+        }
+        "Enter" => {
+            let at_summary = screen
+                .surfaces()
+                .steps
+                .get(&(surface.clone(), id.to_owned()))
+                .is_some_and(|st| st.index >= total);
+            if at_summary {
+                submit();
+            } else {
+                step_move(screen, surface, id, total, |st| {
+                    if let Some(cid) = child_ids.get(st.index) {
+                        st.verdicts.insert(cid.clone(), StepVerdict::Kept);
+                        st.index = (st.index + 1).min(total);
+                    }
+                });
+            }
+            true
+        }
+        "s" | "S" => {
+            step_move(screen, surface, id, total, |st| {
+                if let Some(cid) = child_ids.get(st.index) {
+                    st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
+                    st.index = (st.index + 1).min(total);
+                }
+            });
+            true
+        }
+        "e" | "E" => {
+            let cur_idx = screen
+                .surfaces()
+                .steps
+                .get(&(surface.clone(), id.to_owned()))
+                .map_or(0, |st| st.index);
+            if let Some(cid) = child_ids.get(cur_idx) {
+                let field_id = {
+                    let kept = screen.kept();
+                    let surfaces = screen.surfaces();
+                    first_kind_under(&kept, &surfaces, surface, cid, "field")
+                };
+                if let Some(fid) = field_id {
+                    doors.borrow_mut().focus = Some((format!("{tile}/{from}/{fid}"), false));
+                    screen.surface_moved();
+                    return true;
+                }
+            }
+            false
+        }
+        other if other.len() == 1 => {
+            let Some(d) = other.chars().next().and_then(|c| c.to_digit(10)) else {
+                return false;
+            };
+            if d < 1 {
+                return false;
+            }
+            let cur_idx = screen
+                .surfaces()
+                .steps
+                .get(&(surface.clone(), id.to_owned()))
+                .map_or(0, |st| st.index);
+            let Some(cid) = child_ids.get(cur_idx) else {
+                return false;
+            };
+            pick_digit_in_subtree(screen, doors, surface, from, tile, cid, Some(id), d)
+        }
+        _ => false,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pick_digit_in_subtree(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    surface: &Path,
+    from: &str,
+    tile: &str,
+    subtree_id: &str,
+    extra_touch: Option<&str>,
+    digit: u32,
+) -> bool {
+    let picked = {
+        let kept = screen.kept();
+        let surfaces = screen.surfaces();
+        let Some(choice_id) = first_kind_under(&kept, &surfaces, surface, subtree_id, "choice")
+        else {
+            return false;
+        };
+        if surfaces.busy(surface, &choice_id) {
+            return false;
+        }
+        let mut path = surface.clone();
+        path.push("nodes".to_owned());
+        path.push(choice_id.clone());
+        let (multiple, initial, change_action, opt) = match kept.get(&path) {
+            Some(Data::Map(node)) => match node.get("p") {
+                Some(Data::Map(p)) => {
+                    let m = matches!(p.get("multiple"), Some(Data::Bool(true)));
+                    let init = p.get("value").and_then(Data::as_str).map(str::to_owned);
+                    let change = p
+                        .get("actions")
+                        .and_then(|a| match a {
+                            Data::Map(am) => am.get("change").and_then(Data::as_str),
+                            _ => None,
+                        })
+                        .map(str::to_owned);
+                    let o = match p.get("options") {
+                        Some(Data::List(opts)) => opts
+                            .get((digit - 1) as usize)
+                            .and_then(Data::as_str)
+                            .map(str::to_owned),
+                        _ => None,
+                    };
+                    (m, init, change, o)
+                }
+                _ => (false, None, None, None),
+            },
+            _ => (false, None, None, None),
+        };
+        opt.map(|o| (choice_id, multiple, initial, change_action, o))
+    };
+    if let Some((choice_id, multiple, initial, change_action, opt)) = picked {
+        let next = {
+            let mut surfaces = screen.surfaces_mut();
+            let entry = surfaces
+                .choices
+                .entry((surface.clone(), choice_id.clone()))
+                .or_insert_with(|| initial.into_iter().collect());
+            if multiple {
+                if let Some(pos) = entry.iter().position(|v| v == &opt) {
+                    entry.remove(pos);
+                } else {
+                    entry.push(opt);
+                }
+            } else {
+                *entry = vec![opt];
+            }
+            let next = entry.clone();
+            if let Some(extra) = extra_touch {
+                surfaces.touch(surface, &[&choice_id, extra]);
+            } else {
+                surfaces.touch(surface, &[&choice_id]);
+            }
+            next
+        };
+        screen.surface_moved();
+        if let Some(action) = change_action {
+            let payload = if multiple {
+                vec![(
+                    "values",
+                    Data::List(next.into_iter().map(Data::from).collect()),
+                )]
+            } else {
+                vec![(
+                    "value",
+                    Data::from(next.into_iter().next().unwrap_or_default()),
+                )]
+            };
+            dispatch_action(
+                screen, doors, surface, from, tile, &choice_id, &action, "change", false, None,
+                payload,
+            );
+        }
+        return true;
+    }
+    false
+}
+
+/// Sends a synthetic key event (from `attn surface press`) into the surface drawn on `screen`.
+pub(crate) fn press_key(screen: &Rc<Screen>, doors: &SharedDoors, ev: &rune::KeyEvent) -> bool {
+    let tile = doors.borrow().name.clone();
+    let surface_paths: Vec<Path> = screen.surfaces().trees.keys().cloned().collect();
+    for surface in surface_paths {
+        let from = surface.join(".");
+        let steps_info = {
+            let kept = screen.kept();
+            let surfaces = screen.surfaces();
+            let Some(tree) = surfaces.trees.get(&surface) else {
+                continue;
+            };
+            first_kind_under(&kept, &surfaces, &surface, ROOT, "steps").map(|id| {
+                let mut path = tree.nodes.clone();
+                path.push(id.clone());
+                let action = kept
+                    .get(&path)
+                    .and_then(|n| match n {
+                        Data::Map(m) => m.get("p"),
+                        _ => None,
+                    })
+                    .and_then(|p| match p {
+                        Data::Map(m) => m.get("actions"),
+                        _ => None,
+                    })
+                    .and_then(|a| match a {
+                        Data::Map(m) => m.get("submit"),
+                        _ => None,
+                    })
+                    .and_then(Data::as_str)
+                    .unwrap_or("submit")
+                    .to_owned();
+                let kids: Vec<String> = tree.children(&id).map(str::to_owned).collect();
+                (id, kids, action)
+            })
+        };
+        if let Some((id, child_ids, submit_action)) = steps_info {
+            let submit = || {
+                let (items, values) = {
+                    let kept = screen.kept();
+                    let surfaces = screen.surfaces();
+                    let doors_ref = doors.borrow();
+                    let st = surfaces
+                        .steps
+                        .get(&(surface.clone(), id.clone()))
+                        .cloned()
+                        .unwrap_or_default();
+                    let mut items = BTreeMap::new();
+                    for cid in &child_ids {
+                        let verdict = match st.verdicts.get(cid) {
+                            Some(StepVerdict::Kept) => "kept",
+                            Some(StepVerdict::Skipped) => "skipped",
+                            None => "unseen",
+                        };
+                        let item_vals = collect_values(
+                            &kept,
+                            &surfaces,
+                            &doors_ref.fields,
+                            &surface,
+                            &from,
+                            cid,
+                        );
+                        items.insert(
+                            cid.clone(),
+                            Data::Map(BTreeMap::from([
+                                ("verdict".to_owned(), Data::from(verdict)),
+                                ("values".to_owned(), Data::Map(item_vals)),
+                            ])),
+                        );
+                    }
+                    let values =
+                        collect_values(&kept, &surfaces, &doors_ref.fields, &surface, &from, &id);
+                    (items, values)
+                };
+                dispatch_action(
+                    screen,
+                    doors,
+                    &surface,
+                    &from,
+                    &tile,
+                    &id,
+                    &submit_action,
+                    "submit",
+                    false,
+                    None,
+                    vec![("items", Data::Map(items)), ("values", Data::Map(values))],
+                );
+            };
+            if handle_steps_key(
+                screen, doors, &surface, &tile, &from, &id, &child_ids, ev, &submit,
+            ) {
+                return true;
+            }
+        }
+        if let Some(name) = crate::nodes::key_name(ev)
+            && name.len() == 1
+            && let Some(d) = name.chars().next().and_then(|c| c.to_digit(10))
+            && d >= 1
+        {
+            let roots: Vec<String> = {
+                let surfaces = screen.surfaces();
+                surfaces
+                    .trees
+                    .get(&surface)
+                    .map(|t| t.children(ROOT).map(str::to_owned).collect())
+                    .unwrap_or_default()
+            };
+            for root_id in roots {
+                if pick_digit_in_subtree(screen, doors, &surface, &from, &tile, &root_id, None, d) {
+                    return true;
+                }
+            }
+        }
+        if let Some(name) = crate::nodes::key_name(ev) {
+            let bound = {
+                let kept = screen.kept();
+                let surfaces = screen.surfaces();
+                let Some(tree) = surfaces.trees.get(&surface) else {
+                    continue;
+                };
+                tree.at.keys().find_map(|id| {
+                    let mut path = tree.nodes.clone();
+                    path.push(id.clone());
+                    let Some(Data::Map(node)) = kept.get(&path) else {
+                        return None;
+                    };
+                    let Some(Data::Map(props)) = node.get("p") else {
+                        return None;
+                    };
+                    let Some(Data::Map(keys)) = props.get("keys") else {
+                        return None;
+                    };
+                    keys.iter()
+                        .find(|(k, _)| k.eq_ignore_ascii_case(&name))
+                        .and_then(|(k, action)| {
+                            Some((id.clone(), k.clone(), action.as_str()?.to_owned()))
+                        })
+                })
+            };
+            if let Some((id, key_label, action)) = bound {
+                dispatch_action(
+                    screen,
+                    doors,
+                    &surface,
+                    &from,
+                    &tile,
+                    &id,
+                    &action,
+                    "key",
+                    false,
+                    None,
+                    vec![("key", Data::from(key_label))],
+                );
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_action(
+    screen: &Rc<Screen>,
+    doors: &SharedDoors,
+    surface: &Path,
+    from: &str,
+    tile: &str,
+    id: &str,
+    action: &str,
+    event: &str,
+    clears: bool,
+    keyed: Option<String>,
+    fields: Vec<(&'static str, Data)>,
+) {
+    if !screen.shows_surfaces() || screen.surfaces().busy(surface, id) {
+        return;
+    }
+    let dragged = field_text(&fields, "dragged");
+    if let Some(dragged) = &dragged
+        && !screen.surfaces().takes_drop(surface, id, dragged)
+    {
+        return;
+    }
+    let held = match event {
+        "change" => fields
+            .iter()
+            .find(|(name, _)| *name == "checked")
+            .map_or(Held::Nothing, |(_, checked)| {
+                Held::Checked(matches!(checked, Data::Bool(true)))
+            }),
+        "drop" => Held::Moved {
+            dragged: dragged.unwrap_or_default(),
+            before: field_text(&fields, "before"),
+        },
+        _ => Held::Nothing,
+    };
+    let (owner, data) = from.split_once('.').unwrap_or(("", from));
+    let mut args = BTreeMap::from([
+        ("surface".to_owned(), Data::from(data)),
+        ("id".to_owned(), Data::from(id)),
+    ]);
+    args.extend(
+        fields
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value)),
+    );
+    screen
+        .surfaces_mut()
+        .set_run(surface, id, Some(Run::Busy(held)));
+    screen.surface_moved();
+    let (screen, doors_done, surface, id, tile, from) = (
+        screen.clone(),
+        doors.clone(),
+        surface.clone(),
+        id.to_owned(),
+        tile.to_owned(),
+        from.to_owned(),
+    );
+    let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
+        let run =
+            (outcome != "ok").then(|| Run::Refused(reason.unwrap_or_else(|| outcome.to_owned())));
+        screen.surfaces_mut().set_run(&surface, &id, run);
+        if clears && outcome == "ok" {
+            doors_done
+                .borrow_mut()
+                .cleared
+                .push((tile, format!("{from}/{id}")));
+        }
+        if let Some(keyed) = keyed.filter(|_| outcome == "ok") {
+            doors_done.borrow_mut().focus = Some((keyed, true));
+        }
+        screen.surface_moved();
+    }));
+    doors.borrow_mut().calls.push(Call {
+        owner: Some(owner.to_owned()),
+        command: action.to_owned(),
+        args: Data::Map(args),
+        done,
+    });
+}
+
+fn first_kind_under(
+    kept: &Kept,
+    surfaces: &Surfaces,
+    surface: &Path,
+    root_id: &str,
+    want: &str,
+) -> Option<String> {
+    let tree = surfaces.trees.get(surface)?;
+    let mut stack = vec![root_id.to_owned()];
+    while let Some(id) = stack.pop() {
+        let mut path = tree.nodes.clone();
+        path.push(id.clone());
+        if let Some(Data::Map(node)) = kept.get(&path)
+            && node.get("k").and_then(Data::as_str) == Some(want)
+        {
+            return Some(id);
+        }
+        let kids: Vec<String> = tree.children(&id).map(str::to_owned).collect();
+        for cid in kids.into_iter().rev() {
+            stack.push(cid);
+        }
+    }
+    None
+}
+
+fn collect_values(
+    kept: &Kept,
+    surfaces: &Surfaces,
+    typed_fields: &BTreeMap<String, Field>,
+    surface: &Path,
+    from: &str,
+    root_id: &str,
+) -> BTreeMap<String, Data> {
+    let mut out = BTreeMap::new();
+    let Some(tree) = surfaces.trees.get(surface) else {
+        return out;
+    };
+    let mut stack = vec![root_id.to_owned()];
+    while let Some(id) = stack.pop() {
+        let mut path = tree.nodes.clone();
+        path.push(id.clone());
+        if let Some(Data::Map(node)) = kept.get(&path) {
+            let kind = node.get("k").and_then(Data::as_str).unwrap_or_default();
+            let props = match node.get("p") {
+                Some(Data::Map(p)) => Some(p),
+                _ => None,
+            };
+            match kind {
+                "field" => {
+                    let fkey = format!("{from}/{id}");
+                    let val = typed_fields
+                        .get(&fkey)
+                        .map(|f| f.edit.text.clone())
+                        .or_else(|| {
+                            props
+                                .and_then(|p| p.get("value"))
+                                .and_then(Data::as_str)
+                                .map(str::to_owned)
+                        })
+                        .unwrap_or_default();
+                    out.insert(id.clone(), Data::from(val));
+                }
+                "choice" => {
+                    let multiple =
+                        props.is_some_and(|p| matches!(p.get("multiple"), Some(Data::Bool(true))));
+                    let picked = surfaces
+                        .choices
+                        .get(&(surface.clone(), id.clone()))
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            props
+                                .and_then(|p| p.get("value"))
+                                .and_then(Data::as_str)
+                                .map(|s| vec![s.to_owned()])
+                                .unwrap_or_default()
+                        });
+                    if multiple {
+                        out.insert(
+                            id.clone(),
+                            Data::List(picked.into_iter().map(Data::from).collect()),
+                        );
+                    } else if let Some(first) = picked.into_iter().next() {
+                        out.insert(id.clone(), Data::from(first));
+                    }
+                }
+                "check" => {
+                    let checked = surfaces
+                        .checks
+                        .get(&(surface.clone(), id.clone()))
+                        .copied()
+                        .unwrap_or_else(|| {
+                            props
+                                .is_some_and(|p| matches!(p.get("checked"), Some(Data::Bool(true))))
+                        });
+                    out.insert(id.clone(), Data::Bool(checked));
+                }
+                _ => {}
+            }
+        }
+        let kids: Vec<String> = tree.children(&id).map(str::to_owned).collect();
+        for cid in kids.into_iter().rev() {
+            stack.push(cid);
+        }
+    }
+    out
 }
 
 fn field_text(fields: &[(&'static str, Data)], name: &str) -> Option<String> {
