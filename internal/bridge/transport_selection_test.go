@@ -43,7 +43,7 @@ func (c *firstByteRecorder) Write(p []byte) (int, error) {
 
 func TestAnsweringSideSelectsTransportByFirstByte(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := pair(t, "ssh")
+		w := pair(t)
 		served := make(chan error, 4)
 		w.cfg.OnError = func(err error) { served <- err }
 		w.start()
@@ -53,14 +53,12 @@ func TestAnsweringSideSelectsTransportByFirstByte(t *testing.T) {
 			t.Fatal(err)
 		}
 		tlsWire := &firstByteRecorder{Conn: raw}
-		cfg := bridge.DialConfig{Conn: tlsWire, Self: home}
-		bridge.UseLinkedTransport(&cfg)
-		client, _, err := bridge.Dial(w.ctx, cfg)
+		client, _, err := bridge.Dial(w.ctx, bridge.DialConfig{Conn: tlsWire, Self: home})
 		if err != nil {
-			t.Fatalf("TLS dial to first-byte server: %v", err)
+			t.Fatalf("default dial to first-byte server: %v", err)
 		}
 		if !tlsWire.seen || tlsWire.first != 0x16 {
-			t.Fatalf("TLS dial first byte = 0x%02x (seen=%v), want 0x16", tlsWire.first, tlsWire.seen)
+			t.Fatalf("default dial first byte = 0x%02x (seen=%v), want 0x16", tlsWire.first, tlsWire.seen)
 		}
 		<-w.server
 		_ = client.Close()
@@ -72,9 +70,7 @@ func TestAnsweringSideSelectsTransportByFirstByte(t *testing.T) {
 		sshWire := &firstByteRecorder{Conn: raw}
 		other := home
 		other.Build.Version = "older"
-		sshCfg := bridge.DialConfig{Conn: sshWire, Self: other, SSH: true}
-		bridge.UseLinkedTransport(&sshCfg)
-		_, _, err = bridge.Dial(w.ctx, sshCfg)
+		_, _, err = bridge.Dial(w.ctx, bridge.DialConfig{Conn: sshWire, Self: other, SSH: true})
 		if !sshWire.seen || sshWire.first != 'S' {
 			t.Fatalf("SSH dial first byte = 0x%02x (seen=%v), want 'S'", sshWire.first, sshWire.seen)
 		}
@@ -90,9 +86,7 @@ func TestAnsweringSideSelectsTransportByFirstByte(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fragCfg := bridge.DialConfig{Conn: byteByByteReader{raw}, Self: home}
-		bridge.UseLinkedTransport(&fragCfg)
-		fragClient, _, err := bridge.Dial(w.ctx, fragCfg)
+		fragClient, _, err := bridge.Dial(w.ctx, bridge.DialConfig{Conn: byteByByteReader{raw}, Self: home})
 		if err != nil {
 			t.Fatalf("fragmented TLS dial to first-byte server: %v", err)
 		}
@@ -122,7 +116,7 @@ func TestAnsweringSideSelectsTransportByFirstByte(t *testing.T) {
 	})
 }
 
-func TestLinkedDialToSSHPeerReturnsBuildRefusal(t *testing.T) {
+func TestDialToSSHPeerReturnsBuildRefusal(t *testing.T) {
 	for _, fragmented := range []bool{false, true} {
 		name := "whole"
 		if fragmented {
@@ -130,7 +124,7 @@ func TestLinkedDialToSSHPeerReturnsBuildRefusal(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				w := pair(t, "linked")
+				w := pair(t)
 				signer, err := ssh.NewSignerFromKey(testKey(t))
 				if err != nil {
 					t.Fatal(err)
@@ -155,15 +149,13 @@ func TestLinkedDialToSSHPeerReturnsBuildRefusal(t *testing.T) {
 				if fragmented {
 					raw = byteByByteReader{raw}
 				}
-				cfg := bridge.DialConfig{Conn: raw, Self: home}
-				bridge.UseLinkedTransport(&cfg)
-				conn, seen, err := bridge.Dial(w.ctx, cfg)
+				conn, seen, err := bridge.Dial(w.ctx, bridge.DialConfig{Conn: raw, Self: home})
 				if conn != nil {
 					_ = conn.Close()
 				}
 				var refusal *bridge.Refusal
 				if !errors.As(err, &refusal) || refusal.Reason != "build" || !strings.Contains(refusal.Detail, "choose Update") {
-					t.Fatalf("linked dial to SSH server = %v, want build refusal telling the user to choose Update", err)
+					t.Fatalf("dial to SSH server = %v, want build refusal telling the user to choose Update", err)
 				}
 				if seen != nil {
 					t.Fatalf("seen pin = %+v, want nil when peer spoke SSH", seen)

@@ -35,7 +35,6 @@ type DialConfig struct {
 	Recognize     func(hostKey string) (Recognized, *Refusal)
 	Claimed       string
 	SSH           bool
-	linked        bool
 }
 
 type Recognized struct {
@@ -104,10 +103,10 @@ func handshake(handshakeCtx context.Context, cfg *DialConfig) (*authenticatedPee
 	}
 	var transport transport
 	var err error
-	if cfg.linked && !cfg.SSH {
-		transport, err = dialLinked(raw, pinned, checkHostKey)
-	} else {
+	if cfg.SSH {
 		transport, err = dialSSH(raw, pinned, checkHostKey)
+	} else {
+		transport, err = dialLinked(raw, pinned, checkHostKey)
 	}
 	if err != nil {
 		if pinErr != nil {
