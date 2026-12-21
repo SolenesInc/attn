@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/daemonctl"
@@ -49,17 +51,12 @@ func relayBridge(ctx context.Context, socketName string) error {
 		return err
 	}
 	defer socket.Close()
-	input := make(chan error, 1)
-	go func() { _, err := io.Copy(socket, os.Stdin); _ = socket.CloseWrite(); input <- err }()
+	go func() { _, _ = io.Copy(socket, os.Stdin); _ = socket.CloseWrite() }()
 	_, err = io.Copy(os.Stdout, socket)
 	_ = socket.CloseRead()
 	_ = os.Stdout.Close()
-	select {
-	case inputErr := <-input:
-		if err == nil {
-			err = inputErr
-		}
-	default:
+	if daemonClosedWithInputUnread := errors.Is(err, syscall.ECONNRESET); daemonClosedWithInputUnread {
+		return nil
 	}
 	return err
 }
