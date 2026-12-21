@@ -23,6 +23,7 @@ func TestASnoozeTheDaemonCrashedWhileWakingWakesAfterTheRestart(t *testing.T) {
 		return x.State == protocol.SessionStateWaitingInput && protocol.Deref(x.TurnOwed)
 	})
 	snooze(s, app, id, 100*time.Millisecond)
+	testworld.AwaitSession(app, id, func(x protocol.Session) bool { return protocol.Deref(x.TurnSnoozedUntil) != "" })
 	s.AwaitTimer("monitorSnoozeWake")
 	s.Advance(100 * time.Millisecond)
 	s.AwaitCrash()
