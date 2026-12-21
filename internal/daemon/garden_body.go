@@ -346,11 +346,14 @@ func (d *Daemon) rollbackSeedBody(msg *seedRollbackRequest, by who.Actor) (*prot
 		return nil, err
 	}
 	preHash := seedBackingHash(currentSB)
+	var targetDoc attndoc.Doc
 	if req.Doc != nil {
-		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preHash, nil, *req.Doc, livedoc.Author{Kind: livedoc.AuthorUser}, fmt.Sprintf("rollback to v%d", version))
+		targetDoc = *req.Doc
 	} else {
-		d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preHash, nil, attndoc.ImportMarkdownKeepingSource(target.Body), livedoc.Author{Kind: livedoc.AuthorUser}, fmt.Sprintf("rollback to v%d", version))
+		targetDoc = seedBackingDoc(garden.SeedBody{Body: target.Body})
 	}
+	rollbackOps := attndoc.PlanDocDiff(seedBackingDoc(currentSB), targetDoc)
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, preHash, rollbackOps, targetDoc, livedoc.Author{Kind: livedoc.AuthorUser}, fmt.Sprintf("rollback to v%d", version))
 	return &protocol.SeedRollbackResult{
 		Seed: edit.Seed, BodyVersion: edit.BodyVersion, PreviousBytes: edit.PreviousBytes,
 		NewBytes: edit.NewBytes, RestoredVersion: version, Stamp: edit.Stamp,

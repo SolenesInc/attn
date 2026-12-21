@@ -136,19 +136,19 @@ func (d *Daemon) releaseBlockDoc(bd *blockDoc) {
 	}
 }
 
-func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
+func (d *Daemon) reloadBlockDocFromBackingLocked(ctx context.Context, bd *blockDoc) (wasLoaded bool, changed bool, err error) {
 	content, exists, err := bd.backing.Read(ctx)
 	if err != nil {
-		return err
+		return bd.loaded, false, err
 	}
 	if !exists {
-		return fmt.Errorf("%w: %s", os.ErrNotExist, bd.backing.Display())
+		return bd.loaded, false, fmt.Errorf("%w: %s", os.ErrNotExist, bd.backing.Display())
 	}
 	diskHash := notebook.Hash([]byte(content))
 	if bd.loaded && bd.fileHash == diskHash {
-		return nil
+		return true, false, nil
 	}
-	wasLoaded := bd.loaded
+	wasLoaded = bd.loaded
 	parsed := attndoc.ParseTolerant([]byte(content))
 	if parsed.RawFallback {
 		bd.rawFallback = true
@@ -163,11 +163,29 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 		bd.doc = parsed.Doc
 		stamp, err := attndoc.Stamp(parsed.Doc)
 		if err != nil {
-			return err
+			return wasLoaded, false, err
 		}
 		bd.stamp = stamp
 	}
 	bd.fileHash = diskHash
+	if !bd.loaded {
+		if row, found, err := d.store.AttnDocSidecar(bd.profileID, bd.backing.Key()); err == nil && found {
+			bd.rev = row.Rev
+			var sidecar blockSidecarState
+			if len(row.State) > 0 && json.Unmarshal(row.State, &sidecar) == nil {
+				bd.sidecar = sidecar
+			}
+		}
+		bd.loaded = true
+	}
+	return wasLoaded, true, nil
+}
+
+func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
+	wasLoaded, changed, err := d.reloadBlockDocFromBackingLocked(ctx, bd)
+	if err != nil || !changed {
+		return err
+	}
 	if wasLoaded {
 		bd.rev++
 		for clientID, member := range bd.members {
@@ -178,16 +196,6 @@ func (d *Daemon) reloadBlockDocLocked(ctx context.Context, bd *blockDoc) error {
 				Error:  errBlockDocConflict.Error(),
 			})
 		}
-	}
-	if !bd.loaded {
-		if row, found, err := d.store.AttnDocSidecar(bd.profileID, bd.backing.Key()); err == nil && found {
-			bd.rev = row.Rev
-			var sidecar blockSidecarState
-			if len(row.State) > 0 && json.Unmarshal(row.State, &sidecar) == nil {
-				bd.sidecar = sidecar
-			}
-		}
-		bd.loaded = true
 	}
 	return nil
 }
@@ -349,14 +357,6 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 			}
 			if attndoc.HasSyncConflict(bd.doc) {
 				snap.SyncConflict = protocol.Ptr(true)
-			}
-		}
-		if bd.backing.IsNotebook() {
-			if srcPath, srcHost, found, err := d.store.AttnDocLinkedCopySource(profileID, bd.backing.Display()); err == nil && found {
-				snap.LinkedSourcePath = protocol.Ptr(srcPath)
-				if srcHost != "" {
-					snap.LinkedSourceHost = protocol.Ptr(srcHost)
-				}
 			}
 		}
 		if sidecarRaw, marshalErr := json.Marshal(bd.sidecar); marshalErr == nil {
@@ -1154,6 +1154,13 @@ func decodeStrictPatchOps(raw string) ([]attndoc.PatchOp, error) {
 	return patches, nil
 }
 
+func (d *Daemon) hasOpenSeedBlockDoc(profileID, seedID string) bool {
+	mapKey := blockDocMapKey(profileID, "attn://seed/"+seedID)
+	d.blockDocs.mu.Lock()
+	defer d.blockDocs.mu.Unlock()
+	return d.blockDocs.byKey[mapKey] != nil
+}
+
 func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string, ops []attndoc.Op, nextDoc attndoc.Doc, author livedoc.Author, note string) {
 	mapKey := blockDocMapKey(profileID, "attn://seed/"+seedID)
 	d.blockDocs.mu.Lock()
@@ -1200,7 +1207,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 
 	forceResync := len(ops) == 0 || (expectedPreHash != "" && bd.fileHash != expectedPreHash)
 	if forceResync {
-		_ = d.reloadBlockDocLocked(d.life.Context(), bd)
+		_, _, _ = d.reloadBlockDocFromBackingLocked(d.life.Context(), bd)
 		bd.rev++
 		sidecarBytes, _ := json.Marshal(bd.sidecar)
 		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
@@ -1231,7 +1238,7 @@ func (d *Daemon) syncOpenSeedBlockDoc(profileID, seedID, expectedPreHash string,
 		Ops:      opsBytes,
 		Author:   authorBytes,
 	}, sidecarBytes); err != nil {
-		_ = d.reloadBlockDocLocked(d.life.Context(), bd)
+		_, _, _ = d.reloadBlockDocFromBackingLocked(d.life.Context(), bd)
 		bd.rev++
 		_ = d.store.SaveAttnDocSidecar(profileID, bd.backing.Key(), bd.rev, sidecarBytes)
 		bd.mu.Unlock()

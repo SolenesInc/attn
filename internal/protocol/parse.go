@@ -172,7 +172,6 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdDocBlockReply:              decodeInto[DocBlockReplyMessage],
 	CmdDocConvert:                 decodeInto[DocConvertMessage],
 	CmdDocCopyToNotebook:          decodeInto[DocCopyToNotebookMessage],
-	CmdDocCopyBack:                decodeInto[DocCopyBackMessage],
 	CmdDocExportMarkdown:          decodeInto[DocExportMarkdownMessage],
 	CmdUnregister:                 decodeInto[UnregisterMessage],
 	CmdRetryLaunch:                decodeInto[RetryLaunchMessage],

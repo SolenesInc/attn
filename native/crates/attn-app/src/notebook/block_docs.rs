@@ -118,8 +118,6 @@ pub(crate) fn attach(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                 parsed,
                 snap.pending_op_applied,
                 snap.since_ops.as_deref(),
-                snap.linked_source_path,
-                snap.linked_source_host,
                 snap.sync_conflict == Some(true),
             );
         },
@@ -137,8 +135,6 @@ fn adopt_snapshot(
     snapshot: Doc,
     pending_op_applied: Option<bool>,
     since_ops: Option<&[DocBlockCommittedOp]>,
-    linked_source_path: Option<String>,
-    linked_source_host: Option<String>,
     sync_conflict: bool,
 ) {
     let sess = state
@@ -170,8 +166,6 @@ fn adopt_snapshot(
             open.save.error = None;
         }
         open.block_ot = true;
-        open.linked_source_path = linked_source_path.filter(|s| !s.is_empty());
-        open.linked_source_host = linked_source_host.filter(|s| !s.is_empty());
         open.sync_conflict = has_conflict;
         open.edited_at = None;
     }

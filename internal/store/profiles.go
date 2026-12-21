@@ -581,8 +581,6 @@ var profileOwnedTables = []string{
 	"approval_rules",
 	"artifacts",
 	"attachments",
-	"attndoc_conversion_lru",
-	"attndoc_linked_copies",
 	"attndoc_sidecar",
 	"attndoc_sidecar_ops",
 	"automation_continuity_bindings",

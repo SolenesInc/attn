@@ -311,7 +311,7 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	}
 	var segs []segment
 	var buf strings.Builder
-	for _, exported := range exportSegments(doc.Blocks) {
+	for _, exported := range exportTopLevelSegments(doc.Blocks) {
 		if buf.Len() > 0 {
 			buf.WriteString("\n\n")
 		}
@@ -353,7 +353,7 @@ func planTopLevelSpanReplace(doc Doc, oldStr, newStr string, guard Guard) ([]Op,
 	localEnd := mEnd - sliceStart
 	sliceMD := full[sliceStart:sliceEnd]
 	replacedMD := sliceMD[:localStart] + newStr + sliceMD[localEnd:]
-	newBlocks := importBlocks(replacedMD, false)
+	newBlocks := importBlocks(replacedMD)
 
 	if !guard.AllowDelete {
 		if richType, dropped := droppedRichType(doc.Blocks[firstBlock:lastBlock+1], newBlocks); dropped {
@@ -411,7 +411,7 @@ func bodyOfWholeDocText(text, frontmatter, oldBody string) (string, error) {
 }
 
 func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
-	segs := exportSegments(doc.Blocks)
+	segs := exportTopLevelSegments(doc.Blocks)
 
 	newText := strings.TrimRight(strings.ReplaceAll(newMarkdown, "\r\n", "\n"), "\n")
 	oldParts := make([]string, len(segs))
@@ -524,7 +524,7 @@ func PlanWholeDocDiff(doc Doc, newMarkdown string, guard Guard) ([]Op, error) {
 		}
 		var newBlocks []Block
 		if strings.TrimSpace(reg.newMD) != "" {
-			newBlocks = importBlocks(reg.newMD, false)
+			newBlocks = importBlocks(reg.newMD)
 		}
 		if !guard.AllowDelete {
 			if richType, dropped := droppedRichType(oldSlice, newBlocks); dropped {
@@ -589,7 +589,7 @@ func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 				repl = CloneBlock(*p.Block)
 				repl.ID = p.ID
 			} else {
-				imported := importBlocks(p.Markdown, false)
+				imported := importBlocks(p.Markdown)
 				if len(imported) != 1 {
 					return nil, fmt.Errorf("%w: patch[%d] replace markdown must produce 1 block, got %d", ErrInvalidOp, i, len(imported))
 				}
@@ -629,7 +629,7 @@ func PlanPatch(doc Doc, patches []PatchOp, guard Guard) ([]Op, error) {
 			if p.Block != nil {
 				toInsert = []Block{CloneBlock(*p.Block)}
 			} else if p.Markdown != "" {
-				toInsert = importBlocks(p.Markdown, false)
+				toInsert = importBlocks(p.Markdown)
 			}
 			if len(toInsert) == 0 {
 				return nil, fmt.Errorf("%w: patch[%d] %s requires block or markdown", ErrInvalidOp, i, p.Op)
@@ -928,4 +928,213 @@ func allocateFreshID(used map[string]bool, seed string) string {
 			return cand
 		}
 	}
+}
+
+type topLevelSegment struct {
+	first int
+	last  int
+	text  string
+}
+
+func exportTopLevelSegments(blocks []Block) []topLevelSegment {
+	var out []topLevelSegment
+	for i := 0; i < len(blocks); i++ {
+		if blocks[i].T == BlockTodo {
+			first := i
+			var lines []string
+			for i < len(blocks) && blocks[i].T == BlockTodo {
+				lines = append(lines, exportTodo(blocks[i], 0))
+				i++
+			}
+			i--
+			out = append(out, topLevelSegment{first: first, last: i, text: strings.Join(lines, "\n")})
+			continue
+		}
+		if rendered := exportBlock(blocks[i], 0); rendered != "" {
+			out = append(out, topLevelSegment{first: i, last: i, text: rendered})
+		}
+	}
+	return out
+}
+
+func PlanDocDiff(from, to Doc) []Op {
+	if !rawJSONMapsEqual(from.Extra, to.Extra) {
+		return nil
+	}
+	fromPageExtra := map[string]json.RawMessage(nil)
+	fromWidth := ""
+	if from.Page != nil {
+		fromWidth = from.Page.Width
+		fromPageExtra = from.Page.Extra
+	}
+	toPageExtra := map[string]json.RawMessage(nil)
+	toWidth := ""
+	if to.Page != nil {
+		toWidth = to.Page.Width
+		toPageExtra = to.Page.Extra
+	}
+	if !rawJSONMapsEqual(fromPageExtra, toPageExtra) {
+		return nil
+	}
+
+	var pageOps []Op
+	if fromWidth != toWidth {
+		var val json.RawMessage
+		if toWidth != "" {
+			val = mustRawJSON(toWidth)
+		}
+		pageOps = append(pageOps, Op{Op: OpSetAttr, Key: "page.width", Value: val})
+	}
+
+	prefix := 0
+	for prefix < len(from.Blocks) && prefix < len(to.Blocks) && blocksEqualCanonical(from.Blocks[prefix], to.Blocks[prefix]) {
+		prefix++
+	}
+	fromEnd, toEnd := len(from.Blocks), len(to.Blocks)
+	for fromEnd > prefix && toEnd > prefix && blocksEqualCanonical(from.Blocks[fromEnd-1], to.Blocks[toEnd-1]) {
+		fromEnd--
+		toEnd--
+	}
+
+	if prefix == fromEnd && prefix == toEnd {
+		if len(pageOps) == 0 {
+			return nil
+		}
+		if applied, committed, err := ApplyOps(from, pageOps); err == nil && docsEqualCanonical(applied, to) {
+			return committed
+		}
+		return nil
+	}
+
+	oldMid := from.Blocks[prefix:fromEnd]
+	newMid := to.Blocks[prefix:toEnd]
+	common := min(len(oldMid), len(newMid))
+	inPlace := make([]bool, common)
+	for k := range common {
+		if oldMid[k].ID != "" && oldMid[k].ID == newMid[k].ID {
+			inPlace[k] = true
+		}
+	}
+
+	buildOps := func(allowInPlace bool) []Op {
+		ops := append([]Op(nil), pageOps...)
+		for i := len(oldMid) - 1; i >= 0; i-- {
+			if allowInPlace && i < common && inPlace[i] {
+				continue
+			}
+			ops = append(ops, Op{Op: OpDelete, BlockID: oldMid[i].ID})
+		}
+		if allowInPlace {
+			for k := range common {
+				if !inPlace[k] {
+					continue
+				}
+				if op, ok := plainTextSpliceOp(oldMid[k], newMid[k]); ok {
+					ops = append(ops, op)
+				} else {
+					blk := CloneBlock(newMid[k])
+					ops = append(ops, Op{Op: OpReplace, BlockID: oldMid[k].ID, Block: &blk})
+				}
+			}
+		}
+		for k := range newMid {
+			if allowInPlace && k < common && inPlace[k] {
+				continue
+			}
+			blk := CloneBlock(newMid[k])
+			ops = append(ops, Op{Op: OpInsert, ParentID: "", Index: prefix + k, Block: &blk})
+		}
+		return ops
+	}
+
+	candidate := buildOps(true)
+	if applied, committed, err := ApplyOps(from, candidate); err == nil && docsEqualCanonical(applied, to) {
+		return committed
+	}
+	fallback := buildOps(false)
+	if applied, committed, err := ApplyOps(from, fallback); err == nil && docsEqualCanonical(applied, to) {
+		return committed
+	}
+	return nil
+}
+
+func blocksEqualCanonical(a, b Block) bool {
+	if a.ID != b.ID || a.T != b.T {
+		return false
+	}
+	ab, errA := MarshalCanonical(Doc{V: SchemaVersion, Blocks: []Block{a}})
+	bb, errB := MarshalCanonical(Doc{V: SchemaVersion, Blocks: []Block{b}})
+	return errA == nil && errB == nil && string(ab) == string(bb)
+}
+
+func docsEqualCanonical(a, b Doc) bool {
+	ab, errA := MarshalCanonical(a)
+	bb, errB := MarshalCanonical(b)
+	return errA == nil && errB == nil && string(ab) == string(bb)
+}
+
+func rawJSONMapsEqual(a, b map[string]json.RawMessage) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, va := range a {
+		vb, ok := b[k]
+		if !ok || string(va) != string(vb) {
+			return false
+		}
+	}
+	return true
+}
+
+func isPlainRuns(runs []Run) bool {
+	for _, r := range runs {
+		if len(r.Marks) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func plainTextSpliceOp(oldBlk, newBlk Block) (Op, bool) {
+	if oldBlk.T != newBlk.T || len(oldBlk.Kids) > 0 || len(newBlk.Kids) > 0 {
+		return Op{}, false
+	}
+	if !rawJSONMapsEqual(oldBlk.Attrs, newBlk.Attrs) || !rawJSONMapsEqual(oldBlk.Extra, newBlk.Extra) {
+		return Op{}, false
+	}
+	if !isPlainRuns(oldBlk.C) || !isPlainRuns(newBlk.C) {
+		return Op{}, false
+	}
+	oldText := RunsPlainText(oldBlk.C)
+	newText := RunsPlainText(newBlk.C)
+	if oldText == newText {
+		return Op{}, false
+	}
+	start := 0
+	for start < len(oldText) && start < len(newText) && oldText[start] == newText[start] {
+		start++
+	}
+	for start > 0 && (!isUTF8Start(oldText, start) || !isUTF8Start(newText, start)) {
+		start--
+	}
+	oldEnd, newEnd := len(oldText), len(newText)
+	for oldEnd > start && newEnd > start && oldText[oldEnd-1] == newText[newEnd-1] {
+		oldEnd--
+		newEnd--
+	}
+	for (oldEnd < len(oldText) && !isUTF8Start(oldText, oldEnd)) || (newEnd < len(newText) && !isUTF8Start(newText, newEnd)) {
+		oldEnd++
+		newEnd++
+	}
+	return Op{
+		Op:      OpSplice,
+		BlockID: oldBlk.ID,
+		At:      start,
+		Del:     oldEnd - start,
+		Ins:     newText[start:newEnd],
+	}, true
+}
+
+func isUTF8Start(s string, idx int) bool {
+	return idx == len(s) || (s[idx]&0xC0) != 0x80
 }

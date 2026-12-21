@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -77,17 +76,16 @@ func (d *Daemon) handleDocConvert(client *wsClient, msg *protocol.DocConvertMess
 			})
 
 		case protocol.DocConvertTargetAttndoc:
-			newDisplay, restored, err := d.convertMarkdownToAttnDoc(d.life.Context(), profileID, local)
+			newDisplay, err := d.convertMarkdownToAttnDoc(d.life.Context(), local)
 			if err != nil {
 				fail(err)
 				return
 			}
 			d.sendToClient(client, protocol.DocConvertResultMessage{
-				Event:           protocol.EventDocConvertResult,
-				RequestID:       msg.RequestID,
-				Success:         true,
-				Path:            protocol.Ptr(newDisplay),
-				RestoredFromLru: protocol.Ptr(restored),
+				Event:     protocol.EventDocConvertResult,
+				RequestID: msg.RequestID,
+				Success:   true,
+				Path:      protocol.Ptr(newDisplay),
 			})
 
 		default:
@@ -132,24 +130,7 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 	if parsed.RawFallback {
 		return "", fmt.Errorf("cannot convert %s while it has parse or conflict errors (%s)", src.Display(), parsed.Reason)
 	}
-	docJSON, err := attndoc.MarshalCanonical(parsed.Doc)
-	if err != nil {
-		return "", fmt.Errorf("marshal attn doc: %w", err)
-	}
 	exportedMD := attndoc.ExportMarkdown(parsed.Doc)
-	mdSHA := notebook.Hash([]byte(exportedMD))
-	canonicalKey := conversionLRUKey(src)
-
-	if err := d.store.SaveAttnDocConversionLRU(store.AttnDocConversionLRUEntry{
-		ProfileID:        profileID,
-		CanonicalPath:    canonicalKey,
-		ExportedMDSHA256: mdSHA,
-		DocJSON:          docJSON,
-		ExportedMD:       exportedMD,
-		UpdatedAt:        d.clock.Now().UTC(),
-	}); err != nil {
-		return "", fmt.Errorf("save conversion snapshot before converting: %w", err)
-	}
 
 	var writeErr error
 	d.mutateRoot(src.root, func() []notebook.SelfWrite {
@@ -183,9 +164,6 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 	}
 
 	_ = d.store.DeleteAttnDocSidecar(profileID, src.Key())
-	if src.IsNotebook() {
-		_ = d.store.DeleteAttnDocLinkedCopy(profileID, src.Display())
-	}
 	if bd != nil {
 		d.closeBlockDocMembersLocked(bd, "document was converted")
 	}
@@ -193,21 +171,20 @@ func (d *Daemon) convertAttnDocToMarkdown(ctx context.Context, profileID string,
 	return targetBacking.Display(), nil
 }
 
-func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string, src localDocBacking) (string, bool, error) {
+func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, src localDocBacking) (string, error) {
 	if !strings.EqualFold(posixpath.Ext(src.rel), ".md") {
-		return "", false, fmt.Errorf("%s is not a .md file", src.Display())
+		return "", fmt.Errorf("%s is not a .md file", src.Display())
 	}
 	targetRel := swapDocExt(src.rel, attndoc.FileExt)
 	targetBacking := src.Move(targetRel).(localDocBacking)
 	fsStore := src.fs()
 
 	if exists, err := fsStore.Exists(targetRel); err != nil {
-		return "", false, err
+		return "", err
 	} else if exists {
-		return "", false, fmt.Errorf("target file already exists: %s", targetBacking.Display())
+		return "", fmt.Errorf("target file already exists: %s", targetBacking.Display())
 	}
 
-	restored := false
 	err := d.replaceLiveDocBacking(src, func(live *livedoc.Document) error {
 		if err := refuseReviewState(src.Display(), live); err != nil {
 			return err
@@ -220,10 +197,9 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string,
 			return fmt.Errorf("%s not found", src.Display())
 		}
 
-		var docJSON []byte
-		docJSON, restored, err = d.exactAttnDoc(profileID, src, raw)
+		docJSON, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(raw))
 		if err != nil {
-			return err
+			return fmt.Errorf("marshal attn doc: %w", err)
 		}
 
 		curSHA := notebook.Hash([]byte(raw))
@@ -257,11 +233,11 @@ func (d *Daemon) convertMarkdownToAttnDoc(ctx context.Context, profileID string,
 		return writeErr
 	})
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 
 	d.broadcastFsChanged(src.root, originUI, src.rel, targetRel)
-	return targetBacking.Display(), restored, nil
+	return targetBacking.Display(), nil
 }
 
 func refuseReviewState(name string, live *livedoc.Document) error {
@@ -275,53 +251,6 @@ func refuseReviewState(name string, live *livedoc.Document) error {
 		return fmt.Errorf("cannot convert %s: an unreviewed edit removed text from it; keep or revert the edit first", name)
 	}
 	return nil
-}
-
-func (d *Daemon) exactAttnDoc(profileID string, src localDocBacking, md string) ([]byte, bool, error) {
-	entry, found, err := d.store.LookupAttnDocConversionLRU(profileID, conversionLRUKey(src), notebook.Hash([]byte(md)), d.clock.Now().UTC())
-	if err != nil {
-		return nil, false, fmt.Errorf("cannot convert %s: read the layout saved for it: %w", src.Display(), err)
-	}
-	if found {
-		if parsed := attndoc.ParseTolerant(entry.DocJSON); !parsed.RawFallback {
-			restored := attndoc.RestoreFromSnapshot(md, parsed.Doc, entry.ExportedMD)
-			if attndoc.LosesNestedContainer(parsed.Doc, restored) {
-				return nil, false, fmt.Errorf("cannot convert %s: its attn doc had a toggle or columns inside another block, which this edit would flatten. Undo the edit, or rename the file to convert it as a plain note", src.Display())
-			}
-			docJSON, exported, err := marshalAndExport(restored)
-			if err != nil || exported == md {
-				return docJSON, err == nil, err
-			}
-			if attndoc.HoldsMoreThanMarkdown(restored, md) {
-				return nil, false, fmt.Errorf("cannot convert %s without losing its attn doc layout: line %d is not how attn writes Markdown. Make the line match (\"- \" bullets, each paragraph on one line), or rename the file to convert it as a plain note", src.Display(), firstDifferingLine(md, exported))
-			}
-		}
-	}
-	docJSON, exported, err := marshalAndExport(attndoc.ImportMarkdownKeepingSource(md))
-	if err != nil {
-		return nil, false, err
-	}
-	if exported != md {
-		return nil, false, fmt.Errorf("cannot convert %s without changing its text (first difference at line %d)", src.Display(), firstDifferingLine(md, exported))
-	}
-	return docJSON, false, nil
-}
-
-func marshalAndExport(doc attndoc.Doc) ([]byte, string, error) {
-	docJSON, err := attndoc.MarshalCanonical(doc)
-	if err != nil {
-		return nil, "", fmt.Errorf("marshal attn doc: %w", err)
-	}
-	return docJSON, attndoc.ExportMarkdown(attndoc.ParseTolerant(docJSON).Doc), nil
-}
-
-func firstDifferingLine(a, b string) int {
-	aLines, bLines := strings.Split(a, "\n"), strings.Split(b, "\n")
-	i := 0
-	for i < len(aLines) && i < len(bLines) && aLines[i] == bLines[i] {
-		i++
-	}
-	return i + 1
 }
 
 func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopyToNotebookMessage) {
@@ -374,17 +303,9 @@ func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopy
 			return
 		}
 
-		srcBytes := []byte(content)
-		baseSHA := notebook.Hash(srcBytes)
-		doc, slices := attndoc.ImportMarkdownWithSlices(srcBytes)
-		docJSON, err := attndoc.MarshalCanonical(doc)
+		docJSON, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(content))
 		if err != nil {
 			fail(fmt.Errorf("marshal attn doc: %w", err))
-			return
-		}
-		slicesJSON, err := json.Marshal(slices)
-		if err != nil {
-			fail(fmt.Errorf("marshal source slices: %w", err))
 			return
 		}
 
@@ -394,7 +315,7 @@ func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopy
 			return
 		}
 		nbFS := d.fsStore(nbRoot)
-		notebookRel, err := chooseLinkedCopyPath(nbFS, sourceBacking.Path(), requestedDest)
+		notebookRel, err := chooseNotebookCopyPath(nbFS, sourceBacking.Path(), requestedDest)
 		if err != nil {
 			fail(err)
 			return
@@ -418,211 +339,13 @@ func (d *Daemon) handleDocCopyToNotebook(client *wsClient, msg *protocol.DocCopy
 			return
 		}
 
-		if err := d.store.SaveAttnDocLinkedCopy(store.AttnDocLinkedCopy{
-			ProfileID:         profileID,
-			NotebookPath:      notebookRel,
-			SourceMachinePath: sourceBacking.Path(),
-			SourceHost:        sourceBacking.Host(),
-			BaseSHA256:        baseSHA,
-			BaseContent:       content,
-			SlicesJSON:        slicesJSON,
-		}); err != nil {
-			_ = os.Remove(filepath.Join(nbRoot, filepath.FromSlash(notebookRel)))
-			fail(fmt.Errorf("save linked copy provenance: %w", err))
-			return
-		}
-
 		d.broadcastFsChanged(nbRoot, originUI, notebookRel)
-		res := protocol.DocCopyToNotebookResultMessage{
+		d.sendToClient(client, protocol.DocCopyToNotebookResultMessage{
 			Event:        protocol.EventDocCopyToNotebookResult,
 			RequestID:    msg.RequestID,
 			Success:      true,
 			NotebookPath: protocol.Ptr(notebookRel),
-			SourcePath:   protocol.Ptr(sourceBacking.Path()),
-		}
-		if sourceBacking.Host() != "" {
-			res.SourceHost = protocol.Ptr(sourceBacking.Host())
-		}
-		d.sendToClient(client, res)
-	})
-}
-
-func (d *Daemon) handleDocCopyBack(client *wsClient, msg *protocol.DocCopyBackMessage) {
-	profileID := client.selectedProfile()
-	trusted := client.isTrustedAppClient()
-	rawNBPath := strings.TrimSpace(msg.NotebookPath)
-	confirmFull := protocol.Deref(msg.ConfirmFullExport)
-
-	d.life.Go("handleDocCopyBack", func() {
-		fail := func(err error) {
-			d.sendToClient(client, protocol.DocCopyBackResultMessage{
-				Event:     protocol.EventDocCopyBackResult,
-				RequestID: msg.RequestID,
-				Success:   false,
-				Error:     protocol.Ptr(err.Error()),
-			})
-		}
-
-		if !trusted {
-			fail(errors.New("copying back to a repository file requires the authenticated attn app client"))
-			return
-		}
-		notebookRel, err := fsdoc.CleanPath(rawNBPath)
-		if err != nil {
-			fail(err)
-			return
-		}
-		prov, found, err := d.store.AttnDocLinkedCopy(profileID, notebookRel)
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !found {
-			fail(fmt.Errorf("%s is not a linked copy", notebookRel))
-			return
-		}
-
-		nbRoot, err := d.notebookRoot(profileID)
-		if err != nil {
-			fail(err)
-			return
-		}
-		nbBacking := d.notebookDocBacking(nbRoot, notebookRel)
-		ctx := d.life.Context()
-		rawDoc, exists, err := nbBacking.Read(ctx)
-		if err != nil {
-			fail(err)
-			return
-		}
-		if !exists {
-			fail(fmt.Errorf("%s not found", notebookRel))
-			return
-		}
-
-		parsed := attndoc.ParseTolerant([]byte(rawDoc))
-		if parsed.RawFallback {
-			fail(fmt.Errorf("cannot copy back %s while it has parse or conflict errors (%s)", notebookRel, parsed.Reason))
-			return
-		}
-
-		sourceBacking, err := d.resolveDocBacking(profileID, prov.SourceHost, prov.SourceMachinePath, "")
-		if err != nil {
-			fail(err)
-			return
-		}
-		d.withOpenLiveDocBacking(sourceBacking, func(ld *liveDoc) {
-			ld.writeOutNow()
 		})
-		curRepoContent, _, readErr := sourceBacking.Read(ctx)
-		if readErr != nil {
-			fail(readErr)
-			return
-		}
-
-		var storedSlices []attndoc.SourceSlice
-		_ = json.Unmarshal(prov.SlicesJSON, &storedSlices)
-		hasValidSlices := prov.BaseContent != "" && attndoc.SlicesValid([]byte(prov.BaseContent), storedSlices)
-
-		var (
-			mdBytes    []byte
-			nextSlices []attndoc.SourceSlice
-		)
-		if !hasValidSlices {
-			mdBytes, nextSlices, err = attndoc.ExportWithSlices(parsed.Doc, nil, nil)
-			if err != nil {
-				fail(err)
-				return
-			}
-			if !confirmFull {
-				diff := attndoc.UnifiedDiff(curRepoContent, string(mdBytes), filepath.Base(prov.SourceMachinePath))
-				res := protocol.DocCopyBackResultMessage{
-					Event:             protocol.EventDocCopyBackResult,
-					RequestID:         msg.RequestID,
-					Success:           false,
-					SourcePath:        protocol.Ptr(prov.SourceMachinePath),
-					NeedsConfirmation: protocol.Ptr(true),
-					Diff:              protocol.Ptr(diff),
-					Error:             protocol.Ptr("source slices are missing; confirm full Markdown export to overwrite"),
-				}
-				if prov.SourceHost != "" {
-					res.SourceHost = protocol.Ptr(prov.SourceHost)
-				}
-				d.sendToClient(client, res)
-				return
-			}
-		} else {
-			mdBytes, nextSlices, err = attndoc.ExportWithSlices(parsed.Doc, []byte(prov.BaseContent), storedSlices)
-			if err != nil {
-				fail(fmt.Errorf("cannot copy back %s: %w", notebookRel, err))
-				return
-			}
-		}
-
-		mdText := string(mdBytes)
-		var (
-			writeRes docWriteResult
-			writeErr error
-		)
-		sourceBacking.WithWriteLock(func() (string, bool) {
-			writeRes, writeErr = sourceBacking.Write(ctx, mdText, prov.BaseSHA256)
-			if writeErr != nil || writeRes.conflict {
-				return "", false
-			}
-			return writeRes.hash, true
-		})
-		if writeErr != nil {
-			fail(writeErr)
-			return
-		}
-		if writeRes.conflict {
-			freshRepo, _, _ := sourceBacking.Read(ctx)
-			diff := attndoc.UnifiedDiff(freshRepo, mdText, filepath.Base(prov.SourceMachinePath))
-			res := protocol.DocCopyBackResultMessage{
-				Event:      protocol.EventDocCopyBackResult,
-				RequestID:  msg.RequestID,
-				Success:    false,
-				SourcePath: protocol.Ptr(prov.SourceMachinePath),
-				Conflict:   protocol.Ptr(true),
-				Diff:       protocol.Ptr(diff),
-				Error:      protocol.Ptr("source Markdown file changed since copy; copy-back refused"),
-			}
-			if prov.SourceHost != "" {
-				res.SourceHost = protocol.Ptr(prov.SourceHost)
-			}
-			d.sendToClient(client, res)
-			return
-		}
-
-		sourceBacking.AfterWrite(mdText, writeRes)
-		d.withOpenLiveDocBacking(sourceBacking, func(ld *liveDoc) {
-			_ = ld.reconcile(mdText)
-		})
-		sourceBacking.NotifyChanged()
-
-		nextSlicesJSON, err := json.Marshal(nextSlices)
-		if err != nil {
-			fail(err)
-			return
-		}
-		prov.BaseSHA256 = writeRes.hash
-		prov.BaseContent = mdText
-		prov.SlicesJSON = nextSlicesJSON
-		if err := d.store.SaveAttnDocLinkedCopy(prov); err != nil {
-			fail(fmt.Errorf("advance linked copy provenance: %w", err))
-			return
-		}
-
-		res := protocol.DocCopyBackResultMessage{
-			Event:      protocol.EventDocCopyBackResult,
-			RequestID:  msg.RequestID,
-			Success:    true,
-			SourcePath: protocol.Ptr(prov.SourceMachinePath),
-			BaseSHA256: protocol.Ptr(writeRes.hash),
-		}
-		if prov.SourceHost != "" {
-			res.SourceHost = protocol.Ptr(prov.SourceHost)
-		}
-		d.sendToClient(client, res)
 	})
 }
 
@@ -853,18 +576,6 @@ func (d *Daemon) notifyNotebookAttnDocConflict(folder, root, origRel, conflictRe
 	return nil
 }
 
-func conversionLRUKey(src localDocBacking) string {
-	raw := src.Display()
-	ext := posixpath.Ext(raw)
-	if strings.EqualFold(ext, ".md") || strings.EqualFold(ext, attndoc.FileExt) {
-		raw = raw[:len(raw)-len(ext)]
-	}
-	if src.IsNotebook() {
-		return posixpath.Clean(raw)
-	}
-	return filepath.Clean(raw)
-}
-
 func swapDocExt(rel, newExt string) string {
 	ext := posixpath.Ext(rel)
 	if ext != "" {
@@ -873,7 +584,7 @@ func swapDocExt(rel, newExt string) string {
 	return rel + newExt
 }
 
-func chooseLinkedCopyPath(nbFS *fsdoc.Store, sourcePath, requested string) (string, error) {
+func chooseNotebookCopyPath(nbFS *fsdoc.Store, sourcePath, requested string) (string, error) {
 	if requested != "" {
 		if !attndoc.IsAttnDocPath(requested) {
 			requested += attndoc.FileExt
@@ -893,11 +604,11 @@ func chooseLinkedCopyPath(nbFS *fsdoc.Store, sourcePath, requested string) (stri
 	base := filepath.Base(sourcePath)
 	ext := posixpath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
-	stem = sanitizeLinkedStem(stem)
+	stem = sanitizeCopyStem(stem)
 	if stem == "" {
 		stem = "note"
 	}
-	candidate := "linked/" + stem + attndoc.FileExt
+	candidate := "imported/" + stem + attndoc.FileExt
 	exists, err := nbFS.Exists(candidate)
 	if err != nil {
 		return "", err
@@ -906,7 +617,7 @@ func chooseLinkedCopyPath(nbFS *fsdoc.Store, sourcePath, requested string) (stri
 		return candidate, nil
 	}
 	for n := 2; ; n++ {
-		cand := "linked/" + stem + "-" + strconv.Itoa(n) + attndoc.FileExt
+		cand := "imported/" + stem + "-" + strconv.Itoa(n) + attndoc.FileExt
 		exists, err := nbFS.Exists(cand)
 		if err != nil {
 			return "", err
@@ -917,7 +628,7 @@ func chooseLinkedCopyPath(nbFS *fsdoc.Store, sourcePath, requested string) (stri
 	}
 }
 
-func sanitizeLinkedStem(stem string) string {
+func sanitizeCopyStem(stem string) string {
 	var b strings.Builder
 	lastDash := false
 	for _, r := range strings.ToLower(strings.TrimSpace(stem)) {

@@ -2365,13 +2365,6 @@ model DocCopyToNotebookMessage {
   notebook_path?: string;
 }
 
-model DocCopyBackMessage {
-  cmd: "doc_copy_back";
-  request_id: string;
-  notebook_path: string;
-  confirm_full_export?: boolean;
-}
-
 model DocExportMarkdownMessage {
   cmd: "doc_export_markdown";
   request_id: string;
@@ -11998,8 +11991,6 @@ model DocBlockSnapshotMessage {
   raw_fallback?: boolean;
   fallback_reason?: string;
   repaired_ids?: int32;
-  linked_source_path?: string;
-  linked_source_host?: string;
   sync_conflict?: boolean;
   pending_op_applied?: boolean;
   since_ops?: DocBlockCommittedOp[];
@@ -12039,7 +12030,6 @@ model DocConvertResultMessage {
   request_id: string;
   success: boolean;
   path?: string;
-  restored_from_lru?: boolean;
   error?: string;
 }
 
@@ -12048,21 +12038,6 @@ model DocCopyToNotebookResultMessage {
   request_id: string;
   success: boolean;
   notebook_path?: string;
-  source_path?: string;
-  source_host?: string;
-  error?: string;
-}
-
-model DocCopyBackResultMessage {
-  event: "doc_copy_back_result";
-  request_id: string;
-  success: boolean;
-  source_path?: string;
-  source_host?: string;
-  base_sha256?: string;
-  conflict?: boolean;
-  needs_confirmation?: boolean;
-  diff?: string;
   error?: string;
 }
 
@@ -12765,7 +12740,6 @@ alias DaemonEvent =
   | DocBlockThreadResultMessage
   | DocConvertResultMessage
   | DocCopyToNotebookResultMessage
-  | DocCopyBackResultMessage
   | DocExportMarkdownResultMessage
   | DocumentRefineResultMessage
   | DocCollabResultMessage

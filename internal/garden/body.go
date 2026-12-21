@@ -88,7 +88,7 @@ func (sb SeedBody) ResolveDoc() attndoc.Doc {
 	if sb.Doc != nil {
 		return attndoc.CloneDoc(*sb.Doc)
 	}
-	return attndoc.ImportMarkdownKeepingSource(sb.Body)
+	return attndoc.ImportMarkdown(sb.Body)
 }
 
 func (sb SeedBody) SHA256() string {

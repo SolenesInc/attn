@@ -174,14 +174,6 @@ pub(crate) enum Doc {
     Open(Box<Open>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DocActionNotice {
-    pub(crate) is_error: bool,
-    pub(crate) message: String,
-    pub(crate) diff: Option<String>,
-    pub(crate) confirm_full_export: bool,
-}
-
 #[derive(Clone)]
 pub(crate) struct Open {
     pub(crate) home: Home,
@@ -194,10 +186,8 @@ pub(crate) struct Open {
     pub(crate) hash: String,
     pub(crate) draft: Draft,
     pub(crate) attndoc: Option<crate::attndoc::ParseOutcome>,
-    pub(crate) linked_source_path: Option<String>,
-    pub(crate) linked_source_host: Option<String>,
     pub(crate) sync_conflict: bool,
-    pub(crate) action_notice: Option<DocActionNotice>,
+    pub(crate) action_error: Option<String>,
     pub(crate) action_busy: bool,
     pub(crate) save: Save,
     pub(crate) edited_at: Option<f64>,
@@ -328,10 +318,8 @@ impl Open {
             clean_rev,
             draft,
             attndoc,
-            linked_source_path: None,
-            linked_source_host: None,
             sync_conflict,
-            action_notice: None,
+            action_error: None,
             action_busy: false,
             disk,
             hash,
@@ -459,10 +447,8 @@ impl Handed {
         Open {
             draft,
             attndoc,
-            linked_source_path: None,
-            linked_source_host: None,
             sync_conflict,
-            action_notice: None,
+            action_error: None,
             action_busy: false,
             live: None,
             block_ot: false,

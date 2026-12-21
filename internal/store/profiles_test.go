@@ -255,12 +255,6 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		"attachments": func(profileID, tag string) {
 			mustExec(`INSERT INTO attachments (attachment_id, profile_id, owner_kind, owner_id, name, state) VALUES (?, ?, 'ask', 'ask-1', 'pic.png', 'ready')`, "att-"+tag, profileID)
 		},
-		"attndoc_conversion_lru": func(profileID, tag string) {
-			mustExec(`INSERT INTO attndoc_conversion_lru (profile_id, canonical_path, exported_md_sha256, size_bytes, updated_at, doc_json, exported_md) VALUES (?, ?, 'abc', 10, ?, '{}', '# hi')`, profileID, "/tmp/doc-"+tag+".md", now)
-		},
-		"attndoc_linked_copies": func(profileID, tag string) {
-			mustExec(`INSERT INTO attndoc_linked_copies (profile_id, notebook_path, source_machine_path, base_sha256, base_content, slices_json, updated_at) VALUES (?, ?, ?, 'abc', 'hi', '[]', ?)`, profileID, "notes/"+tag+".attndoc", "/tmp/src-"+tag+".md", now)
-		},
 		"attndoc_sidecar": func(profileID, tag string) {
 			mustExec(`INSERT INTO attndoc_sidecar (profile_id, doc_key, updated_at) VALUES (?, ?, ?)`, profileID, "doc-"+tag, now)
 		},

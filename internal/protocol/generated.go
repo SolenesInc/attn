@@ -6826,12 +6826,6 @@ type DocBlockSnapshotMessage struct {
 	// FallbackReason corresponds to the JSON schema field "fallback_reason".
 	FallbackReason *string `json:"fallback_reason,omitempty,omitzero"`
 
-	// LinkedSourceHost corresponds to the JSON schema field "linked_source_host".
-	LinkedSourceHost *string `json:"linked_source_host,omitempty,omitzero"`
-
-	// LinkedSourcePath corresponds to the JSON schema field "linked_source_path".
-	LinkedSourcePath *string `json:"linked_source_path,omitempty,omitzero"`
-
 	// Path corresponds to the JSON schema field "path".
 	Path *string `json:"path,omitempty,omitzero"`
 
@@ -7017,9 +7011,6 @@ type DocConvertResultMessage struct {
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
 
-	// RestoredFromLru corresponds to the JSON schema field "restored_from_lru".
-	RestoredFromLru *bool `json:"restored_from_lru,omitempty,omitzero"`
-
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`
 }
@@ -7028,52 +7019,6 @@ type DocConvertTarget string
 
 const DocConvertTargetAttndoc DocConvertTarget = "attndoc"
 const DocConvertTargetMarkdown DocConvertTarget = "markdown"
-
-type DocCopyBackMessage struct {
-	// Cmd corresponds to the JSON schema field "cmd".
-	Cmd string `json:"cmd"`
-
-	// ConfirmFullExport corresponds to the JSON schema field "confirm_full_export".
-	ConfirmFullExport *bool `json:"confirm_full_export,omitempty,omitzero"`
-
-	// NotebookPath corresponds to the JSON schema field "notebook_path".
-	NotebookPath string `json:"notebook_path"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-}
-
-type DocCopyBackResultMessage struct {
-	// BaseSHA256 corresponds to the JSON schema field "base_sha256".
-	BaseSHA256 *string `json:"base_sha256,omitempty,omitzero"`
-
-	// Conflict corresponds to the JSON schema field "conflict".
-	Conflict *bool `json:"conflict,omitempty,omitzero"`
-
-	// Diff corresponds to the JSON schema field "diff".
-	Diff *string `json:"diff,omitempty,omitzero"`
-
-	// Error corresponds to the JSON schema field "error".
-	Error *string `json:"error,omitempty,omitzero"`
-
-	// Event corresponds to the JSON schema field "event".
-	Event string `json:"event"`
-
-	// NeedsConfirmation corresponds to the JSON schema field "needs_confirmation".
-	NeedsConfirmation *bool `json:"needs_confirmation,omitempty,omitzero"`
-
-	// RequestID corresponds to the JSON schema field "request_id".
-	RequestID string `json:"request_id"`
-
-	// SourceHost corresponds to the JSON schema field "source_host".
-	SourceHost *string `json:"source_host,omitempty,omitzero"`
-
-	// SourcePath corresponds to the JSON schema field "source_path".
-	SourcePath *string `json:"source_path,omitempty,omitzero"`
-
-	// Success corresponds to the JSON schema field "success".
-	Success bool `json:"success"`
-}
 
 type DocCopyToNotebookMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
@@ -7104,12 +7049,6 @@ type DocCopyToNotebookResultMessage struct {
 
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID string `json:"request_id"`
-
-	// SourceHost corresponds to the JSON schema field "source_host".
-	SourceHost *string `json:"source_host,omitempty,omitzero"`
-
-	// SourcePath corresponds to the JSON schema field "source_path".
-	SourcePath *string `json:"source_path,omitempty,omitzero"`
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`

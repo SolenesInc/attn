@@ -672,7 +672,6 @@ fn page(
                 sessions: &bar.facts.sessions,
                 crew: &bar.facts.crew,
                 notebook_paths: &nb_paths,
-                linked_source_path: open.linked_source_path.as_deref(),
             };
             (
                 crate::attndoc::editor::view::view(
@@ -894,33 +893,10 @@ fn sync_conflict_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notic
 }
 
 fn doc_action_notice(id: &SurfaceId, open: &Open, t: &Tokens) -> Option<Notice> {
-    let notice = open.action_notice.as_ref()?;
-    let body = match notice.diff.as_deref() {
-        Some(diff) if !diff.is_empty() => format!("{}\n{}", notice.message, diff),
-        _ => notice.message.clone(),
-    };
-    let base = if notice.is_error {
-        Notice::error(key(id, "doc.action-notice"), body)
-    } else {
-        Notice::warn(key(id, "doc.action-notice"), body)
-    };
-    let mut actions = Inline::loose();
-    if notice.confirm_full_export {
-        let confirm_id = id.clone();
-        actions = actions.child(El::from(
-            Button::new("Confirm full export")
-                .size(Size::Compact)
-                .look(Look::Plain)
-                .disabled(open.action_busy)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                    super::convert::copy_back(state, &confirm_id, true, tx);
-                })
-                .build(t)
-                .key(key(id, "doc.confirm-full-export")),
-        ));
-    }
+    let message = open.action_error.as_ref()?;
+    let base = Notice::error(key(id, "doc.action-notice"), message.clone());
     let dismiss_id = id.clone();
-    actions = actions.child(El::from(
+    let actions = Inline::loose().child(El::from(
         Button::new("Dismiss")
             .size(Size::Compact)
             .look(Look::Quiet)
@@ -987,55 +963,33 @@ fn doc_action_buttons(
                 );
             }
         }
-        FileKind::AttnDoc => {
-            if surface.on_notebook()
-                && let Some(source_path) = open.linked_source_path.as_deref()
-            {
-                let cb_id = id.clone();
-                let label = format!("Copy back to {}", basename(source_path));
-                out.push(
-                    Button::new(label)
-                        .size(Size::Compact)
-                        .look(Look::Plain)
-                        .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            super::convert::copy_back(state, &cb_id, false, tx);
-                        })
-                        .build(t)
-                        .key(key(id, "doc.copy-back"))
-                        .into(),
-                );
-            }
-            if attn_docs {
-                if surface.on_notebook() {
-                    let exp_id = id.clone();
-                    out.push(
-                        Button::new("Export Markdown")
-                            .size(Size::Compact)
-                            .look(Look::Quiet)
-                            .disabled(busy)
-                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                                super::convert::export_markdown(state, &exp_id, tx);
-                            })
-                            .build(t)
-                            .key(key(id, "doc.export-markdown"))
-                            .into(),
-                    );
-                }
-                let conv_id = id.clone();
-                out.push(
-                    Button::new("Convert to Markdown")
-                        .size(Size::Compact)
-                        .look(Look::Quiet)
-                        .disabled(busy)
-                        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
-                            super::convert::convert(state, &conv_id, "markdown", tx);
-                        })
-                        .build(t)
-                        .key(key(id, "doc.convert-to-markdown"))
-                        .into(),
-                );
-            }
+        FileKind::AttnDoc if attn_docs => {
+            let exp_id = id.clone();
+            out.push(
+                Button::new("Export Markdown")
+                    .size(Size::Compact)
+                    .look(Look::Quiet)
+                    .disabled(busy)
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        super::convert::export_markdown(state, &exp_id, tx);
+                    })
+                    .build(t)
+                    .key(key(id, "doc.export-markdown"))
+                    .into(),
+            );
+            let conv_id = id.clone();
+            out.push(
+                Button::new("Convert to Markdown")
+                    .size(Size::Compact)
+                    .look(Look::Quiet)
+                    .disabled(busy)
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        super::convert::convert(state, &conv_id, "markdown", tx);
+                    })
+                    .build(t)
+                    .key(key(id, "doc.convert-to-markdown"))
+                    .into(),
+            );
         }
         _ => {}
     }

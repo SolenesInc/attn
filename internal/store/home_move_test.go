@@ -324,8 +324,6 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		"ask_references":                    true,
 		"asks":                              true,
 		"attachments":                       true,
-		"attndoc_conversion_lru":            true,
-		"attndoc_linked_copies":             true,
 		"attndoc_sidecar":                   true,
 		"attndoc_sidecar_ops":               true,
 		"bots":                              true,

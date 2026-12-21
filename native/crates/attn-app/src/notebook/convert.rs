@@ -1,12 +1,11 @@
 use attn_protocol::{
-    DocConvertMessage, DocConvertResultMessage, DocCopyBackMessage, DocCopyBackResultMessage,
-    DocCopyToNotebookMessage, DocCopyToNotebookResultMessage, DocExportMarkdownMessage,
-    DocExportMarkdownResultMessage,
+    DocConvertMessage, DocConvertResultMessage, DocCopyToNotebookMessage,
+    DocCopyToNotebookResultMessage, DocExportMarkdownMessage, DocExportMarkdownResultMessage,
 };
 use rune::Tx;
 use serde_json::json;
 
-use super::model::{DocActionNotice, Draft, Home, Surface, SurfaceId, join_posix};
+use super::model::{Draft, Home, Surface, SurfaceId, join_posix};
 use super::{block_docs, io, live_docs, params::Params, view};
 use crate::State;
 
@@ -28,22 +27,17 @@ fn begin_action(state: &mut State, id: &SurfaceId) -> Option<u64> {
         return None;
     }
     open.action_busy = true;
-    open.action_notice = None;
+    open.action_error = None;
     Some(load)
 }
 
-fn finish_action(
-    state: &mut State,
-    id: &SurfaceId,
-    load: u64,
-    notice: Option<DocActionNotice>,
-) -> bool {
+fn finish_action(state: &mut State, id: &SurfaceId, load: u64, error: Option<String>) -> bool {
     if let Some(surface) = state.notebook.surface_mut(id)
         && surface.load == load
         && let Some(open) = surface.open_mut()
     {
         open.action_busy = false;
-        open.action_notice = notice;
+        open.action_error = error;
         return true;
     }
     false
@@ -73,7 +67,7 @@ fn run_after_flush(
 
 pub(crate) fn dismiss_notice(state: &mut State, id: &SurfaceId) {
     if let Some(open) = state.notebook.surface_mut(id).and_then(Surface::open_mut) {
-        open.action_notice = None;
+        open.action_error = None;
     }
 }
 
@@ -178,14 +172,10 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
                         state,
                         &sid,
                         load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: res
-                                .error
+                        Some(
+                            res.error
                                 .unwrap_or_else(|| "Could not convert document".to_owned()),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
+                        ),
                     );
                 }
                 None => {
@@ -193,27 +183,12 @@ fn convert_flushed(state: &mut State, id: &SurfaceId, target: &'static str, tx: 
                         state,
                         &sid,
                         load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: "Could not convert document".to_owned(),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
+                        Some("Could not convert document".to_owned()),
                     );
                 }
             },
             Err(msg) => {
-                finish_action(
-                    state,
-                    &sid,
-                    load,
-                    Some(DocActionNotice {
-                        is_error: true,
-                        message: msg,
-                        diff: None,
-                        confirm_full_export: false,
-                    }),
-                );
+                finish_action(state, &sid, load, Some(msg));
             }
         },
         tx,
@@ -244,143 +219,39 @@ fn copy_to_notebook_flushed(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
             ..DocCopyToNotebookMessage::new()
         },
         move |state, answer, tx| match answer.outcome() {
-            Ok(reply) => match reply.parse::<DocCopyToNotebookResultMessage>() {
-                Some(res) if res.success => {
-                    if !finish_action(state, &sid, load, None) {
-                        return;
-                    }
-                    if let Some(nb_path) = res.notebook_path.filter(|p| !p.is_empty()) {
-                        open_notebook_doc(state, &nb_path, tx);
-                    }
-                }
-                Some(res) => {
-                    finish_action(
-                        state,
-                        &sid,
-                        load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: res.error.unwrap_or_else(|| {
-                                "Could not copy document to Notebook".to_owned()
-                            }),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
-                    );
-                }
-                None => {
-                    finish_action(
-                        state,
-                        &sid,
-                        load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: "Could not copy document to Notebook".to_owned(),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
-                    );
-                }
-            },
-            Err(msg) => {
-                finish_action(
-                    state,
-                    &sid,
-                    load,
-                    Some(DocActionNotice {
-                        is_error: true,
-                        message: msg,
-                        diff: None,
-                        confirm_full_export: false,
-                    }),
-                );
-            }
-        },
-        tx,
-    );
-}
-
-pub(crate) fn copy_back(state: &mut State, id: &SurfaceId, confirm_full_export: bool, tx: &mut Tx) {
-    let sid = id.clone();
-    run_after_flush(state, id, tx, move |state, tx| {
-        copy_back_flushed(state, &sid, confirm_full_export, tx);
-    });
-}
-
-fn copy_back_flushed(state: &mut State, id: &SurfaceId, confirm_full_export: bool, tx: &mut Tx) {
-    let Some(notebook_path) = state
-        .notebook
-        .surface(id)
-        .filter(|s| s.on_notebook())
-        .and_then(Surface::open)
-        .map(|o| o.path.clone())
-    else {
-        return;
-    };
-    let Some(load) = begin_action(state, id) else {
-        return;
-    };
-    let sid = id.clone();
-    state.ask(
-        move |request_id| DocCopyBackMessage {
-            notebook_path,
-            confirm_full_export: confirm_full_export.then_some(true),
-            request_id,
-            ..DocCopyBackMessage::new()
-        },
-        move |state, answer, tx| {
-            if let Some(res) = answer.parse::<DocCopyBackResultMessage>() {
-                if res.success {
-                    if !finish_action(state, &sid, load, None) {
-                        return;
-                    }
-                    let dest = res
-                        .source_path
-                        .as_deref()
-                        .and_then(|p| p.rsplit('/').next())
-                        .unwrap_or("source file");
-                    state.window.notify(format!("Copied back to {dest}"), tx);
-                } else {
-                    let needs_confirm = res.needs_confirmation == Some(true);
-                    let msg = res.error.unwrap_or_else(|| {
-                        if needs_confirm {
-                            "Source slices are missing; confirm full Markdown export to overwrite."
-                                .to_owned()
-                        } else if res.conflict == Some(true) {
-                            "Source Markdown file changed on disk; copy-back refused.".to_owned()
-                        } else {
-                            "Could not copy back to source file".to_owned()
+            Ok(reply) => {
+                match reply.parse::<DocCopyToNotebookResultMessage>() {
+                    Some(res) if res.success => {
+                        if !finish_action(state, &sid, load, None) {
+                            return;
                         }
-                    });
-                    finish_action(
-                        state,
-                        &sid,
-                        load,
-                        Some(DocActionNotice {
-                            is_error: !needs_confirm,
-                            message: msg,
-                            diff: res.diff.filter(|d| !d.is_empty()),
-                            confirm_full_export: needs_confirm,
-                        }),
-                    );
+                        if let Some(nb_path) = res.notebook_path.filter(|p| !p.is_empty()) {
+                            open_notebook_doc(state, &nb_path, tx);
+                        }
+                    }
+                    Some(res) => {
+                        finish_action(
+                            state,
+                            &sid,
+                            load,
+                            Some(res.error.unwrap_or_else(|| {
+                                "Could not copy document to Notebook".to_owned()
+                            })),
+                        );
+                    }
+                    None => {
+                        finish_action(
+                            state,
+                            &sid,
+                            load,
+                            Some("Could not copy document to Notebook".to_owned()),
+                        );
+                    }
                 }
-                return;
             }
-            let msg = answer
-                .outcome()
-                .err()
-                .unwrap_or_else(|| "Could not copy back to source file".to_owned());
-            finish_action(
-                state,
-                &sid,
-                load,
-                Some(DocActionNotice {
-                    is_error: true,
-                    message: msg,
-                    diff: None,
-                    confirm_full_export: false,
-                }),
-            );
+            Err(msg) => {
+                finish_action(state, &sid, load, Some(msg));
+            }
         },
         tx,
     );
@@ -426,14 +297,10 @@ fn export_markdown_flushed(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                         state,
                         &sid,
                         load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: res
-                                .error
+                        Some(
+                            res.error
                                 .unwrap_or_else(|| "Could not export Markdown".to_owned()),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
+                        ),
                     );
                 }
                 None => {
@@ -441,27 +308,12 @@ fn export_markdown_flushed(state: &mut State, id: &SurfaceId, tx: &mut Tx) {
                         state,
                         &sid,
                         load,
-                        Some(DocActionNotice {
-                            is_error: true,
-                            message: "Could not export Markdown".to_owned(),
-                            diff: None,
-                            confirm_full_export: false,
-                        }),
+                        Some("Could not export Markdown".to_owned()),
                     );
                 }
             },
             Err(msg) => {
-                finish_action(
-                    state,
-                    &sid,
-                    load,
-                    Some(DocActionNotice {
-                        is_error: true,
-                        message: msg,
-                        diff: None,
-                        confirm_full_export: false,
-                    }),
-                );
+                finish_action(state, &sid, load, Some(msg));
             }
         },
         tx,

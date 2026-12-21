@@ -2,6 +2,8 @@ package attndoc
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -28,13 +31,25 @@ func brTagRE() *regexp.Regexp {
 }
 
 func ImportMarkdown(md string) Doc {
-	return importMarkdown(md, false)
+	fm, body, hasFM := splitLeadingFrontmatter(md)
+	doc := Doc{V: SchemaVersion, Blocks: importBlocks(body)}
+	if hasFM {
+		doc.Extra = map[string]json.RawMessage{extraFrontmatter: mustRawJSON(fm)}
+	}
+	return doc
+}
+
+func importBlocks(md string) []Block {
+	sum := sha256.Sum256([]byte(md))
+	src := []byte(md)
+	root := gfmParser().Parse(text.NewReader(src))
+	imp := &mdImporter{src: src, seedHash: hex.EncodeToString(sum[:8])}
+	return imp.convertChildren(root, "")
 }
 
 type mdImporter struct {
 	src      []byte
 	seedHash string
-	keeper   *sourceKeeper
 }
 
 func (m *mdImporter) nextID(path string) string {
@@ -50,9 +65,6 @@ func (m *mdImporter) convertChildren(parent ast.Node, prefix string) []Block {
 			path = prefix + "." + path
 		}
 		blocks := m.convertNode(n, path)
-		if m.keeper != nil && prefix == "" {
-			m.keeper.keep(n, blocks)
-		}
 		out = append(out, blocks...)
 		idx++
 	}
@@ -752,16 +764,11 @@ func nonEmptyPlainRun(s string) []Run {
 	return []Run{{Text: s}}
 }
 
-// ExportMarkdown renders clean, comment-free GitHub Flavored Markdown from Shape A1.
 func ExportMarkdown(doc Doc) string {
 	fm := frontmatterOf(doc)
-	segs := exportSegments(doc.Blocks)
-	if len(segs) == 0 {
+	parts := exportBlocks(doc.Blocks, 0)
+	if len(parts) == 0 {
 		return fm
-	}
-	parts := make([]string, len(segs))
-	for i, seg := range segs {
-		parts[i] = seg.text
 	}
 	return fm + strings.Join(parts, "\n\n") + "\n"
 }

@@ -275,11 +275,12 @@ func TestSeedAttnDocStoreSearchCoalesceAndRollback(t *testing.T) {
 		BaseRev: rev,
 		OpsJson: string(mutateOps),
 	})
-	testworld.Await(app, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+	mutateAck := testworld.Await(app, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
 		return m.Doc == docID && m.Client == clientID && m.OpID == "mutate-layout"
 	})
 
-	// 3a. Default rollback (no version arg) restores v4 (previous version, NOT v5 onto itself!) and notifies live Block OT client to resync.
+	// 3a. Default rollback (no version arg) restores v4 (previous version, NOT v5 onto itself!) and broadcasts real block ops to live Block OT clients.
+	rollbackMark := app.EventCount()
 	defaultRolled, err := cli.SeedRollback(seedID, nil)
 	if err != nil {
 		t.Fatalf("default seed rollback: %v", err)
@@ -287,11 +288,11 @@ func TestSeedAttnDocStoreSearchCoalesceAndRollback(t *testing.T) {
 	if defaultRolled.RestoredVersion != 4 || defaultRolled.BodyVersion != 6 {
 		t.Fatalf("default rollback = v%d restoring v%d, want v6 restoring v4", defaultRolled.BodyVersion, defaultRolled.RestoredVersion)
 	}
-	resync := testworld.Await(app, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
-		return m.Doc == docID && m.Client == clientID && m.Error == "resync"
+	rollbackOps := testworld.AwaitSince(app, rollbackMark, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == clientID && m.Rev > mutateAck.Rev
 	})
-	if resync.Error != "resync" {
-		t.Fatalf("expected resync after rollback, got %+v", resync)
+	if rollbackOps.OpsJson == "" || rollbackOps.OpsJson == "[]" {
+		t.Fatalf("expected non-empty block ops after rollback, got %+v", rollbackOps)
 	}
 
 	// 3b. Rolling back to v3 restores all three coalesced splices updated in place inside v3.
@@ -685,7 +686,7 @@ func TestSeedCLIBlockReadEditAndPatchGuards(t *testing.T) {
 		}
 	}
 
-	// Legacy seed whole-body edit (-m -) while a Block OT client is attached sends resync.
+	// Legacy seed whole-body edit (-m -) while a Block OT client is attached broadcasts canonical block ops instead of forcing resync.
 	legacy, err := cli.SeedPlant("", "Legacy Live Sync", "Old legacy line.", "", "")
 	if err != nil {
 		t.Fatal(err)
@@ -701,17 +702,42 @@ func TestSeedCLIBlockReadEditAndPatchGuards(t *testing.T) {
 	if !legSnap.Success {
 		t.Fatalf("open legacy seed live: %+v", legSnap)
 	}
+	var legDoc attndoc.Doc
+	if err := json.Unmarshal([]byte(protocol.Deref(legSnap.DocJson)), &legDoc); err != nil {
+		t.Fatalf("unmarshal legacy snapshot doc: %v", err)
+	}
 	var legExp protocol.SeedExportResult
 	if err := cli.RunCommand("seed export", "", map[string]any{"seed": legacy.ID}, &legExp); err != nil {
 		t.Fatal(err)
 	}
+	legMark := app.EventCount()
 	updatedLegacy := strings.Replace(protocol.Deref(legExp.Text), "Old legacy line.", "Updated legacy line.", 1)
 	if err := cli.RunCommand("seed edit", "", map[string]any{"seed": legacy.ID, "body": updatedLegacy}, &protocol.SeedEditResult{}); err != nil {
 		t.Fatalf("legacy seed edit -m -: %v", err)
 	}
-	testworld.Await(app, protocol.EventDocBlockRefused, func(m protocol.DocBlockRefusedMessage) bool {
-		return m.Doc == protocol.Deref(legSnap.Doc) && m.Client == protocol.Deref(legSnap.Client) && m.Error == "resync"
+	legOps := testworld.AwaitSince(app, legMark, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == protocol.Deref(legSnap.Doc) && m.Client == protocol.Deref(legSnap.Client)
 	})
+	if !strings.Contains(legOps.OpsJson, "Updated legacy line.") {
+		t.Fatalf("legacy seed edit broadcast unexpected ops: %+v", legOps)
+	}
+	legFollowUpOps, _ := json.Marshal([]attndoc.Op{{Op: attndoc.OpSplice, BlockID: legDoc.Blocks[0].ID, At: len("Updated legacy line."), Ins: " More."}})
+	app.Send(protocol.DocBlockOpMessage{
+		Cmd:     protocol.CmdDocBlockOp,
+		Doc:     protocol.Deref(legSnap.Doc),
+		Client:  protocol.Deref(legSnap.Client),
+		OpID:    "legacy-follow-up",
+		BaseRev: legOps.Rev,
+		OpsJson: string(legFollowUpOps),
+	})
+	testworld.AwaitSince(app, legMark, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == protocol.Deref(legSnap.Doc) && m.Client == protocol.Deref(legSnap.Client) && m.OpID == "legacy-follow-up"
+	})
+	for _, ev := range app.Received()[legMark:] {
+		if ev.Event == protocol.EventDocBlockRefused {
+			t.Fatalf("unexpected doc_block_refused during live legacy seed edit: %+v", ev)
+		}
+	}
 }
 
 func TestSeedBlockOTCrossProfileRefusalAndProfileSwitchDrop(t *testing.T) {
@@ -823,8 +849,6 @@ func TestOldNewEditOfALegacySeedChangesOnlyThePassage(t *testing.T) {
 
 const legacySeedSource = "---\ntitle: x\n---\n\nIntro line EDITME here.\n\nJudge: the <br> to line-break conversion, see https://example.com/x and an email <noreply@example.com>.\n\nSee https://example.com/y\" quoted.\n\n**`code`** is bold.\n\n> quoted a\n> quoted b\n\n| a | b |\n|---|---|\n| 1 | |\n"
 
-var legacySeedAfterEdit = strings.Replace(legacySeedSource, "EDITME", "EDITED", 1)
-
 func plantLegacySeedWithDocs(t *testing.T, w *world) (*testworld.Peer, *client.Client, string, string) {
 	t.Helper()
 	app, cli := w.TrustedApp(), w.Client()
@@ -852,25 +876,45 @@ func plantLegacySeedWithDocs(t *testing.T, w *world) (*testworld.Peer, *client.C
 	return app, cli, planted.ID, introID
 }
 
-func TestPatchOfALegacySeedChangesOnlyTheEditedBlock(t *testing.T) {
+func TestPatchOfALegacySeedPreservesStructureAndUpdatesOnlyTargetBlock(t *testing.T) {
 	w := newWorld(t)
-	_, cli, seedID, introID := plantLegacySeedWithDocs(t, w)
+	app, cli, seedID, introID := plantLegacySeedWithDocs(t, w)
+
+	beforeDoc, err := attndoc.ParseStrict([]byte(fetchSeedDocJSON(t, app, seedID, "before-patch")))
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ops := fmt.Sprintf(`[{"op":"splice","id":%q,"at":11,"del":6,"ins":"EDITED"}]`, introID)
 	var patched protocol.SeedEditResult
 	if err := cli.RunCommand("seed patch", "", map[string]any{"seed": seedID, "ops": ops}, &patched); err != nil {
 		t.Fatal(err)
 	}
+	afterDoc, err := attndoc.ParseStrict([]byte(fetchSeedDocJSON(t, app, seedID, "after-patch")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterDoc.Blocks) != len(beforeDoc.Blocks) {
+		t.Fatalf("block count changed: got %d want %d", len(afterDoc.Blocks), len(beforeDoc.Blocks))
+	}
+	for i := range beforeDoc.Blocks {
+		if afterDoc.Blocks[i].ID != beforeDoc.Blocks[i].ID {
+			t.Fatalf("block[%d] ID changed: %q -> %q", i, beforeDoc.Blocks[i].ID, afterDoc.Blocks[i].ID)
+		}
+		if beforeDoc.Blocks[i].ID != introID && attndoc.PlainText(attndoc.Doc{V: attndoc.SchemaVersion, Blocks: []attndoc.Block{afterDoc.Blocks[i]}}) != attndoc.PlainText(attndoc.Doc{V: attndoc.SchemaVersion, Blocks: []attndoc.Block{beforeDoc.Blocks[i]}}) {
+			t.Fatalf("untouched block %s changed", beforeDoc.Blocks[i].ID)
+		}
+	}
 	shown, err := cli.SeedShow("", seedID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shown.Seed.Body != legacySeedAfterEdit {
-		t.Fatalf("seed patch rewrote untouched blocks:\ngot  %q\nwant %q", shown.Seed.Body, legacySeedAfterEdit)
+	if !strings.Contains(shown.Seed.Body, "Intro line EDITED here.") || strings.Contains(shown.Seed.Body, "EDITME") {
+		t.Fatalf("seed patch did not update intro block:\n%s", shown.Seed.Body)
 	}
 }
 
-func TestFirstEditorEditOfALegacySeedChangesOnlyTheEditedBlock(t *testing.T) {
+func TestFirstEditorAndCLISeedEditsBroadcastCanonicalBlockOps(t *testing.T) {
 	w := newWorld(t)
 	app, cli, seedID, introID := plantLegacySeedWithDocs(t, w)
 
@@ -885,23 +929,76 @@ func TestFirstEditorEditOfALegacySeedChangesOnlyTheEditedBlock(t *testing.T) {
 	if !snap.Success {
 		t.Fatalf("open legacy seed in the editor: %+v", snap)
 	}
-	opsBytes, _ := json.Marshal([]attndoc.Op{{Op: attndoc.OpSplice, BlockID: introID, At: 11, Del: 6, Ins: "EDITED"}})
-	app.Send(protocol.DocBlockOpMessage{
-		Cmd:     protocol.CmdDocBlockOp,
-		Doc:     protocol.Deref(snap.Doc),
-		Client:  protocol.Deref(snap.Client),
-		OpID:    "legacy-editor-op",
-		BaseRev: protocol.Deref(snap.Rev),
-		OpsJson: string(opsBytes),
+	docID := protocol.Deref(snap.Doc)
+	clientID := protocol.Deref(snap.Client)
+
+	mark := app.EventCount()
+	var edited protocol.SeedEditResult
+	if err := cli.RunCommand("seed edit", "", map[string]any{
+		"seed": seedID,
+		"old":  "EDITME",
+		"new":  "FROM_CLI",
+	}, &edited); err != nil {
+		t.Fatalf("cli seed edit --old/--new on open block seed: %v", err)
+	}
+	cliOps := testworld.AwaitSince(app, mark, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == clientID
 	})
-	testworld.Await(app, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
-		return m.OpID == "legacy-editor-op"
+	if !strings.Contains(cliOps.OpsJson, introID) || !strings.Contains(cliOps.OpsJson, "FROM_CLI") {
+		t.Fatalf("cli seed edit did not broadcast block splice op: %+v", cliOps)
+	}
+
+	var exported protocol.SeedExportResult
+	if err := cli.RunCommand("seed export", "", map[string]any{"seed": seedID}, &exported); err != nil {
+		t.Fatalf("seed export: %v", err)
+	}
+	mark2 := app.EventCount()
+	nextBody := strings.Replace(protocol.Deref(exported.Text), "FROM_CLI", "FROM_BODY", 1)
+	if err := cli.RunCommand("seed edit", "", map[string]any{
+		"seed": seedID,
+		"body": nextBody,
+	}, &edited); err != nil {
+		t.Fatalf("cli seed edit --body on open block seed: %v", err)
+	}
+	bodyOps := testworld.AwaitSince(app, mark2, protocol.EventDocBlockOps, func(m protocol.DocBlockOpsMessage) bool {
+		return m.Doc == docID && m.Client == clientID
 	})
+	if !strings.Contains(bodyOps.OpsJson, "FROM_BODY") {
+		t.Fatalf("cli seed edit --body did not broadcast block ops: %+v", bodyOps)
+	}
+
 	shown, err := cli.SeedShow("", seedID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shown.Seed.Body != legacySeedAfterEdit {
-		t.Fatalf("the editor's first edit rewrote untouched blocks:\ngot  %q\nwant %q", shown.Seed.Body, legacySeedAfterEdit)
+	if !strings.Contains(shown.Seed.Body, "Intro line FROM_BODY here.") {
+		t.Fatalf("seed show after canonical edits = %q", shown.Seed.Body)
+	}
+
+	rawBody := "First wrapped line\nsecond wrapped line.\n\n* star item with _em_\n"
+	planted, err := cli.SeedPlant("", "Verbatim Raw Markdown", rawBody, "", "")
+	if err != nil {
+		t.Fatalf("plant raw markdown seed: %v", err)
+	}
+	rawShown, err := cli.SeedShow("", planted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rawShown.Seed.Body, "First wrapped line\nsecond wrapped line.") {
+		t.Fatalf("seed show did not return verbatim raw markdown: %q", rawShown.Seed.Body)
+	}
+	if err := cli.RunCommand("seed edit", "", map[string]any{
+		"seed": planted.ID,
+		"old":  "First wrapped line\nsecond wrapped line.",
+		"new":  "Updated wrapped paragraph.",
+	}, &edited); err != nil {
+		t.Fatalf("seed edit --old/--new on verbatim seed show excerpt failed: %v", err)
+	}
+	afterRaw, err := cli.SeedShow("", planted.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(afterRaw.Seed.Body, "Updated wrapped paragraph.") || !strings.Contains(afterRaw.Seed.Body, "star item") {
+		t.Fatalf("seed show after verbatim fallback edit = %q", afterRaw.Seed.Body)
 	}
 }

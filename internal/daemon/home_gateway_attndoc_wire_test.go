@@ -242,7 +242,7 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 		sb.WriteString("- [ ] Verify relay chunk boundary — 日本語 🚀 " + strings.Repeat("alpha ", 30) + "\n")
 	}
 	initialBody := sb.String()
-	expectedDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdownKeepingSource(initialBody))
+	expectedDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdown(initialBody))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,10 +289,6 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 		t.Fatal(err)
 	}
 	shortBody := "# Revised\n\n- [x] Done after restart."
-	shortDoc, err := attndoc.MarshalCanonical(attndoc.ImportMarkdownKeepingSource(shortBody))
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := cli.WithGardenProfile("", "mine").SeedEdit(vast.ID, shortBody, garden.BodySHA256(initialBody), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -300,12 +296,19 @@ func TestHomeGatewayStreamsOversizedAttnDocSeedsAndRestartsOnMismatch(t *testing
 	if failureAfter != "" || chunkAfter != nil || mismatchAfter == nil {
 		t.Fatalf("after mid-transfer edit got chunk=%v mismatch=%v err=%q, want seed_body_mismatch", chunkAfter, mismatchAfter, failureAfter)
 	}
-	if mismatchAfter.BodySha256 != garden.BodySHA256(string(shortDoc)) || mismatchAfter.Size != len(shortDoc) {
-		t.Fatalf("mismatch = %+v, want sha=%s size=%d", mismatchAfter, garden.BodySHA256(string(shortDoc)), len(shortDoc))
+	if mismatchAfter.BodySha256 == *newDetail.BodyDocSha256 || mismatchAfter.Size == 0 {
+		t.Fatalf("mismatch should report updated canonical A1 doc, got %+v", mismatchAfter)
 	}
 	restarted, _ := newPhone.readChunkedSeedBodyFormat(vast.ID, mismatchAfter.BodySha256, &attndocFmt)
-	if restarted != string(shortDoc) {
-		t.Fatalf("restarted A1 = %q, want %q", restarted, string(shortDoc))
+	if garden.BodySHA256(restarted) != mismatchAfter.BodySha256 || len(restarted) != mismatchAfter.Size {
+		t.Fatalf("restarted A1 sha/size mismatch: got sha=%s size=%d want sha=%s size=%d", garden.BodySHA256(restarted), len(restarted), mismatchAfter.BodySha256, mismatchAfter.Size)
+	}
+	restartedDoc, err := attndoc.ParseStrict([]byte(restarted))
+	if err != nil {
+		t.Fatalf("restarted A1 invalid canonical JSON: %v\n%s", err, restarted)
+	}
+	if got := strings.TrimSpace(attndoc.ExportMarkdown(restartedDoc)); got != shortBody {
+		t.Fatalf("restarted A1 exported markdown = %q, want %q", got, shortBody)
 	}
 
 	badFmt := homegateway.HomeGatewaySeedBodyFormat("xml")

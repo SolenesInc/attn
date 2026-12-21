@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f55546eed15a";
+pub const PROTOCOL_VERSION: &str = "c3d664ea4152";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -7831,10 +7831,6 @@ pub struct DocBlockSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub linked_source_host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub linked_source_path: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pending_op_applied: Option<bool>,
@@ -7866,8 +7862,6 @@ impl Default for DocBlockSnapshotMessage {
             error: Default::default(),
             event: "doc_block_snapshot".to_string(),
             fallback_reason: Default::default(),
-            linked_source_host: Default::default(),
-            linked_source_path: Default::default(),
             path: Default::default(),
             pending_op_applied: Default::default(),
             raw_fallback: Default::default(),
@@ -8113,8 +8107,6 @@ pub struct DocConvertResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restored_from_lru: Option<bool>,
     pub success: bool,
 }
 
@@ -8125,7 +8117,6 @@ impl Default for DocConvertResultMessage {
             event: "doc_convert_result".to_string(),
             path: Default::default(),
             request_id: Default::default(),
-            restored_from_lru: Default::default(),
             success: Default::default(),
         }
     }
@@ -8138,76 +8129,6 @@ impl DocConvertResultMessage {
     }
 }
 pub type DocConvertTarget = String;
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DocCopyBackMessage {
-    pub cmd: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confirm_full_export: Option<bool>,
-    pub notebook_path: String,
-    pub request_id: String,
-}
-
-impl Default for DocCopyBackMessage {
-    fn default() -> Self {
-        Self {
-            cmd: "doc_copy_back".to_string(),
-            confirm_full_export: Default::default(),
-            notebook_path: Default::default(),
-            request_id: Default::default(),
-        }
-    }
-}
-
-impl DocCopyBackMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DocCopyBackResultMessage {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub base_sha256: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conflict: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diff: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    pub event: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub needs_confirmation: Option<bool>,
-    pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_path: Option<String>,
-    pub success: bool,
-}
-
-impl Default for DocCopyBackResultMessage {
-    fn default() -> Self {
-        Self {
-            base_sha256: Default::default(),
-            conflict: Default::default(),
-            diff: Default::default(),
-            error: Default::default(),
-            event: "doc_copy_back_result".to_string(),
-            needs_confirmation: Default::default(),
-            request_id: Default::default(),
-            source_host: Default::default(),
-            source_path: Default::default(),
-            success: Default::default(),
-        }
-    }
-}
-
-impl DocCopyBackResultMessage {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocCopyToNotebookMessage {
     pub cmd: String,
@@ -8245,10 +8166,6 @@ pub struct DocCopyToNotebookResultMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notebook_path: Option<String>,
     pub request_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_host: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_path: Option<String>,
     pub success: bool,
 }
 
@@ -8259,8 +8176,6 @@ impl Default for DocCopyToNotebookResultMessage {
             event: "doc_copy_to_notebook_result".to_string(),
             notebook_path: Default::default(),
             request_id: Default::default(),
-            source_host: Default::default(),
-            source_path: Default::default(),
             success: Default::default(),
         }
     }

@@ -331,15 +331,22 @@ func (b seedDocBacking) Path() string      { return "seed:" + b.seedID }
 func (b seedDocBacking) LocalRoot() string { return "" }
 func (b seedDocBacking) IsNotebook() bool  { return false }
 
-func seedBackingCanonical(sb garden.SeedBody) ([]byte, error) {
+func seedBackingDoc(sb garden.SeedBody) attndoc.Doc {
 	if sb.HasDoc() && len(sb.Doc.Blocks) > 0 {
-		return sb.DocJSON, nil
+		return attndoc.CloneDoc(*sb.Doc)
 	}
 	doc := sb.ResolveDoc()
 	if len(doc.Blocks) == 0 {
 		doc.Blocks = []attndoc.Block{{ID: "b_01", T: attndoc.BlockParagraph}}
 	}
-	return attndoc.MarshalCanonical(doc)
+	return doc
+}
+
+func seedBackingCanonical(sb garden.SeedBody) ([]byte, error) {
+	if sb.HasDoc() && len(sb.Doc.Blocks) > 0 {
+		return sb.DocJSON, nil
+	}
+	return attndoc.MarshalCanonical(seedBackingDoc(sb))
 }
 
 func seedBackingHash(sb garden.SeedBody) string {

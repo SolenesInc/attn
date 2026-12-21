@@ -18,18 +18,6 @@ pub(crate) struct ChipLookup<'a> {
     pub(crate) sessions: &'a [Session],
     pub(crate) crew: &'a [CrewMember],
     pub(crate) notebook_paths: &'a [String],
-    pub(crate) linked_source_path: Option<&'a str>,
-}
-
-pub(crate) fn resolve_linked_asset(linked_source_path: Option<&str>, href: &str) -> Option<String> {
-    let source = linked_source_path?.trim();
-    if source.is_empty() {
-        return None;
-    }
-    match crate::markdown::links::resolve(source, href) {
-        Some(crate::markdown::links::Target::Local(abs)) => Some(abs),
-        _ => None,
-    }
 }
 
 pub(crate) fn chips_in_block(block: &Block, lookup: &ChipLookup<'_>) -> Vec<ResolvedChip> {
@@ -189,23 +177,12 @@ fn resolve_chip(
             label: fallback,
             resolved: target.starts_with("https://") || target.starts_with("http://"),
         },
-        "link" => {
-            if let Some(abs) = resolve_linked_asset(lookup.linked_source_path, target) {
-                ResolvedChip {
-                    kind: "link".to_owned(),
-                    target: target.to_owned(),
-                    label: format!("{fallback} ({abs})"),
-                    resolved: true,
-                }
-            } else {
-                ResolvedChip {
-                    kind: "link".to_owned(),
-                    target: target.to_owned(),
-                    label: fallback,
-                    resolved: !target.trim().is_empty(),
-                }
-            }
-        }
+        "link" => ResolvedChip {
+            kind: "link".to_owned(),
+            target: target.to_owned(),
+            label: fallback,
+            resolved: !target.trim().is_empty(),
+        },
         _ => ResolvedChip {
             kind: kind.to_owned(),
             target: target.to_owned(),

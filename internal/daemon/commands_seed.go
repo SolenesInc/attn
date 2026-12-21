@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 func (d *Daemon) seedCommands() map[string]command.Handler {
@@ -716,12 +717,13 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		return nil, gardenFailure("edit", err)
 	}
 	currentStamp := currentSB.SHA256()
+	useBlockDoc := currentSB.HasDoc() || d.on(setting.AttnDocsEnabled) || d.hasOpenSeedBlockDoc(seed.ProfileID, seed.ID)
 
 	if hasOld {
 		if wantStamp := strings.TrimSpace(args.Stamp); wantStamp != "" && wantStamp != currentStamp {
 			return nil, command.Refuse(command.CodeStaleStamp, "seed %s changed (expected stamp %s, current %s)", seed.ID, wantStamp, currentStamp)
 		}
-		if !currentSB.HasDoc() {
+		if !useBlockDoc {
 			next, replaceErr := replaceUniquePassage(currentSB.Body, args.Old, protocol.Deref(args.New))
 			if replaceErr != nil {
 				return nil, mapAttnDocCommandError(seed.ID, replaceErr)
@@ -741,17 +743,31 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 				}
 				return nil, gardenFailure("edit", err)
 			}
-			d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdownKeepingSource(next), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+			nextDoc := seedBackingDoc(garden.SeedBody{Body: next})
+			d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), attndoc.PlanDocDiff(seedBackingDoc(currentSB), nextDoc), nextDoc, d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
 			return result, nil
 		}
-		baseDoc := currentSB.ResolveDoc()
+		baseDoc := seedBackingDoc(currentSB)
 		ops, planErr := attndoc.PlanStrReplace(baseDoc, args.Old, protocol.Deref(args.New), attndoc.Guard{AllowDelete: args.AllowDelete})
+		var nextDoc attndoc.Doc
+		var committed []attndoc.Op
 		if planErr != nil {
-			return nil, mapAttnDocCommandError(seed.ID, planErr)
-		}
-		nextDoc, committed, applyErr := attndoc.ApplyOps(baseDoc, ops)
-		if applyErr != nil {
-			return nil, mapAttnDocCommandError(seed.ID, applyErr)
+			if !currentSB.HasDoc() && errors.Is(planErr, attndoc.ErrPassageNotFound) {
+				next, replaceErr := replaceUniquePassage(currentSB.Body, args.Old, protocol.Deref(args.New))
+				if replaceErr != nil {
+					return nil, mapAttnDocCommandError(seed.ID, replaceErr)
+				}
+				nextDoc = seedBackingDoc(garden.SeedBody{Body: next})
+				committed = attndoc.PlanDocDiff(baseDoc, nextDoc)
+			} else {
+				return nil, mapAttnDocCommandError(seed.ID, planErr)
+			}
+		} else {
+			var applyErr error
+			nextDoc, committed, applyErr = attndoc.ApplyOps(baseDoc, ops)
+			if applyErr != nil {
+				return nil, mapAttnDocCommandError(seed.ID, applyErr)
+			}
 		}
 		if err := garden.ValidateBodyEditDoc(nextDoc); err != nil {
 			return nil, command.Refuse(command.CodeInvalidBody, "%s", protocol.MentionedText(err))
@@ -790,12 +806,13 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		return nil, gardenFailure("edit", protocol.Refuse(protocol.RefusalConflict, "%s's body changed before it could be saved; run {attn seed export %s} and reapply your change", seed.ID, msg.SeedID))
 	}
 
-	if currentSB.HasDoc() {
-		ops, diffErr := attndoc.PlanWholeDocDiff(*currentSB.Doc, stamped.body, attndoc.Guard{AllowDelete: args.AllowDelete})
+	if useBlockDoc {
+		baseDoc := seedBackingDoc(currentSB)
+		ops, diffErr := attndoc.PlanWholeDocDiff(baseDoc, stamped.body, attndoc.Guard{AllowDelete: args.AllowDelete})
 		if diffErr != nil {
 			return nil, mapAttnDocCommandError(seed.ID, diffErr)
 		}
-		nextDoc, committed, applyErr := attndoc.ApplyOps(*currentSB.Doc, ops)
+		nextDoc, committed, applyErr := attndoc.ApplyOps(baseDoc, ops)
 		if applyErr != nil {
 			return nil, mapAttnDocCommandError(seed.ID, applyErr)
 		}
@@ -834,7 +851,8 @@ func (d *Daemon) runSeedEdit(_ context.Context, c command.Caller, args command.S
 		}
 		return nil, gardenFailure("edit", err)
 	}
-	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), nil, attndoc.ImportMarkdownKeepingSource(stamped.body), d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
+	nextDoc := seedBackingDoc(garden.SeedBody{Body: stamped.body})
+	d.syncOpenSeedBlockDoc(seed.ProfileID, seed.ID, seedBackingHash(currentSB), attndoc.PlanDocDiff(seedBackingDoc(currentSB), nextDoc), nextDoc, d.sessionAuthor(c.Session), strings.TrimSpace(args.Note))
 	return result, nil
 }
 
@@ -860,7 +878,7 @@ func (d *Daemon) runSeedPatch(_ context.Context, c command.Caller, args command.
 	if wantStamp := strings.TrimSpace(args.Stamp); wantStamp != "" && wantStamp != currentStamp {
 		return nil, command.Refuse(command.CodeStaleStamp, "seed %s changed (expected stamp %s, current %s)", seed.ID, wantStamp, currentStamp)
 	}
-	baseDoc := currentSB.ResolveDoc()
+	baseDoc := seedBackingDoc(currentSB)
 	ops, planErr := attndoc.PlanPatch(baseDoc, patches, attndoc.Guard{AllowDelete: args.AllowDelete})
 	if planErr != nil {
 		return nil, mapAttnDocCommandError(seed.ID, planErr)

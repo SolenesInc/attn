@@ -2,9 +2,7 @@ package attndoc
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
-	"strings"
 )
 
 const AttrSyncConflict = "sync_conflict"
@@ -218,147 +216,21 @@ func allocUniqueID(base, suffix string, used map[string]struct{}) string {
 	}
 }
 
-func UnifiedDiff(before, after, path string) string {
-	if before == after {
-		return ""
-	}
-	aLines := splitLinesPreserve(before)
-	bLines := splitLinesPreserve(after)
-	ops := diffLineOps(aLines, bLines)
-
-	var out strings.Builder
-	fmt.Fprintf(&out, "--- a/%s\n+++ b/%s\n", path, path)
-
-	const ctx = 3
-	type hunk struct{ start, end int }
-	var hunks []hunk
-	for i, op := range ops {
-		if op.kind == '=' {
-			continue
-		}
-		s := max(0, i-ctx)
-		e := min(len(ops), i+ctx+1)
-		if len(hunks) > 0 && s <= hunks[len(hunks)-1].end {
-			hunks[len(hunks)-1].end = e
-		} else {
-			hunks = append(hunks, hunk{start: s, end: e})
-		}
-	}
-
-	for _, h := range hunks {
-		aStart, bStart := 1, 1
-		for i := 0; i < h.start; i++ {
-			if ops[i].kind == '=' || ops[i].kind == '-' {
-				aStart++
-			}
-			if ops[i].kind == '=' || ops[i].kind == '+' {
-				bStart++
-			}
-		}
-		aCount, bCount := 0, 0
-		for i := h.start; i < h.end; i++ {
-			if ops[i].kind == '=' || ops[i].kind == '-' {
-				aCount++
-			}
-			if ops[i].kind == '=' || ops[i].kind == '+' {
-				bCount++
-			}
-		}
-		fmt.Fprintf(&out, "@@ -%d,%d +%d,%d @@\n", aStart, aCount, bStart, bCount)
-		for i := h.start; i < h.end; i++ {
-			prefix := " "
-			switch ops[i].kind {
-			case '-':
-				prefix = "-"
-			case '+':
-				prefix = "+"
-			}
-			line := strings.TrimSuffix(strings.TrimSuffix(ops[i].line, "\n"), "\r")
-			out.WriteString(prefix)
-			out.WriteString(line)
-			out.WriteByte('\n')
-		}
-	}
-	return out.String()
-}
-
-type lineOp struct {
-	kind byte
-	line string
-}
-
-func splitLinesPreserve(s string) []string {
-	if s == "" {
+func cloneRawMap(in map[string]json.RawMessage) map[string]json.RawMessage {
+	if len(in) == 0 {
 		return nil
 	}
-	return strings.SplitAfter(s, "\n")
+	out := make(map[string]json.RawMessage, len(in))
+	for k, v := range in {
+		out[k] = cloneRaw(v)
+	}
+	return out
 }
 
-// Tripwire bounding LCS matrix memory at ~16 MiB (2000*2000*4 bytes) for large-file diffs.
-const maxLCSMatrixLines = 2000
-
-func diffLineOps(a, b []string) []lineOp {
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
+func BlockCanonicalHash(b Block) string {
+	raw, err := MarshalCanonical(Doc{V: SchemaVersion, Blocks: []Block{b}})
+	if err != nil {
+		return ""
 	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
-	}
-
-	var ops []lineOp
-	for i := range prefix {
-		ops = append(ops, lineOp{kind: '=', line: a[i]})
-	}
-
-	am := a[prefix : len(a)-suffix]
-	bm := b[prefix : len(b)-suffix]
-
-	if len(am)*len(bm) > maxLCSMatrixLines*maxLCSMatrixLines {
-		for _, l := range am {
-			ops = append(ops, lineOp{kind: '-', line: l})
-		}
-		for _, l := range bm {
-			ops = append(ops, lineOp{kind: '+', line: l})
-		}
-	} else {
-		n, m := len(am), len(bm)
-		dp := make([]int, (n+1)*(m+1))
-		stride := m + 1
-		for i := n - 1; i >= 0; i-- {
-			for j := m - 1; j >= 0; j-- {
-				if am[i] == bm[j] {
-					dp[i*stride+j] = dp[(i+1)*stride+(j+1)] + 1
-				} else {
-					dp[i*stride+j] = max(dp[(i+1)*stride+j], dp[i*stride+(j+1)])
-				}
-			}
-		}
-		i, j := 0, 0
-		for i < n && j < m {
-			if am[i] == bm[j] {
-				ops = append(ops, lineOp{kind: '=', line: am[i]})
-				i++
-				j++
-			} else if dp[(i+1)*stride+j] >= dp[i*stride+(j+1)] {
-				ops = append(ops, lineOp{kind: '-', line: am[i]})
-				i++
-			} else {
-				ops = append(ops, lineOp{kind: '+', line: bm[j]})
-				j++
-			}
-		}
-		for ; i < n; i++ {
-			ops = append(ops, lineOp{kind: '-', line: am[i]})
-		}
-		for ; j < m; j++ {
-			ops = append(ops, lineOp{kind: '+', line: bm[j]})
-		}
-	}
-
-	for i := len(a) - suffix; i < len(a); i++ {
-		ops = append(ops, lineOp{kind: '=', line: a[i]})
-	}
-	return ops
+	return StampBytes(raw)
 }

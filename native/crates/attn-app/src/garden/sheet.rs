@@ -500,7 +500,6 @@ impl Sheet<'_> {
                     sessions: &self.facts.sessions,
                     crew: &self.facts.crew,
                     notebook_paths: &[],
-                    linked_source_path: None,
                 };
                 crate::attndoc::editor::view::view(
                     editor,

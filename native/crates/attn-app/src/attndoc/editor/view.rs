@@ -12,7 +12,7 @@ use attn_ui::system::{
 use rune::{Align, El, Key, KeyEvent, KeyPlatform, Phase, TextEdit, Tx, col, el, memo, row};
 use serde_json::Value;
 
-use super::chips::{ChipLookup, chips_in_block, resolve_linked_asset};
+use super::chips::{ChipLookup, chips_in_block};
 use super::{AttnDocEditor, ColDrag, TableDrag, snap_char_boundary};
 use crate::State;
 use crate::attndoc::Block;
@@ -672,11 +672,7 @@ fn render_block_body(
                 .key(format!("{editor_key}.block.{}.img-larger", blk.id))
                 .label("Widen image")
                 .into();
-            let resolved_src = resolve_linked_asset(lookup.linked_source_path, src);
-            let label = match resolved_src.as_deref() {
-                Some(abs) if abs != src => format!("Image: {src} ({abs})"),
-                _ => format!("Image: {src}"),
-            };
+            let label = format!("Image: {src}");
             let header = attndoc_row_tight(vec![
                 words(label, Type::Small, t.text_secondary),
                 el().grow(1.0),
