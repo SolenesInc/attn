@@ -1,0 +1,1 @@
+Register accepted outpost bridges before writing the hello answer so an outpost never reports its home unreachable after the home marks it connected. Fixes the `TestOutpostForwardRefusalsNameTheHostAndHome` race (run 50831841295) and adds deterministic regression coverage on both `internal/bridge` and `cmd/attnd`.
