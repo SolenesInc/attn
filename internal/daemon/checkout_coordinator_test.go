@@ -531,3 +531,87 @@ func TestCheckoutCoordinatorConcurrentSharedAndExclusiveBranchRace(t *testing.T)
 		t.Fatal("concurrent shared/exclusive branch lease test hung")
 	}
 }
+
+func TestSharedCheckoutKeyPrefersOnDiskBranchOverStaleStoreAndDetectsCrossPathRemoving(t *testing.T) {
+	repo := initRepoForCoordTest(t)
+	wtA := filepath.Join(filepath.Dir(repo), "wt-switched")
+	wtB := filepath.Join(filepath.Dir(repo), "wt-other-path")
+	runGitForCoordTest(t, repo, "worktree", "add", "-q", "-b", "feat/old", wtA)
+	wtA = daemon.CanonicalizeLocalPath(wtA)
+
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	ctx := context.Background()
+	h.AddWorktreeRow(repo, wtA, "feat/old")
+
+	runGitForCoordTest(t, wtA, "checkout", "-q", "-b", "feat/new")
+	_, gotRepo, gotBranch := h.SharedCheckoutKey(ctx, wtA)
+	if gotRepo != repo || gotBranch != "feat/new" {
+		t.Fatalf("SharedCheckoutKey after on-disk branch switch = (%q, %q), want (%q, %q)", gotRepo, gotBranch, repo, "feat/new")
+	}
+
+	releaseRemoving, err := h.AcquireExclusiveLease(ctx, wtB, repo, "feat/new", "removing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseRemoving()
+
+	if _, _, err := h.AcquireSharedForDir(ctx, wtA); err == nil || !strings.Contains(err.Error(), "removing") {
+		t.Fatalf("AcquireShared on switched worktree while removing (repo, feat/new) at distinct path = %v, want removing refusal", err)
+	}
+	if unfinished, err := h.CheckFinishedCheckout(wtA, true); !unfinished || err == nil || !strings.Contains(err.Error(), "removing") {
+		t.Fatalf("CheckFinishedCheckout on switched worktree while removing (repo, feat/new) = (%v, %v), want removing error", unfinished, err)
+	}
+}
+
+func TestSettleEarlierSavesExpandsLeaseForDifferentBranchGeneration(t *testing.T) {
+	repo := initRepoForCoordTest(t)
+	wtPath := filepath.Join(filepath.Dir(repo), "wt-stale-gen")
+	runGitForCoordTest(t, repo, "worktree", "add", "-q", "-b", "feat/current", wtPath)
+	wtPath = daemon.CanonicalizeLocalPath(wtPath)
+
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	h.EnsureGardenCollections()
+	profileID := h.DefaultProfileID(t)
+	h.AddWorktreeRow(repo, wtPath, "feat/current")
+	if err := h.BeginSavingRow(store.SavedCheckout{
+		Generation: "gen-old-branch",
+		MainRepo:   repo,
+		Path:       wtPath,
+		Branch:     "feat/earlier-branch",
+		Ref:        "refs/attn/worktrees/gen-old-branch",
+		Phase:      store.SavedCheckoutSaving,
+	}); err != nil {
+		t.Fatalf("BeginSavingRow: %v", err)
+	}
+
+	releaseOther, err := h.AcquireCreatingLease(context.Background(), filepath.Join(filepath.Dir(repo), "other-wt"), repo, "feat/earlier-branch")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pause := newCoordPause(t, pausepoint.WorktreeClaimAwaited)
+	done := make(chan error, 1)
+	go func() {
+		_, delErr := h.DeleteWorktree(wtPath, profileID)
+		done <- delErr
+	}()
+
+	<-pause.hit
+	releaseOther()
+	close(pause.release)
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("DeleteWorktree with different-branch earlier save failed: %v", err)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("DeleteWorktree hung waiting on earlier-branch expand")
+	}
+	if h.SavedCheckoutExists(repo, wtPath, "gen-old-branch") {
+		t.Fatal("earlier-branch saved checkout row was not forgotten during settleEarlierSaves")
+	}
+	if _, statErr := os.Stat(wtPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("expected %s removed after DeleteWorktree, stat err = %v", wtPath, statErr)
+	}
+}

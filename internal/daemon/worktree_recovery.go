@@ -541,7 +541,7 @@ func (d *Daemon) discardSavedWorktree(ctx context.Context, access worktreeAccess
 				return nil
 			}
 			if loss.Held {
-				err = d.runCheckoutMutation(context.WithoutCancel(protection.Context()), lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+				err = d.runCheckoutMutation(context.WithoutCancel(protection.Context()), lease, checkoutKey{path: row.Path, mainRepo: row.MainRepo, branch: row.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 					return client.ReleaseSavedCheckout(ctx, row.MainRepo, gitSavedCheckout(row))
 				})
 				if err != nil {

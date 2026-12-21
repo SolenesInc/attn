@@ -171,6 +171,10 @@ func (d *Daemon) commitLocalAdoption(a harness.Adoption) (protocol.SessionID, er
 		}
 		return outcome.Session, nil
 	}
+	d.markSessionLive(outcome.Session)
+	if d.hidden(outcome.Session) {
+		d.markSessionHidden(outcome.Session)
+	}
 	d.startSessionMonitor(outcome.Session)
 	d.publishFact(FactSessionRegistered, string(outcome.Session), nil)
 	d.life.Go("showAdoptedWorker", func() {

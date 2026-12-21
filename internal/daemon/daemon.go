@@ -1024,7 +1024,7 @@ func (d *Daemon) pruneSessionsWithoutPTY(previousRunSessions map[protocol.Sessio
 					State: string(protocol.SessionStateRecoverable),
 					Cause: sessionmonitor.StartupRecovery{},
 				})
-				_ = d.sessionLifecycles.markRecoverable(session.ID)
+				d.markSessionRecoverable(session.ID)
 				recoverable++
 			}
 			lease.unlock()
@@ -1450,7 +1450,7 @@ func (d *Daemon) recoverRecords(machine machineReport, sessions []protocol.Sessi
 				notified := d.notifyPreparedPluginDriverSessionClosed(sessionID, teardown, syscall.SIGTERM)
 				if notified {
 					d.store.ClearSessionIntentionalClose(sessionID)
-					_ = d.sessionLifecycles.markClosed(sessionID)
+					d.markSessionClosed(sessionID)
 				}
 				teardown.releaseLifecycle()
 				if !notified {
@@ -1593,6 +1593,7 @@ func (d *Daemon) adoptLiveTerminal(sessionID protocol.SessionID, live liveTermin
 		report.MissingMetadata++
 		return
 	}
+	d.markSessionLive(sessionID)
 	d.startSessionMonitorSeeded(recoveredSession, sessionmonitor.Evidence{})
 	report.Created++
 	report.markChanged(sessionID)
@@ -1922,7 +1923,7 @@ func (d *Daemon) bringBackLostRuntime(sessionID protocol.SessionID, info ptyback
 	}
 	if !d.serverOwns(sessionID) {
 		d.applyState(sessionID, sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.RuntimeLost{}})
-		_ = d.sessionLifecycles.markRecoverable(sessionID)
+		d.markSessionRecoverable(sessionID)
 	}
 	d.logf("terminal %s lost its runtime; bringing session %s back", info.ID, sessionID)
 	cols, rows := 80, 24
@@ -2463,7 +2464,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 		d.forgetTerminalTitle(terminal)
 	}
 	d.forgetMonitor(sessionID)
-	_ = d.sessionLifecycles.markClosed(sessionID)
+	d.markSessionClosed(sessionID)
 	d.announceClosedAsks(closedAsks)
 	d.releaseCrewBindingIfSession(sessionID)
 	d.closeSessionSurfaces(sessionID)

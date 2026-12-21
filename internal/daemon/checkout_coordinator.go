@@ -132,13 +132,35 @@ type checkoutLease struct {
 	once            sync.Once
 }
 
-func (l *checkoutLease) activeExclusive() bool {
+func (l *checkoutLease) activeExclusiveCovering(target checkoutKey) bool {
 	if l == nil || l.coord == nil {
+		return false
+	}
+	target = normalizeCheckoutKey(target)
+	if target.path == "" && (target.mainRepo == "" || target.branch == "") {
 		return false
 	}
 	l.coord.mu.Lock()
 	defer l.coord.mu.Unlock()
-	return !l.released && l.kind.exclusive()
+	if l.released || !l.kind.exclusive() {
+		return false
+	}
+	if target.path != "" {
+		if _, ok := l.key.coversPath(target.path); !ok {
+			return false
+		}
+	}
+	if target.extraPath != "" {
+		if _, ok := l.key.coversPath(target.extraPath); !ok {
+			return false
+		}
+	}
+	if target.mainRepo != "" && target.branch != "" {
+		if l.key.mainRepo != target.mainRepo || l.key.branch != target.branch {
+			return false
+		}
+	}
+	return true
 }
 
 func (l *checkoutLease) release() {
@@ -449,16 +471,16 @@ func pathAtOrBelow(dir, root string) bool {
 
 var errCheckoutLeaseRequired = errors.New("checkout mutation requires an active exclusive checkout lease")
 
-func (d *Daemon) runCheckoutMutation(ctx context.Context, lease *checkoutLease, task gitTask, fn func(context.Context, *git.Client) error) error {
-	if !lease.activeExclusive() {
+func (d *Daemon) runCheckoutMutation(ctx context.Context, lease *checkoutLease, target checkoutKey, task gitTask, fn func(context.Context, *git.Client) error) error {
+	if !lease.activeExclusiveCovering(target) {
 		return errCheckoutLeaseRequired
 	}
 	return d.gitExecution().Run(ctx, task, fn)
 }
 
-func checkoutMutationValue[T any](ctx context.Context, d *Daemon, lease *checkoutLease, task gitTask, fn func(context.Context, *git.Client) (T, error)) (T, error) {
+func checkoutMutationValue[T any](ctx context.Context, d *Daemon, lease *checkoutLease, target checkoutKey, task gitTask, fn func(context.Context, *git.Client) (T, error)) (T, error) {
 	var zero T
-	if !lease.activeExclusive() {
+	if !lease.activeExclusiveCovering(target) {
 		return zero, errCheckoutLeaseRequired
 	}
 	return gitValue(ctx, d.gitExecution(), task, fn)
@@ -506,17 +528,21 @@ func (d *Daemon) checkoutKeyForPath(path string) checkoutKey {
 }
 
 func (d *Daemon) sharedCheckoutKey(ctx context.Context, dir string) checkoutKey {
-	key := d.checkoutKeyForPath(dir)
-	if key.path == "" || (key.mainRepo != "" && key.branch != "") {
+	canon := localMachine().canonicalize(strings.TrimSpace(dir)).path
+	if canon == "" {
+		return checkoutKey{}
+	}
+	key := checkoutKey{path: canon}
+	if mainRepo, branch, ok := quickGitCheckoutBranch(ctx, canon); ok {
+		key.mainRepo, key.branch = mainRepo, branch
 		return key
 	}
-	if mainRepo, branch, ok := quickGitCheckoutBranch(ctx, key.path); ok {
-		if key.mainRepo == "" {
-			key.mainRepo = mainRepo
-		}
-		if key.branch == "" {
-			key.branch = branch
-		}
+	fallback := d.checkoutKeyForPath(canon)
+	if key.mainRepo == "" {
+		key.mainRepo = fallback.mainRepo
+	}
+	if key.branch == "" {
+		key.branch = fallback.branch
 	}
 	return key
 }

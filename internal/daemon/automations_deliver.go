@@ -701,12 +701,13 @@ func (d *Daemon) prepareAutomationLocation(ctx context.Context, req automation.W
 		return automation.PreparedLocation{}, automationRepositoryError(pr.Host, err)
 	}
 	if err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(ctx, func(protection foregroundCleanupProtection) error {
-		lease, leaseErr := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: worktree, mainRepo: mainRepo}, checkoutLeaseCreating)
+		target := checkoutKey{path: worktree, mainRepo: mainRepo}
+		lease, leaseErr := d.checkoutCoord.acquireExclusive(protection.Context(), target, checkoutLeaseCreating)
 		if leaseErr != nil {
 			return leaseErr
 		}
 		defer lease.release()
-		return d.runCheckoutMutation(protection.Context(), lease, gitTask{Kind: gitTaskAutomation, Lane: gitDeferred}, func(runCtx context.Context, client *attngit.Client) error {
+		return d.runCheckoutMutation(protection.Context(), lease, target, gitTask{Kind: gitTaskAutomation, Lane: gitDeferred}, func(runCtx context.Context, client *attngit.Client) error {
 			_, runErr := client.EnsureAutomationSessionWorktree(runCtx, mainRepo, worktree, pr.HeadSHA, authorization, sessionPersisted)
 			return runErr
 		})

@@ -119,7 +119,7 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 		return false, nil
 	}
 	binding.applied = view
-	d.sessionLifecycles.syncMonitorLiveness(session, view.State.V.State == protocol.SessionStateRecoverable || !view.Live.V)
+	d.syncSessionMonitorLiveness(session, view.State.V.State == protocol.SessionStateRecoverable || !view.Live.V)
 	h.catchUp(session, binding, nil)
 	committed := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
 	_, _, usageChanged := sessionmonitor.CostChange(previous, view)

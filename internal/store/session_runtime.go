@@ -36,6 +36,34 @@ func (s *Store) SaveSessionRuntime(id protocol.SessionID, state SessionRuntimeSt
 	return ok
 }
 
+func (s *Store) MarkSessionRecoverable(id protocol.SessionID, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stamp := string(protocol.NewTimestamp(at))
+	if s.db == nil {
+		if session := s.sessions[id]; session != nil {
+			session.State = protocol.SessionStateRecoverable
+			session.StateSince = stamp
+			session.StateUpdatedAt = stamp
+		}
+		if s.runtimeRecords == nil {
+			s.runtimeRecords = make(map[protocol.SessionID]SessionRuntimeRecords)
+		}
+		rec := s.runtimeRecords[id]
+		rec.Live = false
+		s.runtimeRecords[id] = rec
+		return nil
+	}
+	_, err := s.db.Exec(`INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, live)
+		VALUES (?, ?, ?, ?, 0)
+		ON CONFLICT(session_id) DO UPDATE SET
+			state = excluded.state,
+			state_since = excluded.state_since,
+			state_updated_at = excluded.state_updated_at,
+			live = 0`, id, string(protocol.SessionStateRecoverable), stamp, stamp)
+	return err
+}
+
 func notifyRuntimeCommit(callbacks []func()) {
 	for _, fn := range callbacks {
 		if fn != nil {

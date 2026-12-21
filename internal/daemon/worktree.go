@@ -120,7 +120,7 @@ func (d *Daemon) makeWorktreeClaimed(ctx context.Context, protection foregroundC
 	}
 	if provider == "" {
 		path, branch = r.path(), r.localBranch()
-		err = d.runCheckoutMutation(ctx, lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		err = d.runCheckoutMutation(ctx, lease, checkoutKey{path: path, mainRepo: r.mainRepo, branch: branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 			if r.existing {
 				return d.checkOutWorktree(ctx, client, r, path)
 			}
@@ -396,7 +396,7 @@ func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt
 	deleteBranch := branchMade && d.worktreeBranchIsDeletable(wt.Branch, plan.KeepBranch)
 	handled, providerErr := d.dispatchWorktreeDeleteProvider(wt.MainRepo, wt.Path, wt.Branch, true)
 	if !handled && providerErr == nil {
-		deleteErr := d.runCheckoutMutation(protection.Context(), lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+		deleteErr := d.runCheckoutMutation(protection.Context(), lease, checkoutKey{path: wt.Path, mainRepo: wt.MainRepo, branch: wt.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 			if err := client.DeleteWorktree(ctx, wt.MainRepo, wt.Path, true); err != nil {
 				return err
 			}
@@ -416,7 +416,7 @@ func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt
 		}
 		return &removalFailure{err: providerErr, fromProvider: true}
 	}
-	settleErr := d.runCheckoutMutation(protection.Context(), lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	settleErr := d.runCheckoutMutation(protection.Context(), lease, checkoutKey{path: wt.Path, mainRepo: wt.MainRepo, branch: wt.Branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		if err := client.ForgetMissingWorktree(ctx, wt.MainRepo, wt.Path); err != nil {
 			return fmt.Errorf("provider removed %s but clearing its registration failed: %w", wt.Path, err)
 		}
@@ -518,7 +518,7 @@ func (d *Daemon) closeWorktreeSessions(target machine, path string) {
 			d.logf("close deleted worktree session %s: %v", session.ID, err)
 			continue
 		}
-		_ = d.sessionLifecycles.markClosed(session.ID)
+		d.markSessionClosed(session.ID)
 	}
 }
 

@@ -145,7 +145,7 @@ func (d *Daemon) presentCheckout(ctx context.Context, msg protocol.CheckoutInspe
 	if err != nil {
 		return protocol.CheckoutInspection{Cwd: msg.Cwd}, err
 	}
-	if err := d.checkoutCoord.awaitRestore(ctx, d.checkoutKeyForPath(cwd)); err != nil {
+	if err := d.checkoutCoord.awaitRestore(ctx, d.sharedCheckoutKey(ctx, cwd)); err != nil {
 		return protocol.CheckoutInspection{Cwd: cwd}, err
 	}
 	local := checkout.Local(cwd)

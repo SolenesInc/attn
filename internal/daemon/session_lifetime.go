@@ -199,7 +199,7 @@ func (d *Daemon) showChat(sessionID protocol.SessionID, beside *launchPlacement)
 	}
 	outcome := d.placeAnnouncing(session, beside, nil, FactSessionReregistered)
 	if outcome.err == nil {
-		_ = d.sessionLifecycles.markLive(sessionID)
+		d.markSessionLive(sessionID)
 	}
 	return outcome.err
 }

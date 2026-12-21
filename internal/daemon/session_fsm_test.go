@@ -39,6 +39,7 @@ func TestSessionFSMTransitionTable(t *testing.T) {
 		{daemon.SessionPhaseHidden, daemon.SessionPhaseClosed}:         true,
 		{daemon.SessionPhaseRecoverable, daemon.SessionPhaseLaunching}: true,
 		{daemon.SessionPhaseRecoverable, daemon.SessionPhaseLive}:      true,
+		{daemon.SessionPhaseRecoverable, daemon.SessionPhaseHidden}:    true,
 		{daemon.SessionPhaseRecoverable, daemon.SessionPhaseClosing}:   true,
 		{daemon.SessionPhaseRecoverable, daemon.SessionPhaseClosed}:    true,
 		{daemon.SessionPhaseClosing, daemon.SessionPhaseClosed}:        true,
@@ -515,4 +516,119 @@ func TestSessionPhaseAndClaimsReflectRemoteAndRecoverableChatLiveness(t *testing
 	if _, err := h.PrepareSessionTeardown(localLive.ID); err == nil || !strings.Contains(err.Error(), "closing") {
 		t.Fatalf("PrepareSessionTeardown while closing = %v, want closing error", err)
 	}
+}
+
+func TestSessionFSMHiddenMonitorLivenessAndAttachedRuns(t *testing.T) {
+	fsm := daemon.NewSessionFSMHarness()
+	id := protocol.SessionID("sess-hidden-monitor")
+
+	fsm.SeedPhase(id, daemon.SessionPhaseHidden)
+	fsm.SyncMonitorLiveness(id, true, true)
+	if phase, _ := fsm.Phase(id); phase != daemon.SessionPhaseRecoverable {
+		t.Fatalf("SyncMonitorLiveness(recoverable=true) from Hidden = %s, want recoverable", phase)
+	}
+	fsm.SyncMonitorLiveness(id, false, true)
+	if phase, _ := fsm.Phase(id); phase != daemon.SessionPhaseHidden {
+		t.Fatalf("SyncMonitorLiveness(recoverable=false, hidden=true) from Recoverable = %s, want hidden", phase)
+	}
+	if err := fsm.MarkRecoverable(id); err != nil {
+		t.Fatalf("MarkRecoverable from Hidden: %v", err)
+	}
+	if got := fsm.ObserveRuntimePhase(id, daemon.SessionPhaseHidden); got != daemon.SessionPhaseHidden {
+		t.Fatalf("ObserveRuntimePhase(Hidden) from Recoverable = %s, want hidden", got)
+	}
+
+	_, endAttached, err := fsm.BeginAttachedRun(context.Background(), id)
+	if err != nil {
+		t.Fatalf("BeginAttachedRun while Hidden: %v", err)
+	}
+	defer endAttached()
+	if got := fsm.ObserveRuntimePhase(id, daemon.SessionPhaseHidden); got != daemon.SessionPhaseHidden {
+		t.Fatalf("ObserveRuntimePhase during attached run on Hidden = %s, want hidden", got)
+	}
+	unlock, err := fsm.AcquireTeardownLock(id)
+	if err != nil {
+		t.Fatalf("AcquireTeardownLock during attached run on Hidden = %v, want nil", err)
+	}
+	unlock()
+	fsm.SyncMonitorLiveness(id, true, true)
+	if phase, _ := fsm.Phase(id); phase != daemon.SessionPhaseRecoverable {
+		t.Fatalf("SyncMonitorLiveness(recoverable=true) during attached run = %s, want recoverable", phase)
+	}
+}
+
+func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunning(t *testing.T) {
+	h := daemon.NewCheckoutCoordHarness(t, t.TempDir())
+	profileID := h.DefaultProfileID(t)
+	ctx := context.Background()
+
+	dir := t.TempDir()
+	localChat := &protocol.Session{
+		ID:        "reopen-local-chat",
+		Label:     "reopen-local-chat",
+		Agent:     string(fakeagent.Codex),
+		Kind:      protocol.SessionKindChat,
+		Directory: dir,
+		ProfileID: profileID,
+		State:     protocol.SessionStateIdle,
+	}
+	if err := h.AddSessionWithRuntime(localChat, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.CloseSession(localChat.ID); err != nil {
+		t.Fatalf("CloseSession: %v", err)
+	}
+	if h.SessionRuntimeLive(localChat.ID) {
+		t.Fatal("CloseSession left session_runtime.live = true")
+	}
+
+	already, err := h.ReopenSessionRuntime(localChat.ID, dir, profileID)
+	if err == nil || already {
+		t.Fatalf("first failed ReopenSessionRuntime = (already=%v, err=%v), want (false, error)", already, err)
+	}
+	if phase := h.SessionPhase(ctx, localChat.ID); phase != daemon.SessionPhaseRecoverable {
+		t.Fatalf("phase after failed local chat reopen = %s, want recoverable", phase)
+	}
+	if state := h.SessionState(localChat.ID); state != protocol.SessionStateRecoverable {
+		t.Fatalf("stored state after failed local chat reopen = %s, want recoverable", state)
+	}
+	if h.SessionLive(ctx, localChat.ID) {
+		t.Fatal("failed reopened local chat reported SessionLive=true")
+	}
+	if holds, err := h.ClaimHolds(localChat.ID); err != nil || holds {
+		t.Fatalf("failed reopened local chat ClaimHolds = (%v, %v), want (false, nil)", holds, err)
+	}
+
+	already2, err2 := h.ReopenSessionRuntime(localChat.ID, dir, profileID)
+	if already2 || err2 == nil {
+		t.Fatalf("second ReopenSessionRuntime after failed reopen = (already=%v, err=%v), want retry error instead of AlreadyRunning", already2, err2)
+	}
+
+	remoteSession := &protocol.Session{
+		ID:        "reopen-remote-chat",
+		Label:     "reopen-remote-chat",
+		Agent:     string(fakeagent.Codex),
+		Kind:      protocol.SessionKindChat,
+		Host:      protocol.Ptr("offline-outpost"),
+		Directory: dir,
+		ProfileID: profileID,
+		State:     protocol.SessionStateIdle,
+	}
+	if err := h.AddSessionWithRuntime(remoteSession, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.CloseSession(remoteSession.ID); err != nil {
+		t.Fatalf("CloseSession remote: %v", err)
+	}
+	if h.SessionRuntimeLive(remoteSession.ID) {
+		t.Fatal("CloseSession remote left session_runtime.live = true")
+	}
+	endLaunch, err := h.BeginSessionLaunch(ctx, remoteSession.ID)
+	if err != nil {
+		t.Fatalf("BeginSessionLaunch remote: %v", err)
+	}
+	if holds, err := h.ClaimHolds(remoteSession.ID); err != nil || holds {
+		t.Fatalf("ClaimHolds during FSM-only Launching = (%v, %v), want (false, nil)", holds, err)
+	}
+	endLaunch()
 }

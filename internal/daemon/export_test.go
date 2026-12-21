@@ -357,30 +357,55 @@ func (h *CheckoutCoordHarness) SharedCheckoutKey(ctx context.Context, dir string
 func (h *CheckoutCoordHarness) VerifyRunCheckoutMutationRequiresExclusiveLease(ctx context.Context, dir string) error {
 	noop := func(context.Context, *git.Client) error { return nil }
 	task := gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}
-	if err := h.d.runCheckoutMutation(ctx, nil, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+	repo := filepath.Join(filepath.Dir(dir), "repo")
+	otherDir := filepath.Join(filepath.Dir(dir), "other-wt")
+	target := checkoutKey{path: dir, mainRepo: repo, branch: "feat/target"}
+
+	if err := h.d.runCheckoutMutation(ctx, nil, target, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
 		return fmt.Errorf("nil lease: got %v, want errCheckoutLeaseRequired", err)
 	}
-	shared, err := h.d.checkoutCoord.acquireShared(ctx, checkoutKey{path: dir})
+	shared, err := h.d.checkoutCoord.acquireShared(ctx, target)
 	if err != nil {
 		return fmt.Errorf("acquireShared: %w", err)
 	}
 	defer shared.release()
-	if err := h.d.runCheckoutMutation(ctx, shared, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+	if err := h.d.runCheckoutMutation(ctx, shared, target, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
 		return fmt.Errorf("shared lease: got %v, want errCheckoutLeaseRequired", err)
 	}
 	shared.release()
 
-	exclusive, err := h.d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: dir}, checkoutLeaseCreating)
+	exclusive, err := h.d.checkoutCoord.acquireExclusive(ctx, target, checkoutLeaseCreating)
 	if err != nil {
 		return fmt.Errorf("acquireExclusive: %w", err)
 	}
-	if err := h.d.runCheckoutMutation(ctx, exclusive, task, noop); err != nil {
+	if err := h.d.runCheckoutMutation(ctx, exclusive, checkoutKey{}, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
 		exclusive.release()
-		return fmt.Errorf("active exclusive lease: got %v, want nil", err)
+		return fmt.Errorf("empty target: got %v, want errCheckoutLeaseRequired", err)
+	}
+	if err := h.d.runCheckoutMutation(ctx, exclusive, checkoutKey{path: otherDir, mainRepo: repo, branch: "feat/target"}, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		exclusive.release()
+		return fmt.Errorf("mismatched path: got %v, want errCheckoutLeaseRequired", err)
+	}
+	if err := h.d.runCheckoutMutation(ctx, exclusive, checkoutKey{path: dir, mainRepo: repo, branch: "feat/other"}, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		exclusive.release()
+		return fmt.Errorf("mismatched branch: got %v, want errCheckoutLeaseRequired", err)
+	}
+	if err := h.d.runCheckoutMutation(ctx, exclusive, target, task, noop); err != nil {
+		exclusive.release()
+		return fmt.Errorf("active exclusive lease covering target: got %v, want nil", err)
 	}
 	exclusive.release()
-	if err := h.d.runCheckoutMutation(ctx, exclusive, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+	if err := h.d.runCheckoutMutation(ctx, exclusive, target, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
 		return fmt.Errorf("released exclusive lease: got %v, want errCheckoutLeaseRequired", err)
+	}
+
+	pathOnly, err := h.d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: dir}, checkoutLeaseCreating)
+	if err != nil {
+		return fmt.Errorf("acquireExclusive path-only: %w", err)
+	}
+	defer pathOnly.release()
+	if err := h.d.runCheckoutMutation(ctx, pathOnly, target, task, noop); !errors.Is(err, errCheckoutLeaseRequired) {
+		return fmt.Errorf("path-only lease for branch target: got %v, want errCheckoutLeaseRequired", err)
 	}
 	return nil
 }
@@ -497,6 +522,90 @@ func (h *SessionFSMHarness) AcquireClose(id protocol.SessionID, isLaunching func
 
 func (h *SessionFSMHarness) WaitForTeardown(id protocol.SessionID) {
 	h.c.waitForTeardown(id)
+}
+
+func (h *SessionFSMHarness) ObserveRuntimePhase(id protocol.SessionID, observed SessionPhase) SessionPhase {
+	return h.c.observeRuntimePhase(id, observed)
+}
+
+func (h *SessionFSMHarness) SyncMonitorLiveness(id protocol.SessionID, recoverable, hidden bool) {
+	h.c.syncMonitorLiveness(id, recoverable, hidden)
+}
+
+func (h *CheckoutCoordHarness) CloseSession(id protocol.SessionID) error {
+	_, err := h.d.store.CloseSession(id, store.SessionClose{By: who.User()}, time.Now())
+	if err == nil {
+		h.d.forgetMonitor(id)
+		h.d.markSessionClosed(id)
+	}
+	return err
+}
+
+func (h *CheckoutCoordHarness) SessionRuntimeLive(id protocol.SessionID) bool {
+	return h.d.store.SessionRuntimeRecords(id).Live
+}
+
+func (h *CheckoutCoordHarness) BeginSessionLaunch(ctx context.Context, id protocol.SessionID) (func(), error) {
+	_, end, err := h.d.sessionLifecycles.beginLaunch(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		end()
+		h.d.settleLaunchPhaseAfterRun(id)
+	}, nil
+}
+
+func (h *CheckoutCoordHarness) ReopenSessionRuntime(id protocol.SessionID, dir, profileID string) (alreadyRunning bool, err error) {
+	start, err := h.d.admitSessionDirectory(context.Background(), id, dir)
+	if err != nil {
+		return false, err
+	}
+	var outcome *sessionRuntimeReopened
+	err = h.d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+		outcome, err = h.d.reopenSessionRuntimeWithProtection(protection, sessionReopenPlan{
+			SessionID: id,
+			Start:     start,
+			ProfileID: profileID,
+		})
+		return err
+	})
+	if outcome != nil {
+		alreadyRunning = outcome.AlreadyRunning
+	}
+	return alreadyRunning, err
+}
+
+func (h *CheckoutCoordHarness) AddWorktreeRow(mainRepo, path, branch string) {
+	h.d.store.AddWorktree(&store.Worktree{MainRepo: mainRepo, Path: path, Branch: branch})
+}
+
+func (h *CheckoutCoordHarness) BeginSavingRow(row store.SavedCheckout) error {
+	return h.d.store.BeginSavingCheckout(row, time.Now())
+}
+
+func (h *CheckoutCoordHarness) EnsureGardenCollections() {
+	h.d.ensureGardenCollections()
+}
+
+func (h *CheckoutCoordHarness) SavedCheckoutExists(mainRepo, path, generation string) bool {
+	rows, err := h.d.store.SavedCheckoutsFor(mainRepo, path, "")
+	if err != nil {
+		return false
+	}
+	for _, r := range rows {
+		if r.Generation == generation {
+			return true
+		}
+	}
+	return false
+}
+
+func (h *CheckoutCoordHarness) SessionState(id protocol.SessionID) protocol.SessionState {
+	if s := h.d.store.Get(id); s != nil {
+		return s.State
+	}
+	return ""
 }
 
 func (h *CheckoutCoordHarness) AddSessionWithRuntime(s *protocol.Session, withIntent, runtimeLive bool) error {

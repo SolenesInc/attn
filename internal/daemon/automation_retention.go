@@ -221,6 +221,7 @@ func (d *Daemon) removeAutomationRunWorktree(run store.AutomationRun) error {
 			return err
 		}
 		defer lease.release()
+		var target checkoutKey
 		for {
 			if err := d.requireAutomationRunStillInactive(run); err != nil {
 				return err
@@ -247,10 +248,11 @@ func (d *Daemon) removeAutomationRunWorktree(run store.AutomationRun) error {
 			if waited {
 				continue
 			}
+			target = next
 			break
 		}
 		gatedDelete := gitTask{Kind: gitTaskAutomation, Lane: gitInteractive}
-		return d.runCheckoutMutation(protection.Context(), lease, gatedDelete, func(ctx context.Context, client *git.Client) error {
+		return d.runCheckoutMutation(protection.Context(), lease, target, gatedDelete, func(ctx context.Context, client *git.Client) error {
 			return client.DeleteWorktree(ctx, resolved.MainRepository, path, false)
 		})
 	})

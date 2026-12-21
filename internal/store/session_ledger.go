@@ -96,6 +96,10 @@ func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now tim
 		if _, already := s.sessionCloses[id]; already {
 			return SessionClosure{}, nil
 		}
+		if rec, ok := s.runtimeRecords[id]; ok {
+			rec.Live = false
+			s.runtimeRecords[id] = rec
+		}
 		if session.Agent == protocol.AgentShellValue && session.Label == "" {
 			session.Label = closed.FallbackLabel
 		}
@@ -175,6 +179,9 @@ func (s *Store) closeSessionTx(tx *sql.Tx, id protocol.SessionID, closed Session
 	if err := settleOwedTurnsTx(tx, unplacedAt, `?`, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s turn: %w", id, err)
 	}
+	if _, err := tx.Exec(`UPDATE session_runtime SET live = 0 WHERE session_id = ?`, id); err != nil {
+		return false, false, nil, fmt.Errorf("close session %s runtime live: %w", id, err)
+	}
 	if _, err := tx.Exec(`DELETE FROM terminal_bindings WHERE session_id = ?`, id); err != nil {
 		return false, false, nil, fmt.Errorf("close session %s terminal bindings: %w", id, err)
 	}
@@ -232,6 +239,10 @@ func (s *Store) ReopenSession(id protocol.SessionID) error {
 		}
 		s.sessions[id] = mark.session
 		delete(s.sessionCloses, id)
+		if rec, ok := s.runtimeRecords[id]; ok {
+			rec.Live = false
+			s.runtimeRecords[id] = rec
+		}
 		return nil
 	}
 
@@ -257,6 +268,9 @@ func (s *Store) ReopenSession(id protocol.SessionID) error {
 	}
 	if _, err := tx.Exec(`UPDATE sessions SET closed_at = '', closed_by = '', close_reason = '' WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("reopen session %s: %w", id, err)
+	}
+	if _, err := tx.Exec(`UPDATE session_runtime SET live = 0 WHERE session_id = ?`, id); err != nil {
+		return fmt.Errorf("reopen session %s runtime live: %w", id, err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("reopen session %s: %w", id, err)

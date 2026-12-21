@@ -87,7 +87,12 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 		var hadSaved bool
 		var root string
 		for {
-			if err := d.checkoutCoord.awaitRestore(protection.Context(), d.checkoutKeyForPath(msg.Target.Cwd)); err != nil {
+			restoreKey := normalizeCheckoutKey(checkoutKey{
+				path:     msg.Target.Cwd,
+				mainRepo: msg.Target.Repository,
+				branch:   msg.Target.Branch,
+			}).merge(d.sharedCheckoutKey(protection.Context(), msg.Target.Cwd))
+			if err := d.checkoutCoord.awaitRestore(protection.Context(), restoreKey); err != nil {
 				return err
 			}
 			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})

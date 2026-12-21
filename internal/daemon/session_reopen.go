@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/daemon/internal/checkout"
@@ -642,7 +643,23 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
 	local := d.machineOnWire(session.Host).IsLocal()
 	if local {
-		if err := d.checkoutCoord.awaitRestore(ctx, d.checkoutKeyForPath(directory)); err != nil {
+		restoreKey := d.sharedCheckoutKey(ctx, directory)
+		if restoreKey.mainRepo == "" || restoreKey.branch == "" {
+			if entry := d.store.SessionLedgerEntry(session.ID); entry != nil {
+				fallback := normalizeCheckoutKey(checkoutKey{
+					path:     directory,
+					mainRepo: protocol.Deref(entry.Repository),
+					branch:   protocol.Deref(entry.Branch),
+				})
+				if restoreKey.mainRepo == "" {
+					restoreKey.mainRepo = fallback.mainRepo
+				}
+				if restoreKey.branch == "" {
+					restoreKey.branch = fallback.branch
+				}
+			}
+		}
+		if err := d.checkoutCoord.awaitRestore(ctx, restoreKey); err != nil {
 			return checkout.Admission{}, err
 		}
 		chatMissing := false
@@ -723,7 +740,7 @@ func (d *Daemon) recreateReopenWorktreeProtected(
 	}
 	if provider == "" {
 		createdPath = plan.path
-		mutationErr := d.runCheckoutMutation(protection.Context(), lease, gitTask{
+		mutationErr := d.runCheckoutMutation(protection.Context(), lease, checkoutKey{path: createdPath, mainRepo: plan.repository, branch: plan.branch}, gitTask{
 			Kind: gitTaskWorktreeMutation, Lane: gitInteractive,
 		}, func(ctx context.Context, client *attngit.Client) error {
 			var createErr error
@@ -896,6 +913,17 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	}
 
 	d.waitForSessionTeardown(plan.SessionID)
+	_ = d.sessionPhase(protection.Context(), plan.SessionID)
+	launchCtx, endLaunchRun, startErr := d.sessionLifecycles.beginLaunch(d.life.Context(), plan.SessionID)
+	if startErr != nil {
+		return nil, fmt.Errorf("reopen %s: %w", plan.SessionID, startErr)
+	}
+	finishLaunch := sync.OnceFunc(func() {
+		endLaunchRun()
+		d.settleLaunchPhaseAfterRun(plan.SessionID)
+	})
+	defer finishLaunch()
+
 	d.store.ClearSessionIntentionalClose(plan.SessionID)
 
 	if err := d.store.ReopenSession(plan.SessionID); err != nil {
@@ -928,6 +956,8 @@ func (d *Daemon) reopenSessionRuntimeProtected(
 	spawn, policy := buildStoredIntentSpawn(session, intent, plan.Start, 80, 24)
 	policy.fromLedger = true
 	policy.startsLaunching = plan.StartsLaunching
+	policy.launchCtx = launchCtx
+	policy.endLaunch = finishLaunch
 	if resumeID := strings.TrimSpace(d.store.GetResumeSessionID(plan.SessionID)); resumeID != "" {
 		spawn.ResumeSessionID = protocol.Ptr(resumeID)
 	}

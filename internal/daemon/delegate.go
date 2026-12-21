@@ -648,7 +648,7 @@ func (d *Daemon) resumeDelegatedLaunchProtected(protection foregroundCleanupProt
 	}
 	defer end()
 	msg, policy := request.resumed()
-	policy.launchCtx, policy.beforeTerminal = ctx, tend
+	policy.launchCtx, policy.endLaunch, policy.beforeTerminal = ctx, end, tend
 	placed, rejection := d.runSpawnPipelineProtected(protection, msg, policy)
 	placed.launch.finish()
 	return rejection.reason()

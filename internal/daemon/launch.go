@@ -465,6 +465,7 @@ func (d *Daemon) resumeLaunches() {
 			defer end()
 			msg, policy := request.resumed()
 			policy.launchCtx = ctx
+			policy.endLaunch = end
 			if _, rejection := d.runSpawnPipelineReporting(msg, policy); rejection != nil {
 				d.logf("resume the launch of session %s: %v", id, rejection.reason())
 			}
@@ -507,12 +508,14 @@ func (d *Daemon) retryLaunch(id protocol.SessionID, choices *protocol.LaunchChoi
 	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
 		lease := d.lockSessionLifecycle(id)
 		defer lease.unlock()
+		defer end()
 		msg, policy, err := d.prepareRetryLaunchLocked(ctx, id, choices)
 		if err != nil {
 			prepErr = err
 			return nil
 		}
 		policy.launchCtx = ctx
+		policy.endLaunch = end
 		placed, rejection = d.runSpawnPipelineLocked(protection, msg, policy)
 		return nil
 	})

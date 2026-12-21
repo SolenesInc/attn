@@ -314,7 +314,7 @@ func (d *Daemon) finishPlannedWorktreeClaimed(ctx context.Context, req *spawnReq
 	if wt := d.readWorktreeFromGit(ctx, path); wt == nil || strings.TrimSpace(wt.Branch) != branch {
 		return "", fmt.Errorf("the checkout of %s at %s was cut short before git registered it; remove %s and retry", branch, path, path)
 	}
-	if err := d.runCheckoutMutation(ctx, lease, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
+	if err := d.runCheckoutMutation(ctx, lease, checkoutKey{path: path, mainRepo: r.mainRepo, branch: branch}, gitTask{Kind: gitTaskWorktreeMutation, Lane: gitInteractive}, func(ctx context.Context, client *git.Client) error {
 		return client.FinishWorktreeCheckout(ctx, path)
 	}); err != nil {
 		return "", err

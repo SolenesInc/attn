@@ -39,6 +39,7 @@ type internalSpawnPolicy struct {
 	onlyIfHidden          bool
 	resumesLaunch         bool
 	launchCtx             context.Context
+	endLaunch             func()
 	beforeTerminal        func() error
 	start                 *checkout.Admission
 	requester             *wsClient
@@ -490,7 +491,7 @@ func (d *Daemon) executeSpawn(ctx context.Context, req *spawnRequest, plan *spaw
 			return &spawnOutcome{err: err}
 		}
 		if d.endLaunch(msg.ID, busFact(FactSessionLaunchChanged, string(msg.ID))) {
-			_ = d.sessionLifecycles.markLive(msg.ID)
+			d.markSessionLive(msg.ID)
 			d.announceCommitted()
 		}
 		return &spawnOutcome{alreadyLive: true}
@@ -773,13 +774,13 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	}
 	switch {
 	case req.launch.recorded:
-		_ = d.sessionLifecycles.markLive(session.ID)
+		d.markSessionLive(session.ID)
 		d.announceCommitted()
 	case req.existingSession != nil:
-		_ = d.sessionLifecycles.markLive(session.ID)
+		d.markSessionLive(session.ID)
 		d.publishFact(FactSessionReregistered, string(session.ID), nil)
 	default:
-		_ = d.sessionLifecycles.markLive(session.ID)
+		d.markSessionLive(session.ID)
 		req.placed = d.placeAnnouncing(session, req.placement, req.policy.requester, FactSessionRegistered)
 		if req.placed.err != nil {
 			cleanupErr := d.cleanupSpawnedRuntime(req, plan)
@@ -974,7 +975,7 @@ func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroun
 		phase := d.sessionPhase(ctx, msg.ID)
 		var endLaunchRun func()
 		var startErr error
-		if req.existingSession != nil && (phase == sessionPhaseLive || phase == sessionPhaseHidden) {
+		if !policy.fromLedger && req.existingSession != nil && (phase == sessionPhaseLive || phase == sessionPhaseHidden) {
 			launchCtx, endLaunchRun, startErr = d.sessionLifecycles.beginAttachedRun(d.life.Context(), msg.ID)
 		} else {
 			launchCtx, endLaunchRun, startErr = d.sessionLifecycles.beginLaunch(d.life.Context(), msg.ID)
@@ -986,6 +987,8 @@ func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroun
 			endLaunchRun()
 			d.settleLaunchPhaseAfterRun(msg.ID)
 		}()
+	} else if policy.endLaunch != nil {
+		defer policy.endLaunch()
 	}
 	if err := launchCtx.Err(); err != nil {
 		return placementOutcome{}, &spawnRejection{err: err}
@@ -1070,7 +1073,7 @@ func (d *Daemon) discardSpawnSession(id protocol.SessionID) {
 	session, lifetime := d.store.Get(id), d.lifetime(id)
 	d.store.Remove(id)
 	d.forgetMonitor(id)
-	_ = d.sessionLifecycles.markClosed(id)
+	d.markSessionClosed(id)
 	if session != nil && lifetime == harness.InServer {
 		d.life.Go("linkReleasedAfterSpawnDiscard", func() { d.released(session.Agent, session.ProfileID) })
 	}

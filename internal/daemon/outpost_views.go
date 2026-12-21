@@ -190,7 +190,7 @@ func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, 
 func (d *Daemon) recoverSessionState(id protocol.SessionID) {
 	if d.sessionHost(id) == "" {
 		d.applyState(id, sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.StartupRecovery{}})
-		_ = d.sessionLifecycles.markRecoverable(id)
+		d.markSessionRecoverable(id)
 		return
 	}
 	view, ok := d.committedSessionView(id)
@@ -203,5 +203,5 @@ func (d *Daemon) recoverSessionState(id protocol.SessionID) {
 	view.Epoch.V = "home:" + d.daemonInstanceID
 	view.Revision.V++
 	d.applyHomeView(id, view, "", nil)
-	_ = d.sessionLifecycles.markRecoverable(id)
+	d.markSessionRecoverable(id)
 }
