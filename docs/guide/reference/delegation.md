@@ -540,9 +540,9 @@ ag-3fk8wq  dispatcher  claude  idle     owed  -
 └─ ag-dj08wn  merger   claude  waiting  -     merger · PR #123, until 16:50
 ```
 
-With **Views** on ([Views](views.md)), the **Waiting** section of the Sessions view lists every open
-wait, soonest deadline first: the agent that waits and the note's first line,
-the seed, the seeds and pull requests it waits on, how the wake reaches the
+With **Surfaces** on and **Modules** off, the **Waiting** section of the
+[Sessions view](views.md) on Home lists every open wait, soonest deadline
+first: the agent that waits and the note's first line, the seed, the seeds and pull requests it waits on, how the wake reaches the
 agent, and how long until the deadline. A wait whose wake is at risk says why.
 **Wake now** ends the wait at once and wakes the agent with its note, as the
 deadline would. **Cancel** clears the wait and wakes nobody, as `--clear` does.

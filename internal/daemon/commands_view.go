@@ -43,16 +43,16 @@ func (d *Daemon) keptViewCommands() map[string]command.Handler {
 }
 
 func (d *Daemon) viewsProfile(c command.Caller) (profiles.Profile, error) {
-	if !d.on(setting.ViewsEnabled) {
+	if !d.on(setting.SurfacesEnabled) {
 		return profiles.Profile{}, errViewsOff
 	}
 	return d.resolveGardenProfile(c.Session, c.Profile, "")
 }
 
-var errViewsOff = errors.New("views are off: turn on the experimental setting views_enabled")
+var errViewsOff = errors.New("views are off: turn on the experimental setting surfaces_enabled")
 
 func (d *Daemon) runViewGuide(_ context.Context, _ command.Caller, a command.ViewGuideArgs) (any, error) {
-	if !d.on(setting.ViewsEnabled) {
+	if !d.on(setting.SurfacesEnabled) {
 		return nil, errViewsOff
 	}
 	reference, err := viewlang.Reference()

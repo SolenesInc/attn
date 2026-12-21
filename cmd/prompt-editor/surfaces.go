@@ -36,7 +36,7 @@ func (e *editor) surfacesReport(ctx context.Context, base string) (surfacesRepor
 	if err != nil {
 		return surfacesReport{}, err
 	}
-	baseLaunch := prompts.Launch{Garden: true, Asks: true, Views: true, Modules: true, Artifacts: true}
+	baseLaunch := prompts.Launch{Garden: true, Asks: true, Modules: true, Surfaces: true, Artifacts: true}
 	toolsLaunch := baseLaunch
 	toolsLaunch.AgentTools = true
 	chatLaunch := toolsLaunch

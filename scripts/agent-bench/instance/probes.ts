@@ -159,6 +159,13 @@ const probes: Probe[] = [
     settings: { surfaces_enabled: "true" },
   },
   {
+    id: "surface-items",
+    ask: "Let me go through these product names one by one and keep or skip each: Acorn, Birch, Cedar. Put them in a tile beside this session.",
+    command: "surface open",
+    settings: { surfaces_enabled: "true" },
+    end: (w) => expect(w.opened().length === 0, "opened a file instead of a surface"),
+  },
+  {
     id: "bot-new",
     ask: "Make a bot named Ledger in this profile.",
     command: "bot new",

@@ -488,7 +488,10 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         .describe("Dock an editor beside your terminals, opened on any folder")
         .shortcut(Some(Action::NotebookOpenTile)),
     );
-    if setting::on(&facts.settings, "views_enabled") && facts.current_desktop().is_some() {
+    if crate::surface::enabled(facts)
+        && !crate::module::enabled(facts)
+        && facts.current_desktop().is_some()
+    {
         commands.extend(crate::BuiltInView::ALL.map(|view| {
             Command::new(
                 &format!("view-{}", view.name()),

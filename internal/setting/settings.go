@@ -163,14 +163,14 @@ var (
 		Since:   "2026-12-19",
 		Search:  "modules module.toml screens sessions sidebar apply undo restore luau",
 	})
-	SurfacesEnabled = feature("surfaces_enabled", "Let a module's program draw a screen as a surface, a tree of attn's own parts it describes as data, in place of a Luau script: true or false. Needs modules_enabled. Experimental and in progress; off by default.", Info{
+	SurfacesEnabled = feature("surfaces_enabled", "Make Home a desktop at the top of the desktops, let agents, scripts and modules' programs draw surfaces, trees of attn's own parts described as data, with attn surface or as a module's screen, and draw a markdown file written in the view language part by part: true or false. A module's surfaces also need modules_enabled. Experimental and in progress; off by default.", Info{
 		Name:    "Surfaces",
-		Summary: "Let a module's program draw a screen from attn's own parts, such as cards, columns, fields and dates, with no Luau, as the Kanban module draws its board. Needs Modules. In progress: the desktop app draws surfaces; the phone does not yet.",
+		Summary: "Make Home a desktop of tiles, and let agents and scripts show surfaces, such as forms, tables, steps and boards, drawn from attn's own parts in a tile. Also draws view files opened with attn open. With Modules on, Home shows module screens and modules draw surfaces too, as the Kanban module draws its board. In progress: the desktop app draws surfaces; the phone does not yet.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,
 		Since:   "2026-12-20",
-		Search:  "surfaces asp kanban board program screen cards drag drop",
+		Search:  "surfaces views tiles home dashboard sessions pull requests asp kanban board program screen cards drag drop",
 	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
@@ -181,18 +181,9 @@ var (
 		Since:   "2026-12-20",
 		Search:  "bots bot assistant permanent agent chat instructions",
 	})
-	ViewsEnabled = feature("views_enabled", "Make Home a desktop at the top of the desktops, let a tile show one of attn's views, such as Sessions or Pull requests, on any desktop, and draw a markdown file written in the view language part by part: true or false. Experimental; off by default.", Info{
-		Name:    "Views",
-		Summary: "Make Home a desktop, show attn's brand line, Sessions or Pull requests as tiles on any desktop, from the command palette, and draw view files opened with attn open.",
-		Group:   Interface,
-		Applies: Now,
-		Stage:   Experimental,
-		Since:   "2026-11-27",
-		Search:  "views tiles sessions pull requests home dashboard",
-	})
-	ScriptedTilesEnabled = feature("scripted_tiles_enabled", "Let a view name a Luau script that draws its whole tile, written as :::script file=<name>.luau: true or false. Needs views_enabled. Experimental; off by default.", Info{
+	ScriptedTilesEnabled = feature("scripted_tiles_enabled", "Let a view name a Luau script that draws its whole tile, written as :::script file=<name>.luau: true or false. Needs surfaces_enabled. Experimental; off by default.", Info{
 		Name:    "Scripted tiles",
-		Summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Views.",
+		Summary: "Let a view draw its whole tile from a Luau script in its folder. Needs Surfaces.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

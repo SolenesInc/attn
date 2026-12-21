@@ -159,7 +159,7 @@ func TestAViewsAnswersOutliveARestartAndSendingThemTypesOneLineIntoTheAgentThatO
 	inProcess(t, needsBubble)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		asker := w.bubbleClaude(t, app, "shop")
 		folder := w.Path("check")
 		view := filepath.Join(folder, "view.md")
@@ -225,7 +225,7 @@ func TestAViewsAnswersOutliveARestartAndSendingThemTypesOneLineIntoTheAgentThatO
 func TestSendingAViewWhoseAgentIsGoneWritesTheResponsesAndSaysTheAgentWasNotTold(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	asker := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
 	w.Launched(asker)
 	folder := w.Path("check")

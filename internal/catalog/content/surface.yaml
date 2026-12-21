@@ -5,10 +5,11 @@ groups:
     summary: "open, read, check, press and close one-task surfaces"
     map:
       setting: surfaces_enabled
+      lead: "When the user wants items one by one, a form, a table, media or live status, show a surface (`surface_guide()`)."
       rows:
-        - {need: "Show a one-task surface", tools: [surface_guide]}
+        - {need: "Show or read a surface", tools: [surface_open, surface_read]}
     doc: |
-      A surface is a tree of attn's built-in UI nodes that an agent or script describes as JSON, drawn in a tile beside the calling session and closed when the session closes. Use a surface for one task (a form, stepping through items one at a time, a table, facts, media, or a live script); use an ask for a decision the user answers in their own time (linking `attn://surface/<id>` to draw a surface beside the question); use a module for persistent UI across sessions. Outside attn (when attn is not running, or when opening a surface file outside an attn session), `attn surface open` prints the surface's plain form. Requires the experimental setting `surfaces_enabled`.
+      A surface is a tree of attn's built-in UI nodes that an agent or script describes as JSON, drawn in a tile beside the calling session and closed when the session closes. Use a surface for one task (a form, stepping through items one at a time, a table, facts, media, or a live script); use an ask for a decision the user answers in their own time (linking `attn://surface/<id>` to draw a surface beside the question); use a module for persistent UI across sessions. Outside attn (when attn is not running, or when opening a surface file outside an attn session), `attn surface open` prints the surface's plain form.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the surfaces of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -20,13 +21,13 @@ groups:
 
 commands:
   - name: surface guide
-    summary: read when to use a surface, a module or an ask, and how to write a surface
+    summary: read when to use a surface, a module, an ask or a view, and how to write a surface
     runs: here
     grant: any
     effect: read
     upfront: true
     doc: |
-      Returns the surface guide: when to choose a surface, a module or an ask, how to write a surface file or stream lines from a script, working examples for forms and stepping through items one at a time (`steps`), how to link a surface from an ask, and every kind attn draws. With `kinds`, returns the catalog of kinds alone.
+      Returns the surface guide: when to choose a surface, a module, an ask or a view, how to write a surface file or stream lines from a script, working examples for forms and stepping through items one at a time (`steps`), how to link a surface from an ask, and every kind attn draws. With `kinds`, returns the catalog of kinds alone.
     args:
       - {name: part, type: name, cli: pos, placeholder: "kinds", doc: "kinds, for the catalog of node kinds alone"}
     errors:

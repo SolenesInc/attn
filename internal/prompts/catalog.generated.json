@@ -714,46 +714,6 @@
                         "kind": "when",
                         "condition": {
                           "field": {
-                            "name": "views_enabled",
-                            "kind": "flag",
-                            "description": "List views when the session launched with views_enabled on."
-                          },
-                          "test": "enabled"
-                        },
-                        "children": [
-                          {
-                            "kind": "join",
-                            "children": [
-                              {
-                                "kind": "choose",
-                                "condition": {
-                                  "field": {
-                                    "name": "agent_tools",
-                                    "kind": "flag",
-                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
-                                  },
-                                  "test": "enabled"
-                                },
-                                "children": [
-                                  {
-                                    "kind": "compose"
-                                  },
-                                  {
-                                    "kind": "text",
-                                    "id": "session.attn-map.view",
-                                    "source": "content/session/attn-map/view.md",
-                                    "keep_final_newline": true
-                                  }
-                                ]
-                              }
-                            ]
-                          }
-                        ]
-                      },
-                      {
-                        "kind": "when",
-                        "condition": {
-                          "field": {
                             "name": "modules_enabled",
                             "kind": "flag",
                             "description": "List modules when the session launched with modules_enabled on."
@@ -796,7 +756,7 @@
                           "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
-                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                            "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -822,6 +782,28 @@
                                     "kind": "text",
                                     "id": "session.attn-map.surface",
                                     "source": "content/session/attn-map/surface.md",
+                                    "keep_final_newline": true
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "choose",
+                                "condition": {
+                                  "field": {
+                                    "name": "agent_tools",
+                                    "kind": "flag",
+                                    "description": "The session's harness received attn's tools, so the launch leaves out the CLI teaching of every family the tools offer."
+                                  },
+                                  "test": "enabled"
+                                },
+                                "children": [
+                                  {
+                                    "kind": "compose"
+                                  },
+                                  {
+                                    "kind": "text",
+                                    "id": "session.attn-map.view",
+                                    "source": "content/session/attn-map/view.md",
                                     "keep_final_newline": true
                                   }
                                 ]
@@ -1272,9 +1254,9 @@
                                         "kind": "when",
                                         "condition": {
                                           "field": {
-                                            "name": "views_enabled",
+                                            "name": "surfaces_enabled",
                                             "kind": "flag",
-                                            "description": "List views when the session launched with views_enabled on."
+                                            "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                                           },
                                           "test": "enabled"
                                         },
@@ -1297,7 +1279,7 @@
                                       "field": {
                                         "name": "surfaces_enabled",
                                         "kind": "flag",
-                                        "description": "List surfaces when the session launched with surfaces_enabled on."
+                                        "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                                       },
                                       "test": "enabled"
                                     },
@@ -9395,9 +9377,9 @@
                             "kind": "when",
                             "condition": {
                               "field": {
-                                "name": "views_enabled",
+                                "name": "surfaces_enabled",
                                 "kind": "flag",
-                                "description": "List views when the session launched with views_enabled on."
+                                "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                               },
                               "test": "enabled"
                             },
@@ -9420,7 +9402,7 @@
                           "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
-                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                            "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -9531,9 +9513,9 @@
                             "kind": "when",
                             "condition": {
                               "field": {
-                                "name": "views_enabled",
+                                "name": "surfaces_enabled",
                                 "kind": "flag",
-                                "description": "List views when the session launched with views_enabled on."
+                                "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                               },
                               "test": "enabled"
                             },
@@ -9556,7 +9538,7 @@
                           "field": {
                             "name": "surfaces_enabled",
                             "kind": "flag",
-                            "description": "List surfaces when the session launched with surfaces_enabled on."
+                            "description": "List surfaces and scripted views when the session launched with surfaces_enabled on."
                           },
                           "test": "enabled"
                         },
@@ -12791,5 +12773,5 @@
       ]
     }
   ],
-  "definitions_hash": "93c12eefa7629807edab64063ca03d2f4e0a0dd68a281316ace9830f5a473d62"
+  "definitions_hash": "f317c43df54231f00c716d25a846570304da34a4e3f798b184a771b15cb9c6b9"
 }

@@ -21,7 +21,6 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		Asks:                   d.launchedWithAsks(sessionID),
 		Vent:                   vents.Vent,
 		ToolVents:              vents.ToolVents,
-		Views:                  d.on(setting.ViewsEnabled),
 		Modules:                d.on(setting.ModulesEnabled),
 		Surfaces:               d.on(setting.SurfacesEnabled),
 		Artifacts:              d.on(setting.ArtifactsEnabled),
@@ -72,7 +71,6 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 		writeField("vent", strconv.FormatBool(vent))
 		writeField("tool_vents", strconv.FormatBool(vent && d.toolVentsEnabled()))
 	}
-	writeField("views", strconv.FormatBool(d.on(setting.ViewsEnabled)))
 	writeField("modules", strconv.FormatBool(d.on(setting.ModulesEnabled)))
 	writeField("surfaces", strconv.FormatBool(d.on(setting.SurfacesEnabled)))
 	writeField("artifacts", strconv.FormatBool(d.on(setting.ArtifactsEnabled)))
@@ -128,7 +126,6 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 func instructionSettingKey(key string) bool {
 	switch key {
 	case setting.GardenV2Enabled.Key,
-		setting.ViewsEnabled.Key,
 		setting.ModulesEnabled.Key,
 		setting.SurfacesEnabled.Key,
 		setting.ArtifactsEnabled.Key,

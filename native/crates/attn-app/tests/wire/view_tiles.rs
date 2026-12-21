@@ -77,7 +77,7 @@ fn state(tree: Value, sessions: Vec<Session>, settings: &[(&str, &str)]) -> Init
 }
 
 const VIEWS_AND_QUEUE: [(&str, &str); 2] =
-    [("views_enabled", "true"), ("queue_mode_enabled", "true")];
+    [("surfaces_enabled", "true"), ("queue_mode_enabled", "true")];
 
 fn start(mut state: InitialStateMessage) -> World {
     let settings = state.settings.replace(BTreeMap::new());

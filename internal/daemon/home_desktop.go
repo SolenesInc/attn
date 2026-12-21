@@ -9,11 +9,11 @@ import (
 )
 
 func (d *Daemon) homeDesktopUsesModules() bool {
-	return !d.on(setting.ViewsEnabled) && d.on(setting.ModulesEnabled) && d.on(setting.SurfacesEnabled)
+	return d.homeDesktopListed() && d.on(setting.ModulesEnabled)
 }
 
 func (d *Daemon) homeDesktopListed() bool {
-	return d.on(setting.ViewsEnabled) || d.homeDesktopUsesModules()
+	return d.on(setting.SurfacesEnabled)
 }
 
 func (d *Daemon) listHomeDesktops() {

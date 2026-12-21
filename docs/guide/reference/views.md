@@ -1,12 +1,12 @@
 # Views
 
-Experimental: turn on **Views** in **Settings → Experimental**, or run
-`attn settings set views_enabled true`.
+Experimental: turn on **Surfaces** in **Settings → Experimental**, or run
+`attn settings set surfaces_enabled true`.
 
 A view is a screen an agent makes for you without writing any code. The agent
 writes a short markdown file, and Attn draws it in a tile: lists, questions,
-clips, charts, and buttons, all usable by keyboard. Your Home desktop is made of
-views too, and any agent can change them for you.
+clips, charts, and buttons, all usable by keyboard. While **Modules** is off,
+your Home desktop is made of views too, and any agent can change them for you.
 
 ## A view for one task
 
@@ -112,22 +112,26 @@ picks a choice in a question as yours would, and nothing reaches the agent until
 you press **Send**. When no window shows the tile, such as on another desktop or
 in a minimized window, the agent sees nothing and asks you to show it.
 
-## Home is a desktop of views
+## Views on Home
 
-With **Views** on, Home is a desktop like any other, and each tile on it shows a
-view. Attn ships three built-in views: **attn** (the brand and what's new),
-**Sessions**, and **Pull requests**. [Desktops](desktops.md#the-home-desktop)
-says how Home moves, what its keys are, and how to put it back to its default.
+With **Surfaces** on, Home is a desktop like any other. While **Modules** is off,
+each built-in tile on Home shows one of Attn's three built-in views: **attn**
+(the brand and what's new), **Sessions**, and **Pull requests**. While
+**Modules** is on, Home shows the same three screens drawn by modules, and
+changing a built-in view does not change them.
+[Desktops](desktops.md#the-home-desktop) says how Home moves, what its keys are,
+and how to put it back to its default.
 
-To show one of these views on another desktop, run "Show Sessions in a tile",
-"Show Pull requests in a tile", or "Show attn in a tile" from the command
-palette.
+With **Modules** off, "Show Sessions in a tile", "Show Pull requests in a tile",
+and "Show attn in a tile" in the command palette show one of these views on
+another desktop.
 
 ## Changing Home
 
 There is no button to change a view. Say what you want to any agent, such as
-"show only the sessions that need me on Home", "add the branch under each
-session's name", or "hide Pull requests". The agent knows where to start.
+"add the branch under each session's name". While **Modules** is off, this
+includes what Home shows, such as "show only the sessions that need me on Home"
+or "hide Pull requests". The agent knows where to start.
 
 - **Change a view.** The agent copies the view, changes the copy, and tries it
   beside itself. Then it saves the copy as the view's next version, and every

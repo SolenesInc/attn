@@ -170,9 +170,6 @@ func (d *Daemon) settingChanged(key, value string) {
 }
 
 func (d *Daemon) applySettingChange(key, value string, committed bool) {
-	if key == setting.ViewsEnabled.Key {
-		d.homeDesktopsListingChanged()
-	}
 	if key == setting.ModulesEnabled.Key {
 		if setting.ParseBool(value) {
 			d.modulesTurnedOn()

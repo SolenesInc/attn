@@ -62,7 +62,7 @@ func (d *Daemon) askReferences(subject, markdown string, place ask.Place, writte
 }
 
 func (d *Daemon) tagViews(references []protocol.AskReference) {
-	if !d.on(setting.ViewsEnabled) || !d.on(setting.ArtifactsEnabled) {
+	if !d.on(setting.SurfacesEnabled) || !d.on(setting.ArtifactsEnabled) {
 		return
 	}
 	for i, reference := range references {

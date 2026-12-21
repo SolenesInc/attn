@@ -41,7 +41,6 @@ pub(crate) use pastes::{Pastes, pasted};
 
 pub(crate) const KIND: &str = "module";
 pub(crate) const ENABLED: &str = "modules_enabled";
-pub(crate) const SURFACES: &str = "surfaces_enabled";
 pub(crate) const SIDEBAR_SETTING: &str = "sidebar.screen";
 const SIDEBAR: &str = "module.sidebar";
 const TITLE_BAR: &str = "module.title-bar";
@@ -131,7 +130,7 @@ pub(crate) fn screens(facts: &Facts) -> Vec<Screen> {
     if !enabled(facts) {
         return Vec::new();
     }
-    let surfaces = setting::on(&facts.settings, SURFACES);
+    let surfaces = crate::surface::enabled(facts);
     (facts.modules.iter())
         .flat_map(|(module, source)| {
             source.screens.iter().filter_map(move |screen| {

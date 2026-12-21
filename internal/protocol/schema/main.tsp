@@ -45,7 +45,7 @@ enum LayoutPaneKind {
   chat, // A session that is a chat; the pane holds no terminal
 }
 
-// Every profile has one desktop of kind home; the daemon lists it only while views_enabled is on.
+// Every profile has one desktop of kind home; the daemon lists it only while surfaces_enabled is on.
 enum DesktopKind {
   desktop,
   home,
@@ -5790,7 +5790,7 @@ model TileDocument {
   error?: string;
   // Present for a review document.
   review?: ReviewBundle;
-  // Present for a view while views_enabled is on.
+  // Present for a view while surfaces_enabled is on.
   view?: ViewDocument;
 }
 

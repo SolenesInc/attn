@@ -73,7 +73,7 @@ func TestDeclarativePluginActivatesWithoutProcessAndManagesViewsAndOverrides(t *
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "acme-kit"), `name = "acme-kit"
 version = "0.1.0"
@@ -249,7 +249,7 @@ func TestRestoreOriginalKeepsAKeptViewThatSharesAPluginViewName(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	own := w.Path("own-status")
 	writeViewFolder(t, own, map[string]string{"view.md": "# My Status\n\n:::facts\nOwner | Me\n:::\n"})
@@ -616,7 +616,7 @@ func TestMixedRPCAndDeclarativePluginRunsProcessAndExposesDeclarativeSurfaces(t 
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	checkout := writeDeclarativePlugin(t, w.Path("checkouts", "hybrid-kit"), `name = "hybrid-kit"
 version = "0.1.0"

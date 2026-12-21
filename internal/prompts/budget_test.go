@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	// Measured 2026-12-21 with Garden, Asks, Views, Modules, Artifacts on:
-	// tools-mode launch = 11,202 chars; CLI-mode launch = 19,861 chars.
+	// Measured 2026-12-21 with Garden, Asks, Modules, Surfaces, Artifacts on:
+	// tools-mode launch = 11,487 chars; CLI-mode launch = 20,485 chars.
 	// Tripwires catch unbudgeted launch growth paid on every session.
 	maxLaunchToolsChars = 11500
 	maxLaunchCLIChars   = 20500
@@ -28,7 +28,7 @@ func TestLaunchPromptFitsContextBudgetAndScopesTerminalGuidance(t *testing.T) {
 	base := Launch{
 		Garden:    true,
 		Asks:      true,
-		Views:     true,
+		Surfaces:  true,
 		Modules:   true,
 		Artifacts: true,
 	}

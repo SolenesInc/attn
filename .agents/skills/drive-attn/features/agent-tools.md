@@ -19,7 +19,7 @@ command's own behavior belongs to its feature's file, such as
 - `tools-plugin-driver`: a plugin adapter that declares `agent_tools` receives attn's MCP endpoint on spawn and resume ([harnesses.md](harnesses.md) `plugin-driver`).
 - `tools-outposts`: a session on an outpost calls that outpost's own `/mcp`, which runs home commands at the home as that session ([outposts.md](outposts.md) `remote-tools`).
 - `tools-chat`: chat sessions (`chat_agents_enabled`) on supported harnesses receive attn's HTTP MCP server and launch instructions scoped to that chat session.
-- `tools-teaching`: the MCP server's instructions and tool descriptions teach the intent map (asks before views when `views_enabled` is on), script rules, and common command signatures.
+- `tools-teaching`: the MCP server's instructions and tool descriptions teach the intent map (asks before surfaces, and views only for scripted tiles, when `surfaces_enabled` is on), script rules, and common command signatures.
 - `tools-texts`: prompts, inbox rings, delegation briefs, crew messages, and garden updates name commands as tool calls for sessions launched with attn's tools, and as CLI commands otherwise.
 - `tools-call-log`: every tool call, script run, and MCP handshake writes an `agent tools:` line to the serving machine's daemon log with command, credential, session, and outcome.
 - `tools-first-turn`: Claude Code's mod holds the first turn (and mail-resumed turns) until attn's MCP server connects so the opening brief already has attn's tools.

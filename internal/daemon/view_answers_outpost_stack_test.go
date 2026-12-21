@@ -35,7 +35,7 @@ func TestAViewOnAnOutpostKeepsItsAnswersThroughAHomeRestartAndSendsThemToTheAgen
 	recovered.Release()
 	app := pair.App
 	awaitOutpostInSync(app, pair.Host)
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	asker := home.Spawn(app, fakeagent.Claude, outpost.Path("shop"), func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	terminal := app.Terminal(asker)
 	agent := outpost.LaunchedCarrying(terminal)

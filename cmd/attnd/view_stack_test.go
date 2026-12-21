@@ -61,7 +61,7 @@ func TestAKeptViewThatRunsNothingDrawsFromTheHomeWhileTheOutpostItWasKeptFromIsO
 	outpost.Start()
 	pair.Connect()
 	app := pair.App
-	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
+	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
 
 	shell := home.Spawn(app, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 	app.TypeLine(shell, "attn view keep "+outpost.Path("work", "data")+" --name needs-me && attn view keep "+where+" --name where && printf '__kept_%s\\n' yes")

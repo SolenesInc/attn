@@ -499,7 +499,7 @@ fn the_palette_turns_to_commands_on_a_leading_angle_and_its_keys_turn_or_close_i
 
     world.gesture(|app| app.type_text(">home"));
     assert_eq!(palette_named(&world).as_deref(), Some("Commands"));
-    assert_eq!(titles(&world), ["Home", "Turn on Views"]);
+    assert_eq!(titles(&world), ["Home", "Turn on Surfaces"]);
     assert!(text_of(&world, "palette.count").is_some_and(|c| c.starts_with("2 of ")));
 
     press_action(&mut world, Action::UiActionMenu);

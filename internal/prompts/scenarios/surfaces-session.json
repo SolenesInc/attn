@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "id": "views-session",
-  "description": "Ordinary session that launched with views_enabled on, so its map lists views.",
+  "id": "surfaces-session",
+  "description": "Ordinary session that launched with surfaces_enabled on, so its map lists surfaces and scripted views.",
   "recipient": "session",
   "event": "launch",
   "values": {
@@ -11,6 +11,6 @@
     "crew_priming": "",
     "self_report_pull_requests": "false",
     "tool_vents_enabled": "false",
-    "views_enabled": "true"
+    "surfaces_enabled": "true"
   }
 }

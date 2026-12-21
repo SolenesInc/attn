@@ -64,7 +64,7 @@ func TestAViewReachesItsTileWithTheValuesOfItsFilesAndFollowsThem(t *testing.T) 
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		folder := w.Path("check")
 		view := filepath.Join(folder, "view.md")
 		writeViewFolder(t, folder, map[string]string{
@@ -117,7 +117,7 @@ func TestOpenAnswersAViewsProblemsAndTheBrokenPartCarriesItsOwn(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	folder := w.Path("broken")
 	view := filepath.Join(folder, "view.md")
 	writeViewFolder(t, folder, map[string]string{"view.md": "# Broken\n\n:::lst rows\n:::\n\n:::data file=\"../secrets.json\"\n:::\n\n:::status state\n:::\n"})
@@ -170,7 +170,7 @@ func TestWithViewsOnMarkdownThatOnlyLooksLikeAViewOpensAsWritten(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	folder := w.Path("notes")
 	notes := filepath.Join(folder, "notes.md")
 	written := "# Notes\n\n:::note\nKeep this.\n:::\n\n```markdown\n:::list ci.jobs\n:::\n```\n"

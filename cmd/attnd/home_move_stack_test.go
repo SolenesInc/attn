@@ -656,7 +656,7 @@ func TestHomeMoveTakesTheWholeHomeAlong(t *testing.T) {
 	const movedKey = "ts-moved-5c1e9a3b7f"
 	requireApplied(t, applyBroutAt(home, typeSafeDocument(typesafe.URL, movedKey)))
 	awaitBroutServing(t, app)
-	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
+	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
 	writeView(t, home.Path("made"), needsMe+"\n:::question size\nWhich size?\n- [ ] 48 px\n- [ ] 64 px\n:::\n", map[string]string{"rows.json": `[{"name": "first"}]`})
 	requireStdout(t, home.Attn("view", "keep", home.Path("made"), "--name", "needs-me"), "kept needs-me as version 1")
 	homeDesktop := profiles.HomeDesktopID(profile)

@@ -392,7 +392,7 @@ func TestTheIntentMapNamesEveryReferenceTheCLIMapNames(t *testing.T) {
 	}
 }
 
-func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferAView(t *testing.T) {
+func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferASurface(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
@@ -405,16 +405,16 @@ func TestAttnsInstructionsSendAnAgentThatNeedsADecisionToAnAskBeforeTheyOfferAVi
 	}
 	const ask = "When you need a decision or an answer from the user, open an ask"
 
-	if off := opening(); !strings.HasPrefix(off, ask) || strings.Contains(off, "show a view") {
-		t.Fatalf("with views off, the instructions do not open with the ask alone:\n%s", off)
+	if off := opening(); !strings.HasPrefix(off, ask) || strings.Contains(off, "show a surface") {
+		t.Fatalf("with surfaces off, the instructions do not open with the ask alone:\n%s", off)
 	}
-	setSetting(t, app, "views_enabled", "true")
-	if on := opening(); !strings.HasPrefix(on, ask) || !strings.Contains(on, "show a view") {
-		t.Fatalf("with views on, the instructions do not open with the ask and then offer a view:\n%s", on)
+	setSetting(t, app, "surfaces_enabled", "true")
+	if on := opening(); !strings.HasPrefix(on, ask) || !strings.Contains(on, "show a surface") {
+		t.Fatalf("with surfaces on, the instructions do not open with the ask and then offer a surface:\n%s", on)
 	}
 }
 
-func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheViewOnlyWhileArtifactsAreOn(t *testing.T) {
+func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheSurfaceOnlyWhileArtifactsAreOn(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
@@ -425,14 +425,14 @@ func TestAttnsInstructionsOfferAnArtifactBetweenTheAskAndTheViewOnlyWhileArtifac
 		}
 		return session.InitializeResult().Instructions
 	}
-	const artifact = "For a web page to try, icons, a text field or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
-	setSetting(t, app, "views_enabled", "true")
+	const artifact = "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	on := instructions()
 	opening := strings.SplitN(on, "\n", 2)[0]
-	ask, offer, view := strings.Index(opening, "open an ask"), strings.Index(opening, artifact), strings.Index(opening, "show a view")
-	if ask < 0 || offer < ask || view < offer {
-		t.Fatalf("with artifacts on, the instructions do not open with the ask, then the artifact, then the view:\n%s", opening)
+	ask, offer, surface := strings.Index(opening, "open an ask"), strings.Index(opening, artifact), strings.Index(opening, "show a surface")
+	if ask < 0 || offer < ask || surface < offer {
+		t.Fatalf("with artifacts on, the instructions do not open with the ask, then the artifact, then the surface:\n%s", opening)
 	}
 	if !strings.Contains(on, "artifact_publish, artifact_withdraw (artifacts)") {
 		t.Fatalf("with artifacts on, no row sends the agent to the artifacts reference:\n%s", on)

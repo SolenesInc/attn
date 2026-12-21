@@ -304,7 +304,7 @@ type viewCommandRead struct {
 }
 
 func (d *Daemon) readViewCommands(path string) []viewCommandRead {
-	if !d.on(setting.ViewsEnabled) {
+	if !d.on(setting.SurfacesEnabled) {
 		return nil
 	}
 	content, err := readMarkdownFile(path)

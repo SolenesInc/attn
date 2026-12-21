@@ -80,7 +80,7 @@ func TestAViewsOwnCommandRunsFromARowWithEachFieldAsOneArgumentOnlyOnceStarted(t
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		folder := w.Path("jobs")
 		view := filepath.Join(folder, "view.md")
 		writeViewFolder(t, folder, map[string]string{
@@ -213,7 +213,7 @@ func TestDismissingWhatsNewOnHomesAttnTileHidesItsLineForThisRelease(t *testing.
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		profile := app.SelectedProfile()
 		mark := len(app.Log())
 		if switched := requestSwitchDesktop(app, profile, profiles.HomeDesktopID(profile)); !switched.Success {
@@ -301,7 +301,7 @@ func TestAPullRequestsViewApprovesMergesAndMutesARepoThroughGitHub(t *testing.T)
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		folder := w.Path("prs")
 		view := filepath.Join(folder, "view.md")
 		writeViewFolder(t, folder, map[string]string{"view.md": pullRequestsView})
@@ -411,7 +411,7 @@ func waitingTenderOnHome(t *testing.T, w *world) (*protocol.DelegateResult, prot
 	}
 	closePane(app, sessionPane{session: session})
 	awaitClosed(app, session)
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	profile := app.SelectedProfile()
 	mark := len(app.Log())
 	if switched := requestSwitchDesktop(app, profile, profiles.HomeDesktopID(profile)); !switched.Success {

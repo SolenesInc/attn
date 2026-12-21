@@ -4,12 +4,11 @@ groups:
     usage: "<command>"
     summary: "keep, change, duplicate, hide, or show a view"
     map:
-      setting: views_enabled
-      lead: "When the user wants items one by one, data to explore, a dashboard, a game, or a tile to watch or try attn's own UI, show a view (`view_guide()`)."
+      setting: surfaces_enabled
       rows:
-        - {need: "Write, see or change a view", tools: [view_shot, view_export, view_edit]}
+        - {need: "Change Home while `modules_enabled` is off, or show a tile your own Luau script draws", tools: [view_guide, view_shot]}
     doc: |
-      A view is a markdown file, with the files it names, that attn draws in a tile for the user to go through items one by one, explore, play with, or watch things. `view_guide` says when to write one instead of a web page, how to write it, and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `views_enabled`.
+      A view is a markdown file, with the files it names, that attn draws in a tile. Write one only for a tile that your Luau script draws, which needs the setting `scripted_tiles_enabled`; show anything else for one task as a surface (`surface_guide`). `view_guide` says how to write a view and how to change a view on Home. A kept view is stored by attn in your profile under a name, with all its versions. Built-in views (`sessions`, `pull-requests`, and `attn`) are views too, and editing one saves an override. Only attn writes a kept view: export a copy with `view_export`, edit the copy, and save it with `view_edit`. A kept view with `:::data store=` also owns a store of items that the user edits in its tile and you manage with `view_data_list`, `view_data_add`, `view_data_set`, and `view_data_remove`. Requires the experimental setting `surfaces_enabled`.
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
@@ -33,13 +32,13 @@ groups:
 
 commands:
   - name: view guide
-    summary: read when to show the user a view, and how to write or change one
+    summary: read how to write a view that a Luau script draws, or change a view on Home
     runs: here
     grant: any
     effect: read
     upfront: true
     doc: |
-      Write a view instead of a web page when the user should go through items one by one, explore, play with, or watch something: attn draws the view in a tile beside your session with no server to run, and what the user does in the view can come back to you as answers. Returns the view guide: how to write and check a view, its parts, an example, how to change a view on Home, where a view's values come from, and the commands a view can run. With `part`, returns that part's page: its arguments, slots, keys, what it reports, and an example.
+      Write a view for a tile that your own Luau script draws, such as a key flow of attn's UI to try, a chart to explore under the pointer, or a small game: attn draws the view in a tile beside your session with no server to run, and what the user does in the view can come back to you as answers. For items one by one, a form, a table, facts, media or live status, open a surface instead (`surface_guide`). Returns the view guide: how to write and check a view, its parts, how to change a view on Home, where a view's values come from, and the commands a view can run. With `part`, returns that part's page: its arguments, slots, keys, what it reports, and an example.
     args:
       - {name: part, type: name, cli: pos, placeholder: "<part>", doc: "one part, such as list"}
     errors:

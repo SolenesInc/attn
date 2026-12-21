@@ -280,7 +280,7 @@ fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_an
 }
 
 #[test]
-fn home_desktop_shows_built_in_module_tiles_with_views_off_and_surfaces_on() {
+fn home_desktop_shows_built_in_module_tiles_while_modules_and_surfaces_are_on() {
     let module_tile = |id: &str, module: &str, screen: &str| {
         json!({
             "type": "tile",
@@ -320,7 +320,6 @@ fn home_desktop_shows_built_in_module_tiles_with_views_off_and_surfaces_on() {
         }]),
         desktops: Some(vec![home]),
         settings: Some(BTreeMap::from([
-            ("views_enabled".to_owned(), "false".to_owned()),
             ("modules_enabled".to_owned(), "true".to_owned()),
             ("surfaces_enabled".to_owned(), "true".to_owned()),
         ])),
@@ -336,7 +335,7 @@ fn home_desktop_shows_built_in_module_tiles_with_views_off_and_surfaces_on() {
     ] {
         assert!(
             world.screen().find(Target::key(id)).is_some(),
-            "Home desktop should draw {id} while views_enabled is off and surfaces_enabled is on"
+            "Home desktop should draw {id} while modules_enabled and surfaces_enabled are on"
         );
         assert!(
             world

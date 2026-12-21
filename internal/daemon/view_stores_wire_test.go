@@ -96,7 +96,7 @@ func TestAKeptToDoViewKeepsItemsChangedFromItsTileAndByAnAgentAcrossARestart(t *
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	run := func(name string, args, out any) error {
 		t.Helper()
 		if out == nil {
@@ -239,7 +239,7 @@ func TestSiblingStoreControlsKeepIndependentPhasesAndPruneOnRowRemovalAndReload(
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		must := func(name string, args, out any) {
 			t.Helper()
 			if out == nil {
@@ -343,7 +343,7 @@ func TestViewValuesDistinguishSourcesWithSameIDAndDifferentKinds(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		must := func(name string, args, out any) {
 			t.Helper()
 			if out == nil {

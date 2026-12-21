@@ -132,7 +132,7 @@ func (s *Store) HomeDesktop(profileID string) (profiles.Desktop, error) {
 	return desktop, err
 }
 
-const homeUnlisted = "Home is a desktop only while views_enabled or surfaces_enabled with modules_enabled is on"
+const homeUnlisted = "Home is a desktop only while surfaces_enabled is on"
 
 func (s *Store) unlistedHome(desktop profiles.Desktop) bool {
 	return desktop.Kind == profiles.DesktopKindHome && !s.homeListed.Load()

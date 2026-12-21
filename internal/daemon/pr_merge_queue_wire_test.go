@@ -59,7 +59,7 @@ func TestTheShippedPullRequestsViewSaysWhereAPullRequestStandsInTheMergeQueue(t 
 		w.finishStartupWork()
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		folder := w.Path("prs")
 		view := filepath.Join(folder, "view.md")
 		writeViewFolder(t, folder, map[string]string{"view.md": string(shipped[views.ViewFile])})

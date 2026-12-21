@@ -8582,7 +8582,7 @@ fn home_desktop(dark: bool) {
     state
         .settings
         .get_or_insert_default()
-        .insert("views_enabled".into(), "true".into());
+        .insert("surfaces_enabled".into(), "true".into());
     let mut prefs = rune::prefs::Prefs::memory();
     prefs
         .set(
@@ -8617,7 +8617,7 @@ fn desktop_islands(dark: bool) {
         state
             .settings
             .get_or_insert_default()
-            .insert("views_enabled".into(), "true".into());
+            .insert("surfaces_enabled".into(), "true".into());
         let mut prefs = rune::prefs::Prefs::memory();
         prefs
             .set("attn.workspace.tileLook", &"islands".to_owned())

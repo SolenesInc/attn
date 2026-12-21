@@ -85,7 +85,7 @@ export type ViewScore = {
   unjudged?: string
 }
 
-export const VIEW_SETTINGS = { views_enabled: "true", scripted_tiles_enabled: "true" }
+export const VIEW_SETTINGS = { surfaces_enabled: "true", scripted_tiles_enabled: "true" }
 
 /** The calls and tool results in which attn named a problem of a view, as `view read`, `open`, `view edit` and `view
  * keep` do on both surfaces. */

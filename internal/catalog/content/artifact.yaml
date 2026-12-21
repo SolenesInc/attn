@@ -5,7 +5,7 @@ groups:
     summary: "publish a web page the user opens from an ask"
     map:
       setting: artifacts_enabled
-      lead: "For a web page to try, icons, a text field or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
+      lead: "For a web page to try, icons or a scroll area, use attn's `artifact_publish`, not your harness's Artifact tool unless the user asks."
       rows:
         - {need: "Publish an artifact", tools: [artifact_publish, artifact_withdraw], references: [artifacts]}
     doc: |
@@ -18,7 +18,7 @@ groups:
       intro: |
         An artifact is one self-contained HTML file that you publish for the user. attn stores a snapshot of the file at the home. The user opens the artifact from an ask on any machine (in the Mac app or in the browser on Linux) and on the phone, even after your session ends. Publishing requires the setting `artifacts_enabled`, which is on by default, and `attn settings get artifacts_enabled` says whether it is on.
 
-        Publish an artifact when the user needs to try a web page, a mockup, or a prototype with icons, a text field, a scroll area, or several layouts. For the layout, flow, or key handling of attn's own UI, write a view instead (`attn view guide`). A view shows only in the app on a computer, not on the phone, while an ask and its artifacts open on both. For screenshots or GIFs that you already have, put them in the ask: its gallery pairs and plays them in the app and on the phone.
+        Publish an artifact when the user needs to try a web page, a mockup, or a prototype with icons, a text field, a scroll area, or several layouts. For the layout, flow, or key handling of attn's own UI, write a view with a script instead (`attn view guide script`). A view shows only in the app on a computer, not on the phone, while an ask and its artifacts open on both. For screenshots or GIFs that you already have, put them in the ask: its gallery pairs and plays them in the app and on the phone.
 
         Do not start a local web server: the phone has no HTTP route to your machine, and a snapshot stays available after your session ends. Do not publish to an outside service: attn stores the artifact and shows it to the user itself. Do not link an HTML file's path in an ask: a linked file is not an artifact, so it has no snapshot, no versions and no comments.
     sections:

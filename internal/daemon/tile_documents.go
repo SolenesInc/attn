@@ -34,7 +34,7 @@ type documentKinds struct {
 }
 
 func (d *Daemon) documentKinds() documentKinds {
-	return documentKinds{view: d.on(setting.ViewsEnabled), scripts: d.on(setting.ScriptedTilesEnabled)}
+	return documentKinds{view: d.on(setting.SurfacesEnabled), scripts: d.on(setting.ScriptedTilesEnabled)}
 }
 
 type watchedTileDocument struct {

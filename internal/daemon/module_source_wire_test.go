@@ -607,7 +607,7 @@ func TestHomeDesktopUsesBuiltInModulesWhenViewsAreOffAndSurfacesAreOn(t *testing
 
 		setSetting(t, app, "modules_enabled", "true")
 		if homeOf() != nil {
-			t.Fatal("Home desktop is listed while views_enabled and surfaces_enabled are off")
+			t.Fatal("Home desktop is listed while surfaces_enabled is off")
 		}
 
 		setSetting(t, app, "surfaces_enabled", "true")
@@ -640,18 +640,18 @@ func TestHomeDesktopUsesBuiltInModulesWhenViewsAreOffAndSurfacesAreOn(t *testing
 			t.Fatalf("after ResetHomeDesktop, tiles = %+v, want built-in module tiles", tiles)
 		}
 
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "modules_enabled", "false")
 		tiles = desktopTree(t, *homeOf()).tiles()
 		for _, want := range []string{"tile-view-attn", "tile-view-sessions", "tile-view-pull-requests"} {
 			if tiles[want].TileKind != "markdown" {
-				t.Fatalf("with views_enabled on, Home tile %s = %+v, want markdown view tile", want, tiles[want])
+				t.Fatalf("with modules_enabled off, Home tile %s = %+v, want markdown view tile", want, tiles[want])
 			}
 		}
 
-		setSetting(t, app, "views_enabled", "false")
+		setSetting(t, app, "modules_enabled", "true")
 		tiles = desktopTree(t, *homeOf()).tiles()
 		if tiles["tile-module-about-attn"].TileKind != "module" {
-			t.Fatalf("with views_enabled off again, tiles = %+v, want built-in module tiles", tiles)
+			t.Fatalf("with modules_enabled on again, tiles = %+v, want built-in module tiles", tiles)
 		}
 
 		setSetting(t, app, "surfaces_enabled", "false")

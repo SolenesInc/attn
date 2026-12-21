@@ -66,7 +66,7 @@ func TestAWaitEndsWhenTheUserSendsTheAnswersToAViewItsClosedTenderOpened(t *test
 	inProcess(t, needsSteppedClock)
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		driver, delegated := pluginTender(t, w, pluginTenderCapabilities)
 		folder := w.Path("check")
 		view := filepath.Join(folder, "view.md")

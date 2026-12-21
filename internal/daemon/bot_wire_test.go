@@ -323,7 +323,7 @@ func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *tes
 	first.Answer("hi")
 	turnEnded(app, plain, mark)
 
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	first.AwaitExited()
 
 	mark = sendToChat(t, app, plain, "plain-2", "after views")
@@ -332,7 +332,7 @@ func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *tes
 		t.Errorf("resumed plain chat launched Claude with systemPromptSnapshot=%v, want false", second.Snapshot)
 	}
 	if second.Instructions == initialInstructions || second.Prompt != "after views" {
-		t.Fatalf("non-bot chat after views_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
+		t.Fatalf("non-bot chat after surfaces_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
 	}
 	second.Answer("updated")
 	turnEnded(app, plain, mark)
@@ -358,11 +358,11 @@ func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.
 	}
 	idleRows(t, app, session, 0)
 
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	talkUntilIdle(t, app, session, "words-2", "after views")
 	resumed := w.AwaitACPRead("session/resume").Instructions
 	if resumed == initial {
-		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after views_enabled changed")
+		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after surfaces_enabled changed")
 	}
 	if second := w.AwaitACPRead(acpPrompt).Text; second != "after views" {
 		t.Fatalf("second prompt = %q, want plain 'after views'", second)

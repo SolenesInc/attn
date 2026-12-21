@@ -158,9 +158,7 @@ pub(crate) fn shown(state: &State) -> bool {
 }
 
 pub(crate) fn desktop_enabled(settings: &std::collections::BTreeMap<String, String>) -> bool {
-    crate::setting::on(settings, "views_enabled")
-        || (crate::setting::on(settings, "modules_enabled")
-            && crate::setting::on(settings, "surfaces_enabled"))
+    crate::setting::on(settings, crate::surface::ENABLED)
 }
 
 pub(crate) fn is_home_module(leaf: &attn_client::layout::Leaf) -> bool {

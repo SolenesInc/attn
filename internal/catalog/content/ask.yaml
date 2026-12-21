@@ -6,7 +6,7 @@ groups:
     usage: "[list|show|amend|close]"
     summary: "ask the user something they answer from attn"
     map:
-      lead: "When you need a decision or an answer from the user, open an ask (`ask`) instead of text or a view: asks reach the app and the phone, and carry pictures and GIFs."
+      lead: "When you need a decision or an answer from the user, open an ask (`ask`) instead of text or a surface: asks reach the app and the phone, and carry pictures and GIFs."
       rows:
         - {need: "Ask the user", tools: [ask, ask_list, ask_amend, ask_close], references: [ask]}
     flags:

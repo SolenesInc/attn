@@ -895,7 +895,7 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         );
     }
 
-    for setting in ["garden_v2_enabled", "views_enabled"] {
+    for setting in ["garden_v2_enabled", "surfaces_enabled"] {
         let switch = format!("settings.feature.{setting}");
         assert!(!world.screen().get(Target::key(&switch)).is("checked"));
         click(&mut world, &switch);

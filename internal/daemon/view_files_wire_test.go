@@ -59,7 +59,7 @@ func saveAttachment(t *testing.T, w *world, terminal, id, out string) ([]byte, e
 func TestAFileGivenToAViewOutlivesARestartAndReachesTheAgentAsTheLineThatSavesIt(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		asker := w.bubbleClaude(t, app, "shop")
 		folder := w.Path("bug")
 		view := filepath.Join(folder, "view.md")

@@ -18,7 +18,7 @@ desktop                 one arrangement of tiles; like a macOS Space or a
                         virtual desktop
 ├─ Home desktop (at most 1 per profile)  the desktop of the built-in views:
 │                       attn, Sessions and Pull requests; like a phone's home
-│                       screen. It shows only while views are on
+│                       screen. It shows only while surfaces are on
 ├─ tile look (1)        island tiles: rounded, with gaps between them, like
 │                       gaps in a tiling window manager; or flush tiles: edge
 │                       to edge. Home always has island tiles
@@ -535,7 +535,7 @@ setting                 a daemon option, read and set with attn settings
 ```text
 window (1..n)           one macOS app window
 ├─ home screen          the dashboard: what asks for attention, across agents;
-│                       the Home desktop takes its place while views are on
+│                       the Home desktop takes its place while surfaces are on
 ├─ sidebar (1)          its shape follows the profile's flow
 │  ├─ attention queue sidebar  attention queue flow: crew, the oldest
 │  │                    turns, the rest of the agents, automations, desktop chips

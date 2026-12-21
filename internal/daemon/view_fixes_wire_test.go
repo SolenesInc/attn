@@ -49,7 +49,7 @@ Screenshot
 func TestCrossProfileViewAnswersAttachmentsAndStartedCommandsStayIsolated(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		homeApp := w.App()
-		setSetting(t, homeApp, "views_enabled", "true")
+		setSetting(t, homeApp, "surfaces_enabled", "true")
 		homeProfile := homeApp.SelectedProfile()
 		side := createProfile(homeApp, "Side")
 		sideApp := w.AppOn(side.ID)
@@ -206,7 +206,7 @@ title: {subject}
 func TestAsksDataSetMatchesOnlyTheProfilesOwnCrewSession(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	homeApp, cli := w.App(), w.Client()
-	setSetting(t, homeApp, "views_enabled", "true")
+	setSetting(t, homeApp, "surfaces_enabled", "true")
 	setSetting(t, homeApp, "asks_enabled", "true")
 	side := createProfile(homeApp, "Side")
 	sideApp := w.AppOn(side.ID)
@@ -305,7 +305,7 @@ func TestViewReadPopulatesLiveSourcesSharedStoreDefaultsAsAndRestoreOriginalClea
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	run := func(name string, args, out any) error {
 		t.Helper()
 		if out == nil {
@@ -534,7 +534,7 @@ func TestKeptViewUnplacedTileResolvesAfterOutpostPlacementAndSerializesReads(t *
 
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		host := testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected

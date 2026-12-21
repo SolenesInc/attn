@@ -12,7 +12,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 ## Sub-features
 
 - `launch-instructions`: behavioral rules, delegation boundary, attn map, garden, and enabled feature guidance delivered at launch (or chief guidance for the chief).
-- `attn-map`: capability overview printed at launch, by `attn skill`, and by `attn --help`, adding artifact and view rows at launch when `artifacts_enabled` or `views_enabled` is on.
+- `attn-map`: capability overview printed at launch, by `attn skill`, and by `attn --help`, adding an artifact row at launch when `artifacts_enabled` is on, a module row when `modules_enabled` is on, and surface and scripted-view rows when `surfaces_enabled` is on.
 - `references`: bundled per-capability guides printed on demand by `attn skill --reference <name>`.
 - `wrap-up`: guidance (`attn skill --reference wrap-up`) for handing over context, settling work, raising open decisions via `attn ask`, and self-closing while live delegates keep running.
 - `retired-skill-pointer`: replace earlier versions' installed `attn` skill folders with a pointer to `attn --help` and `attn skill --reference`, leaving customized folders untouched.
@@ -35,7 +35,7 @@ while people and maintainers can inspect the exact output with `attn skill` and
 - `attn --help` and per-verb `--help`: authoritative CLI syntax.
 - Launch prompt files (`internal/prompts/session.go`, `internal/prompts/content/`):
   - Crew priming and `session/quick-capture.md`.
-  - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill,guide,table,review,nav}.md` (plus `artifact.md` when `artifacts_enabled` is on, `view.md` when `views_enabled` is on), or `session/attn-map/tools.md` when attn's tools are present.
+  - Attn map: `session/attn-map.md` with `session/attn-map/{cli,skill,guide,table,review,nav}.md` (plus `artifact.md` when `artifacts_enabled` is on, `module.md` when `modules_enabled` is on, `surface.md` and `view.md` when `surfaces_enabled` is on), or `session/attn-map/tools.md` when attn's tools are present.
   - Behavior: `agent-cli.md` and `agent-reach.md` (or `agent-tools.md`), `claude-code-peer-tools.md` (Claude Code), `agent-trust.md`, and `delegation-boundary.md` (`cli.md` or `tools.md`).
   - Garden: `garden.md` (`garden/{ids,guide,search,planting}-{cli,tools}.md`, plus `garden-cli.md` when attn's tools are absent), and `garden-v2.md`, `garden-v2-beds.md`, plus `garden-v2-cli.md` (when tools are absent) when `garden_v2_enabled` is on.
   - Feature blocks: `ask/{rules,visuals}.md` (always included when asks are enabled), and CLI-only blocks omitted when attn's tools are present: `session/queue.md`, `ask/{cli,example}.md`, `session/vent-guidance.md` (`vent-tools.md` / `vent-attn-only.md`, `vent-rules.md`), and `session/pull-request-guidance.md`.

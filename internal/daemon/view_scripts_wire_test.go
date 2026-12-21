@@ -56,7 +56,7 @@ func TestATileGetsAViewsScriptOnlyWhileScriptedTilesAreOnAndFollowsItsEdits(t *t
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		folder := w.Path("board")
 		view := filepath.Join(folder, "view.md")
 		writeViewFolder(t, folder, map[string]string{"view.md": boardView, "board.luau": boardScript, "cards.json": `[]`})
@@ -104,7 +104,7 @@ func TestAKeptViewKeepsItsScriptThroughKeepExportForkAndRestore(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		setSetting(t, app, "scripted_tiles_enabled", "true")
 		must := func(name string, args, out any) {
 			t.Helper()
@@ -180,7 +180,7 @@ func TestViewReadSaysWhetherAnAppRunsTheScriptAndListsItsProblemUntilItRunsAgain
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		setSetting(t, app, "scripted_tiles_enabled", "true")
 		folder := w.Path("board")
 		view := filepath.Join(folder, "view.md")
@@ -220,7 +220,7 @@ func TestTwoProfilesShowingOneViewEachHearOnlyTheScriptReportsOfTheirOwnTile(t *
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		setSetting(t, app, "scripted_tiles_enabled", "true")
 		folder := w.Path("board")
 		view := filepath.Join(folder, "view.md")
@@ -270,7 +270,7 @@ func TestAScriptsAnswerIsReadAndSentAsAQuestionsAnswerIs(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		setSetting(t, app, "scripted_tiles_enabled", "true")
 		folder := w.Path("board")
 		view := filepath.Join(folder, "view.md")
@@ -298,7 +298,7 @@ func TestViewReadNamesEachWayAScriptPartGoesWrong(t *testing.T) {
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
-		setSetting(t, app, "views_enabled", "true")
+		setSetting(t, app, "surfaces_enabled", "true")
 		setSetting(t, app, "scripted_tiles_enabled", "true")
 		oversized := strings.Repeat("-", viewlang.MaxScriptBytes+1)
 		for _, tc := range []struct {

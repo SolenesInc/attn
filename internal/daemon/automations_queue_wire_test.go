@@ -343,7 +343,7 @@ func TestAnAutomationThatStaysOutOfTheQueueTakesItsDelegatesIntoTheAutomationsQu
 func TestTheSessionsDataSetsTurnsHoldRunsThatJoinTheQueueAndLeaveOutTheAutomationsQueueWhereADelegateStaysAfterItsRunCloses(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	setSetting(t, app, "queue_mode_enabled", "true")
 	q := startTwoQueues(t, w)
 	for _, id := range []protocol.SessionID{q.ordinary, q.outsideRun, q.delegate, q.joiningRun} {

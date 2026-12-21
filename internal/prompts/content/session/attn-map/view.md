@@ -1,1 +1,1 @@
-| Show the user a view to go through items one by one, explore, play with, or watch things, take its picture, or change, duplicate, or hide one on Home | `attn view guide`, `attn open`, `attn view shot`, `attn view` | |
+| Change Home while `modules_enabled` is off, or let the user try something a surface cannot draw, such as a key flow of attn's UI or a small game, in a tile your Luau script draws (needs the setting `scripted_tiles_enabled`) | `attn view guide`, `attn view export`, `attn view edit`, `attn open`, `attn view shot` | |

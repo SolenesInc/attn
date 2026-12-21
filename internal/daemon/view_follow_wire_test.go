@@ -25,7 +25,7 @@ func TestTwoProfilesFollowingOneFolderBothShowEachGoodEditAndKeepTheLastGoodVers
 	w := newFsWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	bliss := createProfile(app, "Bliss")
 	blissApp := w.AppOn(bliss.ID)
 	if err := w.InjectSession("s2", "s2", w.Path("docs"), "claude", bliss.ID); err != nil {
@@ -151,7 +151,7 @@ func TestAFollowedViewShowsWhatItsFolderGainedWhileTheDaemonWasDown(t *testing.T
 	w := newFsWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	folder := w.Path("lookout")
 	writeViewFolder(t, folder, map[string]string{"view.md": followedViewText("Before"), "rows.json": `[{"name": "first"}]`})
 	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Path: folder, Name: "lookout", Follow: true}, &json.RawMessage{}); err != nil {
@@ -182,7 +182,7 @@ func followInATile(t *testing.T, w *world, folder string) followedTile {
 	t.Helper()
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	if err := cli.RunCommand("view keep", "s1", command.ViewKeepArgs{Path: folder, Name: "lookout", Follow: true}, &json.RawMessage{}); err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestDeletingAProfileStopsFollowingItsViewsAcrossRestart(t *testing.T) {
 	w := newFsWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	homeFolder := w.Path("home-lookout")
 	writeFollowed(t, homeFolder, "HomeOne")
@@ -545,7 +545,7 @@ func TestRenamingAFollowedViewReturnsItsReloadedVersion(t *testing.T) {
 	w := newWorld(t)
 	app, cli := w.App(), w.Client()
 	placeSessions(t, w, app, cli, "s1")
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 
 	folder := w.Path("lookout")
 	writeFollowed(t, folder, "One")

@@ -2,9 +2,9 @@
 
 # Views
 
-A view is a markdown file that attn draws in a tile in the app on a computer; it does not show on the phone. Write one when the user wants to go through many items one by one and answer about each, explore data, or watch something that changes, such as a CI run. When you need one decision or answer from the user, open an ask instead (`attn ask`). When the user must try a view to decide, such as a key flow of attn's own UI, link the view's file from the ask: with the setting `artifacts_enabled` on, as it is by default, the app draws the view beside the question, with no Send of its own, and a script's `tile.answer(name, value)` fills in the ask's question of that name for the user to send. Open a view beside your session with `attn open <file.md>`. When the user sends, their answers to the view's questions arrive as one message.
+A view is a markdown file that attn draws in a tile in the app on a computer; it does not show on the phone. Write one only for a tile that a Luau script of yours draws. For a form, many items one by one, a table, facts, media, or status that a script keeps current, open a surface instead (`attn surface guide`). When you need one decision or answer from the user, open an ask instead (`attn ask`). When the user must try a view to decide, such as a key flow of attn's own UI, link the view's file from the ask: with the setting `artifacts_enabled` on, as it is by default, the app draws the view beside the question, with no Send of its own, and a script's `tile.answer(name, value)` fills in the ask's question of that name for the user to send. Open a view beside your session with `attn open <file.md>`. When the user sends, their answers to the view's questions arrive as one message.
 
-When the user wants to explore or play with something, such as a board whose cards they drag, a chart that shows details under the pointer, a dashboard with its own motion, or a small game, write a view with a script part. Choose such a view over an artifact for the layout, flow, or key handling of attn's own UI: the view opens beside your session without a web server, and what the user does in the tile can come back to you as answers. For a web page to try, something that needs icons, a text field, or a scroll area, or anything that must work on the phone as well as on a computer, publish an artifact and link it from an ask: read `attn skill --reference artifacts`. Once the user starts the view's commands, a `:::data run=` part with `every=` reruns its command on a timer, and the script hears each new value through `tile.changed` and can animate it. A script runs only while the experimental setting `scripted_tiles_enabled` is on, and `attn settings get scripted_tiles_enabled` says whether it is.
+When the user wants to explore or play with something, such as a chart that shows details under the pointer, a dashboard with its own motion, or a small game, write a view with a script part (`attn view guide script`). Choose such a view over an artifact for the layout, flow, or key handling of attn's own UI: the view opens beside your session without a web server, and what the user does in the tile can come back to you as answers. For a web page to try, something that needs icons, a text field, or a scroll area, or anything that must work on the phone as well as on a computer, publish an artifact and link it from an ask: read `attn skill --reference artifacts`. Once the user starts the view's commands, a `:::data run=` part with `every=` reruns its command on a timer, and the script hears each new value through `tile.changed` and can animate it. A script runs only while the experimental setting `scripted_tiles_enabled` is on, and `attn settings get scripted_tiles_enabled` says whether it is.
 
 Check the view before you tell the user it is ready. `attn view read --path <file.md>` lists its problems and current values. While an app window shows the tile, `attn view shot --path <file.md>` saves a picture of the view as the app draws it and answers with the picture's file, and through attn's tools with the picture itself when your harness shows pictures. `attn view press --path <file.md> <key>...` presses the tile's keys. Look at each picture, reading its file when the answer does not show it, fix what looks wrong, and take another shot after each change or press.
 
@@ -43,26 +43,9 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 | commands | `:::commands` | Defines the view's own commands, one `name: program arguments` per line. `name: confirm="Question?" program arguments` asks the user first. It draws nothing. |
 | script | `:::script file=<name.luau>` | A Luau script that draws the whole tile and hears the pointer and the keys, so the user can explore or play with it. A view runs one script and draws nothing else: beside it, a view holds only `:::data` and `:::commands` parts, and may begin with one `# Title` line, which names the tile. It needs the experimental setting `scripted_tiles_enabled`. |
 
-## Example
-
-```markdown
-# Check 12 transcripts
-
-Check each clip's transcript, and correct it where it is wrong.
-
-::::one-by-one clips.jsonl
-![{id}]({file})
-
-:::question-text transcript
-Is this what you said?
-Value: {transcript}
-:::
-::::
-```
-
 ## Views on Home
 
-Home's tiles are views. attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
+Home's tiles are views while the setting `modules_enabled` is off; with it on, Home shows module screens, which you change with `attn module edit` (`attn module guide`). attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
 
 1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.
 2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and check it as the start of this guide says.

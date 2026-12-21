@@ -40,9 +40,9 @@ func TestAnOutpostStopsAViewsStartedCommandWhenTheHomeIsGone(t *testing.T) {
 	remote := outpost.App()
 	pair.Connect()
 	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
+	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
 	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "views_enabled"
+		return protocol.Deref(m.ChangedKey) == "surfaces_enabled"
 	})
 
 	app := pair.App

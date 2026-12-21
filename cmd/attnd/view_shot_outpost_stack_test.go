@@ -30,9 +30,9 @@ func TestAViewShotFromAnOutpostSessionPutsThePictureOnTheOutpostAndAHoverReaches
 	awaitNotebookState(t, pair, protocol.OutpostNotebookStateInSync)
 	remote := outpost.App()
 	copied := remote.EventCount()
-	requireStdout(t, home.Attn("settings", "set", "views_enabled", "true"), "true")
+	requireStdout(t, home.Attn("settings", "set", "surfaces_enabled", "true"), "true")
 	testworld.AwaitSince(remote, copied, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return protocol.Deref(m.ChangedKey) == "views_enabled"
+		return protocol.Deref(m.ChangedKey) == "surfaces_enabled"
 	})
 	id := home.Spawn(pair.App, fakeagent.Claude, folder, func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
 	outpost.LaunchedCarrying(pair.App.Terminal(id))

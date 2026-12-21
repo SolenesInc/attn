@@ -19,9 +19,8 @@ var (
 	asksEnabled            = FlagField("asks_enabled", "Include ask guidance when the session launched with asks.")
 	ventEnabled            = FlagField("vent_enabled", "Include vent guidance when the session launched with usage analytics on.")
 	toolVentsEnabled       = FlagField("tool_vents_enabled", "Offer tool vents when the session launched with analytics.tool_vents on.")
-	viewsEnabled           = FlagField("views_enabled", "List views when the session launched with views_enabled on.")
 	modulesEnabled         = FlagField("modules_enabled", "List modules when the session launched with modules_enabled on.")
-	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces when the session launched with surfaces_enabled on.")
+	surfacesEnabled        = FlagField("surfaces_enabled", "List surfaces and scripted views when the session launched with surfaces_enabled on.")
 	artifactsEnabled       = FlagField("artifacts_enabled", "Offer artifacts when the session launched with artifacts_enabled on.")
 	botName                = Trimmed(TextField("bot_name", "The bot whose bot chat this session is, by its name."))
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
@@ -115,14 +114,12 @@ func attnMapNode(launch, tools bool) Node {
 		return Trim(Join("", append(parts, attnMapTable(attnMapRows, false)...)...))
 	}
 	artifactRows := []attnMapRow{{"artifact", []string{"artifact"}}}
-	viewRows := []attnMapRow{{"view", []string{"view"}}}
 	moduleRows := []attnMapRow{{"module", []string{"module"}}}
-	surfaceRows := []attnMapRow{{"surface", []string{"surface"}}}
-	everyRow := slices.Concat(attnMapRows, artifactRows, viewRows, moduleRows, surfaceRows)
+	surfaceRows := []attnMapRow{{"surface", []string{"surface"}}, {"view", []string{"view"}}}
+	everyRow := slices.Concat(attnMapRows, artifactRows, moduleRows, surfaceRows)
 	parts = append(parts, cliTeaching(attnMapPart("table"), attnMapFamilies(everyRow)...))
 	parts = append(parts, attnMapTable(attnMapRows, true)...)
 	parts = append(parts, When(Enabled(artifactsEnabled), Join("", attnMapTable(artifactRows, true)...)))
-	parts = append(parts, When(Enabled(viewsEnabled), Join("", attnMapTable(viewRows, true)...)))
 	parts = append(parts, When(Enabled(modulesEnabled), Join("", attnMapTable(moduleRows, true)...)))
 	parts = append(parts, When(Enabled(surfacesEnabled), Join("", attnMapTable(surfaceRows, true)...)))
 	return Trim(Join("", parts...))
@@ -235,7 +232,6 @@ type Launch struct {
 	Asks                   bool
 	Vent                   bool
 	ToolVents              bool
-	Views                  bool
 	Modules                bool
 	Surfaces               bool
 	Artifacts              bool
@@ -262,7 +258,6 @@ func (l Launch) Values() Values {
 		asksEnabled.Name:            strconv.FormatBool(l.Asks),
 		ventEnabled.Name:            strconv.FormatBool(l.Vent),
 		toolVentsEnabled.Name:       strconv.FormatBool(l.ToolVents),
-		viewsEnabled.Name:           strconv.FormatBool(l.Views),
 		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
 		surfacesEnabled.Name:        strconv.FormatBool(l.Surfaces),
 		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),

@@ -13,8 +13,8 @@ import (
 )
 
 func (d *Daemon) storedViewTileParams(profileID, view string) (string, error) {
-	if !d.on(setting.ViewsEnabled) {
-		return "", profiles.Errorf(profiles.CodeInvalid, "a tile shows the view %q only while the experimental setting views_enabled is on", view)
+	if !d.on(setting.SurfacesEnabled) {
+		return "", profiles.Errorf(profiles.CodeInvalid, "a tile shows the view %q only while the experimental setting surfaces_enabled is on", view)
 	}
 	if !slices.Contains(profiles.BuiltInViews, view) && !d.hasPluginView(view) {
 		if _, kept, err := d.store.KeptView(profileID, view); err != nil || !kept {

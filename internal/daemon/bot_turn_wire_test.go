@@ -144,7 +144,7 @@ func TestABotChatThatOwesATurnIsNeverInTheQueue(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	turnBotsOn(t, app)
-	setSetting(t, app, "views_enabled", "true")
+	setSetting(t, app, "surfaces_enabled", "true")
 	setSetting(t, app, "queue_mode_enabled", "true")
 	spawned, _, _ := w.RequestSpawn(app, fakeagent.Claude, w.Path("shop"))
 	ordinary := spawned.ID
