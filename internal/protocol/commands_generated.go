@@ -19,6 +19,7 @@ var CommandRuns = map[string]Locator{
 	"artifact show":           LocatorHome,
 	"artifact withdraw":       LocatorHome,
 	"ask":                     LocatorHere,
+	"tell":                    LocatorHere,
 	"ask list":                LocatorHome,
 	"ask show":                LocatorHome,
 	"ask amend":               LocatorHere,

@@ -68,6 +68,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "skill", usage: "skill [--reference <name> | --list]", summary: "print the map of what attn can do, or a capability's rules", hidden: false },
     TopLevel { name: "state", usage: "state explain <id>", summary: "replay why a session's state is what it is", hidden: false },
     TopLevel { name: "surface", usage: "surface <command>", summary: "open, read, check, press and close one-task surfaces", hidden: false },
+    TopLevel { name: "tell", usage: "tell", summary: "tell the user something that needs no answer", hidden: false },
     TopLevel { name: "terminal", usage: "terminal <command>", summary: "open a shell, read a terminal, move between desktops", hidden: false },
     TopLevel { name: "ticket", usage: "ticket", summary: "the retired name of seed; points at the seed command", hidden: true },
     TopLevel { name: "turn", usage: "turn open|settle", summary: "put yourself in the user's queue, or take yourself out", hidden: false },

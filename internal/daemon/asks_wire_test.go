@@ -33,6 +33,90 @@ Recommended: Postgres
 :::
 `
 
+const landedAsk = `Unit 3 landed on main.
+
+All four checks passed. Nothing to decide.
+`
+
+func dismissAsk(app *testworld.Peer, askID string) protocol.AskDismissResultMessage {
+	requestID := uuid.NewString()
+	return testworld.Request(app, protocol.AskDismissMessage{Cmd: protocol.CmdAskDismiss, RequestID: requestID, AskID: askID},
+		protocol.EventAskDismissResult, func(r protocol.AskDismissResultMessage) bool { return r.RequestID == requestID })
+}
+
+func TestAnAskWithoutQuestionsIsDismissedAndTellsItsAgentNothing(t *testing.T) {
+	inProcess(t, needsSteppedClock)
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		setSetting(t, app, "asks_enabled", "true")
+		asker := w.bubbleClaude(t, app, "shop")
+		app.TypeLine(asker.id, "land unit 3")
+		w.settle()
+		told, err := cli.AskOpen(protocol.SessionID(asker.id), "", landedAsk, "", w.Path("shop"))
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		questioned, err := cli.AskOpen(protocol.SessionID(asker.id), "", cacheAsk, "", w.Path("shop"))
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		asker.reply("Told you. <!-- attn:state=waiting_input -->")
+		if s := queriedSession(t, cli, asker.id); !protocol.Deref(s.TurnOwed) {
+			t.Fatalf("after its asks the agent reads %+v, want its turn waiting on the user", s)
+		}
+		given := len(asker.prompts())
+
+		if refused := dismissAsk(app, questioned.ID); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "questions") {
+			t.Fatalf("dismissing an ask with a question = %+v, want a refusal naming its questions", refused)
+		}
+		if dismissed := dismissAsk(app, told.ID); !dismissed.Success {
+			t.Fatalf("dismissing failed: %s", protocol.Deref(dismissed.Error))
+		}
+		testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+			return len(m.Asks) == 2 && m.Asks[1].ID == told.ID && m.Asks[1].Reply != nil && protocol.Deref(m.Asks[1].Reply.Dismissed)
+		})
+		if s := queriedSession(t, cli, asker.id); !protocol.Deref(s.TurnOwed) {
+			t.Fatal("dismissing one ask cleared the agent's turn while its question still waits on the user")
+		}
+		answerCacheAsk(t, app, questioned.ID)
+		w.advance(time.Second)
+		asker.reply("Postgres it is. <!-- attn:state=waiting_input -->")
+		if s := queriedSession(t, cli, asker.id); !protocol.Deref(s.TurnOwed) {
+			t.Fatalf("after its answer's run the agent reads %+v, want its turn waiting on the user", s)
+		}
+
+		last, err := cli.AskOpen(protocol.SessionID(asker.id), "", landedAsk, "", w.Path("shop"))
+		if err != nil {
+			t.Fatalf("ask: %v", err)
+		}
+		for range 2 {
+			if dismissed := dismissAsk(app, last.ID); !dismissed.Success {
+				t.Fatalf("dismissing failed: %s", protocol.Deref(dismissed.Error))
+			}
+		}
+		w.advance(15 * time.Minute)
+		if s := queriedSession(t, cli, asker.id); protocol.Deref(s.TurnOwed) || protocol.Deref(s.TurnByAgent) {
+			t.Fatalf("after its last ask was dismissed the agent reads %+v, want its turn settled and not handed back", s)
+		}
+		if took := asker.prompts()[given:]; len(took) != 1 || !strings.Contains(took[0], "Answer: Postgres") {
+			t.Fatalf("after the asks the agent was given %q, want the answer alone and nothing about a dismissal", took)
+		}
+		if left := readInbox(t, cli, asker.id, 0).Items; len(left) != 0 {
+			t.Fatalf("after the dismissals the inbox holds %+v, want nothing", left)
+		}
+		if listed, err := cli.AskList(protocol.SessionID(asker.id)); err != nil || len(listed.Asks) != 0 {
+			t.Fatalf("the agent lists %+v (%v), want no open ask", listed, err)
+		}
+		var shown protocol.AskShowResult
+		if err := cli.RunCommand("ask show", protocol.SessionID(asker.id), command.AskShowArgs{Ask: last.ID}, &shown); err != nil {
+			t.Fatalf("show: %v", err)
+		}
+		if outcome := protocol.Deref(shown.Outcome); !strings.Contains(outcome, "dismissed") || !strings.Contains(outcome, "approves nothing") {
+			t.Fatalf("the agent reads the outcome %q, want that the user dismissed it and approved nothing", outcome)
+		}
+	})
+}
+
 func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
@@ -626,7 +710,7 @@ func TestADelegatesAskIsAboutItsSeedAndItsAnswerIsTypedToTheNextTender(t *testin
 	})
 }
 
-func TestAnAgentHarvestsASeedOnlyAfterItsAskIsAnsweredAndAWitherWithdrawsTheAsk(t *testing.T) {
+func TestAHarvestWaitsForAnAsksAnswerButNotForAnAskWithoutQuestionsAndAWitherWithdrawsBoth(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app, cli := w.App(), w.Client()
 	setSetting(t, app, "asks_enabled", "true")
@@ -638,9 +722,9 @@ func TestAnAgentHarvestsASeedOnlyAfterItsAskIsAnsweredAndAWitherWithdrawsTheAsk(
 	w.Launched(string(delegated.SessionID))
 	side := plantSeedAs(t, cli, string(delegated.SessionID), "Tune the queue")
 	moveDelegationSeed(t, cli, string(delegated.SessionID), side, "tend", "")
-	ask := func(seed, named string) protocol.Ask {
+	askWith := func(seed, named, markdown string) protocol.Ask {
 		t.Helper()
-		asked, err := cli.AskOpen(delegated.SessionID, named, cacheAsk, "", cwd)
+		asked, err := cli.AskOpen(delegated.SessionID, named, markdown, "", cwd)
 		if err != nil || protocol.Deref(asked.SeedID) != seed {
 			t.Fatalf("asking about %s = %+v, %v", seed, asked, err)
 		}
@@ -649,6 +733,7 @@ func TestAnAgentHarvestsASeedOnlyAfterItsAskIsAnsweredAndAWitherWithdrawsTheAsk(
 		})
 		return *asked
 	}
+	ask := func(seed, named string) protocol.Ask { t.Helper(); return askWith(seed, named, cacheAsk) }
 	noLongerShown := func(id string) {
 		t.Helper()
 		testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
@@ -675,9 +760,25 @@ func TestAnAgentHarvestsASeedOnlyAfterItsAskIsAnsweredAndAWitherWithdrawsTheAsk(
 	if !answered.Success {
 		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
 	}
+	told := askWith(side, side, landedAsk)
 	harvested, err := cli.SeedTransition(delegated.SessionID, side, "harvest", "tuned with Postgres", false, client.SeedTransitionOptions{})
 	if err != nil || harvested.Seed.Status != "harvested" || len(harvested.ClosedAsks) != 0 {
 		t.Fatalf("harvest after the answer = %+v, %v; want it harvested with no ask withdrawn", harvested, err)
+	}
+	testworld.Await(app, protocol.EventAsksUpdated, func(m protocol.AsksUpdatedMessage) bool {
+		return len(m.Asks) == 1 && m.Asks[0].ID == told.ID && m.Asks[0].Reply == nil && protocol.Deref(m.Asks[0].Stranded)
+	})
+	if listed, err := cli.AskList(delegated.SessionID); err != nil || len(listed.Asks) != 1 || listed.Asks[0].ID != told.ID {
+		t.Fatalf("after its harvest the asker lists %+v (%v), want %s, which it can still amend or withdraw", listed, err, told.ID)
+	}
+	if dismissed := dismissAsk(app, told.ID); !dismissed.Success {
+		t.Fatalf("dismissing an ask that outlived its seed's harvest failed: %s", protocol.Deref(dismissed.Error))
+	}
+	log, err := cli.SeedNotes(delegated.SessionID, side, client.SeedNotesQuery{})
+	if err != nil || !slices.ContainsFunc(log.Notes, func(n protocol.SeedNote) bool {
+		return n.Kind == "note" && strings.Contains(n.Body, told.ID) && strings.Contains(n.Body, "dismissed")
+	}) {
+		t.Fatalf("the seed's log reads %+v (%v), want a note that the user dismissed %s", log, err, told.ID)
 	}
 
 	byUser := plantSeedAs(t, cli, string(delegated.SessionID), "Trim the logs")
@@ -691,10 +792,12 @@ func TestAnAgentHarvestsASeedOnlyAfterItsAskIsAnsweredAndAWitherWithdrawsTheAsk(
 	}
 	noLongerShown(userAsked.ID)
 
-	stakeAsk := ask(delegated.SeedID, "")
+	stakeAsk, stakeTold := ask(delegated.SeedID, ""), askWith(delegated.SeedID, "", landedAsk)
 	withered, err := cli.SeedTransition(delegated.SessionID, delegated.SeedID, "wither", "superseded", false, client.SeedTransitionOptions{})
-	if err != nil || len(withered.ClosedAsks) != 1 || withered.ClosedAsks[0] != (protocol.SeedClosedAsk{ID: stakeAsk.ID, Subject: stakeAsk.Subject}) {
-		t.Fatalf("wither = %+v, %v; want it to name %s as withdrawn", withered, err, stakeAsk.ID)
+	if err != nil || len(withered.ClosedAsks) != 2 ||
+		!slices.Contains(withered.ClosedAsks, protocol.SeedClosedAsk{ID: stakeAsk.ID, Subject: stakeAsk.Subject}) ||
+		!slices.Contains(withered.ClosedAsks, protocol.SeedClosedAsk{ID: stakeTold.ID, Subject: stakeTold.Subject}) {
+		t.Fatalf("wither = %+v, %v; want it to name %s and %s as withdrawn", withered, err, stakeAsk.ID, stakeTold.ID)
 	}
 	noLongerShown(stakeAsk.ID)
 	if after, err := cli.AskOpen(delegated.SessionID, "", cacheAsk, "", cwd); err != nil || after.SeedID != nil {
@@ -1080,8 +1183,12 @@ func TestAnAgentWaitingOnTheUserCannotLetGoOfItsSeedOrCloseItselfButItsOverseerC
 	if err != nil || seedless.SeedID != nil {
 		t.Fatalf("after its overseer parked the stake the delegate asked %+v (%v), want an ask about no seed", seedless, err)
 	}
+	told, err := cli.AskOpen(asker, "", landedAsk, "", cwd)
+	if err != nil {
+		t.Fatalf("telling the user about no seed: %v", err)
+	}
 	_, err = cli.AgentClose(string(asker), asker, "done")
-	refusedNaming("the delegate's close of itself", err, seedless)
+	refusedNaming("the delegate's close of itself", err, seedless, "yet to dismiss "+told.ID)
 	if _, err := cli.AgentClose(string(asker), "caller", "work cancelled"); err != nil {
 		t.Fatalf("the overseer's close of the delegate: %v", err)
 	}

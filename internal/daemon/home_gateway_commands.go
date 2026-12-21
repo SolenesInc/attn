@@ -30,6 +30,7 @@ var homeGatewayCommands = map[string]homeGatewayCommand{
 	"artifact_open":     homeGatewayServes((*Daemon).homeGatewayArtifactOpen, nil),
 	"ask_answer":        homeGatewayServes((*Daemon).homeGatewayAnswerAsk, askAnswerUnread),
 	"ask_command_open":  homeGatewayServes((*Daemon).homeGatewayAskCommandOpenLater, askCommandOpenUnread),
+	"ask_dismiss":       homeGatewayServes((*Daemon).homeGatewayDismissAsk, askDismissUnread),
 	"ask_image":         homeGatewayServes((*Daemon).homeGatewayAskImage, askImageUnread),
 	"ask_seed_mentions": homeGatewayServes((*Daemon).homeGatewayAskSeedMentions, askSeedMentionsUnread),
 	"chat_approve":      homeGatewayServes((*Daemon).homeGatewayChatApproveLater, chatApproveUnread),
@@ -94,6 +95,10 @@ func jsonKind(t reflect.Type) string {
 
 func askAnswerUnread(to homeGatewayAddress, why string) any {
 	return homegateway.HomeGatewayAskAnswerResult{Event: "ask_answer_result", RequestID: to.RequestID, AskID: to.AskID, Error: &why}
+}
+
+func askDismissUnread(to homeGatewayAddress, why string) any {
+	return homegateway.HomeGatewayAskDismissResult{Event: "ask_dismiss_result", RequestID: to.RequestID, AskID: to.AskID, Error: &why}
 }
 
 func askImageUnread(to homeGatewayAddress, why string) any {

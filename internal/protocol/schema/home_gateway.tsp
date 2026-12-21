@@ -17,10 +17,11 @@ using TypeSpec.JsonSchema;
 // Since api 30, module screens on the phone gain attn.appendText, ui.menu
 // width and glyph, ui.icon role-* marks, and ui.keys child-key preservation.
 // Since api 31, module screens use @attn/store, paths in parts, and the final module names.
+// Since api 32, a phone dismisses an ask without questions with ask_dismiss.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 31;
+const HOME_GATEWAY_API_VERSION = 32;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;
@@ -500,6 +501,8 @@ model HomeGatewayAskReply {
   note?: string;
   attachment_names?: string[];
   answered_at: utcDateTime;
+  // Since api 32: you dismissed the ask and sent nothing.
+  dismissed?: boolean;
 }
 
 // The earlier ask this one follows. subject, answer and answered_at are
@@ -584,6 +587,24 @@ model HomeGatewayAskAnswerResult {
   ask_id: string;
   error?: string;
   // Additive: true when the ask was already answered, withdrawn, or no longer in this profile.
+  gone?: boolean;
+}
+
+// Since api 32: clears an ask without questions and sends nothing, as the
+// desktop's ask_dismiss does. The home answers with ask_dismiss_result; error is
+// absent on success.
+model HomeGatewayAskDismissCommand {
+  cmd: "ask_dismiss";
+  request_id: string;
+  ask_id: string;
+}
+
+model HomeGatewayAskDismissResult {
+  event: "ask_dismiss_result";
+  request_id: string;
+  ask_id: string;
+  error?: string;
+  // true when the ask was already answered, withdrawn, or no longer in this profile.
   gone?: boolean;
 }
 

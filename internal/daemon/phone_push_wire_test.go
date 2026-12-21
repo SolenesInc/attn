@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1498,6 +1499,17 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 		t.Fatalf("text ask push = %+v (ask=%+v), want eligible text ask", textNote, textNote.Ask)
 	}
 
+	// An ask without questions whose whole text the push carries is dismissed from the notification.
+	told, err := cli.AskOpen(protocol.SessionID(session), "", "Unit 3 landed on main.\n\nAll **four** checks passed.\nNothing to decide.\n", "", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toldNote := phone.next()
+	if !toldNote.InlineReply || toldNote.Truncated || toldNote.Text != "Unit 3 landed on main." || toldNote.Ask == nil || !toldNote.Ask.InlineReply ||
+		toldNote.Ask.QuestionCount != 0 || toldNote.Ask.Prompt != "All four checks passed. Nothing to decide." {
+		t.Fatalf("push of an ask without questions = %+v (ask=%+v), want its whole text and inline_reply=true", toldNote, toldNote.Ask)
+	}
+
 	// Ineligible asks: multi-question, >3 choices, long choice label, non-one/text kinds, hidden markdown,
 	// question context, file reference, local image, follow-up thread, and over-budget payload.
 	if err := os.WriteFile(dir+"/shot.png", []byte("png"), 0o644); err != nil {
@@ -1522,6 +1534,10 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 		{"question context", ":::question\nProceed?\nDrops staging tables.\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
 		{"file reference", ":::question\nApprove [notes.md](notes.md)?\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
 		{"local image", "![shot](shot.png)\n\n:::question\nLooks good?\n- [ ] Yes\n- [ ] No\n:::\n", 1, false},
+		{"no question and a list", "Landed:\n\n- unit 3\n- unit 4\n", 0, false},
+		{"no question and a web link", "Unit 3 landed: [the run](https://example.com/run).\n", 0, false},
+		{"no question and a file reference", "Unit 3 landed. Read [notes.md](notes.md).\n", 0, false},
+		{"no question and more text than a notification shows", "Unit 3 landed.\n\n" + strings.Repeat("One more thing. ", 20) + "\n", 0, false},
 		{"oversized prompt drops inline_reply", ":::question\n" + strings.Repeat("Long question text ", 220) + "?\n- [ ] Yes\n- [ ] No\n:::\n", 1, true},
 	}
 	for _, tc := range ineligible {
@@ -1564,6 +1580,20 @@ func TestPhonePushInlineReplyEligibilityAndMetadata(t *testing.T) {
 		t.Fatalf("inline answer = %+v, want success without gone", res)
 	}
 	phone.expectClear(app.SelectedProfile(), "a:"+yesNo.ID)
+	if res := gw.dismiss(recAsk.ID); res.Error == nil || res.Gone != nil {
+		t.Fatalf("dismissing an ask with a question from the phone = %+v, want a refusal without gone", res)
+	}
+	for range 2 {
+		if res := gw.dismiss(toldNote.AskID); res.Error != nil || res.Gone != nil {
+			t.Fatalf("dismissing from the phone = %+v, want success", res)
+		}
+	}
+	phone.expectClear(app.SelectedProfile(), "a:"+told.ID)
+	gw.showsAsks(func(asks []homegateway.HomeGatewayAsk) bool {
+		return slices.ContainsFunc(asks, func(a homegateway.HomeGatewayAsk) bool {
+			return a.ID == told.ID && a.Reply != nil && protocol.Deref(a.Reply.Dismissed)
+		})
+	})
 	if dup := gw.answer(yesNoNote.AskID, []homegateway.HomeGatewayAskAnswer{{Key: yesNoNote.Ask.QuestionKey, Picked: []string{"No"}}}, ""); dup.Error == nil || !protocol.Deref(dup.Gone) {
 		t.Fatalf("duplicate answer = %+v, want error with gone=true", dup)
 	}

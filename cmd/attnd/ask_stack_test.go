@@ -64,6 +64,25 @@ func TestAnAgentAsksAndTheAskSurvivesADaemonRestartUntilWithdrawnThenAsksAboutAS
 		t.Errorf("attn ask list exited %d and printed %q", listed.Code, listed.Stdout)
 	}
 	refused(t, inSession(question, "ask", "--seed", untended.ID), 1, "ask: nobody is tending "+untended.ID)
+
+	news := "The cache moved to Postgres. Nothing to decide.\n"
+	refused(t, inSession(news, "ask"), 2, "If you only want to inform them, use `attn tell`")
+	refused(t, inSession(question, "tell"), 2, "To ask them something, use `attn ask`")
+	told := inSession(news, "tell", "--seed", tended.ID)
+	toldLine := regexp.MustCompile(`^Told the user in (a-[0-9a-z]{6}) about pick-cache-store: "The cache moved to Postgres\. Nothing to decide\."\. It needs no answer\. If the user writes back, attn types it into this conversation\.\n$`).FindStringSubmatch(told.Stdout)
+	if told.Code != 0 || toldLine == nil {
+		t.Fatalf("attn tell exited %d with stdout %q and stderr %q", told.Code, told.Stdout, told.Stderr)
+	}
+	if listed := inSession("", "ask", "list"); !strings.Contains(listed.Stdout, toldLine[1]+"  pick-cache-store  The cache moved to Postgres. Nothing to decide.  · needs no answer\n") {
+		t.Errorf("attn ask list printed %q, want it to say that %s needs no answer", listed.Stdout, toldLine[1])
+	}
+	if dismissed := testworld.Request(s.App(), protocol.AskDismissMessage{Cmd: protocol.CmdAskDismiss, RequestID: "read", AskID: toldLine[1]},
+		protocol.EventAskDismissResult, func(m protocol.AskDismissResultMessage) bool { return m.RequestID == "read" }); !dismissed.Success {
+		t.Fatalf("dismissing %s failed: %s", toldLine[1], protocol.Deref(dismissed.Error))
+	}
+	if shown := inSession("", "ask", "show", toldLine[1]); shown.Code != 0 || !strings.Contains(shown.Stdout, "\nclosed ") || !strings.HasSuffix(shown.Stdout, "without a reply. It answers and approves nothing.\n") {
+		t.Errorf("attn ask show of a dismissed ask exited %d and printed %q, stderr %q", shown.Code, shown.Stdout, shown.Stderr)
+	}
 	if help := s.Attn("ask", "--help"); help.Code != 0 || !strings.Contains(help.Stdout, ":::question-multi") {
 		t.Errorf("attn ask --help exited %d and printed %q", help.Code, help.Stdout)
 	}

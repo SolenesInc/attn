@@ -1,4 +1,4 @@
-🙋 The user followed up on their answer to the ask {{subject}} ({{ask_id}}).
+🙋 The user followed up on the ask {{subject}} ({{ask_id}}).
 
 {{text}}
 

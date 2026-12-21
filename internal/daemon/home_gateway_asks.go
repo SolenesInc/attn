@@ -86,7 +86,7 @@ func tooLargeAsk(full homegateway.HomeGatewayAsk, size int) homegateway.HomeGate
 		MaxFrameBytes: protocol.Ptr(cloudlink.MaxMessageBytes),
 	}
 	if full.Reply != nil {
-		out.Reply = &homegateway.HomeGatewayAskReply{Answers: []homegateway.HomeGatewayAskAnswer{}, AnsweredAt: full.Reply.AnsweredAt}
+		out.Reply = &homegateway.HomeGatewayAskReply{Answers: []homegateway.HomeGatewayAskAnswer{}, AnsweredAt: full.Reply.AnsweredAt, Dismissed: full.Reply.Dismissed}
 	}
 	return out
 }
@@ -132,6 +132,7 @@ func homeGatewayAsk(wire protocol.Ask, machines map[string]string, api int) home
 			Answers:    homeGatewayAskAnswers(wire.Reply.Answers, wire.Reply.Attachments),
 			Note:       wire.Reply.Note,
 			AnsweredAt: parseAskTime(wire.Reply.AnsweredAt),
+			Dismissed:  wire.Reply.Dismissed,
 		}
 		for _, file := range wire.Reply.Attachments {
 			out.Reply.AttachmentNames = append(out.Reply.AttachmentNames, file.Name)
@@ -224,6 +225,18 @@ func (d *Daemon) homeGatewayAnswerAsk(conn *homeGatewayConn, command homegateway
 	err := d.answerAsk(&protocol.AskAnswerMessage{AskID: command.AskID, Answers: answers, Note: command.Note, ToChief: command.ToChief, ArtifactsSeen: seen}, conn.phone.ProfileID)
 	if err != nil {
 		d.logf("asks: answer to %s from the phone refused: %v", command.AskID, err)
+		result.Error = protocol.Ptr(err.Error())
+		if errors.Is(err, errAskGone) {
+			result.Gone = protocol.Ptr(true)
+		}
+	}
+	return homeGatewaySend(conn, result)
+}
+
+func (d *Daemon) homeGatewayDismissAsk(conn *homeGatewayConn, command homegateway.HomeGatewayAskDismissCommand) error {
+	result := homegateway.HomeGatewayAskDismissResult{Event: "ask_dismiss_result", RequestID: command.RequestID, AskID: command.AskID}
+	if err := d.dismissAsk(command.AskID, conn.phone.ProfileID); err != nil {
+		d.logf("asks: dismissing %s from the phone refused: %v", command.AskID, err)
 		result.Error = protocol.Ptr(err.Error())
 		if errors.Is(err, errAskGone) {
 			result.Gone = protocol.Ptr(true)

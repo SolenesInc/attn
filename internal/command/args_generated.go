@@ -168,6 +168,7 @@ var specs = sync.OnceValue(func() map[string]spec {
 		"artifact show":           {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name an artifact artifact_list shows."}},
 		"artifact withdraw":       {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false, fixes: map[string]string{"not_found": "Name an artifact artifact_list shows.", "not_yours": "Ask the artifact's publisher or the tender of its seed to withdraw it."}},
 		"ask":                     {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
+		"tell":                    {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask list":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask show":                {needsSession: false, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
 		"ask amend":               {needsSession: true, anyone: false, sessionFlag: true, runsWithoutDaemon: false},
@@ -455,6 +456,14 @@ type ArtifactWithdrawArgs struct {
 }
 
 type AskArgs struct {
+	Markdown string `json:"markdown,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	Seed     string `json:"seed,omitempty"`
+	Re       string `json:"re,omitempty"`
+	BaseDir  string `json:"base_dir,omitempty"`
+}
+
+type TellArgs struct {
 	Markdown string `json:"markdown,omitempty"`
 	Subject  string `json:"subject,omitempty"`
 	Seed     string `json:"seed,omitempty"`

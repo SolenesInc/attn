@@ -54,9 +54,25 @@ func Reply(ask protocol.Ask, answers []protocol.AskAnswer, note string, files []
 	return text, nil
 }
 
+func AwaitsAnswer(parts []protocol.AskPart) bool { return len(Questions(parts)) > 0 }
+
+func Dismissed(ask protocol.Ask) string {
+	return prompts.RenderText("ask", "dismissed", prompts.Values{"subject": strconv.Quote(ask.Subject), "ask_id": ask.ID})
+}
+
+func Outcome(ask protocol.Ask) (string, error) {
+	if ask.Reply != nil && protocol.Deref(ask.Reply.Dismissed) {
+		return Dismissed(ask), nil
+	}
+	return Answered(ask)
+}
+
 func Answered(ask protocol.Ask) (string, error) {
 	if ask.Reply == nil {
 		return "", nil
+	}
+	if protocol.Deref(ask.Reply.Dismissed) {
+		return "Dismissed without a reply.", nil
 	}
 	questions := Questions(ask.Parts)
 	byKey, active, err := resolveAnswers(questions, ask.Reply.Answers)

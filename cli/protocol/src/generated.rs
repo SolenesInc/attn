@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "f72aa8c86e04";
+pub const PROTOCOL_VERSION: &str = "e45372f65b4e";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -990,6 +990,57 @@ pub struct AskDefault {
     pub choice: String,
     pub due_at: String,
 }
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskDismissMessage {
+    pub ask_id: String,
+    pub cmd: String,
+    pub request_id: String,
+}
+
+impl Default for AskDismissMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            cmd: "ask_dismiss".to_string(),
+            request_id: Default::default(),
+        }
+    }
+}
+
+impl AskDismissMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AskDismissResultMessage {
+    pub ask_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    pub event: String,
+    pub request_id: String,
+    pub success: bool,
+}
+
+impl Default for AskDismissResultMessage {
+    fn default() -> Self {
+        Self {
+            ask_id: Default::default(),
+            error: Default::default(),
+            event: "ask_dismiss_result".to_string(),
+            request_id: Default::default(),
+            success: Default::default(),
+        }
+    }
+}
+
+impl AskDismissResultMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskDraft {
     #[serde(deserialize_with = "null_as_default")]
@@ -1287,6 +1338,8 @@ pub struct AskReply {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<Attachment>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dismissed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1352,6 +1405,8 @@ pub struct AskShowResult {
     pub from: ActorView,
     pub held: bool,
     pub markdown: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AskThread {
@@ -19132,6 +19187,8 @@ pub struct SeedNotesResult {
 pub struct SeedOpenAsk {
     pub created_at: String,
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_no_answer: Option<bool>,
     pub subject: String,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

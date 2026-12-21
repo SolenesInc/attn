@@ -484,6 +484,18 @@ func (p *testPhone) answerToChief(askID string, answers []homegateway.HomeGatewa
 	return p.sendAnswer(homegateway.HomeGatewayAskAnswerCommand{AskID: askID, Answers: answers, ToChief: protocol.Ptr(true)})
 }
 
+func (p *testPhone) dismiss(askID string) homegateway.HomeGatewayAskDismissResult {
+	p.t.Helper()
+	requestID := uuid.NewString()
+	p.send(homegateway.HomeGatewayAskDismissCommand{Cmd: "ask_dismiss", RequestID: requestID, AskID: askID})
+	var result homegateway.HomeGatewayAskDismissResult
+	p.next("ask_dismiss_result", &result)
+	if result.RequestID != requestID {
+		p.t.Fatalf("dismiss result %+v, want request %s", result, requestID)
+	}
+	return result
+}
+
 func (p *testPhone) sendAnswer(command homegateway.HomeGatewayAskAnswerCommand) homegateway.HomeGatewayAskAnswerResult {
 	p.t.Helper()
 	requestID := uuid.NewString()

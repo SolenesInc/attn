@@ -698,6 +698,52 @@
     ],
     "type": "object"
   },
+  "HomeGatewayAskDismissCommand": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "cmd": {
+        "const": "ask_dismiss",
+        "type": "string"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "cmd",
+      "request_id",
+      "ask_id"
+    ],
+    "type": "object"
+  },
+  "HomeGatewayAskDismissResult": {
+    "properties": {
+      "ask_id": {
+        "type": "string"
+      },
+      "error": {
+        "type": "string"
+      },
+      "event": {
+        "const": "ask_dismiss_result",
+        "type": "string"
+      },
+      "gone": {
+        "type": "boolean"
+      },
+      "request_id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "event",
+      "request_id",
+      "ask_id"
+    ],
+    "type": "object"
+  },
   "HomeGatewayAskEvent": {
     "properties": {
       "ask": {
@@ -935,6 +981,9 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "dismissed": {
+        "type": "boolean"
       },
       "note": {
         "type": "string"

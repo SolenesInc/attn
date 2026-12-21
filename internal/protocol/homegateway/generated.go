@@ -416,6 +416,34 @@ type HomeGatewayAskDefault struct {
 	DueAt time.Time `json:"due_at"`
 }
 
+type HomeGatewayAskDismissCommand struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type HomeGatewayAskDismissResult struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Gone corresponds to the JSON schema field "gone".
+	Gone *bool `json:"gone,omitempty,omitzero"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
 type HomeGatewayAskEvent struct {
 	// Ask corresponds to the JSON schema field "ask".
 	Ask HomeGatewayAsk `json:"ask"`
@@ -560,6 +588,9 @@ type HomeGatewayAskReply struct {
 
 	// AttachmentNames corresponds to the JSON schema field "attachment_names".
 	AttachmentNames []string `json:"attachment_names,omitempty,omitzero"`
+
+	// Dismissed corresponds to the JSON schema field "dismissed".
+	Dismissed *bool `json:"dismissed,omitempty,omitzero"`
 
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`

@@ -246,7 +246,7 @@ func (set *agentToolServers) notServed(tool string) string {
 		}
 		return fmt.Sprintf("attn's commands are functions of a script. Call %[1]s with the script %[2]s({...}); skill({command: %[2]q}) prints its arguments.", runsIt, tool)
 	}
-	return "attn serves attn_record, attn_do, ask and skill. attn_record and attn_do run a script of attn's commands; skill() prints what attn can do and skill({command: \"seed\"}) a family's functions."
+	return "attn serves attn_record, attn_do, ask, tell and skill. attn_record and attn_do run a script of attn's commands; skill() prints what attn can do and skill({command: \"seed\"}) a family's functions."
 }
 
 func parsedSchema(tool string, raw json.RawMessage) *mcpserver.Schema {

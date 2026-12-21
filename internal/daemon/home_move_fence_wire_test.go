@@ -233,7 +233,7 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 
 			var askRes protocol.Ask
 			if err := cli.RunCommand("ask", protocol.SessionID(liveSession), command.AskArgs{
-				Markdown: "Should we ship?",
+				Markdown: ":::question\nShould we ship?\n:::\n",
 				BaseDir:  w.Dir,
 			}, &askRes); err == nil || !strings.Contains(err.Error(), tc.wantRefusalSub) {
 				t.Fatalf("ask command under %s = %v, want refusal mentioning %q", tc.name, err, tc.wantRefusalSub)

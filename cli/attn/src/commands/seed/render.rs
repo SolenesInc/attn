@@ -1228,9 +1228,14 @@ fn open_asks(out: &mut String, asks: &[SeedOpenAsk]) {
     }
     out.push('\n');
     for ask in asks {
+        let waits = if ask.needs_no_answer == Some(true) {
+            "needs no answer"
+        } else {
+            "waits on the user"
+        };
         let _ = writeln!(
             out,
-            "asks  {}  {} · open {} · waits on the user",
+            "asks  {}  {} · open {} · {waits}",
             ask.id,
             quote(ask.subject.as_bytes()),
             last_active(&ask.created_at)

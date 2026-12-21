@@ -54,7 +54,7 @@ type AskAmendment struct {
 
 const (
 	askedColumns = "id, session_id, address, subject, markdown, base_dir, host, cwd, created_at, re_ask_id, re_subject, re_answer, re_answered_at"
-	askColumns   = askedColumns + ", answered_at, answers, note, COALESCE((SELECT draft FROM ask_drafts WHERE ask_id = asks.id), '')"
+	askColumns   = askedColumns + ", answered_at, answers, note, dismissed, COALESCE((SELECT draft FROM ask_drafts WHERE ask_id = asks.id), '')"
 )
 
 const openAsk = "answered_at = ''"
@@ -140,6 +140,10 @@ func (s *Store) askExists(query string, args ...any) (bool, error) {
 	var exists bool
 	err := s.home.db.QueryRow(query, args...).Scan(&exists)
 	return exists, err
+}
+
+func (s *Store) AsksTo(to who.Address) ([]Ask, error) {
+	return s.queryAsks("SELECT "+askColumns+" FROM asks WHERE address = ? ORDER BY created_at, id", to.String())
 }
 
 func (s *Store) OpenAsksTo(to who.Address) ([]Ask, error) {
@@ -357,7 +361,7 @@ func (s *Store) CloseAsk(id string, facts ...BusEvent) error {
 	return tx.Commit()
 }
 
-func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer inbox.Item, at time.Time, facts ...BusEvent) error {
+func (s *Store) ReplyToAsk(profileID, id string, reply protocol.AskReply, answer *inbox.Item, at time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.home.db == nil {
@@ -368,10 +372,7 @@ func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer 
 		return err
 	}
 	defer tx.Rollback()
-	if err := replyToAsk(tx, profileID, id, reply, at); err != nil {
-		return err
-	}
-	if err := putInbox(tx, answer, at); err != nil {
+	if err := replyToAsk(tx, profileID, id, reply, answer, at); err != nil {
 		return err
 	}
 	if _, err := appendBusEventsWith(tx, facts, at); err != nil {
@@ -380,12 +381,9 @@ func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer 
 	return tx.Commit()
 }
 
-func (s *Store) AnswerAskWithNote(profileID, id string, reply protocol.AskReply, answer inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time, extra ...BusEvent) (DocumentWriteResult, []int64, error) {
+func (s *Store) ReplyToAskWithNote(profileID, id string, reply protocol.AskReply, answer *inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time, extra ...BusEvent) (DocumentWriteResult, []int64, error) {
 	results, eventSeqs, err := s.commitDocumentWrites([]DocumentCommit{{Write: note, Fact: fact}}, events, now, true, func(tx *sql.Tx) (bool, error) {
-		if err := replyToAsk(tx, profileID, id, reply, now); err != nil {
-			return true, err
-		}
-		if err := putInbox(tx, answer, now); err != nil {
+		if err := replyToAsk(tx, profileID, id, reply, answer, now); err != nil {
 			return true, err
 		}
 		_, err := appendBusEventsWith(tx, extra, now)
@@ -397,13 +395,13 @@ func (s *Store) AnswerAskWithNote(profileID, id string, reply protocol.AskReply,
 	return results[0], eventSeqs, nil
 }
 
-func replyToAsk(tx *sql.Tx, profileID, id string, reply protocol.AskReply, at time.Time) error {
+func replyToAsk(tx *sql.Tx, profileID, id string, reply protocol.AskReply, answer *inbox.Item, at time.Time) error {
 	answers, err := json.Marshal(reply.Answers)
 	if err != nil {
 		return err
 	}
-	if err := expectOpenAsk(tx.Exec("UPDATE asks SET answered_at = ?, answers = ?, note = ? WHERE id = ? AND "+openAsk,
-		at.UTC().Format(sortableTimeFormat), string(answers), protocol.Deref(reply.Note), id)); err != nil {
+	if err := expectOpenAsk(tx.Exec("UPDATE asks SET answered_at = ?, answers = ?, note = ?, dismissed = ? WHERE id = ? AND "+openAsk,
+		at.UTC().Format(sortableTimeFormat), string(answers), protocol.Deref(reply.Note), protocol.Deref(reply.Dismissed), id)); err != nil {
 		return err
 	}
 	if _, err := tx.Exec("DELETE FROM ask_drafts WHERE ask_id = ?", id); err != nil {
@@ -416,8 +414,13 @@ func replyToAsk(tx *sql.Tx, profileID, id string, reply protocol.AskReply, at ti
 	if err := commitAttachments(tx, profileID, protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindAsk, ID: id}, ids); err != nil {
 		return err
 	}
-	_, err = tx.Exec("UPDATE attachments SET state = 'discarded' WHERE profile_id = ? AND owner_kind = 'ask' AND owner_id = ? AND state IN ('staged', 'ready')", profileID, id)
-	return err
+	if _, err := tx.Exec("UPDATE attachments SET state = 'discarded' WHERE profile_id = ? AND owner_kind = 'ask' AND owner_id = ? AND state IN ('staged', 'ready')", profileID, id); err != nil {
+		return err
+	}
+	if answer == nil {
+		return nil
+	}
+	return putInbox(tx, *answer, at)
 }
 
 func expectOpenAsk(result sql.Result, err error) error {
@@ -486,30 +489,26 @@ func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]s
 	return ids, nil
 }
 
-func (s *Store) CloseAsksTo(to who.Address, closedFact ...string) ([]string, error) {
+func (s *Store) CloseAsks(ids []string, closedFact string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.home.db == nil {
-		return nil, nil
+	if s.home.db == nil || len(ids) == 0 {
+		return nil
 	}
 	tx, err := s.home.db.Begin()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	ids, err := closeAsksTo(tx, to)
-	if err != nil {
-		return nil, err
-	}
-	if len(closedFact) > 0 {
-		if err := appendFactsForIDs(tx, closedFact[0], ids, time.Now()); err != nil {
-			return nil, err
+	for _, id := range ids {
+		if _, err := tx.Exec("DELETE FROM asks WHERE id = ?", id); err != nil {
+			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, err
+	if err := appendFactsForIDs(tx, closedFact, ids, time.Now()); err != nil {
+		return err
 	}
-	return ids, nil
+	return tx.Commit()
 }
 
 func closeAsksTo(db rowsQuerier, to who.Address) ([]string, error) {
@@ -536,8 +535,9 @@ func deleteAsks(db rowsQuerier, query string, args ...any) ([]string, error) {
 func scanAsk(row interface{ Scan(...any) error }) (Ask, error) {
 	var a Ask
 	var address, reAskID, reSubject, reAnswer, reAnsweredAt, answeredAt, answers, note, draft string
+	var dismissed bool
 	if err := row.Scan(&a.ID, &a.SessionID, &address, &a.Subject, &a.Markdown, &a.BaseDir, &a.Host, &a.Cwd, &a.CreatedAt,
-		&reAskID, &reSubject, &reAnswer, &reAnsweredAt, &answeredAt, &answers, &note, &draft); err != nil {
+		&reAskID, &reSubject, &reAnswer, &reAnsweredAt, &answeredAt, &answers, &note, &dismissed, &draft); err != nil {
 		return Ask{}, err
 	}
 	if draft != "" {
@@ -564,6 +564,9 @@ func scanAsk(row interface{ Scan(...any) error }) (Ask, error) {
 	}
 	if note != "" {
 		a.Reply.Note = &note
+	}
+	if dismissed {
+		a.Reply.Dismissed = &dismissed
 	}
 	return a, nil
 }

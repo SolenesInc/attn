@@ -23,6 +23,7 @@ import (
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/prompts"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
@@ -321,7 +322,7 @@ const (
 
 func (d *Daemon) askReach(sessionID protocol.SessionID, held func(who.Address) bool, a shownAsk) askReach {
 	switch {
-	case held(a.stored.To):
+	case held(a.stored.To), d.askerOf(a.stored) == who.Session(sessionID):
 		return askHeld
 	case a.profileID != "" && (gardenStanding{daemon: d, profileID: a.profileID}).Oversees(who.Session(sessionID).Actor(), d.askerOf(a.stored)):
 		return askOverseen
@@ -331,10 +332,14 @@ func (d *Daemon) askReach(sessionID protocol.SessionID, held func(who.Address) b
 
 func (d *Daemon) askerOf(a store.Ask) who.Party {
 	if seedID, ok := a.To.TenderOf(); ok {
-		if seed, _, err := d.readSeed(seedID); err == nil {
+		seed, _, err := d.readSeed(seedID)
+		if err != nil {
+			return who.Party{}
+		}
+		if !seed.Tender.IsZero() {
 			return seed.Tender
 		}
-		return who.Party{}
+		return who.Session(a.SessionID)
 	}
 	if key, ok := a.To.Member(); ok {
 		return who.Member(key)
@@ -364,12 +369,20 @@ func (d *Daemon) askList(sessionID protocol.SessionID) (*protocol.AskListResult,
 }
 
 func (d *Daemon) reachableOpenAsk(sessionID protocol.SessionID, askID string) (shownAsk, askReach, error) {
-	unreachable := fmt.Errorf("%s is not an open ask of this session or of an agent it oversees", askID)
+	shown, reach, err := d.reachableAsk(sessionID, askID)
+	if err == nil && shown.stored.Reply != nil {
+		return shownAsk{}, askOutOfReach, protocol.Refuse(protocol.RefusalWrongState, "%s is no longer open; read what became of it with `{attn ask show %s}`", askID, askID)
+	}
+	return shown, reach, err
+}
+
+func (d *Daemon) reachableAsk(sessionID protocol.SessionID, askID string) (shownAsk, askReach, error) {
+	unreachable := fmt.Errorf("%s is not an open ask of this session or of an agent it oversees, nor one that closed in the last day", askID)
 	profileID, err := d.store.SessionProfileID(sessionID)
 	if err != nil {
 		return shownAsk{}, askOutOfReach, unreachable
 	}
-	stored, err := d.profileStore(profileID).GetOpenAsk(strings.TrimSpace(askID))
+	stored, err := d.profileStore(profileID).GetAsk(strings.TrimSpace(askID))
 	if err != nil {
 		return shownAsk{}, askOutOfReach, unreachable
 	}
@@ -385,12 +398,16 @@ func (d *Daemon) reachableOpenAsk(sessionID protocol.SessionID, askID string) (s
 }
 
 func (d *Daemon) askShow(sessionID protocol.SessionID, askID string) (*protocol.AskShowResult, error) {
-	shown, reach, err := d.reachableOpenAsk(sessionID, askID)
+	shown, reach, err := d.reachableAsk(sessionID, askID)
+	if err != nil {
+		return nil, err
+	}
+	outcome, err := ask.Outcome(shown.wire)
 	if err != nil {
 		return nil, err
 	}
 	return &protocol.AskShowResult{
-		Ask: shown.wire, Markdown: shown.stored.Markdown, From: d.actorView(d.askerOf(shown.stored).Actor()), Held: reach == askHeld,
+		Ask: shown.wire, Markdown: shown.stored.Markdown, Outcome: optionalText(outcome), From: d.actorView(d.askerOf(shown.stored).Actor()), Held: reach == askHeld,
 	}, nil
 }
 
@@ -439,7 +456,7 @@ func (d *Daemon) seedOpenAsks(seedID string) []protocol.SeedOpenAsk {
 	}
 	open := make([]protocol.SeedOpenAsk, 0, len(asks))
 	for _, a := range asks {
-		open = append(open, protocol.SeedOpenAsk{ID: a.ID, Subject: a.Subject, CreatedAt: a.CreatedAt})
+		open = append(open, protocol.SeedOpenAsk{ID: a.ID, Subject: a.Subject, CreatedAt: a.CreatedAt, NeedsNoAnswer: optionalTrue(!awaitsAnswer(a))})
 	}
 	return open
 }
@@ -541,9 +558,10 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
-		err = d.noteAnswer(profileID, stored.ID, seedID, reply, answer, text, closedFact)
+		note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: text}
+		err = d.replyToAskWithNote(profileID, stored.ID, reply, &answer, note, closedFact)
 	} else {
-		err = d.profileStore(profileID).AnswerAsk(stored.ID, reply, answer, time.Now(), closedFact)
+		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, &answer, time.Now(), closedFact)
 	}
 	if errors.Is(err, store.ErrAskNotOpen) || errors.Is(err, store.ErrInboxItemExists) {
 		if submission != "" && d.answerAlreadyCommitted(profileID, stored.ID, submission) {
@@ -653,12 +671,92 @@ func (d *Daemon) answerFiles(profileID, askID string, ids []string) ([]protocol.
 	return files, nil
 }
 
-func (d *Daemon) noteAnswer(profileID, askID, seedID string, reply protocol.AskReply, answer inbox.Item, body string, extra ...store.BusEvent) error {
-	note := garden.Note{Seed: seedID, Kind: garden.NoteKindAnswer, Body: body}
+func (d *Daemon) replyToAskWithNote(profileID, askID string, reply protocol.AskReply, answer *inbox.Item, note garden.Note, extra ...store.BusEvent) error {
 	_, _, err := d.mintAndWriteNote(note, false, "", func(write store.DocumentWrite, fact store.BusEvent, events []store.BusEvent, now time.Time) (store.DocumentWriteResult, []int64, error) {
-		return d.profileStore(profileID).AnswerAskWithNote(askID, reply, answer, write, fact, events, now, extra...)
+		return d.profileStore(profileID).ReplyToAskWithNote(askID, reply, answer, write, fact, events, now, extra...)
 	})
 	return err
+}
+
+func (d *Daemon) handleAskDismiss(client *wsClient, msg *protocol.AskDismissMessage) {
+	result := protocol.AskDismissResultMessage{Event: protocol.EventAskDismissResult, RequestID: msg.RequestID, AskID: msg.AskID}
+	if err := d.dismissAsk(msg.AskID, client.selectedProfile()); err != nil {
+		d.logf("asks: dismissing %s refused: %v", msg.AskID, err)
+		result.Error = protocol.Ptr(err.Error())
+	} else {
+		result.Success = true
+	}
+	d.sendToClient(client, result)
+}
+
+var errAskHasQuestions = errors.New("this ask has questions, so it takes an answer; it cannot be dismissed")
+
+func (d *Daemon) dismissAsk(askID, profileID string) error {
+	stored, err := d.profileStore(profileID).GetAsk(strings.TrimSpace(askID))
+	if errors.Is(err, store.ErrAskGone) || profiles.CodeOf(err) == profiles.CodeCrossProfile {
+		return errAskGone
+	}
+	if err != nil {
+		return err
+	}
+	shown, err := d.readAsk(stored)
+	switch {
+	case err != nil:
+		return err
+	case !askShownIn(profileID, shown.profileID):
+		return errAskGone
+	case stored.Reply != nil && protocol.Deref(stored.Reply.Dismissed):
+		return nil
+	case stored.Reply != nil:
+		return errAskGone
+	case ask.AwaitsAnswer(shown.wire.Parts):
+		return errAskHasQuestions
+	}
+	if err := d.commitDismissal(profileID, stored, shown.wire); err != nil {
+		return err
+	}
+	d.announceCommitted()
+	d.settleDismissedAsker(profileID, stored.SessionID)
+	return nil
+}
+
+func (d *Daemon) commitDismissal(profileID string, stored store.Ask, wire protocol.Ask) error {
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
+	reply := protocol.AskReply{Answers: []protocol.AskAnswer{}, Dismissed: protocol.Ptr(true)}
+	closedFact := busFact(FactAskClosed, stored.ID)
+	var err error
+	if seedID, seed := stored.To.TenderOf(); seed {
+		note := garden.Note{Seed: seedID, Kind: garden.NoteKindNote, Body: ask.Dismissed(wire)}
+		err = d.replyToAskWithNote(profileID, stored.ID, reply, nil, note, closedFact)
+	} else {
+		err = d.profileStore(profileID).ReplyToAsk(stored.ID, reply, nil, time.Now(), closedFact)
+	}
+	if errors.Is(err, store.ErrAskNotOpen) {
+		return errAskGone
+	}
+	if err != nil {
+		return fmt.Errorf("save the dismissal: %w", err)
+	}
+	return nil
+}
+
+func (d *Daemon) settleDismissedAsker(profileID string, asker protocol.SessionID) {
+	session := d.profileStore(profileID).GetSession(asker)
+	if session == nil || session.State == protocol.SessionStatePendingApproval {
+		return
+	}
+	open, err := d.profileStore(profileID).OpenAsksFrom(asker)
+	if err != nil {
+		d.logf("asks: reading the other open asks of %s: %v", asker, err)
+		return
+	}
+	if len(open) > 0 {
+		return
+	}
+	if err := d.closeTurn(asker, sessionmonitor.Settle); err != nil {
+		d.logf("asks: settling %s after its ask was dismissed: %v", asker, err)
+	}
 }
 
 func (d *Daemon) handleAskFollowUp(client *wsClient, msg *protocol.AskFollowUpMessage) {
@@ -828,10 +926,34 @@ func (d *Daemon) refuseReleaseWithOpenAsks(seedID, then string) error {
 	if err != nil {
 		return fmt.Errorf("reading the open asks about %s: %w", seedID, err)
 	}
+	asks = slices.DeleteFunc(asks, func(a store.Ask) bool { return !awaitsAnswer(a) })
 	if len(asks) > 0 {
 		return &openAsksError{seedID: seedID, then: then, asks: asks}
 	}
 	return nil
+}
+
+func awaitsAnswer(a store.Ask) bool {
+	parts, err := ask.Read(a.Markdown, time.Time{})
+	return err != nil || ask.AwaitsAnswer(parts)
+}
+
+func holdsItsSession(a store.Ask) bool {
+	_, diesWithSession := a.To.Session()
+	return a.Reply == nil && (diesWithSession || awaitsAnswer(a))
+}
+
+func undismissedNote(asks []store.Ask) string {
+	var ids []string
+	for _, a := range asks {
+		if !awaitsAnswer(a) {
+			ids = append(ids, a.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(". The user has yet to dismiss %s, which needs no answer and goes away with this session", strings.Join(ids, ", "))
 }
 
 type heldAsksError struct {
@@ -853,7 +975,7 @@ func (e *heldAsksError) Mentioned() string {
 		}
 	}
 	return fmt.Sprintf("this session has %d open ask(s) to the user: %s. A session that waits on the user stays open, so the user can find it: end your turn, and attn types the answer into this conversation. If the user told you to close and the ask is about %s, run `{attn seed wait %s -m \"…\" --in <duration> --stay}`, then `{attn agent close --self -m \"…\"}`",
-		len(asks), strings.Join(asks, ", "), e.waitSeedID, e.waitSeedID)
+		len(asks), strings.Join(asks, ", "), e.waitSeedID, e.waitSeedID) + undismissedNote(e.asks)
 }
 
 func (d *Daemon) refuseClosingWaitWithHeldAsks(sessionID protocol.SessionID, waitSeedID string) error {
@@ -864,7 +986,7 @@ func (d *Daemon) refuseClosingWaitWithHeldAsks(sessionID protocol.SessionID, wai
 	held := d.askAddressHeldBy(sessionID)
 	var open []store.Ask
 	for _, a := range stored {
-		if a.Reply == nil && held(a.To) {
+		if holdsItsSession(a) && held(a.To) {
 			open = append(open, a)
 		}
 	}
@@ -876,19 +998,29 @@ func (d *Daemon) refuseClosingWaitWithHeldAsks(sessionID protocol.SessionID, wai
 
 func (d *Daemon) closeSeedAsks(seed garden.Seed, by who.Actor) []protocol.SeedClosedAsk {
 	to := who.ToTenderOf(seed.ID)
-	open, err := d.store.OpenAsksTo(to)
+	asks, err := d.store.AsksTo(to)
 	if err != nil {
-		d.logf("asks: reading the open asks to %s: %v", to, err)
+		d.logf("asks: reading the asks to %s: %v", to, err)
+		return nil
 	}
-	ids, err := d.store.CloseAsksTo(to, FactAskClosed)
-	if err != nil {
+	if seed.Status == garden.StatusHarvested {
+		asks = slices.DeleteFunc(asks, func(a store.Ask) bool { return !awaitsAnswer(a) })
+	}
+	ids := make([]string, len(asks))
+	for i, a := range asks {
+		ids[i] = a.ID
+	}
+	if err := d.store.CloseAsks(ids, FactAskClosed); err != nil {
 		d.logf("asks: closing the asks to %s: %v", to, err)
+		return nil
 	}
 	d.announceClosedAsks(ids)
 	var closed []protocol.SeedClosedAsk
-	for _, ask := range open {
-		closed = append(closed, protocol.SeedClosedAsk{ID: ask.ID, Subject: ask.Subject})
-		d.tellAskerOfClosedSeed(ask, seed, by)
+	for _, a := range asks {
+		if a.Reply == nil {
+			closed = append(closed, protocol.SeedClosedAsk{ID: a.ID, Subject: a.Subject})
+			d.tellAskerOfClosedSeed(a, seed, by)
+		}
 	}
 	return closed
 }
@@ -971,7 +1103,7 @@ func (e *strandedAsksError) Mentioned() string {
 		}
 	}
 	return fmt.Sprintf("closing this session leaves %d open ask(s) to the user with no agent to take the answer: %s. A session that waits on the user stays open, so the user can find it: end your turn, and attn types the answer into this conversation. Withdraw an ask that no longer matters with `{attn ask close <id>}`",
-		len(asks), strings.Join(asks, ", "))
+		len(asks), strings.Join(asks, ", ")) + undismissedNote(e.asks)
 }
 
 func (d *Daemon) refuseStrandingSelfClose(sessionID protocol.SessionID) error {
@@ -982,7 +1114,7 @@ func (d *Daemon) refuseStrandingSelfClose(sessionID protocol.SessionID) error {
 	held := d.askAddressHeldBy(sessionID)
 	var stranded []store.Ask
 	for _, a := range stored {
-		if a.Reply == nil && held(a.To) && d.askStranded(a, sessionID) {
+		if holdsItsSession(a) && held(a.To) && d.askStranded(a, sessionID) {
 			stranded = append(stranded, a)
 		}
 	}

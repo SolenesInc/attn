@@ -9844,9 +9844,43 @@
           }
         },
         {
+          "id": "dismissed",
+          "delivery": "message_fragment",
+          "description": "That the user dismissed an ask without questions. It is a note on the ask's seed, and what attn ask show says of the ask afterward. No agent is woken with it.",
+          "body": {
+            "kind": "text",
+            "id": "ask.dismissed",
+            "source": "content/ask/dismissed.md",
+            "bindings": [
+              {
+                "name": "subject",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "subject",
+                    "kind": "text",
+                    "description": "Quoted ask subject."
+                  }
+                }
+              },
+              {
+                "name": "ask_id",
+                "node": {
+                  "kind": "input",
+                  "field": {
+                    "name": "ask_id",
+                    "kind": "text",
+                    "description": "Ask ID."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
           "id": "follow-up",
           "delivery": "inbox_content",
-          "description": "The user's follow-up on an ask they already answered, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.",
+          "description": "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.",
           "body": {
             "kind": "text",
             "id": "ask.follow-up",
@@ -12796,5 +12830,5 @@
       ]
     }
   ],
-  "definitions_hash": "41a77304557d9b111088a4dc05732f80c2ff3467107128475efe8f5cec5c4d50"
+  "definitions_hash": "d391b826c25cf3b793d92b36e77d9bc0e427eab9ea39dfd73a90ab36ac9ce356"
 }

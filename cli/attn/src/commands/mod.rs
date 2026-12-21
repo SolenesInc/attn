@@ -37,6 +37,7 @@ pub mod skill;
 pub mod state;
 pub mod support;
 pub mod surface;
+pub mod tell;
 pub mod terminal;
 pub mod ticket;
 pub mod top_level;

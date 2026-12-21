@@ -2,8 +2,8 @@ use crate::commands::{
     Run, Stop, activity, agent, artifact, ask, automation, bot, brout, browser, callout, codex,
     conversation, crew, delegate, doc, enrollment, guide, handoff, home, instance_env,
     instance_resolve, journal, list, machine, model, module, nav, onboarding, open, pr, presence,
-    print_stdout, review, seed, send, session, settings, skill, state, surface, terminal, ticket,
-    top_level, turn, vent, view, workflow, worktree,
+    print_stdout, review, seed, send, session, settings, skill, state, surface, tell, terminal,
+    ticket, top_level, turn, vent, view, workflow, worktree,
 };
 use crate::hooks::{COMMANDS, Failure, Hook, terminal_from_env};
 use crate::instance::Paths;
@@ -86,6 +86,7 @@ fn native_command(name: &str, verb: Option<&str>, argv: &[OsString]) -> Option<N
         ("onboarding", _) => native(onboarding::run, true),
         ("handoff", _) => native(handoff::run, true),
         ("ask", _) => native(ask::run, true),
+        ("tell", _) => native(tell::run, true),
         ("delegate", _) => native(delegate::run, true),
         ("doc", _) => native(doc::run, true),
         ("pr", Some("wait-ready")) if !pr::asks_for_help(&argv[2..]) => return None,

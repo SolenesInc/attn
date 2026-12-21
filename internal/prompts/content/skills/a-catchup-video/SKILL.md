@@ -42,7 +42,7 @@ Because terminal and chat tiles do not play `.mp4` inline:
 2. When `artifacts_enabled` is on and it fits, write a minimal self-contained HTML page beside the `.mp4` with a responsive `<video controls autoplay muted playsinline loop>` player and publish it with `attn artifact publish <file.html> --name catchup-video` (or `artifact_publish({path, name: "catchup-video"})`).
 3. Otherwise keep the `.mp4` outside the tracked tree, share its path in the reply/ask, and open it locally (`open` on macOS, `xdg-open` on Linux) only when you share the user's machine and display.
 
-Deliver the resulting `[Watch catchup video](attn://artifact/<id>)` link (or local path) and waiting calls using Catch up's delivery rules (`ask`, informational `ask`, or `attn open`).
+Deliver the resulting `[Watch catchup video](attn://artifact/<id>)` link (or local path) and waiting calls using Catch up's delivery rules (`ask`, `tell`, or `attn open`).
 
 Adapted from
 [ketchup-video](https://github.com/cursor/plugins/blob/main/pstack/skills/ketchup-video/SKILL.md)

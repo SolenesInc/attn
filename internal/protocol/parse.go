@@ -61,6 +61,7 @@ var messageDecoders = map[string]func([]byte) (any, error){
 	CmdAskOpen:                    decodeInto[AskOpenMessage],
 	CmdAskAmend:                   decodeInto[AskAmendMessage],
 	CmdAskAnswer:                  decodeInto[AskAnswerMessage],
+	CmdAskDismiss:                 decodeInto[AskDismissMessage],
 	CmdAskFollowUp:                decodeInto[AskFollowUpMessage],
 	CmdAskDraftSave:               decodeInto[AskDraftSaveMessage],
 	CmdViewAnswer:                 decodeInto[ViewAnswerMessage],

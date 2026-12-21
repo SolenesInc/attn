@@ -23,7 +23,7 @@ Link a file with `[name](path)`. A relative path resolves where the ask's images
 
 Put a command the user may want to run, such as one whose output the answer rests on, in a fenced `sh` block in the ask's body, not in a question's context lines. One block can hold a short sequence of commands, one per line. After the language, write the machine path of the machine and folder it runs in, `<machine>:<folder>`, even when that is where you work: ```` ```sh studio:~/shop ````. attn refuses a shell block without one, and names the machines it knows. The user runs the block with one press, in a terminal beside the question, and it starts at once, so write only commands you would run yourself.
 
-Put the block and the question it informs in the same ask, and ask the question now even when its answer depends on the run: the user runs the block before answering. An ask with no question block just informs the user, and you cannot add a question to an open ask later. While the ask is open, attn sends each run's exit status and duration to your inbox, and the answer lists every run. Do not ask the user to say that they ran the block, to paste its output, or to attach a file that `file=<path>` can carry, not even as a fallback: if attn cannot carry the file, it tells you why.
+Put the block and the question it informs in the same ask, and ask the question now even when its answer depends on the run: the user runs the block before answering. You cannot add a question to an open ask later. While the ask is open, attn sends each run's exit status and duration to your inbox, and the answer lists every run. Do not ask the user to say that they ran the block, to paste its output, or to attach a file that `file=<path>` can carry, not even as a fallback: if attn cannot carry the file, it tells you why.
 
 After the machine path, a block takes these optional words:
 
@@ -37,7 +37,7 @@ After you ask, carry on with work that does not depend on the answer. When none 
 
 ## Question blocks
 
-Write questions inside fenced blocks closed by `:::`. An ask with no question block just informs the user.
+Write questions inside fenced blocks closed by `:::`. An ask holds at least one. To tell the user something that needs no answer, use `attn tell`, which takes no question blocks.
 
 - `:::question [key]`: pick one choice (`- [ ] label` or `- [ ] label — why`). A `:::question` with no choices takes a written answer.
 - `:::question-multi [key]`: pick any number of choices.

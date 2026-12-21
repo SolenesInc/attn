@@ -651,18 +651,18 @@ func (p ProfileStore) SaveAskDraft(id string, draft protocol.AskDraft, at time.T
 	return p.store.SaveAskDraft(id, draft, at)
 }
 
-func (p ProfileStore) AnswerAsk(id string, reply protocol.AskReply, answer inbox.Item, at time.Time, facts ...BusEvent) error {
+func (p ProfileStore) ReplyToAsk(id string, reply protocol.AskReply, answer *inbox.Item, at time.Time, facts ...BusEvent) error {
 	if _, err := p.GetOpenAsk(id); err != nil {
 		return err
 	}
-	return p.store.AnswerAsk(p.profileID, id, reply, answer, at, facts...)
+	return p.store.ReplyToAsk(p.profileID, id, reply, answer, at, facts...)
 }
 
-func (p ProfileStore) AnswerAskWithNote(id string, reply protocol.AskReply, answer inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time, extra ...BusEvent) (DocumentWriteResult, []int64, error) {
+func (p ProfileStore) ReplyToAskWithNote(id string, reply protocol.AskReply, answer *inbox.Item, note DocumentWrite, fact BusEvent, events []BusEvent, now time.Time, extra ...BusEvent) (DocumentWriteResult, []int64, error) {
 	if _, err := p.GetOpenAsk(id); err != nil {
 		return DocumentWriteResult{}, nil, err
 	}
-	return p.store.AnswerAskWithNote(p.profileID, id, reply, answer, note, fact, events, now, extra...)
+	return p.store.ReplyToAskWithNote(p.profileID, id, reply, answer, note, fact, events, now, extra...)
 }
 
 func (p ProfileStore) CloseAsk(id string, facts ...BusEvent) error {

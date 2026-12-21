@@ -1,14 +1,15 @@
-# The ask family: an agent asking the user something they answer from attn.
-# ask runs on the caller's machine, because it reads the images the markdown
-# shows there; the home keeps the asks.
+# The ask family: an agent asking the user something they answer from attn, and
+# telling them something that needs no answer. Both run on the caller's machine,
+# because they read the images the markdown shows there; the home keeps them in
+# one list.
 groups:
   - name: ask
     usage: "[list|show|amend|close]"
     summary: "ask the user something they answer from attn"
     map:
-      lead: "When you need a decision or an answer from the user, open an ask (`ask`) instead of text or a surface: asks reach the app and the phone, and carry pictures and GIFs."
+      lead: "When you need a decision or an answer from the user, open an ask (`ask`), not text or a surface: it reaches app and phone, with pictures and GIFs."
       rows:
-        - {need: "Ask the user", tools: [ask, ask_list, ask_amend, ask_close], references: [ask]}
+        - {need: "Ask the user", tools: [ask, ask_amend, ask_close], references: [ask]}
     flags:
       - {name: session, placeholder: "<id>", doc: "session id (defaults to the current session)"}
     doc: |
@@ -24,7 +25,7 @@ groups:
     sections:
       - title: Question blocks
         text: |
-          Write questions inside fenced blocks closed by `:::`. An ask with no question block just informs the user.
+          Write questions inside fenced blocks closed by `:::`. An ask holds at least one. To tell the user something that needs no answer, use `attn tell`, which takes no question blocks.
 
           - `:::question [key]`: pick one choice (`- [ ] label` or `- [ ] label — why`). A `:::question` with no choices takes a written answer.
           - `:::question-multi [key]`: pick any number of choices.
@@ -51,6 +52,13 @@ groups:
           In one unconditional `:::question` with choices, `Default: <choice> after <duration>` (such as `Default: Job queue after 2h`) names the choice you take when no answer arrives by then. attn notifies you once, keeps the ask open, and delivers any later answer as usual. A conditional question or a permission question takes no default.
       - title: Asking
         commands: [ask, ask list, ask show, ask amend, ask close]
+  - name: tell
+    summary: "tell the user something that needs no answer"
+    map:
+      rows:
+        - {need: "Inform the user", tools: [tell]}
+    flags:
+      - {name: session, placeholder: "<id>", doc: "session id (defaults to the current session)"}
 
 commands:
   - name: ask
@@ -62,13 +70,32 @@ commands:
     doc: |
       Opens an ask in the user's queue and returns its id at once. {ask_rules}
 
-      The ask is markdown. Question blocks in it ask the user something; an ask without one just tells them something: `:::question` (pick one choice), `:::question-multi` (pick any number of choices), `:::question-text` (write an answer), `:::question-file` (attach a screenshot or a file), `:::question-int` (whole number) and `:::question-number` (decimal number), each closed by `:::`. Add an optional lowercase key after the opener, such as `:::question mode` or `:::question-int workers`, or leave it out for `q1`, `q2`, and so on. A block's first line is the question; the rest is context. Choices are "- [ ] label" or "- [ ] label — why"; "Recommended: <label>" marks yours, with the label alone, not its why. Numeric blocks take optional "Min: <n>", "Max: <n>" and "Recommended: <n>" lines. Add "When: <key> = <choice>" or "When: <key> != <choice>" to show a follow-up only when an earlier choice question matches (multiple "When:" lines are ANDed). In one unconditional `:::question` of an ask, "Default: <label> after <duration>", such as "Default: Job queue after 2h", names the choice you go with when no answer has come by then: attn tells you once, the ask stays open, and a later answer reaches you as usual. A conditional question or a question that asks permission takes no default.
+      The ask is markdown with at least one question block; to tell the user something that needs no answer, use `tell`. The blocks are `:::question` (pick one choice), `:::question-multi` (pick any number of choices), `:::question-text` (write an answer), `:::question-file` (attach a screenshot or a file), `:::question-int` (whole number) and `:::question-number` (decimal number), each closed by `:::`. Add an optional lowercase key after the opener, such as `:::question mode` or `:::question-int workers`, or leave it out for `q1`, `q2`, and so on. A block's first line is the question; the rest is context. Choices are "- [ ] label" or "- [ ] label — why"; "Recommended: <label>" marks yours, with the label alone, not its why. Numeric blocks take optional "Min: <n>", "Max: <n>" and "Recommended: <n>" lines. Add "When: <key> = <choice>" or "When: <key> != <choice>" to show a follow-up only when an earlier choice question matches (multiple "When:" lines are ANDed). In one unconditional `:::question` of an ask, "Default: <label> after <duration>", such as "Default: Job queue after 2h", names the choice you go with when no answer has come by then: attn tells you once, the ask stays open, and a later answer reaches you as usual. A conditional question or a question that asks permission takes no default.
 
       {ask_details}
     args:
       - {name: markdown, type: markdown, required: true, piped: true, cli: "--file", placeholder: "<path>", doc: "the ask's markdown, required"}
       - {name: subject, type: text, cli: "--subject", doc: "the ask's subject (defaults to its first question)"}
       - {name: seed, type: seed, cli: "--seed", doc: "a seed you tend that the ask is about (defaults to the seed your delegation assigned you)"}
+      - {name: re, type: text, cli: "--re", placeholder: "<id>", doc: "the earlier ask this one follows up; the user sees its question and their answer above this one"}
+      - {name: base_dir, type: path, cli: internal, doc: "the folder the markdown's relative image paths and file links resolve against: the working directory, or beside the file"}
+    result: Ask
+    receipt: [id, subject, seed_id, seed_slug]
+
+  - name: tell
+    summary: tell the user something that needs no answer; it returns at once
+    runs: here
+    grant: own
+    effect: record
+    tool: true
+    doc: |
+      Puts markdown in the user's queue beside your asks, in the app and on the phone, and returns its id at once. The user reads it without this conversation, and dismisses it in one press. attn does not tell you about a dismissal, which answers and approves nothing. If the user writes back instead, their words reach you as an ask's answer does.
+
+      When you need anything back, even a note, open an `ask`: this refuses question blocks. You can harvest its seed before the user has read it. `ask_list`, `ask_show`, `ask_amend` and `ask_close` work on it too. The markdown shows all that an ask's can: Mermaid diagrams, tables, code, links, commands to run and local images.
+    args:
+      - {name: markdown, type: markdown, required: true, piped: true, cli: "--file", placeholder: "<path>", doc: "the markdown to show, required"}
+      - {name: subject, type: text, cli: "--subject", doc: "the subject (defaults to the first line)"}
+      - {name: seed, type: seed, cli: "--seed", doc: "a seed you tend that it is about (defaults to the seed your delegation assigned you)"}
       - {name: re, type: text, cli: "--re", placeholder: "<id>", doc: "the earlier ask this one follows up; the user sees its question and their answer above this one"}
       - {name: base_dir, type: path, cli: internal, doc: "the folder the markdown's relative image paths and file links resolve against: the working directory, or beside the file"}
     result: Ask
@@ -92,7 +119,7 @@ commands:
     effect: read
     upfront: true
     doc: |
-      Prints one open ask you hold or oversee: who asked, its seed, its age and its text.
+      Prints one ask you hold or oversee: who asked, its seed, its age and its text. An ask that closed in the last day shows what became of it.
     args:
       - {name: ask, type: text, required: true, cli: pos, placeholder: "<id>", doc: "the ask's id"}
     result: AskShowResult

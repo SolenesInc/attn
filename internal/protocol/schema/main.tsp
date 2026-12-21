@@ -7178,7 +7178,9 @@ model AskCommandFileReadResult {
 
 // An ask is about a seed its agent tends: the agent's stake, or the seed it
 // named. It is addressed to the seed's tender, so whoever tends the seed next
-// holds it, and harvest or wither closes it. The answer is a note on the seed.
+// holds it. Wither closes it, and so does harvest when it has questions; an ask
+// without questions awaits no answer, so it outlives a harvest until the user
+// dismisses or answers it. The answer is a note on the seed.
 // An agent that tends no seed asks without one: the ask is addressed to its
 // crew member, or else to its session, and the answer is user input in that
 // inbox.
@@ -7236,8 +7238,8 @@ model AskDraftFile {
 // because a replied ask is forgotten a day after its reply. subject, answer
 // and answered_at are absent when the earlier ask was already gone, and answer
 // and answered_at while it was unanswered. answer is markdown: each question
-// with the user's answer, their note and the names of the files they attached.
-// answered_at is an ISO timestamp.
+// with the user's answer, their note and the names of the files they attached,
+// or that the user dismissed it. answered_at is an ISO timestamp.
 model AskThread {
   ask_id: string;
   subject?: string;
@@ -7248,10 +7250,13 @@ model AskThread {
 // What the user sent when they answered an ask; answered_at is an ISO timestamp.
 // attachments are every file the answer carried, on its note and on its file
 // questions, in the order sent; each file question's answer names its own.
+// dismissed: the user cleared an ask without questions and sent nothing, so
+// answers is empty, note and attachments are absent, and no agent was told.
 model AskReply {
   answers: AskAnswer[];
   note?: string;
   attachments?: Attachment[];
+  dismissed?: boolean;
   answered_at: string;
 }
 
@@ -7348,10 +7353,13 @@ model OverseenAsk {
 }
 
 // held is false for an ask the session oversees and does not hold. markdown
-// is the ask as its agent wrote it.
+// is the ask as its agent wrote it. outcome is absent while the ask is open;
+// afterward it is markdown: the user's answers, note and file names, or that
+// they dismissed the ask.
 model AskShowResult {
   ask: Ask;
   markdown: string;
+  outcome?: string;
   from: ActorView;
   held: boolean;
 }
@@ -7410,8 +7418,25 @@ model AskAnswerResultMessage {
   error?: string;
 }
 
-// The user's follow-up on an ask they already answered, typed into the
-// conversation of whoever holds the ask now, as the answer was. A seed also
+// The user clears an ask without questions and sends nothing. It wakes no
+// agent. A seed keeps a note that says so. Dismissing a dismissed ask succeeds,
+// and an ask with questions takes an answer instead.
+model AskDismissMessage {
+  cmd: "ask_dismiss";
+  request_id: string;
+  ask_id: string;
+}
+
+model AskDismissResultMessage {
+  event: "ask_dismiss_result";
+  request_id: string;
+  ask_id: string;
+  success: boolean;
+  error?: string;
+}
+
+// The user's follow-up on an ask they already answered or dismissed, typed into
+// the conversation of whoever holds the ask now, as an answer is. A seed also
 // keeps it as a note. An open ask takes an answer instead, and a forgotten
 // one takes nothing.
 model AskFollowUpMessage {
@@ -9509,6 +9534,8 @@ model SeedOpenAsk {
   id: string;
   subject: string;
   created_at: string;
+  // Set on an ask without questions: the seed closes while it is open.
+  needs_no_answer?: boolean;
 }
 
 // The log entries saved in (after, bookmark] on a seed and every seed below
@@ -12824,6 +12851,7 @@ alias DaemonEvent =
   | BrowserControlRequestMessage
   | CommandErrorMessage
   | AskAnswerResultMessage
+  | AskDismissResultMessage
   | AskFollowUpResultMessage
   | AskDraftSaveResultMessage
   | ViewAnswerResultMessage

@@ -14,11 +14,11 @@ Write in plain spoken words focused on user impact ("the tests pass", not "CI is
 
 ## Gather what changed
 
-Keep gathering read-only: change no code, branch, working tree, seed, app, job, or external service. The only allowed outputs of this turn are your reply, one ask (for waiting calls or to show a published artifact), a markdown file opened with `attn open` when showing visuals without a new ask, or an artifact published for a recording, chart, or interactive visual.
+Keep gathering read-only: change no code, branch, working tree, seed, app, job, or external service. The only allowed outputs of this turn are your reply, one `ask` (for waiting calls) or one `tell` (to show a published artifact), a markdown file opened with `attn open` when showing visuals without a new ask, or an artifact published for a recording, chart, or interactive visual.
 
 If compaction hid the user's last message or later work, read this session's transcript with `attn session transcript`.
 
-Collect your work, subagent/delegate reports, and messages since that message. Inside attn, call the matching attn tools (in `attn_record`/`attn_do`, `ask`, and `skill`) when available, or run the `attn` CLI commands below:
+Collect your work, subagent/delegate reports, and messages since that message. Inside attn, call the matching attn tools (in `attn_record`/`attn_do`, `ask`, `tell`, and `skill`) when available, or run the `attn` CLI commands below:
 
 - `attn presence` for this session and the seeds it tends.
 - `attn session list --tree` and `attn session list --closed` separately to find live, waiting, and closed delegates; inspect live delegates passively with `attn agent peek` (see `converse-and-observe`) and dormant/closed ones with `attn session show` and `attn session transcript`.
@@ -88,7 +88,7 @@ When asks are unavailable or outside attn, put the summary and calls directly in
 
 Put the opening sentence, summary, and pointers to any existing open asks in the reply.
 
-If you published an artifact, follow `artifacts` (`attn skill --reference artifacts`) so it opens on every surface: open an informational ask (no question blocks) linking the artifact when asks are available, or a markdown tile via `attn open` when asks are off inside attn. Do the same with `attn open` for screenshots, GIFs, or Mermaid diagrams inside attn without an ask (local paths outside attn).
+If you published an artifact, follow `artifacts` (`attn skill --reference artifacts`) so it opens on every surface: link the artifact with `attn tell` when asks are available, or a markdown tile via `attn open` when asks are off inside attn. Do the same with `attn open` for screenshots, GIFs, or Mermaid diagrams inside attn without an ask (local paths outside attn).
 
 ## After the user confirms
 

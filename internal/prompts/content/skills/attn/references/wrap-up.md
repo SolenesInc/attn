@@ -23,7 +23,9 @@ context now, also run `attn agent msg <seed-id> "…"`.
   directories do not outlive you.
 - Bring seed bodies and handoff notes up to date with what you learned.
 - Harvest seeds whose outcome and verification are complete.
-- Close your asks that no longer need an answer.
+- Close your asks that no longer need an answer. Leave what you sent with
+  `attn tell` unless it is now wrong, because closing it removes it before the
+  user reads it.
 
 ## Raise what needs the user, and stay
 

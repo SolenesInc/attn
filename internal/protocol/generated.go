@@ -1080,6 +1080,34 @@ type AskDefault struct {
 	DueAt string `json:"due_at"`
 }
 
+type AskDismissMessage struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+}
+
+type AskDismissResultMessage struct {
+	// AskID corresponds to the JSON schema field "ask_id".
+	AskID string `json:"ask_id"`
+
+	// Error corresponds to the JSON schema field "error".
+	Error *string `json:"error,omitempty,omitzero"`
+
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// Success corresponds to the JSON schema field "success".
+	Success bool `json:"success"`
+}
+
 type AskDraft struct {
 	// Answers corresponds to the JSON schema field "answers".
 	Answers []AskAnswer `json:"answers"`
@@ -1350,6 +1378,9 @@ type AskReply struct {
 	// Attachments corresponds to the JSON schema field "attachments".
 	Attachments []Attachment `json:"attachments,omitempty,omitzero"`
 
+	// Dismissed corresponds to the JSON schema field "dismissed".
+	Dismissed *bool `json:"dismissed,omitempty,omitzero"`
+
 	// Note corresponds to the JSON schema field "note".
 	Note *string `json:"note,omitempty,omitzero"`
 }
@@ -1402,6 +1433,9 @@ type AskShowResult struct {
 
 	// Markdown corresponds to the JSON schema field "markdown".
 	Markdown string `json:"markdown"`
+
+	// Outcome corresponds to the JSON schema field "outcome".
+	Outcome *string `json:"outcome,omitempty,omitzero"`
 }
 
 type AskThread struct {
@@ -16602,6 +16636,9 @@ type SeedOpenAsk struct {
 
 	// ID corresponds to the JSON schema field "id".
 	ID string `json:"id"`
+
+	// NeedsNoAnswer corresponds to the JSON schema field "needs_no_answer".
+	NeedsNoAnswer *bool `json:"needs_no_answer,omitempty,omitzero"`
 
 	// Subject corresponds to the JSON schema field "subject".
 	Subject string `json:"subject"`

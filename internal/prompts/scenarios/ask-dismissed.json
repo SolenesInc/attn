@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "ask-dismissed",
+  "description": "What the seed's log and attn ask show say after the user dismissed an ask without questions.",
+  "recipient": "ask",
+  "event": "dismissed",
+  "values": {
+    "subject": "\"Unit 3 landed\"",
+    "ask_id": "a-7k3f9m"
+  }
+}

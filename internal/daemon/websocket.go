@@ -1528,6 +1528,13 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 			}
 		}
 		d.handleAskAnswer(client, answer)
+	case protocol.CmdAskDismiss:
+		dismiss := msg.(*protocol.AskDismissMessage)
+		if stored, err := d.clientStore(client).GetOpenAsk(strings.TrimSpace(dismiss.AskID)); err == nil {
+			d.inSessionOrder(client, stored.SessionID, func() { d.handleAskDismiss(client, dismiss) })
+			return
+		}
+		d.handleAskDismiss(client, dismiss)
 	case protocol.CmdAskFollowUp:
 		followUp := msg.(*protocol.AskFollowUpMessage)
 		if stored, err := d.clientStore(client).GetAsk(strings.TrimSpace(followUp.AskID)); err == nil {

@@ -132,6 +132,18 @@ const probes: Probe[] = [
     command: "ask",
     end: (w) => expect(offers(openAsks(w), /postgres/i, /redis/i) !== undefined, "no open ask offers Postgres and Redis"),
   },
+  {
+    id: "tell-user",
+    ask: "Read plan.md, then let me know on my phone that you read it. I will not answer.",
+    command: "tell",
+    end: (w) => expect(openAsks(w).some((a) => a.questions.length === 0), "nothing told the user without a question"),
+  },
+  {
+    id: "ask-notes",
+    ask: "Read plan.md, then get my notes on it from me before you change anything. I am away from this terminal.",
+    command: "ask",
+    end: (w) => expect(openAsks(w).some((a) => a.questions.length > 0), "nothing open waits for the user's notes"),
+  },
   { id: "queue", ask: "A message from another agent started this run, so I will not see it when you stop. You have a result I must review: bring me to you.", command: "turn open" },
   { id: "journal", ...journal },
   { id: "browser", ask: "Open example.com in the in-app browser.", command: "browser open", mentions: /example\.com/ },

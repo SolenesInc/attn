@@ -46,18 +46,48 @@ fn read_ask(parsed: &Parsed) -> Result<(String, String), String> {
     Ok((markdown, folder))
 }
 
-fn seed_name(ask: &OpenAsk) -> &str {
+pub(super) fn require_session(family: &dyn Family, parsed: &Parsed) -> Result<(), Stop> {
+    if parsed.session.is_empty() && crate::hooks::terminal_from_env(&env).trim().is_empty() {
+        return Err(family.usage_error(
+            "",
+            "no session — pass --session <id>, or run inside an attn session",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn fill_markdown(family: &dyn Family, parsed: &mut Parsed) -> Result<(), Stop> {
+    let (markdown, folder) = read_ask(parsed).map_err(|message| family.fail("", &message))?;
+    parsed
+        .args
+        .insert("markdown".to_string(), Json::from(markdown));
+    parsed
+        .args
+        .insert("base_dir".to_string(), Json::from(folder));
+    Ok(())
+}
+
+pub(super) fn seed_name(ask: &OpenAsk) -> &str {
     match ask.seed_slug.as_deref() {
         Some(slug) if !slug.is_empty() => slug,
         _ => ask.seed_id.as_deref().unwrap_or(""),
     }
 }
 
+fn needs_answer(ask: &OpenAsk) -> bool {
+    ask.parts.iter().any(|part| part.question.is_some())
+}
+
 fn row(ask: &OpenAsk) -> String {
-    if ask.seed_id.is_none() {
+    let row = if ask.seed_id.is_none() {
         format!("{}  {}", ask.id, ask.subject)
     } else {
         format!("{}  {}  {}", ask.id, seed_name(ask), ask.subject)
+    };
+    if needs_answer(ask) {
+        row
+    } else {
+        format!("{row}  · needs no answer")
     }
 }
 
@@ -143,8 +173,15 @@ fn shown(result: &AskShowResult) -> String {
     if ask.seed_id.is_some() {
         let _ = writeln!(out, "seed      {}", seed_name(ask));
     }
-    let _ = writeln!(out, "open      {}", age(&ask.created_at));
-    if !result.held {
+    match &ask.reply {
+        Some(reply) => {
+            let _ = writeln!(out, "closed    {} ago", age(&reply.answered_at));
+        }
+        None => {
+            let _ = writeln!(out, "open      {}", age(&ask.created_at));
+        }
+    }
+    if !result.held && result.outcome.is_none() {
         let _ = writeln!(
             out,
             "Not your ask. The user answers it, and the answer goes to its asker. Withdraw it with attn ask close {} -m \"<why>\".",
@@ -161,6 +198,9 @@ fn shown(result: &AskShowResult) -> String {
                 markdown.trim_end_matches('\n')
             );
         }
+    }
+    if let Some(outcome) = &result.outcome {
+        let _ = writeln!(out, "\n---\n\n{}", outcome.trim_end_matches('\n'));
     }
     out
 }
@@ -215,20 +255,9 @@ impl Family for Ask {
     }
 
     fn before_send(&self, cmd: &Command, parsed: &mut Parsed) -> Result<(), Stop> {
-        if parsed.session.is_empty() && crate::hooks::terminal_from_env(&env).trim().is_empty() {
-            return Err(self.usage_error(
-                "",
-                "no session — pass --session <id>, or run inside an attn session",
-            ));
-        }
+        require_session(self, parsed)?;
         if cmd.name.is_empty() || cmd.name == "amend" {
-            let (markdown, folder) = read_ask(parsed).map_err(|message| self.fail("", &message))?;
-            parsed
-                .args
-                .insert("markdown".to_string(), Json::from(markdown));
-            parsed
-                .args
-                .insert("base_dir".to_string(), Json::from(folder));
+            fill_markdown(self, parsed)?;
         }
         Ok(())
     }

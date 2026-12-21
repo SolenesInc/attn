@@ -704,6 +704,9 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdAskAnswer: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireAskInProfile(selected, msg.(*protocol.AskAnswerMessage).AskID)
 		}),
+		protocol.CmdAskDismiss: profileAuthorized(func(d *Daemon, selected string, msg any) error {
+			return d.requireAskInProfile(selected, msg.(*protocol.AskDismissMessage).AskID)
+		}),
 		protocol.CmdAskFollowUp: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			if d.requireAskInProfile(selected, msg.(*protocol.AskFollowUpMessage).AskID) != nil {
 				return errAskForgotten
@@ -2037,6 +2040,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 		d.sendToClient(client, protocol.SurfaceActionResultEvent{Event: protocol.EventSurfaceActionResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.AskAnswerMessage:
 		d.sendToClient(client, protocol.AskAnswerResultMessage{Event: protocol.EventAskAnswerResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
+	case *protocol.AskDismissMessage:
+		d.sendToClient(client, protocol.AskDismissResultMessage{Event: protocol.EventAskDismissResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskFollowUpMessage:
 		d.sendToClient(client, protocol.AskFollowUpResultMessage{Event: protocol.EventAskFollowUpResult, RequestID: m.RequestID, AskID: m.AskID, Error: protocol.Ptr(reason)})
 	case *protocol.AskDraftSaveMessage:

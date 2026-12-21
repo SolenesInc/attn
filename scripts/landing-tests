@@ -59,7 +59,7 @@ go ./internal/prompts TestEverySourceIsRegistered
 go ./internal/prompts TestEveryEventRendersAcrossItsConditions
 
 group agent-tools ^internal/daemon/agent_(tools|script)
-go ./internal/daemon TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest
+go ./internal/daemon TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest
 
 group cli-help ^cli/
 go ./cmd/attnd TestTheCLINamesThePathItSearchedWhenAttndIsMissing

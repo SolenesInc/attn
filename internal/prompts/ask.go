@@ -94,6 +94,9 @@ func askRecipient() Recipient {
 		Bind("subject", Input(text("subject", "Quoted ask subject."))),
 		Bind("ask_id", Input(text("ask_id", "Ask ID."))),
 		Bind("text", Input(text("text", "The user's follow-up, quoted by the adapter."))))
+	dismissed := Use("ask.dismissed", "content/ask/dismissed.md",
+		Bind("subject", Input(text("subject", "Quoted ask subject."))),
+		Bind("ask_id", Input(text("ask_id", "Ask ID."))))
 	answered := text("answer", "The answer or follow-up as the ask's own addressee would have read it.")
 	seedID := text("seed_id", "The seed the ask is about.")
 	toChief := Use("ask.to-chief", "content/ask/to-chief.md",
@@ -110,7 +113,8 @@ func askRecipient() Recipient {
 		On("help-details", "message_fragment", "The rest of attn ask --help after the markdown's syntax: a worked example, which seed an ask is about, images, and what to do after asking.", askHelpMore),
 		On("tool-details", "message_fragment", "The rest of the ask tool's description after the markdown's syntax: a worked question and where image paths resolve. Launch rules and the ask reference say the rest.", askToolMore),
 		On("answer", "inbox_content", "The user's answer, typed into the conversation of the ask's addressee: the seed's tender, or the asking agent when the ask is about no seed. A seed also keeps it as a note. The adapter validates answers against the ask.", reply),
-		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),
+		On("dismissed", "message_fragment", "That the user dismissed an ask without questions. It is a note on the ask's seed, and what attn ask show says of the ask afterward. No agent is woken with it.", dismissed),
+		On("follow-up", "inbox_content", "The user's follow-up on an ask they already answered or dismissed, typed into the conversation of whoever holds the ask now, as the answer was. A seed also keeps it as a note.", followUp),
 		On("entry", "message_fragment", "One question and the user's answer to it.", entry),
 		On("entry-answer", "message_fragment", "The user's answer to one question, without the question: what a follow-up ask shows the user under the earlier question.", answer),
 		On("to-chief", "inbox_content", "The user's answer or follow-up to a stranded ask, sent to the profile's Chief because no agent would take it. It names the asker, the seed and why the reply came to the Chief, then carries the reply as the addressee would have read it.", toChief),

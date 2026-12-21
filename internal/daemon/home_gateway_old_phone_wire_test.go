@@ -58,6 +58,7 @@ var oldPhoneSteps = []oldPhoneStep{
 	{21, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"]}],"artifacts_seen":[{"artifact_id":"$artifact","version":1}],"request_id":"seen"}`, []string{"ask_answer_result"}},
 	{20, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"],"artifact":{"artifact_id":"$artifact","version":1}}],"request_id":"proposed"}`, []string{"ask_answer_result"}},
 	{3, `{"cmd":"ask_answer","ask_id":"$ask","answers":[{"key":"q1","picked":["Postgres"]}],"note":"from the phone","request_id":"answer"}`, []string{"ask_answer_result"}},
+	{32, `{"cmd":"ask_dismiss","ask_id":"$told","request_id":"dismiss"}`, []string{"ask_dismiss_result"}},
 	{6, `{"cmd":"seed_get","seed_id":"$seed","request_id":"read"}`, []string{"seed_detail"}},
 	{25, `{"cmd":"seed_body_get","seed_id":"$seed","offset":0,"request_id":"seed-body"}`, []string{"seed_body_chunk"}},
 	{26, `{"cmd":"seed_body_get","seed_id":"$seed","offset":0,"format":"attndoc","request_id":"seed-body-doc"}`, []string{"seed_body_chunk"}},
@@ -100,6 +101,10 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	if err != nil {
 		t.Fatalf("ask: %v", err)
 	}
+	told, err := cli.AskOpen(protocol.SessionID(session), "", landedAsk, "", w.Path("shop"))
+	if err != nil {
+		t.Fatalf("ask without questions: %v", err)
+	}
 	planted, err := cli.SeedPlant(protocol.SessionID(session), "Ship the phone", "The phone reads the Garden.", "", "")
 	if err != nil {
 		t.Fatalf("seed: %v", err)
@@ -111,7 +116,7 @@ func startOldPhoneConversation(t *testing.T) *oldPhoneConversation {
 	return &oldPhoneConversation{
 		t: t, phone: connectPhone(t, w, "phone", app.SelectedProfile()),
 		ids: map[string]string{
-			"$session": session, "$terminal": app.Terminal(shell), "$ask": asked.ID, "$seed": planted.ID,
+			"$session": session, "$terminal": app.Terminal(shell), "$ask": asked.ID, "$told": told.ID, "$seed": planted.ID,
 			"$artifact": published.Artifact.ID,
 		},
 	}

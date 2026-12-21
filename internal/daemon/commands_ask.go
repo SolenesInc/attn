@@ -18,7 +18,12 @@ import (
 
 func (d *Daemon) askCommands() map[string]command.Handler {
 	return map[string]command.Handler{
-		"ask": command.Typed(d.runAsk),
+		"ask": command.Typed(func(ctx context.Context, c command.Caller, a command.AskArgs) (any, error) {
+			return d.runAsk(ctx, c, a, refuseWithoutQuestions)
+		}),
+		"tell": command.Typed(func(ctx context.Context, c command.Caller, a command.TellArgs) (any, error) {
+			return d.runAsk(ctx, c, command.AskArgs(a), refuseQuestions)
+		}),
 		"ask list": command.Typed(func(_ context.Context, c command.Caller, _ command.AskListArgs) (any, error) {
 			return d.askList(c.Session)
 		}),
@@ -32,9 +37,23 @@ func (d *Daemon) askCommands() map[string]command.Handler {
 	}
 }
 
-func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs) (any, error) {
+func refuseWithoutQuestions(parts []protocol.AskPart) error {
+	if ask.AwaitsAnswer(parts) {
+		return nil
+	}
+	return command.Usage("this ask has no question block, so the user cannot tell what you need. If you need notes or an answer, add a `:::question-text` block. If you only want to inform them, use `{attn tell}`")
+}
+
+func refuseQuestions(parts []protocol.AskPart) error {
+	if !ask.AwaitsAnswer(parts) {
+		return nil
+	}
+	return command.Usage("this holds a question block, and the user can dismiss what you tell them without an answer. To ask them something, use `{attn ask}`")
+}
+
+func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs, refuse func([]protocol.AskPart) error) (any, error) {
 	if strings.TrimSpace(a.Markdown) == "" {
-		return nil, command.Usage("the ask has no markdown; write it in {markdown}")
+		return nil, command.Usage("there is no markdown; write it in {markdown}")
 	}
 	baseDir, err := d.askBaseDir(c, a.BaseDir)
 	if err != nil {
@@ -42,6 +61,9 @@ func (d *Daemon) runAsk(ctx context.Context, c command.Caller, a command.AskArgs
 	}
 	parts, err := ask.Parse(a.Markdown, d.clock.Now())
 	if err != nil {
+		return nil, err
+	}
+	if err := refuse(parts); err != nil {
 		return nil, err
 	}
 	paths, err := ask.ShownImages(a.Subject, parts, baseDir)

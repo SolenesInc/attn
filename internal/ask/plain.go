@@ -15,6 +15,35 @@ func Plain(line string) string {
 	if !ok || paragraph.NextSibling() != nil {
 		return line
 	}
+	return words(paragraph, source)
+}
+
+func PlainParagraphs(markdown string) (paragraphs []string, onlyWords bool) {
+	source := []byte(markdown)
+	for block := imageMarkdown.Parse(text.NewReader(source)).FirstChild(); block != nil; block = block.NextSibling() {
+		paragraph, ok := block.(*ast.Paragraph)
+		if !ok || leadsAway(paragraph) {
+			return nil, false
+		}
+		paragraphs = append(paragraphs, words(paragraph, source))
+	}
+	return paragraphs, true
+}
+
+func leadsAway(paragraph *ast.Paragraph) bool {
+	found := false
+	_ = ast.Walk(paragraph, func(node ast.Node, _ bool) (ast.WalkStatus, error) {
+		switch node.(type) {
+		case *ast.Link, *ast.AutoLink, *ast.Image:
+			found = true
+			return ast.WalkStop, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	return found
+}
+
+func words(paragraph *ast.Paragraph, source []byte) string {
 	var words strings.Builder
 	_ = ast.Walk(paragraph, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {

@@ -42,7 +42,8 @@ const (
 // it, under the same collapse id, so the phone replaces the first notification (s-h6j4pq).
 const phonePushFreshFor = 2 * time.Minute
 
-// phonePushWaitingTextRunes is the soft display excerpt for waiting text; the hard wire budget is
+// phonePushWaitingTextRunes is the soft display excerpt for waiting text, and the longest whole ask a push carries
+// for the user to dismiss; the hard wire budget is
 // cloudlink.MaxPushPlaintextBytes, enforced by fitPhonePushNote.
 // phonePushFallbackNameBytes caps title, home_name, and profile_name in the hard fallback floor (3 * 64 = 192 B
 // of JSON string content, leaving >2.5 KB for core IDs and envelope fields).
@@ -1063,6 +1064,10 @@ func (d *Daemon) askNote(askID string) (phonePushNote, bool) {
 func phonePushAskMetadata(shown shownAsk) (*phonePushAskMeta, bool) {
 	questions := ask.Questions(shown.wire.Parts)
 	meta := &phonePushAskMeta{QuestionCount: len(questions)}
+	if len(questions) == 0 {
+		meta.Prompt, meta.InlineReply = askWholeInPush(shown)
+		return meta, meta.InlineReply
+	}
 	if len(questions) != 1 {
 		return meta, false
 	}
@@ -1083,6 +1088,28 @@ func phonePushAskMetadata(shown shownAsk) (*phonePushAskMeta, bool) {
 	eligible := askInlineReplyEligible(shown, q)
 	meta.InlineReply = eligible
 	return meta, eligible
+}
+
+func askWholeInPush(shown shownAsk) (string, bool) {
+	if shown.wire.Re != nil || len(shown.wire.References) > 0 {
+		return "", false
+	}
+	var paragraphs []string
+	for _, part := range shown.wire.Parts {
+		written, onlyWords := ask.PlainParagraphs(protocol.Deref(part.Markdown))
+		if !onlyWords {
+			return "", false
+		}
+		paragraphs = append(paragraphs, written...)
+	}
+	if len(paragraphs) > 1 && paragraphs[0] == strings.TrimSpace(ask.Plain(shown.stored.Subject)) {
+		paragraphs = paragraphs[1:]
+	}
+	text := strings.Join(paragraphs, "\n\n")
+	if utf8.RuneCountInString(text) > phonePushWaitingTextRunes {
+		return "", false
+	}
+	return text, true
 }
 
 func askInlineReplyEligible(shown shownAsk, q protocol.AskQuestion) bool {
