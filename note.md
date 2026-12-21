@@ -1,0 +1,1 @@
+Auto-routed delegations (`delegation.routing = auto` or machine groups) now check candidate machines for the delegation's resolved session kind (chat vs terminal) instead of always checking the terminal adapter. Chat-only harnesses such as `agy` now work with auto-routed roles, `--chat`, and chat caller inheritance without passing `--host` explicitly.
