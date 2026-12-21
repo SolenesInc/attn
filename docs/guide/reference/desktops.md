@@ -86,13 +86,19 @@ window loads in the tile. If an embedded frame of a web page asks for the new
 window, it opens in a new tab behind the page, and a tile that already holds 32
 tabs ignores it.
 
+To open an empty tab, press Cmd+T while the browser tile has the keyboard, or
+click **+** in its header, then type an address. Anywhere else, Cmd+T opens a
+terminal. You can give each its own key in the shortcut editor, as **New browser
+tab** and **New terminal on this desktop**.
+
 Once the tile has more than one tab, a strip of tabs shows above the page, and a
 row for each tab shows under the tile's row in the sidebar: click a tab or its
 row to show it, and Cmd+Shift+[ and Cmd+Shift+] show the previous and next tab.
 Cmd+W closes the tab you see, and closes the tile once one tab is left. Agents
-act on the tab you see. The tabs come back, with the same one shown, after you
-quit and after you move two desktops away from the tile's and back. A tab that
-comes back loads when you first show it.
+act on the tab you see or, while you see an empty tab, on the page you saw before
+it. The tabs come back, with the same one shown, after you quit and after you
+move two desktops away from the tile's and back. An empty tab does not come
+back. A tab that comes back loads when you first show it.
 
 Drag a tile by its header to rearrange it on the desktop. Drag it over a
 desktop in the sidebar to switch to that desktop and drop it there. To stack a
