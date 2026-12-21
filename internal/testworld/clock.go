@@ -22,7 +22,12 @@ func listenForClock(t testing.TB, dir string) *stepclock.Hub {
 	if err != nil {
 		t.Fatalf("listen for stepped clock: %v", err)
 	}
-	t.Cleanup(hub.Close)
+	t.Cleanup(func() {
+		if held := hub.Held(); len(held) > 0 {
+			t.Errorf("the stepped clock was still held when the test ended: %v", held)
+		}
+		hub.Close()
+	})
 	return hub
 }
 
@@ -90,7 +95,7 @@ func (s *Stack) AwaitJobsSettled() {
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if busy, ok := s.clock.AwaitIdle(ctx); !ok {
-		s.T.Fatalf("AwaitJobsSettled: processes %v still had jobs in hand after %s", busy, fakeagent.HangGuard)
+		s.T.Fatalf("AwaitJobsSettled: still busy after %s: %v", fakeagent.HangGuard, busy)
 	}
 }
 

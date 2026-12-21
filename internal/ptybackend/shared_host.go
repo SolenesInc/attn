@@ -19,6 +19,7 @@ import (
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyworker"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 type hostIncarnation struct {
@@ -391,6 +392,7 @@ func (b *WorkerBackend) runSharedHostMonitor(monitor *sharedHostMonitor) error {
 		}
 		if frameType == "evt" {
 			b.handleSharedLifecycleEvent(monitor.incarnation, evt)
+			stepclock.Receipt(watchReqID)
 		}
 	}
 }

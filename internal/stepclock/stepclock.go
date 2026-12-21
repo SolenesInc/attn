@@ -105,6 +105,17 @@ func (c *Clock) Advanced() time.Duration {
 	return c.now.Sub(c.started)
 }
 
+// Receipt tells the test that the process has applied one thing the test sent it, tagged tag, so a test hold that waits
+// on it can end. Without a step clock it does nothing.
+func Receipt(tag string) { Process().Receipt(tag) }
+
+func (c *Clock) Receipt(tag string) {
+	if c == nil || c.report == nil {
+		return
+	}
+	c.report("receipt " + tag)
+}
+
 func (c *Clock) Hold() (release func()) {
 	if c == nil {
 		return func() {}

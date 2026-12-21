@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -24,6 +25,7 @@ const (
 type Terminals struct {
 	holds          *outsideHolds
 	mu             sync.Mutex
+	clock          HostClock
 	terminals      map[harness.TerminalID]*Terminal
 	onExit         func(ptybackend.ExitInfo)
 	onState        func(harness.TerminalID, pty.Observation)
@@ -78,6 +80,20 @@ func NewTerminals(t testing.TB) *Terminals {
 		}
 	})
 	return b
+}
+
+// HostClock is the stepped clock of a daemon these terminals serve as its PTY host. The terminals hold it while the
+// daemon has yet to apply what they sent it, so a test that awaits the daemon idle waits for that too.
+type HostClock interface {
+	Hold(name string) (release func())
+	HoldUntilReceipt(name string, pid int, tag string) (release func())
+}
+
+func holdOn(clock HostClock, name string) (release func()) {
+	if clock == nil {
+		return func() {}
+	}
+	return clock.Hold(name)
 }
 
 func (b *Terminals) Terminal(id string) *Terminal {
@@ -168,11 +184,15 @@ func (b *Terminals) Input(_ context.Context, id harness.TerminalID, data []byte)
 	}
 	term.inputs = append(term.inputs, TerminalInput{Data: string(data), At: time.Now()})
 	submitted := term.consume(string(data))
-	notify := term.onSubmit
+	notify, clock := term.onSubmit, b.clock
 	b.mu.Unlock()
 	if notify != nil {
 		for _, prompt := range submitted {
-			go notify(prompt)
+			taken := holdOn(clock, "terminal "+string(id)+" taking the prompt "+strconv.Quote(prompt))
+			go func() {
+				defer taken()
+				notify(prompt)
+			}()
 		}
 	}
 	return nil

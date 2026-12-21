@@ -1,7 +1,6 @@
 package daemon_test
 
 import (
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -71,9 +70,8 @@ func (w *world) terminal(sessionID string) *testworld.Terminal {
 func (w *world) bubbleClaude(t *testing.T, app *testworld.Peer, dir string) *bubbleClaude {
 	t.Helper()
 	id := w.Spawn(app, fakeagent.Claude, w.Path(dir))
-	booting := len(app.Log())
 	agent := w.bootBubbleClaude(t, id)
-	if booted := testworld.AwaitSessionSince(app, booting, id, func(s protocol.Session) bool { return s.State != protocol.SessionStateLaunching }); booted.State != protocol.SessionStateIdle {
+	if booted := queriedSession(t, agent.cli, id); booted.State != protocol.SessionStateIdle {
 		t.Fatalf("%s booted %s, want idle", id, booted.State)
 	}
 	return agent
@@ -157,15 +155,6 @@ func (a *bubbleClaude) awaitTaken(want int, what string) {
 			a.t.Fatalf("%s did not take %s within %s", a.id, what, fakeagent.HangGuard)
 		}
 	}
-}
-
-// typePrompt sends text into the terminal through app and waits until the fake Claude has finished reporting
-// UserPromptSubmit to the daemon, matching real Claude Code's synchronous UserPromptSubmit hook before a turn runs.
-func (a *bubbleClaude) typePrompt(app *testworld.Peer, text string) {
-	a.t.Helper()
-	want := a.takenCount() + 1
-	app.TypeLine(a.id, text)
-	a.awaitTaken(want, fmt.Sprintf("prompt %q", text))
 }
 
 func (a *bubbleClaude) reply(text string) {

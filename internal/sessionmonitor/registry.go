@@ -169,20 +169,21 @@ func (e *Evidence) ClearProgramStatus() {
 }
 
 type Registry struct {
-	host      Host
-	saver     Saver
-	mu        sync.Mutex
-	watches   map[harness.TerminalID]*TerminalWatch
-	monitors  map[*Monitor]struct{}
-	wake      chan struct{}
-	closed    atomic.Bool
-	inputs    map[harness.TerminalID]*Monitor
-	owners    map[harness.TerminalID]*Monitor
-	nextLocal uint64
+	host          Host
+	saver         Saver
+	mu            sync.Mutex
+	watches       map[harness.TerminalID]*TerminalWatch
+	monitors      map[*Monitor]struct{}
+	wake          chan func()
+	resolverEnded atomic.Bool
+	closed        atomic.Bool
+	inputs        map[harness.TerminalID]*Monitor
+	owners        map[harness.TerminalID]*Monitor
+	nextLocal     uint64
 }
 
 func NewRegistry(host Host, saver Saver) *Registry {
-	return &Registry{host: host, saver: saver, watches: make(map[harness.TerminalID]*TerminalWatch), monitors: make(map[*Monitor]struct{}), wake: make(chan struct{}, 1), inputs: make(map[harness.TerminalID]*Monitor), owners: make(map[harness.TerminalID]*Monitor)}
+	return &Registry{host: host, saver: saver, watches: make(map[harness.TerminalID]*TerminalWatch), monitors: make(map[*Monitor]struct{}), wake: make(chan func(), 1), inputs: make(map[harness.TerminalID]*Monitor), owners: make(map[harness.TerminalID]*Monitor)}
 }
 
 type Start struct {
@@ -446,9 +447,14 @@ func (m *Monitor) Stop() {
 }
 
 func (r *Registry) rearm() {
+	resolved := r.host.Clock().Hold()
 	select {
-	case r.wake <- struct{}{}:
+	case r.wake <- resolved:
 	default:
+		resolved()
+	}
+	if r.resolverEnded.Load() {
+		r.dropWake()
 	}
 }
 

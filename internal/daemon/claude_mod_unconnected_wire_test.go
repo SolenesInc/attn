@@ -9,17 +9,13 @@ import (
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
-	"github.com/victorarias/attn/internal/testworld"
 )
 
 func claudeAtItsPromptBeforeItsModPolls(t *testing.T, w *world) *bubbleClaude {
 	t.Helper()
 	w.terms.StartNextClaudeLate()
-	app := w.App()
-	id := w.Spawn(app, fakeagent.Claude, w.Path("shop"))
-	booting := len(app.Log())
-	agent := w.bootBubbleClaudeWithItsMod(t, id, false)
-	if booted := testworld.AwaitSessionSince(app, booting, id, func(s protocol.Session) bool { return s.State != protocol.SessionStateLaunching }); booted.State != protocol.SessionStateIdle {
+	agent := w.bootBubbleClaudeWithItsMod(t, w.Spawn(w.App(), fakeagent.Claude, w.Path("shop")), false)
+	if booted := queriedSession(t, agent.cli, agent.id); booted.State != protocol.SessionStateIdle {
 		t.Fatalf("%s booted %s, want idle", agent.id, booted.State)
 	}
 	return agent

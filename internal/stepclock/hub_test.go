@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -194,5 +195,29 @@ func TestAwaitIdleWaitsForAProcessWhoseBusyReportTheHubHasNotReadYet(t *testing.
 	process.send("idle")
 	if !<-idle {
 		t.Fatal("AwaitIdle gave up on a process that went idle")
+	}
+}
+
+func TestAHoldAwaitingAReceiptEndsWithItsProcesssReceiptsInOrderOrWhenTheProcessLeaves(t *testing.T) {
+	hub, socket := listenHub(t)
+	process := connectProcess(t, hub, socket)
+	hub.HoldUntilReceipt("first event", 1, "watch-1")
+	hub.HoldUntilReceipt("second event", 1, "watch-1")
+	hub.HoldUntilReceipt("third event", 1, "watch-1")
+	releaseOther := hub.HoldUntilReceipt("another daemon's event", 2, "watch-1")
+	process.send("receipt watch-2")
+	process.send("receipt watch-1")
+	process.armAndAwait("receipts-read")
+	gaveUp, cancel := context.WithCancel(context.Background())
+	cancel()
+	if busy, idle := hub.AwaitIdle(gaveUp); idle || !slices.Equal(busy, []string{"another daemon's event", "second event", "third event"}) {
+		t.Fatalf("after one receipt AwaitIdle named %v (idle %v), want all but the first event still held", busy, idle)
+	}
+	process.conn.Close()
+	releaseOther()
+	ctx, stop := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+	defer stop()
+	if busy, idle := hub.AwaitIdle(ctx); !idle {
+		t.Fatalf("AwaitIdle still named %v after the process left", busy)
 	}
 }

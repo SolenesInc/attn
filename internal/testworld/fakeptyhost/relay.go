@@ -40,10 +40,11 @@ type Host struct {
 }
 
 // Header opens each connection to the test: the host's lifeline first, then one per daemon connection, after which the
-// bytes are the daemon's own.
+// bytes are the daemon's own. DaemonPID is the process at the daemon's end of a connection, as its socket names it.
 type Header struct {
-	Kind Kind `json:"kind"`
-	Host Host `json:"host"`
+	Kind      Kind `json:"kind"`
+	Host      Host `json:"host"`
+	DaemonPID int  `json:"daemon_pid,omitempty"`
 }
 
 // Welcome is the test's answer to the lifeline, before the host announces itself in its registry.
@@ -108,7 +109,7 @@ func parseHost(args []string) (Host, error) {
 }
 
 func dialLifeline(control string, host Host) (net.Conn, Welcome, error) {
-	conn, err := dialTest(control, KindLifeline, host)
+	conn, err := dialTest(control, Header{Kind: KindLifeline, Host: host})
 	if err != nil {
 		return nil, Welcome{}, err
 	}
@@ -124,12 +125,12 @@ func dialLifeline(control string, host Host) (net.Conn, Welcome, error) {
 	return conn, welcome, nil
 }
 
-func dialTest(control string, kind Kind, host Host) (net.Conn, error) {
+func dialTest(control string, header Header) (net.Conn, error) {
 	conn, err := net.Dial("unix", control)
 	if err != nil {
 		return nil, err
 	}
-	if err := json.NewEncoder(conn).Encode(Header{Kind: kind, Host: host}); err != nil {
+	if err := json.NewEncoder(conn).Encode(header); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func relayEach(listener net.Listener, control string, host Host, relays *sync.Wa
 func relay(daemon net.Conn, control string, host Host, relays *sync.WaitGroup) {
 	defer relays.Done()
 	defer daemon.Close()
-	test, err := dialTest(control, KindConn, host)
+	test, err := dialTest(control, Header{Kind: KindConn, Host: host, DaemonPID: peerPID(daemon)})
 	if err != nil {
 		return
 	}

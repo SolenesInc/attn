@@ -874,6 +874,7 @@ func (d *Daemon) handlePtyInput(client *wsClient, msg *protocol.PtyInputMessage)
 	if sessionmonitor.IsUserKeystrokeSource(strings.TrimSpace(protocol.Deref(msg.Source))) {
 		d.claimPtySize(client, msg.ID)
 	}
+	written := d.clock.Hold()
 	d.sendInTerminalOrder(client, msg.ID, func(answered func()) {
 		receivedAt := time.Now()
 		source := strings.TrimSpace(protocol.Deref(msg.Source))
@@ -885,6 +886,7 @@ func (d *Daemon) handlePtyInput(client *wsClient, msg *protocol.PtyInputMessage)
 			answered()
 			pausepoint.Done(pausepoint.RemoteInputAnswered, err)
 			d.ptyInputAnswered(client, msg, receivedAt, err)
+			written()
 		})
 	})
 }

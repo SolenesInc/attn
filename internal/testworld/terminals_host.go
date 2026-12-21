@@ -32,8 +32,9 @@ var fakePTYHostBinary = sync.OnceValues(func() (string, error) {
 })
 
 // ServePTYHost makes these terminals the PTY host of a daemon program: it returns the environment that has the daemon
-// start the fake PTY host, which relays the daemon's PTY host protocol to these terminals.
-func (b *Terminals) ServePTYHost(t testing.TB) []string {
+// start the fake PTY host, which relays the daemon's PTY host protocol to these terminals. With a clock, the terminals
+// hold it from each event they send the daemon until the daemon has applied it, and while an agent takes a prompt.
+func (b *Terminals) ServePTYHost(t testing.TB, clock HostClock) []string {
 	t.Helper()
 	binary, err := fakePTYHostBinary()
 	if err != nil {
@@ -48,11 +49,12 @@ func (b *Terminals) ServePTYHost(t testing.TB) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := &terminalsHost{terms: b, listener: listener, sessions: map[harness.TerminalID]*hostedTerminal{}, conns: map[net.Conn]string{}, lifelines: map[string]net.Conn{}}
+	server := &terminalsHost{terms: b, clock: clock, listener: listener, sessions: map[harness.TerminalID]*hostedTerminal{}, conns: map[net.Conn]string{}, lifelines: map[string]net.Conn{}}
 	b.SetExitHandler(server.exited)
 	b.SetStateHandler(server.observed)
 	b.mu.Lock()
 	b.served = true
+	b.clock = clock
 	b.mu.Unlock()
 	server.serving.Add(1)
 	go server.accept()
@@ -65,6 +67,7 @@ func (b *Terminals) ServePTYHost(t testing.TB) []string {
 
 type terminalsHost struct {
 	terms    *Terminals
+	clock    HostClock
 	listener net.Listener
 	serving  sync.WaitGroup
 
@@ -83,17 +86,23 @@ type hostedTerminal struct {
 	exit      *ptybackend.ExitInfo
 	probe     *probeChild
 	watchers  []*hostConn
+	unwatched []func()
 }
 
 type hostConn struct {
-	server   *terminalsHost
-	host     fakeptyhost.Host
-	conn     net.Conn
-	writeMu  sync.Mutex
-	enc      *json.Encoder
-	selected harness.TerminalID
-	pending  []harness.TerminalID
-	stream   ptybackend.Stream
+	server    *terminalsHost
+	host      fakeptyhost.Host
+	daemonPID int
+	conn      net.Conn
+	heldMu    sync.Mutex
+	watchTag  string
+	ended     bool
+	held      []func()
+	writeMu   sync.Mutex
+	enc       *json.Encoder
+	selected  harness.TerminalID
+	pending   []harness.TerminalID
+	stream    ptybackend.Stream
 }
 
 func (s *terminalsHost) accept() {
@@ -167,9 +176,13 @@ func (s *terminalsHost) serve(conn net.Conn) {
 		if json.NewEncoder(conn).Encode(fakeptyhost.Welcome{SnapshotFormat: buildinfo.SnapshotFormat}) == nil {
 			_, _ = io.Copy(io.Discard, conn)
 		}
+		s.mu.Lock()
+		unwatched := s.takeUnwatchedLocked(header.Host)
+		s.mu.Unlock()
+		releaseEach(unwatched)
 		return
 	}
-	c := &hostConn{server: s, host: header.Host, conn: conn, enc: json.NewEncoder(conn)}
+	c := &hostConn{server: s, host: header.Host, daemonPID: header.DaemonPID, conn: conn, enc: json.NewEncoder(conn)}
 	defer c.closed()
 	for {
 		var req ptyworker.RequestEnvelope
@@ -257,7 +270,7 @@ func (c *hostConn) handle(req ptyworker.RequestEnvelope) bool {
 		if !c.reply(req.ID, map[string]bool{"ok": true}) {
 			return false
 		}
-		c.server.watchAll(c)
+		c.server.watchAll(c, req.ID)
 		return true
 	case ptyhost.MethodShutdown:
 		c.server.removeAll(ctx, c.host)
@@ -381,7 +394,33 @@ func (c *hostConn) hello(req ptyworker.RequestEnvelope) bool {
 	})
 }
 
+// sendEvent sends evt and, on the connection the daemon watches every terminal on, holds the clock until the daemon's
+// receipt says it applied evt or the connection closes.
+func (c *hostConn) sendEvent(evt ptyworker.EventEnvelope) {
+	c.heldMu.Lock()
+	if c.ended {
+		c.heldMu.Unlock()
+		return
+	}
+	release := func() {}
+	if c.watchTag != "" && c.server.clock != nil {
+		name := fmt.Sprintf("daemon %d applying %s of terminal %s", c.daemonPID, evt.Event, evt.SessionID)
+		release = c.server.clock.HoldUntilReceipt(name, c.daemonPID, c.watchTag)
+		c.held = append(c.held, release)
+	}
+	c.heldMu.Unlock()
+	if !c.send(evt) {
+		release()
+	}
+}
+
 func (c *hostConn) closed() {
+	c.heldMu.Lock()
+	c.ended = true
+	held := c.held
+	c.held = nil
+	c.heldMu.Unlock()
+	releaseEach(held)
 	c.detach()
 	c.server.unwatch(c)
 	for _, id := range c.pending {
@@ -683,7 +722,10 @@ func (s *terminalsHost) remove(ctx context.Context, id harness.TerminalID) error
 	if s.sessions[id] == hosted {
 		delete(s.sessions, id)
 	}
+	unwatched := hosted.unwatched
+	hosted.unwatched = nil
 	s.mu.Unlock()
+	releaseEach(unwatched)
 	return nil
 }
 
@@ -775,22 +817,59 @@ func (s *terminalsHost) publish(id harness.TerminalID, evt ptyworker.EventEnvelo
 			watchers = append(watchers, watcher)
 		}
 	}
+	if len(watchers) == 0 {
+		name := fmt.Sprintf("%s of terminal %s, whose host the daemon does not watch yet", evt.Event, id)
+		hosted.unwatched = append(hosted.unwatched, holdOn(s.clock, name))
+	}
 	watchers = append(watchers, hosted.watchers...)
 	s.mu.Unlock()
 	for _, watcher := range watchers {
-		watcher.send(evt)
+		watcher.sendEvent(evt)
 	}
 }
 
-func (s *terminalsHost) watchAll(c *hostConn) {
-	for _, id := range s.sessionIDs(c.host) {
-		for _, evt := range s.lifecycleEvents(harness.TerminalID(id)) {
-			c.send(evt)
+func (s *terminalsHost) watchAll(c *hostConn, tag string) {
+	c.heldMu.Lock()
+	c.watchTag = tag
+	c.heldMu.Unlock()
+	s.mu.Lock()
+	unwatched := s.takeUnwatchedLocked(c.host)
+	s.mu.Unlock()
+	for {
+		for _, id := range s.sessionIDs(c.host) {
+			for _, evt := range s.lifecycleEvents(harness.TerminalID(id)) {
+				c.sendEvent(evt)
+			}
+		}
+		releaseEach(unwatched)
+		s.mu.Lock()
+		unwatched = s.takeUnwatchedLocked(c.host)
+		if len(unwatched) == 0 {
+			s.watchers = append(s.watchers, c)
+			s.mu.Unlock()
+			return
+		}
+		s.mu.Unlock()
+	}
+}
+
+// takeUnwatchedLocked takes the holds on what host's terminals reported while no daemon watched it, which the next
+// watch replays.
+func (s *terminalsHost) takeUnwatchedLocked(host fakeptyhost.Host) []func() {
+	var taken []func()
+	for _, hosted := range s.sessions {
+		if hosted.host.SocketPath == host.SocketPath {
+			taken = append(taken, hosted.unwatched...)
+			hosted.unwatched = nil
 		}
 	}
-	s.mu.Lock()
-	s.watchers = append(s.watchers, c)
-	s.mu.Unlock()
+	return taken
+}
+
+func releaseEach(releases []func()) {
+	for _, release := range releases {
+		release()
+	}
 }
 
 func (s *terminalsHost) watch(c *hostConn, id harness.TerminalID) {

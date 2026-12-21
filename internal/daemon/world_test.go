@@ -238,7 +238,7 @@ func (w *world) startProgram() {
 	}
 	if w.terms != nil {
 		if w.ptyHost == nil {
-			w.ptyHost = w.terms.ServePTYHost(w.T)
+			w.ptyHost = w.terms.ServePTYHost(w.T, w.program().Clock().Hub)
 		}
 		vars = append(vars, w.ptyHost...)
 	}
@@ -259,13 +259,15 @@ func (w *world) now() time.Time {
 }
 
 // settle waits until the daemon has done all it can without the test: in a bubble, until every goroutine in it is
-// blocked; otherwise until its job runner has no work in hand and every app connection holds what the daemon sent it.
+// blocked; otherwise until it has read what each app connection sent, neither its held work nor the fake terminals
+// hold its clock, and every app connection holds what the daemon sent it.
 func (w *world) settle() {
 	w.T.Helper()
 	if w.bubbled {
 		synctest.Wait()
 		return
 	}
+	w.SyncPeers()
 	w.awaitJobsSettled()
 	w.SyncPeers()
 }
@@ -620,6 +622,10 @@ func (w *world) tickSchedulesUntil(what string, done func() bool) {
 func (w *world) awaitJobsSettled() {
 	w.T.Helper()
 	w.stepped("awaitJobsSettled")
+	if w.stack != nil {
+		w.stack.AwaitJobsSettled()
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
 	defer cancel()
 	if !w.clock.AwaitIdle(ctx) {

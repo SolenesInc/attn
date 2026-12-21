@@ -16,7 +16,7 @@ import (
 
 func TestServedTerminalsAreAPTYHostToTheDaemonsBackend(t *testing.T) {
 	terms := testworld.NewTerminals(t)
-	for _, pair := range terms.ServePTYHost(t) {
+	for _, pair := range terms.ServePTYHost(t, nil) {
 		key, value, _ := strings.Cut(pair, "=")
 		t.Setenv(key, value)
 	}

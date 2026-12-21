@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,19 @@ type Hub struct {
 	stepping sync.Mutex
 	firing   sync.Mutex
 	settled  chan struct{}
+	holds    map[*hold]struct{}
+	awaiting map[receiptKey][]*hold
+}
+
+type hold struct {
+	name     string
+	receipt  receiptKey
+	awaiting bool
+}
+
+type receiptKey struct {
+	pid int
+	tag string
 }
 
 type peerTimer struct {
@@ -46,7 +60,7 @@ func Listen(socket string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{})}
+	h := &Hub{socket: socket, listener: listener, pending: newPending[peerTimer](), accepted: make(chan struct{}), peers: make(map[*peer]struct{}), stopped: make(map[int]bool), settled: make(chan struct{}), holds: make(map[*hold]struct{}), awaiting: make(map[receiptKey][]*hold)}
 	go func() {
 		defer close(h.accepted)
 		for {
@@ -72,6 +86,13 @@ func (h *Hub) admit(p *peer) {
 		h.mu.Lock()
 		delete(h.peers, p)
 		h.markSettledLocked()
+		for key, queue := range h.awaiting {
+			if key.pid == p.pid {
+				for _, held := range slices.Clone(queue) {
+					h.releaseLocked(held)
+				}
+			}
+		}
 		for _, key := range h.pending.armed() {
 			if key.peer == p {
 				h.pending.disarm(key)
@@ -130,6 +151,12 @@ func (h *Hub) apply(p *peer, fields []string) bool {
 			return false
 		}
 		return h.read(p, now)
+	case len(fields) == 2 && fields[0] == "receipt":
+		h.mu.Lock()
+		if queue := h.awaiting[receiptKey{p.pid, fields[1]}]; len(queue) > 0 {
+			h.releaseLocked(queue[0])
+		}
+		h.mu.Unlock()
 	case len(fields) == 1 && (fields[0] == "busy" || fields[0] == "idle"):
 		h.mu.Lock()
 		p.busy = fields[0] == "busy"
@@ -287,9 +314,67 @@ func (h *Hub) AwaitTimer(ctx context.Context, name Name) ([]string, bool) {
 	return h.pending.await(ctx, &h.mu, name)
 }
 
-// AwaitIdle waits until no process has jobs in hand. It first reads each running process's clock, so it has read
-// every busy report a process sent before the call.
-func (h *Hub) AwaitIdle(ctx context.Context) ([]int, bool) {
+// Hold keeps AwaitIdle waiting, as a process's busy report does, until release is called. AwaitIdle names it by name
+// when it gives up.
+func (h *Hub) Hold(name string) (release func()) {
+	return h.hold(&hold{name: name})
+}
+
+// HoldUntilReceipt holds the hub as Hold does until process pid sends a receipt tagged tag, or until release is called
+// or the process leaves. Receipts end the holds awaiting one process and tag in the order the holds were taken.
+func (h *Hub) HoldUntilReceipt(name string, pid int, tag string) (release func()) {
+	return h.hold(&hold{name: name, receipt: receiptKey{pid, tag}, awaiting: true})
+}
+
+func (h *Hub) hold(held *hold) (release func()) {
+	h.mu.Lock()
+	h.holds[held] = struct{}{}
+	if held.awaiting {
+		h.awaiting[held.receipt] = append(h.awaiting[held.receipt], held)
+	}
+	h.mu.Unlock()
+	return func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.releaseLocked(held)
+	}
+}
+
+func (h *Hub) releaseLocked(held *hold) {
+	if _, ok := h.holds[held]; !ok {
+		return
+	}
+	delete(h.holds, held)
+	if held.awaiting {
+		queue := slices.DeleteFunc(h.awaiting[held.receipt], func(other *hold) bool { return other == held })
+		if len(queue) == 0 {
+			delete(h.awaiting, held.receipt)
+		} else {
+			h.awaiting[held.receipt] = queue
+		}
+	}
+	h.markSettledLocked()
+}
+
+// Held names the holds the test has not released.
+func (h *Hub) Held() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.heldLocked()
+}
+
+func (h *Hub) heldLocked() []string {
+	names := make([]string, 0, len(h.holds))
+	for held := range h.holds {
+		names = append(names, held.name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// AwaitIdle waits until no process has jobs in hand and the test holds nothing. It first reads each running process's
+// clock, so it has read every busy report a process sent before the call. When ctx ends first, it names what was busy.
+func (h *Hub) AwaitIdle(ctx context.Context) ([]string, bool) {
 	h.mu.Lock()
 	var running []*peer
 	for p := range h.peers {
@@ -303,12 +388,13 @@ func (h *Hub) AwaitIdle(ctx context.Context) ([]int, bool) {
 	}
 	for {
 		h.mu.Lock()
-		var busy []int
+		var busy []string
 		for p := range h.peers {
 			if p.busy {
-				busy = append(busy, p.pid)
+				busy = append(busy, fmt.Sprintf("process %d", p.pid))
 			}
 		}
+		busy = append(busy, h.heldLocked()...)
 		settled := h.settled
 		h.mu.Unlock()
 		if len(busy) == 0 {

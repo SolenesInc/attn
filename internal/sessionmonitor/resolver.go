@@ -38,11 +38,16 @@ func (r *Registry) Run() {
 	timer := time.NewTimer(0)
 	timer.Stop()
 	defer timer.Stop()
+	defer r.endResolving()
+	resolved := func() {}
 	for {
 		pausepoint.At(pausepoint.SessionResolverPass)
-		if !r.host.Do("runSessionResolver", func() { r.ResolveDue(time.Now()) }) {
+		ran := r.host.Do("runSessionResolver", func() { r.ResolveDue(time.Now()) })
+		resolved()
+		if !ran {
 			return
 		}
+		resolved = func() {}
 		if next, ok := r.next(); ok {
 			timer.Reset(time.Until(next))
 		} else {
@@ -51,9 +56,22 @@ func (r *Registry) Run() {
 		select {
 		case <-r.host.Done():
 			return
-		case <-r.wake:
+		case resolved = <-r.wake:
 		case <-timer.C:
 		}
+	}
+}
+
+func (r *Registry) endResolving() {
+	r.resolverEnded.Store(true)
+	r.dropWake()
+}
+
+func (r *Registry) dropWake() {
+	select {
+	case resolved := <-r.wake:
+		resolved()
+	default:
 	}
 }
 

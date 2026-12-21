@@ -25,6 +25,7 @@ import (
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/ptyworker"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const (
@@ -225,7 +226,11 @@ func (b *WorkerBackend) reportExit(session *workerSession, exitCode int, signal 
 	onExit := b.onExit
 	b.hooksMu.RUnlock()
 	if onExit != nil {
-		go onExit(info)
+		applied := stepclock.Process().Hold()
+		go func() {
+			defer applied()
+			onExit(info)
+		}()
 	}
 }
 
