@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use attn_client::{Reply, ReplySink};
 use rune::Tx;
 use serde::Serialize;
 
 use crate::State;
+use crate::app_store::AppStore;
 
 pub(crate) type Then<S = State> = Box<dyn FnOnce(&mut S, Answer, &mut Tx)>;
 
@@ -52,20 +54,8 @@ impl Refused {
     }
 }
 
-pub fn reply_sink(deliver: impl Fn(crate::UpdateIf) + Send + Sync + 'static) -> ReplySink {
-    Box::new(move |reply| {
-        deliver(Box::new(move |state, tx| {
-            if let Some(changed) = crate::machines::receive(state, &reply, tx) {
-                return changed;
-            }
-            if crate::machines::reading(&reply) {
-                state.window.desk.windows.hand(vec![reply]);
-                return false;
-            }
-            state.requests.inbox.push(reply);
-            true
-        }));
-    })
+pub fn reply_sink(shared: Arc<AppStore>) -> ReplySink {
+    Box::new(move |reply| shared.route_reply(reply))
 }
 
 pub struct Requests<S = State> {
@@ -156,10 +146,18 @@ impl State {
         let id = self.next_request_id();
         let command = build(id.clone());
         match self.daemon.send(&command) {
-            Ok(()) => self
-                .requests
-                .wait(id, &command, attn_client::Reach::Home, Box::new(then)),
+            Ok(()) => {
+                self.claim_request(&id);
+                self.requests
+                    .wait(id, &command, attn_client::Reach::Home, Box::new(then));
+            }
             Err(_) => then(self, Answer::NotSent, tx),
+        }
+    }
+
+    pub(crate) fn claim_request(&self, id: &str) {
+        if let Some(tile) = &self.window.tile {
+            self.shared.claim_request(id, tile.key());
         }
     }
 
@@ -196,6 +194,7 @@ impl State {
         };
         match sent {
             Ok(()) => {
+                self.claim_request(&id);
                 self.requests.wait(id, command, on, Box::new(then));
                 true
             }
@@ -266,12 +265,6 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     let mut answered = false;
     let mut unclaimed = Vec::new();
     for reply in replies {
-        let broadcast_to_tiles = state.window.tile.is_none()
-            && reply.request_id == attn_client::LIVE_DOC_ID
-            && reply.event == "doc_collab_changed";
-        if broadcast_to_tiles {
-            unclaimed.push(reply.clone());
-        }
         if crate::callouts::receive(state, &reply, tx)
             || crate::browser::receive(state, &reply, tx)
             || crate::view::agent::receive(state, &reply, tx)
@@ -280,9 +273,6 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
         {
             answered = true;
             continue;
-        }
-        if broadcast_to_tiles {
-            unclaimed.pop();
         }
         if crate::settings::machines::progressed(state, &reply)
             || crate::ledger::worktrees::progressed(state, &reply)
@@ -306,7 +296,7 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     }
     if state.window.tile.is_none() {
         crate::quick_capture::hand(state, &unclaimed);
-        state.window.desk.windows.hand(unclaimed);
+        state.shared.deliver_unclaimed_to_pop_outs(unclaimed);
     }
     answered
 }

@@ -31,6 +31,7 @@ pub(super) struct Kept {
 }
 
 pub(super) fn keep(state: &mut State) -> bool {
+    let mut changed = sync_shared(state);
     let window = state.window.tile.is_some();
     let leaf = crate::desktop::tile_window_leaf(state);
     let facts = &state.facts;
@@ -40,7 +41,7 @@ pub(super) fn keep(state: &mut State) -> bool {
         && kept.profile == facts.profiles.selected
         && kept.leaf == leaf
     {
-        return false;
+        return changed;
     }
     let wanted: Vec<(TileKey, String)> = tiles_of(facts)
         .filter(|(key, _)| {
@@ -57,11 +58,16 @@ pub(super) fn keep(state: &mut State) -> bool {
         (wanted.iter())
             .any(|(k, link)| k == key && super::link(link).is_some_and(|(id, _)| id == shown.id))
     });
-    let mut changed = artifacts.tiles.len() != before;
+    changed |= artifacts.tiles.len() != before;
     for (key, link) in wanted {
         let Some((id, at)) = super::link(&link) else {
             continue;
         };
+        if window && let Some(handed) = state.shared.take_artifact_for_window(&key) {
+            artifacts.tiles.insert(key, handed);
+            changed = true;
+            continue;
+        }
         artifacts.tiles.entry(key).or_insert_with(|| {
             changed = true;
             Shown {
@@ -72,6 +78,40 @@ pub(super) fn keep(state: &mut State) -> bool {
     }
     if changed {
         artifacts.revision += 1;
+    }
+    changed
+}
+
+pub(crate) fn sync_shared(state: &mut State) -> bool {
+    if state.window.tile.is_some() {
+        let Some((desktop, tile)) = crate::desktop::tile_window_leaf(state) else {
+            return false;
+        };
+        let key = TileKey { desktop, tile };
+        let Some(handed) = state.shared.take_artifact_for_window(&key) else {
+            return false;
+        };
+        state.window.artifacts.tiles.insert(key, handed);
+        state.window.artifacts.revision += 1;
+        return true;
+    }
+    let updates = state.shared.take_artifact_updates_for_main();
+    if updates.comments.is_empty() && updates.pinned.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    for (key, id, settled) in updates.comments {
+        let holder = super::Holder::Tile(key);
+        if let Some(shown) = super::held_mut(state, &holder, &id) {
+            shown.comments = settled;
+            changed = true;
+        }
+    }
+    for (key, version) in updates.pinned {
+        if let Some(shown) = super::shown_mut(state, &PageId::Tile(key)) {
+            shown.pinned = Some(version);
+            changed = true;
+        }
     }
     changed
 }
@@ -205,14 +245,7 @@ pub(crate) fn hand_to_window(state: &mut State, desktop: &str, leaf: &str) {
         at_latest: shown.at_latest,
         comments: shown.comments.take_settled().unwrap_or_default(),
     };
-    state.window.desk.windows.to_window(
-        desktop,
-        leaf,
-        Box::new(move |state: &mut State, _: &mut Tx| {
-            state.window.artifacts.revision += 1;
-            state.window.artifacts.tiles.insert(key, handed);
-        }),
-    );
+    state.shared.stage_artifact_for_window(key, handed);
 }
 
 pub(crate) fn hand_to_main(state: &mut State) {
@@ -227,30 +260,9 @@ pub(crate) fn hand_to_main(state: &mut State) {
         return;
     };
     let id = shown.id.clone();
-    crate::desktop::to_main(
-        state,
-        Box::new(move |state: &mut State, _: &mut Tx| {
-            let holder = super::Holder::Tile(key);
-            if let Some(shown) = super::held_mut(state, &holder, &id) {
-                shown.comments = comments;
-            }
-        }),
-    );
-}
-
-pub(super) fn pinned_out(state: &State, key: &TileKey, version: u32) {
-    if state.window.tile.is_none() {
-        return;
-    }
-    let page = PageId::Tile(key.clone());
-    crate::desktop::to_main(
-        state,
-        Box::new(move |state: &mut State, _: &mut Tx| {
-            if let Some(shown) = super::shown_mut(state, &page) {
-                shown.pinned = Some(version);
-            }
-        }),
-    );
+    state
+        .shared
+        .stage_artifact_comments_for_main(key, id, comments);
 }
 
 fn acting_page(state: &State) -> Option<PageId> {

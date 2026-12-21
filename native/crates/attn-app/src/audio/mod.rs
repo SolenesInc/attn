@@ -3,13 +3,14 @@ mod packs;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use attn_client::{Connection, Facts, Slices, SystemProbe, setting};
 use attn_protocol::{Ask, Session};
 use serde::{Deserialize, Serialize};
 
 use crate::State;
+use crate::app_store::{AppFocusState as AppFocus, AudioFocus};
 use crate::sidebar::model::AgentState;
 use crate::sidebar::queue;
 
@@ -228,50 +229,6 @@ pub struct PlayRequest {
 
 pub trait SoundPlayer: Send + Sync {
     fn play(&self, request: &PlayRequest);
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum AppFocus {
-    #[default]
-    Unknown,
-    Focused,
-    Blurred,
-}
-
-#[derive(Default)]
-struct FocusTracker {
-    main: Option<bool>,
-    tiles: HashSet<String>,
-    seen_tile_event: bool,
-}
-
-impl FocusTracker {
-    fn set_main(&mut self, focused: bool) {
-        self.main = Some(focused);
-    }
-
-    fn set_tile(&mut self, key: &str, focused: bool) {
-        self.seen_tile_event = true;
-        if focused {
-            self.tiles.insert(key.to_owned());
-        } else {
-            self.tiles.remove(key);
-        }
-    }
-
-    fn remove_tile(&mut self, key: &str) {
-        self.tiles.remove(key);
-    }
-
-    fn state(&self) -> AppFocus {
-        if self.main == Some(true) || !self.tiles.is_empty() {
-            AppFocus::Focused
-        } else if self.main == Some(false) || self.seen_tile_event {
-            AppFocus::Blurred
-        } else {
-            AppFocus::Unknown
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -501,7 +458,7 @@ struct Baseline {
 pub struct Audio {
     player: Option<Arc<dyn SoundPlayer>>,
     system: SystemProbe,
-    focus: FocusTracker,
+    focus: Arc<Mutex<AudioFocus>>,
     seen: Option<Baseline>,
     last_played_ms: Option<i64>,
 }
@@ -511,7 +468,7 @@ impl Default for Audio {
         Audio {
             player: None,
             system: SystemProbe::unread(),
-            focus: FocusTracker::default(),
+            focus: Arc::default(),
             seen: None,
             last_played_ms: None,
         }
@@ -519,24 +476,16 @@ impl Default for Audio {
 }
 
 impl Audio {
+    pub(crate) fn attach(&mut self, focus: Arc<Mutex<AudioFocus>>) {
+        self.focus = focus;
+    }
+
     pub(crate) fn set_player(&mut self, player: Arc<dyn SoundPlayer>) {
         self.player = Some(player);
     }
 
     pub(crate) fn set_system_probe(&mut self, system: SystemProbe) {
         self.system = system;
-    }
-
-    pub(crate) fn set_main_focus(&mut self, focused: bool) {
-        self.focus.set_main(focused);
-    }
-
-    pub(crate) fn set_tile_focus(&mut self, key: &str, focused: bool) {
-        self.focus.set_tile(key, focused);
-    }
-
-    pub(crate) fn remove_tile_focus(&mut self, key: &str) {
-        self.focus.remove_tile(key);
     }
 
     fn reset_baseline(&mut self) {
@@ -698,7 +647,7 @@ pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool) {
     }
 
     let overrides = parse_channel_overrides(&facts.settings);
-    let focus = state.audio.focus.state();
+    let focus = state.audio.focus.lock().unwrap().state();
     let winner = Channel::ALL.into_iter().find(|&ch| {
         triggered[ch.index()]
             && channel_gate_from(&overrides, ch).allows(focus)

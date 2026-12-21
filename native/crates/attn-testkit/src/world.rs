@@ -421,18 +421,20 @@ impl World {
             let pulse = pulse.clone();
             terminals.sink(move || pulse.beat())
         };
-        let deliver = {
+        let shared = Arc::new(attn_app::AppStore::for_instance(instance));
+        let deliver: attn_app::DeliverIf = {
             let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            move |update: attn_app::UpdateIf| {
+            Arc::new(move |update: attn_app::UpdateIf| {
                 inbox.lock().unwrap().push(update);
                 pulse.beat();
-            }
+            })
         };
-        let answers = attn_app::reply_sink(deliver.clone());
+        shared.register_main(deliver.clone());
+        let answers = attn_app::reply_sink(shared.clone());
         let performance = Performance::default();
         let to_app_here = terminals.machine_sink();
         let received_here = frames.clone();
-        let answers_here = attn_app::reply_sink(deliver.clone());
+        let answers_here = attn_app::reply_sink(shared.clone());
         let config = LinkConfig {
             daemon: daemon.address().to_string(),
             reach: attn_client::Reach::Home,
@@ -476,11 +478,11 @@ impl World {
             .map(Link::commands)
             .unwrap_or_default();
         let window = attn_app::bind(
+            shared,
             &store,
             (link.commands(), machine_commands),
             terminals.clone(),
             wall_clock(&wall_ms),
-            instance.into(),
             attn_app::LastProfile::in_dir(&data_dir),
             move |update: attn_app::Update| {
                 deliver(Box::new(move |state, tx| {
@@ -504,15 +506,7 @@ impl World {
         };
         {
             let opener = Arc::new(crate::tiles::HeadlessOpener(orders.clone()));
-            let (inbox, pulse) = (inbox.clone(), pulse.clone());
-            let main: attn_app::desktop::Deliver = Arc::new(move |update: attn_app::Update| {
-                inbox.lock().unwrap().push(Box::new(move |state, tx| {
-                    update(state, tx);
-                    true
-                }));
-                pulse.beat();
-            });
-            runtime.update(move |state, _| state.open_tile_windows(opener, main));
+            runtime.update(move |state, _| state.open_tile_windows(opener));
         }
         let capture_window = crate::capture::HeadlessPanel::new(pulse.clone());
         let played_sounds: Arc<Mutex<Vec<attn_app::audio::PlayRequest>>> = Arc::default();

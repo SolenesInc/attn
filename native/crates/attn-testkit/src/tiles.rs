@@ -153,11 +153,19 @@ impl TileRuntime {
         let inbox: Arc<Mutex<Vec<attn_app::UpdateIf>>> = Arc::default();
         let placed = Arc::new(Mutex::new(frame));
         let read = placed.clone();
+        let shared = setup.shared.clone();
         let terminals = {
             let pulse = pulse.clone();
             setup.terminals.for_window(move || pulse.beat())
         };
-        let set_up = setup.into_update(Box::new(move || Some(*read.lock().unwrap())));
+        let deliver_if: attn_app::DeliverIf = {
+            let (inbox, pulse) = (inbox.clone(), pulse.clone());
+            Arc::new(move |update: attn_app::UpdateIf| {
+                inbox.lock().unwrap().push(update);
+                pulse.beat();
+            })
+        };
+        let set_up = setup.into_update(Box::new(move || Some(*read.lock().unwrap())), deliver_if);
         inbox.lock().unwrap().push(Box::new(move |state, tx| {
             set_up(state, tx);
             true
@@ -165,11 +173,11 @@ impl TileRuntime {
         let bound = {
             let (inbox, pulse) = (inbox.clone(), pulse.clone());
             attn_app::bind(
+                shared,
                 store,
                 daemon,
                 terminals.clone(),
                 wall,
-                String::new(),
                 attn_app::LastProfile::default(),
                 move |update: attn_app::Update| {
                     inbox.lock().unwrap().push(Box::new(move |state, tx| {

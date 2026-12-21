@@ -242,8 +242,12 @@ pub(crate) fn load_offered(state: &mut State, page: &PageId) -> bool {
     if let Some(shown) = shown_mut(state, page) {
         shown.pinned = Some(version);
     }
-    if let PageId::Tile(key) = page {
-        tile::pinned_out(state, key, version);
+    if let PageId::Tile(key) = page
+        && state.window.tile.is_some()
+    {
+        state
+            .shared
+            .stage_artifact_pinned_for_main(key.clone(), version);
     }
     true
 }

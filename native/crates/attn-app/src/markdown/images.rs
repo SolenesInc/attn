@@ -79,6 +79,11 @@ impl Pictures {
     pub(crate) fn has_overlay(&self) -> bool {
         self.shown.is_some() || self.gallery.is_some()
     }
+
+    pub(crate) fn clear_overlays(&mut self) {
+        self.shown = None;
+        self.gallery = None;
+    }
 }
 
 /// What module screens draw with `ui.image`: the pictures they draw now, each at its widest, and

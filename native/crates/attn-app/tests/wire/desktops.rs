@@ -2620,6 +2620,61 @@ fn an_agent_out_at_launch_attaches_in_its_window_and_takes_the_keyboard_there() 
     assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
 
+#[test]
+fn a_popped_out_tile_shows_notices_and_resets_ephemeral_state_when_reused_for_another_tile() {
+    let mut world = start(vec![with_document(Some(OUT))]);
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(std::collections::BTreeMap::from([(
+            "artifacts_enabled".to_owned(),
+            "false".to_owned(),
+        )])),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.daemon.emit(attn_protocol::DesktopTileContentMessage {
+        desktop_id: "work/desktop_1".into(),
+        tile_id: "m".into(),
+        tile_kind: "markdown".into(),
+        path: "/tmp/plan.md".into(),
+        content: "See [layouts](attn://artifact/art-1234).".into(),
+        ..attn_protocol::DesktopTileContentMessage::new()
+    });
+    world.settle();
+    let key = only_window(&world).key;
+
+    world.tile_gesture(&key, |w| w.click(Target::key("attn://artifact/art-1234")));
+    assert!(
+        world
+            .tile_screen(&key)
+            .find(Target::key("notice.text"))
+            .and_then(|n| n.name)
+            .is_some_and(|text| text.contains("Artifacts are off")),
+        "pop-out tile window must render its own notices"
+    );
+
+    arrange(&mut world, "work/desktop_1", vec![with_document(None)]);
+    arrange(
+        &mut world,
+        "work/desktop_1",
+        vec![desktop(
+            1,
+            "a",
+            Some(row([popped(pane("a"), OUT), document("m", "a")])),
+        )],
+    );
+
+    let reused = only_window(&world).key;
+    assert_eq!(reused, key, "pooled window should be reused for tile a");
+    assert!(
+        world
+            .tile_screen(&reused)
+            .find(Target::key("notice.text"))
+            .is_none(),
+        "reused pooled tile window must not carry stale notices from the prior tile"
+    );
+    world.advance(Duration::from_secs(6));
+    assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
+}
+
 fn palette_rows(world: &mut World, query: &str) -> Vec<String> {
     press(world, Action::UiCommandPalette);
     world.gesture(|app| app.type_text(query));

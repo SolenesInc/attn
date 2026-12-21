@@ -312,6 +312,7 @@ fn ask(state: &mut State, now: f64, reorders: bool) {
         return;
     };
     let request_id = state.next_request_id();
+    state.claim_request(&request_id);
     let table = &state.window.machines.table;
     let filter = table.filter.text.trim().to_owned();
     let sent = state.daemon.send(&MachineProcessesMessage {

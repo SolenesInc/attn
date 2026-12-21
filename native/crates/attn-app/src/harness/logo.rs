@@ -40,7 +40,6 @@ type DiskInbox = Arc<Mutex<Vec<(String, Option<OwnedIcon>)>>>;
 
 #[derive(Default)]
 pub struct Logos {
-    cache_dir: Option<PathBuf>,
     entries: HashMap<String, Entry>,
     catalog_logos: Vec<(String, String)>,
     disk_inbox: DiskInbox,
@@ -53,10 +52,6 @@ pub struct Logos {
 impl Logos {
     pub(crate) fn start(&mut self, wake: Waker) {
         self.wake = Some(wake);
-    }
-
-    pub fn cache_in(&mut self, dir: PathBuf) {
-        self.cache_dir = Some(dir);
     }
 
     pub fn loading(&self) -> bool {
@@ -150,6 +145,7 @@ fn drain_disk(state: &mut State, tx: &mut Tx) -> bool {
     let mut changed = false;
     for (hash, found) in arrived {
         if let Some(icon) = found {
+            state.shared.cache_logo(hash.clone(), icon.clone());
             changed |= state.logos.insert_loaded(hash, icon);
         } else if connected {
             fetch(state, hash, tx);
@@ -178,7 +174,7 @@ fn fetch(state: &mut State, hash: String, tx: &mut Tx) {
                 .and_then(|r| r.logo);
             match parsed.and_then(|logo| build_icon(&hash, &logo).map(|icon| (logo, icon))) {
                 Some((logo, icon)) => {
-                    if let Some(dir) = state.logos.cache_dir.clone()
+                    if let Some(dir) = state.shared.logo_cache_dir()
                         && valid_hash(&hash)
                     {
                         write_disk_logo(
@@ -189,6 +185,7 @@ fn fetch(state: &mut State, hash: String, tx: &mut Tx) {
                             state.logos.wake.clone(),
                         );
                     }
+                    state.shared.cache_logo(hash.clone(), icon.clone());
                     state.logos.insert_loaded(hash, icon);
                 }
                 None => {
@@ -246,7 +243,11 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
         if state.logos.entries.contains_key(&hash) {
             continue;
         }
-        if let Some(dir) = state.logos.cache_dir.clone()
+        if let Some(icon) = state.shared.cached_logo(&hash) {
+            state.logos.insert_loaded(hash, icon);
+            continue;
+        }
+        if let Some(dir) = state.shared.logo_cache_dir()
             && valid_hash(&hash)
         {
             state.logos.entries.insert(hash.clone(), Entry::LoadingDisk);

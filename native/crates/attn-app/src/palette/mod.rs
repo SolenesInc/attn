@@ -283,7 +283,7 @@ pub(crate) fn open(state: &mut State, wanted: Face, tx: &mut Tx) {
     }
     state.window.open_layer(Layer::Palette(Palette::Search));
     state.tick(tx);
-    state.window.search.tile = state.window.forwarded.clone();
+    state.window.search.tile = state.window.acting_override().cloned();
     let search = &mut state.window.search;
     search.query = at_end(match wanted {
         Face::Commands => ">".to_owned(),
@@ -318,7 +318,7 @@ fn choose_destination(state: &mut State, moving: Moving, tx: &mut Tx) {
     let fresh = !is_open(state);
     state.window.open_layer(Layer::Palette(Palette::Search));
     if fresh {
-        state.window.search.tile = state.window.forwarded.clone();
+        state.window.search.tile = state.window.acting_override().cloned();
     }
     let search = &mut state.window.search;
     search.query = TextEdit::default();

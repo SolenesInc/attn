@@ -5,6 +5,7 @@ use rune::{El, Tx, col};
 
 use super::layout::{Direction, Frame, Node};
 use crate::action::Action;
+use crate::app_store::{AppStore, DeliverIf};
 use crate::requests::Refused;
 use crate::terminal::InputTrace;
 use crate::{State, Update, UpdateIf};
@@ -92,8 +93,6 @@ pub(crate) fn bring_back(state: &mut State, desktop: &str, leaf: &str, tx: &mut 
     );
 }
 
-pub type Deliver = Arc<dyn Fn(Update) + Send + Sync>;
-
 pub type Placement = Box<dyn Fn() -> Option<Frame> + Send>;
 
 pub trait Opener: Send + Sync {
@@ -112,24 +111,30 @@ pub struct Setup {
     pub key: String,
     pub desktop: String,
     pub leaf: String,
-    pub main: Deliver,
+    pub shared: Arc<AppStore>,
     pub terminals: crate::TerminalInbox,
     trace: Arc<Mutex<InputTrace>>,
     held: crate::terminal::HeldInput,
 }
 
 impl Setup {
-    pub fn into_update(self, placement: Placement) -> Update {
+    pub fn into_update(self, placement: Placement, deliver: DeliverIf) -> Update {
         let Setup {
             key,
             desktop,
             leaf,
-            main,
+            shared,
             trace,
             held,
             ..
         } = self;
+        shared.register_pop_out(key.clone(), desktop.clone(), leaf.clone(), deliver);
         Box::new(move |state: &mut State, tx: &mut Tx| {
+            state.attach_shared(shared.clone());
+            if let Some(debug_dir) = shared.debug_dir() {
+                state.terminals.latency.log_to(&debug_dir);
+                state.terminals.trace.lock().unwrap().log_to(&debug_dir);
+            }
             state.terminals.trace = trace;
             state.terminals.held = held;
             state.window.hold_keyboard(&desktop, &leaf);
@@ -137,13 +142,13 @@ impl Setup {
                 key,
                 desktop,
                 leaf,
-                main,
                 placement,
                 quitting: false,
                 title: None,
             });
             follow_title(state, tx);
             crate::follow_terminals(state, tx);
+            crate::focus::sync_tile_keyboard(state, tx);
         })
     }
 }
@@ -152,7 +157,6 @@ pub struct TileWindow {
     key: String,
     pub(crate) desktop: String,
     pub(crate) leaf: String,
-    main: Deliver,
     placement: Placement,
     quitting: bool,
     title: Option<String>,
@@ -176,10 +180,57 @@ fn changes(update: Update) -> UpdateIf {
     })
 }
 
+fn clear_ephemeral_window_state(state: &mut State, tx: &mut Tx) {
+    tx.blur();
+    state.window.focus = Default::default();
+    state.window.layer = None;
+    state.window.notice = None;
+    state.window.leader = None;
+    state.window.vim_prefix = None;
+    state.window.hints = Default::default();
+    state.window.words = Default::default();
+    state.window.desk.header_pop = Default::default();
+    state.window.desk.chats.clear_overlays();
+    state.window.settings.route_picker = None;
+    state.window.garden.bed_form = None;
+    state.window.garden.bed_picker = None;
+    state.window.machines = Default::default();
+    state.window.profile_switcher = Default::default();
+    state.pictures.clear_overlays();
+    state.readings.finds.clear();
+}
+
+fn park_tile_window(state: &mut State, tx: &mut Tx) {
+    crate::artifact::tile::hand_to_main(state);
+    clear_ephemeral_window_state(state, tx);
+    if let Some(tile) = &mut state.window.tile {
+        state.shared.set_pop_out_target(&tile.key, None);
+        tile.leaf.clear();
+        tile.title = None;
+    }
+    crate::follow_terminals(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
+}
+
+fn assign_tile_window(state: &mut State, desktop: String, leaf: String, tx: &mut Tx) {
+    clear_ephemeral_window_state(state, tx);
+    state.window.hold_keyboard(&desktop, &leaf);
+    if let Some(tile) = &mut state.window.tile {
+        tile.desktop = desktop.clone();
+        tile.leaf = leaf.clone();
+        tile.title = None;
+        state
+            .shared
+            .set_pop_out_target(&tile.key, Some((desktop, leaf)));
+    }
+    follow_title(state, tx);
+    crate::follow_terminals(state, tx);
+    crate::focus::sync_tile_keyboard(state, tx);
+}
+
 #[derive(Default)]
 pub struct Pool {
     pub opener: Option<Arc<dyn Opener>>,
-    pub main: Option<Deliver>,
     pub main_hidden: bool,
     windows: Vec<Pooled>,
     opened: usize,
@@ -214,29 +265,6 @@ impl Pool {
                 .is_some_and(|h| h.desktop == desktop && h.leaf == leaf)
         })
     }
-
-    pub(crate) fn hand(&self, replies: Vec<attn_client::Reply>) {
-        if replies.is_empty() {
-            return;
-        }
-        for pooled in &self.windows {
-            let replies = replies.clone();
-            pooled.window.update(Box::new(move |state, tx| {
-                let mut shown = false;
-                let mut waiting = Vec::new();
-                for reply in replies {
-                    match crate::machines::receive(state, &reply, tx) {
-                        Some(changed) => shown |= changed,
-                        None if crate::machines::reading(&reply) => {}
-                        None => waiting.push(reply),
-                    }
-                }
-                let answers = !waiting.is_empty();
-                crate::requests::receive(state, waiting);
-                shown || answers
-            }));
-        }
-    }
 }
 
 struct Pooled {
@@ -257,11 +285,12 @@ pub(crate) fn follow(state: &mut State) {
     if state.window.tile.is_some() {
         return;
     }
+    let shared = state.shared.clone();
     let terminals = state.terminals.inbox.clone();
     let trace = state.terminals.trace.clone();
     let held_input = state.terminals.held.clone();
     let pool = &mut state.window.desk.windows;
-    let (Some(opener), Some(main)) = (pool.opener.clone(), pool.main.clone()) else {
+    let Some(opener) = pool.opener.clone() else {
         return;
     };
     let desk = crate::connection::shows_desk(&state.facts);
@@ -306,13 +335,7 @@ pub(crate) fn follow(state: &mut State) {
         }
         if gone {
             hidden_keys.push(pooled.key.clone());
-            pooled.window.update(changes(Box::new(|state, tx| {
-                crate::artifact::tile::hand_to_main(state);
-                if let Some(tile) = &mut state.window.tile {
-                    tile.leaf.clear();
-                }
-                crate::follow_terminals(state, tx);
-            })));
+            pooled.window.update(changes(Box::new(park_tile_window)));
             pooled.held = None;
             pooled.closed = false;
         }
@@ -336,13 +359,7 @@ pub(crate) fn follow(state: &mut State) {
         match pool.windows.iter_mut().find(|p| p.held.is_none()) {
             Some(pooled) => {
                 pooled.window.update(changes(Box::new(move |state, tx| {
-                    state.window.hold_keyboard(&desktop, &leaf);
-                    if let Some(tile) = &mut state.window.tile {
-                        tile.desktop = desktop;
-                        tile.leaf = leaf;
-                    }
-                    follow_title(state, tx);
-                    crate::follow_terminals(state, tx);
+                    assign_tile_window(state, desktop, leaf, tx);
                 })));
                 pooled.window.pop_out(&want.frame);
                 pooled.held = Some(want);
@@ -357,7 +374,7 @@ pub(crate) fn follow(state: &mut State) {
                         key: key.clone(),
                         desktop,
                         leaf,
-                        main: main.clone(),
+                        shared: shared.clone(),
                         terminals: terminals.clone(),
                         trace: trace.clone(),
                         held: held_input.clone(),
@@ -377,7 +394,7 @@ pub(crate) fn follow(state: &mut State) {
         crate::frame::open_main();
     }
     for key in hidden_keys {
-        state.audio.remove_tile_focus(&key);
+        state.shared.remove_tile_focus(&key);
     }
     for (desktop, leaf) in newly_held {
         crate::artifact::tile::hand_to_window(state, &desktop, &leaf);
@@ -385,7 +402,7 @@ pub(crate) fn follow(state: &mut State) {
 }
 
 fn forget(state: &mut State, key: &str) {
-    state.audio.remove_tile_focus(key);
+    state.shared.remove_tile_focus(key);
     let pool = &mut state.window.desk.windows;
     if let Some(pooled) = pool.windows.iter_mut().find(|p| p.key == key) {
         pooled.closed = true;
@@ -394,11 +411,10 @@ fn forget(state: &mut State, key: &str) {
 }
 
 pub(crate) fn to_main(state: &State, update: Update) -> bool {
-    let Some(tile) = &state.window.tile else {
+    if state.window.tile.is_none() {
         return false;
-    };
-    (tile.main)(update);
-    true
+    }
+    state.shared.to_main(update)
 }
 
 pub(crate) fn forward(state: &mut State, action: Action) -> bool {
@@ -406,10 +422,11 @@ pub(crate) fn forward(state: &mut State, action: Action) -> bool {
         return false;
     };
     let (desktop, leaf) = (tile.desktop.clone(), tile.leaf.clone());
-    (tile.main)(Box::new(move |state: &mut State, tx: &mut Tx| {
-        run_from(state, &desktop, &leaf, action, tx)
-    }));
-    true
+    state
+        .shared
+        .to_main(Box::new(move |state: &mut State, tx: &mut Tx| {
+            run_from(state, &desktop, &leaf, action, tx)
+        }))
 }
 
 pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Action, tx: &mut Tx) {
@@ -442,12 +459,14 @@ pub(crate) fn run_from(state: &mut State, desktop: &str, leaf: &str, action: Act
         | TerminalFocusDown
         | TerminalOpen => {}
         action => {
-            state.window.forwarded = Some(crate::shell::Holder {
-                desktop: desktop.into(),
-                pane: leaf.into(),
-            });
-            let outcome = crate::dispatch::run(state, action, tx);
-            state.window.forwarded = None;
+            let outcome = crate::shell::with_acting_tile(
+                state,
+                crate::shell::Holder {
+                    desktop: desktop.into(),
+                    pane: leaf.into(),
+                },
+                |state| crate::dispatch::run(state, action, tx),
+            );
             if outcome == crate::dispatch::Outcome::Ran {
                 crate::frame::raise_main();
             }
@@ -497,6 +516,7 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
     if super::shows_mark_card(state) {
         layers.extend(super::header_popover(state, &t));
     }
+    layers.extend(crate::shell::chrome_overlays(state, &t));
     crate::markdown::with_image_preview(root, layers, state, cx, &t)
         .children(crate::hints::words_layers(state, &t))
         .children(crate::markdown::annotating::layers(state, cx, &t))
@@ -547,10 +567,7 @@ pub(crate) fn on_focus(state: &mut State, focused: bool, _: &mut Tx) {
         report_frame(state);
     }
     if let Some(tile) = &state.window.tile {
-        let key = tile.key.clone();
-        (tile.main)(Box::new(move |state: &mut State, _: &mut Tx| {
-            state.audio.set_tile_focus(&key, focused);
-        }));
+        state.shared.set_tile_focus(&tile.key, focused);
     }
 }
 
@@ -600,10 +617,12 @@ pub fn on_close(state: &mut State, _: &mut Tx) {
         return;
     }
     let (key, desktop, leaf) = (tile.key.clone(), tile.desktop.clone(), tile.leaf.clone());
-    (tile.main)(Box::new(move |state: &mut State, tx: &mut Tx| {
-        forget(state, &key);
-        bring_back_or_reopen(state, &desktop, &leaf, &key, tx);
-    }));
+    state
+        .shared
+        .to_main(Box::new(move |state: &mut State, tx: &mut Tx| {
+            forget(state, &key);
+            bring_back_or_reopen(state, &desktop, &leaf, &key, tx);
+        }));
 }
 
 fn bring_back_or_reopen(state: &mut State, desktop: &str, leaf: &str, key: &str, tx: &mut Tx) {

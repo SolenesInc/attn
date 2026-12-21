@@ -2,6 +2,7 @@ mod accounts;
 mod action;
 pub mod annotations;
 mod app_actions;
+mod app_store;
 mod artifact;
 mod asks;
 mod attndoc;
@@ -97,6 +98,7 @@ use attn_client::{
 use rune::{AppSpec, KeyPlatform, MenuItem, Shortcut, Titlebar, Tx};
 
 pub use action::{Action, Category, Resize};
+pub use app_store::{AppStore, DeliverIf};
 pub use calendar::{HourCycle, use_hour_cycle};
 pub use cold::LastProfile;
 pub use deep_link::open_link;
@@ -151,6 +153,7 @@ pub type UpdateIf = Box<dyn FnOnce(&mut State, &mut Tx) -> bool + Send>;
 
 #[derive(Default)]
 pub struct State {
+    pub shared: Arc<AppStore>,
     pub facts: Facts,
     pub keymap: Arc<Keymap>,
     pub window: Window,
@@ -196,16 +199,37 @@ impl State {
     }
 
     pub fn log_input_to(&mut self, debug_dir: &std::path::Path) {
+        self.shared.set_debug_dir(debug_dir.to_path_buf());
         self.terminals.latency.log_to(debug_dir);
         self.terminals.trace.lock().unwrap().log_to(debug_dir);
     }
 
     pub fn cache_logos_in(&mut self, dir: std::path::PathBuf) {
-        self.logos.cache_in(dir);
+        self.shared.set_logo_cache_dir(dir);
     }
 
     pub fn measure_frames(&mut self, cost: view::FrameCost) {
+        self.shared.set_frame_cost(cost.clone());
         self.frame_cost = cost;
+    }
+
+    pub(crate) fn attach_shared(&mut self, shared: Arc<AppStore>) {
+        if let Some(dir) = self.shared.logo_cache_dir()
+            && shared.logo_cache_dir().is_none()
+        {
+            shared.set_logo_cache_dir(dir);
+        }
+        if let Some(dir) = self.shared.debug_dir()
+            && shared.debug_dir().is_none()
+        {
+            shared.set_debug_dir(dir);
+        }
+        self.audio.attach(shared.audio_focus());
+        if self.instance.is_empty() {
+            self.instance = shared.instance();
+        }
+        self.frame_cost = shared.frame_cost();
+        self.shared = shared;
     }
 
     pub(crate) fn wall_ms(&self) -> i64 {
@@ -258,11 +282,11 @@ const READS: Slices = Slices::ALL;
 pub const PICTURE_SCALE: f32 = 2.0;
 
 pub fn bind(
+    shared: Arc<AppStore>,
     store: &Store,
     (daemon, machine): (Commands, Commands),
     terminals: TerminalInbox,
     wall: WallClock,
-    instance: String,
     last_profile: LastProfile,
     deliver: impl Fn(Update) + Send + Sync + 'static,
 ) -> Subscription {
@@ -270,6 +294,7 @@ pub fn bind(
     let woken = deliver.clone();
     let wake: rune::Waker = Arc::new(move || woken(Box::new(|_, _| {})));
     deliver(Box::new(move |state, _| {
+        state.attach_shared(shared.clone());
         state.pictures.start(wake.clone());
         state.window.artifacts.feeds.start(wake.clone());
         state.views.sounds.start(wake.clone());
@@ -282,7 +307,7 @@ pub fn bind(
             .unwrap()
             .started_at(wall.clone());
         state.wall = wall;
-        state.instance = instance;
+        state.instance = shared.instance();
         state.terminals.links.home = daemon.clone();
         state.daemon = daemon;
         state.terminals.links.machine = machine;
@@ -419,23 +444,18 @@ pub fn connect(
     wake: impl Fn() + Send + Sync + 'static,
     deliver: impl Fn(UpdateIf) + Send + Sync + 'static,
 ) -> (Links, Subscription) {
+    let shared = Arc::new(AppStore::default());
     let terminals = TerminalInbox::beating(changed.clone());
-    let deliver = Arc::new(deliver);
-    let replied = deliver.clone();
-    let replied_here = deliver.clone();
-    let config = config(
-        terminals.sink(wake),
-        reply_sink(move |update| replied(update)),
-    );
+    let deliver: DeliverIf = Arc::new(deliver);
+    shared.register_main(deliver.clone());
+    let config = config(terminals.sink(wake), reply_sink(shared.clone()));
     let (instance, wall, system) = (
         config.instance.clone(),
         config.wall.clone(),
         config.system.clone(),
     );
-    let machine = config.for_machine(
-        terminals.machine_sink(),
-        reply_sink(move |update| replied_here(update)),
-    );
+    shared.set_instance(&instance);
+    let machine = config.for_machine(terminals.machine_sink(), reply_sink(shared.clone()));
     let links = Links {
         home: Link::start(config, store.clone()),
         machine: Link::start(machine, store.clone()),
@@ -445,11 +465,11 @@ pub fn connect(
         false
     }));
     let window = bind(
+        shared,
         store,
         links.commands(),
         terminals,
         wall,
-        instance,
         last_profile,
         move |update| {
             let changed = changed.clone();
@@ -606,6 +626,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
     .compositor(screen::Screens::default())
     .on_ime(keys::on_ime)
     .on_field_key(keys::on_field_key)
+    .on_open_url(open_link)
     .on_modifiers(keys::on_modifiers)
     .on_visibility(presence::visibility)
     .on_input(presence::input)
@@ -616,9 +637,8 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
 }
 
 impl State {
-    pub fn open_tile_windows(&mut self, opener: Arc<dyn desktop::Opener>, main: desktop::Deliver) {
+    pub fn open_tile_windows(&mut self, opener: Arc<dyn desktop::Opener>) {
         self.window.desk.windows.opener = Some(opener);
-        self.window.desk.windows.main = Some(main);
         desktop::follow_windows(self);
     }
 

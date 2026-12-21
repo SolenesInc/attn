@@ -113,12 +113,6 @@ fn main() -> ExitCode {
     let wall = attn_app::WallClock::system();
     let main = handle.clone();
     let logo_cache_dir = launch.instance.data_dir.join("cache").join("harness-logos");
-    main.update(Box::new(
-        move |state: &mut attn_app::State, _: &mut rune::Tx| {
-            state.cache_logos_in(logo_cache_dir);
-            state.measure_frames(frame_cost);
-        },
-    ));
     let (links, _window) = attn_app::connect(
         &store,
         attn_app::LastProfile::in_dir(&launch.instance.data_dir),
@@ -136,12 +130,7 @@ fn main() -> ExitCode {
         store: store.clone(),
         links: links.commands(),
         wall,
-        debug_dir: attn_app::instance::debug_dir(&launch.instance.bundle_id),
     });
-    let deliver: attn_app::desktop::Deliver = {
-        let main = main.clone();
-        Arc::new(move |update| main.update(update))
-    };
     #[cfg(target_os = "macos")]
     let capture = (
         store.clone(),
@@ -157,10 +146,12 @@ fn main() -> ExitCode {
     let capture_owner = main.clone();
     main.update(Box::new(
         move |state: &mut attn_app::State, _: &mut rune::Tx| {
-            state.open_tile_windows(opener, deliver);
+            state.cache_logos_in(logo_cache_dir);
+            state.measure_frames(frame_cost);
             if let Some(debug) = attn_app::instance::debug_dir(&bundle_id) {
                 state.log_input_to(&debug);
             }
+            state.open_tile_windows(opener);
             #[cfg(target_os = "macos")]
             {
                 let (store, daemon, data_dir, manifest) = capture;

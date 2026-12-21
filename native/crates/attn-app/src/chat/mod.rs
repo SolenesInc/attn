@@ -58,6 +58,12 @@ impl Tiles {
         self.history_popover.is_some()
     }
 
+    pub(crate) fn clear_overlays(&mut self) {
+        if self.stash_menu.take().is_some() || self.history_popover.take().is_some() {
+            self.revision += 1;
+        }
+    }
+
     fn remember(&mut self, session: &str, kept: Remembered) {
         if let Some(pos) = self.remembered.iter().position(|(id, _)| id == session) {
             self.remembered.remove(pos);

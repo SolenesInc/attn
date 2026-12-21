@@ -79,7 +79,7 @@ pub struct Window {
     pub(crate) context_cap: Option<crate::context_cap::ContextCap>,
     pub(crate) sender_pairing: crate::sender_pairing::SenderPairing,
     pub(crate) tile: Option<crate::desktop::TileWindow>,
-    pub(crate) forwarded: Option<Holder>,
+    acting_override: Option<Holder>,
     pub(crate) garden: crate::garden::Garden,
     pub(crate) asks: crate::asks::Asks,
     pub(crate) artifacts: crate::artifact::Artifacts,
@@ -348,11 +348,15 @@ impl Window {
             .filter(|id| !id.is_empty())
     }
 
+    pub(crate) fn acting_override(&self) -> Option<&Holder> {
+        self.acting_override.as_ref()
+    }
+
     pub(crate) fn acting_for(&self) -> Option<&Holder> {
         let palette = (self.layer == Some(Layer::Palette(Palette::Search)))
             .then_some(self.search.tile.as_ref())
             .flatten();
-        self.forwarded.as_ref().or(palette)
+        self.acting_override.as_ref().or(palette)
     }
 
     pub(crate) fn shows(&self, drawer: Drawer) -> bool {
@@ -877,9 +881,20 @@ impl Window {
     }
 }
 
-fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
+pub(crate) fn with_acting_tile<R>(
+    state: &mut State,
+    holder: Holder,
+    f: impl FnOnce(&mut State) -> R,
+) -> R {
+    let previous = state.window.acting_override.replace(holder);
+    let result = f(state);
+    state.window.acting_override = previous;
+    result
+}
+
+pub(crate) fn chrome_overlays(state: &State, t: &Tokens) -> Vec<El> {
     let window = &state.window;
-    let mut layers = over_tiles(state, t, (scale, reduced));
+    let mut layers = Vec::new();
     if let Some(leader) = &window.leader {
         layers.push(floating_status(
             "leader",
@@ -890,13 +905,19 @@ fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
             t,
         ));
     }
-    layers.extend(crate::desktop::arrange::hint_bar(state, t).map(El::window_layer));
     if let Some(notice) = &window.notice {
         layers.push(match &notice.offer {
             None => told(notice, t),
             Some(offer) => offering(notice, offer, t),
         });
     }
+    layers
+}
+
+fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
+    let mut layers = over_tiles(state, t, (scale, reduced));
+    layers.extend(crate::desktop::arrange::hint_bar(state, t).map(El::window_layer));
+    layers.extend(chrome_overlays(state, t));
     layers
 }
 
@@ -960,7 +981,7 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
 }
 
 pub(crate) fn app_focused(state: &mut State, focused: bool, _: &mut Tx) {
-    state.audio.set_main_focus(focused);
+    state.shared.set_main_focus(focused);
 }
 
 fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {

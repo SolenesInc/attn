@@ -350,6 +350,7 @@ fn read(state: &mut State, now: f64, every: Option<f64>, tx: &mut Tx) {
         return;
     }
     let request_id = state.next_request_id();
+    state.claim_request(&request_id);
     let sent = state.daemon.send(&MachinesReadMessage {
         request_id: request_id.clone(),
         ..MachinesReadMessage::new()
