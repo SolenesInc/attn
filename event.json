@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: unreachable-home relay test (daemon PID lock wait)",
+  "at": "2026-12-21T23:16:25.913Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50903177646",
+  "repairs": "c231cb854"
+}
