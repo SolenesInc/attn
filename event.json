@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Mobile attndoc OT lacked Replace old_text and inline-op rebase parity",
+  "at": "2026-12-21T15:13:25.203Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "mobile/core/src/attndoc/ot.ts",
+    "line": 844
+  },
+  "culprit": "cd3179a42e24001a312754167a108da438d8770e"
+}
