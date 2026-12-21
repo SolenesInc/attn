@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "3261c0a875a69693c7d03dd33da345b454fb6102",
+  "head": "6a6d1942976945c46bb99cec1e34bab0ea1002df",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 162.78,
+    "ranOn": "6a6d1942976945c46bb99cec1e34bab0ea1002df"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestPhonePushSentLedgerSurvivesRestart",
+    "owner": "s-c8shgr"
+  },
+  "recordings": []
+}
