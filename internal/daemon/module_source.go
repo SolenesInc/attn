@@ -57,6 +57,16 @@ func (d *Daemon) modulesProfile(c command.Caller) (string, error) {
 	return profile.ID, err
 }
 
+func (d *Daemon) requireActiveHomeModule() error {
+	if idle := d.homeMoveIdle(); idle != "" {
+		return command.Refuse(string(protocol.RefusalWrongState), "%s", idle)
+	}
+	if !d.runsHomeRole() {
+		return command.Refuse(string(protocol.RefusalWrongState), "only the home runs modules")
+	}
+	return nil
+}
+
 func refusedModule(err error) error {
 	if refusal, ok := modules.AsRefusal(err); ok {
 		return command.Refuse(refusal.Code, "%s", refusal.Message)
@@ -159,6 +169,9 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 }
 
 func (d *Daemon) runModuleNew(_ context.Context, c command.Caller, a command.ModuleNewArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err
@@ -179,6 +192,9 @@ func starterModule(name string) modules.Files {
 }
 
 func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.ModuleEditArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err
@@ -191,6 +207,9 @@ func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.Mo
 }
 
 func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command.ModuleApplyArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err
@@ -206,6 +225,9 @@ func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.ModuleUndoArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err
@@ -219,6 +241,9 @@ func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.Mo
 }
 
 func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command.ModuleRestoreArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err
@@ -232,6 +257,9 @@ func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.ModuleRemoveArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, err := d.modulesProfile(c)
 	if err != nil {
 		return nil, err

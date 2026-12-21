@@ -940,7 +940,6 @@ func (d *Daemon) Start() error {
 			d.reviveRecoverableAgents("")
 			d.startAttentionCheckpoints()
 		}
-		d.fenceHeldHome()
 		d.settleEndedMove()
 	})
 

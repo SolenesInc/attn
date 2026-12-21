@@ -270,7 +270,7 @@ func (d *Daemon) deliverMailboxLocked(a who.Address, wake *mailboxWake) (inbox.R
 		wake.timer.Stop()
 		wake.timer = nil
 	}
-	if wake.stopped || d.life.Ended() {
+	if wake.stopped || d.life.Ended() || !d.runsHomeRole() {
 		return receipt, nil
 	}
 	holder, memberID, err := d.inboxRecipient(a)

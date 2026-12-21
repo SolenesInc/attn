@@ -936,6 +936,9 @@ func (d *Daemon) sendModulePrograms(profile, module string) {
 }
 
 func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.ModuleStartArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err
@@ -960,6 +963,9 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 }
 
 func (d *Daemon) runModuleStop(_ context.Context, c command.Caller, a command.ModuleStopArgs) (any, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return nil, err
+	}
 	profile, source, programs, err := d.namedPrograms(c, a.Module, a.Program)
 	if err != nil {
 		return nil, err

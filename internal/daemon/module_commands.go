@@ -69,6 +69,9 @@ func (d *Daemon) handleRunModuleCommand(client *wsClient, msg *protocol.RunModul
 // and waits for the program's answer. A run id the home has run before is not run again: the
 // caller gets the outcome recorded for it.
 func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile, module, name string, args map[string]any, runID string) (protocol.ModuleCommandRunResult, error) {
+	if err := d.requireActiveHomeModule(); err != nil {
+		return protocol.ModuleCommandRunResult{}, err
+	}
 	source, err := d.modules.Running(profile, module)
 	if err != nil {
 		return protocol.ModuleCommandRunResult{}, refusedModule(err)

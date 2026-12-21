@@ -185,13 +185,10 @@ func (h *Home) Resume(d *Daemon) {
 		h.mu.Unlock()
 		return
 	}
-	lift := h.lift
-	h.lift = nil
-	h.mu.Unlock()
-	if lift != nil {
-		lift()
+	if h.lift != nil {
+		h.lift()
+		h.lift = nil
 	}
-	h.mu.Lock()
 	if isHome && !d.life.Ended() {
 		h.activateLocked(d.life.Context())
 	} else {
@@ -227,18 +224,17 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	isHome := d.enrollmentStatus().IsHome()
 	h.mu.Lock()
 	wasHome := h.state != homeOff
-	var lift func()
 	if !isHome || d.life.Ended() {
 		h.cancelLocked()
-		lift, h.lift = h.lift, nil
+		if h.lift != nil {
+			h.lift()
+			h.lift = nil
+		}
 		h.state = homeOff
 	} else if h.state == homeOff {
 		h.activateLocked(d.life.Context())
 	}
 	h.mu.Unlock()
-	if lift != nil {
-		lift()
-	}
 	if !isHome {
 		d.analyticsUpload.withdraw()
 		d.stopEveryModuleProgram()

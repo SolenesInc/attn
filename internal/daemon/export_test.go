@@ -13,6 +13,7 @@ import (
 	"github.com/victorarias/attn/internal/attndoc"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
+	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
@@ -422,8 +423,23 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	if receipt.Detail == "" {
 		t.Fatal("deliverInbox while held returned empty refusal detail")
 	}
+	wake := d.lockMailboxWake(who.ToSession("s1"))
+	_, mailboxErr := d.deliverMailboxLocked(who.ToSession("s1"), wake)
+	wake.gate.unlock()
+	if mailboxErr != nil {
+		t.Fatalf("deliverMailboxLocked while held returned error: %v", mailboxErr)
+	}
 	if _, err := d.ringSession("s1", true); err != nil {
 		t.Fatalf("ringSession while held returned error: %v", err)
+	}
+	if _, err := d.runModuleStart(context.Background(), command.Caller{}, command.ModuleStartArgs{Module: "mod1"}); err == nil {
+		t.Fatal("runModuleStart succeeded while home was held, want refusal")
+	}
+	if _, err := d.runModuleStop(context.Background(), command.Caller{}, command.ModuleStopArgs{Module: "mod1"}); err == nil {
+		t.Fatal("runModuleStop succeeded while home was held, want refusal")
+	}
+	if _, err := d.store.CreateUpdateRun("fenced-probe-while-held", "fleet", string(protocol.UpdatePhaseStaging), "", time.Now()); err == nil {
+		t.Fatal("CreateUpdateRun succeeded while home was held and fenced, want rejection")
 	}
 
 	d.recoverHarnesses(context.Background(), harness.RecoverProcesses)
@@ -453,7 +469,8 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 			waitDone <- errors.New("WaitActive returned false unexpectedly")
 			return
 		}
-		waitDone <- d.store.RequeueOutpostCopy("outpost-1")
+		_, err := d.store.CreateUpdateRun("fenced-probe-after-resume", "fleet", string(protocol.UpdatePhaseStaging), "", time.Now())
+		waitDone <- err
 	}()
 	select {
 	case err := <-waitDone:
