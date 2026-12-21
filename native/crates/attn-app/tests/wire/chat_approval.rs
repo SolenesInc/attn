@@ -681,3 +681,188 @@ fn return_on_a_card_out_of_sight_brings_it_into_sight_and_a_second_return_answer
     press(&mut world, Key::Enter);
     assert_eq!(approvals(&world), [approve("c1", "now", None)]);
 }
+
+fn tall_asking_call(id: &str, entry: i64) -> Value {
+    let command = (1..=30)
+        .map(|i| format!("echo line-{i} && echo detail-{i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut call = asking_whole(id, entry, &command);
+    call["approval"]["commands"] = json!([["echo", "line-1"]]);
+    call["approval"]["choices"] = json!([[0], [1]]);
+    call["approval"]["pick"] = json!(1);
+    call
+}
+
+fn chat_with_tall_waiting_card() -> World {
+    let mut rows: Vec<Value> = (2..20)
+        .map(|entry| {
+            json!({"_tag": "assistant", "id": format!("before-{entry}"), "entry": entry,
+                   "text": format!("Earlier message {entry} before the approval card.")})
+        })
+        .collect();
+    rows.push(tall_asking_call("c1", 20));
+    rows.extend((21..80).map(|entry| {
+        json!({"_tag": "assistant", "id": format!("after-{entry}"), "entry": entry,
+               "text": format!("Later message {entry} below the approval card.")})
+    }));
+    let mut world = waiting_on(&rows);
+    world.resize((1200.0, 500.0));
+    world.settle();
+    world
+}
+
+fn wheel_chat(world: &mut World, dy: f64) {
+    let [vx, vy, _, vh] = world.rect("tile.c.chat");
+    world.gesture(|app| {
+        app.runtime
+            .wheel((vx + 16.0) as f32, (vy + vh / 2.0) as f32, dy as f32)
+    });
+    world.settle();
+}
+
+fn assert_tall_card_controls_in_view(world: &mut World, label: &str) {
+    let view = world.rect("tile.c.chat");
+    let (view_top, view_bottom) = (view[1], view[1] + view[3]);
+    let card_rect = world.rect(&card("c1"));
+    let now_rect = world.rect("tile.c.chat.card.now");
+    let pattern_rect = world.rect("tile.c.chat.card.c1.pattern");
+    assert!(
+        card_rect[1] + card_rect[3] <= view_bottom + 0.5
+            && now_rect[1] >= view_top - 0.5
+            && now_rect[1] + now_rect[3] <= view_bottom + 0.5
+            && pattern_rect[1] + pattern_rect[3] <= view_bottom + 0.5
+            && now_rect[1] - view_top
+                >= (view[3] - (card_rect[1] + card_rect[3] - now_rect[1])) * 0.5 - 0.5,
+        "{label}: card={card_rect:?} now={now_rect:?} pattern={pattern_rect:?} view={view:?}"
+    );
+}
+
+#[test]
+fn return_and_alt_return_on_a_tall_card_peeking_at_the_bottom_scroll_it_in_instead_of_approving() {
+    let mut world = chat_with_tall_waiting_card();
+    let view = world.rect("tile.c.chat");
+    let (view_top, view_bottom) = (view[1], view[1] + view[3]);
+
+    press(&mut world, Key::Tab);
+    let rect = world.rect(&card("c1"));
+    assert!(
+        rect[3] > view[3],
+        "expected a card taller than the viewport: card={rect:?} view={view:?}"
+    );
+    let target_y = view_bottom - 16.0;
+    wheel_chat(&mut world, target_y - rect[1]);
+    let peeking = world.rect(&card("c1"));
+    assert!(
+        peeking[1] > view_top && peeking[1] < view_bottom && peeking[1] + peeking[3] > view_bottom,
+        "card should peek at the bottom edge: card={peeking:?} view={view:?}"
+    );
+
+    press_alt(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "Option-Return must not approve a tall card whose command and buttons are below the viewport"
+    );
+    assert_tall_card_controls_in_view(
+        &mut world,
+        "Option-Return must scroll the peeking card's command and buttons into view",
+    );
+
+    let after_alt = world.rect(&card("c1"));
+    wheel_chat(&mut world, target_y - after_alt[1]);
+    let peeking_again = world.rect(&card("c1"));
+    assert!(
+        peeking_again[1] > view_top
+            && peeking_again[1] < view_bottom
+            && peeking_again[1] + peeking_again[3] > view_bottom,
+        "card should peek at the bottom edge again: card={peeking_again:?} view={view:?}"
+    );
+
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "⏎ must not approve a tall card peeking at the bottom edge"
+    );
+    assert_tall_card_controls_in_view(
+        &mut world,
+        "⏎ must scroll the peeking card's command and buttons into view",
+    );
+
+    let now_before_top_peek = world.rect("tile.c.chat.card.now");
+    wheel_chat(&mut world, (view_top + 4.0) - now_before_top_peek[1]);
+    let now_at_top = world.rect("tile.c.chat.card.now");
+    assert!(
+        now_at_top[1] >= view_top && now_at_top[1] <= view_top + 12.0,
+        "only the buttons should sit near the top edge with the command scrolled above: now={now_at_top:?} view={view:?}"
+    );
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "⏎ must not approve a tall card when the command above its buttons is scrolled off-screen"
+    );
+    assert_tall_card_controls_in_view(
+        &mut world,
+        "⏎ must scroll the command back into view above the buttons",
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(approvals(&world), [approve("c1", "now", None)]);
+}
+
+#[test]
+fn return_on_a_tall_card_spanning_the_viewport_scrolls_it_in_and_the_next_return_approves() {
+    let mut world = chat_with_tall_waiting_card();
+    let view = world.rect("tile.c.chat");
+    let (view_top, view_bottom) = (view[1], view[1] + view[3]);
+
+    assert!(
+        !shows(&world, &card("c1")),
+        "c1 should start unmounted above the viewport"
+    );
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "⏎ on an unmounted tall card must scroll it in rather than approving"
+    );
+    assert_tall_card_controls_in_view(
+        &mut world,
+        "⏎ on an unmounted tall card must land with its command and buttons in view",
+    );
+
+    let rect = world.rect(&card("c1"));
+    assert!(
+        rect[3] > view[3],
+        "expected a card taller than the viewport: card={rect:?} view={view:?}"
+    );
+    let target_y = view_top - 24.0;
+    wheel_chat(&mut world, target_y - rect[1]);
+    let spanning = world.rect(&card("c1"));
+    assert!(
+        spanning[1] < view_top - 1.0 && spanning[1] + spanning[3] > view_bottom + 1.0,
+        "card should span the viewport: card={spanning:?} view={view:?}"
+    );
+
+    press(&mut world, Key::Enter);
+    assert!(
+        approvals(&world).is_empty(),
+        "first ⏎ on a spanning card should scroll it in rather than approving"
+    );
+    let scrolled = world.rect(&card("c1"));
+    assert!(
+        (scrolled[1] - spanning[1]).abs() > 1.0,
+        "first ⏎ must move a spanning card: before={spanning:?} after={scrolled:?} view={view:?}"
+    );
+    assert_tall_card_controls_in_view(
+        &mut world,
+        "first ⏎ must scroll the spanning card's command and buttons into view",
+    );
+    world.advance(Duration::from_secs(1));
+    world.settle();
+    assert!(
+        world.runtime_is_at_rest(),
+        "after scrolling a tall card into view, the waiting chat stays at rest"
+    );
+
+    press(&mut world, Key::Enter);
+    assert_eq!(approvals(&world), [approve("c1", "now", None)]);
+}

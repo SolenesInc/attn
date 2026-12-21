@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use attn_client::Row;
 use attn_protocol::{ApprovalRule, ChatApproveMessage, ChatCallApproval};
 use attn_ui::Tokens;
@@ -125,6 +128,10 @@ fn card_key(pane: &str, call: &str) -> String {
     format!("tile.{pane}.chat.card.{call}")
 }
 
+fn answers_key(pane: &str, call: &str) -> String {
+    format!("tile.{pane}.chat.card.{call}.answers")
+}
+
 fn tile_of<'a>(state: &'a mut State, session: &str) -> Option<&'a mut Tile> {
     state.window.desk.chats.tiles.get_mut(session)
 }
@@ -196,8 +203,9 @@ fn step_pick(state: &mut State, session: &str, key: &str, by: isize) {
     chats.revision += 1;
 }
 
-/// Answers the card keyed `key` when the whole of it is in sight, and otherwise brings it into
-/// sight, so a key never allows a call the person cannot see.
+/// Answers the card keyed `key` when the whole of it is in sight (or, for a card taller than the
+/// view, its buttons and the command above them), and otherwise brings it into sight, so a key
+/// never allows a call the person cannot see.
 fn answer_in_sight(
     state: &mut State,
     (pane, session): (&str, &str),
@@ -210,29 +218,89 @@ fn answer_in_sight(
         return;
     };
     let card = card_key(pane, call.row.id());
+    let answers = answers_key(pane, call.row.id());
     let (pane, session, key) = (pane.to_owned(), session.to_owned(), key.to_owned());
+    let answers_rect = Rc::new(Cell::new(None));
+    let capture = answers_rect.clone();
+    tx.read_layout(answers, move |_: &mut State, laid: Option<[f32; 4]>, _| {
+        capture.set(laid);
+    });
     tx.read_layout(
-        card,
+        card.clone(),
         move |state: &mut State, laid: Option<[f32; 4]>, tx: &mut Tx| {
-            let tile = state.window.desk.chats.tiles.get(&session);
-            if tile
-                .zip(laid)
-                .is_some_and(|(tile, laid)| in_sight(tile, laid))
-            {
+            let Some(tile) = state.window.desk.chats.tiles.get(&session) else {
+                return;
+            };
+            if laid.is_some_and(|card_rect| in_sight(tile, card_rect, answers_rect.get())) {
                 answer(state, &session, &key, choice, None, tx);
             } else {
-                tx.scroll_row_into_view_in(super::view_key(&pane), key);
+                reveal_card(tile, (&pane, &session, &key, &card), laid, tx);
             }
         },
     );
 }
 
+fn reveal_card(
+    tile: &Tile,
+    (pane, session, key, card): (&str, &str, &str, &str),
+    laid: Option<[f32; 4]>,
+    tx: &mut Tx,
+) {
+    let view = super::view_key(pane);
+    if let Some([_, _, _, h]) = laid
+        && h > tile.viewport_h
+    {
+        tx.scroll_key_to(card, tile.viewport_h - h);
+        return;
+    }
+    tx.scroll_row_into_view_in(view, key.to_owned());
+    if laid.is_none() {
+        let (session, card) = (session.to_owned(), card.to_owned());
+        tx.read_layout(
+            card.clone(),
+            move |state: &mut State, laid: Option<[f32; 4]>, tx: &mut Tx| {
+                let Some(tile) = state.window.desk.chats.tiles.get(&session) else {
+                    return;
+                };
+                let Some([_, y, _, h]) = laid else {
+                    return;
+                };
+                let bottom = tile.viewport_top_y + tile.viewport_h;
+                if h > tile.viewport_h && y + h > bottom + LAYOUT_SLACK {
+                    tx.scroll_key_to(card, tile.viewport_h - h);
+                }
+            },
+        );
+    }
+}
+
 /// Whether a card laid out at `[_, y, _, h]` stands whole inside the chat's view, or, taller than
-/// the view, starts inside it.
-fn in_sight(tile: &Tile, [_, y, _, h]: [f32; 4]) -> bool {
+/// the view, shows its answer buttons (and pattern line) together with the command above them.
+fn in_sight(tile: &Tile, [_, y, _, h]: [f32; 4], answers: Option<[f32; 4]>) -> bool {
+    if tile.viewport_h <= 0.0 {
+        return false;
+    }
     let (top, bottom) = (tile.viewport_top_y, tile.viewport_top_y + tile.viewport_h);
-    y >= top - LAYOUT_SLACK
-        && (y + h <= bottom + LAYOUT_SLACK || (h > tile.viewport_h && y < bottom))
+    if h <= tile.viewport_h {
+        return y >= top - LAYOUT_SLACK && y + h <= bottom + LAYOUT_SLACK;
+    }
+    if y + h > bottom + LAYOUT_SLACK {
+        return false;
+    }
+    let Some([_, ay, _, ah]) = answers else {
+        return y <= top + LAYOUT_SLACK && y + h >= bottom - LAYOUT_SLACK;
+    };
+    let foot_h = (y + h - ay).max(ah);
+    if foot_h > tile.viewport_h {
+        return y + h >= top + tile.viewport_h * 0.5;
+    }
+    if ay < top - LAYOUT_SLACK || ay + ah > bottom + LAYOUT_SLACK {
+        return false;
+    }
+    let body_room = (tile.viewport_h - foot_h).max(0.0);
+    let shown_body = (ay - top).max(0.0);
+    let need = (body_room * 0.5).min((ay - y).max(0.0));
+    shown_body + LAYOUT_SLACK >= need
 }
 
 /// Rune reports a move only past half a point, so a rect can sit that far from where it is.
@@ -494,7 +562,7 @@ pub(super) fn card(
                     .role("group")
                     .label(label)
             });
-            std::iter::once(approval_answers(answers))
+            std::iter::once(approval_answers(answers).key(answers_key(pane, row.id())))
                 .chain(pattern)
                 .collect()
         }
