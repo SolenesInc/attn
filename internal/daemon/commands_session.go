@@ -340,7 +340,7 @@ func (d *Daemon) runSessionSnooze(ctx context.Context, c command.Caller, a comma
 	if strings.TrimSpace(a.Until) == "" {
 		return nil, command.Usage("{until} is required")
 	}
-	until, err := sessionSnoozeInstant(a.Until, time.Now())
+	until, err := sessionSnoozeInstant(a.Until, d.clock.Now())
 	if err != nil {
 		return nil, err
 	}

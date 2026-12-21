@@ -267,8 +267,8 @@ func (r *Registry) Start(previous *Monitor, start Start) *Monitor {
 		m.lifetime = launch.Lifetime
 		if m.turn == (TurnStamps{}) || !launch.Turn.SnoozedUntil.IsZero() {
 			m.turn = launch.Turn
-			if now := r.host.Clock().Now(); m.turn.SnoozedUntil.After(now) {
-				m.openTurnLocked(now, false)
+			if m.snoozedLocked() {
+				m.openTurnLocked(r.host.Clock().Now(), false)
 			}
 		}
 		m.loadCostLocked(launch.Cost)

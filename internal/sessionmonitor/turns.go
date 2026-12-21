@@ -19,8 +19,8 @@ func (m *Monitor) openTurnLocked(now time.Time, quietStop bool) bool {
 	if quietStop && !requested && !attention.OpensTurnAfterNotification(m.state.State) {
 		return false
 	}
-	if deadline := m.turn.SnoozedUntil; !deadline.IsZero() {
-		if deadline.After(now) && !attention.BreaksSnooze(m.state.State, m.reason) {
+	if !m.turn.SnoozedUntil.IsZero() {
+		if m.snoozedLocked() && !attention.BreaksSnooze(m.state.State, m.reason) {
 			return false
 		}
 		m.turn.SnoozedUntil = time.Time{}
@@ -123,7 +123,7 @@ func (m *Monitor) agentTurnLocked(action protocol.AgentTurnAction, now time.Time
 	m.turn.RequestedAt = now.UTC()
 	m.runAskedForTurnLocked(true)
 	switch {
-	case m.turn.SnoozedUntil.After(now):
+	case m.snoozedLocked():
 		return protocol.AgentTurnOutcomeSnoozed, nil
 	case !m.turnOwedLocked() && m.state.State == protocol.SessionStateWorking:
 		return protocol.AgentTurnOutcomeOpensAtStop, nil
@@ -151,6 +151,10 @@ func (m *Monitor) snoozeLocked(turn, until, now time.Time) bool {
 	m.turn.SnoozedUntil = until.UTC()
 	m.armWakeLocked()
 	return true
+}
+
+func (m *Monitor) snoozedLocked() bool {
+	return m.turn.SnoozedUntil.After(m.registry.host.Clock().Now())
 }
 
 func (m *Monitor) armWakeLocked() {
@@ -229,7 +233,7 @@ func (m *Monitor) surfaceLocked(now time.Time) (time.Time, error) {
 	switch {
 	case m.turnOwedLocked():
 		return time.Time{}, fmt.Errorf("a turn is already owed: it opened at %s", m.turn.OpenedAt.Format(time.RFC3339Nano))
-	case m.turn.SnoozedUntil.After(now):
+	case m.snoozedLocked():
 		return time.Time{}, fmt.Errorf("the user snoozed the agent until %s", m.turn.SnoozedUntil.Format(time.RFC3339Nano))
 	case !attention.OpensTurn(m.state.State) && m.state.State != protocol.SessionStateWorking:
 		return time.Time{}, fmt.Errorf("the agent is %s", m.state.State)

@@ -161,7 +161,7 @@ func (m *Monitor) applyStates(changes []Change) bool {
 	}
 	if !endedSnooze.IsZero() && m.registry.host.Debug() {
 		cause := "broken"
-		if !endedSnooze.After(time.Now()) {
+		if !endedSnooze.After(m.registry.host.Clock().Now()) {
 			cause = "expired"
 		}
 		m.logf("snooze %s: session=%s state=%s reason=%s", cause, m.Label(), last.State, view.State.V.Reason)

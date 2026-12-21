@@ -140,7 +140,7 @@ func (m *Monitor) observeRunLocked(previous protocol.SessionState, cause Cause, 
 		}
 	default:
 		open.EndedAt, open.Ended, open.OpenedTurn = now, RunEnd(phase), stop.openedTurn
-		open.QuietStop, open.TurnAfterStop = stop.quiet, m.turnAfterStopLocked(now)
+		open.QuietStop, open.TurnAfterStop = stop.quiet, m.turnAfterStopLocked()
 		m.runs.userStop = open.StartedBy == RunStartUser || open.credited
 		if open.answersCapture {
 			m.markCaptureReplyLocked()
@@ -241,11 +241,11 @@ func (m *Monitor) runHeardUserLocked(now time.Time) {
 	}
 }
 
-func (m *Monitor) turnAfterStopLocked(now time.Time) TurnAfterStop {
+func (m *Monitor) turnAfterStopLocked() TurnAfterStop {
 	switch {
 	case m.turnOwedLocked():
 		return TurnAfterStopOwed
-	case m.turn.SnoozedUntil.After(now):
+	case m.snoozedLocked():
 		return TurnAfterStopSnoozed
 	default:
 		return TurnAfterStopNone
