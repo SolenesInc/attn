@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
@@ -618,6 +620,278 @@ func deleteProfileOwnedRows(tx *sql.Tx, profileID string) error {
 	return nil
 }
 
+func queryStrings(tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		if value != "" {
+			out = append(out, value)
+		}
+	}
+	return out, rows.Err()
+}
+
+func jsonStringArray(values []string) (string, error) {
+	if len(values) == 0 {
+		return "[]", nil
+	}
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return "", err
+	}
+	return string(encoded), nil
+}
+
+func collectProfileSeedIDs(tx *sql.Tx, profileID string) ([]string, error) {
+	_, table, found, err := readCollectionTx(tx, garden.Namespace, garden.CollectionSeeds)
+	if err != nil || !found {
+		return nil, err
+	}
+	return queryStrings(tx, `SELECT id FROM `+table+` WHERE json_extract(body, '$.profile_id') = ?`, profileID)
+}
+
+func deleteProfileAsks(tx *sql.Tx, profileID, ownedAddressesJSON string) ([]string, error) {
+	closedAsks, err := deleteAsks(tx,
+		`DELETE FROM asks WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)
+		 OR address IN (SELECT value FROM json_each(?)) RETURNING id`,
+		profileID, ownedAddressesJSON)
+	if err != nil {
+		return nil, err
+	}
+	if len(closedAsks) > 0 {
+		askIDsJSON, err := jsonStringArray(closedAsks)
+		if err != nil {
+			return nil, err
+		}
+		for _, table := range []string{"ask_drafts", "ask_references", "ask_amendments", "ask_command_runs"} {
+			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE ask_id IN (SELECT value FROM json_each(?))`, askIDsJSON); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM ask_command_runs WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID); err != nil {
+		return nil, err
+	}
+	return closedAsks, nil
+}
+
+func deleteProfileInbox(tx *sql.Tx, profileID, ownedAddressesJSON string) error {
+	if _, err := tx.Exec(`DELETE FROM inbox_items WHERE address IN (SELECT value FROM json_each(?))`, ownedAddressesJSON); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM inbox_delivery WHERE address IN (SELECT value FROM json_each(?))`, ownedAddressesJSON); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM inbox_doorbells WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM peer_messages WHERE sender IN (SELECT value FROM json_each(?))`, ownedAddressesJSON); err != nil {
+		return err
+	}
+	return nil
+}
+
+func deleteProfileWatchesAndGardenMeta(tx *sql.Tx, profileID, seedIDsJSON, runIDsJSON, ownedAddressesJSON string) error {
+	if _, err := tx.Exec(
+		`DELETE FROM pull_request_watches WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)
+		 OR address IN (SELECT value FROM json_each(?))`,
+		profileID, ownedAddressesJSON); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM garden_seed_watches WHERE watcher IN (SELECT value FROM json_each(?))
+		 OR seed_id IN (SELECT value FROM json_each(?))`,
+		ownedAddressesJSON, seedIDsJSON); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM garden_seed_artifact_observations WHERE seed_id IN (SELECT value FROM json_each(?))`, seedIDsJSON); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM garden_seed_event_sources
+		 WHERE (source_kind = 'seed' AND source_id IN (SELECT value FROM json_each(?)))
+		 OR (source_kind = 'automation_run' AND source_id IN (SELECT value FROM json_each(?)))`,
+		seedIDsJSON, runIDsJSON); err != nil {
+		return err
+	}
+	return nil
+}
+
+func deleteProfileAutomations(tx *sql.Tx, profileID string) error {
+	for _, stmt := range []string{
+		`DELETE FROM automation_runs WHERE profile_id = ? OR definition_id IN (SELECT id FROM automation_definitions WHERE profile_id = ?)`,
+		`DELETE FROM automation_continuity_bindings WHERE profile_id = ? OR definition_id IN (SELECT id FROM automation_definitions WHERE profile_id = ?)`,
+	} {
+		if _, err := tx.Exec(stmt, profileID, profileID); err != nil {
+			return err
+		}
+	}
+	for _, table := range []string{
+		"automation_occurrences",
+		"automation_guard_checks",
+		"automation_provider_cursors",
+		"automation_review_request_edges",
+	} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE definition_id IN (SELECT id FROM automation_definitions WHERE profile_id = ?)`, profileID); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`DELETE FROM automation_definitions WHERE profile_id = ?`, profileID)
+	return err
+}
+
+func deleteProfileSessionAux(tx *sql.Tx, profileID string) error {
+	for _, table := range []string{
+		"session_annotation_drafts",
+		"session_exit_screens",
+		"session_focus",
+		"session_launches",
+		"session_pull_requests",
+		"session_routings",
+		"session_teardown_tombstones",
+		"terminal_bindings",
+		"kept_conversation_pins",
+		"code_nav_setups",
+	} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE session_id IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM terminal_open_commands WHERE opener_session_id IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM held_phone_pushes WHERE subject = ? OR subject IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID, profileID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM jobs
+		 WHERE (kind IN ('session_title', 'session_activity') AND (unique_key IN (SELECT id FROM sessions WHERE profile_id = ?) OR json_extract(payload, '$.session_id') IN (SELECT id FROM sessions WHERE profile_id = ?)))
+		 OR (kind = 'conversation_keep' AND unique_key = ?)`,
+		profileID, profileID, profileID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM tasks WHERE subject IN (SELECT id FROM sessions WHERE profile_id = ?)`, profileID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func deleteCollectionRowsMatching(tx *sql.Tx, table string, hasText bool, where string, args ...any) (bool, error) {
+	if hasText {
+		if _, err := tx.Exec(`DELETE FROM `+table+`_text WHERE id IN (SELECT id FROM `+table+` WHERE `+where+`)`, args...); err != nil {
+			return false, err
+		}
+	}
+	res, err := tx.Exec(`DELETE FROM `+table+` WHERE `+where, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+func deleteProfileDocuments(tx *sql.Tx, profileID, seedIDsJSON string) ([]string, error) {
+	type collectionRow struct {
+		id         int64
+		namespace  string
+		collection string
+		textJSON   string
+	}
+	rows, err := tx.Query(`SELECT id, namespace, collection, text_json FROM document_collections`)
+	if err != nil {
+		return nil, err
+	}
+	var collections []collectionRow
+	for rows.Next() {
+		var row collectionRow
+		if err := rows.Scan(&row.id, &row.namespace, &row.collection, &row.textJSON); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		collections = append(collections, row)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+
+	var touched []string
+	viewPrefix := "views/" + profileID
+	for _, col := range collections {
+		table := docstore.TableName(col.id)
+		var textFields []string
+		_ = json.Unmarshal([]byte(col.textJSON), &textFields)
+		hasText := len(textFields) > 0
+		if col.namespace == viewPrefix || strings.HasPrefix(col.namespace, viewPrefix+"/") {
+			if hasText {
+				if _, err := tx.Exec(`DROP TABLE IF EXISTS ` + table + `_text`); err != nil {
+					return nil, err
+				}
+			}
+			if _, err := tx.Exec(`DROP TABLE IF EXISTS ` + table); err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec(`DELETE FROM document_collections WHERE id = ?`, col.id); err != nil {
+				return nil, err
+			}
+			touched = append(touched, table)
+			continue
+		}
+
+		var changed bool
+		switch {
+		case col.namespace == garden.Namespace && col.collection == garden.CollectionSeedBodies:
+			changed, err = deleteCollectionRowsMatching(tx, table, hasText, `id IN (SELECT value FROM json_each(?))`, seedIDsJSON)
+		case col.namespace == garden.Namespace && (col.collection == garden.CollectionNotes || col.collection == garden.CollectionBodyVersions):
+			changed, err = deleteCollectionRowsMatching(tx, table, hasText, `json_extract(body, '$.seed') IN (SELECT value FROM json_each(?))`, seedIDsJSON)
+		case col.namespace == garden.Namespace && col.collection == garden.CollectionDispatches:
+			changed, err = deleteCollectionRowsMatching(tx, table, hasText,
+				`json_extract(body, '$.crown') IN (SELECT value FROM json_each(?)) OR json_extract(body, '$.session_id') IN (SELECT id FROM sessions WHERE profile_id = ?)`,
+				seedIDsJSON, profileID)
+		default:
+			changed, err = deleteCollectionRowsMatching(tx, table, hasText, `json_extract(body, '$.profile_id') = ?`, profileID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			touched = append(touched, table)
+		}
+	}
+	return touched, nil
+}
+
+func (s *Store) ProfileSessionIDs(profileID string) ([]protocol.SessionID, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`SELECT id FROM sessions WHERE profile_id = ?`, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []protocol.SessionID
+	for rows.Next() {
+		var id protocol.SessionID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 type DeleteProfileFacts struct {
 	AskClosed      string
 	PhonesChanged  string
@@ -627,6 +901,7 @@ type DeleteProfileFacts struct {
 func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, facts ...DeleteProfileFacts) (profiles.Profile, []string, error) {
 	var profile profiles.Profile
 	var closedAsks []string
+	var touchedDocTables []string
 	err := s.profilesTx(func(tx *sql.Tx, now string) error {
 		var err error
 		if profile, err = loadLiveProfile(tx, id); err != nil {
@@ -667,16 +942,76 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		if sessions != 0 || members != 0 || automations != 0 || tiles != 0 || seeds != 0 || pending != 0 {
 			return fmt.Errorf("profile %q is not empty: %d live agents, %d crew members, %d automations, %d tiles, %d open seeds and %d pending delegations; clean up the profile yourself or ask your agent before deleting it", profile.Name, sessions, members, automations, tiles, seeds, pending)
 		}
+
+		sessionIDs, err := queryStrings(tx, `SELECT id FROM sessions WHERE profile_id = ?`, id)
+		if err != nil {
+			return err
+		}
+		memberKeys, err := queryStrings(tx, `SELECT member_key FROM crew_members WHERE profile_id = ?`, id)
+		if err != nil {
+			return err
+		}
+		seedIDs, err := collectProfileSeedIDs(tx, id)
+		if err != nil {
+			return err
+		}
+		runIDs, err := queryStrings(tx, `SELECT id FROM automation_runs WHERE profile_id = ? OR definition_id IN (SELECT id FROM automation_definitions WHERE profile_id = ?)`, id, id)
+		if err != nil {
+			return err
+		}
+
+		ownedAddresses := make([]string, 0, len(sessionIDs)+len(memberKeys)+len(seedIDs)+1)
+		ownedAddresses = append(ownedAddresses, "profile:"+id)
+		for _, sid := range sessionIDs {
+			ownedAddresses = append(ownedAddresses, "session:"+sid)
+		}
+		for _, key := range memberKeys {
+			ownedAddresses = append(ownedAddresses, "member:"+key)
+		}
+		for _, seedID := range seedIDs {
+			ownedAddresses = append(ownedAddresses, "seed:"+seedID)
+		}
+		ownedAddressesJSON, err := jsonStringArray(ownedAddresses)
+		if err != nil {
+			return err
+		}
+		seedIDsJSON, err := jsonStringArray(seedIDs)
+		if err != nil {
+			return err
+		}
+		runIDsJSON, err := jsonStringArray(runIDs)
+		if err != nil {
+			return err
+		}
+
 		if err := deleteProfileDesktops(tx, id); err != nil {
 			return err
 		}
 		if err := deleteProfileViews(tx, id); err != nil {
 			return err
 		}
-		if closedAsks, err = closeProfileMailboxAsks(tx, id); err != nil {
+		if closedAsks, err = deleteProfileAsks(tx, id, ownedAddressesJSON); err != nil {
+			return err
+		}
+		if err := deleteProfileInbox(tx, id, ownedAddressesJSON); err != nil {
+			return err
+		}
+		if err := deleteProfileWatchesAndGardenMeta(tx, id, seedIDsJSON, runIDsJSON, ownedAddressesJSON); err != nil {
+			return err
+		}
+		if err := deleteProfileAutomations(tx, id); err != nil {
+			return err
+		}
+		if err := deleteProfileSessionAux(tx, id); err != nil {
 			return err
 		}
 		if err := deleteProfileOwnedRows(tx, id); err != nil {
+			return err
+		}
+		if touchedDocTables, err = deleteProfileDocuments(tx, id, seedIDsJSON); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE crew_members SET retired_at = CASE WHEN retired_at = '' THEN ? ELSE retired_at END, latest_session = '' WHERE profile_id = ?`, now, id); err != nil {
 			return err
 		}
 		profile.CurrentDesktopID = ""
@@ -684,9 +1019,6 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		profile.DeletedAt = now
 		profile.Revision++
 		if _, err = tx.Exec(`UPDATE profiles SET current_desktop_id = '', chief_session_id = '', deleted_at = ?, revision = ? WHERE id = ?`, now, profile.Revision, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`UPDATE crew_members SET retired_at = ? WHERE retired_at = '' AND member_key = (SELECT chief_member FROM profiles WHERE id = ?)`, now, id); err != nil {
 			return err
 		}
 		if len(facts) > 0 {
@@ -710,6 +1042,14 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 	})
 	if err != nil {
 		return profile, nil, err
+	}
+	for _, table := range touchedDocTables {
+		s.writes.documents.reset(table)
+	}
+	if mdb := s.machineSQL(); mdb != nil {
+		if _, err := mdb.Exec(`DELETE FROM saved_checkouts WHERE owner_profile = ?`, id); err != nil {
+			return profile, closedAsks, fmt.Errorf("delete saved checkouts for profile %s: %w", id, err)
+		}
 	}
 	return profile, closedAsks, nil
 }
@@ -1906,6 +2246,24 @@ func openSessionProfileID(tx *sql.Tx, sessionID protocol.SessionID) (string, err
 		return "", profiles.Errorf(profiles.CodeSessionClosed, "session %s closed at %s; closed sessions keep their profile as history", sessionID, closedAt)
 	}
 	return profileID, nil
+}
+
+func (s *Store) TileProfileID(tileID string) (string, error) {
+	tileID = strings.TrimSpace(tileID)
+	if tileID == "" {
+		return "", nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var profileID string
+	err := s.db.QueryRow(
+		`SELECT d.profile_id FROM desktop_panes p JOIN desktops d ON d.id = p.desktop_id WHERE p.pane_id = ? LIMIT 1`,
+		tileID,
+	).Scan(&profileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return profileID, err
 }
 
 func (s *Store) SessionProfileID(sessionID protocol.SessionID) (string, error) {

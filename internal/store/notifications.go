@@ -1,7 +1,9 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -228,6 +230,25 @@ func (s *Store) ResolveNotification(id string, now time.Time, readFact ...string
 		return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
 	}
 	return resolved > 0, nil
+}
+
+func (s *Store) GetNotification(id string) (*NotificationRecord, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("store: no database")
+	}
+	row := s.db.QueryRow(
+		`SELECT id, kind, severity, title, body, detail, trigger, impact, cause, diagnostic, actions_json, source_kind, source_id, profile_id, created_at, read_at
+		 FROM notifications WHERE id = ?`,
+		id,
+	)
+	rec, err := scanNotificationRow(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("store: get notification %s: %w", id, err)
+	}
+	return rec, nil
 }
 
 func (s *Store) MarkNotificationRead(profileID, id string, now time.Time, readFact ...string) (bool, error) {

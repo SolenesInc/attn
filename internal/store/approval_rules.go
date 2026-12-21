@@ -88,6 +88,23 @@ func (s *Store) KeepApprovalRules(profile string, madeIn protocol.SessionID, sco
 	return kept, tx.Commit()
 }
 
+func (s *Store) ApprovalRuleProfile(id string) (string, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.db == nil {
+		return "", false, sql.ErrConnDone
+	}
+	var profileID string
+	err := s.db.QueryRow("SELECT profile_id FROM approval_rules WHERE id = ?", id).Scan(&profileID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return profileID, true, nil
+}
+
 var ErrNoApprovalRule = errors.New("no approval rule has that id in this profile")
 
 func (s *Store) RevokeApprovalRule(profile, id string) error {

@@ -110,9 +110,16 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
-func IsNotFound(err error) bool {
+func CodeOf(err error) Code {
 	var profileErr *Error
-	return errors.As(err, &profileErr) && profileErr.Code == CodeNotFound
+	if errors.As(err, &profileErr) {
+		return profileErr.Code
+	}
+	return ""
+}
+
+func IsNotFound(err error) bool {
+	return CodeOf(err) == CodeNotFound
 }
 
 func Errorf(code Code, format string, args ...any) *Error {

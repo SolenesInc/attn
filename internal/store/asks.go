@@ -516,10 +516,6 @@ func closeAsksTo(db rowsQuerier, to who.Address) ([]string, error) {
 	return deleteAsks(db, "DELETE FROM asks WHERE address = ? RETURNING id", to.String())
 }
 
-func closeProfileMailboxAsks(db rowsQuerier, profileID string) ([]string, error) {
-	return deleteAsks(db, "DELETE FROM asks WHERE address IN (SELECT 'member:' || member_key FROM crew_members WHERE profile_id = ?) RETURNING id", profileID)
-}
-
 func deleteAsks(db rowsQuerier, query string, args ...any) ([]string, error) {
 	rows, err := db.Query(query, args...)
 	if err != nil {

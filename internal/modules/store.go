@@ -627,6 +627,16 @@ func (s *Store) Remove(profile, name string) error {
 	return nil
 }
 
+func (s *Store) RemoveProfile(profile string) error {
+	profile = strings.TrimSpace(profile)
+	if profile == "" {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return os.RemoveAll(filepath.Join(s.root, profile))
+}
+
 // New writes a new module's folder. Nothing runs until it is applied.
 func (s *Store) New(profile, name string, files Files) (Module, error) {
 	if !ValidName(name) {
