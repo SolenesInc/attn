@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "The daemon strips a module screen's subject from a docked tile, so attn.subject() is always nil and reopening the same subject is refused (internal/daemon/module_source.go:360)",
+  "at": "2026-12-21T00:48:29.505Z",
+  "detail": "# The daemon drops \"subject\" from docked module tiles\n\nCommit 1bec11ef5bc34e6f1f7e3d4bd201186a0e2f08ea (Give module screens a subject and a field of several lines; seed s-g4tfct), internal/daemon/module_source.go:360-378 (moduleTileParams). Behind modules_enabled. Found by unit Z of Review main pass 178 (seed s-evasht), confirmed by a fresh verifier. Unit Z rated it P0; it breaks a whole new feature (screen subjects) against a real daemon, behind a flag.\n\nTrigger: a module screen runs attn.run(\"module.showScreen\", { screen, subject }) (or Action::ShowModuleScreen with subject) against a real daemon. native/crates/attn-app/src/module/mod.rs:1185-1201 sends desktop_dock_tile with tile_kind \"module\" and tile_params {\"module\",\"screen\",\"subject\"}. internal/daemon/desktop_tiles.go:136, 206-207 calls moduleTileParams, which unmarshals into moduleTile{Module, Screen} and re-marshals, silently dropping \"subject\". Result: attn.subject() is always nil for docked tiles (the app tests ran only against Daemon::scripted(), which echoes tile_params), and reopening the same subject fails to match the existing tile (tile_subject(p) == None != subject) and sends desktop_dock_tile again for the same tile_id, which desktop_tiles.go:148, 155-167, 230 refuses with \"tile parameters cannot be updated for tile kind \\\"module\\\"\".\n\nFix: keep an optional subject (validated JSON, json.RawMessage with omitempty, size bounded) in moduleTile and moduleTileParams, and add a real-daemon wire test in internal/daemon/module_source_wire_test.go that docks a tile with a subject, reads it back, and reopens the same subject without a refusal; it fails without the fix. Also say why the scripted daemon hid it (make it echo only what a real daemon keeps, if cheap).",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/module_source.go",
+    "line": 360
+  },
+  "culprit": "1bec11ef5bc34e6f1f7e3d4bd201186a0e2f08ea"
+}
