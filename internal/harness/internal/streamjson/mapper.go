@@ -357,7 +357,7 @@ func (m *mapper) sync(ctx context.Context) error {
 }
 
 func (m *mapper) load(ctx context.Context) error {
-	cmds, err := chat.CommandsOf(ctx, m.c.Log())
+	cmds, err := chat.CommandsOf(ctx, m.c.Log(), string(m.h.def.ID()))
 	if err != nil {
 		return err
 	}
@@ -415,8 +415,11 @@ func (m *mapper) observe(e chatlog.Entry) {
 		if m.view.open && d.Event == chatlog.NoticeInterrupted {
 			m.view.stopped = true
 		}
-		if d.Event == chatlog.NoticeCommands {
-			m.view.commands = d.Commands
+		if d.Model != nil && d.Model.Harness != "" && d.Model.Harness != string(m.h.def.ID()) {
+			m.view.commands = nil
+		}
+		if d.Event == chatlog.NoticeCommands && d.Commands != nil && (d.Commands.Harness == "" || d.Commands.Harness == string(m.h.def.ID())) {
+			m.view.commands = d.Commands.Items
 		}
 	}
 }
@@ -770,7 +773,7 @@ func (fx *effects) initialized(answer json.RawMessage) {
 		}
 	}
 	fx.setConfig(func(c *config) { c.Models, c.Aliases = models, aliases })
-	if len(init.Commands) > 0 {
+	if init.Commands != nil {
 		fx.setCommands(init.Commands)
 	}
 }

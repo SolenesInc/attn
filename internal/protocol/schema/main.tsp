@@ -13274,6 +13274,8 @@ model ChatCallDiff {
 model ChatCallOutput {
   text: string;
   truncated?: boolean;
+  // 1-based line number of the first line when the output is a numbered file slice.
+  first_line?: int32;
 }
 
 // One call of a tool.
@@ -13284,6 +13286,8 @@ model ChatCallRow {
   kind: ChatToolKind;
   // The tool's name as its agent has it.
   name: string;
+  // The MCP server that owns the tool, when an MCP server provides it.
+  server?: string;
   // What it acts on, in one line: the file, the command, the pattern, the
   // address.
   subject?: string;

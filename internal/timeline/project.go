@@ -136,6 +136,7 @@ func callRow(e chatlog.Entry, d chatlog.Call, runOver bool) protocol.ChatCallRow
 		Entry:   int(e.Seq),
 		Kind:    protocol.ChatToolKind(d.Tool),
 		Name:    d.Name,
+		Server:  optional(d.Server),
 		Subject: optional(subject),
 		Summary: optional(summary),
 		Status:  protocol.ChatCallStatus(status),

@@ -3,6 +3,7 @@ package streamjson
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -36,6 +37,26 @@ func toolKind(name string) chatlog.ToolKind {
 	return chatlog.ToolOther
 }
 
+func parseMCPName(name string) (server, tool string, ok bool) {
+	rest, found := strings.CutPrefix(name, "mcp__")
+	if !found {
+		return "", "", false
+	}
+	server, tool, found = strings.Cut(rest, "__")
+	if !found || server == "" || tool == "" {
+		return "", "", false
+	}
+	return server, tool, true
+}
+
+func newCall(name string, started int64, parent string) chatlog.Call {
+	call := chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: started, Parent: parent}
+	if server, tool, ok := parseMCPName(name); ok {
+		call.Server, call.Title = server, tool
+	}
+	return call
+}
+
 func callID(agent, toolUse string) string { return "c/" + agent + "/" + toolUse }
 
 func (fx *effects) callStarted(id, name string) {
@@ -43,7 +64,7 @@ func (fx *effects) callStarted(id, name string) {
 		return
 	}
 	if _, known := fx.call(id); !known {
-		fx.putCall(id, chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: fx.at()}, false)
+		fx.putCall(id, newCall(name, fx.at(), ""), false)
 	}
 }
 
@@ -53,7 +74,7 @@ func (fx *effects) callInput(id, name string, input json.RawMessage, parent stri
 	}
 	call, known := fx.call(id)
 	if !known {
-		call = chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: fx.at(), Parent: parent}
+		call = newCall(name, fx.at(), parent)
 	}
 	if len(input) > 0 && string(input) != "{}" {
 		call.Input = input
@@ -109,12 +130,72 @@ func (fx *effects) toolResults(u claudesdk.User) {
 		if r.IsError {
 			call.Status = chatlog.CallFailed
 		}
-		call.Output = chat.Bound(resultText(r.Content), call.Tool == chatlog.ToolExecute)
+		text := resultText(r.Content)
+		firstLine := 0
+		if call.Tool == chatlog.ToolRead && !r.IsError {
+			text, firstLine = stripClaudeReadLines(text)
+		}
+		call.Output = chat.Bound(text, call.Tool == chatlog.ToolExecute)
+		call.Output.FirstLine = firstLine
 		fx.putCall(r.ToolUseID, call, true)
 		if running && call.Status == chatlog.CallDone {
 			fx.m.c.ReportTool(call)
 		}
 	}
+}
+
+func stripClaudeReadLines(raw string) (string, int) {
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
+	if len(lines) == 0 {
+		return raw, 0
+	}
+	trailingEmpty := len(lines) > 1 && lines[len(lines)-1] == ""
+	check := lines
+	if trailingEmpty {
+		check = lines[:len(lines)-1]
+	}
+	if len(check) == 0 {
+		return raw, 0
+	}
+	stripped := make([]string, 0, len(lines))
+	first, expected := 0, 0
+	for _, line := range check {
+		trimmed := strings.TrimLeft(line, " ")
+		digits := 0
+		for digits < len(trimmed) && trimmed[digits] >= '0' && trimmed[digits] <= '9' {
+			digits++
+		}
+		if digits == 0 {
+			return raw, 0
+		}
+		n, err := strconv.Atoi(trimmed[:digits])
+		if err != nil || n <= 0 {
+			return raw, 0
+		}
+		rest := trimmed[digits:]
+		var code string
+		switch {
+		case strings.HasPrefix(rest, "→"):
+			code = strings.TrimPrefix(rest, "→")
+		case strings.HasPrefix(rest, "\t"):
+			code = strings.TrimPrefix(rest, "\t")
+		default:
+			return raw, 0
+		}
+		if first == 0 {
+			first, expected = n, n+1
+		} else {
+			if n != expected {
+				return raw, 0
+			}
+			expected++
+		}
+		stripped = append(stripped, code)
+	}
+	if trailingEmpty {
+		stripped = append(stripped, "")
+	}
+	return strings.Join(stripped, "\n"), first
 }
 
 func resultText(content json.RawMessage) string {

@@ -426,17 +426,27 @@ func TestSlashCommandsProjectIntoStateQuietlyAndSurviveWindowTruncation(t *testi
 	chat, s := openChat(t)
 	s.pull()
 
-	commit(t, chat, chatlog.Add{
-		ID: "cmds/1",
-		Data: chatlog.Notice{
-			Event: chatlog.NoticeCommands,
-			Commands: []chatlog.SlashCommand{
-				{Name: "compact", Description: "Summarize the conversation", Hint: "<instructions>"},
-				{Name: "clear", Description: "Start fresh"},
+	if _, err := chat.Commit(context.Background(), chatlog.Batch{
+		Desired: &chatlog.Desired{Harness: "claude", Model: "opus"},
+		Entries: []chatlog.Change{
+			chatlog.Add{
+				ID: "cmds/1",
+				Data: chatlog.Notice{
+					Event: chatlog.NoticeCommands,
+					Commands: &chatlog.SlashCommands{
+						Harness: "claude",
+						Items: []chatlog.SlashCommand{
+							{Name: "compact", Description: "Summarize the conversation", Hint: "<instructions>"},
+							{Name: "clear", Description: "Start fresh"},
+						},
+					},
+					At: 1000,
+				},
 			},
-			At: 1000,
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s.pull()
 	if len(s.rows()) != 0 {
 		t.Fatalf("commands notice stays quiet, got rows %v", s.rows())
@@ -458,6 +468,47 @@ func TestSlashCommandsProjectIntoStateQuietlyAndSurviveWindowTruncation(t *testi
 	s.pull()
 	if !reflect.DeepEqual(s.state()["commands"], want) {
 		t.Fatalf("state commands after truncation = %#v, want %#v", s.state()["commands"], want)
+	}
+
+	// Switching harness clears the prior harness's commands and ignores late updates from it.
+	if _, err := chat.Commit(context.Background(), chatlog.Batch{
+		Desired: &chatlog.Desired{Harness: "codex", Model: "gpt-5"},
+		Entries: []chatlog.Change{
+			chatlog.Add{
+				ID: "cmds/late-claude",
+				Data: chatlog.Notice{
+					Event: chatlog.NoticeCommands,
+					Commands: &chatlog.SlashCommands{
+						Harness: "claude",
+						Items:   []chatlog.SlashCommand{{Name: "insights", Description: "Claude-only"}},
+					},
+					At: 5001,
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.pull()
+	if got := s.state()["commands"]; got != nil {
+		t.Fatalf("stale commands survived harness switch: %#v, want nil", got)
+	}
+
+	commit(t, chat, chatlog.Add{
+		ID: "cmds/codex",
+		Data: chatlog.Notice{
+			Event: chatlog.NoticeCommands,
+			Commands: &chatlog.SlashCommands{
+				Harness: "codex",
+				Items:   []chatlog.SlashCommand{{Name: "review", Description: "Codex review"}},
+			},
+			At: 5002,
+		},
+	})
+	s.pull()
+	wantCodex := []any{map[string]any{"name": "review", "description": "Codex review"}}
+	if !reflect.DeepEqual(s.state()["commands"], wantCodex) {
+		t.Fatalf("codex commands = %#v, want %#v", s.state()["commands"], wantCodex)
 	}
 	s.matches()
 }

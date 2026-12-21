@@ -2,9 +2,12 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
@@ -141,5 +144,59 @@ func TestModelCancellingAPendingSwitchWithEmptyModelDoesNotCopyTheOtherHarnesses
 				t.Fatalf("chat desired after cancel = %+v, want %+v", head.Desired, want)
 			}
 		})
+	}
+}
+
+func TestACPCallNormalizationAndHarnessScopedCommands(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	c := log.Chat("s-acp-cmds")
+	if _, held, err := c.Hold(ctx, "opencode"); err != nil || !held {
+		t.Fatalf("hold = (%v, %v)", held, err)
+	}
+	want := []chatlog.SlashCommand{
+		{Name: "compact", Description: "Summarize context", Hint: "<focus>"},
+		{Name: "plan", Description: "Enter plan mode"},
+	}
+	if _, err := c.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{
+		chatlog.Add{ID: "model/1", Data: chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: "opencode", ID: "m1"}, At: 900}},
+		chatlog.Add{ID: "cmds/1", Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: &chatlog.SlashCommands{Harness: "opencode", Items: want}, At: 1000}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := chat.CommandsOf(ctx, c, "opencode")
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("CommandsOf(opencode) = (%+v, %v), want %+v", got, err, want)
+	}
+	if other, err := chat.CommandsOf(ctx, c, "codex"); err != nil || len(other) != 0 {
+		t.Fatalf("CommandsOf(codex) = (%+v, %v), want empty", other, err)
+	}
+
+	otherKind, mcpTitle, done := acpconn.ToolOther, "mcp__attn__seed_show", acpconn.ToolCompleted
+	var mcpCall chatlog.Call
+	mergeCall(&mcpCall, &acpconn.ToolCall{
+		Kind:     &otherKind,
+		Title:    &mcpTitle,
+		Status:   &done,
+		RawInput: json.RawMessage(`{"path":"docs/a.md"}`),
+	}, 3000)
+	if mcpCall.Server != "attn" || mcpCall.Title != "seed_show" || mcpCall.Subject != "docs/a.md" {
+		t.Fatalf("acp mcp call = %+v, want Server=attn Title=seed_show Subject=docs/a.md", mcpCall)
+	}
+
+	readKind, lineNo := acpconn.ToolRead, 15
+	var readCall chatlog.Call
+	mergeCall(&readCall, &acpconn.ToolCall{
+		Kind:      &readKind,
+		Status:    &done,
+		Locations: []acpconn.ToolLocation{{Path: "main.go", Line: &lineNo}},
+		Content:   []acpconn.ToolCallContent{{Type: "content", Content: &acpconn.ContentBlock{Type: "text", Text: "func main() {}"}}},
+	}, 3100)
+	if readCall.Output.FirstLine != 15 || readCall.Output.Text != "func main() {}" {
+		t.Fatalf("acp read call = %+v, want FirstLine=15 Text='func main() {}'", readCall.Output)
 	}
 }

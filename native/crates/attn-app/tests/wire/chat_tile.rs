@@ -2486,6 +2486,14 @@ fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
 
     world.gesture(|app| app.click(Target::key(COMPOSER)));
     world.settle();
+    world.gesture(|app| app.type_text("- "));
+    world.settle();
+    press(&mut world, Key::Enter);
+    assert!(
+        sent(&world, "chat_send").is_empty(),
+        "empty rich bullet block must not submit bare markdown sigil"
+    );
+
     world.gesture(|app| app.type_text("- Check **parser** and `lexer`"));
     world.settle();
     assert_eq!(
@@ -2504,6 +2512,102 @@ fn rich_composer_auto_formats_markdown_and_serializes_clean_markdown_on_send() {
         })]
     );
     assert_eq!(composed(&world), "");
+
+    world.gesture(|app| app.type_text("1. first"));
+    world.settle();
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods {
+                shift: true,
+                ..Mods::default()
+            },
+        })
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("second"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    world.gesture(|app| app.type_text("# Title"));
+    world.settle();
+    world.gesture(|app| {
+        app.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods {
+                shift: true,
+                ..Mods::default()
+            },
+        })
+    });
+    world.settle();
+    world.gesture(|app| app.type_text("body"));
+    world.settle();
+    press(&mut world, Key::Enter);
+
+    assert_eq!(
+        sent(&world, "chat_send"),
+        [
+            json!({
+                "cmd": "chat_send",
+                "session_id": SESSION,
+                "text": "- Check **parser** and `lexer`"
+            }),
+            json!({
+                "cmd": "chat_send",
+                "session_id": SESSION,
+                "text": "1. first\n2. second"
+            }),
+            json!({
+                "cmd": "chat_send",
+                "session_id": SESSION,
+                "text": "# Title\nbody"
+            }),
+        ]
+    );
+}
+
+#[test]
+fn scroll_to_end_pill_appears_when_scrolled_away_and_clears_on_click() {
+    let daemon = Daemon::scripted();
+    let mut world = opened(daemon);
+    emit(
+        &mut world,
+        1,
+        true,
+        timeline(Value::Array(many_turns(18)), idle()),
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.scroll_to_end"))
+            .is_none(),
+        "pill stays hidden while at bottom"
+    );
+
+    world.gesture(|app| app.click(Target::key(row("a18"))));
+    world.settle();
+    press(&mut world, Key::Home);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.scroll_to_end"))
+            .is_some(),
+        "pill appears when scrolled away from bottom"
+    );
+
+    world.gesture(|app| app.click(Target::key("tile.c.chat.scroll_to_end")));
+    world.settle();
+    world.advance(Duration::from_secs(2));
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.c.chat.scroll_to_end"))
+            .is_none(),
+        "pill hides cleanly after gliding to bottom"
+    );
+    assert!(world.runtime_is_at_rest());
+    assert!(world.runtime_rests_for(Duration::from_secs(2)));
 }
 
 #[test]
@@ -2512,9 +2616,10 @@ fn assistant_markdown_tables_break_out_full_width_and_expanded_calls_clean_mcp_a
     let calls = json!([
         {"_tag": "call", "id": "c_read", "entry": 2, "kind": "read", "name": "Read", "status": "done",
          "subject": "src/parser.rs", "summary": "Read src/parser.rs",
-         "output": {"text": "   1→fn parse() {}\n   2→fn main() {}"}},
+         "output": {"text": "fn parse() {}\nfn main() {}", "first_line": 42}},
         {"_tag": "call", "id": "c_mcp", "entry": 3, "kind": "other", "name": "mcp__attn__seed_show", "status": "done",
-         "subject": "s-3k2fy5", "output": {"text": "{\"id\":\"s-3k2fy5\",\"status\":\"growing\"}"}},
+         "server": "attn", "summary": "seed_show", "subject": "s-3k2fy5",
+         "output": {"text": "{\"id\":\"s-3k2fy5\",\"status\":\"growing\"}"}},
         {"_tag": "call", "id": "c_run", "entry": 4, "kind": "execute", "name": "Bash", "status": "done",
          "subject": "cargo test", "output": {"text": "test result: ok. 12 passed"}},
         {"_tag": "call", "id": "c_edit", "entry": 5, "kind": "edit", "name": "Edit", "status": "done",
@@ -2555,6 +2660,11 @@ fn assistant_markdown_tables_break_out_full_width_and_expanded_calls_clean_mcp_a
     world.gesture(|app| app.click(Target::key(row("w1"))));
     world.settle();
     assert!(says(&world, "attn seed_show"), "{}", world.screen());
+    assert!(
+        says(&world, "s-3k2fy5"),
+        "MCP subject is preserved beside server and tool: {}",
+        world.screen()
+    );
     assert!(
         !says(&world, "mcp__attn__seed_show"),
         "raw MCP prefix is cleaned up"

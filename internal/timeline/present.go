@@ -63,11 +63,12 @@ func presentOutput(kind chatlog.ToolKind, out chatlog.Output, status chatlog.Cal
 	if limit == 0 || whole == "" {
 		return nil
 	}
+	firstLine := nonzero(int64(out.FirstLine))
 	if len(whole) <= limit {
-		return &protocol.ChatCallOutput{Text: whole, Truncated: truthy(out.Truncated)}
+		return &protocol.ChatCallOutput{Text: whole, Truncated: truthy(out.Truncated), FirstLine: firstLine}
 	}
 	if kind != chatlog.ToolExecute {
-		return &protocol.ChatCallOutput{Text: validPrefix(whole, limit), Truncated: truthy(true)}
+		return &protocol.ChatCallOutput{Text: validPrefix(whole, limit), Truncated: truthy(true), FirstLine: firstLine}
 	}
 	cut := validSuffix(whole, limit)
 	if line := strings.IndexByte(cut, '\n'); line >= 0 {

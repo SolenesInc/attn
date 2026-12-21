@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -31,7 +32,6 @@ const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
 const ANCHOR_TOP_INSET: f32 = 24.0;
 const ANCHOR_MIN_VIEWPORT_H: f32 = 240.0;
-const AWAY_FROM_BOTTOM_THRESHOLD: f32 = 48.0;
 
 #[derive(Clone, Default)]
 struct Remembered {
@@ -112,7 +112,6 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
 struct ScrollWatch {
     anchor_active: AtomicBool,
     manual_scrolled: AtomicBool,
-    away_from_bottom: AtomicBool,
 }
 
 impl ScrollWatch {
@@ -122,13 +121,6 @@ impl ScrollWatch {
         {
             self.manual_scrolled.store(true, Ordering::Relaxed);
         }
-        let away = at.max[1] > AWAY_FROM_BOTTOM_THRESHOLD
-            && (at.max[1] - at.offset[1]) > AWAY_FROM_BOTTOM_THRESHOLD;
-        self.away_from_bottom.store(away, Ordering::Relaxed);
-    }
-
-    fn away_from_bottom(&self) -> bool {
-        self.away_from_bottom.load(Ordering::Relaxed)
     }
 
     fn set_anchor_active(&self, active: bool) {
@@ -610,11 +602,6 @@ pub(crate) fn follow_scroll(state: &mut State) -> bool {
         if tile.scroll_watch.take_manual_scroll() && tile.clear_anchor() {
             changed = true;
         }
-        let away = tile.scroll_watch.away_from_bottom();
-        if tile.away_from_bottom != away {
-            tile.away_from_bottom = away;
-            changed = true;
-        }
     }
     if changed {
         chats.revision += 1;
@@ -622,14 +609,24 @@ pub(crate) fn follow_scroll(state: &mut State) -> bool {
     changed
 }
 
+fn set_at_bottom(state: &mut State, session: &str, at: bool) -> bool {
+    let chats = &mut state.window.desk.chats;
+    let Some(tile) = chats.tiles.get_mut(session) else {
+        return false;
+    };
+    let away = !at;
+    if tile.away_from_bottom == away {
+        return false;
+    }
+    tile.away_from_bottom = away;
+    chats.revision += 1;
+    true
+}
+
 fn scroll_to_end(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
     let chats = &mut state.window.desk.chats;
     if let Some(tile) = chats.tiles.get_mut(session) {
         tile.clear_anchor();
-        tile.away_from_bottom = false;
-        tile.scroll_watch
-            .away_from_bottom
-            .store(false, Ordering::Relaxed);
     }
     chats.revision += 1;
     tx.scroll_to_bottom(view_key(pane));
@@ -807,6 +804,7 @@ pub(crate) fn body(
     let owned_session = session.to_owned();
     let owned_pane = pane.to_owned();
     let keyed = owned_session.clone();
+    let doc_ctx = Rc::new(rows::DocContext::for_session(facts, session));
     let list = attn_ui::blocks::chat_rows(list_key(pane))
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -824,7 +822,7 @@ pub(crate) fn body(
             },
             {
                 let t = *t;
-                move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &t)
+                move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t)
             },
         )
         .virtual_rows_version(tile.generation);
@@ -843,6 +841,7 @@ pub(crate) fn body(
     });
     let watch = tile.scroll_watch.clone();
     let wheel_session = session.to_owned();
+    let bottom_session = session.to_owned();
     let rows = col()
         .key(view_key(pane))
         .role("log")
@@ -856,6 +855,9 @@ pub(crate) fn body(
             stick_bottom: tile.anchor.is_none(),
         })
         .on_scroll_offset(move |at: ScrollPos| watch.record(at))
+        .on_at_bottom_if(move |state: &mut State, at: bool| {
+            set_at_bottom(state, &bottom_session, at)
+        })
         .on_wheel(move |state: &mut State, ev, tx: &mut Tx| {
             release_anchor_on_wheel(state, &wheel_session, ev.dy, tx)
         })

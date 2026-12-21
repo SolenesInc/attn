@@ -101,6 +101,10 @@ impl Readings {
         self.folds.get(view)
     }
 
+    pub(crate) fn has_copied(&self) -> bool {
+        self.copied.is_some()
+    }
+
     pub(crate) fn copied_in(&self, view: &str) -> Option<usize> {
         self.copied
             .as_ref()

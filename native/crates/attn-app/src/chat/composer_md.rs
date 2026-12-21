@@ -40,6 +40,37 @@ pub(super) fn enter_code_fence(edit: &mut TextEdit) -> bool {
     true
 }
 
+pub(super) fn handle_shift_enter(edit: &mut TextEdit) -> bool {
+    if edit.is_composing() {
+        return false;
+    }
+    let (a, b) = edit.range();
+    let line_idx = edit.line_of_byte(a);
+    let blk = edit.active_block();
+    let line_range = edit.line_range(line_idx);
+    match blk {
+        Block::Bullet(_) | Block::Numbered(_) | Block::Quote => {
+            if a == b && line_range.is_empty() {
+                edit.set_block(Block::Paragraph);
+            } else {
+                edit.insert("\n");
+                edit.set_block(blk);
+            }
+            true
+        }
+        Block::Heading(_) => {
+            if a == b && line_range.is_empty() {
+                edit.set_block(Block::Paragraph);
+            } else {
+                edit.insert("\n");
+                edit.set_block(Block::Paragraph);
+            }
+            true
+        }
+        Block::Paragraph | Block::Code | Block::Rule => false,
+    }
+}
+
 pub(super) fn apply_live_markdown(edit: &mut TextEdit) -> bool {
     if edit.anchor != edit.focus || edit.is_composing() {
         return false;
@@ -148,6 +179,9 @@ fn match_inline_closing(before: &str) -> Option<(usize, usize, Mark)> {
 }
 
 pub(super) fn to_markdown(edit: &TextEdit) -> String {
+    if edit.text.trim().is_empty() {
+        return String::new();
+    }
     if edit.is_plain() {
         return edit.text.trim().to_owned();
     }
@@ -183,39 +217,47 @@ pub(super) fn to_markdown(edit: &TextEdit) -> String {
             }
             Block::Heading(level) => {
                 ordered_counts.fill(0);
-                let hashes = "#".repeat((level as usize).clamp(1, 6));
                 if inline.is_empty() {
-                    hashes
+                    String::new()
                 } else {
+                    let hashes = "#".repeat((level as usize).clamp(1, 6));
                     format!("{hashes} {inline}")
                 }
             }
             Block::Bullet(level) => {
                 ordered_counts.fill(0);
-                let indent = "  ".repeat(level as usize);
-                if p.soft_break {
-                    format!("{indent}  {inline}")
+                if inline.is_empty() {
+                    String::new()
                 } else {
-                    format!("{indent}- {inline}")
+                    let indent = "  ".repeat(level as usize);
+                    if p.soft_break {
+                        format!("{indent}  {inline}")
+                    } else {
+                        format!("{indent}- {inline}")
+                    }
                 }
             }
             Block::Numbered(level) => {
-                let lvl = (level as usize).min(ordered_counts.len() - 1);
-                for slot in &mut ordered_counts[lvl + 1..] {
-                    *slot = 0;
-                }
-                let indent = "  ".repeat(lvl);
-                if p.soft_break {
-                    format!("{indent}   {inline}")
+                if inline.is_empty() {
+                    String::new()
                 } else {
-                    ordered_counts[lvl] += 1;
-                    format!("{indent}{}. {inline}", ordered_counts[lvl])
+                    let lvl = (level as usize).min(ordered_counts.len() - 1);
+                    for slot in &mut ordered_counts[lvl + 1..] {
+                        *slot = 0;
+                    }
+                    let indent = "  ".repeat(lvl);
+                    if p.soft_break {
+                        format!("{indent}   {inline}")
+                    } else {
+                        ordered_counts[lvl] += 1;
+                        format!("{indent}{}. {inline}", ordered_counts[lvl])
+                    }
                 }
             }
             Block::Quote => {
                 ordered_counts.fill(0);
                 if inline.is_empty() {
-                    ">".to_owned()
+                    String::new()
                 } else {
                     format!("> {inline}")
                 }

@@ -1113,7 +1113,7 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 	if lines := noticeLines(t, w.entries()); len(lines) != 0 {
 		t.Fatalf("commands notices must stay quiet, got visible notices %q", lines)
 	}
-	var got []chatlog.SlashCommand
+	var got *chatlog.SlashCommands
 	for _, n := range dataOf[chatlog.Notice](w.entries()) {
 		if n.Event == chatlog.NoticeCommands {
 			got = n.Commands
@@ -1123,7 +1123,43 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
 		{Name: "review", Description: "Review diff", Hint: "[branch]"},
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("commands = %+v, want %+v", got, want)
+	if got == nil || got.Harness != "claude" || !slices.Equal(got.Items, want) {
+		t.Fatalf("commands = %+v, want harness claude items %+v", got, want)
+	}
+}
+
+func TestMCPCallsAndNumberedReadOutputsAreNormalized(t *testing.T) {
+	w := scripted(t,
+		expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI),
+		expect("user"), state("running"), systemInit(),
+		toolUse("toolu_mcp", "mcp__attn__seed_show", map[string]any{"path": "docs/a.md"}),
+		toolResult("toolu_mcp", `{"id":"s-1"}`),
+		toolUse("toolu_read_num", "Read", map[string]any{"file_path": "main.go"}),
+		toolResult("toolu_read_num", "    42→package main\n    43→func main() {}\n"),
+		toolUse("toolu_read_tsv", "Read", map[string]any{"file_path": "data.tsv"}),
+		toolResult("toolu_read_tsv", "100\talpha\n200\tbeta"),
+		assistant("done"), result("done", 0.01), state("idle"),
+	)
+	w.deliver("first", "inspect", harness.VoiceUser)
+	w.release(13)
+	w.until("the run ends", "", func(j journalRead) bool {
+		return len(dataOf[chatlog.End](w.entries())) > 0
+	})
+
+	calls := map[string]chatlog.Call{}
+	for _, c := range dataOf[chatlog.Call](w.entries()) {
+		calls[c.Subject] = c
+	}
+	mcp := calls["docs/a.md"]
+	if mcp.Name != "mcp__attn__seed_show" || mcp.Server != "attn" || mcp.Title != "seed_show" {
+		t.Fatalf("mcp call = %+v, want Server=attn Title=seed_show Name=mcp__attn__seed_show", mcp)
+	}
+	numRead := calls["main.go"]
+	if numRead.Output.FirstLine != 42 || numRead.Output.Text != "package main\nfunc main() {}\n" {
+		t.Fatalf("numbered read = %+v, want FirstLine=42 stripped text", numRead.Output)
+	}
+	tsvRead := calls["data.tsv"]
+	if tsvRead.Output.FirstLine != 0 || tsvRead.Output.Text != "100\talpha\n200\tbeta" {
+		t.Fatalf("tsv read = %+v, want unstripped TSV text with FirstLine=0", tsvRead.Output)
 	}
 }

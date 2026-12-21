@@ -62,24 +62,25 @@ func (s *source) pull(ctx context.Context) ([]byte, bool, error) {
 }
 
 type view struct {
-	conversation string
-	threshold    Threshold
-	position     int64
-	window       []chatlog.Entry
-	before       int64
-	newest       int64
-	tokens       map[int64]int64
-	context      int64
-	contextAt    int64
-	compactedAt  int64
-	size         int64
-	compactsAt   int64
-	compacting   *compacting
-	runStart     int64
-	runStartedAt int64
-	desired      chatlog.Desired
-	applied      chatlog.Applied
-	commands     []chatlog.SlashCommand
+	conversation    string
+	threshold       Threshold
+	position        int64
+	window          []chatlog.Entry
+	before          int64
+	newest          int64
+	tokens          map[int64]int64
+	context         int64
+	contextAt       int64
+	compactedAt     int64
+	size            int64
+	compactsAt      int64
+	compacting      *compacting
+	runStart        int64
+	runStartedAt    int64
+	desired         chatlog.Desired
+	applied         chatlog.Applied
+	commandsHarness string
+	wireCommands    []protocol.ChatSlashCommand
 }
 
 type compacting struct {
@@ -132,8 +133,8 @@ func (v *view) learn(e chatlog.Entry) {
 		v.runStart, v.runStartedAt = 0, 0
 	case chatlog.Notice:
 		v.compaction(e.Seq, d)
-		if d.Event == chatlog.NoticeCommands {
-			v.commands = d.Commands
+		if d.Event == chatlog.NoticeCommands && d.Commands != nil {
+			v.applyCommands(d.Commands)
 		}
 	default:
 		if v.runStart == 0 {
@@ -169,9 +170,47 @@ func (v *view) compaction(seq int64, d chatlog.Notice) {
 	}
 }
 
+func (v *view) activeHarness() string {
+	if v.desired.Harness != "" {
+		return string(v.desired.Harness)
+	}
+	return string(v.applied.Harness)
+}
+
+func (v *view) syncCommandsHarness() {
+	if active := v.activeHarness(); active != "" && v.commandsHarness != "" && active != v.commandsHarness {
+		v.setCommands("", nil)
+	}
+}
+
+func (v *view) applyCommands(c *chatlog.SlashCommands) {
+	if active := v.activeHarness(); active != "" && c.Harness != "" && c.Harness != active {
+		return
+	}
+	v.setCommands(c.Harness, c.Items)
+}
+
+func (v *view) setCommands(harness string, cmds []chatlog.SlashCommand) {
+	v.commandsHarness = harness
+	if len(cmds) == 0 {
+		v.wireCommands = nil
+		return
+	}
+	wire := make([]protocol.ChatSlashCommand, len(cmds))
+	for i, cmd := range cmds {
+		wire[i] = protocol.ChatSlashCommand{
+			Name:        cmd.Name,
+			Description: optional(cmd.Description),
+			Hint:        optional(cmd.Hint),
+		}
+	}
+	v.wireCommands = wire
+}
+
 func (v *view) apply(read chatlog.Read) {
 	v.position = read.Position
 	v.desired, v.applied = read.Desired, read.Applied
+	v.syncCommandsHarness()
 	for _, e := range read.Entries {
 		if e.Seq <= v.newest {
 			switch d := e.Data.(type) {
@@ -179,8 +218,8 @@ func (v *view) apply(read chatlog.Read) {
 				v.tokens[e.Seq] = spent(d.Usage)
 			case chatlog.Notice:
 				v.compaction(e.Seq, d)
-				if d.Event == chatlog.NoticeCommands {
-					v.commands = d.Commands
+				if d.Event == chatlog.NoticeCommands && d.Commands != nil {
+					v.applyCommands(d.Commands)
 				}
 			}
 			if i, found := slices.BinarySearchFunc(v.window, e.Seq, func(held chatlog.Entry, seq int64) int { return int(held.Seq - seq) }); found {
@@ -235,13 +274,7 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 		}
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
 	}
-	for _, cmd := range v.commands {
-		state.Commands = append(state.Commands, protocol.ChatSlashCommand{
-			Name:        cmd.Name,
-			Description: optional(cmd.Description),
-			Hint:        optional(cmd.Hint),
-		})
-	}
+	state.Commands = v.wireCommands
 	return state
 }
 

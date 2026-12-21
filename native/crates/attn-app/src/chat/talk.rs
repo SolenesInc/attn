@@ -1523,6 +1523,13 @@ fn composer_keys(
             }
         }
     }
+    if ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && ev.key == Key::Enter {
+        if composer_md::handle_shift_enter(&mut talk_of(state, session).draft) {
+            changed(state);
+            return true;
+        }
+        return false;
+    }
     if ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && ev.key == Key::Up {
         if talk_of(state, session).draft.text.is_empty() {
             return open_history_popover(state, pane, session, tx);
@@ -1536,12 +1543,18 @@ fn composer_keys(
         Key::Up => return step_history(state, session, true),
         Key::Down => return step_history(state, session, false),
         Key::Enter => {
-            if composer_md::enter_code_fence(&mut talk_of(state, session).draft) {
+            let draft = &mut talk_of(state, session).draft;
+            if composer_md::enter_code_fence(draft) {
                 changed(state);
                 return true;
             }
-            if talk_of(state, session).draft.active_block() == rune::Block::Code {
+            if draft.active_block() == rune::Block::Code {
                 return false;
+            }
+            if draft.active_block() != rune::Block::Paragraph && draft.text.trim().is_empty() {
+                draft.set_block(rune::Block::Paragraph);
+                changed(state);
+                return true;
             }
             send(state, session, tx);
         }

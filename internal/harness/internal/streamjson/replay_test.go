@@ -586,7 +586,7 @@ func TestTheAttnChatRecordingsShowTheirWorkAsTheACPChatShowedIt(t *testing.T) {
 		"attn-chat/edit": func(t *testing.T, r *replay) {
 			rec := *r.e.Recording
 			requireCalls(t, r,
-				chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "notes.txt", Status: chatlog.CallDone, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Read"))}},
+				chatlog.Call{Tool: chatlog.ToolRead, Name: "Read", Subject: "notes.txt", Status: chatlog.CallDone, Output: chatlog.Output{Text: "draft notes\n", FirstLine: 1}},
 				chatlog.Call{Tool: chatlog.ToolEdit, Name: "Edit", Subject: "notes.txt", Status: chatlog.CallDone, Diff: &chatlog.Diff{Added: 1, Removed: 1, Patch: "-draft\n+final"}, Approval: &chatlog.Approval{State: chatlog.ApprovalAllowed, Choice: chatlog.ChoiceNow}, Output: chatlog.Output{Text: toolResultOf(t, rec, callOf(t, r, "Edit"))}},
 			)
 		},

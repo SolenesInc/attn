@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "90cffc82ab9b";
+pub const PROTOCOL_VERSION: &str = "f55546eed15a";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3442,6 +3442,8 @@ pub struct ChatCallDiff {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatCallOutput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_line: Option<i64>,
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
@@ -3463,6 +3465,8 @@ pub struct ChatCallRow {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<ChatCallOutput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     pub status: ChatCallStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
@@ -3487,6 +3491,7 @@ impl Default for ChatCallRow {
             ms: Default::default(),
             name: Default::default(),
             output: Default::default(),
+            server: Default::default(),
             status: Default::default(),
             subject: Default::default(),
             summary: Default::default(),

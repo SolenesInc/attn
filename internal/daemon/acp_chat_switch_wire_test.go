@@ -391,3 +391,26 @@ func TestAChatSwitchWaitingOnInputPlacementDoesNotStallAnotherSessionsMonitor(t 
 		t.Fatalf("the switched chat's rows are %q, want Codex answering on gpt-6.2-astra", rows)
 	}
 }
+
+func TestACPChatProjectsSlashCommandsAndClearsThemOnHarnessSwitch(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi, fakeagent.Codex)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, "hello")
+	screen := watchChat(t, app, session, "screen-cmds", nil)
+	got := screen.awaitState(func(st protocol.ChatState) bool { return len(st.Commands) > 0 })
+	if !slices.ContainsFunc(got.Commands, func(c protocol.ChatSlashCommand) bool {
+		return c.Name == "compact" && protocol.Deref(c.Hint) != ""
+	}) {
+		t.Fatalf("Pi ACP commands = %+v, want compact with hint", got.Commands)
+	}
+	idleRows(t, app, session, 0)
+
+	switchTo(t, app, session, "model-codex", fakeagent.Codex, "gpt-6.2-astra")
+	cleared := screen.awaitState(func(st protocol.ChatState) bool {
+		return st.Model != nil && st.Model.Harness == string(fakeagent.Codex) && len(st.Commands) == 0
+	})
+	if len(cleared.Commands) != 0 {
+		t.Fatalf("commands after switch to Codex = %+v, want empty", cleared.Commands)
+	}
+}

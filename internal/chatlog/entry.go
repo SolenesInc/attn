@@ -74,6 +74,7 @@ const (
 type Call struct {
 	Tool     ToolKind        `json:"tool"`
 	Name     string          `json:"name"`
+	Server   string          `json:"server,omitempty"`
 	Title    string          `json:"title,omitempty"`
 	Subject  string          `json:"subject,omitempty"`
 	Paths    []string        `json:"paths,omitempty"`
@@ -130,6 +131,7 @@ type Diff struct {
 type Output struct {
 	Text      string `json:"text"`
 	Truncated bool   `json:"truncated,omitempty"`
+	FirstLine int    `json:"first_line,omitempty"`
 }
 
 type NoticeEvent string
@@ -170,6 +172,11 @@ type SlashCommand struct {
 	Hint        string `json:"hint,omitempty"`
 }
 
+type SlashCommands struct {
+	Harness string         `json:"harness,omitempty"`
+	Items   []SlashCommand `json:"items,omitempty"`
+}
+
 type Notice struct {
 	Event        NoticeEvent    `json:"event"`
 	Author       *Author        `json:"author,omitempty"`
@@ -179,7 +186,7 @@ type Notice struct {
 	Model        *Model         `json:"model,omitempty"`
 	Compaction   *Compaction    `json:"compaction,omitempty"`
 	Instructions *int           `json:"instructions,omitempty"`
-	Commands     []SlashCommand `json:"commands,omitempty"`
+	Commands     *SlashCommands `json:"commands,omitempty"`
 	At           int64          `json:"at"`
 }
 

@@ -18,7 +18,40 @@ use crate::State;
 const MSG_COPY_INDEX: usize = usize::MAX;
 const CALL_COPY_INDEX: usize = usize::MAX - 1;
 
-pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Tokens) -> El {
+pub(super) struct DocContext {
+    pub(super) doc_path: String,
+    pub(super) doc_host: Option<String>,
+    pub(super) notebook_root: Option<String>,
+}
+
+impl DocContext {
+    pub(super) fn for_session(facts: &attn_client::Facts, session: &str) -> Self {
+        let info = facts.sessions.iter().find(|s| s.id == session);
+        let doc_path = info
+            .map(|s| format!("{}/chat.md", s.directory.trim_end_matches('/')))
+            .unwrap_or_default();
+        let doc_host = info.and_then(|s| s.host.clone()).filter(|h| !h.is_empty());
+        let notebook_root = if doc_host.is_none() {
+            crate::notebook::notebook_root_for_path(&facts.settings, &doc_path)
+        } else {
+            None
+        };
+        Self {
+            doc_path,
+            doc_host,
+            notebook_root,
+        }
+    }
+}
+
+pub(super) fn build(
+    state: &State,
+    pane: &str,
+    session: &str,
+    i: usize,
+    doc: &DocContext,
+    t: &Tokens,
+) -> El {
     let Some(tile) = state.window.desk.chats.tiles.get(session) else {
         return rune::el();
     };
@@ -55,25 +88,18 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let is_assistant = item.row.kind() == Some(RowKind::Assistant);
     let viewport_w = tile
         .viewport
-        .map_or(CHAT_MEASURE, |(w, _)| (w as f32 - 32.0).max(200.0));
+        .map_or(CHAT_MEASURE, |(w, _)| (w as f32 - 64.0).max(200.0));
     let width_key = if is_assistant {
         viewport_w.round() as u32
     } else {
         0
     };
-    let view_id = format!("chat/{session}/{}", item.row.id());
-    let copied = state.readings.copied_in(&view_id);
-    let session_info = state
-        .facts
-        .sessions
-        .iter()
-        .find(|s| s.id == session)
-        .map(|s| {
-            (
-                s.directory.clone(),
-                s.host.clone().filter(|h| !h.is_empty()),
-            )
-        });
+    let copied = if state.readings.has_copied() {
+        let view_id = format!("chat/{session}/{}", item.row.id());
+        state.readings.copied_in(&view_id)
+    } else {
+        None
+    };
     let ids = if is_assistant {
         Some(state.terminals.known_ids().clone())
     } else {
@@ -89,36 +115,25 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         ids.clone(),
         *t,
     );
-    let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
-    let within = item.within.clone();
-    let repeat = item.repeat;
-    let combined_ms = item.combined_ms;
-    let gap = item.gap;
-    let user_run = item.user_run;
-    let row_suffix = key
-        .strip_prefix(&format!("chat.{session_owned}."))
-        .unwrap_or(&key)
-        .to_owned();
-    let doc_dir = session_info
-        .as_ref()
-        .map(|(dir, _)| format!("{}/chat.md", dir.trim_end_matches('/')))
-        .unwrap_or_default();
-    let doc_host = session_info.and_then(|(_, host)| host);
-    let notebook_root = if doc_host.is_none() {
-        crate::notebook::notebook_root_for_path(&state.facts.settings, &doc_dir)
-    } else {
-        None
-    };
     let draw = || {
+        let pane_owned = pane.to_owned();
+        let session_owned = session.to_owned();
+        let key = item.key.clone();
+        let within = item.within.clone();
+        let view_id = format!("chat/{session}/{}", item.row.id());
+        let row_suffix = key
+            .strip_prefix(&format!("chat.{session_owned}."))
+            .unwrap_or(&key)
+            .to_owned();
         let drawn = row_of(
             &RowCtx {
                 pane: &pane_owned,
                 session: &session_owned,
                 key: &key,
                 view_id: &view_id,
-                doc_path: &doc_dir,
-                doc_host: doc_host.as_deref(),
-                notebook_root: notebook_root.as_deref(),
+                doc_path: &doc.doc_path,
+                doc_host: doc.doc_host.as_deref(),
+                notebook_root: doc.notebook_root.as_deref(),
                 ids: ids.as_ref(),
                 row: &item.row,
                 open,
@@ -126,9 +141,9 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                 streaming_thought,
                 user_tall,
                 user_expanded,
-                user_run,
-                repeat,
-                combined_ms,
+                user_run: item.user_run,
+                repeat: item.repeat,
+                combined_ms: item.combined_ms,
                 viewport_w,
                 copied,
                 card_selected,
@@ -159,7 +174,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     .on_press_tx(move |s: &mut State, tx: &mut Tx| {
                         super::collapse_work(s, &pane_owned, &session_owned, &work_key, tx)
                     });
-                let wrapped = chat_measure(within_work(rail, drawn, gap));
+                let wrapped = chat_measure(within_work(rail, drawn, item.gap));
                 if expandable {
                     wrapped.expanded(open)
                 } else {
@@ -172,7 +187,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                 } else {
                     chat_measure(drawn)
                 };
-                let spaced = spaced_row(framed, gap);
+                let spaced = spaced_row(framed, item.gap);
                 let spaced = if expandable {
                     let (session_press, key_press) = (session_owned.clone(), key.clone());
                     spaced
@@ -465,25 +480,43 @@ fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Token
     col().w_full().child(md.style(style).build(attn_ui::kit(t)))
 }
 
-fn parse_mcp(raw: &str) -> Option<(String, String)> {
-    let rest = raw.strip_prefix("mcp__")?;
-    let (server, tool) = rest.split_once("__")?;
-    if server.is_empty() || tool.is_empty() {
-        return None;
-    }
-    Some((server.to_owned(), tool.to_owned()))
+struct CallPresentation {
+    icon: &'static rune::Icon,
+    verb: String,
+    subject: Option<String>,
+    extra_summary: Option<String>,
 }
 
-fn call_presentation(value: &Value, status: &str) -> (&'static rune::Icon, String, Option<String>) {
+fn call_presentation(value: &Value, status: &str) -> CallPresentation {
     let kind = text(value, "kind");
     let name = text(value, "name");
+    let server = value
+        .get("server")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
     let raw_subject = value
         .get("subject")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty());
-    if let Some((server, tool)) = parse_mcp(name).or_else(|| raw_subject.and_then(parse_mcp)) {
+    let raw_summary = value
+        .get("summary")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    if let Some(server) = server {
         let held = super::approval::held_back(value);
-        return (&attn_ui::icon::PLUG, held.unwrap_or(server), Some(tool));
+        let (subject, extra_summary) = match (raw_summary, raw_subject) {
+            (Some(tool), Some(sub)) if !tool.eq_ignore_ascii_case(sub) => {
+                (Some(tool.to_owned()), Some(sub.to_owned()))
+            }
+            (Some(tool), _) => (Some(tool.to_owned()), None),
+            (None, sub) => (sub.map(str::to_owned), None),
+        };
+        return CallPresentation {
+            icon: &attn_ui::icon::PLUG,
+            verb: held.unwrap_or_else(|| server.to_owned()),
+            subject,
+            extra_summary,
+        };
     }
     let verb_text = super::approval::held_back(value).unwrap_or_else(|| {
         if kind == "other" && (name.is_empty() || name.eq_ignore_ascii_case("other")) {
@@ -492,7 +525,12 @@ fn call_presentation(value: &Value, status: &str) -> (&'static rune::Icon, Strin
             verb(kind, name, status)
         }
     });
-    (kind_icon(kind), verb_text, raw_subject.map(str::to_owned))
+    CallPresentation {
+        icon: kind_icon(kind),
+        verb: verb_text,
+        subject: raw_subject.map(str::to_owned),
+        extra_summary: None,
+    }
 }
 
 fn redundant_summary(summary: &str, verb: &str, name: &str, subject: Option<&str>) -> bool {
@@ -535,54 +573,20 @@ fn redundant_summary(summary: &str, verb: &str, name: &str, subject: Option<&str
     false
 }
 
-fn split_numbered_read(raw: &str) -> (Option<String>, String) {
-    let lines: Vec<&str> = raw.lines().collect();
-    if lines.is_empty() {
-        return (None, String::new());
+fn read_line_numbers(text: &str, first_line: i64) -> Option<String> {
+    let count = text.lines().count();
+    if count == 0 {
+        return None;
     }
-    let mut parsed: Vec<(String, &str)> = Vec::with_capacity(lines.len());
-    let mut matched = 0usize;
-    let mut non_empty = 0usize;
-    for line in &lines {
-        if line.is_empty() {
-            parsed.push((String::new(), ""));
-            continue;
+    let start = first_line.max(1);
+    let mut out = String::with_capacity(count * 5);
+    for idx in 0..count {
+        if idx > 0 {
+            out.push('\n');
         }
-        non_empty += 1;
-        let trimmed = line.trim_start();
-        let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
-        if digits_len > 0 {
-            let num = &trimmed[..digits_len];
-            let after = &trimmed[digits_len..];
-            if let Some(code) = after.strip_prefix('→').or_else(|| after.strip_prefix('\t')) {
-                parsed.push((num.to_owned(), code));
-                matched += 1;
-                continue;
-            }
-            if let Some(rest) = after.strip_prefix("  ") {
-                let code = rest.strip_prefix(' ').unwrap_or(rest);
-                parsed.push((num.to_owned(), code));
-                matched += 1;
-                continue;
-            }
-        }
-        parsed.push((String::new(), line));
+        out.push_str(&(start + idx as i64).to_string());
     }
-    if non_empty > 0 && matched * 5 >= non_empty * 4 {
-        let nums = parsed
-            .iter()
-            .map(|(n, _)| n.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        let code = parsed
-            .iter()
-            .map(|(_, c)| *c)
-            .collect::<Vec<_>>()
-            .join("\n");
-        (Some(nums), code)
-    } else {
-        (None, raw.to_owned())
-    }
+    Some(out)
 }
 
 fn format_json_if_valid(raw: &str) -> Option<String> {
@@ -607,8 +611,17 @@ fn call(
     let name = text(value, "name");
     let over = status != "running";
     let diff = value.get("diff");
-    let (icon_glyph, verb_text, subject) = call_presentation(value, status);
-    let summary_text = summary(value, &verb_text, name, subject.as_deref());
+    let pres = call_presentation(value, status);
+    let icon_glyph = pres.icon;
+    let verb_text = pres.verb;
+    let subject = pres.subject;
+    let summary_text = summary(
+        value,
+        &verb_text,
+        name,
+        subject.as_deref(),
+        pres.extra_summary,
+    );
     let added = diff.and_then(|d| d.get("added")).and_then(Value::as_i64);
     let removed = diff.and_then(|d| d.get("removed")).and_then(Value::as_i64);
     let line = CallLine {
@@ -655,6 +668,12 @@ fn call(
     } else {
         Kept::Start
     };
+    let output_first_line = value
+        .get("output")
+        .and_then(|o| o.get("first_line"))
+        .and_then(Value::as_i64)
+        .filter(|&n| n > 0)
+        .unwrap_or(1);
     let output = value.get("output").and_then(|output| {
         let printed = output.get("text").and_then(Value::as_str)?.to_owned();
         Some((printed, kept(output, output_keeps)))
@@ -701,10 +720,10 @@ fn call(
         && let Some((printed, out_kept)) = output
     {
         let path = subject.clone().unwrap_or_else(|| name.to_owned());
-        let (numbers, clean_code) = split_numbered_read(&printed);
+        let numbers = read_line_numbers(&printed, output_first_line);
         let lang = rune_kit::syntax::lang_for_path(&path);
         let copy = Some(copy_icon_button(
-            clean_code.clone(),
+            printed.clone(),
             ctx.view_id,
             CALL_COPY_INDEX,
             ctx.copied,
@@ -712,7 +731,7 @@ fn call(
             false,
             t,
         ));
-        call_read_card(path, numbers, clean_code, lang, out_kept, copy, t)
+        call_read_card(path, numbers, printed, lang, out_kept, copy, t)
     } else if let Some((printed, out_kept)) = output {
         let title = match &subject {
             Some(sub) => format!("{verb_text} · {sub}"),
@@ -738,12 +757,20 @@ fn call(
     col().w_full().child(line).child(detail)
 }
 
-fn summary(value: &Value, verb: &str, name: &str, subject: Option<&str>) -> Option<String> {
-    let raw = value
-        .get("summary")
-        .and_then(Value::as_str)
-        .filter(|s| !redundant_summary(s, verb, name, subject))
-        .map(str::to_owned);
+fn summary(
+    value: &Value,
+    verb: &str,
+    name: &str,
+    subject: Option<&str>,
+    extra: Option<String>,
+) -> Option<String> {
+    let raw = extra.or_else(|| {
+        value
+            .get("summary")
+            .and_then(Value::as_str)
+            .filter(|s| !redundant_summary(s, verb, name, subject))
+            .map(str::to_owned)
+    });
     let parts: Vec<String> = raw
         .into_iter()
         .chain(did(value))

@@ -942,7 +942,7 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 
 func (h *handler) load(ctx context.Context) error {
 	var err error
-	if h.commands, err = chat.CommandsOf(ctx, h.c.Log()); err != nil {
+	if h.commands, err = chat.CommandsOf(ctx, h.c.Log(), string(h.harness.def.ID())); err != nil {
 		return err
 	}
 	var run []chatlog.Entry
@@ -1047,8 +1047,11 @@ func (h *handler) observe(e chatlog.Entry) {
 		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
 			h.run.stopped = true
 		}
-		if d.Event == chatlog.NoticeCommands {
-			h.commands = d.Commands
+		if d.Model != nil && d.Model.Harness != "" && d.Model.Harness != string(h.harness.def.ID()) {
+			h.commands = nil
+		}
+		if d.Event == chatlog.NoticeCommands && d.Commands != nil && (d.Commands.Harness == "" || d.Commands.Harness == string(h.harness.def.ID())) {
+			h.commands = d.Commands.Items
 		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
@@ -1063,7 +1066,15 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 		c.Name = *u.Kind
 	}
 	if u.Title != nil {
-		c.Title = *u.Title
+		if c.Tool == chatlog.ToolOther {
+			if server, tool, ok := parseMCPTitle(*u.Title); ok {
+				c.Server, c.Title = server, tool
+			} else {
+				c.Title = *u.Title
+			}
+		} else {
+			c.Title = *u.Title
+		}
 	}
 	if c.Name == "" {
 		c.Name = string(c.Tool)
@@ -1099,10 +1110,25 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	text, diff := contentOf(u.Content)
 	if text != "" {
 		c.Output = chat.Bound(text, c.Tool == chatlog.ToolExecute)
+		if c.Tool == chatlog.ToolRead && len(u.Locations) > 0 && u.Locations[0].Line != nil && *u.Locations[0].Line > 0 {
+			c.Output.FirstLine = *u.Locations[0].Line
+		}
 	}
 	if diff != nil {
 		c.Diff = diff
 	}
+}
+
+func parseMCPTitle(title string) (server, tool string, ok bool) {
+	rest, found := strings.CutPrefix(title, "mcp__")
+	if !found {
+		return "", "", false
+	}
+	server, tool, found = strings.Cut(rest, "__")
+	if !found || server == "" || tool == "" {
+		return "", "", false
+	}
+	return server, tool, true
 }
 
 func toolKind(kind string) chatlog.ToolKind {
@@ -1249,7 +1275,11 @@ func (h *handler) availableCommands(s *step, u *acpconn.AvailableCommandsUpdate,
 	}
 	s.notes++
 	id := fmt.Sprintf("cmds/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
-	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: cmds, At: got.At}})
+	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{
+		Event:    chatlog.NoticeCommands,
+		Commands: &chatlog.SlashCommands{Harness: string(h.harness.def.ID()), Items: cmds},
+		At:       got.At,
+	}})
 	h.commands = cmds
 }
 

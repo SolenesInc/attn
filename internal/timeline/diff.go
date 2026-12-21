@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/victorarias/attn/internal/protocol"
 )
 
 type Op []any
@@ -60,7 +62,35 @@ func Diff(before, after Timeline) []Op {
 			ops = append(ops, Op{"s", []any{"before"}, after.Before})
 		}
 	}
-	return within(ops, []any{"state"}, encode(before.State), encode(after.State))
+	beforeState, afterState := before.State, after.State
+	beforeCmds, afterCmds := beforeState.Commands, afterState.Commands
+	beforeState.Commands, afterState.Commands = nil, nil
+	ops = within(ops, []any{"state"}, encode(beforeState), encode(afterState))
+	if !equalCommands(beforeCmds, afterCmds) {
+		if len(afterCmds) == 0 {
+			ops = append(ops, Op{"d", []any{"state", "commands"}})
+		} else {
+			ops = append(ops, Op{"s", []any{"state", "commands"}, afterCmds})
+		}
+	}
+	return ops
+}
+
+func equalCommands(a, b []protocol.ChatSlashCommand) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	if len(a) == 0 || &a[0] == &b[0] {
+		return true
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name ||
+			protocol.Deref(a[i].Description) != protocol.Deref(b[i].Description) ||
+			protocol.Deref(a[i].Hint) != protocol.Deref(b[i].Hint) {
+			return false
+		}
+	}
+	return true
 }
 
 func matched(old, now []Row) [][2]int {

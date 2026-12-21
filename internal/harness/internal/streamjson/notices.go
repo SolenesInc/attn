@@ -116,7 +116,11 @@ func (fx *effects) setCommands(raw []wireSlashCommand) {
 	if fx.got.End == 0 {
 		id = "cmds/" + fx.m.agent.ID + "/init/" + strconv.FormatInt(fx.st.Head.Position, 10)
 	}
-	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: cmds, At: fx.at()}})
+	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{
+		Event:    chatlog.NoticeCommands,
+		Commands: &chatlog.SlashCommands{Harness: string(fx.m.h.def.ID()), Items: cmds},
+		At:       fx.at(),
+	}})
 	fx.m.view.commands = cmds
 }
 

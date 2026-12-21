@@ -32,18 +32,36 @@ func fromModel(head chatlog.Head) *chatlog.Model {
 	}
 }
 
-func CommandsOf(ctx context.Context, log *chatlog.Chat) ([]chatlog.SlashCommand, error) {
+func CommandsOf(ctx context.Context, log *chatlog.Chat, harnessID string) ([]chatlog.SlashCommand, error) {
 	marks, err := log.Marks(ctx, math.MaxInt64)
 	if err != nil {
 		return nil, err
 	}
-	var newest []chatlog.SlashCommand
-	for _, e := range marks.Entries {
-		if n, ok := e.Data.(chatlog.Notice); ok && n.Event == chatlog.NoticeCommands {
-			newest = n.Commands
-		}
+	active := string(marks.Desired.Harness)
+	if active == "" {
+		active = string(marks.Applied.Harness)
 	}
-	return newest, nil
+	if active != "" && harnessID != "" && active != harnessID {
+		return nil, nil
+	}
+	var (
+		owner   string
+		current []chatlog.SlashCommand
+	)
+	for _, e := range marks.Entries {
+		n, ok := e.Data.(chatlog.Notice)
+		if !ok || n.Event != chatlog.NoticeCommands || n.Commands == nil {
+			continue
+		}
+		if active != "" && n.Commands.Harness != "" && n.Commands.Harness != active {
+			continue
+		}
+		owner, current = n.Commands.Harness, n.Commands.Items
+	}
+	if owner != "" && harnessID != "" && owner != harnessID {
+		return nil, nil
+	}
+	return current, nil
 }
 
 func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort string) (string, error) {

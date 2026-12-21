@@ -3142,6 +3142,9 @@ type ChatCallDiff struct {
 }
 
 type ChatCallOutput struct {
+	// FirstLine corresponds to the JSON schema field "first_line".
+	FirstLine *int `json:"first_line,omitempty,omitzero"`
+
 	// Text corresponds to the JSON schema field "text".
 	Text string `json:"text"`
 
@@ -3179,6 +3182,9 @@ type ChatCallRow struct {
 
 	// Output corresponds to the JSON schema field "output".
 	Output *ChatCallOutput `json:"output,omitempty,omitzero"`
+
+	// Server corresponds to the JSON schema field "server".
+	Server *string `json:"server,omitempty,omitzero"`
 
 	// Status corresponds to the JSON schema field "status".
 	Status ChatCallStatus `json:"status"`

@@ -59,7 +59,7 @@ pub struct UserRun {
 /// markdown tables, code blocks, and diagrams break out to the viewport width.
 pub fn chat_rows(key: impl Into<String>) -> El {
     let rows = col().key(key.into()).w_full();
-    door::inset(rows, Space::S16, Space::S16)
+    door::inset(rows, Space::S32, Space::S16)
 }
 
 /// Centers a chat row at [`CHAT_MEASURE`], aligning user bubbles, work rows, cards, and composer.
