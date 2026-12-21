@@ -10,6 +10,7 @@ import (
 
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -99,5 +100,27 @@ func TestADaemonWaitsOutTheLockAGoneDaemonLeftWithItsChild(t *testing.T) {
 		if got.Code != 1 || !strings.Contains(got.Stderr, want) {
 			t.Errorf("attn daemon behind a lock that never came free exited %d, want 1 naming %q\nstderr:\n%s", got.Code, want, got.Stderr)
 		}
+	}
+}
+
+func TestADaemonStartedWhileAnotherTakesOverFromAGoneOneFindsItRunning(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t)
+	s.Start()
+	s.Stop()
+
+	locked := s.PauseAt(pausepoint.PIDLockTaken)
+	ready := s.StartHeldBeforeReady(locked)
+	second := s.Launch(testworld.Invocation{Args: []string{"daemon"}})
+	s.AwaitTimer(daemon.PIDLockReleaseTimer)
+	locked.Release()
+	ready()
+
+	running, err := os.ReadFile(filepath.Join(filepath.Dir(s.Socket), "attn.pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := second.Wait(), "daemon already running (pid "+string(running)+")"; got.Code != 1 || !strings.Contains(got.Stderr, want) {
+		t.Fatalf("a second attn daemon exited %d, want 1 saying %q\nstderr:\n%s", got.Code, want, got.Stderr)
 	}
 }

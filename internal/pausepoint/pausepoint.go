@@ -55,6 +55,7 @@ const (
 	NativeBuildCachePruned    = "native-build-cache-pruned"
 	TenderWorktreeReturnEnded = "tender-worktree-return-ended"
 
+	PIDLockTaken                   = "pid-lock-taken"
 	DaemonEnrollmentLoaded         = "daemon-enrollment-loaded"
 	PRPollSaving                   = "pr-poll-saving"
 	DaemonStartupRecovery          = "daemon-startup-recovery"

@@ -107,11 +107,15 @@ const (
 
 var ErrAlreadyRunning = errors.New("daemon already running")
 
+const unnamedPID = "unknown"
+
 const (
 	PIDLockReleaseTimer stepclock.Name = "pid-lock-release"
 	// A gone daemon's child keeps the lock only until its exec closes the inherited descriptor:
 	// at most 38ms over 16 such holds, on 4 CPUs shared with 12 busy loops (2026-11-05).
 	PIDLockReleaseTripwire = 5 * time.Second
+	// A daemon names itself in the PID file 3 to 11ms after it takes the lock, fsync included, over 3 starts (2026-12-21).
+	pidFileReread = 10 * time.Millisecond
 )
 
 type Daemon struct {
@@ -2871,12 +2875,7 @@ func (d *Daemon) acquirePIDLock() error {
 	}
 
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		namedPID := "unknown"
-		if data, readErr := os.ReadFile(d.pidPath); readErr == nil {
-			if pid := strings.TrimSpace(string(data)); pid != "" {
-				namedPID = pid
-			}
-		}
+		namedPID := d.namedPID()
 		if d.startedByHomeUnit {
 			if err := d.awaitRunningDaemonExit(f, namedPID); err != nil {
 				f.Close()
@@ -2885,11 +2884,12 @@ func (d *Daemon) acquirePIDLock() error {
 		} else if !namesGoneProcess(namedPID) {
 			f.Close()
 			return fmt.Errorf("%w (pid %s)", ErrAlreadyRunning, namedPID)
-		} else if err := d.awaitPIDLockRelease(f); err != nil {
-			return fmt.Errorf("%w: pid %s is gone, but something else held %s for %s: %v", ErrAlreadyRunning, namedPID, d.pidPath, PIDLockReleaseTripwire, err)
+		} else if err := d.awaitPIDLockRelease(f, namedPID); err != nil {
+			return err
 		}
 	}
 
+	pausepoint.At(pausepoint.PIDLockTaken)
 	f.Truncate(0)
 	f.Seek(0, 0)
 	pid := os.Getpid()
@@ -2916,12 +2916,20 @@ func (d *Daemon) awaitRunningDaemonExit(f *os.File, namedPID string) error {
 	}
 }
 
+func (d *Daemon) namedPID() string {
+	data, err := os.ReadFile(d.pidPath)
+	if pid := strings.TrimSpace(string(data)); err == nil && pid != "" {
+		return pid
+	}
+	return unnamedPID
+}
+
 func namesGoneProcess(namedPID string) bool {
 	pid, err := strconv.Atoi(namedPID)
 	return err == nil && pid > 0 && errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
-func (d *Daemon) awaitPIDLockRelease(f *os.File) error {
+func (d *Daemon) awaitPIDLockRelease(f *os.File, gonePID string) error {
 	began := time.Now()
 	released := make(chan error, 1)
 	d.life.Go("awaitPIDLockRelease", func() {
@@ -2935,12 +2943,20 @@ func (d *Daemon) awaitPIDLockRelease(f *os.File) error {
 	})
 	deadline := stepclock.NewTimer(PIDLockReleaseTimer, PIDLockReleaseTripwire)
 	defer deadline.Stop()
-	select {
-	case err := <-released:
-		d.logf("PID lock came free %s after its daemon was gone", time.Since(began))
-		return err
-	case <-deadline.C():
-		return errors.New("the lock never came free")
+	reread := time.NewTicker(pidFileReread)
+	defer reread.Stop()
+	for {
+		select {
+		case err := <-released:
+			d.logf("PID lock came free %s after its daemon was gone", time.Since(began))
+			return err
+		case <-reread.C:
+			if pid := d.namedPID(); pid != unnamedPID && !namesGoneProcess(pid) {
+				return fmt.Errorf("%w (pid %s)", ErrAlreadyRunning, pid)
+			}
+		case <-deadline.C():
+			return fmt.Errorf("%w: pid %s is gone, but something else held %s for %s", ErrAlreadyRunning, gonePID, d.pidPath, PIDLockReleaseTripwire)
+		}
 	}
 }
 
