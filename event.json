@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A reopened session's seed stays unclaimed in the app until another garden push",
+  "at": "2026-12-21T23:35:14.318Z",
+  "fixesBug": "76cd9eccea7752ec871da7500c597ebfebc3f0ac"
+}
