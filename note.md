@@ -1,0 +1,1 @@
+Anchor `bot.page` (`open_page`) to the desktop and pane holding the bot's chat so opening a bot's page always splits directly beside that bot's chat instead of docking against whichever pane or desktop happens to be active.
