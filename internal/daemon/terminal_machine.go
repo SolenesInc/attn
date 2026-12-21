@@ -130,6 +130,18 @@ func (d *Daemon) startChat(ctx context.Context, msg protocol.ChatStartMessage) (
 	return struct{}{}, d.startOnMachine(ctx, msg.Session, "", start)
 }
 
+func (d *Daemon) withReadyCheckout(ctx context.Context, cwd string, use func(checkout.Ready) error) error {
+	lease, err := d.checkoutCoord.acquireShared(ctx, cwd)
+	if err != nil {
+		return err
+	}
+	defer lease.release()
+	if err := d.requireFinishedCheckout(cwd); err != nil {
+		return err
+	}
+	return checkout.WithReady(cwd, use)
+}
+
 func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, terminal harness.TerminalID, start machineLaunch) error {
 	pausepoint.At(pausepoint.TerminalStarting)
 	opts, err := d.decodeLaunch(start.launch)
@@ -141,10 +153,22 @@ func (d *Daemon) startOnMachine(ctx context.Context, session protocol.Session, t
 		return err
 	}
 	if terminal == "" {
+		lease, err := d.checkoutCoord.acquireShared(ctx, opts.CWD)
+		if err != nil {
+			d.abortLaunch(session.ID)
+			return err
+		}
+		defer lease.release()
+		if opts.CWD != "" {
+			if err := d.requireFinishedCheckout(opts.CWD); err != nil {
+				d.abortLaunch(session.ID)
+				return err
+			}
+		}
 		return d.startReadyOnMachine(ctx, session, terminal, start, opts, agent, checkout.ChatDirectory(opts.CWD))
 	}
 	started := false
-	err = checkout.WithReady(opts.CWD, func(dir checkout.Ready) error {
+	err = d.withReadyCheckout(ctx, opts.CWD, func(dir checkout.Ready) error {
 		started = true
 		return d.startReadyOnMachine(ctx, session, terminal, start, opts, agent, dir)
 	})
@@ -273,7 +297,7 @@ func (d *Daemon) restartTerminal(ctx context.Context, msg protocol.TerminalResta
 		return struct{}{}, err
 	}
 	started := false
-	err = checkout.WithReady(opts.CWD, func(dir checkout.Ready) error {
+	err = d.withReadyCheckout(ctx, opts.CWD, func(dir checkout.Ready) error {
 		started = true
 		if err := d.prepareMachineAgent(ctx, msg.SessionID, dir, &opts, agent, true); err != nil {
 			return err

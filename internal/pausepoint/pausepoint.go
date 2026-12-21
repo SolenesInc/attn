@@ -48,6 +48,7 @@ const (
 	SavedCheckoutPuttingBack  = "saved-checkout-putting-back"
 	WorktreeClaimAwaited      = "worktree-claim-awaited"
 	WorktreeReturnAwaited     = "worktree-return-awaited"
+	WorktreeReturnClaiming    = "worktree-return-claiming"
 	WorktreeReturnStarting    = "worktree-return-starting"
 	WorktreeReturnFinished    = "worktree-return-finished"
 	WorktreeContentsRead      = "worktree-contents-read"

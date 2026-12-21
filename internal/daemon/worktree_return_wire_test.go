@@ -841,10 +841,17 @@ func TestNothingStartsInACheckoutUntilItsRemovalAndRestoreFinish(t *testing.T) {
 		if result := seedResumeRequest(app, delegated.SeedID); result.Success || !strings.Contains(protocol.Deref(result.Error), naming) {
 			t.Errorf("%s a seed resume answered success %v (%s); want it refused naming %q", when, result.Success, protocol.Deref(result.Error), naming)
 		}
+		if spawned, _, _ := w.RequestSpawn(app, fakeagent.Codex, worktree); spawned.Success || !strings.Contains(protocol.Deref(spawned.Error), naming) {
+			t.Errorf("%s a spawn answered success %v (%s); want it refused naming %q", when, spawned.Success, protocol.Deref(spawned.Error), naming)
+		}
 	}
 
+	begun := w.PauseAt(pausepoint.SavedCheckoutBegun)
 	recorded := w.PauseAt(pausepoint.SavedCheckoutRecorded)
 	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: worktree})
+	begun.Await()
+	refused("while the worktree save has begun", "has not finished")
+	begun.Release()
 	recorded.Await()
 	refused("while the worktree is being removed", "has not finished")
 	recorded.Release()
@@ -1005,5 +1012,113 @@ func breakRestoreVerification(t *testing.T, repo string) (stop func()) {
 		if err := os.Remove(hook); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestDeletingAWorktreeWaitsForASessionStartingInsideIt(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, deleter := w.App(), w.App()
+	repo := reopenRepoWithOrigin(t)
+	worktree := reopenWorktree(t, repo, "feat/start-vs-delete")
+	w.SetCodexFolderTrust(worktree, "trusted")
+
+	activating := w.PauseAt(pausepoint.AgentLaunchActivating)
+	claimWaited := w.PauseAt(pausepoint.WorktreeClaimAwaited)
+
+	var spawned protocol.SpawnResultMessage
+	spawnClosed := make(chan struct{})
+	go func() {
+		defer close(spawnClosed)
+		spawned, _, _ = w.RequestSpawn(app, fakeagent.Codex, worktree)
+	}()
+	activating.Await()
+
+	var deleted protocol.DeleteWorktreeResultMessage
+	deleteClosed := make(chan struct{})
+	go func() {
+		defer close(deleteClosed)
+		deleted = testworld.Request(deleter, protocol.DeleteWorktreeMessage{
+			Cmd:           protocol.CmdDeleteWorktree,
+			Path:          worktree,
+			CloseSessions: protocol.Ptr(true),
+		}, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+			return r.Path == worktree
+		})
+	}()
+
+	waited := claimWaited.AwaitBefore(deleteClosed)
+	if waited {
+		claimWaited.Release()
+	}
+	activating.Release()
+
+	<-spawnClosed
+	<-deleteClosed
+	if !waited {
+		t.Fatalf("delete did not wait for the session starting inside %s (spawn=%+v, delete=%+v)", worktree, spawned, deleted)
+	}
+	if !spawned.Success {
+		t.Fatalf("starting session failed while delete waited: %s", protocol.Deref(spawned.Error))
+	}
+	if !deleted.Success {
+		t.Fatalf("delete after session finished starting failed: %s", protocol.Deref(deleted.Error))
+	}
+	if _, err := os.Stat(worktree); !os.IsNotExist(err) {
+		t.Errorf("worktree %s still exists after delete: %v", worktree, err)
+	}
+	awaitClosed(app, string(spawned.ID))
+}
+
+func TestReopenRevalidatesSavedCheckoutAfterAcquiringTheCheckoutLease(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app, cli := w.App(), w.Client()
+	repo := reopenRepoWithOrigin(t)
+
+	moved := savedNestedSession(t, w.World, app, cli, repo, "feat/recheck-moved")
+	claiming := w.PauseEvery(pausepoint.WorktreeReturnClaiming)
+	reopenErr := make(chan error, 1)
+	go func() {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(moved.session)})
+		reopenErr <- err
+	}()
+	claiming.Await()
+	parent := strings.TrimSpace(runGit(t, repo, "rev-parse", "refs/heads/feat/recheck-moved"))
+	tree := strings.TrimSpace(runGit(t, repo, "rev-parse", parent+"^{tree}"))
+	nextCommit := strings.TrimSpace(runGit(t, repo, "commit-tree", tree, "-p", parent, "-m", "moved before claim"))
+	runGit(t, repo, "update-ref", "refs/heads/feat/recheck-moved", nextCommit)
+	claiming.Release()
+
+	if err := <-reopenErr; err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Fatalf("reopen after branch moved before claim = %v; want refusal naming moved branch", err)
+	}
+	if _, err := os.Stat(moved.worktree); !os.IsNotExist(err) {
+		t.Errorf("refused reopen put %s back on disk: %v", moved.worktree, err)
+	}
+	if refs := savedCheckoutRefs(t, repo); len(refs) != 1 {
+		t.Errorf("saved checkout refs after refused reopen = %v; want saved ref preserved", refs)
+	}
+
+	discarded := savedNestedSession(t, w.World, app, cli, repo, "feat/recheck-discarded")
+	reopenErr2 := make(chan error, 1)
+	go func() {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(discarded.session)})
+		reopenErr2 <- err
+	}()
+	claiming.Await()
+	drop := discardWorktree(app, discarded.worktree, "")
+	if !drop.Success && drop.Loss != nil {
+		drop = discardWorktree(app, discarded.worktree, drop.Loss.Token)
+	}
+	if !drop.Success {
+		claiming.Release()
+		t.Fatalf("discarding %s before claim: %+v", discarded.worktree, drop)
+	}
+	claiming.Release()
+
+	if err := <-reopenErr2; err != nil {
+		t.Fatalf("reopen after saved checkout was discarded before claim failed: %v", err)
+	}
+	if resumed := w.Launched(discarded.session); resumed.Cwd != discarded.cwd {
+		t.Errorf("resumed in %s, want %s", resumed.Cwd, discarded.cwd)
 	}
 }

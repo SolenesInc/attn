@@ -836,3 +836,93 @@ func TestClientDisconnectDuringRestoreDoesNotStrandCheckout(t *testing.T) {
 		t.Fatalf("saved row after disconnect-during-restore = %+v; want forgotten", row)
 	}
 }
+
+func TestCreatingAWorktreeForTheSameBranchAtAnotherPathWaitsForAnInFlightOperation(t *testing.T) {
+	w := newWorld(t)
+	app, creator := w.App(), w.App()
+	repo := newRepo(t, "shop-branch-lock")
+	pathA := createWorktree(t, app, repo, "feat-branch-lock")
+	pathB := pathA + "-other"
+	if deleted := deleteWorktreeAs(app, pathA, ""); !deleted.Success {
+		t.Fatalf("deleting %s: %s", pathA, protocol.Deref(deleted.Error))
+	}
+
+	puttingBack := w.PauseAt(pausepoint.SavedCheckoutPuttingBack)
+	claimWaited := w.PauseEvery(pausepoint.WorktreeClaimAwaited)
+	restoreID := uuid.NewString()
+	app.Send(protocol.WorktreeRestoreMessage{Cmd: protocol.CmdWorktreeRestore, Path: pathA, RequestID: protocol.Ptr(restoreID)})
+	puttingBack.Await()
+
+	var created protocol.CreateWorktreeResultMessage
+	createClosed := make(chan struct{})
+	go func() {
+		defer close(createClosed)
+		created = testworld.Request(creator, protocol.CreateWorktreeFromBranchMessage{
+			Cmd:      protocol.CmdCreateWorktreeFromBranch,
+			MainRepo: repo,
+			Branch:   "feat-branch-lock",
+			Path:     protocol.Ptr(pathB),
+		}, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	}()
+	waited := claimWaited.AwaitBefore(createClosed)
+	if waited {
+		claimWaited.Release()
+	}
+	puttingBack.Release()
+
+	restored := testworld.Await(app, protocol.EventWorktreeRestoreResult, func(e protocol.WorktreeRestoreResultEvent) bool {
+		return protocol.Deref(e.RequestID) == restoreID
+	}).WorktreeRestoreResult
+	<-createClosed
+	if !waited {
+		t.Fatalf("creating %s for feat-branch-lock did not wait for restore at %s", pathB, pathA)
+	}
+	if !restored.Success {
+		t.Fatalf("restoring %s failed: %s", pathA, protocol.Deref(restored.Error))
+	}
+	if created.Success {
+		t.Fatalf("creating %s succeeded while feat-branch-lock was restored at %s", pathB, pathA)
+	}
+	if _, err := os.Stat(pathB); !os.IsNotExist(err) {
+		t.Errorf("conflicting create left %s on disk: %v", pathB, err)
+	}
+
+	begun := w.PauseAt(pausepoint.SavedCheckoutBegun)
+	deleteID := uuid.NewString()
+	app.Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: pathA, RequestID: protocol.Ptr(deleteID)})
+	begun.Await()
+
+	var created2 protocol.CreateWorktreeResultMessage
+	createClosed2 := make(chan struct{})
+	go func() {
+		defer close(createClosed2)
+		created2 = testworld.Request(creator, protocol.CreateWorktreeFromBranchMessage{
+			Cmd:      protocol.CmdCreateWorktreeFromBranch,
+			MainRepo: repo,
+			Branch:   "feat-branch-lock",
+			Path:     protocol.Ptr(pathB),
+		}, protocol.EventCreateWorktreeResult, func(protocol.CreateWorktreeResultMessage) bool { return true })
+	}()
+	waited2 := claimWaited.AwaitBefore(createClosed2)
+	if waited2 {
+		claimWaited.Release()
+	}
+	begun.Release()
+
+	deleted := testworld.Await(app, protocol.EventDeleteWorktreeResult, func(r protocol.DeleteWorktreeResultMessage) bool {
+		return protocol.Deref(r.RequestID) == deleteID
+	})
+	<-createClosed2
+	if !waited2 {
+		t.Fatalf("creating %s for feat-branch-lock did not wait for delete at %s", pathB, pathA)
+	}
+	if !deleted.Success {
+		t.Fatalf("deleting %s failed: %s", pathA, protocol.Deref(deleted.Error))
+	}
+	if created2.Success || !strings.Contains(protocol.Deref(created2.Error), "saved work") {
+		t.Fatalf("creating %s after delete saved %s = %+v (%s); want refusal naming saved work", pathB, pathA, created2, protocol.Deref(created2.Error))
+	}
+	if _, err := os.Stat(pathB); !os.IsNotExist(err) {
+		t.Errorf("refused create left %s on disk: %v", pathB, err)
+	}
+}

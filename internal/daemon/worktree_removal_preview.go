@@ -92,7 +92,7 @@ func (d *Daemon) decideWorktreeRemovals(ctx context.Context, now time.Time, how 
 		if cause := context.Cause(ctx); cause != nil {
 			return worktreeRemovalPlan{}, cause
 		}
-		candidate := evidence.of(ctx, d, row, now)
+		candidate := evidence.of(ctx, d, row, now, nil)
 		candidate.volume = volumeOf[row.Path]
 		candidates = append(candidates, candidate)
 	}
@@ -170,7 +170,7 @@ func (d *Daemon) readWorktreeEvidence(ctx context.Context, rows []*store.Worktre
 	return evidence
 }
 
-func (e worktreeEvidence) of(ctx context.Context, d *Daemon, row *store.Worktree, now time.Time) worktreeRemovalCandidate {
+func (e worktreeEvidence) of(ctx context.Context, d *Daemon, row *store.Worktree, now time.Time, ignore *checkoutLease) worktreeRemovalCandidate {
 	root := localMachine().normalize(row.Path)
 	candidate := worktreeRemovalCandidate{path: row.Path, measure: func() (int64, error) { return reclaimableBytes(ctx, row.Path) }}
 	hold := func(status store.WorktreeSweepStatus, format string, args ...any) {
@@ -198,7 +198,7 @@ func (e worktreeEvidence) of(ctx context.Context, d *Daemon, row *store.Worktree
 			lastUse = seen
 		}
 	}
-	if claim := d.worktreeClaims.covering(row.Path); claim != "" {
+	if claim := d.checkoutCoord.covering(row.Path, ignore); claim != "" {
 		hold(store.WorktreeSweepKeptInUse, "%s", claim)
 	}
 	if unsettled := d.unsettledSaveAt(row); unsettled != "" {
@@ -432,7 +432,7 @@ func (d *Daemon) unsettledSaveAt(row *store.Worktree) string {
 	}
 	for _, save := range saves {
 		switch {
-		case d.leftoverSaves.holds(save.Generation):
+		case d.checkoutCoord.holdsLeftover(save.Generation):
 			return "attn is still settling what the last daemon left of it"
 		case save.Phase == store.SavedCheckoutRestoring:
 			return "putting it back stopped partway, so it is yours to delete"

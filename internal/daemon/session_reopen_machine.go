@@ -34,7 +34,7 @@ func (d *Daemon) inspectReopenHere(ctx context.Context, msg protocol.ReopenInspe
 func (d *Daemon) decideReopenHere(ctx context.Context, msg protocol.ReopenInspectMessage) (sessionReopenVerdict, error) {
 	verdict := d.newMachineReopenVerdict(msg.Target)
 	verdict.BranchMerged = msg.BranchMerged
-	if strings.TrimSpace(msg.Target.Cwd) != "" && d.worktreeClaims.coveringRestore(msg.Target.Cwd) != nil {
+	if strings.TrimSpace(msg.Target.Cwd) != "" && d.checkoutCoord.coveringRestore(msg.Target.Cwd) != nil {
 		verdict.DirectoryState = directoryMissing
 		verdict.directory = checkout.Decide(protocol.CheckoutInspection{Cwd: msg.Target.Cwd}, nil)
 		conversation, conversationReason := d.reopenConversation(verdict.Execution, verdict.Kind, verdict.Resume, verdict.directory)
@@ -84,9 +84,10 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 	verdict.RecreatePath = msg.RecreatePath
 	verdict.Inspection = branchInspection{Remote: msg.Remote, StaleRegistration: msg.StaleRegistration}
 	err = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.WithoutCancel(ctx), func(protection foregroundCleanupProtection) error {
-		var saved *store.SavedCheckout
+		var hadSaved bool
+		var root string
 		for {
-			if err := d.worktreeClaims.awaitRestore(protection.Context(), msg.Target.Cwd); err != nil {
+			if err := d.checkoutCoord.awaitRestore(protection.Context(), msg.Target.Cwd); err != nil {
 				return err
 			}
 			decided, err := d.decideReopenHere(protection.Context(), protocol.ReopenInspectMessage{Target: msg.Target, HasLaunchIntent: true})
@@ -94,7 +95,7 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 				return err
 			}
 			if decided.pending != "" {
-				if d.worktreeClaims.coveringRestore(msg.Target.Cwd) != nil {
+				if d.checkoutCoord.coveringRestore(msg.Target.Cwd) != nil {
 					continue
 				}
 				return errors.New(decided.pending)
@@ -114,19 +115,20 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 			}
 			verdict.RecreatePath = decided.RecreatePath
 			verdict.Inspection = decided.Inspection
-			saved = decided.saved
+			hadSaved = decided.saved != nil
+			root = verdict.RecreatePath
+			if decided.saved != nil {
+				root = decided.saved.Path
+			}
 			break
 		}
 		verdict.Execution.RepositorySubdir = subdirWithin(verdict.RecreatePath, verdict.Execution.Cwd)
-		root := verdict.RecreatePath
-		if saved != nil {
-			root = saved.Path
-		}
-		release, err := d.worktreeClaims.claim(protection.Context(), root, worktreeClaimRestoring)
+		pausepoint.At(pausepoint.WorktreeReturnClaiming)
+		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: root, mainRepo: verdict.Execution.RepositoryRoot, branch: verdict.Execution.Branch}, checkoutLeaseRestoring)
 		if err != nil {
 			return err
 		}
-		defer release()
+		defer lease.release()
 		if err := d.requireFinishedCheckoutClaimed(msg.Target.Cwd); err != nil {
 			return err
 		}
@@ -145,33 +147,50 @@ func (d *Daemon) recreateReopenHere(ctx context.Context, msg protocol.ReopenWork
 			result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, conflict))}
 			return nil
 		}
-		if saved == nil {
-			back, err := d.savedReturnForClaimed(verdict.Execution.RepositoryRoot, root, verdict.Execution.Branch)
+		back, err := d.savedReturnForClaimed(verdict.Execution.RepositoryRoot, root, verdict.Execution.Branch)
+		if err != nil {
+			return err
+		}
+		if back.pending != "" {
+			return errors.New(back.pending)
+		}
+		if back.refuse != "" {
+			result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, back.refuse))}
+			return nil
+		}
+		var saved *store.SavedCheckout
+		if back.row != nil {
+			if msg.Action != protocol.SessionReopenActionReopen {
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back with %s: attn holds saved work there", msg.Target.SessionID, msg.Action))}
+				return nil
+			}
+			occupant, err := d.checkoutOfBranch(protection.Context(), *back.row)
 			if err != nil {
 				return err
 			}
-			if back.pending != "" {
-				return errors.New(back.pending)
-			}
-			if back.refuse != "" {
-				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, back.refuse))}
+			if occupant != "" {
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: branch %s is checked out at %s", msg.Target.SessionID, back.row.Branch, occupant))}
 				return nil
 			}
-			if back.row != nil {
-				if msg.Action != protocol.SessionReopenActionReopen {
-					result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back with %s: attn holds saved work there", msg.Target.SessionID, msg.Action))}
-					return nil
-				}
-				moved, err := d.checkSavedTip(protection.Context(), *back.row)
-				if err != nil {
-					return err
-				}
-				if moved != "" {
-					result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, moved))}
-					return nil
-				}
-				saved = back.row
+			moved, err := d.checkSavedTip(protection.Context(), *back.row)
+			if err != nil {
+				return err
 			}
+			if moved != "" {
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: %s", msg.Target.SessionID, moved))}
+				return nil
+			}
+			saved = back.row
+		} else if hadSaved {
+			fresh, err := d.scheduledReopenGit().BranchAvailability(protection.Context(), verdict.Execution.RepositoryRoot, verdict.Execution.Branch)
+			if err != nil {
+				return err
+			}
+			if fresh.RepoMissing || fresh.State == branchStateGone || fresh.AlreadyCheckedOut || (msg.Action == protocol.SessionReopenActionReopen && fresh.State != branchStateLocal) {
+				result = protocol.ReopenWorktreeResult{Refused: protocol.Ptr(fmt.Sprintf("the worktree of session %s cannot come back: its saved checkout is no longer available", msg.Target.SessionID))}
+				return nil
+			}
+			verdict.Inspection = fresh
 		}
 		var path string
 		if saved != nil {

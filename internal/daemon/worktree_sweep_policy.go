@@ -57,14 +57,19 @@ func (d *Daemon) sweepByPolicy(lease *worktreeSweepLease, now time.Time) (remove
 		planned := plan.states[wt.Path]
 		var keptOnSecondLook *sweepVerdict
 		deleteErr := lease.TryAutomaticRemoval(func(protection automaticWorktreeCleanupProtection) error {
-			if verdict, keep := d.decideRemovalAgain(protection.Context(), planned, decision, now); keep {
+			checkoutLease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: wt.Path, mainRepo: wt.MainRepo, branch: wt.Branch}, checkoutLeaseRemoving)
+			if err != nil {
+				return err
+			}
+			defer checkoutLease.release()
+			if verdict, keep := d.decideRemovalAgain(protection.Context(), planned, decision, now, checkoutLease); keep {
 				keptOnSecondLook = &verdict
 				return nil
 			}
 			if err := d.requireRestoredCheckout(wt); err != nil {
 				return err
 			}
-			if failure := d.saveAndRemoveCheckout(protection, wt, removal); failure != nil {
+			if failure := d.saveAndRemoveCheckout(protection, wt, removal, checkoutLease); failure != nil {
 				return failure.err
 			}
 			return nil
@@ -117,7 +122,7 @@ func keptForContents(row *store.Worktree, lastUse, now time.Time, saveUnfinished
 	return worktreeHold{status: row.SweepStatus, why: row.SweepReason}, true
 }
 
-func (d *Daemon) decideRemovalAgain(ctx context.Context, planned git.WorktreeState, decided worktreeRemovalDecision, now time.Time) (sweepVerdict, bool) {
+func (d *Daemon) decideRemovalAgain(ctx context.Context, planned git.WorktreeState, decided worktreeRemovalDecision, now time.Time, ignore *checkoutLease) (sweepVerdict, bool) {
 	row := d.store.GetWorktree(planned.Path)
 	if row == nil {
 		return sweepVerdict{store.WorktreeSweepUnknown, "attn stopped tracking it before its removal", time.Time{}}, true
@@ -126,7 +131,7 @@ func (d *Daemon) decideRemovalAgain(ctx context.Context, planned git.WorktreeSta
 	if state, listed := evidence.states[row.Path]; listed && (state.Branch != planned.Branch || state.HeadSHA != planned.HeadSHA || state.Detached != planned.Detached) {
 		return sweepVerdict{store.WorktreeSweepUnknown, "it changed since this pass looked at it, so the next pass decides again", time.Time{}}, true
 	}
-	candidate := evidence.of(ctx, d, row, now)
+	candidate := evidence.of(ctx, d, row, now, ignore)
 	vitals, vitalsErr := d.vitals.Read(ctx, []string{row.Path}, true)
 	volumeOf, volumes := worktreeVolumes(vitals.Disks, vitalsErr == nil)
 	candidate.volume = volumeOf[row.Path]

@@ -142,10 +142,6 @@ func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckou
 	return s.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
 }
 
-func (s *Store) UnfinishedSavedCheckouts() ([]SavedCheckout, error) {
-	return s.querySavedCheckouts(`WHERE phase = ? OR (phase = ? AND git_commit <> '')`, SavedCheckoutRestoring, SavedCheckoutSaving)
-}
-
 func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -110,8 +110,30 @@ type madeWorktree struct {
 	putBack      bool
 }
 
+func (d *Daemon) checkoutKeyForPath(path string) checkoutKey {
+	key := checkoutKey{path: path}
+	if wt := d.store.GetWorktree(path); wt != nil {
+		key.mainRepo, key.branch = wt.MainRepo, wt.Branch
+		return key
+	}
+	if rows, err := d.store.SavedCheckoutsFor("", path, ""); err == nil && len(rows) > 0 {
+		for _, row := range rows {
+			if row.Path == path {
+				key.mainRepo, key.branch = row.MainRepo, row.Branch
+				break
+			}
+		}
+	}
+	return key
+}
+
 func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (madeWorktree, error) {
-	if path, branch, held, err := d.putBackSavedWorktree(ctx, protection, r); held || err != nil {
+	lease, err := d.checkoutCoord.acquireExclusive(ctx, checkoutKey{path: r.path(), mainRepo: r.mainRepo, branch: r.localBranch()}, checkoutLeaseCreating)
+	if err != nil {
+		return madeWorktree{}, err
+	}
+	defer lease.release()
+	if path, branch, held, err := d.putBackSavedWorktreeClaimed(ctx, protection, r, lease); held || err != nil {
 		return madeWorktree{path: path, branch: branch, putBack: true}, err
 	}
 	path, branch, provider, err := d.dispatchWorktreeCreateProvider(ctx, r.mainRepo, r.localBranch(), r.from(), r.requestedPath, r.recovering)
@@ -135,7 +157,7 @@ func (d *Daemon) makeWorktree(ctx context.Context, protection foregroundCleanupP
 	return madeWorktree{path: path, branch: branch}, nil
 }
 
-func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest) (string, string, bool, error) {
+func (d *Daemon) putBackSavedWorktreeClaimed(ctx context.Context, protection foregroundCleanupProtection, r worktreeRequest, lease *checkoutLease) (string, string, bool, error) {
 	targetPath := r.path()
 	rows, err := d.store.SavedCheckoutsFor(r.mainRepo, targetPath, r.localBranch())
 	if err != nil {
@@ -144,11 +166,6 @@ func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foreground
 	if len(rows) == 0 {
 		return "", "", false, nil
 	}
-	release, err := d.worktreeClaims.claim(ctx, targetPath, worktreeClaimRestoring)
-	if err != nil {
-		return "", "", true, err
-	}
-	defer release()
 	back, err := d.savedReturnForClaimed(r.mainRepo, targetPath, r.localBranch())
 	switch {
 	case err != nil:
@@ -174,6 +191,7 @@ func (d *Daemon) putBackSavedWorktree(ctx context.Context, protection foreground
 	if !checkout.Local(back.row.Path).Missing() {
 		return "", "", true, fmt.Errorf("%s is taken, so the saved worktree stays saved", back.row.Path)
 	}
+	lease.setKind(checkoutLeaseRestoring)
 	if err := d.restoreSavedCheckout(protection, *back.row); err != nil {
 		return "", "", true, err
 	}
@@ -303,11 +321,11 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 	defer func() {
 		finishOperation(err)
 	}()
-	release, err := d.worktreeClaims.claim(protection.Context(), path, worktreeClaimRemoving)
+	lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), d.checkoutKeyForPath(path), checkoutLeaseRemoving)
 	if err != nil {
 		return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
 	}
-	defer release()
+	defer lease.release()
 
 	wt := d.store.GetWorktree(path)
 	if wt == nil {
@@ -319,10 +337,23 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 			return &deleteWorktreeError{err: err, kind: deleteWorktreeFailureGitError}
 		}
 	}
+	if wt != nil {
+		if _, expandErr := lease.expand(protection.Context(), checkoutKey{path: path, mainRepo: wt.MainRepo, branch: wt.Branch}); expandErr != nil {
+			return &deleteWorktreeError{err: expandErr, kind: deleteWorktreeFailureGitError}
+		}
+	}
+	if d.enrollmentStatus().IsHome() {
+		own, others := d.sessionsWorkingIn("", path, opts.Requester)
+		if others || len(own) > 0 && !opts.CloseSessions {
+			kind, why := worktreeInUse(opts.Requester, own, others)
+			return &deleteWorktreeError{err: fmt.Errorf("kept %s: %s", path, why), kind: kind}
+		}
+	}
 	if wt == nil {
 		if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
 			d.logf("Worktree %s doesn't exist and not in registry, treating as already deleted", path)
 			d.publishFact(FactWorktreeDeleted, path, nil)
+			lease.release()
 			if _, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{Cmd: protocol.CmdWorktreeRemoved, Path: path}); err != nil {
 				return &deleteWorktreeError{err: fmt.Errorf("worktree %s is gone, but closing its sessions failed: %w", path, err), kind: deleteWorktreeFailureGitError}
 			}
@@ -331,7 +362,7 @@ func (d *Daemon) doDeleteWorktreeProtected(protection foregroundCleanupProtectio
 		return &deleteWorktreeError{err: &worktreeNotFoundError{path: path}, kind: deleteWorktreeFailureNotFound}
 	}
 
-	if failure := d.saveAndRemoveCheckout(protection, wt, opts); failure != nil {
+	if failure := d.saveAndRemoveCheckout(protection, wt, opts, lease); failure != nil {
 		return classifyDeleteWorktreeFailure(failure)
 	}
 	d.recordWorktreeRemoval(wt, opts, time.Now())
@@ -357,7 +388,7 @@ func (d *Daemon) worktreeOfInterruptedRemoval(path string) (*store.Worktree, err
 	return nil, nil
 }
 
-func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt *store.Worktree, branchMade bool, opts deleteWorktreeOptions) *removalFailure {
+func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt *store.Worktree, branchMade bool, opts deleteWorktreeOptions, lease *checkoutLease) *removalFailure {
 	rows, err := d.savedCheckoutsAt(wt.MainRepo, wt.Path)
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("kept %s: reading its saved generations failed: %w", wt.Path, err), unclassified: true}
@@ -386,7 +417,7 @@ func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt
 		if deleteErr != nil {
 			return &removalFailure{err: deleteErr}
 		}
-		return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+		return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts, lease)
 	}
 	if !d.worktreeDeletionHappened(protection.Context(), wt.MainRepo, wt.Path) {
 		if providerErr == nil {
@@ -406,7 +437,7 @@ func (d *Daemon) disposeUnstartedLaunch(protection worktreeCleanupProtection, wt
 	if settleErr != nil {
 		return &removalFailure{err: settleErr}
 	}
-	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts)
+	return d.finalizeDeletedWorktree(protection, wt, plan.Seeds, opts, lease)
 }
 
 func (d *Daemon) prepareWorktreeRemovalHere(ctx context.Context, msg protocol.WorktreeRemovalPrepareMessage) (protocol.WorktreeRemovalPlan, error) {
@@ -469,15 +500,16 @@ func (d *Daemon) deleteDeletableWorktreeBranch(ctx context.Context, client *git.
 	d.logf("Deleted branch %s along with worktree", branch)
 }
 
-func (d *Daemon) finalizeDeletedWorktree(protection worktreeCleanupProtection, wt *store.Worktree, seeds []string, opts deleteWorktreeOptions) *removalFailure {
-	_, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{
-		Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path, Seeds: seeds, Note: protocol.Ptr(worktreeRemovalNote(wt, opts)),
-	})
+func (d *Daemon) finalizeDeletedWorktree(protection worktreeCleanupProtection, wt *store.Worktree, seeds []string, opts deleteWorktreeOptions, lease *checkoutLease) *removalFailure {
 	fact := busFact(FactWorktreeDeleted, wt.Path)
 	if d.store.RemoveWorktree(wt.Path, fact) {
 		d.announceCommitted()
 	}
 	d.queueNativeBuildCachePrune()
+	lease.release()
+	_, err := Call[struct{}](protection.Context(), d.router(), protocol.WorktreeRemovedMessage{
+		Cmd: protocol.CmdWorktreeRemoved, Path: wt.Path, Seeds: seeds, Note: protocol.Ptr(worktreeRemovalNote(wt, opts)),
+	})
 	if err != nil {
 		return &removalFailure{err: fmt.Errorf("worktree %s was removed, but closing its sessions and noting its seeds failed: %w", wt.Path, err), unclassified: true}
 	}

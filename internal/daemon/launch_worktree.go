@@ -384,18 +384,22 @@ func (d *Daemon) removeDroppedLaunchWorktree(id protocol.SessionID, worktree *la
 	}
 	err := d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(protection foregroundCleanupProtection) error {
 		path = localMachine().canonicalize(path).path
-		release, err := d.worktreeClaims.claim(protection.Context(), path, worktreeClaimRemoving)
+		lease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: path, mainRepo: worktree.MainRepo, branch: worktree.Branch}, checkoutLeaseRemoving)
 		if err != nil {
 			return err
 		}
-		defer release()
+		defer lease.release()
+		if d.anotherSessionIn(path, id) {
+			d.logf("launch %s: kept the worktree %s, where another session runs", id, path)
+			return nil
+		}
 		wt := &store.Worktree{Path: path, MainRepo: worktree.MainRepo, Branch: worktree.Branch}
 		branchMade := worktree.BranchMadeAt != "" && d.branchCommit(protection.Context(), worktree.MainRepo, worktree.Branch) == worktree.BranchMadeAt
 		if !branchMade && worktree.Branch != "" {
 			d.logf("launch %s: kept the branch %s, which the launch did not make or which moved since", id, worktree.Branch)
 		}
 		opts := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: "its launch was dropped before its session started"}
-		if failure := d.disposeUnstartedLaunch(protection, wt, branchMade, opts); failure != nil {
+		if failure := d.disposeUnstartedLaunch(protection, wt, branchMade, opts, lease); failure != nil {
 			return failure.err
 		}
 		d.recordWorktreeRemoval(wt, opts, time.Now())

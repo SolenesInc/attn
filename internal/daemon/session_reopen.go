@@ -636,7 +636,7 @@ func (d *Daemon) returnToWorktree(ctx context.Context, back worktreeReturn) (pro
 func (d *Daemon) admitRecordedStart(ctx context.Context, session *protocol.Session, directory string) (checkout.Admission, error) {
 	local := d.machineOnWire(session.Host).IsLocal()
 	if local {
-		if err := d.worktreeClaims.awaitRestore(ctx, directory); err != nil {
+		if err := d.checkoutCoord.awaitRestore(ctx, directory); err != nil {
 			return checkout.Admission{}, err
 		}
 		chatMissing := false

@@ -600,3 +600,59 @@ func TestASweepRemovalCutOffByACrashNotesItsSeedAndLogsItOnce(t *testing.T) {
 		t.Errorf("branch feat/open is gone after the settle")
 	}
 }
+
+func TestUnsettledCheckoutsStillOnDiskReportSettlingDuringStartupRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		point   string
+		restore bool
+	}{
+		{point: pausepoint.SavedCheckoutBegun},
+		{point: pausepoint.SavedCheckoutRecorded},
+		{point: pausepoint.SavedCheckoutRestored, restore: true},
+	} {
+		t.Run(tc.point, func(t *testing.T) {
+			s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Codex))
+			settled := s.PassesOf(pausepoint.SavedCheckoutsSettled)
+			s.Start()
+			<-settled
+			repo := reopenRepoWithOrigin(t)
+			var saved savedWorktree
+			if tc.restore {
+				saved = savedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/"+tc.point)
+			} else {
+				saved = closedNestedSession(t, s.World, s.App(), s.Client(), repo, "feat/"+tc.point)
+			}
+
+			s.Stop()
+			s.StartCrashingAt(tc.point)
+			<-settled
+			if tc.restore {
+				cli := s.Client()
+				go func() {
+					_, _ = cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)})
+				}()
+			} else {
+				s.App().Send(protocol.DeleteWorktreeMessage{Cmd: protocol.CmdDeleteWorktree, Path: saved.worktree})
+			}
+			s.AwaitCrash()
+
+			held := s.PauseAt(pausepoint.DaemonStartupRecovery)
+			s.StartHeldAt(held)
+			if verdict := reopenVerdict(t, s.Client(), saved.session); verdict.Reopenable || !strings.Contains(protocol.Deref(verdict.Reason), "settling") {
+				t.Errorf("%s: verdict while startup settle is pending = %+v (%q); want settling refusal", tc.point, verdict, protocol.Deref(verdict.Reason))
+			}
+			if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err == nil || !strings.Contains(err.Error(), "settling") {
+				t.Errorf("%s: reopen while startup settle is pending = %v; want settling refusal", tc.point, err)
+			}
+			held.Release()
+			<-settled
+
+			if _, err := s.Client().SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(saved.session)}); err != nil {
+				t.Fatalf("%s: reopen after startup settle: %v", tc.point, err)
+			}
+			if resumed := s.Launched(saved.session); resumed.Cwd != saved.cwd {
+				t.Errorf("%s: resumed in %s, want %s", tc.point, resumed.Cwd, saved.cwd)
+			}
+		})
+	}
+}

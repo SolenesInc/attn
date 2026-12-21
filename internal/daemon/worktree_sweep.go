@@ -230,11 +230,11 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 			}
 			removal := deleteWorktreeOptions{RemovalAction: "removed", RemovalReason: verdict.Reason}
 			deleteErr := lease.TryAutomaticRemoval(func(protection automaticWorktreeCleanupProtection) error {
-				release, err := d.worktreeClaims.claim(protection.Context(), wt.Path, worktreeClaimRemoving)
+				checkoutLease, err := d.checkoutCoord.acquireExclusive(protection.Context(), checkoutKey{path: wt.Path, mainRepo: wt.MainRepo, branch: wt.Branch}, checkoutLeaseRemoving)
 				if err != nil {
 					return err
 				}
-				defer release()
+				defer checkoutLease.release()
 				if err := d.finalWorktreeSweepGitCheck(protection.Context(), candidate); err != nil {
 					return err
 				}
@@ -244,7 +244,7 @@ func (d *Daemon) worktreeSweepPassWithLease(lease *worktreeSweepLease, now time.
 				if err := d.requireRestoredCheckout(wt); err != nil {
 					return err
 				}
-				if failure := d.saveAndRemoveCheckout(protection, wt, removal); failure != nil {
+				if failure := d.saveAndRemoveCheckout(protection, wt, removal, checkoutLease); failure != nil {
 					return failure.err
 				}
 				return nil
