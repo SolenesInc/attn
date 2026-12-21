@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A state fact saved during a conversation move stalls every event",
+  "at": "2026-12-21T23:33:43.198Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50908749667",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "04782256134923cfeaa9bb7baae9b6bf85bc64b0"
+}
