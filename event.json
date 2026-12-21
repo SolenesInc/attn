@@ -1,0 +1,12 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "An outpost's mirror.db is deleted when its schema differs, so chats lose their run id and refuse all input",
+  "at": "2026-12-21T23:37:50.450Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/store/mirror_db.go"
+  },
+  "culprit": "0bbfba1727233641dc523e1f8c5205262e7e1e4c"
+}
