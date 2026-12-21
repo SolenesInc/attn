@@ -1,0 +1,1 @@
+Mask every journal-offset-bearing agent row id in `TestEveryAttnChatRecordingCutAtEveryLineRunsAsUncut` instead of only `end/` and `m/`, eliminating the `n/<agent>/c/<offset>` (and `cmds/`, `n/`, `task/`, `model/`) cut-replay flake on main, and assert deterministically that no real journal offset leaks into the normalized timeline.
