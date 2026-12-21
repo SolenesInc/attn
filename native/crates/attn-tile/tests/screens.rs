@@ -1522,3 +1522,105 @@ fn a_write_from_render_or_from_a_row_is_an_error() {
         assert!(window.world().called.is_empty(), "{name} wrote");
     }
 }
+
+const HOVERS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.row({ key = "pill", w = 60, h = 20, role = "button", label = "pill", onHover = function(event)
+				if event.entered then
+					attn.run("reply", { from = "hover" })
+				end
+			end }, { ui.text("pill", {}) }),
+			ui.button({ key = "send", label = "Send", onPress = function()
+				attn.run("reply", { from = "press" })
+			end }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_hover_runs_no_command_and_a_press_still_runs_its_own() {
+    let mut window = Window::screen("hovers", HOVERS);
+    window.frames(2);
+    let (x, y) = window
+        .rt
+        .find(&part_key("hovers", "pill"))
+        .expect("the pill is drawn");
+    window.rt.pointer_move(x, y);
+    window.frames(2);
+    assert!(
+        window.world().called.is_empty(),
+        "a hover ran {:?}",
+        window
+            .world()
+            .called
+            .iter()
+            .map(|c| c.args.clone())
+            .collect::<Vec<_>>()
+    );
+    let problems = problems(&mut window);
+    assert!(
+        matches!(problems.as_slice(), [problem] if problem.contains("from the person's own press or key")),
+        "{problems:?}"
+    );
+
+    press(&mut window, "hovers", "send");
+    let call = the_one_call(&mut window);
+    assert_eq!(
+        call.args,
+        Data::Map([("from".to_owned(), Data::from("press"))].into())
+    );
+}
+
+const DRAGS: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.drag({ key = "handle", onDrag = function(event)
+				if event.phase == "move" or event.phase == "up" then
+					attn.run("reply", { from = event.phase })
+				end
+			end }, { ui.row({ w = 80, h = 40 }, { ui.text("handle", {}) }) }),
+		})
+	end,
+}
+"#;
+
+#[test]
+fn a_drags_move_runs_no_command_and_its_drop_runs_its_own() {
+    let mut window = Window::screen("drags", DRAGS);
+    window.frames(2);
+    let (x, y) = window
+        .rt
+        .find(&part_key("drags", "handle"))
+        .expect("the handle is drawn");
+    window.rt.pointer_move(x, y);
+    window.rt.pointer_down(x, y);
+    window.frames(1);
+    window.rt.pointer_move(x + 30.0, y + 10.0);
+    window.frames(1);
+    window.rt.pointer_move(x + 60.0, y + 20.0);
+    window.frames(1);
+    window.rt.pointer_up(x + 60.0, y + 20.0);
+    window.frames(2);
+    let call = the_one_call(&mut window);
+    assert_eq!(
+        call.args,
+        Data::Map([("from".to_owned(), Data::from("up"))].into()),
+        "only the drop runs its command"
+    );
+    let problems = problems(&mut window);
+    assert!(
+        !problems.is_empty()
+            && problems
+                .iter()
+                .all(|p| p.contains("from the person's own press or key")),
+        "each move is refused: {problems:?}"
+    );
+}

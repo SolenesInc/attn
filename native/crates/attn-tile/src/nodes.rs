@@ -100,7 +100,7 @@ pub(crate) fn nodes<S: 'static>(
 ) -> Vec<HostNode> {
     let mut nodes = vec![
         keys::<S>(doors.clone()),
-        drag::<S>(),
+        drag::<S>(doors.clone()),
         canvas::<S>(doors.clone()),
         button::<S>(screen.is_some()),
         toggle::<S>(),
@@ -545,6 +545,7 @@ fn field<S: 'static>(
             }
         }
         let on_focus = args.press_later("onFocus");
+        let unprompted = doors.clone();
         input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
             if let Some(fields) = fields
                 && !focused
@@ -552,7 +553,9 @@ fn field<S: 'static>(
                 fields(s).edit(&focus_of.0, &focus_of.1).focused = false;
             }
             if let Some(p) = &on_focus {
+                unprompted.borrow_mut().passive = true;
                 p.run(s, tx, vec![("focused", Data::Bool(focused))]);
+                unprompted.borrow_mut().passive = false;
             }
         }));
         if let (Some(p), Some(pastes)) = (args.press_later("onPaste"), pastes.clone()) {
@@ -842,8 +845,9 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))
 }
 
-fn drag<S: 'static>() -> HostNode {
-    HostNode::new("drag", |args| {
+fn drag<S: 'static>(doors: SharedDoors) -> HostNode {
+    HostNode::new("drag", move |args| {
+        let moving = doors.clone();
         let press = args.press_later("onDrag");
         Ok(children(args)
             .data(Dragged)
@@ -854,6 +858,7 @@ fn drag<S: 'static>() -> HostNode {
                     Phase::Up => "up",
                 };
                 if let Some(p) = &press {
+                    moving.borrow_mut().passive = matches!(d.phase, Phase::Move);
                     p.run(
                         s,
                         tx,
@@ -869,6 +874,7 @@ fn drag<S: 'static>() -> HostNode {
                             ("startY", number(d.start_y)),
                         ],
                     );
+                    moving.borrow_mut().passive = false;
                 }
             }))
     })

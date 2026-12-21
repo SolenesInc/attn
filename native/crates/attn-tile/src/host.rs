@@ -161,6 +161,7 @@ enum Source {
 }
 
 const SURFACE_SCREEN: &str = "surface.luau";
+const PERSONS_ACTS: [&str; 3] = ["press", "middle-press", "link"];
 
 impl Source {
     fn file(&self) -> &str {
@@ -1243,10 +1244,10 @@ pub(crate) fn options<S: 'static>(
                 false => Ok(()),
             }
         })
-        .around(move |_, mut tx, run| {
+        .around(move |_, mut tx, kind, run| {
             let (asks, hits) = {
                 let mut d = around.borrow_mut();
-                d.user_event = !d.passive;
+                d.user_event = PERSONS_ACTS.contains(&kind) && !d.passive;
                 (d.asks.len(), d.fence_hits.len())
             };
             let ((), ms) = fences::cpu_ms(|| run(tx.as_deref_mut()));

@@ -437,3 +437,85 @@ fn after_a_command_and_two_writes_a_handler_still_sets_a_field_only_if_the_perso
         "after the writes, setText leaves a field the person typed in since the press"
     );
 }
+
+/// A field the screen hands the keyboard to with `attn.focus`, and a popover always open beside a
+/// pill: `onFocus` and the popover's `onHover` each try to run the module's `send`.
+const UNPROMPTED: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.button({ key = "u.go", label = "Go", onPress = function()
+				attn.focus("u.field")
+			end }),
+			ui.field({ key = "u.field", label = "Reply", onFocus = function(event)
+				if event.focused then
+					attn.run("send", { from = "focus" })
+				end
+			end }),
+			ui.row({ key = "u.pill", w = 60, h = 20 }, { ui.text("pill") }),
+			ui.popover({ anchor = "u.pill", open = true, onHover = function(event)
+				if event.entered then
+					attn.run("send", { from = "peek" })
+				end
+			end }, { ui.col({ key = "u.peek", w = 120, h = 40 }, { ui.text("peek") }) }),
+		})
+	end,
+}
+"#;
+
+fn unprompted_refusals(world: &World) -> usize {
+    (world.daemon.sent_of("module_screen_report").iter())
+        .filter(|r| {
+            r["screen"] == "unprompted"
+                && (r["problem"].as_str())
+                    .is_some_and(|p| p.contains("from the person's own press or key"))
+        })
+        .count()
+}
+
+#[test]
+fn neither_a_fields_onfocus_after_attn_focus_nor_a_popovers_onhover_runs_a_command() {
+    let mut message = with_the_menus_sidebar(one_desktop(vec![session("a1", "working")]));
+    (message.settings.as_mut().expect("settings"))
+        .insert("sidebar.screen".into(), "unprompted/unprompted".into());
+    let mut world = World::start(Daemon::scripted().state(message));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "unprompted".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("unprompted.luau".to_owned(), UNPROMPTED.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "unprompted".into(),
+            place: "sidebar".into(),
+            script: Some("unprompted.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("run_module_command", |_| Vec::new());
+    world.settle_until("the screen draws its popover", |world| {
+        world.screen().find(Target::key("u.peek")).is_some()
+    });
+
+    world.gesture(|app| app.click(Target::key("u.go")));
+    world.settle_until(
+        "onFocus's command is refused as no press of the person's",
+        |world| unprompted_refusals(world) == 1,
+    );
+
+    let [x, y, w, h] = world
+        .screen()
+        .bounds(Target::key("u.peek"))
+        .expect("the popover is on screen");
+    world.gesture(|app| app.move_to((x + w / 2.0, y + h / 2.0)));
+    world.settle_until(
+        "onHover's command is refused as no press of the person's",
+        |world| unprompted_refusals(world) == 2,
+    );
+    assert_eq!(
+        world.daemon.sent_of("run_module_command").len(),
+        0,
+        "neither a focus change nor a hover reaches the home"
+    );
+}
