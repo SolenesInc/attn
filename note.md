@@ -1,0 +1,1 @@
+Refreshing OpenCode models now reloads running OpenCode servers via `POST /api/location/reload` (picking up edits to `opencode.json`, including symlinked dotfiles) without restarting servers or dropping sessions, and OpenCode's `model.updated` SSE event now invalidates cached model catalogs across the daemon and connected native apps.
