@@ -348,3 +348,239 @@ func TestIdleTimerArmsOnlyWhenDefinitionMarksBackground(t *testing.T) {
 		})
 	}
 }
+
+type recordingExitMapper struct {
+	stubMapper
+	mu    sync.Mutex
+	exits []Exit
+}
+
+func (m *recordingExitMapper) Step(st *Step) error {
+	m.steps.Add(1)
+	for _, got := range st.Got {
+		if got.Exited != nil {
+			m.mu.Lock()
+			m.exits = append(m.exits, *got.Exited)
+			m.mu.Unlock()
+		}
+	}
+	return nil
+}
+
+func TestConnRunSynthesizesHostGoneWhenHostDiesBeforeCreatingJournal(t *testing.T) {
+	t.Run("zero-offset-missing-journal-synthesizes-host-gone", func(t *testing.T) {
+		dir := t.TempDir()
+		log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { log.Close() })
+
+		hosts := harnesshost.New(harnesshost.Config{DataRoot: dir, DaemonInstanceID: "test"})
+		host, err := hosts.Find("dead-incarnation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		agent := Agent{Host: host, ID: "a-zero"}
+		if err := os.MkdirAll(host.AgentDir(agent.ID), 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		ctx := context.Background()
+		cl := log.Chat("c-zero")
+		if _, err := cl.Commit(ctx, chatlog.Batch{
+			Journal: &chatlog.Mark{Host: agent.Journal(), Offset: 0},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		mapper := &recordingExitMapper{}
+		conn := Open(cl, agent, mapper)
+		if err := conn.Run(ctx); !errors.Is(err, ErrEnded) {
+			t.Fatalf("Conn.Run with dead host and missing journal = %v, want ErrEnded", err)
+		}
+		mapper.mu.Lock()
+		exits := append([]Exit(nil), mapper.exits...)
+		mapper.mu.Unlock()
+		if len(exits) != 1 || !exits[0].HostGone {
+			t.Fatalf("mapper exits = %+v, want one synthesized HostGone exit", exits)
+		}
+		head, err := cl.Head(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if head.JournalEnded != agent.Journal() {
+			t.Fatalf("head.JournalEnded = %q, want %q", head.JournalEnded, agent.Journal())
+		}
+		if _, err := os.Stat(host.AgentDir(agent.ID)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("agent dir still exists after HostGone settlement: %v", err)
+		}
+	})
+
+	t.Run("real-journal-exit-does-not-set-host-gone", func(t *testing.T) {
+		dir := t.TempDir()
+		log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { log.Close() })
+
+		hosts := harnesshost.New(harnesshost.Config{DataRoot: dir, DaemonInstanceID: "test"})
+		host, err := hosts.Find("dead-incarnation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		agent := Agent{Host: host, ID: "a-real-exit"}
+		if err := os.MkdirAll(host.AgentDir(agent.ID), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(harnesshost.JournalPath(host.AgentDir(agent.ID)), []byte("x 100 7\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		ctx := context.Background()
+		cl := log.Chat("c-real-exit")
+		if _, err := cl.Commit(ctx, chatlog.Batch{
+			Journal: &chatlog.Mark{Host: agent.Journal(), Offset: 0},
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		mapper := &recordingExitMapper{}
+		conn := Open(cl, agent, mapper)
+		if err := conn.Run(ctx); !errors.Is(err, ErrEnded) {
+			t.Fatalf("Conn.Run with real journal exit = %v, want ErrEnded", err)
+		}
+		mapper.mu.Lock()
+		exits := append([]Exit(nil), mapper.exits...)
+		mapper.mu.Unlock()
+		if len(exits) != 1 || exits[0].HostGone || exits[0].Code != 7 {
+			t.Fatalf("mapper exits = %+v, want one real exit with Code=7 and HostGone=false", exits)
+		}
+	})
+}
+
+func TestChatRemoveSettlesStoredAndUnsettledRingsBeforeDeletingLog(t *testing.T) {
+	dir := t.TempDir()
+	log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	var mu sync.Mutex
+	var deferred []func()
+	events := &deferredSettledEvents{
+		onSettled: func(item settledRing, done func()) {
+			mu.Lock()
+			deferred = append(deferred, done)
+			mu.Unlock()
+		},
+	}
+	host := &stubHost{
+		clock:  stepclock.New(),
+		life:   stubLife{ctx: ctx},
+		events: &stubEvents{},
+	}
+	hosts := harnesshost.New(harnesshost.Config{DataRoot: dir, DaemonInstanceID: "test"})
+	def := chatdef.Definition{
+		Protocol: chatdef.ACP,
+		Harness:  harness.Harness{ID: "test-acp", DisplayName: "Test ACP"},
+	}
+	h := New(def, &deferredEventsHost{stubHost: host, events: events}, Deps{
+		Hosts: func() (*harnesshost.Hosts, error) { return hosts, nil },
+		Log:   func() (*chatlog.Log, error) { return log, nil },
+	}, func(*Chat) Mapper { return &stubMapper{} })
+
+	cl := log.Chat("s-remove")
+	if _, held, err := cl.Hold(ctx, "test-acp"); err != nil || !held {
+		t.Fatalf("Hold = (%v, %v), want held", held, err)
+	}
+	ringOf := func(msg string) *protocol.InboxRingRecord {
+		return &protocol.InboxRingRecord{Address: "session:s-remove", Stamp: "2026-12-21T00:00:00Z", Typed: []string{msg}}
+	}
+	if _, err := cl.Commit(ctx, chatlog.Batch{
+		Inputs: []chatlog.InputChange{
+			chatlog.Take{Input: chatlog.Input{ID: "in-stored", Author: chatlog.Author{ID: "attn", Name: "attn"}, Text: "m1", Turn: harness.Queue, Ring: ringOf("m1")}},
+			chatlog.Take{Input: chatlog.Input{ID: "in-withdrawn", Author: chatlog.Author{ID: "attn", Name: "attn"}, Text: "m2", Turn: harness.Queue, Ring: ringOf("m2")}},
+			chatlog.Move{ID: "in-withdrawn", To: chatlog.InputWithdrawn},
+			chatlog.Take{Input: chatlog.Input{ID: "in-unsent", Author: chatlog.Author{ID: "attn", Name: "attn"}, Text: "m3", Turn: harness.Queue, Ring: ringOf("m3")}},
+			chatlog.Move{ID: "in-unsent", To: chatlog.InputUnsent},
+			chatlog.Take{Input: chatlog.Input{ID: "in-plain", Author: chatlog.Author{ID: "u", Name: "u"}, Text: "plain", Turn: harness.Queue}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := h.chat("s-remove")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.remove(ctx)
+
+	got := map[string]bool{}
+	events.mu.Lock()
+	for _, s := range events.settled {
+		if s.placed {
+			t.Errorf("ring %s settled as placed=true on remove, want false", s.id)
+		}
+		if got[s.id] {
+			t.Errorf("ring %s settled more than once", s.id)
+		}
+		got[s.id] = true
+	}
+	events.mu.Unlock()
+	for _, want := range []string{"in-stored", "in-withdrawn", "in-unsent"} {
+		if !got[want] {
+			t.Errorf("ring %s was not settled before remove (settled=%v)", want, got)
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("settled %d rings (%v), want exactly 3", len(got), got)
+	}
+
+	mu.Lock()
+	callbacks := append([]func(){}, deferred...)
+	mu.Unlock()
+	for _, cb := range callbacks {
+		cb()
+	}
+
+	storedAfter, err := log.Chat("s-remove").Stored(ctx)
+	if err != nil || len(storedAfter) != 0 {
+		t.Fatalf("Stored after remove = (%+v, %v), want empty", storedAfter, err)
+	}
+	unsettledAfter, err := log.Chat("s-remove").UnsettledRings(ctx)
+	if err != nil || len(unsettledAfter) != 0 {
+		t.Fatalf("UnsettledRings after remove = (%+v, %v), want empty", unsettledAfter, err)
+	}
+}
+
+type deferredSettledEvents struct {
+	harness.Events
+	mu        sync.Mutex
+	settled   []settledRing
+	onSettled func(settledRing, func())
+}
+
+func (e *deferredSettledEvents) Settled(id string, ring protocol.InboxRingRecord, placed bool, _ *protocol.PeerTurn, done func()) {
+	item := settledRing{id: id, ring: ring, placed: placed}
+	e.mu.Lock()
+	e.settled = append(e.settled, item)
+	e.mu.Unlock()
+	if e.onSettled != nil {
+		e.onSettled(item, done)
+	} else if done != nil {
+		done()
+	}
+}
+
+type deferredEventsHost struct {
+	*stubHost
+	events harness.Events
+}
+
+func (h *deferredEventsHost) Events() harness.Events { return h.events }

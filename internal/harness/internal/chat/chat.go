@@ -358,6 +358,7 @@ func (c *Chat) close() {
 
 func (c *Chat) remove(ctx context.Context) {
 	c.disarmCompactTimer()
+	c.settleRingsOnRemove(ctx)
 	if head, err := c.log.Head(ctx); err == nil {
 		c.removeJournal(head.Journal.Host)
 	}
@@ -473,6 +474,41 @@ func (c *Chat) clearStartRefusal() {
 	c.startRefused = ""
 }
 
+func (c *Chat) settleRingsOnRemove(ctx context.Context) {
+	var fallback []chatlog.Input
+	for {
+		stored, err := c.log.Stored(ctx)
+		if err != nil {
+			c.h.host.Logf("%s: chat %s: read stored inputs before remove: %v", c.h.def.ID(), c.id, err)
+			break
+		}
+		var withdraw []chatlog.InputChange
+		var rings []chatlog.Input
+		for _, in := range stored {
+			if in.Ring != nil {
+				withdraw = append(withdraw, chatlog.Move{ID: in.ID, To: chatlog.InputWithdrawn})
+				rings = append(rings, in)
+			}
+		}
+		if len(withdraw) == 0 {
+			break
+		}
+		_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: withdraw})
+		if errors.Is(err, chatlog.ErrConflict) {
+			continue
+		}
+		if err != nil {
+			c.h.host.Logf("%s: chat %s: withdraw stored rings before remove: %v", c.h.def.ID(), c.id, err)
+			fallback = rings
+		}
+		break
+	}
+	c.drainRings(ctx)
+	for _, in := range fallback {
+		c.settleRing(in)
+	}
+}
+
 func (c *Chat) drainRings(ctx context.Context) {
 	unsettled, err := c.log.UnsettledRings(ctx)
 	if err != nil {
@@ -480,22 +516,26 @@ func (c *Chat) drainRings(ctx context.Context) {
 		return
 	}
 	for _, in := range unsettled {
-		if in.Ring == nil {
-			continue
-		}
-		c.mu.Lock()
-		if c.draining[in.ID] {
-			c.mu.Unlock()
-			continue
-		}
-		if c.draining == nil {
-			c.draining = map[string]bool{}
-		}
-		c.draining[in.ID] = true
-		c.mu.Unlock()
-		id, ring := in.ID, *in.Ring
-		c.h.host.Events().Settled(id, ring, false, nil, func() { c.ringSettled(id) })
+		c.settleRing(in)
 	}
+}
+
+func (c *Chat) settleRing(in chatlog.Input) {
+	if in.Ring == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.draining[in.ID] {
+		c.mu.Unlock()
+		return
+	}
+	if c.draining == nil {
+		c.draining = map[string]bool{}
+	}
+	c.draining[in.ID] = true
+	c.mu.Unlock()
+	id, ring := in.ID, *in.Ring
+	c.h.host.Events().Settled(id, ring, false, nil, func() { c.ringSettled(id) })
 }
 
 func (c *Chat) ringSettled(id string) {

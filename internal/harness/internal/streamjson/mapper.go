@@ -484,6 +484,8 @@ func (fx *effects) exited(exit chat.Exit) {
 	}
 	if exit.Stderr != "" {
 		fx.m.logf("agent %s exited %d: %s", fx.m.agent.ID, exit.Code, exit.Stderr)
+	} else if exit.HostGone {
+		fx.m.logf("agent %s exited: harness host gone", fx.m.agent.ID)
 	}
 }
 

@@ -37,7 +37,6 @@ type handler struct {
 
 	calls        map[string]chatlog.Call
 	afterStop    bool
-	background   bool
 	last         int64
 	startup      string
 	compaction   *chat.Compaction
@@ -235,7 +234,7 @@ func (h *handler) Step(st *chat.Step) error {
 		if err := h.pump(s); err != nil {
 			return err
 		}
-		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.background)
+		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.hasActiveBackground())
 	}
 	idleCompact := h.turn.Compact == chatlog.CompactIdle || chat.OnlyIdleCompact(s.stored)
 	working := ((h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil) && h.turn.Compact != chatlog.CompactIdle) || ((!s.exited || st.Ending()) && chat.HasWork(s.stored))
@@ -257,6 +256,8 @@ func (h *handler) take(s *step, got received) error {
 		}
 		if got.Exited.Stderr != "" {
 			h.harness.host.Logf("%s: chat %s: agent %s exited %d: %s", h.harness.def.ID(), h.c.ID(), h.agent.ID, got.Exited.Code, got.Exited.Stderr)
+		} else if got.Exited.HostGone {
+			h.harness.host.Logf("%s: chat %s: agent %s exited: harness host gone", h.harness.def.ID(), h.c.ID(), h.agent.ID)
 		}
 	case got.Answers != nil:
 		delete(s.waits, got.Answers.RPC)
@@ -740,8 +741,11 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 	}
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
-	h.calls[u.ToolCallID] = call
-	h.background = h.background || call.Task != ""
+	if call.Status == chatlog.CallRunning || h.turn.Open {
+		h.calls[u.ToolCallID] = call
+	} else {
+		delete(h.calls, u.ToolCallID)
+	}
 	if running && call.Status == chatlog.CallDone && !movesOrDeletes(call) {
 		h.c.ReportTool(call)
 	}
@@ -890,6 +894,15 @@ func (h *handler) endRun(s *step, got received, end chatlog.End) {
 	}
 }
 
+func (h *handler) hasActiveBackground() bool {
+	for _, call := range h.calls {
+		if call.Task != "" && call.Status == chatlog.CallRunning {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *handler) unreturned() []string {
 	var ids []string
 	for toolCall, call := range h.calls {
@@ -1006,9 +1019,10 @@ func (h *handler) observeAll(run []chatlog.Entry) {
 func (h *handler) observe(e chatlog.Entry) {
 	if call, ok := e.Data.(chatlog.Call); ok {
 		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
-			h.calls[toolCall] = call
-			if call.Task != "" {
-				h.background = true
+			if call.Status == chatlog.CallRunning {
+				h.calls[toolCall] = call
+			} else {
+				delete(h.calls, toolCall)
 			}
 		}
 	}

@@ -259,8 +259,14 @@ func (c *Conn) Run(ctx context.Context) error {
 		}
 		journal := harnesshost.JournalPath(c.agent.dir())
 		lines, err := ReadJournal(journal, offset, chatlog.MaxBatchLines)
-		if errors.Is(err, os.ErrNotExist) && offset > 0 {
-			return ErrEnded
+		if errors.Is(err, os.ErrNotExist) {
+			if offset > 0 {
+				return ErrEnded
+			}
+			if !hostGone {
+				return err
+			}
+			lines, err = nil, nil
 		}
 		if err != nil {
 			return err
@@ -271,13 +277,15 @@ func (c *Conn) Run(ctx context.Context) error {
 			}
 			return ErrEnded
 		}
+		synthesizedHostGone := false
 		if len(lines) == 0 && hostGone {
 			lines = []JournalLine{{Kind: JournalExited, End: offset}}
+			synthesizedHostGone = true
 		}
 		ended := false
 		if len(lines) > 0 || head.Position != seen || c.due() {
 			seen = head.Position
-			if ended, err = c.step(ctx, lines, hostGone); err != nil {
+			if ended, err = c.step(ctx, lines, synthesizedHostGone); err != nil {
 				return err
 			}
 		}
