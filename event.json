@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Moving stdin.write_all before > journaling hung harnesshost stop-while-writing test",
+  "at": "2026-12-21T14:02:03.923Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/harnesshost/harnesshost_test.go",
+    "line": 291
+  },
+  "culprit": "860a6658dbbd32cc19e06c036897d64d7c7ae468"
+}
