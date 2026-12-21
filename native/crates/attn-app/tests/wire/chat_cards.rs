@@ -1,0 +1,291 @@
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    Bot, BotsUpdatedMessage, GardenSeedsUpdatedMessage, InitialStateMessage, ModuleRemovedEvent,
+    ModuleScreen, ModuleSourceEvent,
+};
+use attn_testkit::{Daemon, Node, Target, World};
+use rune::Key;
+use serde_json::{Value, json};
+
+use super::chat_tile::{
+    COMPOSER, chat_session, emit, focused, idle, press, shown, start_with, timeline,
+};
+use super::garden::seed;
+use super::module_screens::tiles_the_home_holds;
+
+const PINNED: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+return {
+	render = function()
+		local subject = attn.subject()
+		return ui.col({}, {
+			ui.text(`pinned {subject.seed or subject.bot}`, { key = "pinned.seed" }),
+			ui.field({ key = "pinned.note", label = "Note" }),
+		})
+	end,
+}
+"#;
+
+fn with_modules(mut message: InitialStateMessage) -> InitialStateMessage {
+    let settings = message.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    message
+}
+
+fn notes() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("pinned.luau".to_owned(), PINNED.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "pinned".into(),
+            place: "chat".into(),
+            script: Some("pinned.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn rows() -> Value {
+    json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Pin the flaky tests"},
+        {"_tag": "assistant", "id": "a1", "entry": 2, "text": "Pinned."},
+        {"_tag": "card", "id": "card/k1", "entry": 4, "module": "notes", "screen": "pinned",
+         "subject": {"seed": "s-1"}, "text": "Pinned Clean up the flaky tests"},
+    ])
+}
+
+fn says(world: &World, words: &str) -> bool {
+    (world.screen().descendants(Target::key("tile.c")).iter()).any(|node| {
+        [&node.name, &node.value]
+            .into_iter()
+            .flatten()
+            .any(|said| said.contains(words))
+    })
+}
+
+fn drawn(world: &World) -> Option<String> {
+    world
+        .screen()
+        .find(Target::key("pinned.seed"))
+        .and_then(|node| node.name.or(node.value))
+}
+
+fn note(world: &World) -> Option<Node> {
+    let screen = world.screen();
+    screen.find(Target::key("pinned.note"))?;
+    (screen.descendants(Target::key("pinned.note")).into_iter())
+        .find(|node| node.role == "text-input")
+}
+
+fn note_focused(world: &World) -> bool {
+    note(world).is_some_and(|field| field.is("focused"))
+}
+
+fn seed_arrives(world: &mut World) {
+    world.daemon.emit(GardenSeedsUpdatedMessage {
+        profile_id: "work".into(),
+        total: 1,
+        seeds: vec![seed("s-1", "Clean up the flaky tests")],
+        ..GardenSeedsUpdatedMessage::new()
+    });
+    world.settle();
+}
+
+#[test]
+fn a_card_shows_its_text_line_until_its_seed_arrives_then_draws_its_screen_without_the_keyboard_and_its_text_again_once_its_module_is_gone()
+ {
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    world.settle();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert!(
+        says(&world, "Pinned Clean up the flaky tests"),
+        "before its seed arrives the card shows its text line"
+    );
+    assert_eq!(drawn(&world), None);
+
+    seed_arrives(&mut world);
+    world.settle_until("the card draws its screen for its seed", |world| {
+        drawn(world).as_deref() == Some("pinned s-1")
+    });
+    assert!(
+        !says(&world, "Pinned Clean up the flaky tests"),
+        "a drawn card shows no text line"
+    );
+    assert!(
+        note(&world).is_some() && !note_focused(&world),
+        "drawing a card takes no keyboard"
+    );
+
+    world.gesture(|app| app.click(Target::key("pinned.note")));
+    world.settle();
+    assert!(
+        note_focused(&world),
+        "a click gives the card's field the keyboard"
+    );
+    press(&mut world, Key::Escape);
+    assert_eq!(
+        focused(&world).as_deref(),
+        Some(COMPOSER),
+        "Escape from the card ends at the chat's composer"
+    );
+
+    world.daemon.emit(ModuleRemovedEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        ..ModuleRemovedEvent::new()
+    });
+    world.settle_until(
+        "with its module gone the card shows its text line",
+        |world| drawn(world).is_none() && says(world, "Pinned Clean up the flaky tests"),
+    );
+}
+
+#[test]
+fn a_card_placed_while_a_chat_works_leaves_its_calls_folded_into_the_live_line() {
+    let call = |id: &str, entry: i64, said: &str, status: &str| {
+        json!({"_tag": "call", "id": id, "entry": entry, "kind": "execute", "name": "Bash",
+               "subject": said, "summary": said, "status": status, "ms": 40})
+    };
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    let mut working = idle();
+    working["status"] = json!("working");
+    let rows = json!([
+        {"_tag": "user", "id": "u1", "entry": 1, "text": "Pin the flaky tests"},
+        call("c1", 2, "List the tests", "done"),
+        call("c2", 4, "Run the tests", "running"),
+        {"_tag": "card", "id": "card/k1", "entry": 3, "module": "notes", "screen": "pinned",
+         "subject": {"seed": "s-1"}, "text": "Pinned Clean up the flaky tests"},
+    ]);
+    emit(&mut world, 1, true, timeline(rows, working));
+
+    assert_eq!(shown(&world), ["u1", "card/k1"], "{}", world.screen());
+    for words in ["Run the tests", "2 calls"] {
+        assert!(says(&world, words), "no {words}: {}", world.screen());
+    }
+}
+
+#[test]
+fn a_home_that_restarted_hears_again_which_card_shows_and_that_its_module_is_gone() {
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.settle_until("the home hears the card shows its screen", |world| {
+        tiles_the_home_holds(world, 0).len() == 1
+    });
+    let shown = tiles_the_home_holds(&world, 0);
+
+    let restarted = world.daemon.sent().len();
+    world.reconnect();
+    world.settle();
+    world.daemon.emit(notes());
+    seed_arrives(&mut world);
+    world.settle_until(
+        "the restarted home hears the card shows its screen",
+        |world| tiles_the_home_holds(world, restarted) == shown,
+    );
+
+    world.daemon.emit(ModuleRemovedEvent {
+        module: "notes".into(),
+        profile_id: "work".into(),
+        ..ModuleRemovedEvent::new()
+    });
+    world.settle_until(
+        "the home holds no report once its module is gone",
+        |world| tiles_the_home_holds(world, restarted).is_empty(),
+    );
+}
+
+#[test]
+fn a_card_for_a_bot_draws_its_screen_once_the_app_holds_the_bot() {
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    world.settle();
+    let card = json!([
+        {"_tag": "card", "id": "card/k1", "entry": 1, "module": "notes", "screen": "pinned",
+         "subject": {"bot": "b-1"}, "text": "Pinned for Ledger"},
+    ]);
+    emit(&mut world, 1, true, timeline(card, idle()));
+    assert!(says(&world, "Pinned for Ledger"));
+    assert_eq!(drawn(&world), None);
+
+    world.daemon.emit(BotsUpdatedMessage {
+        profile_id: "work".into(),
+        bots: vec![Bot {
+            id: "b-1".into(),
+            profile_id: "work".into(),
+            name: "Ledger".into(),
+            ..Bot::default()
+        }],
+        ..BotsUpdatedMessage::new()
+    });
+    world.settle_until("the card draws its screen for its bot", |world| {
+        drawn(world).as_deref() == Some("pinned b-1")
+    });
+}
+
+#[test]
+fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_text_line() {
+    let mut world = start_with(Daemon::scripted(), chat_session(None), |state| state);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert!(says(&world, "Pinned Clean up the flaky tests"));
+    assert_eq!(
+        drawn(&world),
+        None,
+        "with modules off no card draws its screen"
+    );
+
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    let mut tile = notes();
+    tile.screens[0].place = "tile".into();
+    world.daemon.emit(tile);
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert!(says(&world, "Pinned Clean up the flaky tests"));
+    assert_eq!(
+        drawn(&world),
+        None,
+        "a screen whose place is a tile never draws as a card"
+    );
+}
+
+fn reports(world: &World) -> Vec<bool> {
+    (world.daemon.sent_of("module_screen_report").iter())
+        .filter(|r| r["desktop_id"] == "module.chat" && r["tile_id"] == "sess-chat/card/k1")
+        .map(|r| r["runs"].as_bool().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn a_card_s_script_runs_while_the_card_is_in_view_and_stops_once_the_chat_scrolls_it_away() {
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    world.daemon.emit(notes());
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    world.settle_until("the card in view runs its script", |world| {
+        reports(world) == [true]
+    });
+
+    let mut more = rows().as_array().cloned().unwrap_or_default();
+    more.extend((0..80).map(|n| json!({"_tag": "assistant", "id": format!("later-{n}"), "entry": 10 + n, "text": format!("Later answer {n}")})));
+    emit(&mut world, 2, true, timeline(Value::Array(more), idle()));
+    world.settle_until("the card scrolled out of view stops its script", |world| {
+        reports(world) == [true, false]
+    });
+    assert_eq!(drawn(&world), None);
+}

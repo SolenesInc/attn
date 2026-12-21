@@ -26,6 +26,7 @@ pub enum RowKind {
     Work,
     Notice,
     End,
+    Card,
 }
 
 impl RowKind {
@@ -38,6 +39,7 @@ impl RowKind {
             "work" => RowKind::Work,
             "notice" => RowKind::Notice,
             "end" => RowKind::End,
+            "card" => RowKind::Card,
             _ => return None,
         })
     }

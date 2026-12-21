@@ -59,6 +59,11 @@ pub(super) fn build(
     let Some(item) = tile.items.get(i) else {
         return rune::el();
     };
+    if item.row.kind() == Some(RowKind::Card) {
+        let selected = tile.row() == Some(item.key.as_str());
+        let card = super::cards::card(state, pane, session, (i, &item.row), t);
+        return spaced_row(chat_row(card, selected, t), item.gap);
+    }
     let open = tile.is_open(&item.key, &item.row);
     let selected = tile.row() == Some(item.key.as_str());
     let unfolded = (open && item.row.holds_rows())
@@ -412,7 +417,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             None => chat_notice(text(value, "text"), t.text_tertiary),
         },
         Some(RowKind::End) => ended(value, t),
-        None => rune::el(),
+        Some(RowKind::Card) | None => rune::el(),
     }
 }
 

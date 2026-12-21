@@ -18,6 +18,7 @@ use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
 mod approval;
+mod cards;
 mod composer_md;
 mod minimap;
 mod permission;
@@ -27,8 +28,11 @@ pub(crate) mod rules;
 mod state_line;
 mod talk;
 
+pub(crate) use cards::{
+    in_view as cards_in_view, screen_at as card_screen_at, shown as cards_shown,
+};
 pub(crate) use state_line::{model_id, next_change};
-pub(crate) use talk::{model_target, session_of_target};
+pub(crate) use talk::{composer_key, model_target, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -181,6 +185,7 @@ struct Tile {
     picks: HashMap<String, usize>,
     holds_answers_that_made_rules: bool,
     read_rules: bool,
+    seen: std::ops::Range<usize>,
 }
 
 /// The calls a working chat made since its last message. They stay out of the list while the live
@@ -228,7 +233,7 @@ fn live_from(chat: &Chat) -> usize {
         .filter(|(_, row)| {
             !matches!(
                 row.kind(),
-                Some(RowKind::Call | RowKind::Reasoning | RowKind::Notice)
+                Some(RowKind::Call | RowKind::Reasoning | RowKind::Notice | RowKind::Card)
             )
         })
         .last()
@@ -937,7 +942,11 @@ pub(crate) fn body(
                 move |s: &State, i| rows::build(s, &owned_pane, &owned_session, i, &doc_ctx, &t)
             },
         )
-        .virtual_rows_version(tile.generation);
+        .virtual_rows_version(tile.generation)
+        .on_visible_rows({
+            let session = session.to_owned();
+            move |s: &mut State, range| cards::seen(s, &session, range)
+        });
     let live_line = state_line::live_line((pane, session), chat, tile, now_ms, t);
     let anchor_spacer = tile.anchor.as_ref().map(|_| {
         let spacer_h = tile.anchor_spacer_height();

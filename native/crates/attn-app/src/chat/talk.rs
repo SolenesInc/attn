@@ -108,7 +108,7 @@ struct SlashCommand {
     hint: Option<String>,
 }
 
-pub(super) fn composer_key(pane: &str) -> String {
+pub(crate) fn composer_key(pane: &str) -> String {
     format!("tile.{pane}.chat.composer")
 }
 

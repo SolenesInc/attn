@@ -5,19 +5,21 @@ use rune::{El, Key, KeyEvent, Tx};
 use crate::State;
 
 /// Where Escape ends once nothing in a module screen takes it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Last {
     /// The tile is left, and attn's keys work on its desktop again.
     LeaveTile,
     /// The sidebar or the title bar gives the keyboard back to attn.
     GiveBack,
+    /// A card gives the keyboard to the composer of the chat in this pane.
+    Composer(std::rc::Rc<str>),
 }
 
 /// `drawn`, the screen at `place`, taking Escape in the module screen's order before attn's
 /// own keys hear it.
 pub(super) fn order(drawn: El, place: TileKey, last: Last) -> El {
     drawn.on_key_preview(move |state: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-        ev.key == Key::Escape && step(state, &place, last, ev, tx)
+        ev.key == Key::Escape && step(state, &place, last.clone(), ev, tx)
     })
 }
 
@@ -46,10 +48,12 @@ fn step(state: &mut State, place: &TileKey, last: Last, ev: &KeyEvent, tx: &mut 
         Escape::LetGo(None) => match last {
             Last::LeaveTile => crate::view::keep_unfocused(state, tx),
             Last::GiveBack => give_back(state, place, tx),
+            Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
         Escape::Leave => match last {
             Last::LeaveTile => crate::view::leave_tile(state, tx),
             Last::GiveBack => give_back(state, place, tx),
+            Last::Composer(pane) => tx.focus(crate::chat::composer_key(&pane), false),
         },
     }
     true

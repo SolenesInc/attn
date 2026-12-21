@@ -91,7 +91,7 @@ pub(super) fn start_as(daemon: Daemon, session: Session) -> World {
     world
 }
 
-fn start_with(
+pub(super) fn start_with(
     daemon: Daemon,
     session: Session,
     shape: impl FnOnce(InitialStateMessage) -> InitialStateMessage,
@@ -144,7 +144,7 @@ pub(super) fn rows() -> Value {
     ])
 }
 
-fn shown(world: &World) -> Vec<String> {
+pub(super) fn shown(world: &World) -> Vec<String> {
     let prefix = row("");
     let mut keys: Vec<String> = world
         .screen()
@@ -690,7 +690,7 @@ fn a_chat_still_launching_is_watched_once_its_launch_ends() {
     );
 }
 
-const COMPOSER: &str = "tile.c.chat.composer";
+pub(super) const COMPOSER: &str = "tile.c.chat.composer";
 
 pub(crate) fn talked() -> Value {
     json!({"event": "chat_result", "success": true})
@@ -722,7 +722,7 @@ fn composed(world: &World) -> String {
         .unwrap_or_default()
 }
 
-fn focused(world: &World) -> Option<String> {
+pub(super) fn focused(world: &World) -> Option<String> {
     world.screen().focused().and_then(|node| node.key)
 }
 

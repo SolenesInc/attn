@@ -942,7 +942,7 @@ fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version
 
 /// The module tiles the home holds as shown, as it keeps them from the requests after `since`: a
 /// view's report that a module's tile runs names no view, so the home keeps nothing for it.
-fn tiles_the_home_holds(world: &World, since: usize) -> BTreeSet<String> {
+pub(super) fn tiles_the_home_holds(world: &World, since: usize) -> BTreeSet<String> {
     let mut held = BTreeSet::new();
     for report in world.daemon.sent().into_iter().skip(since) {
         let tile = report["tile_id"].as_str().unwrap_or_default().to_owned();
