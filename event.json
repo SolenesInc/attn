@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: An outpost's mirror.db is deleted when its schema differs, so chats lose their run id and refuse all input",
+  "at": "2026-12-21T23:37:53.620Z",
+  "fixesBug": "901b7f057562ea028d57bb7f5554cf6809fe478d"
+}
