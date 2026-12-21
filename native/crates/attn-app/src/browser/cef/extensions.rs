@@ -1,7 +1,6 @@
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use cef::rc::{ConvertParam, Rc as _};
 use cef::{
@@ -25,9 +24,9 @@ const CHROME_HOSTS: &str = "Library/Application Support/Google/Chrome/NativeMess
 const HOSTS: &str = "NativeMessagingHosts";
 
 /// The profiles whose Chromium context has loaded, so their preferences can be read and set.
-pub(super) type Loaded = Rc<RefCell<HashSet<String>>>;
+pub(super) type Loaded = Arc<Mutex<HashSet<String>>>;
 
-wrap_request_context_handler! {
+handler! { wrap_request_context_handler!
     pub(super) struct Settle {
         profile: String,
         folder: PathBuf,
@@ -36,7 +35,7 @@ wrap_request_context_handler! {
 
     impl RequestContextHandler {
         fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-            self.loaded.borrow_mut().insert(self.profile.clone());
+            self.loaded.lock().unwrap().insert(self.profile.clone());
             if let Some(context) = request_context {
                 settle(context, &self.profile, &self.folder);
             }

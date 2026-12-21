@@ -1,5 +1,4 @@
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use cef::rc::Rc as _;
 use cef::{
@@ -19,10 +18,10 @@ struct Tally {
     left: usize,
 }
 
-wrap_set_cookie_callback! {
+handler! { wrap_set_cookie_callback!
     struct Set {
         store: CookieManager,
-        tally: Rc<RefCell<Tally>>,
+        tally: Arc<Mutex<Tally>>,
         site: usize,
     }
 
@@ -33,9 +32,9 @@ wrap_set_cookie_callback! {
     }
 }
 
-wrap_completion_callback! {
+handler! { wrap_completion_callback!
     struct Saved {
-        tally: Rc<RefCell<Tally>>,
+        tally: Arc<Mutex<Tally>>,
     }
 
     impl CompletionCallback {
@@ -54,12 +53,12 @@ pub(super) fn add(store: Option<CookieManager>, profile: String, sites: Vec<Site
             result: Err("Chromium has no cookies for this profile.".into()),
         });
     };
-    let tally = Rc::new(RefCell::new(Tally {
+    let tally = Arc::new(Mutex::new(Tally {
         profile,
         fared: sites.iter().map(|site| site.fared.clone()).collect(),
         left: sites.iter().map(|site| site.cookies.len()).sum(),
     }));
-    if tally.borrow().left == 0 {
+    if tally.lock().unwrap().left == 0 {
         return tell_fared(&tally);
     }
     for (site, cookies) in sites.into_iter().map(|site| site.cookies).enumerate() {
@@ -73,9 +72,9 @@ pub(super) fn add(store: Option<CookieManager>, profile: String, sites: Vec<Site
     }
 }
 
-fn fared(store: &CookieManager, tally: &Rc<RefCell<Tally>>, site: usize, set: bool) {
+fn fared(store: &CookieManager, tally: &Arc<Mutex<Tally>>, site: usize, set: bool) {
     let last = {
-        let mut tally = tally.borrow_mut();
+        let mut tally = tally.lock().unwrap();
         let copied = &mut tally.fared[site];
         if set {
             copied.copied += 1;
@@ -90,8 +89,8 @@ fn fared(store: &CookieManager, tally: &Rc<RefCell<Tally>>, site: usize, set: bo
     }
 }
 
-fn tell_fared(tally: &Rc<RefCell<Tally>>) {
-    let tally = tally.borrow();
+fn tell_fared(tally: &Arc<Mutex<Tally>>) {
+    let tally = tally.lock().unwrap();
     tell(Heard::ChromeImported {
         profile: tally.profile.clone(),
         result: Ok(tally.fared.clone()),

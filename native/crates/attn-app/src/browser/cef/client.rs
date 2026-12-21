@@ -11,30 +11,30 @@ pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
 }
 
-wrap_client! {
+handler! { wrap_client!
     struct TabClient {
         owner: Owner,
     }
 
     impl Client {
         fn display_handler(&self) -> Option<DisplayHandler> {
-            Some(TabDisplay::new(self.owner.clone()))
+            Some(TabDisplay::new(self.owner))
         }
 
         fn focus_handler(&self) -> Option<FocusHandler> {
-            Some(TabFocus::new(self.owner.clone()))
+            Some(TabFocus::new(self.owner))
         }
 
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-            Some(TabLife::new(self.owner.clone()))
+            Some(TabLife::new(self.owner))
         }
 
         fn load_handler(&self) -> Option<LoadHandler> {
-            Some(TabLoad::new(self.owner.clone()))
+            Some(TabLoad::new(self.owner))
         }
 
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
-            Some(TabDialogs::new(self.owner.clone()))
+            Some(TabDialogs::new(self.owner))
         }
 
         fn keyboard_handler(&self) -> Option<KeyboardHandler> {
@@ -42,12 +42,12 @@ wrap_client! {
         }
 
         fn request_handler(&self) -> Option<RequestHandler> {
-            Some(TabRequests::new(self.owner.clone()))
+            Some(TabRequests::new(self.owner))
         }
     }
 }
 
-wrap_display_handler! {
+handler! { wrap_display_handler!
     struct TabDisplay {
         owner: Owner,
     }
@@ -70,7 +70,7 @@ wrap_display_handler! {
     }
 }
 
-wrap_focus_handler! {
+handler! { wrap_focus_handler!
     struct TabFocus {
         owner: Owner,
     }
@@ -87,7 +87,7 @@ wrap_focus_handler! {
     }
 }
 
-wrap_jsdialog_handler! {
+handler! { wrap_jsdialog_handler!
     struct TabDialogs {
         owner: Owner,
     }
@@ -136,7 +136,7 @@ wrap_jsdialog_handler! {
     }
 }
 
-wrap_load_handler! {
+handler! { wrap_load_handler!
     struct TabLoad {
         owner: Owner,
     }
@@ -209,7 +209,7 @@ wrap_keyboard_handler! {
     }
 }
 
-wrap_request_handler! {
+handler! { wrap_request_handler!
     struct TabRequests {
         owner: Owner,
     }
@@ -231,7 +231,7 @@ wrap_request_handler! {
     }
 }
 
-wrap_life_span_handler! {
+handler! { wrap_life_span_handler!
     struct TabLife {
         owner: Owner,
     }

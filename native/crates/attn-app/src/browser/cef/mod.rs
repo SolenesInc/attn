@@ -1,3 +1,15 @@
+/// Defines one of CEF's handlers whose fields every thread may share: CEF calls and drops a
+/// handler on its own threads, and the `cef` crate lets one hold anything.
+macro_rules! handler {
+    ($wrap:ident! $vis:vis struct $name:ident { $($field:ident: $held:ty),* $(,)? } $($rest:tt)*) => {
+        const _: () = {
+            const fn shared<T: Send + Sync>() {}
+            $( shared::<$held>(); )*
+        };
+        $wrap! { $vis struct $name { $($field: $held),* } $($rest)* }
+    };
+}
+
 mod agent;
 mod app;
 mod client;
@@ -134,7 +146,7 @@ fn switch(line: &CommandLine, name: &str) -> String {
     CefString::from(&line.switch_value(Some(&CefString::from(name)))).to_string()
 }
 
-wrap_app! {
+handler! { wrap_app!
     struct AttnApp {
         mock_keychain: bool,
     }

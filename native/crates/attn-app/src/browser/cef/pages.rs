@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::ptr::NonNull;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use attn_client::TileKey;
 use block2::RcBlock;
@@ -56,42 +58,47 @@ pub(super) struct ChromiumHost {
 type Shared = Rc<RefCell<Page>>;
 type Pages = Rc<RefCell<HashMap<PageId, Shared>>>;
 
+thread_local! {
+    static LIVE: RefCell<HashMap<u64, Weak<RefCell<Page>>>> = RefCell::new(HashMap::new());
+    static NEXT_SERIAL: Cell<u64> = const { Cell::new(0) };
+}
+
 struct Contexts {
     root: PathBuf,
     made: RefCell<HashMap<String, RequestContext>>,
     loaded: extensions::Loaded,
 }
 
-wrap_completion_callback! {
+handler! { wrap_completion_callback!
     struct Flushed {
-        left: Rc<Cell<usize>>,
+        left: Arc<AtomicUsize>,
     }
 
     impl CompletionCallback {
         fn on_complete(&self) {
-            self.left.set(self.left.get().saturating_sub(1));
+            self.left.fetch_sub(1, Ordering::Relaxed);
         }
     }
 }
 
 impl Contexts {
     fn flush_cookies(&self) {
-        let left = Rc::new(Cell::new(0));
+        let left = Arc::new(AtomicUsize::new(0));
         for context in self.made.borrow().values() {
             let Some(cookies) = context.cookie_manager(None) else {
                 continue;
             };
-            left.set(left.get() + 1);
+            left.fetch_add(1, Ordering::Relaxed);
             if cookies.flush_store(Some(&mut Flushed::new(left.clone()))) != 1 {
-                left.set(left.get() - 1);
+                left.fetch_sub(1, Ordering::Relaxed);
             }
         }
         let run_loop = NSRunLoop::currentRunLoop();
         let deadline = NSDate::dateWithTimeIntervalSinceNow(LONGEST_QUIT_FLUSH_SECONDS);
-        while left.get() > 0 && deadline.timeIntervalSinceNow() > 0.0 {
+        while left.load(Ordering::Relaxed) > 0 && deadline.timeIntervalSinceNow() > 0.0 {
             unsafe { run_loop.runMode_beforeDate(NSDefaultRunLoopMode, &deadline) };
         }
-        if left.get() > 0 {
+        if left.load(Ordering::Relaxed) > 0 {
             eprintln!(
                 "attn-app: Chromium did not write cookies within {LONGEST_QUIT_FLUSH_SECONDS} s of the quit"
             );
@@ -129,7 +136,7 @@ impl Contexts {
         let Some(context) = self.of(profile) else {
             return;
         };
-        if self.loaded.borrow().contains(profile)
+        if self.loaded.lock().unwrap().contains(profile)
             && let Some(folder) = profile_folder(&self.root, profile)
         {
             extensions::settle(&context, profile, &folder);
@@ -138,6 +145,7 @@ impl Contexts {
 }
 
 pub(super) struct Page {
+    serial: u64,
     id: PageId,
     clip: Retained<PageClip>,
     profile: String,
@@ -439,6 +447,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        let _ = LIVE.try_with(|live| live.borrow_mut().remove(&self.serial));
         if let Some(watch) = self.window_watch.take() {
             let observer: &AnyObject = (*watch).as_ref();
             unsafe { NSNotificationCenter::defaultCenter().removeObserver(observer) };
@@ -525,6 +534,7 @@ fn make(shared: &Shared, index: usize) {
         let Some(mut context) = contexts.of(&profile) else {
             return;
         };
+        let page = shared.borrow().serial;
         let mut client = client::new(Owner { page, acting_id });
         let asked = cef::browser_host_create_browser(
             Some(&window_info(&clip)),
@@ -703,17 +713,21 @@ pub(super) fn pre_key(browser: &Browser, event: &NSEvent) -> bool {
     true
 }
 
-/// The tab a browser's handlers report about. CEF calls them on the browser process's UI
-/// thread, which is the app's main thread.
-#[derive(Clone)]
+/// The tab a browser's handlers report about. CEF asks a client for its handlers, and drops
+/// them, on its IO thread too, so an owner names its page and only the main thread finds it.
+#[derive(Clone, Copy)]
 pub(super) struct Owner {
-    page: Weak<RefCell<Page>>,
+    page: u64,
     acting_id: u64,
 }
 
 impl Owner {
+    fn page(&self) -> Option<Shared> {
+        LIVE.with_borrow(|live| live.get(&self.page).and_then(Weak::upgrade))
+    }
+
     fn with(&self, f: impl FnOnce(&mut Page, usize)) {
-        let Some(shared) = self.page.upgrade() else {
+        let Some(shared) = self.page() else {
             return;
         };
         let Ok(mut page) = shared.try_borrow_mut() else {
@@ -747,7 +761,7 @@ impl Owner {
 
     /// Whether this is the shown tab of a page that has the keyboard.
     pub(super) fn holds_keys(&self) -> bool {
-        let Some(shared) = self.page.upgrade() else {
+        let Some(shared) = self.page() else {
             return false;
         };
         shared.try_borrow().is_ok_and(|page| {
@@ -764,7 +778,7 @@ impl Owner {
             let (Some(made), Some(kept)) = (&tab.made, &tab.kept) else {
                 return;
             };
-            let owner = self.clone();
+            let owner = *self;
             let after_blank = made.blank_behind.replace(false);
             session::arrived(
                 &made.tools,
@@ -782,7 +796,7 @@ impl Owner {
     /// it cannot say whether it painted. A tab closed before it was ever shown never answers, so
     /// the wait keeps no hold on its view.
     pub(super) fn show_once_painted(&self, loaded: bool) {
-        let waiting = self.page.upgrade().and_then(|shared| {
+        let waiting = self.page().and_then(|shared| {
             let page = shared.try_borrow().ok()?;
             let made = page.tabs[page.index_of(self.acting_id)?].made.as_ref()?;
             made.awaits_paint().then(|| {
@@ -838,7 +852,7 @@ impl Owner {
             drawing: Cell::new(0),
             blank_behind: Cell::new(false),
         };
-        let Some(shared) = self.page.upgrade() else {
+        let Some(shared) = self.page() else {
             return made.close();
         };
         let Ok(mut page) = shared.try_borrow_mut() else {
@@ -860,7 +874,7 @@ impl Owner {
         let window = window.map_or(page.frame, |view| view.bounds());
         drop(page);
         if let Some((kept, tools, browser)) = restore {
-            let owner = self.clone();
+            let owner = *self;
             session::restore(&tools, &browser, &kept, move || owner.load_restored());
         }
         follow_devtools(&shared);
@@ -876,7 +890,7 @@ impl Owner {
         default_text: Option<String>,
         callback: JsdialogCallback,
     ) -> bool {
-        let Some(shared) = self.page.upgrade() else {
+        let Some(shared) = self.page() else {
             return false;
         };
         let Ok(page) = shared.try_borrow().map(|page| page.id.clone()) else {
@@ -900,7 +914,7 @@ impl Owner {
 
     /// A page closing its own tab, as a sign-in popup does when it is done.
     pub(super) fn closing(&self, browser: &Browser) {
-        let Some(shared) = self.page.upgrade() else {
+        let Some(shared) = self.page() else {
             return;
         };
         let (index, last) = {
@@ -978,8 +992,8 @@ impl Owner {
     }
 
     fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
-        let shared = self.page.upgrade()?;
-        let (info, acting_id, from) = {
+        let shared = self.page()?;
+        let (info, page, acting_id, from) = {
             let mut page = shared.try_borrow_mut().ok()?;
             let acting_id = page.next_id;
             page.next_id += 1;
@@ -996,10 +1010,9 @@ impl Owner {
             });
             let last = page.tabs.len() - 1;
             let from = std::mem::replace(&mut page.shown, last);
-            (window_info(&page.clip), acting_id, from)
+            (window_info(&page.clip), page.serial, acting_id, from)
         };
         show(&shared, Some(from));
-        let page = Rc::downgrade(&shared);
         Some((info, client::new(Owner { page, acting_id })))
     }
 
@@ -1099,7 +1112,9 @@ impl BrowserHost for ChromiumHost {
         let clip = PageClip::new(self.mtm, NO_RECT);
         clip.setClipsToBounds(true);
         self.content.addSubview(&clip);
+        let serial = NEXT_SERIAL.replace(NEXT_SERIAL.get() + 1);
         let opened = Rc::new(RefCell::new(Page {
+            serial,
             id: page.clone(),
             clip,
             profile: profile.to_owned(),
@@ -1124,6 +1139,7 @@ impl BrowserHost for ChromiumHost {
             devtools_follow: false,
             window_watch: None,
         }));
+        LIVE.with_borrow_mut(|live| live.insert(serial, Rc::downgrade(&opened)));
         watch_window(&opened);
         set_shown_tab(page, shown as u64);
         make(&opened, shown);
