@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "ui.button with an icon drops the drawing key prefix, so popovers, menus, attn.focus and scrollIntoView anchored to it miss (native/crates/attn-tile/src/nodes.rs:947)",
+  "at": "2026-12-21T00:48:38.609Z",
+  "detail": "# ui.button with icon uses the bare key\n\nCommit e11c22875def051a66a4d04fda00cdb2e1f60bfc (Back out of a module screen with Escape one step at a time, and key a ...; seed s-twfetg), native/crates/attn-tile/src/nodes.rs:105 and 934-953. Behind modules_enabled. Found by unit Z of Review main pass 178 (seed s-evasht), confirmed by a fresh verifier.\n\nTrigger: a module screen draws ui.button({ key = \"k\", icon = \"...\", label = \"...\" }) and anchors a ui.popover or ui.menu to \"k\", calls attn.focus(\"k\") or attn.scrollIntoView(\"k\"), or shows the screen in two tiles (for example tasks.luau:51). nodes.rs:943 reads args.string(\"key\"), so rune-luau marks \"key\" as read (host.rs:135, 310, 322) and skips env.key_prefix; nodes.rs:947 passes the bare key to attn_ui::system::icon_button instead of doors.borrow().part(key). ui.popover, ui.menu, attn.focus and attn.scrollIntoView look up tile.<drawing>:k and miss the bare-keyed icon button (wire repro: popover suppressed with \"could not resolve anchor\", attn.focus leaves focused = None); two drawings collide on the bare key.\n\nFix: pass doors: SharedDoors into button() at nodes.rs:105 and :934 and pass doors.borrow().part(key) to attn_ui::system::icon_button at :947; a regression test (attn-tile screens test or wire) that anchors a popover and attn.focus to an icon button's key; fails without the fix. Check the other nodes that read a \"key\" argument the same way (grep args.string(\"key\") in nodes.rs) and say which of them skip the prefix.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "native/crates/attn-tile/src/nodes.rs",
+    "line": 947
+  },
+  "culprit": "e11c22875def051a66a4d04fda00cdb2e1f60bfc"
+}
