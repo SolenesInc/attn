@@ -281,21 +281,24 @@ func TestStopEndsTheAgentAndEveryCommandItStarted(t *testing.T) {
 
 func TestStopEndsAnAgentThatStopsReadingWhileALineIsBeingWritten(t *testing.T) {
 	w := newWorld(t)
-	host := w.start("deaf", "sleep", "3600")
+	host := w.start("deaf", "sh", "-c", "dd bs=1 count=1 >/dev/null 2>&1 && echo stuck && exec sleep 3600")
 	pipeBuffer := 1 << 20 // past Linux's 64 KiB and macOS's 16-64 KiB pipe buffers
 	written := make(chan error, 1)
 	go func() {
 		_, err := host.Write(context.Background(), "deaf", 1, strings.Repeat("x", pipeBuffer))
 		written <- err
 	}()
-	awaitJournal(t, host, "deaf", has(">", "xxx"))
+	awaitJournal(t, host, "deaf", has("<", "stuck"))
 
 	if err := host.Stop(context.Background(), "deaf"); err != nil {
 		t.Fatalf("stop while a write blocks: %v", err)
 	}
-	awaitJournal(t, host, "deaf", has("x", ""))
-	if err := <-written; err == nil {
-		t.Fatal("a write to an agent that never read it was passed")
+	lines := awaitJournal(t, host, "deaf", has("x", ""))
+	if err := <-written; !errors.Is(err, harnesshost.ErrAgentStopping) {
+		t.Fatalf("write to a stopped deaf agent: %v, want ErrAgentStopping", err)
+	}
+	if got := only(lines, ">"); len(got) != 0 {
+		t.Fatalf("journal recorded an unfinished write: %q", got)
 	}
 }
 
