@@ -65,6 +65,9 @@ func TestBridgeExitsWhenDaemonClosesWhileStdinStaysOpen(t *testing.T) {
 	}
 	defer input.Close()
 	defer writer.Close()
+	if _, err := writer.Write([]byte("SSH-2.0-test\r\n")); err != nil {
+		t.Fatal(err)
+	}
 	process := remote.Launch(testworld.Invocation{Args: []string{"_bridge"}, Input: input})
 	process.AwaitStdout("SSH-2.0-Go")
 	remote.Stop()
