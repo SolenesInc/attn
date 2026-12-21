@@ -15,7 +15,6 @@ import (
 	"github.com/victorarias/attn/internal/approvaljudge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
-	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/approval"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -38,23 +37,14 @@ type mapper struct {
 	cached  *saved
 	journal string
 	coreRev uint64
-	view    view
+	tail    chat.Tail
 	turn    chat.Turn
-}
-
-type view struct {
-	loaded     bool
-	seen       int64
-	last       int64
-	calls      map[string]chatlog.Call
-	compaction *chat.Compaction
-	commands   []chatlog.SlashCommand
 }
 
 func (m *mapper) Step(st *chat.Step) error {
 	m.agent = st.Agent
 	ctx := m.h.host.Life().Context()
-	if err := m.sync(ctx); err != nil {
+	if err := m.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
 	raw, err := m.c.Log().State(ctx)
@@ -97,13 +87,8 @@ func (m *mapper) Step(st *chat.Step) error {
 		}
 		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.turn.Open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
 	}
-	idleCompact := fx.s.Compact == chatlog.CompactIdle || fx.quietCompact || chat.OnlyIdleCompact(fx.stored)
-	working := (m.turn.Open && fx.s.Compact != chatlog.CompactIdle) || ((fx.exit == nil || st.Ending()) && chat.HasWork(fx.stored))
-	turned := m.turn.TakeTurned()
-	if working || turned || !idleCompact {
-		st.Report(chat.Activity{Working: working, Turned: turned})
-	}
-	st.Compacting(m.view.compaction)
+	m.turn.ReportActivity(st, m.turn.Open, fx.exit != nil, fx.quietCompact, fx.stored)
+	st.Compacting(m.tail.Compaction())
 	st.Wake(wakeAt(fx.s.Core.Due()))
 	if fx.dirty || fx.s.Core.Rev() != m.coreRev {
 		encoded, err := fx.s.encode()
@@ -120,6 +105,9 @@ func (m *mapper) Step(st *chat.Step) error {
 func (m *mapper) syncTurn(s saved) {
 	if !m.turn.Open && (s.Core.RunOpen() || s.Compact != "") {
 		m.turn.Open = true
+		m.turn.Compact = s.Compact
+		m.turn.CompactInput = s.CompactInput
+	} else if m.turn.Open && s.Compact != "" {
 		m.turn.Compact = s.Compact
 		m.turn.CompactInput = s.CompactInput
 	}
@@ -145,7 +133,7 @@ func (m *mapper) lost(st *chat.Step, err error) {
 	m.logf("its state cannot drive the agent, so the agent ends: %v", err)
 	for _, got := range st.Got {
 		if got.Exited != nil && m.turn.Open {
-			m.end(st, m.endID(got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.unreturned()}, got.At, false)
+			m.end(st, chat.EndID(m.agent.ID, got), chatlog.End{Outcome: chatlog.CutShort, Calls: m.tail.Unreturned(m.agent.ID)}, got.At, false)
 		}
 	}
 	if !st.Ending() {
@@ -169,97 +157,65 @@ func (m *mapper) logf(format string, args ...any) {
 }
 
 func (m *mapper) pump(ctx context.Context, fx *effects) error {
-	st, stored := fx.st, fx.stored
 	if !fx.s.Core.Ready() || fx.refused {
 		return nil
 	}
-	if m.turn.Open {
-		cancelled, err := m.turn.Cancel(st, stored,
-			func() {
-				approval.Cancel(st, port{fx})
-				fx.drain()
-			},
-			func() (bool, error) {
-				if fx.err != nil {
-					return false, fx.err
+	err := m.turn.Pump(ctx, fx.st, &fx.stored, chat.PumpOptions{
+		Ready:            true,
+		ActiveTurn:       m.turn.Open,
+		CanSendWhileOpen: fx.s.Replied && len(fx.s.Core.Tasks()) > 0,
+		CancelHolds: func() {
+			approval.Cancel(fx.st, port{fx})
+			fx.drain()
+		},
+		SendCancel: func() (bool, error) {
+			if fx.err != nil {
+				return false, fx.err
+			}
+			if !fx.s.Core.RunOpen() || fx.s.Interrupted {
+				return fx.s.Interrupted, nil
+			}
+			fx.feed(claudesdk.Call{At: m.now(), Ref: interruptRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10), Request: claudesdk.InterruptRequest{}})
+			fx.s.Interrupted, fx.dirty = true, true
+			return true, fx.err
+		},
+		Reconcile: func(drift chat.Drift, _, _ bool) (chat.ReconcilePlan, error) {
+			return fx.reconcile(drift, m.turn.Open)
+		},
+		Send: func(in chatlog.Input, _ chat.ReconcilePlan, catchUp string) error {
+			priority := ""
+			if m.turn.Open {
+				priority = priorityLater
+			}
+			var text string
+			var composed bool
+			if in.Compact != "" {
+				text = chat.CompactCommand
+			} else {
+				text, composed = in.Text, in.Author.ID == attnAuthor
+				if catchUp != "" {
+					text, composed = catchUp+"\n\n"+text, true
 				}
-				if !fx.s.Core.RunOpen() || fx.s.Interrupted {
-					return fx.s.Interrupted, nil
-				}
-				fx.feed(claudesdk.Call{At: m.now(), Ref: interruptRef + "/" + strconv.FormatInt(st.Head.Position, 10), Request: claudesdk.InterruptRequest{}})
-				fx.s.Interrupted, fx.dirty = true, true
-				return true, fx.err
-			},
-		)
-		if err != nil {
-			return err
-		}
-		if fx.err != nil {
+			}
+			line, err := userLine(text, composed, priority)
+			if err != nil {
+				return err
+			}
+			fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
 			return fx.err
-		}
-		if cancelled || m.turn.Stopped || !fx.s.Replied || len(fx.s.Core.Tasks()) == 0 {
-			return nil
-		}
-	}
-	hasInput := len(stored) > 0
-	var in chatlog.Input
-	if hasInput {
-		in = stored[0]
-		if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
-			in = *interrupt
-		}
-	}
-	plan, err := st.Reconcile(hasInput, hasInput && in.Compact != "", func(drift chat.Drift) (chat.ReconcilePlan, error) {
-		return fx.reconcile(drift, m.turn.Open)
+		},
+		AfterSend: func(in chatlog.Input) {
+			compactInput := ""
+			if in.Compact != "" {
+				compactInput = in.ID
+			}
+			fx.s.Sent, fx.s.SentInput, fx.s.Replied, fx.s.Compact, fx.s.CompactInput, fx.dirty = fx.sent, in.ID, false, in.Compact, compactInput, true
+		},
 	})
 	if err != nil {
 		return err
 	}
-	if plan.Action != chat.Converged || !hasInput {
-		return nil
-	}
-	if m.turn.Open && in.Compact != "" {
-		return nil
-	}
-	priority := ""
-	if m.turn.Open {
-		priority = priorityLater
-	}
-	var text string
-	var composed bool
-	if in.Compact != "" {
-		text = chat.CompactCommand
-	} else {
-		text, composed = in.Text, in.Author.ID == attnAuthor
-		if owed := st.Head.Owed; owed != nil {
-			_, offered := m.h.host.ChatTools(m.c.ID())
-			told, err := chat.CatchUp(ctx, m.c.Log(), *owed, offered)
-			if err != nil {
-				return err
-			}
-			if told != "" {
-				text, composed = told+"\n\n"+text, true
-			}
-			st.SetCaughtUp()
-		}
-	}
-	line, err := userLine(text, composed, priority)
-	if err != nil {
-		return err
-	}
-	st.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
-	m.turn.Begin(st, in, m.nowMS())
-	fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
-	compactInput := ""
-	if in.Compact != "" {
-		compactInput = in.ID
-	}
-	fx.s.Sent, fx.s.SentInput, fx.s.Replied, fx.s.Compact, fx.s.CompactInput, fx.dirty = fx.sent, in.ID, false, in.Compact, compactInput, true
-	fx.stored = slices.DeleteFunc(slices.Clone(stored), func(s chatlog.Input) bool { return s.ID == in.ID })
-	if in.Compact == "" {
-		m.h.host.Events().Prompt(harness.FromSession(m.c.ID()), m.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
-	}
-	return nil
+	return fx.err
 }
 
 type userMessage struct {
@@ -284,18 +240,11 @@ func (m *mapper) end(st *chat.Step, id string, end chatlog.End, at int64, quiet 
 		end.Model = configOf(st.Head.AgentConfig).Model
 	}
 	m.turn.Finish(st, id, end, at, m.h.def.ID(), quiet)
-	m.forgetReturned()
-}
-
-func (m *mapper) endID(got chat.Received) string {
-	if got.Exited != nil {
-		return "end/" + m.agent.ID + "/exit"
-	}
-	return "end/" + m.agent.ID + "/" + strconv.FormatInt(got.End, 10)
+	m.tail.ForgetReturned()
 }
 
 func (m *mapper) Working(ctx context.Context) (bool, error) {
-	if err := m.sync(ctx); err != nil {
+	if err := m.sync(ctx, 0); err != nil {
 		return false, err
 	}
 	if m.turn.Open {
@@ -318,91 +267,8 @@ func (m *mapper) ResolveModel(agentConfig, id string) string {
 	return cmp.Or(configOf(agentConfig).Aliases[id], id)
 }
 
-func (m *mapper) sync(ctx context.Context) error {
-	if !m.view.loaded {
-		if err := m.load(ctx); err != nil {
-			return err
-		}
-		m.c.ReportUsage(ctx)
-		return nil
-	}
-	read, err := m.c.Log().Changed(ctx, m.view.seen)
-	if err != nil {
-		return err
-	}
-	ended, answered := false, false
-	for _, e := range read.Entries {
-		m.observe(e)
-		if end, ok := e.Data.(chatlog.End); ok {
-			ended, answered = true, answered || end.Outcome == chatlog.Answered
-		}
-	}
-	m.view.seen = read.Position
-	if answered {
-		m.h.host.Events().Replied(m.c.ID())
-	}
-	if ended {
-		m.c.ReportUsage(ctx)
-	}
-	return nil
-}
-
-func (m *mapper) load(ctx context.Context) error {
-	cmds, err := chat.CommandsOf(ctx, m.c.Log(), string(m.h.def.ID()))
-	if err != nil {
-		return err
-	}
-	m.view.commands, m.view.calls = cmds, map[string]chatlog.Call{}
-	var since []chatlog.Entry
-	before := int64(0)
-	for {
-		page, err := m.c.Log().Page(ctx, before, chat.PageSize)
-		if err != nil {
-			return err
-		}
-		m.view.seen = max(m.view.seen, page.Position)
-		for i := len(page.Entries) - 1; i >= 0; i-- {
-			e := page.Entries[i]
-			since = append(since, e)
-			switch e.Data.(type) {
-			case chatlog.User, chatlog.End:
-				m.replay(since)
-				return nil
-			}
-		}
-		if len(page.Entries) < chat.PageSize {
-			m.replay(since)
-			return nil
-		}
-		before = page.Entries[0].Seq
-	}
-}
-
-func (m *mapper) replay(newestFirst []chatlog.Entry) {
-	m.view.loaded = true
-	for i := len(newestFirst) - 1; i >= 0; i-- {
-		m.observe(newestFirst[i])
-	}
-}
-
-func (m *mapper) observe(e chatlog.Entry) {
-	m.observeCall(e)
-	if c, ok := chat.RecoverCompaction(m.agent.ID, e); ok {
-		m.view.compaction = c
-	}
-	if e.Seq <= m.view.last {
-		return
-	}
-	m.view.last = e.Seq
-	m.turn.Observe(e, false)
-	if d, ok := e.Data.(chatlog.Notice); ok {
-		if d.Model != nil && d.Model.Harness != "" && d.Model.Harness != string(m.h.def.ID()) {
-			m.view.commands = nil
-		}
-		if d.Event == chatlog.NoticeCommands && d.Commands != nil && (d.Commands.Harness == "" || d.Commands.Harness == string(m.h.def.ID())) {
-			m.view.commands = d.Commands.Items
-		}
-	}
+func (m *mapper) sync(ctx context.Context, position int64) error {
+	return m.tail.Sync(ctx, m.c, m.agent.ID, position, &m.turn, chat.TailOptions{TrackAllCalls: true})
 }
 
 type config struct {
@@ -463,7 +329,7 @@ func (fx *effects) id() string {
 	if fx.got.Exited == nil && fx.got.End == 0 {
 		return "end/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.st.Head.Journal.Offset, 10)
 	}
-	return fx.m.endID(fx.got)
+	return chat.EndID(fx.m.agent.ID, fx.got)
 }
 
 func (fx *effects) exited(exit chat.Exit) {
@@ -496,7 +362,7 @@ func (fx *effects) exitEnd() chatlog.End {
 		}
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: "Claude Code ended before it read these words"}
 	}
-	return chatlog.End{Outcome: chatlog.CutShort, Calls: fx.m.unreturned()}
+	return chatlog.End{Outcome: chatlog.CutShort, Calls: fx.m.tail.Unreturned(fx.m.agent.ID)}
 }
 
 func (fx *effects) Write(w claudesdk.Write) { fx.sent = fx.st.Send(w.Line) }
@@ -594,11 +460,12 @@ type heldAsk struct {
 
 func (fx *effects) heldCall(ask claudesdk.CanUseToolRequest) (string, chatlog.Call) {
 	toolUse := ask.Options.ToolUseID
-	if _, known := fx.call(toolUse); !known {
+	call, known := fx.call(toolUse)
+	if !known {
 		fx.callInput(toolUse, ask.ToolName, ask.ToolInput, "")
+		call, _ = fx.call(toolUse)
 	}
-	id := callID(fx.m.agent.ID, toolUse)
-	return id, fx.m.view.calls[id]
+	return chat.CallID(fx.m.agent.ID, toolUse), call
 }
 
 func (fx *effects) Cancel(c claudesdk.Cancel) {
@@ -634,20 +501,17 @@ func (p port) Answer(request json.RawMessage, d approval.Decision) {
 }
 
 func (p port) Show(id string, a chatlog.Approval) {
-	call, ok := p.fx.m.view.calls[id]
-	if !ok {
-		e, found, err := p.fx.m.c.Log().Entry(p.fx.m.h.host.Life().Context(), id)
-		if err != nil {
-			p.fx.fail(err)
-			return
-		}
-		if call, ok = e.Data.(chatlog.Call); !found || !ok {
-			return
-		}
+	call, found, err := p.fx.m.tail.Call(p.fx.m.h.host.Life().Context(), p.fx.m.c, id)
+	if err != nil {
+		p.fx.fail(err)
+		return
+	}
+	if !found {
+		return
 	}
 	call.Approval = &a
 	p.fx.st.Change(chatlog.Set{ID: id, Data: call})
-	p.fx.m.view.calls[id] = call
+	p.fx.m.tail.PutCall(id, call)
 }
 
 func (fx *effects) Resolve(r claudesdk.Resolve) {
@@ -722,7 +586,7 @@ func (fx *effects) settleModel(id, effort, text string) {
 	fx.settled = true
 	var notice *chatlog.Add
 	if text != "" {
-		noticeID := "model/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.m.view.last, 10)
+		noticeID := "model/" + fx.m.agent.ID + "/after/" + strconv.FormatInt(fx.m.tail.Last(), 10)
 		if fx.got.End != 0 {
 			noticeID = "model/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
 		}
@@ -821,9 +685,10 @@ func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 	fx.closeCompaction()
 	if compactInput != "" {
 		failed := ""
+		comp := fx.m.tail.Compaction()
 		switch {
-		case fx.m.view.compaction != nil && fx.m.view.compaction.Event() == chatlog.NoticeCompactionFailed:
-			failed = cmp.Or(fx.m.view.compaction.Of().Message, "compaction failed")
+		case comp != nil && comp.Event() == chatlog.NoticeCompactionFailed:
+			failed = cmp.Or(comp.Of().Message, "compaction failed")
 		case end.Outcome != chatlog.Answered:
 			failed = cmp.Or(end.Message, "compaction failed")
 		}

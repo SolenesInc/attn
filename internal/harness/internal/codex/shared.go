@@ -52,13 +52,12 @@ exec "$@"
 type codexShared struct {
 	host               harness.Host
 	terminals          harness.HostTerminals
-	sup                *server.Supervisor
+	sup                *server.Supervisor[*codexServer]
 	facts              func() harness.AdapterFacts
 	notifySnapshot     func(profiles ...string)
 	enqueueUpdateCheck func()
 
 	mu        sync.Mutex
-	servers   map[string]*codexServer
 	views     map[harness.TerminalID]*codexView
 	seq       uint64
 	installed string
@@ -69,7 +68,7 @@ type codexShared struct {
 }
 
 type codexServer struct {
-	inst       *server.Instance
+	inst       *server.Instance[*codexServer]
 	profile    string
 	terminal   harness.TerminalID
 	socket     string
@@ -114,23 +113,46 @@ func newCodexShared(host harness.Host, facts func() harness.AdapterFacts) *codex
 		host:      host,
 		terminals: host.Terminals(),
 		facts:     facts,
-		servers:   make(map[string]*codexServer),
 		views:     make(map[harness.TerminalID]*codexView),
 	}
-	r.sup = server.NewSupervisor(server.SupervisorConfig{
+	r.sup = server.NewSupervisor(server.SupervisorConfig[*codexServer]{
 		Name:           "shared Codex",
 		TerminalPrefix: codexServerTerminalPrefix,
 		Host:           host,
 		Terminals:      host.Terminals(),
 		StopGrace:      codexRestartGrace,
-		Desired:        r.desiredSpec,
-		IsQuiet: func(inst *server.Instance) bool {
-			s := r.server(inst.Profile)
-			_, quiet := r.waitingOn(s)
+		StartTimeout:   codexServerStartLimit,
+		StartCooldown:  codexStartCooldown,
+		ExitPausePoint: pausepoint.CodexServerExitHandled,
+		NewState: func(inst *server.Instance[*codexServer]) *codexServer {
+			return &codexServer{
+				inst:     inst,
+				profile:  inst.Profile,
+				terminal: inst.Terminal,
+				socket:   filepath.Join(r.dir(), server.ProfileKey(inst.Profile)+".sock"),
+			}
+		},
+		Desired: r.desiredSpec,
+		IsQuiet: func(inst *server.Instance[*codexServer]) bool {
+			_, quiet := r.waitingOn(inst.State)
 			return quiet
 		},
-		ShouldRestart:  r.shouldRestart,
-		Swap:           r.swapServer,
+		IsNeeded: func(inst *server.Instance[*codexServer]) bool {
+			return r.needed(inst.Profile)
+		},
+		ShouldRestart: r.shouldRestart,
+		PrepareSwap:   r.prepareSwap,
+		Swap:          r.swapServer,
+		StopIdle: func(_ context.Context, inst *server.Instance[*codexServer]) error {
+			r.stop(inst.State, codexServerReleaseGrace)
+			r.host.Logf("shared Codex: stopped the app-server of profile %s; nothing uses it", inst.Profile)
+			return nil
+		},
+		OnExit: func(_ context.Context, inst *server.Instance[*codexServer]) func() {
+			r.host.Logf("shared Codex: the app-server of profile %s exited; the next connection starts it again", inst.Profile)
+			r.forget(inst.State)
+			return nil
+		},
 		RefusalKey:     r.refusalKey,
 		OnStateChanged: func(profile string) { r.versionsChanged(profile) },
 	})
@@ -177,20 +199,14 @@ func (r *codexShared) configHash(profile string) string {
 }
 
 func (r *codexShared) server(profile string) *codexServer {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	s := r.servers[profile]
-	if s == nil {
-		inst := r.sup.Instance(profile)
-		s = &codexServer{
-			inst:     inst,
-			profile:  profile,
-			terminal: inst.Terminal,
-			socket:   filepath.Join(r.dir(), server.ProfileKey(profile)+".sock"),
-		}
-		r.servers[profile] = s
+	return r.sup.Instance(profile).State
+}
+
+func (r *codexShared) existingServer(profile string) *codexServer {
+	if inst := r.sup.Get(profile); inst != nil {
+		return inst.State
 	}
-	return s
+	return nil
 }
 
 func (s *codexServer) client() *codexshared.Client {
@@ -238,30 +254,39 @@ func (r *codexShared) answerTrustIfKnown(terminal harness.TerminalID, cwd string
 }
 
 func (r *codexShared) ensureServer(ctx context.Context, profile, executable string) (*codexServer, error) {
-	s := r.server(profile)
-	s.inst.EnsureMu.Lock()
-	defer s.inst.EnsureMu.Unlock()
-	if s.client() != nil {
-		return s, nil
-	}
-	if r.serverRunning(ctx, s.terminal) {
-		r.terminals.Adopt(ctx, s.terminal)
-		r.recallBinary(ctx, s)
-	} else {
-		if err := s.cooledDown(); err != nil {
-			return nil, err
-		}
-		if err := r.startServer(ctx, s, executable); err != nil {
-			return nil, err
-		}
-	}
-	if err := r.connect(ctx, s); err != nil {
-		if !r.serverRunning(ctx, s.terminal) {
-			s.startFailed(err)
-		}
+	inst, _, err := r.sup.Ensure(ctx, profile, server.EnsureOps[*codexServer]{
+		AlreadyConnected: func(inst *server.Instance[*codexServer]) bool {
+			return inst.State.client() != nil
+		},
+		Adopt: func(ctx context.Context, inst *server.Instance[*codexServer], running bool) (server.AdoptOutcome, error) {
+			if !running {
+				return server.AdoptRestart, nil
+			}
+			r.terminals.Adopt(ctx, inst.Terminal)
+			r.recallBinary(ctx, inst.State)
+			return server.AdoptNeedsProbe, nil
+		},
+		Start: func(ctx context.Context, inst *server.Instance[*codexServer]) error {
+			return r.startServer(ctx, inst.State, executable)
+		},
+		Probe: func(ctx context.Context, inst *server.Instance[*codexServer]) (bool, error) {
+			return r.connectOnce(ctx, inst.State)
+		},
+		FormatCooldown: func(inst *server.Instance[*codexServer], elapsed time.Duration, err error) error {
+			return fmt.Errorf("the shared Codex app-server of profile %s exited before answering %s ago, and attn starts it again %s after that: %w",
+				inst.Profile, elapsed.Round(time.Second), codexStartCooldown, err)
+		},
+		FormatExited: func(inst *server.Instance[*codexServer], err error) error {
+			return fmt.Errorf("the shared Codex app-server of profile %s exited before answering (%s): %w", inst.Profile, r.versionLabel(ctx), err)
+		},
+		FormatTimeout: func(inst *server.Instance[*codexServer], err error) error {
+			return fmt.Errorf("the shared Codex app-server of profile %s did not answer within %s (%s): %w", inst.Profile, codexServerStartLimit, r.versionLabel(ctx), err)
+		},
+	})
+	if err != nil {
 		return nil, err
 	}
-	return s, nil
+	return inst.State, nil
 }
 
 func (r *codexShared) serverRunning(ctx context.Context, t harness.TerminalID) bool {
@@ -319,85 +344,79 @@ func (r *codexShared) serverArgs(profile, socket string) []string {
 }
 
 func (r *codexShared) connect(ctx context.Context, s *codexServer) error {
-	defer func() {
+	return r.sup.PollReady(ctx, s.inst, codexServerStartLimit,
+		func() (bool, error) { return r.connectOnce(ctx, s) },
+		func(err error) error {
+			return fmt.Errorf("the shared Codex app-server of profile %s exited before answering (%s): %w", s.profile, r.versionLabel(ctx), err)
+		},
+		func(err error) error {
+			return fmt.Errorf("the shared Codex app-server of profile %s did not answer within %s (%s): %w", s.profile, codexServerStartLimit, r.versionLabel(ctx), err)
+		},
+	)
+}
+
+func (r *codexShared) connectOnce(ctx context.Context, s *codexServer) (bool, error) {
+	a := &codexAttempt{}
+	s.mu.Lock()
+	s.attempt = a
+	s.mu.Unlock()
+	attempt, cancel := context.WithTimeout(ctx, codexServerCallLimit)
+	client, err := codexshared.Connect(attempt, s.socket, codexshared.ClientInfo{Name: codexClientName, Version: "1"}, func(m codexshared.Message) { r.observeServer(s, a, m) })
+	var loaded json.RawMessage
+	if err == nil {
+		loaded, err = client.Call(attempt, "thread/loaded/list", map[string]any{})
+		if err != nil {
+			client.Close()
+		}
+	}
+	cancel()
+	if err != nil {
 		s.mu.Lock()
-		if s.attempt != nil && !s.attempt.connected {
+		if s.attempt == a && !a.connected {
 			s.attempt = nil
 		}
 		s.mu.Unlock()
-	}()
-	deadline := time.Now().Add(codexServerStartLimit)
-	for {
-		a := &codexAttempt{}
-		s.mu.Lock()
-		s.attempt = a
-		s.mu.Unlock()
-		attempt, cancel := context.WithTimeout(ctx, codexServerCallLimit)
-		client, err := codexshared.Connect(attempt, s.socket, codexshared.ClientInfo{Name: codexClientName, Version: "1"}, func(m codexshared.Message) { r.observeServer(s, a, m) })
-		var loaded json.RawMessage
-		if err == nil {
-			loaded, err = client.Call(attempt, "thread/loaded/list", map[string]any{})
-			if err != nil {
-				client.Close()
-			}
-		}
-		cancel()
-		if err == nil {
-			var list struct {
-				Data []string `json:"data"`
-			}
-			_ = json.Unmarshal(loaded, &list)
-			applied := s.inst.Applied()
-			if applied.ConfigHash == "" {
-				if hash, err := server.ReadConfigHash(r.configHashPath(s.profile)); err == nil {
-					applied.ConfigHash = hash
-				}
-			}
-			applied.Version = client.ServerVersion()
-			s.mu.Lock()
-			s.control = client
-			gone := s.hold(list.Data)
-			for _, m := range a.early {
-				removed, _ := s.trackLocked(m)
-				gone = append(gone, removed...)
-			}
-			held := make([]string, 0, len(s.held))
-			for id := range s.held {
-				held = append(held, id)
-			}
-			a.connected, a.early = true, nil
-			s.mu.Unlock()
-			s.inst.Connect(nil, applied)
-			s.inst.ClearRefusal(r.refusalKey(applied))
-			r.lose(s, gone)
-			r.versionsChanged(s.profile)
-			if !r.host.Life().Go("codexServerControl", func() { r.watchControl(s, client) }) {
-				client.Close()
-				return errCodexStopping
-			}
-			r.readLoaded(s, client, held)
-			s.events.run(r.host, func() { r.readHidden(s, client) })
-			s.events.run(r.host, func() {
-				r.refreshInstalled()
-				r.sup.ReconcileWhenQuiet(s.profile)
-			})
-			return nil
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the shared Codex app-server of profile %s did not answer within %s (%s): %w", s.profile, codexServerStartLimit, r.versionLabel(ctx), err)
-		}
-		if !r.serverRunning(ctx, s.terminal) {
-			return fmt.Errorf("the shared Codex app-server of profile %s exited before answering (%s): %w", s.profile, r.versionLabel(ctx), err)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(25 * time.Millisecond):
+		return false, err
+	}
+	var list struct {
+		Data []string `json:"data"`
+	}
+	_ = json.Unmarshal(loaded, &list)
+	applied := s.inst.Applied()
+	if applied.ConfigHash == "" {
+		if hash, err := server.ReadConfigHash(r.configHashPath(s.profile)); err == nil {
+			applied.ConfigHash = hash
 		}
 	}
+	applied.Version = client.ServerVersion()
+	s.mu.Lock()
+	s.control = client
+	gone := s.hold(list.Data)
+	for _, m := range a.early {
+		removed, _ := s.trackLocked(m)
+		gone = append(gone, removed...)
+	}
+	held := make([]string, 0, len(s.held))
+	for id := range s.held {
+		held = append(held, id)
+	}
+	a.connected, a.early = true, nil
+	s.mu.Unlock()
+	s.inst.Connect(nil, applied)
+	s.inst.ClearRefusal(r.refusalKey(applied))
+	r.lose(s, gone)
+	r.versionsChanged(s.profile)
+	if !r.host.Life().Go("codexServerControl", func() { r.watchControl(s, client) }) {
+		client.Close()
+		return true, errCodexStopping
+	}
+	r.readLoaded(s, client, held)
+	s.events.run(r.host, func() { r.readHidden(s, client) })
+	s.events.run(r.host, func() {
+		r.refreshInstalled()
+		r.sup.ReconcileWhenQuiet(s.profile)
+	})
+	return true, nil
 }
 
 func (r *codexShared) watchControl(s *codexServer, client *codexshared.Client) {
@@ -571,9 +590,7 @@ func (r *codexShared) terminalDropped(t harness.TerminalID) {
 	r.mu.Unlock()
 	if v != nil {
 		r.closeView(t)
-		r.host.Life().Go("codexServerIdle", func() {
-			r.profileReleased(v.profile)
-		})
+		r.sup.IdleSoon(v.profile)
 	}
 }
 
@@ -598,17 +615,13 @@ func (r *codexShared) close() {
 	for _, v := range r.views {
 		views = append(views, v)
 	}
-	servers := make([]*codexServer, 0, len(r.servers))
-	for _, s := range r.servers {
-		servers = append(servers, s)
-	}
 	r.mu.Unlock()
 	for _, v := range views {
 		_ = v.server.Close()
 		_ = os.Remove(v.socket)
 	}
-	for _, s := range servers {
-		if client := s.client(); client != nil {
+	for _, inst := range r.sup.All() {
+		if client := inst.State.client(); client != nil {
 			client.Close()
 		}
 	}
@@ -1077,9 +1090,7 @@ func (r *codexShared) configuredMCPServers(ctx context.Context, profile, dir str
 }
 
 func (r *codexShared) connectedClient(profile string) *codexshared.Client {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
+	s := r.existingServer(profile)
 	if s == nil {
 		return nil
 	}
@@ -1213,28 +1224,7 @@ func (r *codexShared) terminalExited(t harness.TerminalID, e harness.Exited) {
 		r.terminalDropped(t)
 		return
 	}
-	inst := r.sup.ByTerminal(t)
-	var exited *codexServer
-	if inst != nil {
-		inst.MarkExited()
-		exited = r.server(inst.Profile)
-		exited.inst.EnsureMu.Lock()
-		defer exited.inst.EnsureMu.Unlock()
-	}
-	if r.serverRunning(context.Background(), t) {
-		return
-	}
-	if exited != nil {
-		r.host.Logf("shared Codex: the app-server of profile %s exited; the next connection starts it again", exited.profile)
-		r.forget(exited)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	err := r.terminals.RemoveExited(ctx, t, e)
-	cancel()
-	if err != nil {
-		r.host.Logf("pty backend remove on exit failed for %s: %v", t, err)
-	}
-	pausepoint.At(pausepoint.CodexServerExitHandled)
+	r.sup.TerminalExited(t, e)
 }
 
 func (r *codexShared) recoverProcesses(ctx context.Context) {
@@ -1305,9 +1295,7 @@ func (s *codexServer) adoptLocked(subagent, parent string) {
 }
 
 func (r *codexShared) adopt(profile, subagent, parent string) {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
+	s := r.existingServer(profile)
 	if s == nil {
 		return
 	}
@@ -1317,9 +1305,7 @@ func (r *codexShared) adopt(profile, subagent, parent string) {
 }
 
 func (r *codexShared) resolveParent(profile, conversation string) string {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
+	s := r.existingServer(profile)
 	if s == nil {
 		return ""
 	}

@@ -65,3 +65,15 @@ func Subject(input json.RawMessage) string {
 	}
 	return ""
 }
+
+func ParseMCPName(name string) (server, tool string, ok bool) {
+	rest, found := strings.CutPrefix(name, "mcp__")
+	if !found {
+		return "", "", false
+	}
+	server, tool, found = strings.Cut(rest, "__")
+	if !found || server == "" || tool == "" {
+		return "", "", false
+	}
+	return server, tool, true
+}

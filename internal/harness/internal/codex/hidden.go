@@ -417,11 +417,8 @@ func (r *codexShared) archiveConversation(profile string, closed protocol.Sessio
 }
 
 func (r *codexShared) sessionClosed(sessionID protocol.SessionID, profile, released string) {
-	release := r.sup.Instance(profile).AcquireLease(nil)
-	defer func() {
-		release()
-		r.profileReleased(profile)
-	}()
+	release := r.sup.AcquireLease(profile)
+	defer release()
 	if released != "" {
 		r.archiveConversation(profile, sessionID, released)
 	}
@@ -486,9 +483,7 @@ func (r *codexShared) renamed(sessionID protocol.SessionID, label string) {
 	if conversation == "" || session == nil {
 		return
 	}
-	r.mu.Lock()
-	s := r.servers[session.ProfileID]
-	r.mu.Unlock()
+	s := r.existingServer(session.ProfileID)
 	if s == nil {
 		return
 	}
@@ -506,25 +501,10 @@ func (r *codexShared) renamed(sessionID protocol.SessionID, label string) {
 }
 
 func (r *codexShared) profileReleased(profile string) {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
-	if s == nil {
-		return
-	}
-	s.inst.EnsureMu.Lock()
-	defer s.inst.EnsureMu.Unlock()
-	if r.needed(profile) || !r.serverRunning(context.Background(), s.terminal) {
-		return
-	}
-	r.stop(s, codexServerReleaseGrace)
-	r.host.Logf("shared Codex: stopped the app-server of profile %s; nothing uses it", profile)
+	r.sup.ReleaseIfIdle(profile)
 }
 
 func (r *codexShared) needed(profile string) bool {
-	if inst := r.sup.Get(profile); inst != nil && inst.HasLeases() {
-		return true
-	}
 	r.mu.Lock()
 	for _, v := range r.views {
 		if v.profile == profile {
@@ -542,27 +522,21 @@ func (r *codexShared) needed(profile string) bool {
 }
 
 func (r *codexShared) loadedElsewhere(profile, conversation string) string {
-	r.mu.Lock()
-	servers := make(map[string]*codexServer, len(r.servers))
-	for p, s := range r.servers {
-		servers[p] = s
-	}
-	r.mu.Unlock()
-	for p, s := range servers {
+	for _, inst := range r.sup.All() {
+		if inst.Profile == profile {
+			continue
+		}
+		s := inst.State
 		s.mu.Lock()
 		_, held := s.held[conversation]
-		held = held && p != profile
 		s.mu.Unlock()
 		if held {
-			return p
+			return inst.Profile
 		}
 	}
 	return ""
 }
 
 func (r *codexShared) idleSoon(profile string) {
-	if profile == "" {
-		return
-	}
-	r.host.Life().Go("codexServerIdle", func() { r.profileReleased(profile) })
+	r.sup.IdleSoon(profile)
 }

@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -77,29 +76,10 @@ func (s *Step) Reconcile(hasInput, isCompact bool, converge func(Drift) (Reconci
 func (c *Chat) toolsHash() string {
 	exe := strings.TrimSpace(c.h.host.Setting(setting.ChatExecutable.For(c.h.def.ID())))
 	extraEnv := c.h.def.ExtraEnv(c.h.host.Setting)
-	var attnTools *harness.AgentTools
-	if c.h.def.HTTPTools {
-		if tools, offered := c.h.host.ChatTools(c.id); offered {
-			attnTools = &tools
-		}
-	}
-	var plugins []harness.MCPServer
-	for _, srv := range c.h.host.PluginMCPServers() {
-		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
-			continue
-		}
-		if srv.URL != "" && !c.h.def.HTTPTools {
-			continue
-		}
-		if srv.URL == "" && srv.Command == "" {
-			continue
-		}
-		plugins = append(plugins, srv)
-	}
-	if exe == "" && len(extraEnv) == 0 && attnTools == nil && len(plugins) == 0 {
+	tools := c.Tools()
+	if exe == "" && len(extraEnv) == 0 && tools.Attn == nil && len(tools.Plugins) == 0 {
 		return ""
 	}
-	slices.SortFunc(plugins, func(a, b harness.MCPServer) int { return cmp.Compare(a.Name, b.Name) })
 	h := sha256.New()
 	writeField := func(k, v string) {
 		fmt.Fprintf(h, "%s=%d:%s\n", k, len(v), v)
@@ -108,17 +88,20 @@ func (c *Chat) toolsHash() string {
 	for i, env := range extraEnv {
 		writeField(fmt.Sprintf("env.%d", i), env)
 	}
-	if attnTools != nil {
-		writeField("attn.name", attnTools.Name)
-		writeField("attn.url", attnTools.URL)
-		writeField("attn.cred", attnTools.Credential)
+	if tools.Attn != nil {
+		writeField("attn.name", tools.Attn.Name)
+		writeField("attn.url", tools.Attn.URL)
+		writeField("attn.cred", tools.Attn.Credential)
 	}
-	for _, srv := range plugins {
+	for _, srv := range tools.Plugins {
 		writeField("plugin.name", srv.Name)
 		if srv.URL != "" {
 			writeField("plugin.url", srv.URL)
 			for _, k := range slices.Sorted(maps.Keys(srv.Headers)) {
 				writeField("plugin.header."+k, srv.Headers[k])
+			}
+			for _, k := range slices.Sorted(maps.Keys(srv.ExpandedHeaders)) {
+				writeField("plugin.header.expanded."+k, srv.ExpandedHeaders[k])
 			}
 		} else {
 			writeField("plugin.cmd", srv.Command)
@@ -127,6 +110,9 @@ func (c *Chat) toolsHash() string {
 			}
 			for _, k := range slices.Sorted(maps.Keys(srv.Env)) {
 				writeField("plugin.env."+k, srv.Env[k])
+			}
+			for _, k := range slices.Sorted(maps.Keys(srv.ExpandedEnv)) {
+				writeField("plugin.env.expanded."+k, srv.ExpandedEnv[k])
 			}
 		}
 	}

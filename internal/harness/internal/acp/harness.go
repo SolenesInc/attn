@@ -1,7 +1,6 @@
 package acp
 
 import (
-	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
@@ -28,5 +27,5 @@ func newHarness(def chatdef.Definition, terminal harness.Adapter, host harness.H
 }
 
 func (h *Harness) mapper(c *chat.Chat) chat.Mapper {
-	return &handler{harness: h, c: c, calls: map[string]chatlog.Call{}}
+	return &handler{harness: h, c: c}
 }

@@ -2,7 +2,6 @@ package streamjson
 
 import (
 	"encoding/json"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -37,27 +36,15 @@ func toolKind(name string) chatlog.ToolKind {
 	return chatlog.ToolOther
 }
 
-func parseMCPName(name string) (server, tool string, ok bool) {
-	rest, found := strings.CutPrefix(name, "mcp__")
-	if !found {
-		return "", "", false
-	}
-	server, tool, found = strings.Cut(rest, "__")
-	if !found || server == "" || tool == "" {
-		return "", "", false
-	}
-	return server, tool, true
-}
-
 func newCall(name string, started int64, parent string) chatlog.Call {
 	call := chatlog.Call{Tool: toolKind(name), Name: name, Status: chatlog.CallRunning, Started: started, Parent: parent}
-	if server, tool, ok := parseMCPName(name); ok {
+	if server, tool, ok := chat.ParseMCPName(name); ok {
 		call.Server, call.Title = server, tool
 	}
 	return call
 }
 
-func callID(agent, toolUse string) string { return "c/" + agent + "/" + toolUse }
+func callID(agent, toolUse string) string { return chat.CallID(agent, toolUse) }
 
 func (fx *effects) callStarted(id, name string) {
 	if id == "" {
@@ -218,19 +205,12 @@ func resultText(content json.RawMessage) string {
 
 func (fx *effects) call(toolUse string) (chatlog.Call, bool) {
 	id := callID(fx.m.agent.ID, toolUse)
-	if call, ok := fx.m.view.calls[id]; ok {
-		return call, true
-	}
-	e, found, err := fx.m.c.Log().Entry(fx.m.h.host.Life().Context(), id)
+	call, found, err := fx.m.tail.Call(fx.m.h.host.Life().Context(), fx.m.c, id)
 	if err != nil {
 		fx.fail(err)
 		return chatlog.Call{}, false
 	}
-	call, ok := e.Data.(chatlog.Call)
-	if found && ok {
-		fx.m.view.calls[id] = call
-	}
-	return call, found && ok
+	return call, found
 }
 
 func (fx *effects) putCall(toolUse string, call chatlog.Call, known bool) {
@@ -240,30 +220,5 @@ func (fx *effects) putCall(toolUse string, call chatlog.Call, known bool) {
 	} else {
 		fx.st.Change(chatlog.Add{ID: id, Data: call})
 	}
-	fx.m.view.calls[id] = call
-}
-
-func (m *mapper) unreturned() []string {
-	var ids []string
-	for id, call := range m.view.calls {
-		if call.Status == chatlog.CallRunning && strings.HasPrefix(id, callID(m.agent.ID, "")) {
-			ids = append(ids, id)
-		}
-	}
-	slices.Sort(ids)
-	return ids
-}
-
-func (m *mapper) observeCall(e chatlog.Entry) {
-	if call, ok := e.Data.(chatlog.Call); ok && strings.HasPrefix(e.ID, "c/") {
-		m.view.calls[e.ID] = call
-	}
-}
-
-func (m *mapper) forgetReturned() {
-	for id, call := range m.view.calls {
-		if call.Status != chatlog.CallRunning {
-			delete(m.view.calls, id)
-		}
-	}
+	fx.m.tail.PutCall(id, call)
 }

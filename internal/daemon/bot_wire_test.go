@@ -210,29 +210,58 @@ func TestABotsInstructionsAreSetFromTheCommandTheToolAndTheApp(t *testing.T) {
 }
 
 func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t *testing.T) {
-	for _, h := range []fakeagent.Harness{fakeagent.Codex, fakeagent.OpenCode} {
-		t.Run(string(h), func(t *testing.T) {
-			w := newWorld(t, h)
+	for _, tc := range []struct {
+		harness   fakeagent.Harness
+		inSession bool
+	}{
+		{harness: fakeagent.Codex, inSession: true},
+		{harness: fakeagent.OpenCode, inSession: false},
+	} {
+		t.Run(string(tc.harness), func(t *testing.T) {
+			w := newWorld(t, tc.harness)
 			app, cli := w.App(), w.Client()
 			turnBotsOn(t, app)
-			setSetting(t, app, "new_chat_harness", string(h))
+			setSetting(t, app, "new_chat_harness", string(tc.harness))
 			made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 			session := string(made.SessionID)
 			testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+			initialSession := w.AwaitACPRead("session/new").Instructions
+			if tc.inSession && !strings.Contains(initialSession, "Ledger") {
+				t.Fatalf("initial session/new took %q, want bot identity instructions", initialSession)
+			}
+			if !tc.inSession && initialSession != "" {
+				t.Fatalf("initial session/new took %q, want empty in-session instructions", initialSession)
+			}
 			instruct := func(text string) {
 				runBot[protocol.Bot](t, cli, "bot set", command.BotSetArgs{Bot: "Ledger", Instructions: protocol.Ptr(text)})
 			}
 
 			instruct("Answer in rhymes.")
 			talkUntilIdle(t, app, session, "words-1", "hello")
-			inSession, first := w.AwaitACPRead("session/new").Instructions, w.AwaitACPRead(acpPrompt).Text
-			if !strings.Contains(inSession+first, "Answer in rhymes.") || !strings.HasSuffix(first, "hello") || strings.Contains(inSession, "Answer in rhymes.") == strings.Contains(first, "Answer in rhymes.") {
-				t.Fatalf("the bot's session took %q and its first prompt is %q, want its instructions once, in the session or in front of the message", inSession, first)
+			if tc.inSession {
+				resumed := w.AwaitACPRead("session/resume").Instructions
+				first := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(resumed, "Answer in rhymes.") || first != "hello" {
+					t.Fatalf("session/resume took %q and first prompt = %q, want instructions in session and plain prompt", resumed, first)
+				}
+			} else {
+				first := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(first, "Answer in rhymes.") || !strings.HasSuffix(first, "hello") {
+					t.Fatalf("first prompt = %q, want instructions in front of first prompt", first)
+				}
 			}
 			instruct("Answer in one word.")
 			talkUntilIdle(t, app, session, "words-2", "and now?")
-			if second := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(second, "Answer in one word.") || !strings.HasSuffix(second, "and now?") {
-				t.Fatalf("after the change the bot's prompt is %q, want the new instructions in front of the message", second)
+			if tc.inSession {
+				resumed := w.AwaitACPRead("session/resume").Instructions
+				second := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(resumed, "Answer in one word.") || strings.Contains(resumed, "Answer in rhymes.") || second != "and now?" {
+					t.Fatalf("after change, session/resume = %q and prompt = %q, want updated instructions in session and plain prompt", resumed, second)
+				}
+			} else {
+				if second := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(second, "Answer in one word.") || !strings.HasSuffix(second, "and now?") {
+					t.Fatalf("after the change the bot's prompt is %q, want the new instructions in front of the message", second)
+				}
 			}
 			talkUntilIdle(t, app, session, "words-3", "still there?")
 			if third := w.AwaitACPRead(acpPrompt).Text; third != "still there?" {
@@ -240,8 +269,16 @@ func TestABotOnAnACPChatGetsItsInstructionsAndEachChangeWithTheNextMessageOnly(t
 			}
 			instruct("")
 			talkUntilIdle(t, app, session, "words-4", "plainly now?")
-			if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "cleared the instructions") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
-				t.Fatalf("after the instructions were cleared the bot's prompt is %q, want word that they were cleared before the message", cleared)
+			if tc.inSession {
+				resumed := w.AwaitACPRead("session/resume").Instructions
+				cleared := w.AwaitACPRead(acpPrompt).Text
+				if !strings.Contains(resumed, "cleared the instructions") || strings.Contains(resumed, "Answer in one word.") || cleared != "plainly now?" {
+					t.Fatalf("after clear, session/resume = %q and prompt = %q, want cleared notice in session and plain prompt", resumed, cleared)
+				}
+			} else {
+				if cleared := w.AwaitACPRead(acpPrompt).Text; !strings.Contains(cleared, "cleared the instructions") || strings.Contains(cleared, "Answer in one word.") || !strings.HasSuffix(cleared, "plainly now?") {
+					t.Fatalf("after the instructions were cleared the bot's prompt is %q, want word that they were cleared before the message", cleared)
+				}
 			}
 		})
 	}
@@ -269,7 +306,7 @@ func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
 	}
 }
 
-func TestOnlyABotsClaudeChatAsksClaudeToRenderItsSystemPromptFreshOnEveryRequest(t *testing.T) {
+func TestEveryClaudeChatVersionsInstructionsAndReconcilesInstructionDrift(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app, cli := w.App(), w.Client()
 	turnBotsOn(t, app)
@@ -277,12 +314,28 @@ func TestOnlyABotsClaudeChatAsksClaudeToRenderItsSystemPromptFreshOnEveryRequest
 
 	plain := acpChat(t, w, app, fakeagent.Claude, "")
 	testworld.AwaitSession(app, plain, idle)
-	requireTalked(t, "a send to a chat", talkToChat(app, "plain-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "plain-1", SessionID: protocol.SessionID(plain), Text: "hello"}))
-	chat := w.HeadlessTask()
-	if chat.Snapshot != nil {
-		t.Errorf("a chat that is no bot's launched Claude asking for systemPromptSnapshot %v, want Claude's default", *chat.Snapshot)
+	mark := sendToChat(t, app, plain, "plain-1", "hello")
+	first := w.HeadlessTask()
+	if first.Snapshot == nil || *first.Snapshot {
+		t.Errorf("plain chat launched Claude with systemPromptSnapshot=%v, want false", first.Snapshot)
 	}
-	chat.Answer("hi")
+	initialInstructions := first.Instructions
+	first.Answer("hi")
+	turnEnded(app, plain, mark)
+
+	setSetting(t, app, "views_enabled", "true")
+	first.AwaitExited()
+
+	mark = sendToChat(t, app, plain, "plain-2", "after views")
+	second := w.HeadlessTask()
+	if second.Snapshot == nil || *second.Snapshot {
+		t.Errorf("resumed plain chat launched Claude with systemPromptSnapshot=%v, want false", second.Snapshot)
+	}
+	if second.Instructions == initialInstructions || second.Prompt != "after views" {
+		t.Fatalf("non-bot chat after views_enabled change: instructions changed=%v prompt=%q, want updated instructions and plain prompt", second.Instructions != initialInstructions, second.Prompt)
+	}
+	second.Answer("updated")
+	turnEnded(app, plain, mark)
 
 	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
 	testworld.AwaitSession(app, string(made.SessionID), idle)
@@ -292,6 +345,28 @@ func TestOnlyABotsClaudeChatAsksClaudeToRenderItsSystemPromptFreshOnEveryRequest
 		t.Errorf("a bot's chat launched Claude asking for systemPromptSnapshot %v, want it off", bot.Snapshot)
 	}
 	bot.Answer("hi")
+}
+
+func TestNonBotACPChatReconcilesInstructionDriftAcrossSettingChanges(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	session := acpChat(t, w, app, fakeagent.Codex, "hello")
+	initial := w.AwaitACPRead("session/new").Instructions
+	if first := w.AwaitACPRead(acpPrompt).Text; first != "hello" {
+		t.Fatalf("first prompt = %q, want plain hello", first)
+	}
+	idleRows(t, app, session, 0)
+
+	setSetting(t, app, "views_enabled", "true")
+	talkUntilIdle(t, app, session, "words-2", "after views")
+	resumed := w.AwaitACPRead("session/resume").Instructions
+	if resumed == initial {
+		t.Fatalf("non-bot Codex ACP chat did not receive updated instructions on session/resume after views_enabled changed")
+	}
+	if second := w.AwaitACPRead(acpPrompt).Text; second != "after views" {
+		t.Fatalf("second prompt = %q, want plain 'after views'", second)
+	}
 }
 
 func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {

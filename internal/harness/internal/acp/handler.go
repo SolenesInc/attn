@@ -27,22 +27,17 @@ type handler struct {
 	c       *chat.Chat
 	agent   chat.Agent
 
-	loaded  bool
-	seen    int64
-	newest  chatlog.Entry
-	message string
-	turn    chat.Turn
-	usage   *acpconn.UsageUpdate
-	caps    acpconn.AgentCapabilities
+	tail        chat.Tail
+	turn        chat.Turn
+	capsJournal string
+	caps        acpconn.AgentCapabilities
+	message     string
+	usage       *acpconn.UsageUpdate
 
-	calls        map[string]chatlog.Call
 	afterStop    bool
-	last         int64
 	startup      string
-	compaction   *chat.Compaction
 	awaitingSize bool
 	lastUsed     int64
-	commands     []chatlog.SlashCommand
 }
 
 type sessionOpenMeta struct {
@@ -66,7 +61,6 @@ type step struct {
 
 type received struct {
 	chat.Received
-	// Message is nil when the line is no JSON-RPC.
 	Message *acpconn.Message
 	Answers *chatlog.Wait
 }
@@ -183,6 +177,7 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 }
 
 func (h *handler) ResolveModel(_ string, id string) string { return id }
+
 func (h *handler) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	models := c.option(acpconn.CategoryModel)
@@ -196,19 +191,38 @@ func (h *handler) Offered(agentConfig string) (string, []string) {
 	return c.current(acpconn.CategoryModel), offered
 }
 
+func (h *handler) loadCaps(ctx context.Context, journal string) error {
+	if journal == "" || h.capsJournal == journal {
+		return nil
+	}
+	h.caps = acpconn.AgentCapabilities{}
+	raw, err := h.c.Log().State(ctx)
+	if err != nil {
+		return err
+	}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &h.caps)
+	}
+	h.capsJournal = journal
+	return nil
+}
+
 func (h *handler) Step(st *chat.Step) error {
 	h.agent = st.Agent
-	defer func() { st.Compacting(h.compaction) }()
+	defer func() { st.Compacting(h.tail.Compaction()) }()
 	ctx := h.harness.host.Life().Context()
+	if err := h.loadCaps(ctx, st.Head.Journal.Host); err != nil {
+		return err
+	}
 	if err := h.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
 	s := newStep(st, st.Stored)
-	if !h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) != nil && h.compaction != nil {
+	if comp := h.tail.Compaction(); !h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) != nil && comp != nil {
 		h.turn.Open = true
-		h.turn.Compact = cmp.Or(h.compaction.Of().Trigger, chatlog.CompactRequest)
-		h.turn.CompactInput = h.compaction.InputID()
-		h.turn.ReportedCompaction = !h.compaction.Open()
+		h.turn.Compact = cmp.Or(comp.Of().Trigger, chatlog.CompactRequest)
+		h.turn.CompactInput = comp.InputID()
+		h.turn.ReportedCompaction = !comp.Open()
 	}
 	hasExit := slices.ContainsFunc(s.lines, func(r received) bool { return r.Exited != nil })
 	if !hasExit && st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
@@ -232,17 +246,12 @@ func (h *handler) Step(st *chat.Step) error {
 		if s.failed != nil {
 			return s.failed
 		}
-		if err := h.pump(s); err != nil {
+		if err := h.pump(ctx, s); err != nil {
 			return err
 		}
-		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.hasActiveBackground())
+		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.tail.HasActiveBackground(h.agent.ID))
 	}
-	idleCompact := h.turn.Compact == chatlog.CompactIdle || chat.OnlyIdleCompact(s.stored)
-	working := ((h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil) && h.turn.Compact != chatlog.CompactIdle) || ((!s.exited || st.Ending()) && chat.HasWork(s.stored))
-	turned := h.turn.TakeTurned()
-	if working || turned || !idleCompact {
-		st.Report(chat.Activity{Working: working, Turned: turned})
-	}
+	h.turn.ReportActivity(st, h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil, s.exited, false, s.stored)
 	return nil
 }
 
@@ -253,7 +262,7 @@ func (h *handler) take(s *step, got received) error {
 		if h.turn.Open && (h.turn.Own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
 			h.endRun(s, got, h.exitEnd(s, *got.Exited))
 		} else {
-			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, "")
+			h.tail.SetCompaction(s.EndCompaction(h.tail.Compaction(), chatlog.NoticeCompactionFailed, ""))
 		}
 		if got.Exited.Stderr != "" {
 			h.harness.host.Logf("%s: chat %s: agent %s exited %d: %s", h.harness.def.ID(), h.c.ID(), h.agent.ID, got.Exited.Code, got.Exited.Stderr)
@@ -284,6 +293,10 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 			return nil
 		}
 		h.caps = init.AgentCapabilities
+		h.capsJournal = s.Head.Journal.Host
+		if raw, err := json.Marshal(h.caps); err == nil {
+			s.SetState(raw)
+		}
 		return h.openSession(s)
 	case acpconn.MethodSessionNew:
 		session, err := acpconn.DecodeResult[acpconn.NewSessionResult](m)
@@ -395,42 +408,28 @@ func (h *handler) takesInstructionsInSession() bool {
 }
 
 func (h *handler) tools() ([]acpconn.MCPServer, bool) {
-	servers := []acpconn.MCPServer{}
-	hasAttn := false
-	if h.harness.def.HTTPTools {
-		if tools, offered := h.harness.host.ChatTools(h.c.ID()); offered {
-			auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + tools.Credential}
-			servers = append(servers, acpconn.MCPServer{Type: "http", Name: tools.Name, URL: tools.URL, Headers: []acpconn.HTTPHeader{auth}})
-			hasAttn = true
-		}
+	resolved := h.c.Tools()
+	servers := make([]acpconn.MCPServer, 0, len(resolved.Plugins)+1)
+	if resolved.Attn != nil {
+		auth := acpconn.HTTPHeader{Name: "Authorization", Value: "Bearer " + resolved.Attn.Credential}
+		servers = append(servers, acpconn.MCPServer{Type: "http", Name: resolved.Attn.Name, URL: resolved.Attn.URL, Headers: []acpconn.HTTPHeader{auth}})
 	}
-	if plugins := h.harness.host.PluginMCPServers(); len(plugins) > 0 {
-		lookup := harness.UserEnvLookup(h.harness.host)
-		sorted := slices.Clone(plugins)
-		slices.SortFunc(sorted, func(a, b harness.MCPServer) int { return cmp.Compare(a.Name, b.Name) })
-		for _, srv := range sorted {
-			if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
-				continue
+	for _, srv := range resolved.Plugins {
+		if srv.URL != "" {
+			headers := make([]acpconn.HTTPHeader, 0, len(srv.ExpandedHeaders))
+			for _, k := range slices.Sorted(maps.Keys(srv.ExpandedHeaders)) {
+				headers = append(headers, acpconn.HTTPHeader{Name: k, Value: srv.ExpandedHeaders[k]})
 			}
-			switch {
-			case srv.URL != "" && h.harness.def.HTTPTools:
-				expanded := harness.ExpandEnvMap(srv.Headers, lookup)
-				headers := make([]acpconn.HTTPHeader, 0, len(expanded))
-				for _, k := range slices.Sorted(maps.Keys(expanded)) {
-					headers = append(headers, acpconn.HTTPHeader{Name: k, Value: expanded[k]})
-				}
-				servers = append(servers, acpconn.MCPServer{Type: "http", Name: srv.Name, URL: srv.URL, Headers: headers})
-			case srv.Command != "":
-				expanded := harness.ExpandEnvMap(srv.Env, lookup)
-				env := make([]acpconn.EnvVar, 0, len(expanded))
-				for _, k := range slices.Sorted(maps.Keys(expanded)) {
-					env = append(env, acpconn.EnvVar{Name: k, Value: expanded[k]})
-				}
-				servers = append(servers, acpconn.MCPServer{Name: srv.Name, Command: srv.Command, Args: slices.Clone(srv.Args), Env: env})
-			}
+			servers = append(servers, acpconn.MCPServer{Type: "http", Name: srv.Name, URL: srv.URL, Headers: headers})
+			continue
 		}
+		env := make([]acpconn.EnvVar, 0, len(srv.ExpandedEnv))
+		for _, k := range slices.Sorted(maps.Keys(srv.ExpandedEnv)) {
+			env = append(env, acpconn.EnvVar{Name: k, Value: srv.ExpandedEnv[k]})
+		}
+		servers = append(servers, acpconn.MCPServer{Name: srv.Name, Command: srv.Command, Args: srv.Args, Env: env})
 	}
-	return servers, hasAttn
+	return servers, resolved.HasAttn()
 }
 
 func (h *handler) startOver(s *step, at int64) error {
@@ -473,7 +472,7 @@ func (h *handler) exitEnd(s *step, exit chat.Exit) chatlog.End {
 		}
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: "the agent ended before it read these words"}
 	}
-	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()}
+	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.tail.Unreturned(h.agent.ID)}
 }
 
 func failedEnd(err error) chatlog.End {
@@ -532,11 +531,11 @@ func (h *handler) request(s *step, m acpconn.Message, at int64) error {
 	if err != nil {
 		return err
 	}
-	call, err := h.heldCall(s, asked.ToolCall, at)
+	call, savedCall, err := h.heldCall(s, asked.ToolCall, at)
 	if err != nil {
 		return err
 	}
-	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(h.calls[asked.ToolCall.ToolCallID]), "", request, port{h, s})
+	approval.Ask(s.Step, h.harness.host, h.c.ID(), call, lastingSubject(savedCall), "", request, port{h, s})
 	return s.failed
 }
 
@@ -557,24 +556,24 @@ type heldRequest struct {
 	Options []acpconn.PermissionOption `json:"options"`
 }
 
-func (h *handler) heldCall(s *step, asked acpconn.ToolCall, at int64) (string, error) {
-	id := callID(h.agent.ID, asked.ToolCallID)
-	call, known, err := h.call(asked.ToolCallID)
+func (h *handler) heldCall(s *step, asked acpconn.ToolCall, at int64) (string, chatlog.Call, error) {
+	id := chat.CallID(h.agent.ID, asked.ToolCallID)
+	call, known, err := h.tail.Call(h.harness.host.Life().Context(), h.c, id)
 	if err != nil {
-		return "", err
+		return "", chatlog.Call{}, err
 	}
 	if !known {
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
 	}
 	mergeCall(&call, &asked, at)
-	h.calls[asked.ToolCallID] = call
+	h.tail.PutCall(id, call)
 	if known {
 		s.Change(chatlog.Set{ID: id, Data: call})
-		return id, nil
+		return id, call, nil
 	}
 	s.Change(chatlog.Add{ID: id, Data: call})
-	h.newest = chatlog.Entry{ID: id, Data: call}
-	return id, nil
+	h.tail.SetNewest(chatlog.Entry{ID: id, Data: call})
+	return id, call, nil
 }
 
 type port struct {
@@ -602,11 +601,10 @@ func (p port) Answer(request json.RawMessage, d approval.Decision) {
 }
 
 func (p port) Show(id string, a chatlog.Approval) {
-	toolCall, ours := strings.CutPrefix(id, callID(p.h.agent.ID, ""))
-	if !ours {
+	if !strings.HasPrefix(id, chat.CallID(p.h.agent.ID, "")) {
 		return
 	}
-	call, known, err := p.h.call(toolCall)
+	call, known, err := p.h.tail.Call(p.h.harness.host.Life().Context(), p.h.c, id)
 	if err != nil {
 		p.s.failed = err
 		return
@@ -615,7 +613,7 @@ func (p port) Show(id string, a chatlog.Approval) {
 		return
 	}
 	call.Approval = &a
-	p.h.calls[toolCall] = call
+	p.h.tail.PutCall(id, call)
 	p.s.Change(chatlog.Set{ID: id, Data: call})
 }
 
@@ -721,18 +719,20 @@ func (h *handler) chunk(s *step, kind string, u *acpconn.ContentChunk, got recei
 	default:
 		return
 	}
-	if h.newest.Data != nil && h.newest.Data.Kind() == data.Kind() && (u.MessageID == "" || u.MessageID == h.message) {
-		s.Change(chatlog.Append{ID: h.newest.ID, Text: u.Content.Text})
+	newest := h.tail.Newest()
+	if newest.Data != nil && newest.Data.Kind() == data.Kind() && (u.MessageID == "" || u.MessageID == h.message) {
+		s.Change(chatlog.Append{ID: newest.ID, Text: u.Content.Text})
 		return
 	}
 	id := "m/" + h.agent.ID + "/" + itoa(got.End)
 	s.Change(chatlog.Add{ID: id, Data: data})
-	h.newest, h.message = chatlog.Entry{ID: id, Data: data}, u.MessageID
+	h.tail.SetNewest(chatlog.Entry{ID: id, Data: data})
+	h.message = u.MessageID
 }
 
 func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) error {
-	id := callID(h.agent.ID, u.ToolCallID)
-	call, known, err := h.call(u.ToolCallID)
+	id := chat.CallID(h.agent.ID, u.ToolCallID)
+	call, known, err := h.tail.Call(h.harness.host.Life().Context(), h.c, id)
 	if err != nil {
 		return err
 	}
@@ -747,14 +747,14 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 		if s.failed != nil {
 			return s.failed
 		}
-		call = h.calls[u.ToolCallID]
+		call, _, _ = h.tail.Call(h.harness.host.Life().Context(), h.c, id)
 	}
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
 	if call.Status == chatlog.CallRunning || h.turn.Open {
-		h.calls[u.ToolCallID] = call
+		h.tail.PutCall(id, call)
 	} else {
-		delete(h.calls, u.ToolCallID)
+		h.tail.DeleteCall(id)
 	}
 	if running && call.Status == chatlog.CallDone && !movesOrDeletes(call) {
 		h.c.ReportTool(call)
@@ -764,120 +764,71 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 		return nil
 	}
 	s.Change(chatlog.Add{ID: id, Data: call})
-	h.newest = chatlog.Entry{ID: id, Data: call}
+	h.tail.SetNewest(chatlog.Entry{ID: id, Data: call})
 	return nil
 }
 
-func (h *handler) call(toolCall string) (chatlog.Call, bool, error) {
-	if call, ok := h.calls[toolCall]; ok {
-		return call, true, nil
-	}
-	e, found, err := h.c.Log().Entry(h.harness.host.Life().Context(), callID(h.agent.ID, toolCall))
-	if err != nil || !found {
-		return chatlog.Call{}, false, err
-	}
-	call, ok := e.Data.(chatlog.Call)
-	return call, ok, nil
-}
-
-func callID(agent, toolCall string) string { return "c/" + agent + "/" + toolCall }
-
-func (h *handler) catchUp(ctx context.Context, owed int64) (string, error) {
-	_, hasAttn := h.tools()
-	return chat.CatchUp(ctx, h.c.Log(), owed, hasAttn)
-}
-
-func (h *handler) pump(s *step) error {
-	if s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own) {
-		_, err := h.turn.Cancel(s.Step, s.stored,
-			func() { approval.Cancel(s.Step, port{h, s}) },
-			func() (bool, error) {
-				if s.failed != nil {
-					return false, s.failed
+func (h *handler) pump(ctx context.Context, s *step) error {
+	return h.turn.Pump(ctx, s.Step, &s.stored, chat.PumpOptions{
+		Ready:        s.session != "" && s.waiting(setupMethods...) == nil,
+		ActiveTurn:   s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own),
+		StopOnSwitch: true,
+		CancelHolds:  func() { approval.Cancel(s.Step, port{h, s}) },
+		SendCancel: func() (bool, error) {
+			if s.failed != nil {
+				return false, s.failed
+			}
+			return true, s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
+		},
+		Reconcile: func(drift chat.Drift, hasInput, isCompact bool) (chat.ReconcilePlan, error) {
+			return h.reconcile(s, drift, hasInput, isCompact)
+		},
+		Send: func(in chatlog.Input, plan chat.ReconcilePlan, catchUp string) error {
+			var prompt []acpconn.ContentBlock
+			if in.Compact != "" {
+				prompt = []acpconn.ContentBlock{acpconn.TextBlock(chat.CompactCommand)}
+			} else {
+				if plan.Action == chat.InjectPrompt {
+					prompt = append(prompt, acpconn.TextBlock(plan.Instructions))
+					applied := s.Applied
+					applied.Instructed = true
+					applied.InstructionsVersion = s.Desired.InstructionsVersion
+					applied.InstructionsInSession = false
+					applied.DesiredGen = s.Head.DesiredGen
+					s.SetApplied(applied)
 				}
-				return true, s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
-			},
-		)
-		if err != nil {
-			return err
-		}
-		return s.failed
-	}
-	if s.Switching() {
-		if !s.Ending() {
-			s.Stop()
-		}
-		return nil
-	}
-	if s.session == "" || s.waiting(setupMethods...) != nil || s.Ending() {
-		return nil
-	}
-	stored := s.stored
-	hasInput := len(stored) > 0
-	var in chatlog.Input
-	if hasInput {
-		in = stored[0]
-		if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
-			in = *interrupt
-		}
-	}
-	plan, err := s.Reconcile(hasInput, hasInput && in.Compact != "", func(drift chat.Drift) (chat.ReconcilePlan, error) {
-		return h.reconcile(s, drift, hasInput, hasInput && in.Compact != "")
-	})
-	if err != nil {
-		return err
-	}
-	if plan.Action == chat.Converging || plan.Action == chat.RestartWhenIdle || !hasInput {
-		return nil
-	}
-	var prompt []acpconn.ContentBlock
-	if in.Compact != "" {
-		prompt = []acpconn.ContentBlock{acpconn.TextBlock(chat.CompactCommand)}
-	} else {
-		if plan.Action == chat.InjectPrompt {
-			prompt = append(prompt, acpconn.TextBlock(plan.Instructions))
-			applied := s.Applied
-			applied.Instructed = true
-			applied.InstructionsVersion = s.Desired.InstructionsVersion
-			applied.DesiredGen = s.Head.DesiredGen
-			s.SetApplied(applied)
-		}
-		if owed := s.Head.Owed; owed != nil {
-			told, err := h.catchUp(h.harness.host.Life().Context(), *owed)
-			if err != nil {
+				if catchUp != "" {
+					prompt = append(prompt, acpconn.TextBlock(catchUp))
+				}
+				prompt = append(prompt, acpconn.TextBlock(in.Text))
+			}
+			if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
 				return err
 			}
-			if told != "" {
-				prompt = append(prompt, acpconn.TextBlock(told))
-			}
-			s.SetCaughtUp()
-		}
-		prompt = append(prompt, acpconn.TextBlock(in.Text))
-	}
-	if err := s.call(acpconn.MethodSessionPrompt, acpconn.PromptParams{SessionID: s.session, Prompt: prompt}, in.ID); err != nil {
-		return err
-	}
-	pausepoint.At(pausepoint.ACPPromptOwed)
-	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
-	s.stored = slices.DeleteFunc(slices.Clone(stored), func(item chatlog.Input) bool { return item.ID == in.ID })
-	h.openRun(s, in, h.c.Now())
-	if in.Compact == "" {
-		h.harness.host.Events().Prompt(harness.FromSession(h.c.ID()), h.harness.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
-	}
-	return nil
+			pausepoint.At(pausepoint.ACPPromptOwed)
+			return nil
+		},
+		BeforeBegin: func(in chatlog.Input, at int64) { h.prepareRun(s, in, at) },
+		OnUserEntry: func(e chatlog.Entry) { h.tail.SetNewest(e) },
+		AfterSend:   func(chatlog.Input) { h.afterStop = false },
+	})
 }
 
-func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
+func (h *handler) prepareRun(s *step, in chatlog.Input, at int64) {
 	if in.Compact != "" {
 		before := h.beforeTokens()
 		h.usage = nil
 		h.awaitingSize = false
-		h.compaction = s.StartCompactionFor(h.agent.ID, "in/"+in.ID, at, chatlog.NoticeCompacting, chatlog.Compaction{Trigger: in.Compact, Before: before})
+		h.tail.SetCompaction(s.StartCompactionFor(h.agent.ID, "in/"+in.ID, at, chatlog.NoticeCompacting, chatlog.Compaction{Trigger: in.Compact, Before: before}))
 	} else {
 		h.awaitingSize = false
 	}
+}
+
+func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
+	h.prepareRun(s, in, at)
 	if added, ok := h.turn.Begin(s.Step, in, at); ok {
-		h.newest = added
+		h.tail.SetNewest(added)
 	}
 	h.afterStop = false
 }
@@ -888,99 +839,19 @@ func (h *handler) endRun(s *step, got received, end chatlog.End) {
 	if h.turn.Open && h.turn.Compact != "" {
 		h.finishCompactRun(s, &end)
 	} else {
-		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, "")
+		h.tail.SetCompaction(s.EndCompaction(h.tail.Compaction(), chatlog.NoticeCompactionFailed, ""))
 	}
 	quiet := h.turn.Compact == chatlog.CompactIdle
-	id := "end/" + h.agent.ID + "/" + itoa(got.End)
-	if got.Exited != nil {
-		id = "end/" + h.agent.ID + "/exit"
-	}
-	h.newest = h.turn.Finish(s.Step, id, end, got.At, h.harness.def.ID(), quiet)
+	h.tail.SetNewest(h.turn.Finish(s.Step, chat.EndID(h.agent.ID, got.Received), end, got.At, h.harness.def.ID(), quiet))
 	h.afterStop = end.Outcome == chatlog.Interrupted
-	for toolCall, call := range h.calls {
-		if call.Status != chatlog.CallRunning {
-			delete(h.calls, toolCall)
-		}
-	}
-}
-
-func (h *handler) hasActiveBackground() bool {
-	for _, call := range h.calls {
-		if call.Task != "" && call.Status == chatlog.CallRunning {
-			return true
-		}
-	}
-	return false
-}
-
-func (h *handler) unreturned() []string {
-	var ids []string
-	for toolCall, call := range h.calls {
-		if call.Status == chatlog.CallRunning {
-			ids = append(ids, callID(h.agent.ID, toolCall))
-		}
-	}
-	return ids
+	h.tail.ForgetReturned()
 }
 
 func (h *handler) sync(ctx context.Context, position int64) error {
-	if !h.loaded {
-		h.loaded, h.seen = true, position
-		if err := h.load(ctx); err != nil {
-			return err
-		}
-		h.c.ReportUsage(ctx)
-		return nil
-	}
-	if position <= h.seen {
-		return nil
-	}
-	read, err := h.c.Log().Changed(ctx, h.seen)
-	if err != nil {
-		return err
-	}
-	ended, answered := false, false
-	for _, e := range read.Entries {
-		h.observe(e)
-		if end, ok := e.Data.(chatlog.End); ok {
-			ended, answered = true, answered || end.Outcome == chatlog.Answered
-		}
-	}
-	h.seen = read.Position
-	if answered {
-		h.harness.host.Events().Replied(h.c.ID())
-	}
-	if ended {
-		h.c.ReportUsage(ctx)
-	}
-	return nil
-}
-
-func (h *handler) load(ctx context.Context) error {
-	var err error
-	if h.commands, err = chat.CommandsOf(ctx, h.c.Log(), string(h.harness.def.ID())); err != nil {
-		return err
-	}
-	if h.agent.ID != "" {
-		prefix := callID(h.agent.ID, "")
-		calls, err := h.c.Log().EntriesWithPrefix(ctx, prefix)
-		if err != nil {
-			return err
-		}
-		for _, e := range calls.Entries {
-			if call, ok := e.Data.(chatlog.Call); ok && call.Status == chatlog.CallRunning {
-				if toolCall, ours := strings.CutPrefix(e.ID, prefix); ours {
-					h.calls[toolCall] = call
-				}
-			}
-		}
-	}
-	var run []chatlog.Entry
-	ended := false
 	contextKnown := false
-	checkContext := func(e chatlog.Entry) {
+	checkContext := func(e chatlog.Entry) bool {
 		if contextKnown {
-			return
+			return false
 		}
 		switch d := e.Data.(type) {
 		case chatlog.End:
@@ -994,95 +865,40 @@ func (h *handler) load(ctx context.Context) error {
 				contextKnown = true
 			}
 		}
+		return !contextKnown
 	}
-	before := int64(0)
-	for {
-		page, err := h.c.Log().Page(ctx, before, chat.PageSize)
-		if err != nil {
-			return err
-		}
-		h.seen = max(h.seen, page.Position)
-		for i := len(page.Entries) - 1; i >= 0; i-- {
-			e := page.Entries[i]
-			if ended {
-				checkContext(e)
-				if contextKnown {
-					return nil
+	return h.tail.Sync(ctx, h.c, h.agent.ID, position, &h.turn, chat.TailOptions{
+		OpenOnOutput:     true,
+		LoadRunningCalls: true,
+		LoadContinue:     checkContext,
+		OnObserve: func(e chatlog.Entry, seqAdvanced bool) {
+			if call, ok := e.Data.(chatlog.Call); ok && h.agent.ID != "" && strings.HasPrefix(e.ID, chat.CallID(h.agent.ID, "")) {
+				if h.turn.Open && call.Approval != nil && call.Approval.State == chatlog.ApprovalRefused {
+					h.turn.Refused = true
 				}
-				continue
 			}
-			run = append(run, e)
-			switch e.Data.(type) {
-			case chatlog.User, chatlog.End:
-				h.observeAll(run)
-				for _, re := range run {
-					checkContext(re)
+			if comp, ok := chat.RecoverCompaction(h.agent.ID, e); ok {
+				compacted := comp.Event() == chatlog.NoticeCompacted
+				h.awaitingSize = compacted && comp.Of().After == 0
+				if compacted {
+					h.lastUsed = comp.Of().After
 				}
-				if contextKnown {
-					return nil
+			}
+			if !seqAdvanced {
+				return
+			}
+			switch d := e.Data.(type) {
+			case chatlog.User:
+				h.awaitingSize = false
+				h.afterStop = false
+			case chatlog.End:
+				h.afterStop = d.Outcome == chatlog.Interrupted
+				if d.Context != nil {
+					h.lastUsed = d.Context.Used
 				}
-				ended = true
 			}
-		}
-		if len(page.Entries) < chat.PageSize {
-			if !ended {
-				h.observeAll(run)
-			}
-			return nil
-		}
-		before = page.Entries[0].Seq
-	}
-}
-
-func (h *handler) observeAll(run []chatlog.Entry) {
-	for j := len(run) - 1; j >= 0; j-- {
-		h.observe(run[j])
-	}
-}
-
-func (h *handler) observe(e chatlog.Entry) {
-	if call, ok := e.Data.(chatlog.Call); ok {
-		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
-			if call.Status == chatlog.CallRunning {
-				h.calls[toolCall] = call
-			} else {
-				delete(h.calls, toolCall)
-			}
-			if h.turn.Open && call.Approval != nil && call.Approval.State == chatlog.ApprovalRefused {
-				h.turn.Refused = true
-			}
-		}
-	}
-	if c, ok := chat.RecoverCompaction(h.agent.ID, e); ok {
-		compacted := c.Event() == chatlog.NoticeCompacted
-		h.compaction, h.awaitingSize = c, compacted && c.Of().After == 0
-		if compacted {
-			h.lastUsed = c.Of().After
-		}
-	}
-	if e.Seq <= h.last {
-		return
-	}
-	h.last = e.Seq
-	h.newest = e
-	h.turn.Observe(e, true)
-	switch d := e.Data.(type) {
-	case chatlog.User:
-		h.awaitingSize = false
-		h.afterStop = false
-	case chatlog.End:
-		h.afterStop = d.Outcome == chatlog.Interrupted
-		if d.Context != nil {
-			h.lastUsed = d.Context.Used
-		}
-	case chatlog.Notice:
-		if d.Model != nil && d.Model.Harness != "" && d.Model.Harness != string(h.harness.def.ID()) {
-			h.commands = nil
-		}
-		if d.Event == chatlog.NoticeCommands && d.Commands != nil && (d.Commands.Harness == "" || d.Commands.Harness == string(h.harness.def.ID())) {
-			h.commands = d.Commands.Items
-		}
-	}
+		},
+	})
 }
 
 func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
@@ -1092,7 +908,7 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	}
 	if u.Title != nil {
 		if c.Tool == chatlog.ToolOther {
-			if server, tool, ok := parseMCPTitle(*u.Title); ok {
+			if server, tool, ok := chat.ParseMCPName(*u.Title); ok {
 				c.Server, c.Title = server, tool
 			} else {
 				c.Title = *u.Title
@@ -1144,18 +960,6 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 	if diff != nil {
 		c.Diff = diff
 	}
-}
-
-func parseMCPTitle(title string) (server, tool string, ok bool) {
-	rest, found := strings.CutPrefix(title, "mcp__")
-	if !found {
-		return "", "", false
-	}
-	server, tool, found = strings.Cut(rest, "__")
-	if !found || server == "" || tool == "" {
-		return "", "", false
-	}
-	return server, tool, true
 }
 
 func toolKind(kind string) chatlog.ToolKind {
@@ -1213,15 +1017,16 @@ func (h *handler) started(s *step, got received, options []acpconn.ConfigOption,
 		DesiredGen:            s.Applied.DesiredGen,
 		InstructionsInSession: meta.InstructionsInSess,
 	}
-	if isNew {
+	switch {
+	case isNew:
 		applied.Instructed = meta.Instructed
 		if meta.Instructed {
 			applied.InstructionsVersion = meta.InstructionsVersion
 		}
-	} else if meta.InstructionsInSess {
+	case meta.InstructionsInSess:
 		applied.Instructed = meta.Instructed
 		applied.InstructionsVersion = meta.InstructionsVersion
-	} else {
+	case s.Applied.Harness == h.harness.def.ID():
 		applied.Instructed = s.Applied.Instructed
 		applied.InstructionsVersion = s.Applied.InstructionsVersion
 	}
@@ -1245,7 +1050,9 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 	if s.waiting(acpconn.MethodSetConfigOption) != nil {
 		return chat.ReconcilePlan{Action: chat.Converging}, nil
 	}
-	if drift.Tools && s.Applied.Agent == h.agent.ID && (s.session == "" || h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession) {
+	canRestart := s.session == "" || h.caps.SessionCapabilities.Resume != nil || h.caps.LoadSession
+	takesInSession := s.Applied.InstructionsInSession || h.takesInstructionsInSession()
+	if s.Applied.Agent == h.agent.ID && canRestart && (drift.Tools || (drift.Instructions && takesInSession)) {
 		return chat.ReconcilePlan{Action: chat.RestartWhenIdle}, nil
 	}
 	if s.config.option(acpconn.CategoryModel) != nil {
@@ -1268,13 +1075,13 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 		}
 	}
 	if drift.Instructions && hasInput && !isCompact {
-		_, hasAttn := h.tools()
-		if text := h.harness.host.Sessions().Instructions(h.c.ID(), hasAttn); text != "" {
+		if text := h.harness.host.Sessions().Instructions(h.c.ID(), h.c.Tools().HasAttn()); text != "" {
 			return chat.ReconcilePlan{Action: chat.InjectPrompt, Instructions: text}, nil
 		}
 		applied := s.Applied
 		applied.Instructed = true
 		applied.InstructionsVersion = s.Desired.InstructionsVersion
+		applied.InstructionsInSession = false
 		s.SetApplied(applied)
 	}
 	return chat.ReconcilePlan{Action: chat.Converged}, nil
@@ -1297,17 +1104,11 @@ func (h *handler) availableCommands(s *step, u *acpconn.AvailableCommandsUpdate,
 			Hint:        hint,
 		})
 	}
-	if slices.Equal(h.commands, cmds) {
-		return
-	}
 	s.notes++
 	id := fmt.Sprintf("cmds/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
-	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{
-		Event:    chatlog.NoticeCommands,
-		Commands: &chatlog.SlashCommands{Harness: string(h.harness.def.ID()), Items: cmds},
-		At:       got.At,
-	}})
-	h.commands = cmds
+	if !h.tail.SetCommands(s.Step, id, h.harness.def.ID(), cmds, got.At) {
+		s.notes--
+	}
 }
 
 func (h *handler) modelNotice(s *step, got received, model chatlog.Model, text string) *chatlog.Add {

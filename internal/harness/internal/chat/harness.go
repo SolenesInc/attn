@@ -153,6 +153,7 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		c.disarmCompactTimer()
 		return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
 	}
+	_, _ = c.syncDesired(ctx)
 	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
@@ -180,6 +181,7 @@ func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Cu
 		c.clearStartRefusal()
 		batch.StoppedAt = ptr(int64(0))
 	}
+	_, _ = c.syncDesired(ctx)
 	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}

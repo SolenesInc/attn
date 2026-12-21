@@ -252,10 +252,7 @@ func (h hostSessions) LaunchInfo(id harness.SessionID, agent harness.ID) harness
 	}
 }
 func (h hostSessions) InstructionsVersion(id harness.SessionID) int {
-	if b, ok := h.d.botOfSession(protocol.SessionID(id)); ok {
-		return b.InstructionsVersion
-	}
-	return 0
+	return h.d.instructionsVersion(protocol.SessionID(id))
 }
 
 func (h hostSessions) Instructions(id harness.SessionID, agentTools bool) string {

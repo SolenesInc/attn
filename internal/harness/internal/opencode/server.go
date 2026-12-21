@@ -17,13 +17,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/launchenv"
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/unixsock"
 )
 
@@ -56,17 +54,13 @@ func serverTerminal(profile string) harness.TerminalID {
 	return server.TerminalID(serverTerminalPrefix, profile)
 }
 
-func runsServer(t harness.TerminalID) bool {
-	return strings.HasPrefix(string(t), serverTerminalPrefix)
-}
-
 var (
 	errServerDied     = errors.New("server exited")
 	errServerReplaced = errors.New("server replaced")
 )
 
 type serverEntry struct {
-	inst     *server.Instance
+	inst     *server.Instance[*serverEntry]
 	profile  string
 	terminal harness.TerminalID
 	mu       sync.Mutex
@@ -75,10 +69,7 @@ type serverEntry struct {
 }
 
 func (r *runtime) acquireHold(s *serverEntry) func() {
-	return s.inst.AcquireLease(func() {
-		r.idleSoon(s.profile)
-		r.sup.ReconcileWhenQuiet(s.profile)
-	})
+	return r.sup.AcquireLeaseOn(s.inst)
 }
 
 func (s *serverEntry) held() bool { return s.inst.HasLeases() }
@@ -149,15 +140,7 @@ func (r *runtime) profileDir(profile string) string {
 func (r *runtime) observerDir() string { return filepath.Join(r.dir(), "observer") }
 
 func (r *runtime) server(profile string) *serverEntry {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	s := r.servers[profile]
-	if s == nil {
-		inst := r.sup.Instance(profile)
-		s = &serverEntry{inst: inst, profile: profile, terminal: inst.Terminal}
-		r.servers[profile] = s
-	}
-	return s
+	return r.sup.Instance(profile).State
 }
 
 func (r *runtime) desiredSpec(profile string) (server.Spec, bool) {
@@ -169,32 +152,36 @@ func (r *runtime) desiredSpec(profile string) (server.Spec, bool) {
 	return server.Spec{Binary: binary, ConfigHash: server.Digest(r.serverEnv(s)...)}, true
 }
 
-func (r *runtime) swapDrifted(inst *server.Instance, desired server.Spec, now bool) error {
-	s := r.server(inst.Profile)
-	inst.EnsureMu.Lock()
-	defer inst.EnsureMu.Unlock()
-	if !now && (inst.HasLeases() || r.hasSession(inst.Profile)) {
-		return nil
-	}
-	if !now && !inst.Drifted(desired) && !inst.Restart().Requested {
-		return nil
-	}
+func (r *runtime) swapDrifted(inst *server.Instance[*serverEntry], desired server.Spec, _ bool, _ any) (func(), error) {
+	s := inst.State
 	ctx, cancel := context.WithTimeout(context.Background(), serverCallLimit)
 	defer cancel()
 	if !r.sup.Running(ctx, inst.Terminal) {
 		s.clear(errServerReplaced)
 		inst.ClearRequested()
-		return nil
+		return nil, nil
 	}
+	for _, t := range r.viewsOf(inst.Profile) {
+		r.closeView(t)
+	}
+	if err := r.terminals.Remove(ctx, inst.Terminal); err != nil {
+		return nil, err
+	}
+	s.clear(errServerReplaced)
+	inst.ClearRequested()
+	r.host.Logf("opencode: stopped the drifted server of profile %s once quiet; the next session starts %s with attn's current configuration", profileLabel(inst.Profile), desired.Binary)
+	return nil, nil
+}
+
+func (r *runtime) stopIdle(ctx context.Context, inst *server.Instance[*serverEntry]) error {
 	for _, t := range r.viewsOf(inst.Profile) {
 		r.closeView(t)
 	}
 	if err := r.terminals.Remove(ctx, inst.Terminal); err != nil {
 		return err
 	}
-	s.clear(errServerReplaced)
-	inst.ClearRequested()
-	r.host.Logf("opencode: stopped the drifted server of profile %s once quiet; the next session starts %s with attn's current configuration", profileLabel(inst.Profile), desired.Binary)
+	inst.State.released()
+	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profileLabel(inst.Profile))
 	return nil
 }
 
@@ -234,17 +221,12 @@ func (r *runtime) reloadModels(ctx context.Context, profile string) error {
 	if profile != "" {
 		return r.reloadServer(ctx, r.server(profile))
 	}
-	r.mu.Lock()
-	servers := make([]*serverEntry, 0, len(r.servers))
-	for p, s := range r.servers {
-		if p != machineScope {
-			servers = append(servers, s)
+	for _, inst := range r.sup.All() {
+		if inst.Profile == machineScope {
+			continue
 		}
-	}
-	r.mu.Unlock()
-	for _, s := range servers {
-		if err := r.reloadServer(ctx, s); err != nil {
-			r.host.Logf("opencode: reload configuration of profile %s's server: %v", profileLabel(s.profile), err)
+		if err := r.reloadServer(ctx, inst.State); err != nil {
+			r.host.Logf("opencode: reload configuration of profile %s's server: %v", profileLabel(inst.Profile), err)
 		}
 	}
 	return nil
@@ -276,44 +258,67 @@ func (r *runtime) ensureLocked(ctx context.Context, profile, configured string, 
 	if err != nil {
 		return endpoint{}, func() {}, err
 	}
-	s := r.server(profile)
-	s.inst.EnsureMu.Lock()
-	defer s.inst.EnsureMu.Unlock()
-	at, live, err := r.live(ctx, s)
+	var resolved endpoint
+	_, release, err := r.sup.Ensure(ctx, profile, server.EnsureOps[*serverEntry]{
+		Adopt: func(ctx context.Context, inst *server.Instance[*serverEntry], _ bool) (server.AdoptOutcome, error) {
+			s := inst.State
+			at, live, err := r.live(ctx, s)
+			if err != nil {
+				return server.AdoptRestart, err
+			}
+			if !live {
+				return server.AdoptRestart, nil
+			}
+			if at.Binary == "" {
+				at.Binary = binary
+				s.set(at)
+			}
+			desired := server.Spec{Binary: binary, ConfigHash: server.Digest(r.serverEnv(s)...)}
+			if at.Binary != desired.Binary || at.Config != desired.ConfigHash {
+				if r.usedBesides(s, user) {
+					r.host.Logf("opencode: the server of profile %s keeps %s and its configuration until no other session uses it; %s waits", profileLabel(profile), at.Binary, binary)
+					resolved = at
+					return server.AdoptReady, nil
+				}
+				r.host.Logf("opencode: replacing the server of profile %s, which runs %s, with %s and attn's current configuration", profileLabel(profile), at.Binary, binary)
+				s.clear(errServerReplaced)
+				return server.AdoptRestart, nil
+			}
+			resolved = at
+			return server.AdoptReady, nil
+		},
+		Start: func(ctx context.Context, inst *server.Instance[*serverEntry]) error {
+			return r.start(ctx, inst.State, binary)
+		},
+		Probe: func(ctx context.Context, inst *server.Instance[*serverEntry]) (bool, error) {
+			s := inst.State
+			at, err := r.readEndpoint(s.profile)
+			if err != nil {
+				return false, err
+			}
+			if err := verify(ctx, at); err != nil {
+				return false, err
+			}
+			r.connected(s, at)
+			r.sweep(ctx, s, at)
+			resolved = at
+			return true, nil
+		},
+		FormatExited: func(inst *server.Instance[*serverEntry], _ error) error {
+			return fmt.Errorf("the OpenCode server of profile %s exited before answering; run `opencode serve --stdio` yourself to see why", profileLabel(inst.Profile))
+		},
+		FormatTimeout: func(inst *server.Instance[*serverEntry], err error) error {
+			return fmt.Errorf("the OpenCode server of profile %s did not answer within %s: %w", profileLabel(inst.Profile), serverStartLimit, err)
+		},
+		OnProbeFailed: func(inst *server.Instance[*serverEntry], _ bool, _ error) {
+			r.idleSoon(inst.Profile)
+		},
+		AcquireLease: hold,
+	})
 	if err != nil {
 		return endpoint{}, func() {}, err
 	}
-	if live && at.Binary == "" {
-		at.Binary = binary
-		s.set(at)
-	}
-	desired := server.Spec{Binary: binary, ConfigHash: server.Digest(r.serverEnv(s)...)}
-	if live && (at.Binary != desired.Binary || at.Config != desired.ConfigHash) {
-		if r.usedBesides(s, user) {
-			r.host.Logf("opencode: the server of profile %s keeps %s and its configuration until no other session uses it; %s waits", profileLabel(profile), at.Binary, binary)
-			if hold {
-				return at, r.acquireHold(s), nil
-			}
-			return at, func() {}, nil
-		}
-		r.host.Logf("opencode: replacing the server of profile %s, which runs %s, with %s and attn's current configuration", profileLabel(profile), at.Binary, binary)
-		s.clear(errServerReplaced)
-		live = false
-	}
-	if !live {
-		if err := r.start(ctx, s, binary); err != nil {
-			return endpoint{}, func() {}, err
-		}
-		at, err = r.await(ctx, s)
-		if err != nil {
-			r.idleSoon(profile)
-			return endpoint{}, func() {}, err
-		}
-	}
-	if hold {
-		return at, r.acquireHold(s), nil
-	}
-	return at, func() {}, nil
+	return resolved, release, nil
 }
 
 func (r *runtime) live(ctx context.Context, s *serverEntry) (endpoint, bool, error) {
@@ -487,7 +492,8 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	address, err := os.OpenFile(filepath.Join(staging, "address.json"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	addressPath := filepath.Join(staging, "address.json")
+	address, err := os.OpenFile(addressPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -510,42 +516,35 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 	if err != nil {
 		return err
 	}
-	refusal := &bytes.Buffer{}
+	refusal := server.NewTailBuffer(0)
 	cmd.Stdout, cmd.Stderr = address, refusal
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	exited := make(chan error, 1)
-	if !r.host.Life().Go("opencodeBootstrapWait", func() { exited <- cmd.Wait() }) {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	err = server.RunSubprocess(ctx, cmd, server.SubprocessConfig{
+		Host:         r.host,
+		WaitName:     "opencodeBootstrapWait",
+		StartTimeout: serverStartLimit,
+		Poll: func(context.Context) (bool, error) {
+			printed, err := os.ReadFile(addressPath)
+			return err == nil && bytes.HasSuffix(printed, []byte("\n")), err
+		},
+		Stop: func(int) { _ = stdin.Close() },
+		OnExited: func(waitErr error) error {
+			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", waitErr, server.LastLine(refusal.String()))
+		},
+		OnTimeout: func(lastErr error) error {
+			return fmt.Errorf("OpenCode did not open its database within %s: %w", serverStartLimit, cmp.Or(lastErr, ctx.Err()))
+		},
+		OnStopFail: func(waitErr error) error {
+			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", waitErr, server.LastLine(refusal.String()))
+		},
+		OnStopTimeout: func() error {
+			return fmt.Errorf("OpenCode did not exit within %s after attn closed its input", serverStartLimit)
+		},
+	})
+	if errors.Is(err, server.ErrStopping) {
 		return errStopping
 	}
-	ctx, cancel := context.WithTimeout(ctx, serverStartLimit)
-	defer cancel()
-	for answered := false; !answered; {
-		select {
-		case err := <-exited:
-			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", err, server.LastLine(refusal.String()))
-		case <-ctx.Done():
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			<-exited
-			return fmt.Errorf("OpenCode did not open its database within %s: %w", serverStartLimit, ctx.Err())
-		case <-time.After(25 * time.Millisecond):
-		}
-		printed, err := os.ReadFile(filepath.Join(staging, "address.json"))
-		answered = err == nil && bytes.HasSuffix(printed, []byte("\n"))
-	}
-	_ = stdin.Close()
-	select {
-	case err := <-exited:
-		if err != nil {
-			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", err, server.LastLine(refusal.String()))
-		}
-	case <-ctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		<-exited
-		return fmt.Errorf("OpenCode did not exit within %s after attn closed its input", serverStartLimit)
+	if err != nil {
+		return err
 	}
 	if _, err := os.Stat(filepath.Join(staging, "opencode.db")); err != nil {
 		return fmt.Errorf("OpenCode exited without creating its database: %w", err)
@@ -556,34 +555,6 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 		}
 	}
 	return nil
-}
-
-func (r *runtime) await(ctx context.Context, s *serverEntry) (endpoint, error) {
-	deadline := time.Now().Add(serverStartLimit)
-	for {
-		at, err := r.readEndpoint(s.profile)
-		if err == nil {
-			if err = verify(ctx, at); err == nil {
-				r.connected(s, at)
-				r.sweep(ctx, s, at)
-				return at, nil
-			}
-		}
-		if ctx.Err() != nil {
-			return endpoint{}, ctx.Err()
-		}
-		if !r.running(ctx, s.terminal) {
-			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s exited before answering; run `opencode serve --stdio` yourself to see why", profileLabel(s.profile))
-		}
-		if time.Now().After(deadline) {
-			return endpoint{}, fmt.Errorf("the OpenCode server of profile %s did not answer within %s: %w", profileLabel(s.profile), serverStartLimit, err)
-		}
-		select {
-		case <-ctx.Done():
-			return endpoint{}, ctx.Err()
-		case <-time.After(25 * time.Millisecond):
-		}
-	}
 }
 
 func (r *runtime) sweep(ctx context.Context, s *serverEntry, at endpoint) {
@@ -659,35 +630,7 @@ func (r *runtime) writeObserver() error {
 }
 
 func (r *runtime) release(profile string) {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
-	if s == nil {
-		return
-	}
-	s.inst.EnsureMu.Lock()
-	defer s.inst.EnsureMu.Unlock()
-	if r.hasSession(profile) {
-		return
-	}
-	defer pausepoint.At(pausepoint.OpenCodeServerIdle)
-	if s.held() {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), serverCallLimit)
-	defer cancel()
-	if !r.running(ctx, s.terminal) {
-		return
-	}
-	for _, t := range r.viewsOf(profile) {
-		r.closeView(t)
-	}
-	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
-		r.host.Logf("opencode: stop the server of profile %s: %v", profileLabel(profile), err)
-		return
-	}
-	s.released()
-	r.host.Logf("opencode: stopped the server of profile %s; nothing uses it", profileLabel(profile))
+	r.sup.ReleaseIfIdle(profile)
 }
 
 func (r *runtime) serves(profile string) bool {
@@ -720,40 +663,21 @@ func (r *runtime) launched(id harness.SessionID) bool {
 	return agent == ID && kind == harness.Terminal && lifetime == harness.InServer
 }
 
-func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
-	inst := r.sup.ByTerminal(t)
-	var exited *serverEntry
-	if inst != nil {
-		inst.MarkExited()
-		exited = r.server(inst.Profile)
-	}
-	answered := false
-	if exited != nil {
-		exited.inst.EnsureMu.Lock()
-		defer exited.inst.EnsureMu.Unlock()
-		_, answered = exited.endpoint()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	if r.running(ctx, t) {
-		return
-	}
-	if err := r.terminals.RemoveExited(ctx, t, e); err != nil {
-		r.host.Logf("opencode: remove the exited server terminal %s: %v", t, err)
-	}
-	if exited == nil {
-		return
-	}
+func (r *runtime) onServerExit(_ context.Context, inst *server.Instance[*serverEntry]) func() {
+	exited := inst.State
+	_, answered := exited.endpoint()
 	exited.clear(errServerDied)
 	if !answered || r.host.Life().Context().Err() != nil {
-		return
+		return nil
 	}
 	views := r.viewsOf(exited.profile)
 	if len(views) == 0 {
-		return
+		return nil
 	}
-	r.host.Logf("opencode: the server of profile %s exited; relaunching its %d terminals on a new one", profileLabel(exited.profile), len(views))
-	r.host.Life().Go("opencodeServerLost", func() { r.relaunch(views) })
+	return func() {
+		r.host.Logf("opencode: the server of profile %s exited; relaunching its %d terminals on a new one", profileLabel(exited.profile), len(views))
+		r.host.Life().Go("opencodeServerLost", func() { r.relaunch(views) })
+	}
 }
 
 func (r *runtime) serverMissing(ctx context.Context, profile string) {
@@ -807,21 +731,5 @@ func (r *runtime) relaunchOrphans(ctx context.Context) {
 }
 
 func (r *runtime) relaunch(terminals []harness.TerminalID) {
-	for _, t := range terminals {
-		session, shown := r.host.Sessions().Showing(t)
-		if !shown {
-			continue
-		}
-		info, supported, err := r.terminals.Info(context.Background(), t)
-		if !supported {
-			continue
-		}
-		if err == nil {
-			err = r.host.Sessions().Reload(session, int(info.Cols), int(info.Rows))
-		}
-		if err != nil {
-			r.host.Logf("opencode: relaunch terminal %s after its server exited: %v", t, err)
-			r.host.Sessions().LaunchUnconfirmed(session, fmt.Sprintf("OpenCode's server exited and attn could not relaunch this terminal: %v", err))
-		}
-	}
+	server.ReloadTerminals(r.host, "opencode", terminals, "OpenCode's server exited")
 }

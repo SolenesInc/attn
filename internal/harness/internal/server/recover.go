@@ -2,9 +2,39 @@ package server
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/victorarias/attn/internal/harness"
 )
+
+func ReloadTerminals(host harness.Host, name string, terminals []harness.TerminalID, reason string) {
+	for _, t := range terminals {
+		session, shown := host.Sessions().Showing(t)
+		if !shown {
+			continue
+		}
+		ReloadTerminal(host, name, t, session, reason)
+	}
+}
+
+func ReloadTerminal(host harness.Host, name string, terminal harness.TerminalID, session harness.SessionID, reason string) bool {
+	if session == "" {
+		return false
+	}
+	info, supported, err := host.Terminals().Info(context.Background(), terminal)
+	if !supported {
+		return false
+	}
+	if err == nil {
+		err = host.Sessions().Reload(session, int(info.Cols), int(info.Rows))
+	}
+	if err != nil {
+		host.Logf("%s: relaunch terminal %s (%s): %v", name, terminal, reason, err)
+		host.Sessions().LaunchUnconfirmed(session, fmt.Sprintf("%s and attn could not relaunch this terminal: %v", reason, err))
+		return false
+	}
+	return true
+}
 
 func RecoverProcesses(ctx context.Context, h harness.Host, name string,
 	terminal func(profile string) harness.TerminalID,

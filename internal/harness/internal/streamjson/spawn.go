@@ -1,13 +1,10 @@
 package streamjson
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
-	"slices"
-	"strings"
 
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
@@ -68,10 +65,11 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	if err != nil {
 		return claudesdk.Options{}, model{}, err
 	}
-	tools, offered := m.h.host.ChatTools(m.c.ID())
+	tools := m.c.Tools()
+	offered := tools.HasAttn()
 	inAttn := launchenv.Agent{Name: string(def.ID()), Caller: string(harness.ChatAnchor(m.c.ID())), Attn: launchenv.ActiveAttnExecutable(), Routing: m.h.host.SpawnRoutingEnv()}
 	if offered {
-		inAttn.Own = []string{harness.AgentCredentialEnv + "=" + tools.Credential}
+		inAttn.Own = []string{harness.AgentCredentialEnv + "=" + tools.Attn.Credential}
 	}
 	o := claudesdk.Options{
 		PathToClaudeCodeExecutable: claudesdk.Value(executable),
@@ -87,15 +85,18 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	if !claude.SettingsNameAMode(o.Env, s.Dir) {
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
-	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
-	if sess := m.h.host.Sessions().Get(m.c.ID()); sess != nil && sess.Bot != nil {
+	prompt := claudesdk.SystemPrompt{
+		Type:   claudesdk.SystemPromptPreset,
+		Preset: systemPromptPreset,
+	}
+	if s.Desired.InstructionsVersion != 0 {
 		prompt.Snapshot = claudesdk.Value(false)
 	}
 	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
 		prompt.Append = claudesdk.Value(text)
 	}
 	o.SystemPrompt = claudesdk.Value(prompt)
-	mcpServers, err := m.mcpServers(tools, offered)
+	mcpServers, err := m.mcpServers(tools)
 	if err != nil {
 		return claudesdk.Options{}, model{}, err
 	}
@@ -114,39 +115,31 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	return o, runs, nil
 }
 
-func (m *mapper) mcpServers(tools harness.AgentTools, offered bool) (claudesdk.Record[claudesdk.McpServerConfig], error) {
+func (m *mapper) mcpServers(tools chat.Tools) (claudesdk.Record[claudesdk.McpServerConfig], error) {
 	var servers claudesdk.Record[claudesdk.McpServerConfig]
-	if offered {
-		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.URL, "headers": map[string]string{"Authorization": credentialHeader}})
+	if tools.Attn != nil {
+		server, err := json.Marshal(map[string]any{"type": "http", "url": tools.Attn.URL, "headers": map[string]string{"Authorization": credentialHeader}})
 		if err != nil {
 			return nil, err
 		}
-		servers = append(servers, claudesdk.Field[claudesdk.McpServerConfig]{Key: tools.Name, Value: claudesdk.McpServerConfig{JSON: server}})
+		servers = append(servers, claudesdk.Field[claudesdk.McpServerConfig]{Key: tools.Attn.Name, Value: claudesdk.McpServerConfig{JSON: server}})
 	}
-	plugins := slices.Clone(m.h.host.PluginMCPServers())
-	slices.SortFunc(plugins, func(a, b harness.MCPServer) int { return cmp.Compare(a.Name, b.Name) })
-	for _, srv := range plugins {
-		if srv.Name == "" || strings.EqualFold(srv.Name, "attn") {
-			continue
-		}
+	for _, srv := range tools.Plugins {
 		var raw []byte
 		var err error
-		switch {
-		case srv.URL != "":
+		if srv.URL != "" {
 			raw, err = json.Marshal(struct {
 				Type    string            `json:"type"`
 				URL     string            `json:"url"`
 				Headers map[string]string `json:"headers,omitempty"`
 			}{Type: "http", URL: srv.URL, Headers: srv.Headers})
-		case srv.Command != "":
+		} else {
 			raw, err = json.Marshal(struct {
 				Type    string            `json:"type"`
 				Command string            `json:"command"`
 				Args    []string          `json:"args,omitempty"`
 				Env     map[string]string `json:"env,omitempty"`
 			}{Type: "stdio", Command: srv.Command, Args: srv.Args, Env: srv.Env})
-		default:
-			continue
 		}
 		if err != nil {
 			return nil, err

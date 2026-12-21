@@ -3,7 +3,6 @@ package streamjson
 import (
 	"cmp"
 	"encoding/json"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -109,19 +108,11 @@ func (fx *effects) setCommands(raw []wireSlashCommand) {
 			Hint:        strings.TrimSpace(c.ArgumentHint),
 		})
 	}
-	if slices.Equal(fx.m.view.commands, cmds) {
-		return
-	}
 	id := "cmds/" + fx.m.agent.ID + "/" + strconv.FormatInt(fx.got.End, 10)
 	if fx.got.End == 0 {
 		id = "cmds/" + fx.m.agent.ID + "/init/" + strconv.FormatInt(fx.st.Head.Position, 10)
 	}
-	fx.st.Change(chatlog.Add{ID: id, Data: chatlog.Notice{
-		Event:    chatlog.NoticeCommands,
-		Commands: &chatlog.SlashCommands{Harness: string(fx.m.h.def.ID()), Items: cmds},
-		At:       fx.at(),
-	}})
-	fx.m.view.commands = cmds
+	fx.m.tail.SetCommands(fx.st, id, fx.m.h.def.ID(), cmds, fx.at())
 }
 
 // compacted is whether a replayed line is the output of /compact, which the compaction notice already shows.

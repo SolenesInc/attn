@@ -267,14 +267,15 @@ done
 		}
 		return false
 	})
-	replayed := &handler{harness: h, agent: chat.Agent{ID: "a-replay"}, calls: map[string]chatlog.Call{}}
+	var replayed chat.Tail
+	var turn chat.Turn
 	for _, e := range entries {
 		if call, ok := e.Data.(chatlog.Call); ok {
-			e.ID = callID("a-replay", call.Task)
-			replayed.observe(e)
+			e.ID = chat.CallID("a-replay", call.Task)
+			replayed.Observe(string(def.ID()), "a-replay", e, &turn, chat.TailOptions{OpenOnOutput: true})
 		}
 	}
-	if replayed.hasActiveBackground() {
+	if replayed.HasActiveBackground("a-replay") {
 		t.Fatal("replayed handler latched active background after completed/failed background calls")
 	}
 

@@ -33,11 +33,10 @@ var (
 type runtime struct {
 	host      harness.Host
 	terminals harness.HostTerminals
-	sup       *server.Supervisor
+	sup       *server.Supervisor[*serverEntry]
 
 	mu       sync.Mutex
 	viewMu   sync.Mutex
-	servers  map[string]*serverEntry
 	views    map[harness.TerminalID]*view
 	compacts map[string]pendingCompaction
 }
@@ -49,19 +48,26 @@ func New(host func(owner string) harness.Host) harness.Adapter {
 	r := &runtime{
 		host:      h,
 		terminals: h.Terminals(),
-		servers:   map[string]*serverEntry{},
 		views:     map[harness.TerminalID]*view{},
 		compacts:  map[string]pendingCompaction{},
 	}
-	r.sup = server.NewSupervisor(server.SupervisorConfig{
+	r.sup = server.NewSupervisor(server.SupervisorConfig[*serverEntry]{
 		Name:           "opencode",
 		TerminalPrefix: serverTerminalPrefix,
 		Host:           h,
 		Terminals:      h.Terminals(),
 		StopGrace:      serverCallLimit,
-		Desired:        r.desiredSpec,
-		IsQuiet:        func(inst *server.Instance) bool { return !r.hasSession(inst.Profile) },
-		Swap:           r.swapDrifted,
+		StartTimeout:   serverStartLimit,
+		IdlePausePoint: pausepoint.OpenCodeServerIdle,
+		NewState: func(inst *server.Instance[*serverEntry]) *serverEntry {
+			return &serverEntry{inst: inst, profile: inst.Profile, terminal: inst.Terminal}
+		},
+		Desired:  r.desiredSpec,
+		IsQuiet:  func(inst *server.Instance[*serverEntry]) bool { return !r.hasSession(inst.Profile) },
+		IsNeeded: func(inst *server.Instance[*serverEntry]) bool { return r.hasSession(inst.Profile) },
+		Swap:     r.swapDrifted,
+		StopIdle: r.stopIdle,
+		OnExit:   r.onServerExit,
 	})
 	return adapter{r: r}
 }
@@ -255,8 +261,8 @@ func (a adapter) End(_ context.Context, e harness.Ending) { a.r.idleSoon(e.Profi
 func (a adapter) Terminal(t harness.TerminalID, e harness.TerminalEvent) {
 	switch e := e.(type) {
 	case harness.Exited:
-		if runsServer(t) {
-			a.r.serverExited(t, e)
+		if a.r.sup.RunsTerminal(t) {
+			a.r.sup.TerminalExited(t, e)
 			return
 		}
 		a.r.dropped(t)
@@ -272,10 +278,7 @@ func (r *runtime) dropped(t harness.TerminalID) {
 }
 
 func (r *runtime) idleSoon(profile string) {
-	if profile == "" {
-		return
-	}
-	r.host.Life().Go("opencodeServerIdle", func() { r.release(profile) })
+	r.sup.IdleSoon(profile)
 }
 
 func (adapter) Start(context.Context) error { return nil }

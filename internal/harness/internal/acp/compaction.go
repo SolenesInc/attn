@@ -26,7 +26,8 @@ func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got rec
 	if h.turn.Open {
 		h.turn.ReportedCompaction = true
 	}
-	if !h.compaction.Open() {
+	comp := h.tail.Compaction()
+	if !comp.Open() {
 		var trigger chatlog.CompactTrigger
 		if h.turn.Open && h.turn.Compact != "" {
 			trigger = h.turn.Compact
@@ -34,34 +35,38 @@ func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got rec
 			trigger = chat.CompactTrigger(h.turn.Open, false)
 		}
 		of := chatlog.Compaction{Trigger: trigger, Before: h.beforeTokens()}
-		h.compaction = s.StartCompaction(h.agent.ID, got.End, got.At, chatlog.NoticeCompacting, of)
+		comp = s.StartCompaction(h.agent.ID, got.End, got.At, chatlog.NoticeCompacting, of)
+		h.tail.SetCompaction(comp)
 	}
 	switch u.Status {
 	case acpconn.CompactionCompleted:
-		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
+		h.tail.SetCompaction(s.EndCompaction(comp, chatlog.NoticeCompacted, ""))
 		h.awaitingSize, h.usage, h.lastUsed = true, nil, 0
 		h.compactedInstructions(s)
 	case acpconn.CompactionFailed, acpconn.CompactionCancelled:
-		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, u.Error)
+		h.tail.SetCompaction(s.EndCompaction(comp, chatlog.NoticeCompactionFailed, u.Error))
 	}
 }
 
 func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
-	if h.compaction.Open() {
+	comp := h.tail.Compaction()
+	if comp.Open() {
 		if end.Outcome == chatlog.Answered {
-			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
+			comp = s.EndCompaction(comp, chatlog.NoticeCompacted, "")
+			h.tail.SetCompaction(comp)
 			h.usage, h.lastUsed = nil, 0
 			h.compactedInstructions(s)
 			end.Context = nil
 		} else {
-			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
+			comp = s.EndCompaction(comp, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
+			h.tail.SetCompaction(comp)
 		}
 	}
 	if h.turn.Open && h.turn.CompactInput != "" {
 		failed := ""
 		switch {
-		case h.compaction != nil && h.compaction.Event() == chatlog.NoticeCompactionFailed:
-			failed = cmp.Or(h.compaction.Of().Message, "compaction failed")
+		case comp != nil && comp.Event() == chatlog.NoticeCompactionFailed:
+			failed = cmp.Or(comp.Of().Message, "compaction failed")
 		case end.Outcome != chatlog.Answered:
 			failed = cmp.Or(compactFailureMessage(end.Message), "compaction failed")
 		}
@@ -85,17 +90,18 @@ func compactFailureMessage(msg string) string {
 }
 
 func (h *handler) compactedTo(s *step, used int64) {
-	if !h.awaitingSize || h.compaction == nil || h.compaction.Open() {
+	comp := h.tail.Compaction()
+	if !h.awaitingSize || comp == nil || comp.Open() {
 		return
 	}
-	of := h.compaction.Of()
+	of := comp.Of()
 	of.After = used
-	h.compaction = s.SetCompaction(h.compaction, chatlog.NoticeCompacted, of)
+	h.tail.SetCompaction(s.SetCompaction(comp, chatlog.NoticeCompacted, of))
 	h.awaitingSize = false
 }
 
 func (h *handler) compactedInstructions(s *step) {
-	if s.Applied.InstructionsInSession || h.takesInstructionsInSession() {
+	if s.Applied.InstructionsInSession {
 		return
 	}
 	applied := s.Applied

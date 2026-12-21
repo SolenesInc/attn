@@ -86,9 +86,7 @@ func (r *codexShared) recallBinary(ctx context.Context, s *codexServer) {
 }
 
 func (r *codexShared) terminalBinary(profile, installed string) string {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
+	s := r.existingServer(profile)
 	if s == nil {
 		return installed
 	}
@@ -235,7 +233,7 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		return nil
 	}
 	r.mu.Lock()
-	installed, latest, s := r.installed, r.latest, r.servers[profile]
+	installed, latest := r.installed, r.latest
 	tuis := map[harness.TerminalID]string{}
 	for _, v := range r.views {
 		if v.profile == profile && v.version != "" {
@@ -243,6 +241,7 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		}
 	}
 	r.mu.Unlock()
+	s := r.existingServer(profile)
 	running, restart := "", server.RestartState{}
 	if s != nil {
 		running = s.inst.Applied().Version

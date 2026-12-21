@@ -36,12 +36,12 @@ func (fx *effects) compactionStatus(raw json.RawMessage) {
 	}
 	switch {
 	case s.Status != nil && *s.Status == statusCompacting:
-		if !fx.m.view.compaction.Open() {
+		if !fx.m.tail.Compaction().Open() {
 			fx.startCompaction(chatlog.NoticeCompacting, chatlog.Compaction{Trigger: fx.trigger()})
 		}
 	case s.Result == compactSucceeded:
 		fx.endCompaction(chatlog.NoticeCompacted, "")
-	case s.Result == compactFailed && fx.m.view.compaction.Open():
+	case s.Result == compactFailed && fx.m.tail.Compaction().Open():
 		fx.endCompaction(chatlog.NoticeCompactionFailed, s.Error)
 	case s.Result == compactFailed:
 		fx.startCompaction(chatlog.NoticeCompactionFailed, chatlog.Compaction{Trigger: fx.trigger(), Message: s.Error})
@@ -64,19 +64,19 @@ func (fx *effects) compactBoundary(raw json.RawMessage) {
 		}
 		return c
 	}
-	if c := fx.m.view.compaction; c.Open() || unsized(c) {
-		fx.m.view.compaction = fx.st.SetCompaction(c, chatlog.NoticeCompacted, sized(c.Of()))
+	if c := fx.m.tail.Compaction(); c.Open() || unsized(c) {
+		fx.m.tail.SetCompaction(fx.st.SetCompaction(c, chatlog.NoticeCompacted, sized(c.Of())))
 		return
 	}
 	fx.startCompaction(chatlog.NoticeCompacted, sized(chatlog.Compaction{Trigger: fx.trigger()}))
 }
 
 func (fx *effects) endCompaction(event chatlog.NoticeEvent, message string) {
-	fx.m.view.compaction = fx.st.EndCompaction(fx.m.view.compaction, event, message)
+	fx.m.tail.SetCompaction(fx.st.EndCompaction(fx.m.tail.Compaction(), event, message))
 }
 
 func (fx *effects) closeCompaction() { fx.endCompaction(chatlog.NoticeCompactionFailed, "") }
 
 func (fx *effects) startCompaction(event chatlog.NoticeEvent, of chatlog.Compaction) {
-	fx.m.view.compaction = fx.st.StartCompaction(fx.m.agent.ID, fx.got.End, fx.at(), event, of)
+	fx.m.tail.SetCompaction(fx.st.StartCompaction(fx.m.agent.ID, fx.got.End, fx.at(), event, of))
 }

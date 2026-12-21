@@ -10,6 +10,8 @@ import (
 	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/config"
+	"github.com/victorarias/attn/internal/docstore"
+	"github.com/victorarias/attn/internal/garden"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/builtin"
 	"github.com/victorarias/attn/internal/harnesshost"
@@ -129,9 +131,23 @@ func (d *Daemon) subscribeChatConfigFacts() {
 			a.SettingChanged(harness.PluginConfigChangedKey)
 		}
 	})
+	unsubInstructions := d.eventBus.Subscribe(bus.Filter{FactSettingChanged, FactCrewBound, FactCrewReleased, FactCrewUpdated, FactDocumentChanged}, func(ev bus.Event) {
+		switch ev.Name {
+		case FactSettingChanged:
+			if !instructionSettingKey(ev.Subject) {
+				return
+			}
+		case FactDocumentChanged:
+			if !strings.HasPrefix(ev.Subject, docstore.Target(garden.Namespace, garden.CollectionBeds)+"/") {
+				return
+			}
+		}
+		d.syncAllChatsDesired()
+	})
 	d.chatConfigUnsubscribe = func() {
 		unsubBot()
 		unsubPlugins()
+		unsubInstructions()
 	}
 }
 

@@ -16,9 +16,7 @@ import (
 )
 
 func (r *codexShared) runningSocket(profile string) string {
-	r.mu.Lock()
-	s := r.servers[profile]
-	r.mu.Unlock()
+	s := r.existingServer(profile)
 	if s == nil || s.client() == nil {
 		return ""
 	}
