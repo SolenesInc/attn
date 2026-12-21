@@ -144,17 +144,17 @@ func (d *Daemon) observeGitHubReviewRequests(host string, prs []*protocol.PR, ob
 			continue
 		}
 		if len(candidates) > 0 {
-			d.life.Go("deliverGitHubReviewRequests", func() {
-				d.deliverGitHubReviewRequests(host, client, definition, spec, candidates, bySubject, observedAt)
+			d.home.Spawn(d, "deliverGitHubReviewRequests", func(homeCtx context.Context) {
+				d.deliverGitHubReviewRequests(homeCtx, host, client, definition, spec, candidates, bySubject, observedAt)
 			})
 		}
 	}
 }
 
-func (d *Daemon) deliverGitHubReviewRequests(host string, client *github.Client, definition store.AutomationDefinition, spec automation.DefinitionSpec, candidates []store.AutomationReviewRequestCandidate, bySubject map[string]*protocol.PR, observedAt time.Time) {
+func (d *Daemon) deliverGitHubReviewRequests(homeCtx context.Context, host string, client *github.Client, definition store.AutomationDefinition, spec automation.DefinitionSpec, candidates []store.AutomationReviewRequestCandidate, bySubject map[string]*protocol.PR, observedAt time.Time) {
 	defer pausepoint.Done(pausepoint.AutomationReviewBatchSettled, nil)
 	for _, candidate := range candidates {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			return
 		}
 		pr := bySubject[candidate.SubjectKey]
@@ -235,8 +235,8 @@ func (d *Daemon) claimReviewRequest(host string, client *github.Client, definiti
 }
 
 func (d *Daemon) deliverClaimedReviewRun(run *store.AutomationRun) error {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	current, err := d.store.GetAutomationRun(run.ID)
 	if err != nil || current == nil || current.State != store.AutomationRunStatePending {
 		return err
@@ -249,8 +249,8 @@ func (d *Daemon) deliverClaimedReviewRun(run *store.AutomationRun) error {
 }
 
 func (d *Daemon) reconcileAutomationReviewRequestHeads(definitionID int, host string, observations []store.AutomationReviewRequestObservation, observedAt time.Time) ([]store.AutomationReviewRequestCandidate, error) {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	if err := d.persistAutomationLaunchOutcomes(); err != nil {
 		return nil, err
 	}

@@ -187,9 +187,9 @@ func (d *Daemon) registerPhonePush(pushes *phonePushes) {
 }
 
 func (d *Daemon) phoneHoldChanged() {
-	d.phones.mu.Lock()
-	pushes := d.phones.pushes
-	d.phones.mu.Unlock()
+	d.home.phones.mu.Lock()
+	pushes := d.home.phones.pushes
+	d.home.phones.mu.Unlock()
 	if pushes == nil {
 		return
 	}

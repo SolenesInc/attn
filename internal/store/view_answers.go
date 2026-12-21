@@ -13,7 +13,7 @@ func (s *Store) ViewAnswers(profileID string, view HostPath) (protocol.ViewAnswe
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	answers := protocol.ViewAnswers{Drafts: []protocol.ViewAnswer{}}
-	rows, err := s.db.Query("SELECT answer_json FROM view_drafts WHERE profile_id = ? AND host = ? AND path = ? ORDER BY row, part", profileID, view.Host, view.Path)
+	rows, err := s.home.db.Query("SELECT answer_json FROM view_drafts WHERE profile_id = ? AND host = ? AND path = ? ORDER BY row, part", profileID, view.Host, view.Path)
 	if err != nil {
 		return answers, fmt.Errorf("read the view's answers: %w", err)
 	}
@@ -33,7 +33,7 @@ func (s *Store) ViewAnswers(profileID string, view HostPath) (protocol.ViewAnswe
 		return answers, err
 	}
 	var sent protocol.ViewSent
-	err = s.db.QueryRow("SELECT sent_at, responses, told FROM view_sends WHERE profile_id = ? AND host = ? AND path = ?", profileID, view.Host, view.Path).Scan(&sent.At, &sent.Responses, &sent.Told)
+	err = s.home.db.QueryRow("SELECT sent_at, responses, told FROM view_sends WHERE profile_id = ? AND host = ? AND path = ?", profileID, view.Host, view.Path).Scan(&sent.At, &sent.Responses, &sent.Told)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -49,14 +49,14 @@ func (s *Store) SaveViewAnswer(profileID string, view HostPath, answer protocol.
 	defer s.mu.Unlock()
 	row, part := protocol.Deref(answer.Row), protocol.Deref(answer.Part)
 	if answer.Picked == nil && answer.Text == nil && answer.Attachments == nil && answer.Step == nil {
-		_, err := s.db.Exec("DELETE FROM view_drafts WHERE profile_id = ? AND host = ? AND path = ? AND row = ? AND part = ?", profileID, view.Host, view.Path, row, part)
+		_, err := s.home.db.Exec("DELETE FROM view_drafts WHERE profile_id = ? AND host = ? AND path = ? AND row = ? AND part = ?", profileID, view.Host, view.Path, row, part)
 		return err
 	}
 	encoded, err := json.Marshal(answer)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO view_drafts (profile_id, host, path, row, part, answer_json) VALUES (?, ?, ?, ?, ?, ?)
+	_, err = s.home.db.Exec(`INSERT INTO view_drafts (profile_id, host, path, row, part, answer_json) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (profile_id, host, path, row, part) DO UPDATE SET answer_json = excluded.answer_json`,
 		profileID, view.Host, view.Path, row, part, string(encoded))
 	return err
@@ -66,7 +66,7 @@ func (s *Store) CommitViewFiles(profileID string, owner protocol.AttachmentOwner
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, file := range files {
-		if _, err := s.db.Exec("UPDATE attachments SET state = 'committed' WHERE attachment_id = ? AND profile_id = ? AND owner_kind = ? AND owner_id = ? AND state = 'ready'", file.ID, profileID, owner.Kind, owner.ID); err != nil {
+		if _, err := s.home.db.Exec("UPDATE attachments SET state = 'committed' WHERE attachment_id = ? AND profile_id = ? AND owner_kind = ? AND owner_id = ? AND state = 'ready'", file.ID, profileID, owner.Kind, owner.ID); err != nil {
 			return err
 		}
 	}
@@ -76,7 +76,7 @@ func (s *Store) CommitViewFiles(profileID string, owner protocol.AttachmentOwner
 func (s *Store) RecordViewSent(profileID string, view HostPath, sent protocol.ViewSent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO view_sends (profile_id, host, path, sent_at, responses, told) VALUES (?, ?, ?, ?, ?, ?)
+	_, err := s.home.db.Exec(`INSERT INTO view_sends (profile_id, host, path, sent_at, responses, told) VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (profile_id, host, path) DO UPDATE SET sent_at = excluded.sent_at, responses = excluded.responses, told = excluded.told`,
 		profileID, view.Host, view.Path, sent.At, sent.Responses, sent.Told)
 	return err

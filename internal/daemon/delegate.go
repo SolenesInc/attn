@@ -517,11 +517,11 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 		}
 		operationWorktreePath = worktreePath
 	}
-	d.delegationCheckoutMu.Lock()
+	d.home.delegationCheckoutMu.Lock()
 	checkoutLocked := true
 	defer func() {
 		if checkoutLocked {
-			d.delegationCheckoutMu.Unlock()
+			d.home.delegationCheckoutMu.Unlock()
 		}
 	}()
 	var predecessorID protocol.SessionID
@@ -572,7 +572,7 @@ func (d *Daemon) delegateOperationProtected(protection foregroundCleanupProtecti
 	if session == nil {
 		return nil, fmt.Errorf("delegated session was not persisted")
 	}
-	d.delegationCheckoutMu.Unlock()
+	d.home.delegationCheckoutMu.Unlock()
 	checkoutLocked = false
 	if operationID != "" {
 		_ = d.store.UpdateDelegationOperation(operationID, protocol.DelegationOperationStatePreparing,

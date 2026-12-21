@@ -279,18 +279,18 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	dir := strings.TrimSpace(protocol.Deref(msg.Directory))
 	noFocus := protocol.Deref(msg.NoFocus)
 
-	d.surfaces.mu.Lock()
-	if d.surfaces.byID == nil {
-		d.surfaces.byID = map[string]*sessionSurface{}
+	d.home.surfaces.mu.Lock()
+	if d.home.surfaces.byID == nil {
+		d.home.surfaces.byID = map[string]*sessionSurface{}
 	}
 	var s *sessionSurface
 	var prevStream *surfaceStream
 	var prevName string
 	created := false
 	if existingID := strings.TrimSpace(protocol.Deref(msg.Surface)); existingID != "" && isSurfaceID(existingID) {
-		held := d.surfaces.byID[existingID]
+		held := d.home.surfaces.byID[existingID]
 		if held == nil || held.profileID != profile.ID {
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Unlock()
 			writeSurfaceStreamAckError(conn, writeTimeout, fmt.Sprintf("no surface %s in this profile", existingID))
 			return
 		}
@@ -298,7 +298,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	}
 	if s == nil {
 		id := mintSurfaceID()
-		for d.surfaces.byID[id] != nil {
+		for d.home.surfaces.byID[id] != nil {
 			id = mintSurfaceID()
 		}
 		title := cmp.Or(strings.TrimSpace(protocol.Deref(msg.Title)), strings.TrimSpace(protocol.Deref(msg.Surface)), id)
@@ -312,13 +312,13 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			tileID:    "tile-surface-" + id,
 			tree:      surface.Load(nil),
 		}
-		d.surfaces.byID[id] = s
+		d.home.surfaces.byID[id] = s
 		created = true
 	}
 	id := s.id
 	tileID := s.tileID
 	title := s.title
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	desktop, dockedTile, err := d.openAgentTile(loc, agentTile{
 		tileID:    tileID,
@@ -328,11 +328,11 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	}, !noFocus)
 	if err != nil {
 		if created {
-			d.surfaces.mu.Lock()
-			if d.surfaces.byID[id] == s {
-				delete(d.surfaces.byID, id)
+			d.home.surfaces.mu.Lock()
+			if d.home.surfaces.byID[id] == s {
+				delete(d.home.surfaces.byID, id)
 			}
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Unlock()
 		}
 		writeSurfaceStreamAckError(conn, writeTimeout, err.Error())
 		return
@@ -342,9 +342,9 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	stopCancel := context.AfterFunc(ctx, func() { stream.abort("attn stopped") })
 	defer stopCancel()
 
-	d.surfaces.mu.Lock()
-	if d.surfaces.byID[id] != s {
-		d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Lock()
+	if d.home.surfaces.byID[id] != s {
+		d.home.surfaces.mu.Unlock()
 		_ = stream.say(surfaceStreamAck{OK: false, Error: fmt.Sprintf("surface %s closed while opening", id)})
 		stream.finish("surface closed while opening")
 		return
@@ -354,7 +354,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 	s.stream = stream
 	s.desktopID = desktop.ID
 	s.tileID = dockedTile
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	if prevStream != nil {
 		prevStream.notifyClosed(prevName)
@@ -371,23 +371,23 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 		if created {
 			d.closeSessionSurface(s)
 		} else {
-			d.surfaces.mu.Lock()
+			d.home.surfaces.mu.Lock()
 			if s.stream == stream {
 				s.stream = nil
 			}
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Unlock()
 		}
 		return
 	}
 
 	defer func() {
-		d.surfaces.mu.Lock()
+		d.home.surfaces.mu.Lock()
 		wasOwner := s.stream == stream
 		if wasOwner {
 			s.stream = nil
 		}
 		empty := s.tree.Count() == 0
-		d.surfaces.mu.Unlock()
+		d.home.surfaces.mu.Unlock()
 		stream.finish("the script ended before it answered")
 		if wasOwner && empty {
 			d.closeSessionSurface(s)
@@ -426,7 +426,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 				}})
 				continue
 			}
-			d.surfaces.mu.Lock()
+			d.home.surfaces.mu.Lock()
 			if line.Surface != "" && s.name == "" {
 				s.name = line.Surface
 			}
@@ -445,7 +445,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 			changes := s.tree.Changes(s.id)
 			s.tree.Commit()
 			surfaceName := cmp.Or(line.Surface, s.name, id)
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Unlock()
 
 			d.broadcastSurfaceChanges(profile.ID, changes)
 			for _, one := range refused {
@@ -461,7 +461,7 @@ func (d *Daemon) handleSurfaceStream(ctx context.Context, conn net.Conn, reader 
 }
 
 func (d *Daemon) surfaceName(s *sessionSurface) string {
-	d.surfaces.mu.Lock()
-	defer d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
 	return cmp.Or(s.name, s.id)
 }

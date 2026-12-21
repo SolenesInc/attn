@@ -26,7 +26,7 @@ func TestUpgradeGivesEachSavedCheckoutTheOnlyProfileWhoseSessionsWorkedThere(t *
 			('two','/w/shop','/w/shop--two','two','saved','r2','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z'),
 			('three','/w/shop','/w/shop--three','three','saved','r3','2026-12-01T00:00:00Z','2026-12-01T00:00:00Z')`,
 	} {
-		if _, err := s.db.Exec(statement); err != nil {
+		if _, err := s.home.db.Exec(statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}

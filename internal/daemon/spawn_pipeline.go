@@ -172,8 +172,8 @@ func (d *Daemon) validateSpawnPrelock(msg *protocol.SpawnSessionMessage, policy 
 		if (policy.launchPlacement != nil && policy.launchPlacement.kind == "crew") || d.crewMemberBoundTo(msg.ID) != "" {
 			return nil, &spawnRejection{err: fmt.Errorf("outpost limit: the chief and crew run only at the home, not on %s", host)}
 		}
-		if !d.runsHomeRole() {
-			if idle := d.homeMoveIdle(); idle != "" {
+		if !d.home.Active() {
+			if idle := d.home.IdleReason(); idle != "" {
 				return nil, &spawnRejection{err: protocol.Refuse(protocol.RefusalWrongState, "%s", idle)}
 			}
 			return nil, &spawnRejection{err: fmt.Errorf("this machine is an outpost; start a terminal on %s from its home", host)}

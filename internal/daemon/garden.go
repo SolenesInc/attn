@@ -50,9 +50,9 @@ func (d *Daemon) ensureGardenCollections() {
 	if redeclaredAny {
 		d.announceCommitted()
 	}
-	d.dispatchSeedsMu.Lock()
-	d.dispatchSeeds, d.dispatchersBySession, d.dispatchFromChief, d.dispatchProjectionRevs, d.dispatchSeedsLoaded = nil, nil, nil, nil, false
-	d.dispatchSeedsMu.Unlock()
+	d.home.dispatchSeedsMu.Lock()
+	d.home.dispatchSeeds, d.home.dispatchersBySession, d.home.dispatchFromChief, d.home.dispatchProjectionRevs, d.home.dispatchSeedsLoaded = nil, nil, nil, nil, false
+	d.home.dispatchSeedsMu.Unlock()
 }
 
 func (d *Daemon) seedsCollection() (*docstore.CollectionSchema, error) {
@@ -235,7 +235,7 @@ func (d *Daemon) rememberedGardenSeeds() (gardenSeeds, error) {
 	if err != nil {
 		return gardenSeeds{}, err
 	}
-	return store.RememberDocuments(d.store, &d.gardenSeeds, *schema, func() (gardenSeeds, error) { return d.readGardenSeeds(*schema) }, func(previous gardenSeeds, written []string) (gardenSeeds, error) {
+	return store.RememberDocuments(d.store, &d.home.gardenSeeds, *schema, func() (gardenSeeds, error) { return d.readGardenSeeds(*schema) }, func(previous gardenSeeds, written []string) (gardenSeeds, error) {
 		return d.refreshGardenSeeds(*schema, previous, written)
 	})
 }
@@ -740,8 +740,8 @@ func (d *Daemon) plantSeedRequest(ctx context.Context, msg *seedPlantRequest, by
 	}
 	seed.BedID = bedID
 	if plot != "" && len(checks) > 0 {
-		d.checkIDsMu.Lock()
-		defer d.checkIDsMu.Unlock()
+		d.home.checkIDsMu.Lock()
+		defer d.home.checkIDsMu.Unlock()
 		read, err := d.readGarden(protocol.Deref(msg.ProfileID))
 		if err != nil {
 			return protocol.Seed{}, gardenRead{}, err
@@ -795,8 +795,8 @@ func (d *Daemon) seedPlot(ctx context.Context, msg *seedPlotRequest, by who.Acto
 		checks = append(checks, child.Checks...)
 	}
 	if spec.PartOf != "" && len(checks) > 0 {
-		d.checkIDsMu.Lock()
-		defer d.checkIDsMu.Unlock()
+		d.home.checkIDsMu.Lock()
+		defer d.home.checkIDsMu.Unlock()
 		read, err := d.readGarden(protocol.Deref(msg.ProfileID))
 		if err != nil {
 			return nil, gardenFailure("plot", err)
@@ -1322,8 +1322,8 @@ func (d *Daemon) seedLink(msg *seedLinkRequest, by who.Actor) (*protocol.SeedLin
 	}
 
 	if verb == "link" && kind == garden.EdgePartOf {
-		d.checkIDsMu.Lock()
-		defer d.checkIDsMu.Unlock()
+		d.home.checkIDsMu.Lock()
+		defer d.home.checkIDsMu.Unlock()
 	}
 	const attempts = 3
 	for range attempts {
@@ -1572,16 +1572,16 @@ func (d *Daemon) gardenDispatchSeedsBySession() map[protocol.SessionID]string {
 	if d.store == nil {
 		return nil
 	}
-	d.dispatchSeedsMu.Lock()
-	defer d.dispatchSeedsMu.Unlock()
-	if !d.dispatchSeedsLoaded {
+	d.home.dispatchSeedsMu.Lock()
+	defer d.home.dispatchSeedsMu.Unlock()
+	if !d.home.dispatchSeedsLoaded {
 		documents, err := d.readAllDispatchDocuments()
 		if err != nil {
 			if !docstore.IsUndeclaredCollection(err) {
 				d.logf("garden: reading dispatch records for broadcast: %v", err)
 				return nil
 			}
-			d.dispatchSeeds, d.dispatchersBySession, d.dispatchFromChief, d.dispatchProjectionRevs, d.dispatchSeedsLoaded = nil, nil, nil, nil, true
+			d.home.dispatchSeeds, d.home.dispatchersBySession, d.home.dispatchFromChief, d.home.dispatchProjectionRevs, d.home.dispatchSeedsLoaded = nil, nil, nil, nil, true
 			return nil
 		}
 		loaded := make(map[protocol.SessionID]string, len(documents))
@@ -1604,10 +1604,10 @@ func (d *Daemon) gardenDispatchSeedsBySession() map[protocol.SessionID]string {
 				fromChief[protocol.SessionID(doc.ID)] = true
 			}
 		}
-		d.dispatchSeeds, d.dispatchersBySession, d.dispatchFromChief, d.dispatchProjectionRevs = loaded, dispatchers, fromChief, revisions
-		d.dispatchSeedsLoaded = true
+		d.home.dispatchSeeds, d.home.dispatchersBySession, d.home.dispatchFromChief, d.home.dispatchProjectionRevs = loaded, dispatchers, fromChief, revisions
+		d.home.dispatchSeedsLoaded = true
 	}
-	return d.dispatchSeeds
+	return d.home.dispatchSeeds
 }
 
 func (d *Daemon) readAllDispatchDocuments() ([]docstore.Document, error) {
@@ -1632,16 +1632,16 @@ func (d *Daemon) readAllDispatchDocuments() ([]docstore.Document, error) {
 }
 
 func (d *Daemon) rememberDispatchProjection(sessionID protocol.SessionID, dispatch garden.Execution, rev int64) {
-	d.dispatchSeedsMu.Lock()
-	defer d.dispatchSeedsMu.Unlock()
-	if !d.dispatchSeedsLoaded {
+	d.home.dispatchSeedsMu.Lock()
+	defer d.home.dispatchSeedsMu.Unlock()
+	if !d.home.dispatchSeedsLoaded {
 		return
 	}
-	if current, ok := d.dispatchProjectionRevs[sessionID]; ok && rev < current {
+	if current, ok := d.home.dispatchProjectionRevs[sessionID]; ok && rev < current {
 		return
 	}
-	nextSeeds := make(map[protocol.SessionID]string, len(d.dispatchSeeds)+1)
-	for id, seed := range d.dispatchSeeds {
+	nextSeeds := make(map[protocol.SessionID]string, len(d.home.dispatchSeeds)+1)
+	for id, seed := range d.home.dispatchSeeds {
 		nextSeeds[id] = seed
 	}
 	if crown := activeDispatchCrown(dispatch); crown != "" {
@@ -1649,8 +1649,8 @@ func (d *Daemon) rememberDispatchProjection(sessionID protocol.SessionID, dispat
 	} else {
 		delete(nextSeeds, sessionID)
 	}
-	nextChief := make(map[protocol.SessionID]bool, len(d.dispatchFromChief)+1)
-	for id := range d.dispatchFromChief {
+	nextChief := make(map[protocol.SessionID]bool, len(d.home.dispatchFromChief)+1)
+	for id := range d.home.dispatchFromChief {
 		nextChief[id] = true
 	}
 	if dispatch.FromChief {
@@ -1658,8 +1658,8 @@ func (d *Daemon) rememberDispatchProjection(sessionID protocol.SessionID, dispat
 	} else {
 		delete(nextChief, sessionID)
 	}
-	nextDispatchers := make(map[protocol.SessionID]who.Actor, len(d.dispatchersBySession)+1)
-	for id, dispatcher := range d.dispatchersBySession {
+	nextDispatchers := make(map[protocol.SessionID]who.Actor, len(d.home.dispatchersBySession)+1)
+	for id, dispatcher := range d.home.dispatchersBySession {
 		nextDispatchers[id] = dispatcher
 	}
 	if !dispatch.Dispatcher.IsZero() {
@@ -1667,20 +1667,20 @@ func (d *Daemon) rememberDispatchProjection(sessionID protocol.SessionID, dispat
 	} else {
 		delete(nextDispatchers, sessionID)
 	}
-	if d.dispatchProjectionRevs == nil {
-		d.dispatchProjectionRevs = map[protocol.SessionID]int64{}
+	if d.home.dispatchProjectionRevs == nil {
+		d.home.dispatchProjectionRevs = map[protocol.SessionID]int64{}
 	}
-	d.dispatchSeeds = nextSeeds
-	d.dispatchersBySession = nextDispatchers
-	d.dispatchFromChief = nextChief
-	d.dispatchProjectionRevs[sessionID] = rev
+	d.home.dispatchSeeds = nextSeeds
+	d.home.dispatchersBySession = nextDispatchers
+	d.home.dispatchFromChief = nextChief
+	d.home.dispatchProjectionRevs[sessionID] = rev
 }
 
 func (d *Daemon) gardenDispatchersBySession() map[protocol.SessionID]who.Actor {
 	d.gardenDispatchSeedsBySession()
-	d.dispatchSeedsMu.Lock()
-	defer d.dispatchSeedsMu.Unlock()
-	return d.dispatchersBySession
+	d.home.dispatchSeedsMu.Lock()
+	defer d.home.dispatchSeedsMu.Unlock()
+	return d.home.dispatchersBySession
 }
 
 func (d *Daemon) liveDelegateDispatchers() map[protocol.SessionID]protocol.SessionID {
@@ -1697,9 +1697,9 @@ func (d *Daemon) liveDelegateDispatchers() map[protocol.SessionID]protocol.Sessi
 
 func (d *Daemon) gardenDispatchesFromChief() map[protocol.SessionID]bool {
 	d.gardenDispatchSeedsBySession()
-	d.dispatchSeedsMu.Lock()
-	defer d.dispatchSeedsMu.Unlock()
-	return d.dispatchFromChief
+	d.home.dispatchSeedsMu.Lock()
+	defer d.home.dispatchSeedsMu.Unlock()
+	return d.home.dispatchFromChief
 }
 
 func (d *Daemon) decorateSessionSeed(session *protocol.Session, seedBySession map[protocol.SessionID]string) {
@@ -2062,8 +2062,8 @@ func (d *Daemon) applySeedTransitionDetailedAsAtRevisionProtected(
 		}
 		var written docstore.Document
 		notes := seedTransitionDetails{Moved: true}
-		if d.beforeSeedMoveWrite != nil {
-			d.beforeSeedMoveWrite(id)
+		if d.home.beforeSeedMoveWrite != nil {
+			d.home.beforeSeedMoveWrite(id)
 		}
 		lifecycleOccurrence := gardenSeedLifecycleOccurrence
 		if ask.SuppressNotification {
@@ -2326,8 +2326,8 @@ func (d *Daemon) mintAndWriteNote(
 }
 
 func (d *Daemon) mintNoteID() (string, error) {
-	if d.gardenMintNoteID != nil {
-		return d.gardenMintNoteID()
+	if d.home.gardenMintNoteID != nil {
+		return d.home.gardenMintNoteID()
 	}
 	return garden.NewNoteID()
 }

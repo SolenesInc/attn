@@ -100,8 +100,8 @@ func (d *Daemon) resolveKeptConversation(id string) (conversationKey, string, er
 }
 
 func (d *Daemon) keptConversationList(includeDeleted bool, profileID string) (*protocol.KeptConversationListResult, error) {
-	d.conversationKeepMu.Lock()
-	defer d.conversationKeepMu.Unlock()
+	d.home.conversationKeepMu.Lock()
+	defer d.home.conversationKeepMu.Unlock()
 	copies, err := d.store.KeptConversations()
 	if err != nil {
 		return nil, err
@@ -245,8 +245,8 @@ func (d *Daemon) keptConversationList(includeDeleted bool, profileID string) (*p
 }
 
 func (d *Daemon) keepConversation(id string, keep bool) error {
-	d.conversationKeepMu.Lock()
-	defer d.conversationKeepMu.Unlock()
+	d.home.conversationKeepMu.Lock()
+	defer d.home.conversationKeepMu.Unlock()
 	key, session, err := d.resolveKeptConversation(id)
 	if err != nil {
 		return err
@@ -271,8 +271,8 @@ func (d *Daemon) keepConversation(id string, keep bool) error {
 }
 
 func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protocol.KeptConversationForgetResult, error) {
-	d.conversationKeepMu.Lock()
-	defer d.conversationKeepMu.Unlock()
+	d.home.conversationKeepMu.Lock()
+	defer d.home.conversationKeepMu.Unlock()
 	key, session, err := d.resolveKeptConversation(id)
 	if err != nil {
 		return nil, err
@@ -286,8 +286,8 @@ func (d *Daemon) forgetConversation(id string, unlinkCrewLetters bool) (*protoco
 			d.queueConversationKeepFor(profileID)
 		}
 	}()
-	d.gardenWatchMu.Lock()
-	defer d.gardenWatchMu.Unlock()
+	d.home.gardenWatchMu.Lock()
+	defer d.home.gardenWatchMu.Unlock()
 	err = d.worktreeMaintenance.TryAutomaticRemoval(context.Background(), func(automaticWorktreeCleanupProtection) error {
 		references, err := d.conversationSeedReferences()
 		if err != nil {

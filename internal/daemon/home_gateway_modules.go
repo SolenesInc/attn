@@ -61,7 +61,7 @@ func (d *Daemon) homeGatewaySendModuleSources(conn *homeGatewayConn) error {
 }
 
 func (d *Daemon) homeGatewayModules(profileID string) []homegateway.HomeGatewayModule {
-	sources, err := d.modules.Sources(profileID)
+	sources, err := d.home.modules.Sources(profileID)
 	if err != nil {
 		d.logf("Home Gateway: modules of profile %s: %v", profileID, err)
 		return []homegateway.HomeGatewayModule{}

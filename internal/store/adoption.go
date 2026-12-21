@@ -35,11 +35,11 @@ func (s *Store) CommitAdoption(a Adoption) (AdoptionOutcome, error) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return outcome, errors.New("adopt server conversation needs the SQLite store")
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return outcome, fmt.Errorf("adopt conversation %s: %w", a.Conversation, err)
 	}
@@ -157,7 +157,7 @@ func recordAdoptedTitleTx(tx *sql.Tx, id protocol.SessionID, title string) error
 func (s *Store) RecordAdoptedTitle(id protocol.SessionID, title string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

@@ -84,15 +84,15 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 
 	title := cmp.Or(strings.TrimSpace(a.Title), strings.TrimSpace(parsedTitle), surfaceDefaultTitle(path))
 
-	d.surfaces.mu.Lock()
-	if d.surfaces.byID == nil {
-		d.surfaces.byID = map[string]*sessionSurface{}
+	d.home.surfaces.mu.Lock()
+	if d.home.surfaces.byID == nil {
+		d.home.surfaces.byID = map[string]*sessionSurface{}
 	}
 	var s *sessionSurface
 	if a.ID != "" {
-		s = d.surfaces.byID[a.ID]
+		s = d.home.surfaces.byID[a.ID]
 		if s == nil || s.profileID != profile.ID {
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Unlock()
 			return nil, command.Refuse(command.CodeNotFound, "no surface %s in this profile", a.ID)
 		}
 		if a.Title != "" || parsedTitle != "" {
@@ -102,7 +102,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 		s.host = host
 	} else {
 		id := mintSurfaceID()
-		for d.surfaces.byID[id] != nil {
+		for d.home.surfaces.byID[id] != nil {
 			id = mintSurfaceID()
 		}
 		s = &sessionSurface{
@@ -115,7 +115,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 			tileID:    "tile-surface-" + id,
 			tree:      surface.Load(nil),
 		}
-		d.surfaces.byID[id] = s
+		d.home.surfaces.byID[id] = s
 	}
 	refused := surface.ApplyFrames(s.tree, frames)
 	s.tree.ResolveMedia(filepath.Dir(path))
@@ -125,7 +125,7 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 	tileID := s.tileID
 	surfaceTitle := s.title
 	surfaceID := s.id
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	params := encodeSurfaceTileParams(surfaceID, surfaceTitle, host)
 	desktop, dockedTile, err := d.openAgentTile(loc, agentTile{
@@ -136,18 +136,18 @@ func (d *Daemon) runSurfaceOpen(ctx context.Context, c command.Caller, a command
 	}, !a.NoFocus)
 	if err != nil {
 		if a.ID == "" {
-			d.surfaces.mu.Lock()
-			delete(d.surfaces.byID, surfaceID)
-			d.surfaces.mu.Unlock()
+			d.home.surfaces.mu.Lock()
+			delete(d.home.surfaces.byID, surfaceID)
+			d.home.surfaces.mu.Unlock()
 		}
 		return nil, err
 	}
-	d.surfaces.mu.Lock()
-	if held := d.surfaces.byID[surfaceID]; held != nil {
+	d.home.surfaces.mu.Lock()
+	if held := d.home.surfaces.byID[surfaceID]; held != nil {
 		held.desktopID = desktop.ID
 		held.tileID = dockedTile
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	d.broadcastSurfaceChanges(profile.ID, changes)
 
@@ -189,10 +189,10 @@ func (d *Daemon) runSurfaceLs(_ context.Context, c command.Caller, _ command.Sur
 	if err != nil {
 		return nil, err
 	}
-	d.surfaces.mu.Lock()
-	defer d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
 	listings := []protocol.SurfaceListing{}
-	for _, s := range d.surfaces.byID {
+	for _, s := range d.home.surfaces.byID {
 		if s.profileID != profile.ID {
 			continue
 		}
@@ -264,20 +264,20 @@ func (d *Daemon) runSurfaceRead(ctx context.Context, c command.Caller, a command
 			return nil, setting.ModulesEnabled.Refusal()
 		}
 		modName, dataName, _ := strings.Cut(a.Surface, "/")
-		source, err := d.modules.Running(profile.ID, modName)
+		source, err := d.home.modules.Running(profile.ID, modName)
 		if err != nil {
 			return nil, refusedModule(err)
 		}
 		if !source.Manifest.Surface(dataName) {
 			return nil, command.Refuse(command.CodeNotFound, "%s has no surface %s", modName, dataName)
 		}
-		d.moduleData.mu.Lock()
+		d.home.moduleData.mu.Lock()
 		tree, err := d.moduleTreeLocked(profile.ID, source.Manifest)
 		var held any
 		if err == nil {
 			held, _ = tree.Get([]string{dataName, "nodes"})
 		}
-		d.moduleData.mu.Unlock()
+		d.home.moduleData.mu.Unlock()
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +293,7 @@ func (d *Daemon) runSurfaceRead(ctx context.Context, c command.Caller, a command
 		if err != nil {
 			return nil, err
 		}
-		d.surfaces.mu.Lock()
+		d.home.surfaces.mu.Lock()
 		plain := surface.Plain(s.tree)
 		nodes := s.tree.Count()
 		title := s.title
@@ -304,7 +304,7 @@ func (d *Daemon) runSurfaceRead(ctx context.Context, c command.Caller, a command
 				answers[k] = v
 			}
 		}
-		d.surfaces.mu.Unlock()
+		d.home.surfaces.mu.Unlock()
 		_, _, shown := d.surfaceTileTarget(profile.ID, s.id)
 		return protocol.SurfaceReadResult{
 			Surface: s.id,

@@ -20,10 +20,10 @@ type LegacyTaskRecord struct {
 }
 
 func (s *Store) MigrateLegacyTasks(translate func(LegacyTaskRecord) JobRecord) (int, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, fmt.Errorf("store: migrate legacy tasks: %w", err)
 	}

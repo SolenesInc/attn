@@ -58,7 +58,7 @@ func SessionLabelIsPlaceholder(label, directory string, id protocol.SessionID) b
 func (s *Store) SessionLabels(id protocol.SessionID) SessionLabels {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.sessionLabels[id]
 	}
 	var labels SessionLabels

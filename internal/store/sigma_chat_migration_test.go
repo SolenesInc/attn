@@ -26,7 +26,7 @@ func TestUpgradeTurnsEverySigmaSessionsPanesIntoChatsAndLetsGoOfItsTerminals(t *
 		`INSERT INTO terminal_bindings(terminal_id,session_id) VALUES('t-sigma','sigma-tui'),('t-sigma-2','sigma-tui'),('t-alone','sigma-alone'),('t-codex','codex-tui')`,
 		`INSERT INTO terminal_views(terminal_id,link,profile_id,created_at) VALUES('t-sigma','{}','p','t'),('t-codex','{}','p','t')`,
 	} {
-		if _, err := s.db.Exec(statement); err != nil {
+		if _, err := s.home.db.Exec(statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
@@ -40,7 +40,7 @@ func TestUpgradeTurnsEverySigmaSessionsPanesIntoChatsAndLetsGoOfItsTerminals(t *
 	}
 	defer s.Close()
 	panes := map[string][2]string{}
-	rows, err := s.db.Query(`SELECT pane_id, kind, runtime_id FROM desktop_panes`)
+	rows, err := s.home.db.Query(`SELECT pane_id, kind, runtime_id FROM desktop_panes`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestUpgradeTurnsEverySigmaSessionsPanesIntoChatsAndLetsGoOfItsTerminals(t *
 	}
 	var bindings, views []string
 	for query, into := range map[string]*[]string{`SELECT terminal_id FROM terminal_bindings`: &bindings, `SELECT terminal_id FROM terminal_views`: &views} {
-		rows, err := s.db.Query(query)
+		rows, err := s.home.db.Query(query)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -88,22 +88,22 @@ func (c programClock) AfterFunc(kind supervise.TimerKind, delay time.Duration, f
 }
 
 func (d *Daemon) modulePrograms() *modulePrograms {
-	d.programsOnce.Do(func() {
-		d.programs = &modulePrograms{
+	d.home.programsOnce.Do(func() {
+		d.home.programs = &modulePrograms{
 			keys:      map[string]programKey{},
 			processes: map[programKey]*programProcess{},
 			every:     map[programKey]*everyProgram{},
 			onCall:    map[programKey]*onCallProgram{},
 			runs:      map[runKey]*commandRun{},
 		}
-		d.programs.sup = supervise.New(supervise.Options{
+		d.home.programs.sup = supervise.New(supervise.Options{
 			Clock:            programClock{d.clock},
 			OnGiveUp:         d.notifyProgramParked,
 			Logf:             d.logf,
 			ConnectedOnStart: true,
 		})
 	})
-	return d.programs
+	return d.home.programs
 }
 
 type programProcess struct {
@@ -124,13 +124,13 @@ type programProcess struct {
 func (d *Daemon) launchProgram(key programKey, source modules.Source, program modules.Program) (*programProcess, error) {
 	log := d.openProgramLog(key)
 	cmd := exec.Command(program.Run[0], program.Run[1:]...)
-	dir, err := d.modules.RunFolder(key.profile, key.module, key.program, source.Version, source.Files)
+	dir, err := d.home.modules.RunFolder(key.profile, key.module, key.program, source.Version, source.Files)
 	if err != nil {
 		closeLog(log)
 		return nil, err
 	}
 	cmd.Dir = dir
-	files := d.modules.FilesFolder(key.profile, key.module)
+	files := d.home.modules.FilesFolder(key.profile, key.module)
 	if err := os.MkdirAll(files, 0o700); err != nil {
 		closeLog(log)
 		return nil, err
@@ -160,7 +160,7 @@ func (d *Daemon) launchProgram(key programKey, source modules.Source, program mo
 	}
 	p := &programProcess{d: d, key: key, source: source, cmd: cmd, started: d.clock.Now(), log: log, stdin: stdin, read: make(chan struct{}), exited: make(chan struct{})}
 	pid := cmd.Process.Pid
-	p.record = filepath.Join(d.modules.ProcessRecords(), fmt.Sprintf("%s-%d.json", key.child(), pid))
+	p.record = filepath.Join(d.home.modules.ProcessRecords(), fmt.Sprintf("%s-%d.json", key.child(), pid))
 	if err := procreap.WriteEntry(p.record, procreap.NewEntry(key.child(), pid, pid, cmd.Args)); err != nil {
 		d.logf("module %s program %s: recording process %d: %v", key.module, key.program, pid, err)
 	}
@@ -174,12 +174,12 @@ func (d *Daemon) launchProgram(key programKey, source modules.Source, program mo
 }
 
 func (d *Daemon) openProgramLog(key programKey) *os.File {
-	dir := d.modules.ProgramLogs()
+	dir := d.home.modules.ProgramLogs()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		d.logf("module program log %s: %v", dir, err)
 		return nil
 	}
-	log, err := os.OpenFile(programLogPath(d.modules, key), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	log, err := os.OpenFile(programLogPath(d.home.modules, key), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		d.logf("module program log: %v", err)
 		return nil
@@ -387,7 +387,7 @@ func (d *Daemon) programWrites(p *programProcess, write func(modules.Manifest)) 
 	}
 	manifest := p.source.Manifest
 	if p.stopped.Load() {
-		source, err := d.modules.Running(p.key.profile, p.key.module)
+		source, err := d.home.modules.Running(p.key.profile, p.key.module)
 		if err != nil {
 			return
 		}
@@ -616,9 +616,9 @@ func (d *Daemon) stopProgram(key programKey) {
 func (d *Daemon) syncModulePrograms(profile, module string) {
 	ps := d.modulePrograms()
 	wanted := map[programKey]bool{}
-	source, err := d.modules.Running(profile, module)
-	if err == nil && d.runsHomeRole() && d.on(setting.ModulesEnabled) {
-		starts, err := d.modules.Starts(profile, module)
+	source, err := d.home.modules.Running(profile, module)
+	if err == nil && d.home.Active() && d.on(setting.ModulesEnabled) {
+		starts, err := d.home.modules.Starts(profile, module)
 		if err != nil {
 			d.logf("module %s: reading its programs' starts: %v", module, err)
 		}
@@ -645,10 +645,10 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 }
 
 func (d *Daemon) startModulePrograms() {
-	if d.modules == nil || !d.runsHomeRole() {
+	if d.home.modules == nil || !d.home.Active() {
 		return
 	}
-	starts, err := d.modules.EveryStart()
+	starts, err := d.home.modules.EveryStart()
 	if err != nil {
 		d.logf("module programs: reading starts: %v", err)
 		return
@@ -705,7 +705,7 @@ func (d *Daemon) restartSurfacePrograms() {
 	ps.mu.Unlock()
 	restarted := map[[2]string]bool{}
 	for _, key := range keys {
-		source, err := d.modules.Running(key.profile, key.module)
+		source, err := d.home.modules.Running(key.profile, key.module)
 		if err != nil || !slices.ContainsFunc(source.Manifest.Screens, func(s modules.Screen) bool { return s.Surface != "" }) {
 			continue
 		}
@@ -745,7 +745,7 @@ func (d *Daemon) leaveModulePrograms() {
 }
 
 func (d *Daemon) reapModulePrograms() {
-	results := procreap.ReapDir(nil, d.modules.ProcessRecords(), moduleProgramStopGrace)
+	results := procreap.ReapDir(nil, d.home.modules.ProcessRecords(), moduleProgramStopGrace)
 	counts := map[procreap.ReapOutcome]int{}
 	for _, result := range results {
 		counts[result.Outcome]++
@@ -826,17 +826,17 @@ func (d *Daemon) runModulePrograms(_ context.Context, c command.Caller, a comman
 	}
 	var sources []modules.Source
 	if a.Module != "" {
-		source, err := d.modules.Running(profile, a.Module)
+		source, err := d.home.modules.Running(profile, a.Module)
 		if err != nil {
 			return nil, refusedModule(err)
 		}
 		sources = []modules.Source{source}
-	} else if sources, err = d.modules.Sources(profile); err != nil {
+	} else if sources, err = d.home.modules.Sources(profile); err != nil {
 		return nil, refusedModule(err)
 	}
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
 	for _, source := range sources {
-		starts, err := d.modules.Starts(profile, source.Name)
+		starts, err := d.home.modules.Starts(profile, source.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -852,17 +852,17 @@ func (d *Daemon) runModuleFiles(_ context.Context, c command.Caller, a command.M
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.modules.Get(profile, a.Module); err != nil {
+	if _, err := d.home.modules.Get(profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
-	return protocol.ModuleFilesResult{Path: d.modules.FilesFolder(profile, a.Module)}, nil
+	return protocol.ModuleFilesResult{Path: d.home.modules.FilesFolder(profile, a.Module)}, nil
 }
 
 func (d *Daemon) programListing(profile string, source modules.Source, program modules.Program, started string) protocol.ModuleProgramListing {
 	key := programKey{profile, source.Name, program.Name}
 	listing := protocol.ModuleProgramListing{
 		Module: key.module, Program: key.program, Run: program.Run, OnCall: program.OnCall, State: protocol.ModuleProgramStateStopped,
-		Log: programLogPath(d.modules, key),
+		Log: programLogPath(d.home.modules, key),
 	}
 	if program.Every > 0 {
 		listing.Every = protocol.Ptr(program.Every.String())
@@ -924,7 +924,7 @@ var screenProgramStatus = map[protocol.ModuleProgramState]protocol.ModuleProgram
 }
 
 func (d *Daemon) moduleProgramsEvent(profile string, source modules.Source) protocol.ModuleProgramsEvent {
-	starts, err := d.modules.Starts(profile, source.Name)
+	starts, err := d.home.modules.Starts(profile, source.Name)
 	if err != nil {
 		d.logf("module %s: reading its programs' starts: %v", source.Name, err)
 	}
@@ -943,7 +943,7 @@ func (d *Daemon) sendModulePrograms(profile, module string) {
 	if !d.on(setting.ModulesEnabled) {
 		return
 	}
-	source, err := d.modules.Running(profile, module)
+	source, err := d.home.modules.Running(profile, module)
 	if err != nil {
 		return
 	}
@@ -967,7 +967,7 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
 	for _, program := range programs {
 		hash := source.ProgramHash(program)
-		if err := d.modules.SetStart(profile, a.Module, program.Name, hash); err != nil {
+		if err := d.home.modules.SetStart(profile, a.Module, program.Name, hash); err != nil {
 			return nil, refusedModule(err)
 		}
 		d.runProgram(programKey{profile, a.Module, program.Name}, source, program, true)
@@ -987,7 +987,7 @@ func (d *Daemon) runModuleStop(_ context.Context, c command.Caller, a command.Mo
 	}
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}
 	for _, program := range programs {
-		if err := d.modules.SetStart(profile, a.Module, program.Name, ""); err != nil {
+		if err := d.home.modules.SetStart(profile, a.Module, program.Name, ""); err != nil {
 			return nil, refusedModule(err)
 		}
 		d.stopProgram(programKey{profile, a.Module, program.Name})
@@ -1022,7 +1022,7 @@ func (d *Daemon) namedPrograms(c command.Caller, module, name string) (string, m
 	if err != nil {
 		return "", modules.Source{}, nil, err
 	}
-	source, err := d.modules.Running(profile, module)
+	source, err := d.home.modules.Running(profile, module)
 	if err != nil {
 		return "", modules.Source{}, nil, refusedModule(err)
 	}

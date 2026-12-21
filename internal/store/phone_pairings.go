@@ -73,7 +73,7 @@ func (s *Store) ActivePhonePairingsForProfile(profileID string, now time.Time) (
 func (s *Store) scanPhonePairings(profileID string, now time.Time) ([]PhonePairing, []expiredPhonePause, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil, sql.ErrConnDone
 	}
 	var (
@@ -81,10 +81,10 @@ func (s *Store) scanPhonePairings(profileID string, now time.Time) ([]PhonePairi
 		err  error
 	)
 	if profileID != "" {
-		rows, err = s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
+		rows, err = s.home.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
 			FROM phone_pairings WHERE profile_id = ? ORDER BY created_at, device_id, profile_id`, profileID)
 	} else {
-		rows, err = s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
+		rows, err = s.home.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
 			FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
 	}
 	if err != nil {
@@ -127,11 +127,11 @@ func (s *Store) scanPhonePairings(profileID string, now time.Time) ([]PhonePairi
 func (s *Store) purgeExpiredPhonePauses(expired []expiredPhonePause) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return
 	}
 	for _, row := range expired {
-		_, _ = s.db.Exec(`UPDATE phone_pairings SET push_paused = 0, push_paused_until = '' WHERE device_id = ? AND profile_id = ? AND push_paused = 1 AND push_paused_until = ?`,
+		_, _ = s.home.db.Exec(`UPDATE phone_pairings SET push_paused = 0, push_paused_until = '' WHERE device_id = ? AND profile_id = ? AND push_paused = 1 AND push_paused_until = ?`,
 			row.phoneID, row.profileID, row.rawUntil)
 	}
 }
@@ -145,10 +145,10 @@ func (s *Store) SetPhonePairingPushPrefs(phoneID, profileID, defaultLevel string
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, sql.ErrConnDone
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -177,7 +177,7 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := p.CreatedAt.UTC().Format(time.RFC3339Nano)
-	_, err := s.db.Exec(`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at)
+	_, err := s.home.db.Exec(`INSERT INTO phone_pairings (device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(device_id, profile_id) DO UPDATE SET device_sign_pub = excluded.device_sign_pub,
 			device_noise_pub = excluded.device_noise_pub, name = excluded.name, created_at = excluded.created_at, last_seen_at = excluded.last_seen_at,
@@ -189,26 +189,26 @@ func (s *Store) AddPhonePairing(p PhonePairing) error {
 func (s *Store) SetPhonePairingAPI(phoneID, profileID string, api int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE phone_pairings SET api = ? WHERE device_id = ? AND profile_id = ?`, api, phoneID, profileID)
+	_, err := s.home.db.Exec(`UPDATE phone_pairings SET api = ? WHERE device_id = ? AND profile_id = ?`, api, phoneID, profileID)
 	return err
 }
 
 func (s *Store) PhonePushKey(phoneID, profileID string, fresh PhonePushKey) (PhonePushKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`UPDATE phone_pairings SET push_key_id = ?, push_key = ? WHERE device_id = ? AND profile_id = ? AND push_key_id IS NULL`,
+	if _, err := s.home.db.Exec(`UPDATE phone_pairings SET push_key_id = ?, push_key = ? WHERE device_id = ? AND profile_id = ? AND push_key_id IS NULL`,
 		fresh.ID, fresh.Key, phoneID, profileID); err != nil {
 		return PhonePushKey{}, err
 	}
 	var key PhonePushKey
-	err := s.db.QueryRow(`SELECT push_key_id, push_key FROM phone_pairings WHERE device_id = ? AND profile_id = ?`, phoneID, profileID).Scan(&key.ID, &key.Key)
+	err := s.home.db.QueryRow(`SELECT push_key_id, push_key FROM phone_pairings WHERE device_id = ? AND profile_id = ?`, phoneID, profileID).Scan(&key.ID, &key.Key)
 	return key, err
 }
 
 func (s *Store) TouchPhonePairing(phoneID, profileID string, seen time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (s *Store) TouchPhonePairing(phoneID, profileID string, seen time.Time, fac
 func (s *Store) RemovePhonePairing(phoneID, profileID string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}

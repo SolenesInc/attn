@@ -177,7 +177,7 @@ func TestSaveSessionRuntimeBundleRollsBackAllOnFailure(t *testing.T) {
 		t.Fatalf("initial bundle commit: %v", err)
 	}
 
-	if _, err := s.db.Exec(`CREATE TRIGGER fail_bus_insert BEFORE INSERT ON bus_events BEGIN SELECT RAISE(ABORT, 'injected bus failure'); END;`); err != nil {
+	if _, err := s.home.db.Exec(`CREATE TRIGGER fail_bus_insert BEFORE INSERT ON bus_events BEGIN SELECT RAISE(ABORT, 'injected bus failure'); END;`); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
 

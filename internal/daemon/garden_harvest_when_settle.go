@@ -95,13 +95,13 @@ func (d *Daemon) decorateSeedHarvestCheck(seed *protocol.Seed) {
 }
 
 func (d *Daemon) reportUntrackedHarvestCondition(seed garden.Seed) {
-	d.harvestWhenMu.Lock()
-	if d.harvestWhenUntracked == nil {
-		d.harvestWhenUntracked = map[string]bool{}
+	d.home.harvestWhenMu.Lock()
+	if d.home.harvestWhenUntracked == nil {
+		d.home.harvestWhenUntracked = map[string]bool{}
 	}
-	reported := d.harvestWhenUntracked[seed.ID]
-	d.harvestWhenUntracked[seed.ID] = true
-	d.harvestWhenMu.Unlock()
+	reported := d.home.harvestWhenUntracked[seed.ID]
+	d.home.harvestWhenUntracked[seed.ID] = true
+	d.home.harvestWhenMu.Unlock()
 	if reported {
 		return
 	}

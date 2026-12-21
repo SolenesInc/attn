@@ -183,41 +183,41 @@ func (g *homeGatewayConns) hasConns() bool {
 }
 
 func (d *Daemon) subscribeHomeGatewayFacts() {
-	if d.eventBus == nil || d.homeGatewayUnsubscribe != nil {
+	if d.eventBus == nil || d.home.homeGatewayUnsubscribe != nil {
 		return
 	}
-	d.homeGatewayUnsubscribe = d.eventBus.Subscribe(bus.All, d.handleHomeGatewayFact)
+	d.home.homeGatewayUnsubscribe = d.eventBus.Subscribe(bus.All, d.handleHomeGatewayFact)
 }
 
 func (d *Daemon) unsubscribeHomeGatewayFacts() {
-	if d.homeGatewayUnsubscribe != nil {
-		d.homeGatewayUnsubscribe()
-		d.homeGatewayUnsubscribe = nil
+	if d.home.homeGatewayUnsubscribe != nil {
+		d.home.homeGatewayUnsubscribe()
+		d.home.homeGatewayUnsubscribe = nil
 	}
 }
 
 func (d *Daemon) handleHomeGatewayFact(ev bus.Event) {
-	if !d.homeGateway.hasConns() {
+	if !d.home.homeGateway.hasConns() {
 		return
 	}
 	if homeGatewayFacts.Matches(ev.Name) {
-		d.homeGateway.nudge()
+		d.home.homeGateway.nudge()
 	} else if askStrandingFacts.Matches(ev.Name) && d.mayStrandShownAsks(ev) {
-		d.homeGateway.nudge()
+		d.home.homeGateway.nudge()
 	}
 	if strings.HasPrefix(ev.Name, "garden.seed.") && ev.Name != seedEvents.NameBodyEdited && ev.Name != seedEvents.NamePlanted {
-		d.homeGateway.seedChanged(ev.Subject)
+		d.home.homeGateway.seedChanged(ev.Subject)
 	}
 	if ev.Name == FactDocumentChanged {
 		if seedID, ok := strings.CutPrefix(ev.Subject, docstore.Target(garden.Namespace, garden.CollectionSeedBodies)+"/"); ok && seedID != "" {
-			d.homeGateway.seedChanged(seedID)
+			d.home.homeGateway.seedChanged(seedID)
 		}
 	}
 	if ev.Name == FactArtifactChanged {
-		d.homeGateway.artifactChanged(ev.Subject)
+		d.home.homeGateway.artifactChanged(ev.Subject)
 	}
 	if d.homeGatewayGardenChanged(ev) {
-		d.homeGateway.nudgeGarden()
+		d.home.homeGateway.nudgeGarden()
 	}
 }
 
@@ -307,8 +307,8 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 
 	conn := &homeGatewayConn{phone: phone, caller: phoneCaller(phone), stream: stream, changed: make(chan struct{}, 1), gardenChanged: make(chan struct{}, 1), modulesChanged: make(chan struct{}, 1), seedChanges: make(chan struct{}, 1), pinged: make(chan struct{}, 1), terminals: map[protocol.TerminalID]*homeGatewayTerminal{},
 		artifactsChanged: make(chan struct{}, 1), openArtifacts: map[string]struct{}{}, changedArtifacts: map[string]struct{}{}}
-	d.homeGateway.add(conn)
-	defer d.homeGateway.remove(conn)
+	d.home.homeGateway.add(conn)
+	defer d.home.homeGateway.remove(conn)
 	if err := d.homeGatewayWelcome(conn); err != nil {
 		return err
 	}

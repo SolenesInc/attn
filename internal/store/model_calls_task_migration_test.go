@@ -21,7 +21,7 @@ func TestModelCallUpgradeNamesEarlierCallsPairedSenderCalls(t *testing.T) {
 		at, harness string
 		cost        float64
 	}{{"2026-11-20T10:00:00.000Z", "claude", 0.0042}, {"2026-11-20T11:00:00.000Z", "codex", 0}} {
-		if _, err := s.db.Exec(`INSERT INTO model_calls(profile_id, at, sender, purpose, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, outcome)
+		if _, err := s.home.db.Exec(`INSERT INTO model_calls(profile_id, at, sender, purpose, harness, model, took_ms, model_ms, tokens_in, tokens_out, cost_usd, outcome)
 			VALUES (?, ?, 'Lens', 'refine', ?, 'm', 900, 0, 661, 12, ?, 'answered')`, profile.ID, call.at, call.harness, call.cost); err != nil {
 			t.Fatal(err)
 		}

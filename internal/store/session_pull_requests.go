@@ -50,13 +50,13 @@ const sessionPullRequestColumns = `session_id, pr_id, repository, number, url, c
 func (s *Store) RecordSessionPullRequest(rec SessionPullRequestRecord, now time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("store has no database")
 	}
 	if len(facts) == 0 {
-		return recordSessionPullRequest(s.db, rec, now)
+		return recordSessionPullRequest(s.home.db, rec, now)
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -96,11 +96,11 @@ func recordSessionPullRequest(ex execer, rec SessionPullRequestRecord, now time.
 func (s *Store) ListSessionPullRequests(sessionID protocol.SessionID) []SessionPullRequestRecord {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+sessionPullRequestColumns+`
 		FROM session_pull_requests WHERE session_id = ?
 		ORDER BY created_at DESC, rowid DESC`, sessionID)
@@ -119,7 +119,7 @@ func (s *Store) SessionPullRequestsOf(ids []protocol.SessionID) map[protocol.Ses
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return bySession
 	}
 
@@ -127,7 +127,7 @@ func (s *Store) SessionPullRequestsOf(ids []protocol.SessionID) map[protocol.Ses
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := s.db.Query(sessionPullRequestsOfQuery(len(ids)), args...)
+	rows, err := s.home.db.Query(sessionPullRequestsOfQuery(len(ids)), args...)
 	if err != nil {
 		return bySession
 	}
@@ -153,11 +153,11 @@ func sessionPullRequestsOfQuery(ids int) string {
 func (s *Store) OpenSessionPullRequests() []SessionPullRequestRecord {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT ` + sessionPullRequestColumns + `
 		FROM session_pull_requests
 		WHERE state NOT IN ('merged', 'closed')
@@ -175,7 +175,7 @@ func (s *Store) OpenSessionPullRequestsReferencedBy(
 ) ([]SessionPullRequestRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("store has no database")
 	}
 	table, err := s.documentTable(schema)
@@ -197,7 +197,7 @@ func (s *Store) OpenSessionPullRequestsReferencedBy(
 		return nil, fmt.Errorf("store: %s/%s has no field %q", schema.Namespace, schema.Collection, field)
 	}
 
-	rows, err := s.db.Query(openSessionPullRequestsReferencedByQuery(table, docstore.FieldColumn(field)),
+	rows, err := s.home.db.Query(openSessionPullRequestsReferencedByQuery(table, docstore.FieldColumn(field)),
 		protocol.SessionStateRecoverable)
 	if err != nil {
 		return nil, fmt.Errorf("store: selecting refreshable session pull requests: %w", err)
@@ -233,11 +233,11 @@ func openSessionPullRequestsReferencedByQuery(table, column string) string {
 func (s *Store) SessionPullRequestByID(prID string) (SessionPullRequestRecord, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return SessionPullRequestRecord{}, false
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+sessionPullRequestColumns+`
 		FROM session_pull_requests WHERE pr_id = ?
 		ORDER BY status_fetched_at DESC, last_activity_at DESC, rowid DESC
@@ -256,12 +256,12 @@ func (s *Store) SessionPullRequestByID(prID string) (SessionPullRequestRecord, b
 func (s *Store) UpdateSessionPullRequestStatus(prID string, status SessionPullRequestStatus, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
 
 	stamp := at.Format(time.RFC3339Nano)
-	_, err := s.db.Exec(`
+	_, err := s.home.db.Exec(`
 		UPDATE session_pull_requests
 		SET title = ?, draft = ?, state = ?, ci_status = ?, review_status = ?,
 			mergeable_state = ?, head_sha = ?, head_branch = ?,
@@ -275,12 +275,12 @@ func (s *Store) UpdateSessionPullRequestStatus(prID string, status SessionPullRe
 func (s *Store) UpdateUnwatchedSessionPullRequestStatus(prID string, status SessionPullRequestStatus, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
 
 	stamp := at.Format(time.RFC3339Nano)
-	_, err := s.db.Exec(`
+	_, err := s.home.db.Exec(`
 		UPDATE session_pull_requests AS pr
 		SET title = ?, draft = ?, state = ?, ci_status = ?, review_status = ?,
 			mergeable_state = ?, head_sha = ?, head_branch = ?,
@@ -297,11 +297,11 @@ func (s *Store) UpdateUnwatchedSessionPullRequestStatus(prID string, status Sess
 func (s *Store) MarkSessionPullRequestChecked(prID string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
 
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`UPDATE session_pull_requests SET status_checked_at = ? WHERE pr_id = ?`,
 		at.Format(time.RFC3339Nano), prID)
 	return err
@@ -310,11 +310,11 @@ func (s *Store) MarkSessionPullRequestChecked(prID string, at time.Time) error {
 func (s *Store) TouchSessionPullRequestActivity(prID string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
 
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`UPDATE session_pull_requests SET last_activity_at = ? WHERE pr_id = ?`,
 		at.Format(time.RFC3339Nano), prID)
 	return err
@@ -323,11 +323,11 @@ func (s *Store) TouchSessionPullRequestActivity(prID string, at time.Time) error
 func (s *Store) ForgetSessionPullRequest(sessionID protocol.SessionID, to who.Address, prID string) (bool, []protocol.SessionID, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil, errors.New("store has no database")
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, nil, err
 	}

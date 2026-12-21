@@ -24,7 +24,7 @@ type Machine struct {
 	Groups            []string
 }
 
-func (s *Store) MachineID() string { return s.machineID }
+func (s *Store) MachineID() string { return s.machine.MachineID() }
 
 func (s *Store) WireHost(machine string) *string {
 	if machine == "" || machine == s.MachineID() {
@@ -68,7 +68,7 @@ func (s *Store) AddOutpost(name, destination string, factForID ...func(string) B
 	row := Machine{ID: uuid.NewString(), Name: name, Transport: "ssh", Destination: destination, AddedAt: now.UTC().Format(time.RFC3339Nano)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return Machine{}, err
 	}
@@ -97,7 +97,7 @@ func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...B
 	row := Machine{ID: id, Name: name, Transport: TransportReverse, HostKey: hostKey, DaemonID: daemonID, AddedAt: stamp}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return Machine{}, err
 	}
@@ -117,7 +117,7 @@ func (s *Store) AddReverseMachine(id, name, hostKey, daemonID string, facts ...B
 func (s *Store) SelfMachine() (Machine, error) {
 	var row Machine
 	var groups string
-	err := s.db.QueryRow(`SELECT id,name,transport,added_at,groups FROM machines WHERE transport = 'self'`).Scan(&row.ID, &row.Name, &row.Transport, &row.AddedAt, &groups)
+	err := s.home.db.QueryRow(`SELECT id,name,transport,added_at,groups FROM machines WHERE transport = 'self'`).Scan(&row.ID, &row.Name, &row.Transport, &row.AddedAt, &groups)
 	if err != nil {
 		return row, err
 	}
@@ -126,7 +126,7 @@ func (s *Store) SelfMachine() (Machine, error) {
 }
 
 func (s *Store) ListOutposts() ([]Machine, error) {
-	rows, err := s.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at,projects_directory,groups FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
+	rows, err := s.home.db.Query(`SELECT id,name,transport,destination,COALESCE(host_key,''),COALESCE(daemon_id,''),COALESCE(home,''),COALESCE(platform,''),added_at,projects_directory,groups FROM machines WHERE transport != 'self' ORDER BY added_at,id`)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +189,7 @@ func (s *Store) PinOutpost(id, machineID, hostKey, daemonID string, facts ...Bus
 func (s *Store) SetOutpostIdentity(id, home, projectsDirectory string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -228,7 +228,7 @@ func (s *Store) SetOutpostProjectsDirectory(id, folder string, facts ...BusEvent
 }
 
 func (s *Store) SetOutpostPlatform(id, platform string) error {
-	result, err := s.db.Exec(`UPDATE machines SET platform=? WHERE id=? AND transport != 'self'`, platform, id)
+	result, err := s.home.db.Exec(`UPDATE machines SET platform=? WHERE id=? AND transport != 'self'`, platform, id)
 	return outpostWriteResult(id, result, err)
 }
 
@@ -241,7 +241,7 @@ func (s *Store) ClearOutpostPins(id string, facts ...BusEvent) error {
 func (s *Store) DeleteOutpost(id string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -264,7 +264,7 @@ func (s *Store) DeleteOutpost(id string, facts ...BusEvent) error {
 func (s *Store) updateOutpost(id string, now time.Time, facts []BusEvent, exec func(*sql.Tx) (sql.Result, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

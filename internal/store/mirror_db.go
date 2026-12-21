@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -19,110 +22,212 @@ func MirrorDBPath(homePath string) string {
 	return filepath.Join(filepath.Dir(homePath), MirrorDBFileName)
 }
 
-const mirrorSchemaV1SQL = `
-CREATE TABLE IF NOT EXISTS mirror_meta (
+type mirrorTableSpec struct {
+	name        string
+	copyTable   protocol.CopyTable
+	primaryKey  string
+	legacyWhere string
+}
+
+var mirrorTableSpecs = []mirrorTableSpec{
+	{
+		name:        "terminal_bindings",
+		copyTable:   protocol.CopyTableTerminalBindings,
+		primaryKey:  "terminal_id",
+		legacyWhere: `session_id IN (SELECT id FROM sessions WHERE copied_from != '')`,
+	},
+	{
+		name:        "session_runtime",
+		primaryKey:  "session_id",
+		legacyWhere: `home_id != '' OR session_id IN (SELECT id FROM sessions WHERE copied_from != '')`,
+	},
+	{
+		name:        "sessions",
+		copyTable:   protocol.CopyTableSessions,
+		primaryKey:  "id",
+		legacyWhere: `copied_from != ''`,
+	},
+	{
+		name:        "approval_rules",
+		copyTable:   protocol.CopyTableApprovalRules,
+		primaryKey:  "id",
+		legacyWhere: `copied_from != ''`,
+	},
+	{
+		name:        "settings",
+		copyTable:   protocol.CopyTableSettings,
+		primaryKey:  "key",
+		legacyWhere: `copied_from != ''`,
+	},
+}
+
+func mirrorSpecForCopyTable(table protocol.CopyTable) (mirrorTableSpec, bool) {
+	for _, spec := range mirrorTableSpecs {
+		if spec.copyTable == table {
+			return spec, true
+		}
+	}
+	return mirrorTableSpec{}, false
+}
+
+const mirrorMetaTableSQL = `CREATE TABLE IF NOT EXISTS mirror_meta (
 	singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
 	home_id TEXT NOT NULL DEFAULT ''
-);
+)`
 
-CREATE TABLE IF NOT EXISTS sessions (
-	id TEXT PRIMARY KEY,
-	user_label TEXT NOT NULL,
-	directory TEXT NOT NULL,
-	agent TEXT NOT NULL DEFAULT 'codex',
-	resume_session_id TEXT NOT NULL DEFAULT '',
-	closed_intentionally_at TEXT NOT NULL DEFAULT '',
-	launch_intent TEXT NOT NULL DEFAULT '',
-	parent_session_id TEXT NOT NULL DEFAULT '',
-	context_window_cap INTEGER NOT NULL DEFAULT 0,
-	activity TEXT NOT NULL DEFAULT '',
-	activity_at TEXT NOT NULL DEFAULT '',
-	activity_cursor TEXT NOT NULL DEFAULT '',
-	transcript_path TEXT NOT NULL DEFAULT '',
-	closed_at TEXT NOT NULL DEFAULT '',
-	closed_by TEXT NOT NULL DEFAULT '',
-	close_reason TEXT NOT NULL DEFAULT '',
-	launched_at TEXT NOT NULL DEFAULT '',
-	profile_id TEXT NOT NULL DEFAULT '',
-	last_desktop_id TEXT NOT NULL DEFAULT '',
-	succeeds TEXT NOT NULL DEFAULT '',
-	priority INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL DEFAULT '',
-	host TEXT NOT NULL DEFAULT '',
-	command_terminal INTEGER NOT NULL DEFAULT 0,
-	member_key TEXT NOT NULL DEFAULT '',
-	lifetime TEXT NOT NULL DEFAULT 'terminal',
-	kind TEXT NOT NULL DEFAULT 'terminal'
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_closed_at ON sessions(closed_at, id);
-CREATE INDEX IF NOT EXISTS idx_sessions_profile_id ON sessions(profile_id);
+const mirrorViewName = "sessions_with_runtime"
 
-CREATE TABLE IF NOT EXISTS terminal_bindings (
-	terminal_id TEXT PRIMARY KEY,
-	session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-	ask_id TEXT,
-	move_check TEXT,
-	chat_sign_in_agent TEXT,
-	chat_sign_in_provider TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_terminal_bindings_session ON terminal_bindings(session_id);
+type mirrorColumnInfo struct {
+	name      string
+	colType   string
+	notNull   int
+	dfltValue sql.NullString
+	pk        int
+}
 
-CREATE TABLE IF NOT EXISTS session_runtime (
-	session_id TEXT PRIMARY KEY,
-	state TEXT NOT NULL DEFAULT 'launching',
-	state_since TEXT NOT NULL DEFAULT '',
-	state_updated_at TEXT NOT NULL DEFAULT '',
-	last_seen TEXT NOT NULL DEFAULT '',
-	branch TEXT,
-	is_worktree INTEGER NOT NULL DEFAULT 0,
-	main_repo TEXT,
-	repository TEXT NOT NULL DEFAULT '',
-	agent_metadata TEXT NOT NULL DEFAULT '',
-	agent_driver_plugin_name TEXT NOT NULL DEFAULT '',
-	agent_driver_run_id TEXT NOT NULL DEFAULT '',
-	agent_driver_report_seq INTEGER NOT NULL DEFAULT 0,
-	turn_settled_at TEXT NOT NULL DEFAULT '',
-	turn_opened_at TEXT NOT NULL DEFAULT '',
-	turn_snoozed_until TEXT NOT NULL DEFAULT '',
-	turn_agent_at TEXT NOT NULL DEFAULT '',
-	turn_requested_at TEXT NOT NULL DEFAULT '',
-	last_model_request_at TEXT,
-	harness_title TEXT NOT NULL DEFAULT '',
-	session_cost_json TEXT NOT NULL DEFAULT '',
-	pending_conversations TEXT NOT NULL DEFAULT '',
-	pull_requests TEXT NOT NULL DEFAULT '',
-	live INTEGER NOT NULL DEFAULT 0,
-	agent TEXT NOT NULL DEFAULT '',
-	conversation_native_id TEXT NOT NULL DEFAULT '',
-	conversation_transcript_path TEXT NOT NULL DEFAULT '',
-	agent_driver_transcript_path TEXT NOT NULL DEFAULT '',
-	repository_origin TEXT NOT NULL DEFAULT '',
-	file_reports TEXT NOT NULL DEFAULT '',
-	server_completion INTEGER NOT NULL DEFAULT 0,
-	agent_driver_route TEXT NOT NULL DEFAULT '',
-	turn_capture_at TEXT NOT NULL DEFAULT '',
-	background TEXT NOT NULL DEFAULT '',
-	notification_stop INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_session_runtime_repository ON session_runtime(repository);
+type canonicalMirrorDDL struct {
+	tables   map[string]string
+	columns  map[string][]mirrorColumnInfo
+	indexes  []string
+	viewSQL  string
+	metaCols []mirrorColumnInfo
+}
 
-CREATE TABLE IF NOT EXISTS settings (
-	key TEXT PRIMARY KEY,
-	value TEXT
-);
+var canonicalMirrorSchema = sync.OnceValues(extractCanonicalMirrorSchema)
 
-CREATE TABLE IF NOT EXISTS approval_rules (
-	id TEXT PRIMARY KEY,
-	profile_id TEXT NOT NULL,
-	tool TEXT NOT NULL,
-	pattern TEXT NOT NULL,
-	scope TEXT NOT NULL CHECK (scope IN ('session', 'always')),
-	made_in TEXT NOT NULL,
-	made_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS approval_rules_by_session ON approval_rules(made_in) WHERE scope = 'session';
-CREATE UNIQUE INDEX IF NOT EXISTS approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern);
-`
+func extractCanonicalMirrorSchema() (canonicalMirrorDDL, error) {
+	image, err := migratedSchemaImage()
+	if err != nil {
+		return canonicalMirrorDDL{}, fmt.Errorf("load canonical home schema for mirror.db: %w", err)
+	}
+	ddl := canonicalMirrorDDL{
+		tables:  make(map[string]string, len(mirrorTableSpecs)),
+		columns: make(map[string][]mirrorColumnInfo, len(mirrorTableSpecs)),
+		metaCols: []mirrorColumnInfo{
+			{name: "singleton", colType: "INTEGER", notNull: 0, pk: 1},
+			{name: "home_id", colType: "TEXT", notNull: 1, dfltValue: sql.NullString{String: "''", Valid: true}, pk: 0},
+		},
+	}
+	tableSet := make(map[string]bool, len(mirrorTableSpecs))
+	for _, spec := range mirrorTableSpecs {
+		tableSet[spec.name] = true
+	}
+	err = withImage(image, func(db *sql.DB) error {
+		for _, spec := range mirrorTableSpecs {
+			var tableSQL string
+			if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`, spec.name).Scan(&tableSQL); err != nil {
+				return fmt.Errorf("read canonical DDL for %s: %w", spec.name, err)
+			}
+			ddl.tables[spec.name] = tableSQL
+			cols, err := readTableColumnInfo(db, spec.name)
+			if err != nil {
+				return fmt.Errorf("read canonical columns for %s: %w", spec.name, err)
+			}
+			ddl.columns[spec.name] = cols
+		}
+		rows, err := db.Query(`SELECT tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name`)
+		if err != nil {
+			return fmt.Errorf("read canonical mirror indexes: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var tblName, indexSQL string
+			if err := rows.Scan(&tblName, &indexSQL); err != nil {
+				return err
+			}
+			if tableSet[tblName] {
+				ddl.indexes = append(ddl.indexes, indexSQL)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?`, mirrorViewName).Scan(&ddl.viewSQL); err != nil {
+			return fmt.Errorf("read canonical view %s: %w", mirrorViewName, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return canonicalMirrorDDL{}, err
+	}
+	return ddl, nil
+}
+
+func readTableColumnInfo(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}, table string) ([]mirrorColumnInfo, error) {
+	rows, err := q.Query(`SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(?) ORDER BY cid`, table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cols []mirrorColumnInfo
+	for rows.Next() {
+		var col mirrorColumnInfo
+		if err := rows.Scan(&col.name, &col.colType, &col.notNull, &col.dfltValue, &col.pk); err != nil {
+			return nil, err
+		}
+		cols = append(cols, col)
+	}
+	return cols, rows.Err()
+}
+
+func (d canonicalMirrorDDL) statements() []string {
+	stmts := make([]string, 0, 2+len(mirrorTableSpecs)+len(d.indexes)+1)
+	stmts = append(stmts, mirrorMetaTableSQL)
+	for _, spec := range slices.Backward(mirrorTableSpecs) {
+		stmts = append(stmts, d.tables[spec.name])
+	}
+	stmts = append(stmts, d.indexes...)
+	stmts = append(stmts, `DROP VIEW IF EXISTS `+mirrorViewName, d.viewSQL)
+	return stmts
+}
+
+func applyCanonicalMirrorSchema(exec interface {
+	Exec(string, ...any) (sql.Result, error)
+}) error {
+	schema, err := canonicalMirrorSchema()
+	if err != nil {
+		return err
+	}
+	for _, stmt := range schema.statements() {
+		if _, err := exec.Exec(stmt); err != nil {
+			return fmt.Errorf("init mirror.db schema: %w", err)
+		}
+	}
+	return nil
+}
+
+func verifyMirrorSchemaParity(db *sql.DB) error {
+	schema, err := canonicalMirrorSchema()
+	if err != nil {
+		return err
+	}
+	metaCols, err := readTableColumnInfo(db, "mirror_meta")
+	if err != nil {
+		return fmt.Errorf("inspect mirror_meta columns: %w", err)
+	}
+	if !slices.Equal(metaCols, schema.metaCols) {
+		return fmt.Errorf("%w: table mirror_meta differs from canonical schema", errMirrorSchemaMismatch)
+	}
+	for _, spec := range mirrorTableSpecs {
+		got, err := readTableColumnInfo(db, spec.name)
+		if err != nil {
+			return fmt.Errorf("inspect mirror.db %s columns: %w", spec.name, err)
+		}
+		if !slices.Equal(got, schema.columns[spec.name]) {
+			return fmt.Errorf("%w: table %s differs from canonical home schema", errMirrorSchemaMismatch, spec.name)
+		}
+	}
+	var viewSQL string
+	if err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?`, mirrorViewName).Scan(&viewSQL); err != nil {
+		return fmt.Errorf("%w: missing view %s: %v", errMirrorSchemaMismatch, mirrorViewName, err)
+	}
+	if strings.TrimSpace(viewSQL) != strings.TrimSpace(schema.viewSQL) {
+		return fmt.Errorf("%w: view %s differs from canonical home schema", errMirrorSchemaMismatch, mirrorViewName)
+	}
+	return nil
+}
 
 var errMirrorSchemaMismatch = errors.New("mirror.db schema mismatch")
 
@@ -131,16 +236,7 @@ var mirrorMigrations = []auxMigration{
 		version: 1,
 		desc:    "initial mirror schema",
 		apply: func(tx *sql.Tx) error {
-			if _, err := tx.Exec(mirrorSchemaV1SQL); err != nil {
-				return fmt.Errorf("init mirror.db schema: %w", err)
-			}
-			if _, err := tx.Exec(`DROP VIEW IF EXISTS sessions_with_runtime`); err != nil {
-				return fmt.Errorf("init mirror.db view: %w", err)
-			}
-			if _, err := tx.Exec(sessionsWithRuntimeViewSQL); err != nil {
-				return fmt.Errorf("init mirror.db view: %w", err)
-			}
-			return nil
+			return applyCanonicalMirrorSchema(tx)
 		},
 	},
 }
@@ -208,6 +304,9 @@ func migrateMirrorDB(db *sql.DB, dbPath string, migs []auxMigration) error {
 		}
 		return fmt.Errorf("%w: %v", errMirrorSchemaMismatch, err)
 	}
+	if err := verifyMirrorSchemaParity(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -261,20 +360,10 @@ func exportMirrorDataFromLegacy(homeDB, mirrorDB *sql.DB) error {
 			return fmt.Errorf("export mirror meta: %w", err)
 		}
 	}
-	if err := copyTableRows(homeDB, tx, "sessions", "sessions", `copied_from != ''`); err != nil {
-		return fmt.Errorf("export mirror sessions: %w", err)
-	}
-	if err := copyTableRows(homeDB, tx, "terminal_bindings", "terminal_bindings", `session_id IN (SELECT id FROM sessions WHERE copied_from != '')`); err != nil {
-		return fmt.Errorf("export mirror terminal_bindings: %w", err)
-	}
-	if err := copyTableRows(homeDB, tx, "session_runtime", "session_runtime", `home_id != '' OR session_id IN (SELECT id FROM sessions WHERE copied_from != '')`); err != nil {
-		return fmt.Errorf("export mirror session_runtime: %w", err)
-	}
-	if err := copyTableRows(homeDB, tx, "settings", "settings", `copied_from != ''`); err != nil {
-		return fmt.Errorf("export mirror settings: %w", err)
-	}
-	if err := copyTableRows(homeDB, tx, "approval_rules", "approval_rules", `copied_from != ''`); err != nil {
-		return fmt.Errorf("export mirror approval_rules: %w", err)
+	for _, spec := range slices.Backward(mirrorTableSpecs) {
+		if err := copyTableRows(homeDB, tx, spec.name, spec.name, spec.legacyWhere); err != nil {
+			return fmt.Errorf("export mirror %s: %w", spec.name, err)
+		}
 	}
 	return tx.Commit()
 }
@@ -362,17 +451,13 @@ func loadMirrorState(mirrorDB *sql.DB) (mirrorState, error) {
 }
 
 func wipeMirrorTx(tx *sql.Tx) error {
-	for _, stmt := range []string{
-		`DELETE FROM terminal_bindings`,
-		`DELETE FROM session_runtime`,
-		`DELETE FROM sessions`,
-		`DELETE FROM approval_rules`,
-		`DELETE FROM settings`,
-		`DELETE FROM mirror_meta`,
-	} {
-		if _, err := tx.Exec(stmt); err != nil {
+	for _, spec := range mirrorTableSpecs {
+		if _, err := tx.Exec(`DELETE FROM ` + spec.name); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec(`DELETE FROM mirror_meta`); err != nil {
+		return err
 	}
 	return nil
 }

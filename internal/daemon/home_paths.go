@@ -265,11 +265,11 @@ type homePathsPush struct {
 }
 
 func (d *Daemon) projectHomePaths() {
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		return
 	}
 	d.projectSnapshot("home_paths", func() {
-		push := &d.homePathsPush
+		push := &d.home.homePathsPush
 		push.mu.Lock()
 		defer push.mu.Unlock()
 		if push.running {
@@ -281,7 +281,7 @@ func (d *Daemon) projectHomePaths() {
 }
 
 func (d *Daemon) pushHomePaths() {
-	push := &d.homePathsPush
+	push := &d.home.homePathsPush
 	for {
 		d.sendHomePathsToEachApp()
 		push.mu.Lock()

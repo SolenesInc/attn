@@ -78,7 +78,7 @@ func (d *Daemon) viewAnswers(profileID string, document tileDocument) (protocol.
 }
 
 func (d *Daemon) showsViewOwning(profileID string, owner protocol.AttachmentOwner) bool {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
 	for document, held := range delivery.documents {
@@ -150,8 +150,8 @@ func (d *Daemon) checkViewFiles(profileID string, owner protocol.AttachmentOwner
 }
 
 func (d *Daemon) discardViewFiles(profileID string, replaced, kept []string) {
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	ps := d.profileStore(profileID)
 	for _, id := range replaced {
 		if slices.Contains(kept, id) {
@@ -178,7 +178,7 @@ func (d *Daemon) viewAnswersChanged(profileID string, document tileDocument) {
 		d.logf("view answers of %s: %v", document.path, err)
 		return
 	}
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	if held := delivery.documents[document]; held != nil && held.serial > 0 {
 		if held.answers == nil {
@@ -195,7 +195,7 @@ func (d *Daemon) viewAnswersChanged(profileID string, document tileDocument) {
 }
 
 func (d *Daemon) heldView(document tileDocument, profileID string) *protocol.ViewDocument {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	var view *protocol.ViewDocument
 	var kept keptViewKey

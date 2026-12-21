@@ -22,15 +22,15 @@ func upgradedNewSessionAgent(t *testing.T, before string) string {
 		t.Fatal(err)
 	}
 	if before != "" {
-		if _, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES ('new_session_agent', ?)`, before); err != nil {
+		if _, err := s.home.db.Exec(`INSERT INTO settings (key, value) VALUES ('new_session_agent', ?)`, before); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := migrateDBThrough(s.db, path, newSessionAgentStamp); err != nil {
+	if err := migrateDBThrough(s.home.db, path, newSessionAgentStamp); err != nil {
 		t.Fatal(err)
 	}
 	var after string
-	if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'new_session_agent' AND copied_from = ''`).Scan(&after); err != nil {
+	if err := s.home.db.QueryRow(`SELECT value FROM settings WHERE key = 'new_session_agent' AND copied_from = ''`).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	return after

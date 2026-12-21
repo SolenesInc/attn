@@ -125,7 +125,7 @@ func (s *Store) MatchText(schema docstore.CollectionSchema, words []string, key 
 		keyExpr = `json_extract(fields_json, '$.` + key + `')`
 	}
 	table := stored.Table + `_text`
-	rows, err := s.db.Query(`SELECT id, `+keyExpr+`, created_at, matchinfo(`+table+`, 'pcnalx') FROM `+table+
+	rows, err := s.home.db.Query(`SELECT id, `+keyExpr+`, created_at, matchinfo(`+table+`, 'pcnalx') FROM `+table+
 		` WHERE `+table+` MATCH ?`, textExpression(words))
 	if err != nil {
 		return nil, fmt.Errorf("store: matching %s text: %w", docstore.Target(schema.Namespace, schema.Collection), err)
@@ -182,7 +182,7 @@ func (s *Store) TextSpans(schema docstore.CollectionSchema, ids []string, words 
 	for _, id := range ids {
 		args = append(args, id)
 	}
-	rows, err := s.db.Query(`SELECT `+table+`.id, offsets(`+table+`), d.body FROM `+table+` JOIN `+stored.Table+
+	rows, err := s.home.db.Query(`SELECT `+table+`.id, offsets(`+table+`), d.body FROM `+table+` JOIN `+stored.Table+
 		` d ON d.id = `+table+`.id WHERE `+table+` MATCH ? AND `+table+`.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
 	if err != nil {
 		return nil, err

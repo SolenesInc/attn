@@ -38,11 +38,11 @@ func TestUpgradingNamesTheHarnessEachCrewMemberAndTheAdvisorRanOn(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`UPDATE profiles SET chief_member = 'm-chief' WHERE id = ?`, view.Manifest.ProfileID); err != nil {
+	if _, err := s.home.db.Exec(`UPDATE profiles SET chief_member = 'm-chief' WHERE id = ?`, view.Manifest.ProfileID); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := migrateDBThrough(s.db, path, version); err != nil {
+	if err := migrateDBThrough(s.home.db, path, version); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]string{"m-unset": "claude", "m-blank": "claude", "m-codex": "codex", "m-chief": ""} {
@@ -59,7 +59,7 @@ func TestUpgradingNamesTheHarnessEachCrewMemberAndTheAdvisorRanOn(t *testing.T) 
 		}
 	}
 	var advisor string
-	if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'garden.advisor' AND copied_from = ''`).Scan(&advisor); err != nil {
+	if err := s.home.db.QueryRow(`SELECT value FROM settings WHERE key = 'garden.advisor' AND copied_from = ''`).Scan(&advisor); err != nil {
 		t.Fatal(err)
 	}
 	if advisor != `{"agent":"codex"}` {
@@ -79,14 +79,14 @@ func TestUpgradingKeepsAnAdvisorTheUserChose(t *testing.T) {
 		t.Fatal(err)
 	}
 	chosen := `{"agent":"claude","model":"opus"}`
-	if _, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES ('garden.advisor', ?)`, chosen); err != nil {
+	if _, err := s.home.db.Exec(`INSERT INTO settings (key, value) VALUES ('garden.advisor', ?)`, chosen); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateDBThrough(s.db, path, version); err != nil {
+	if err := migrateDBThrough(s.home.db, path, version); err != nil {
 		t.Fatal(err)
 	}
 	var advisor string
-	if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'garden.advisor' AND copied_from = ''`).Scan(&advisor); err != nil {
+	if err := s.home.db.QueryRow(`SELECT value FROM settings WHERE key = 'garden.advisor' AND copied_from = ''`).Scan(&advisor); err != nil {
 		t.Fatal(err)
 	}
 	if advisor != chosen {

@@ -68,7 +68,7 @@ func (r *scriptReports) problems(profileID string, matches func(scriptReport) bo
 func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScriptReportMessage) {
 	place := desktopTileKey{desktopID: msg.DesktopID, tileID: msg.TileID}
 	if !msg.Runs {
-		d.scriptReports.forget(client, place)
+		d.home.scriptReports.forget(client, place)
 		return
 	}
 	profile := client.selectedProfile()
@@ -77,37 +77,37 @@ func (d *Daemon) handleViewScriptReport(client *wsClient, msg *protocol.ViewScri
 		d.logf("view script report: %v", err)
 		return
 	}
-	d.scriptReports.keep(client, place, scriptReport{profile: profile, view: d.viewAnswersKey(tile.document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
+	d.home.scriptReports.keep(client, place, scriptReport{profile: profile, view: d.viewAnswersKey(tile.document), problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
 }
 
 func (d *Daemon) handleModuleScreenReport(client *wsClient, msg *protocol.ModuleScreenReportMessage) {
 	place := desktopTileKey{desktopID: msg.DesktopID, tileID: msg.TileID}
 	if !msg.Runs {
-		d.scriptReports.forget(client, place)
+		d.home.scriptReports.forget(client, place)
 		return
 	}
 	profile := client.selectedProfile()
-	if m, err := d.modules.Get(profile, msg.Module); err != nil || !m.Runs() {
+	if m, err := d.home.modules.Get(profile, msg.Module); err != nil || !m.Runs() {
 		d.logf("module screen report: no module %s runs in profile %s", msg.Module, profile)
 		return
 	}
 	run := moduleScreenRun{module: msg.Module, screen: msg.Screen, version: msg.Version}
-	d.scriptReports.keep(client, place, scriptReport{profile: profile, screen: run, problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
+	d.home.scriptReports.keep(client, place, scriptReport{profile: profile, screen: run, problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
 }
 
 func (d *Daemon) forgetScriptReports(client *wsClient) {
-	d.scriptReports.mu.Lock()
-	delete(d.scriptReports.byClient, client)
-	d.scriptReports.mu.Unlock()
+	d.home.scriptReports.mu.Lock()
+	delete(d.home.scriptReports.byClient, client)
+	d.home.scriptReports.mu.Unlock()
 }
 
 func (d *Daemon) scriptState(profileID string, document tileDocument, script string) (runs bool, problems []protocol.ViewProblem) {
 	view := d.viewAnswersKey(document)
 	fix := fmt.Sprintf("Fix %s and save it: the tile runs the new script at once, and this problem goes when it runs.", script)
-	return d.scriptReports.problems(profileID, func(r scriptReport) bool { return r.view == view }, fix)
+	return d.home.scriptReports.problems(profileID, func(r scriptReport) bool { return r.view == view }, fix)
 }
 
 func (d *Daemon) moduleScreenState(profileID string, run moduleScreenRun) (shown bool, problems []protocol.ViewProblem) {
 	fix := fmt.Sprintf("Fix the script in the module's folder and run attn module apply %s: each window runs the new version at once, and this problem goes once it runs well.", run.module)
-	return d.scriptReports.problems(profileID, func(r scriptReport) bool { return r.screen == run }, fix)
+	return d.home.scriptReports.problems(profileID, func(r scriptReport) bool { return r.screen == run }, fix)
 }

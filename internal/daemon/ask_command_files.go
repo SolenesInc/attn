@@ -106,8 +106,8 @@ func (d *Daemon) carryAskCommandFileInto(ctx context.Context, open askCommandOpe
 }
 
 func (d *Daemon) commitCarriedFile(profileID, id string) (protocol.Attachment, error) {
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	ps := d.profileStore(profileID)
 	a, err := ps.Attachment(id)
 	if err != nil {

@@ -43,7 +43,7 @@ func TestSeedFileRenameMigrationKeepsOldNotesCheckEvidenceAndEventsReadable(t *t
 		`INSERT INTO bus_events(seq, name, subject, created_at) VALUES (41, 'garden.seed.artifact.changed', 's-proven', '2026-12-01T10:00:00Z'), (42, 'garden.seed.note.added', 's-proven', '2026-12-01T10:00:01Z')`,
 		`INSERT INTO garden_seed_event_sources(source_kind, source_id, event_name, event_seq) VALUES ('artifact_transfer', 'tr-1', 'garden.seed.artifact.changed', 41)`,
 	} {
-		if _, err := old.db.Exec(query); err != nil {
+		if _, err := old.home.db.Exec(query); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -95,7 +95,7 @@ func TestSeedFileRenameMigrationKeepsOldNotesCheckEvidenceAndEventsReadable(t *t
 	}
 
 	var changed, noted, sourced string
-	if err := upgraded.db.QueryRow(`SELECT (SELECT name FROM bus_events WHERE seq = 41), (SELECT name FROM bus_events WHERE seq = 42), (SELECT event_name FROM garden_seed_event_sources WHERE source_id = 'tr-1')`).Scan(&changed, &noted, &sourced); err != nil {
+	if err := upgraded.home.db.QueryRow(`SELECT (SELECT name FROM bus_events WHERE seq = 41), (SELECT name FROM bus_events WHERE seq = 42), (SELECT event_name FROM garden_seed_event_sources WHERE source_id = 'tr-1')`).Scan(&changed, &noted, &sourced); err != nil {
 		t.Fatal(err)
 	}
 	if changed != events.NameFileChanged || sourced != events.NameFileChanged || noted != events.NameNoteAdded {

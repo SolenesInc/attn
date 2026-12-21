@@ -186,7 +186,7 @@ func (d *Daemon) notebookHomeDevice(status enrollment.Status) string {
 func (d *Daemon) notebookSyncPeers() (home string, isHome bool, peers []string, err error) {
 	status := d.enrollmentStatus()
 	if status.IsHome() {
-		if !d.runsHomeRole() {
+		if !d.home.Active() {
 			return "", false, nil, nil
 		}
 		home = d.notebookHome(status)
@@ -557,7 +557,15 @@ func (d *Daemon) startNotebookSync(home string, isHome bool, peers []string, rea
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(d.life.Context())
+	parentCtx := d.life.Context()
+	if isHome {
+		homeCtx, ok := d.home.Context()
+		if !ok {
+			return nil, nil
+		}
+		parentCtx = homeCtx
+	}
+	ctx, cancel := context.WithCancel(parentCtx)
 	run := &notebookSyncRun{engine: engine, home: home, isHome: isHome, folders: ready, failed: map[string]string{}, peers: slices.Clone(peers), cancel: cancel, ctx: ctx, done: make(chan struct{}), snapshots: map[string]map[string]notebookFolderSnapshot{}, remote: map[string]notebookSyncReport{}, conflicts: map[string]map[string]struct{}{}, streams: map[string]notebookSyncStream{}, refreshNow: make(chan struct{}, 1)}
 	d.notebookSync.mu.Lock()
 	d.notebookSync.run = run
@@ -996,7 +1004,7 @@ func (d *Daemon) recordNotebookCompletionLocked(peer, name string) error {
 }
 
 func (d *Daemon) refreshNotebookRows() {
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		return
 	}
 	rows, err := d.store.ListOutposts()
@@ -1015,17 +1023,17 @@ func (d *Daemon) refreshNotebookRows() {
 		if saveErr != nil {
 			info.State, info.Error = protocol.OutpostNotebookStateError, protocol.Ptr("save first sync completion: "+saveErr.Error())
 		}
-		d.outposts.mu.Lock()
-		run := d.outposts.dialers[row.ID]
+		d.home.outposts.mu.Lock()
+		run := d.home.outposts.dialers[row.ID]
 		changed := run != nil && (run.notebook == nil || run.notebook.State != info.State || protocol.Deref(run.notebook.Error) != protocol.Deref(info.Error) || protocol.Deref(run.notebook.Conflicts) != protocol.Deref(info.Conflicts) || protocol.Deref(run.notebook.PreviousRoot) != protocol.Deref(info.PreviousRoot))
 		progress := run != nil && run.notebook != nil && (protocol.Deref(run.notebook.NeedBytes) != protocol.Deref(info.NeedBytes) || protocol.Deref(run.notebook.NeedItems) != protocol.Deref(info.NeedItems))
 		if run != nil {
 			run.notebook = &info
 		}
 		if changed {
-			d.outposts.notifyChangedLocked()
+			d.home.outposts.notifyChangedLocked()
 		}
-		d.outposts.mu.Unlock()
+		d.home.outposts.mu.Unlock()
 		if changed {
 			d.cancelNotebookProgress()
 			changedOutposts = append(changedOutposts, bus.Event{Name: FactOutpostChanged, Subject: row.ID})
@@ -1098,7 +1106,7 @@ func (d *Daemon) pushNotebookVerdicts(ctx context.Context, run *outpostDial, con
 		if !d.home.WaitActive(ctx) {
 			return
 		}
-		r := &d.outposts
+		r := &d.home.outposts
 		r.mu.Lock()
 		if r.changed == nil {
 			r.changed = make(chan struct{})

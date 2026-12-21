@@ -17,22 +17,11 @@ var ErrFenced = errors.New("the home is moving; this database takes no writes un
 var writesAFenceAllows = []string{"bus_events", "bus_consumers", "outpost_outbox", "machines"}
 
 func (s *Store) Fence() (lift func()) {
-	s.writes.documents.fenced.Store(true)
-	return func() { s.writes.documents.fenced.Store(false) }
+	return s.home.Fence()
 }
 
 func (s *Store) Snapshot(path string) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if _, err := s.db.Exec("VACUUM INTO ?", path); err != nil {
-		return err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		_ = os.Remove(path)
-		return err
-	}
-	return s.carryKeychainSecrets(path)
+	return s.home.Snapshot(path)
 }
 
 type PathRemap struct {

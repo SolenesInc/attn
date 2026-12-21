@@ -118,18 +118,23 @@ func (d *Daemon) queueAnalyticsShip() {
 }
 
 func (d *Daemon) analyticsShipHandler(ctx context.Context, _ *jobs.Job) (any, error) {
-	d.analyticsUpload.run.Lock()
-	defer d.analyticsUpload.run.Unlock()
-	ctx, end := d.analyticsUpload.begin(ctx)
+	homeCtx, cancelHome, ok := d.home.DeriveContext(ctx)
+	if !ok {
+		return nil, nil
+	}
+	defer cancelHome()
+	d.home.analyticsUpload.run.Lock()
+	defer d.home.analyticsUpload.run.Unlock()
+	ctx, end := d.home.analyticsUpload.begin(homeCtx)
 	defer end()
-	if !d.analyticsSharing() || d.analyticsUpload.waiting(time.Now()) {
+	if !d.analyticsSharing() || d.home.analyticsUpload.waiting(time.Now()) {
 		return nil, nil
 	}
 	sent, err := d.shipAnalyticsBatch(ctx)
 	if !d.analyticsSharing() {
 		return nil, nil
 	}
-	d.analyticsUpload.settle(err, time.Now())
+	d.home.analyticsUpload.settle(err, time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("uploading analytics: %w", err)
 	}
@@ -293,8 +298,8 @@ func (d *Daemon) handleForgetAnalyticsInstall(client *wsClient, msg *protocol.Fo
 }
 
 func (d *Daemon) forgetAnalyticsInstall(ctx context.Context) error {
-	d.analyticsUpload.run.Lock()
-	defer d.analyticsUpload.run.Unlock()
+	d.home.analyticsUpload.run.Lock()
+	defer d.home.analyticsUpload.run.Unlock()
 	registration, registered, err := readAnalyticsRegistration(d.dataRoot)
 	if err != nil {
 		return err
@@ -320,6 +325,6 @@ func (d *Daemon) forgetAnalyticsInstall(ctx context.Context) error {
 		return fmt.Errorf("the server copy is deleted, but starting a new install failed: %w", err)
 	}
 	d.configureAnalytics()
-	d.analyticsUpload.settle(nil, time.Now())
+	d.home.analyticsUpload.settle(nil, time.Now())
 	return nil
 }

@@ -40,7 +40,7 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 	}
 	targetID := targetStore.MachineID()
 
-	if _, err := homeStore.db.Exec(`INSERT INTO machines (id, name, transport, destination, added_at) VALUES (?, 'target', 'ssh', 'target-ssh', '2026-11-20T00:00:00Z')`, targetID); err != nil {
+	if _, err := homeStore.home.db.Exec(`INSERT INTO machines (id, name, transport, destination, added_at) VALUES (?, 'target', 'ssh', 'target-ssh', '2026-11-20T00:00:00Z')`, targetID); err != nil {
 		t.Fatal(err)
 	}
 	if err := homeStore.SaveAdapterTerminal("home-term", "codex"); err != nil {
@@ -57,7 +57,7 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 	}
 
 	homeStore.Add(&protocol.Session{ID: "home-live", Label: "home-live", Agent: "claude", Directory: "/work", ProfileID: profile.ID}, "home-live")
-	if _, err := homeStore.db.Exec(`INSERT OR REPLACE INTO session_runtime (session_id, state) VALUES ('home-live', 'idle')`); err != nil {
+	if _, err := homeStore.home.db.Exec(`INSERT OR REPLACE INTO session_runtime (session_id, state) VALUES ('home-live', 'idle')`); err != nil {
 		t.Fatal(err)
 	}
 	homeStore.Add(&protocol.Session{ID: "target-live", Label: "target-live", Agent: "claude", Directory: "/target-work", ProfileID: profile.ID, Host: protocol.Ptr(targetID)}, "target-live")
@@ -167,7 +167,7 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 			t.Fatal(err)
 		}
 		homeID, targetID = homeStore.MachineID(), targetStore.MachineID()
-		if _, err := homeStore.db.Exec(`INSERT INTO machines (id, name, transport, destination, added_at) VALUES (?, 'target', 'ssh', 'target-ssh', '2026-11-20T00:00:00Z')`, targetID); err != nil {
+		if _, err := homeStore.home.db.Exec(`INSERT INTO machines (id, name, transport, destination, added_at) VALUES (?, 'target', 'ssh', 'target-ssh', '2026-11-20T00:00:00Z')`, targetID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := homeStore.SetSecret(setting.BroutSecrets.Key, "ts-secret-value"); err != nil {
@@ -226,10 +226,10 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 		}
 		defer s.Close()
 		key := setting.BroutSecrets.Key
-		if _, err := s.db.Exec(`INSERT INTO secrets (key, value) VALUES (?, ?)`, key, "ts-secret-value"); err != nil {
+		if _, err := s.home.db.Exec(`INSERT INTO secrets (key, value) VALUES (?, ?)`, key, "ts-secret-value"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, setting.SecretInKeychain); err != nil {
+		if _, err := s.home.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, setting.SecretInKeychain); err != nil {
 			t.Fatal(err)
 		}
 
@@ -241,7 +241,7 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 			cancel()
 		}()
 
-		tx, err := s.db.Begin()
+		tx, err := s.home.db.Begin()
 		if err != nil {
 			t.Fatal(err)
 		}

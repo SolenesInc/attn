@@ -89,7 +89,7 @@ type worktreeSweepCandidate struct {
 
 func (d *Daemon) runWorktreeSweep(ctx context.Context, now time.Time) (refreshed, removed, kept int, err error) {
 	err = d.worktreeMaintenance.RunSweep(ctx, func(lease *worktreeSweepLease) error {
-		if d.homeMoveHeld() {
+		if d.home.Held() {
 			return errAutomaticWorktreeCleanupPreempted
 		}
 		refreshed, removed, kept, err = d.worktreeSweepPassWithLease(lease, now)

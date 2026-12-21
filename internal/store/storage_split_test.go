@@ -38,7 +38,7 @@ func TestLegacySingleAttnDBMigratesLosslesslyIntoHomeMachineAndMirrorDB(t *testi
 		t.Fatal("AddWorktree failed")
 	}
 	old.MonitorWorktreeRepository("/work/repo")
-	if _, err := old.db.Exec(`INSERT INTO forgotten_worktree_pins (path, main_repo, pinned_at) VALUES ('/work/old-wt', '/work/repo', '2026-12-01T00:00:00Z')`); err != nil {
+	if _, err := old.home.db.Exec(`INSERT INTO forgotten_worktree_pins (path, main_repo, pinned_at) VALUES ('/work/old-wt', '/work/repo', '2026-12-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
 	old.SetRepoIntegrationBranch("/work/repo", "main", "remote", now)
@@ -122,21 +122,21 @@ func TestLegacySingleAttnDBMigratesLosslesslyIntoHomeMachineAndMirrorDB(t *testi
 	}
 
 	for _, table := range legacyMachineTables {
-		exists, err := dbTableExists(s.db, table)
+		exists, err := dbTableExists(s.home.db, table)
 		if err != nil || exists {
 			t.Errorf("home.db still has machine table %q (exists=%v, err=%v)", table, exists, err)
 		}
 	}
 	var homeProjCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.ProjectsDirectory.Key).Scan(&homeProjCount); err != nil || homeProjCount != 0 {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.ProjectsDirectory.Key).Scan(&homeProjCount); err != nil || homeProjCount != 0 {
 		t.Errorf("home.db:settings holds machine setting projects_directory (count=%d, err=%v)", homeProjCount, err)
 	}
 	var homeDisabledCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeDisabledCount); err != nil || homeDisabledCount != 0 {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeDisabledCount); err != nil || homeDisabledCount != 0 {
 		t.Errorf("home.db:settings holds machine setting disabled_plugins (count=%d, err=%v)", homeDisabledCount, err)
 	}
 	var machineDisabled string
-	if err := s.machineDB.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineDisabled); err != nil || machineDisabled != `["plugin-a"]` {
+	if err := s.machine.db.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineDisabled); err != nil || machineDisabled != `["plugin-a"]` {
 		t.Errorf("machine.db:machine_settings disabled_plugins = (%q, %v), want [\"plugin-a\"]", machineDisabled, err)
 	}
 
@@ -173,7 +173,7 @@ func TestLegacyOutpostAttnDBMigratesCopiedRowsIntoMirrorDB(t *testing.T) {
 	if err := old.SaveAdapterTerminal("outpost-term", "codex"); err != nil {
 		t.Fatal(err)
 	}
-	if err := transactWritingCopies(context.Background(), old.db, func(tx *sql.Tx) error {
+	if err := transactWritingCopies(context.Background(), old.home.db, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO sessions (id, user_label, directory, created_at, profile_id, host, copied_from, closed_at) VALUES ('copied-s', 'Copied', '/work', '2026-12-01T00:00:00Z', 'p1', ?, 'home-1', '')`, selfID); err != nil {
 			return err
 		}
@@ -206,7 +206,7 @@ func TestLegacyOutpostAttnDBMigratesCopiedRowsIntoMirrorDB(t *testing.T) {
 	}
 	for _, table := range []string{"sessions", "terminal_bindings", "session_runtime", "approval_rules"} {
 		var count int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil || count != 0 {
+		if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil || count != 0 {
 			t.Errorf("home.db.%s holds %d rows after outpost migration, want 0 (err=%v)", table, count, err)
 		}
 	}
@@ -424,7 +424,7 @@ func TestDisabledPluginsMigratesFromSplitHomeDBIntoMachineDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, setting.DisabledPlugins.Key, `["legacy-plugin"]`); err != nil {
+	if _, err := old.home.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, setting.DisabledPlugins.Key, `["legacy-plugin"]`); err != nil {
 		old.Close()
 		t.Fatal(err)
 	}
@@ -442,11 +442,11 @@ func TestDisabledPluginsMigratesFromSplitHomeDBIntoMachineDB(t *testing.T) {
 		t.Fatalf("GetSetting(disabled_plugins) = %q, want [\"legacy-plugin\"]", got)
 	}
 	var homeCount int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeCount); err != nil || homeCount != 0 {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeCount); err != nil || homeCount != 0 {
 		t.Fatalf("home.db still has disabled_plugins (count=%d, err=%v)", homeCount, err)
 	}
 	var machineVal string
-	if err := s.machineDB.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineVal); err != nil || machineVal != `["legacy-plugin"]` {
+	if err := s.machine.db.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineVal); err != nil || machineVal != `["legacy-plugin"]` {
 		t.Fatalf("machine.db disabled_plugins = (%q, %v), want [\"legacy-plugin\"]", machineVal, err)
 	}
 }
@@ -574,7 +574,11 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := raw.Exec(mirrorSchemaV1SQL + `; INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'unversioned-home')`); err != nil {
+		if err := applyCanonicalMirrorSchema(raw); err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'unversioned-home')`); err != nil {
 			raw.Close()
 			t.Fatal(err)
 		}
@@ -597,4 +601,279 @@ func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing
 			t.Fatalf("rebuilt mirror.db kept unversioned rows: count=%d err=%v", rows, err)
 		}
 	})
+
+	t.Run("rebuilds-on-column-drift", func(t *testing.T) {
+		mirrorPath := filepath.Join(t.TempDir(), MirrorDBFileName)
+		db, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'drifted-home')`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`ALTER TABLE approval_rules DROP COLUMN made_at`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		rebuilt, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatalf("openMirrorDB on drifted mirror.db should rebuild cleanly, got: %v", err)
+		}
+		defer rebuilt.Close()
+
+		if err := verifyMirrorSchemaParity(rebuilt); err != nil {
+			t.Fatalf("rebuilt mirror.db failed parity check: %v", err)
+		}
+		var rows int
+		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("rebuilt mirror.db kept drifted rows: count=%d err=%v", rows, err)
+		}
+	})
+}
+
+func TestMirrorSchemaParityWithMigratedHomeDB(t *testing.T) {
+	dir := t.TempDir()
+	homeStore, err := NewWithDB(filepath.Join(dir, HomeDBFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer homeStore.Close()
+
+	mirrorDB, err := openMirrorDB(filepath.Join(dir, MirrorDBFileName), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mirrorDB.Close()
+
+	for _, spec := range mirrorTableSpecs {
+		homeCols, err := readTableColumnInfo(homeStore.home.db, spec.name)
+		if err != nil {
+			t.Fatalf("read home columns for %s: %v", spec.name, err)
+		}
+		mirrorCols, err := readTableColumnInfo(mirrorDB, spec.name)
+		if err != nil {
+			t.Fatalf("read mirror columns for %s: %v", spec.name, err)
+		}
+		if len(homeCols) != len(mirrorCols) {
+			t.Fatalf("table %s column count mismatch: mirror=%d home=%d", spec.name, len(mirrorCols), len(homeCols))
+		}
+		for i := range homeCols {
+			if homeCols[i] != mirrorCols[i] {
+				t.Errorf("table %s column %d mismatch: mirror=%+v home=%+v", spec.name, i, mirrorCols[i], homeCols[i])
+			}
+		}
+
+		readIndexes := func(db *sql.DB) map[string]string {
+			rows, err := db.Query(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL ORDER BY name`, spec.name)
+			if err != nil {
+				t.Fatalf("read indexes for %s: %v", spec.name, err)
+			}
+			defer rows.Close()
+			out := map[string]string{}
+			for rows.Next() {
+				var name, def string
+				if err := rows.Scan(&name, &def); err != nil {
+					t.Fatal(err)
+				}
+				out[name] = def
+			}
+			return out
+		}
+		homeIdx := readIndexes(homeStore.home.db)
+		mirrorIdx := readIndexes(mirrorDB)
+		if len(homeIdx) != len(mirrorIdx) {
+			t.Errorf("table %s index count mismatch: mirror=%v home=%v", spec.name, mirrorIdx, homeIdx)
+		}
+		for name, def := range homeIdx {
+			if mirrorIdx[name] != def {
+				t.Errorf("table %s index %s mismatch:\nmirror: %s\nhome:   %s", spec.name, name, mirrorIdx[name], def)
+			}
+		}
+	}
+
+	var homeView, mirrorView string
+	if err := homeStore.home.db.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'sessions_with_runtime'`).Scan(&homeView); err != nil {
+		t.Fatalf("read home sessions_with_runtime view: %v", err)
+	}
+	if err := mirrorDB.QueryRow(`SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'sessions_with_runtime'`).Scan(&mirrorView); err != nil {
+		t.Fatalf("read mirror sessions_with_runtime view: %v", err)
+	}
+	if strings.TrimSpace(homeView) != strings.TrimSpace(mirrorView) {
+		t.Fatalf("sessions_with_runtime view mismatch:\nmirror: %s\nhome:   %s", mirrorView, homeView)
+	}
+
+	homeViewCols, err := readTableColumnInfo(homeStore.home.db, "sessions_with_runtime")
+	if err != nil {
+		t.Fatalf("read home view columns: %v", err)
+	}
+	mirrorViewCols, err := readTableColumnInfo(mirrorDB, "sessions_with_runtime")
+	if err != nil {
+		t.Fatalf("read mirror view columns: %v", err)
+	}
+	if len(homeViewCols) != len(mirrorViewCols) {
+		t.Fatalf("sessions_with_runtime column count mismatch: mirror=%d home=%d", len(mirrorViewCols), len(homeViewCols))
+	}
+	for i := range homeViewCols {
+		if homeViewCols[i].name != mirrorViewCols[i].name {
+			t.Errorf("sessions_with_runtime col %d: mirror=%q home=%q", i, mirrorViewCols[i].name, homeViewCols[i].name)
+		}
+	}
+
+	for name, db := range map[string]*sql.DB{"home": homeStore.home.db, "mirror": mirrorDB} {
+		if _, err := db.Exec(`INSERT INTO sessions (id, user_label, directory, agent, created_at, profile_id, host) VALUES ('parity-s1', 'Parity', '/work', 'claude', '2026-12-21T00:00:00Z', 'p1', ?)`, homeStore.Machine().MachineID()); err != nil {
+			t.Fatalf("%s insert session: %v", name, err)
+		}
+		if _, err := db.Exec(`INSERT INTO session_runtime (session_id, state, harness_title, live) VALUES ('parity-s1', 'working', 'Checking', 1)`); err != nil {
+			t.Fatalf("%s insert runtime: %v", name, err)
+		}
+		var state, title string
+		if err := db.QueryRow(`SELECT state, harness_title FROM sessions_with_runtime WHERE id = 'parity-s1'`).Scan(&state, &title); err != nil {
+			t.Fatalf("%s query sessions_with_runtime: %v", name, err)
+		}
+		if state != "working" || title != "Checking" {
+			t.Fatalf("%s sessions_with_runtime returned (%q, %q), want (working, Checking)", name, state, title)
+		}
+	}
+}
+
+func TestSplitStoreHandlesIsolateHomeFencingMachineAndMirror(t *testing.T) {
+	s, err := NewWithDB(filepath.Join(t.TempDir(), HomeDBFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	now := time.Now().UTC().Truncate(time.Second)
+	profile, _ := mustCreateProfile(t, s, "Work")
+	if err := s.Home().SetSettingChecked("theme", "dark"); err != nil {
+		t.Fatalf("Home().SetSettingChecked before fence: %v", err)
+	}
+	if err := s.AddChecked(&protocol.Session{ID: "home-own", Agent: "claude", Directory: "/work/home", ProfileID: profile.ID}, "HomeOwn"); err != nil {
+		t.Fatalf("AddChecked home session: %v", err)
+	}
+
+	lift := s.Home().Fence()
+	if !s.Home().Fenced() {
+		t.Fatal("Home().Fenced() = false after Home().Fence()")
+	}
+	if err := s.Home().SetSettingChecked("theme", "light"); err == nil {
+		t.Fatal("Home().SetSettingChecked succeeded while fenced")
+	}
+	if err := s.AddChecked(&protocol.Session{ID: "home-blocked", Agent: "claude", Directory: "/work/home", ProfileID: profile.ID}, "Blocked"); err == nil {
+		t.Fatal("Home session write succeeded while fenced")
+	}
+
+	if err := s.Machine().SetSetting(setting.ProjectsDirectory.Key, "~/machine-projects"); err != nil {
+		t.Fatalf("Machine().SetSetting failed while Home fenced: %v", err)
+	}
+	if got, ok := s.Machine().GetSetting(setting.ProjectsDirectory.Key); !ok || got != "~/machine-projects" {
+		t.Fatalf("Machine().GetSetting = (%q, %v), want (~/machine-projects, true)", got, ok)
+	}
+	if !s.Machine().AddWorktree(&Worktree{Path: "/work/wt-fenced", Branch: "feat/fenced", MainRepo: "/work/repo", CreatedAt: now, Origin: WorktreeOriginAttn}) {
+		t.Fatal("Machine().AddWorktree failed while Home fenced")
+	}
+	if err := s.Machine().BeginSavingCheckout(SavedCheckout{Generation: "gen-fenced", MainRepo: "/work/repo", Path: "/work/wt-fenced", Branch: "feat/fenced", Ref: "refs/attn/fenced", Owner: profile.ID}, now); err != nil {
+		t.Fatalf("Machine().BeginSavingCheckout failed while Home fenced: %v", err)
+	}
+	if err := s.Machine().SaveAdapterTerminal("term-fenced", "codex"); err != nil {
+		t.Fatalf("Machine().SaveAdapterTerminal failed while Home fenced: %v", err)
+	}
+	if err := s.Machine().SaveSupervisedPark(SupervisedPark{Child: "pty-host", ParkedAt: now}); err != nil {
+		t.Fatalf("Machine().SaveSupervisedPark failed while Home fenced: %v", err)
+	}
+
+	rows := []protocol.CopyRow{
+		{
+			Table: protocol.CopyTableSessions,
+			Key:   "mir-fenced",
+			Seq:   1,
+			Columns: protocol.RecordUnknown{
+				"id":         "mir-fenced",
+				"user_label": "Mirrored",
+				"agent":      "claude",
+				"directory":  "/srv/mir",
+				"profile_id": profile.ID,
+				"host":       s.Machine().MachineID(),
+				"created_at": now.Format(time.RFC3339Nano),
+			},
+		},
+		{
+			Table: protocol.CopyTableTerminalBindings,
+			Key:   "term-mir",
+			Seq:   1,
+			Columns: protocol.RecordUnknown{
+				"terminal_id": "term-mir",
+				"session_id":  "mir-fenced",
+			},
+		},
+		{
+			Table: protocol.CopyTableSettings,
+			Key:   "theme",
+			Seq:   1,
+			Columns: protocol.RecordUnknown{
+				"key":   "theme",
+				"value": "solarized",
+			},
+		},
+		{
+			Table: protocol.CopyTableApprovalRules,
+			Key:   "rule-mir",
+			Seq:   1,
+			Columns: protocol.RecordUnknown{
+				"id":         "rule-mir",
+				"profile_id": profile.ID,
+				"tool":       "bash",
+				"pattern":    "go test",
+				"scope":      "always",
+				"made_in":    "mir-fenced",
+				"made_at":    now.Format(time.RFC3339Nano),
+			},
+		},
+	}
+	if err := s.Mirror().ApplyCopy(context.Background(), "home-alpha", rows); err != nil {
+		t.Fatalf("Mirror().ApplyCopy failed while Home fenced: %v", err)
+	}
+	if !s.Mirror().Active() || s.Mirror().HomeID() != "home-alpha" || !s.Mirror().HasSession("mir-fenced") {
+		t.Fatalf("Mirror() state after ApplyCopy: active=%v homeID=%q hasSession=%v", s.Mirror().Active(), s.Mirror().HomeID(), s.Mirror().HasSession("mir-fenced"))
+	}
+	if got := s.Mirror().CopiedSetting("theme", "home-alpha"); got != "solarized" {
+		t.Fatalf("Mirror().CopiedSetting(theme) = %q, want solarized", got)
+	}
+	if !s.SaveSessionRuntime("mir-fenced", SessionRuntimeState{Live: true, State: protocol.SessionStateWorking, Since: now, Updated: now}) {
+		t.Fatal("SaveSessionRuntime on mirrored session failed while Home fenced")
+	}
+	if !s.Mirror().HasRuntime("mir-fenced") {
+		t.Fatal("Mirror().HasRuntime(mir-fenced) = false after runtime save")
+	}
+	if adopted, err := s.Mirror().AdoptCopySource("home-alpha", "home-beta"); err != nil || !adopted || s.Mirror().HomeID() != "home-beta" {
+		t.Fatalf("Mirror().AdoptCopySource = (%v, %v, homeID=%q), want (true, nil, home-beta)", adopted, err, s.Mirror().HomeID())
+	}
+	if err := s.Mirror().DropCopyNotFrom("home-gamma"); err != nil {
+		t.Fatalf("Mirror().DropCopyNotFrom failed while Home fenced: %v", err)
+	}
+	if s.Mirror().Active() || s.Mirror().HasSession("mir-fenced") || s.Mirror().HasRuntime("mir-fenced") || s.Mirror().CopiedSetting("theme", "home-beta") != "" {
+		t.Fatalf("Mirror() retained stale state after DropCopyNotFrom: active=%v homeID=%q", s.Mirror().Active(), s.Mirror().HomeID())
+	}
+	if got := s.Get("home-own"); got == nil {
+		t.Fatal("Mirror().DropCopyNotFrom removed Home session")
+	}
+	if wt := s.Machine().GetWorktree("/work/wt-fenced"); wt == nil || wt.Branch != "feat/fenced" {
+		t.Fatalf("Mirror().DropCopyNotFrom affected Machine worktree: %+v", wt)
+	}
+
+	lift()
+	if s.Home().Fenced() {
+		t.Fatal("Home().Fenced() = true after lift()")
+	}
+	if err := s.Home().SetSettingChecked("theme", "light"); err != nil {
+		t.Fatalf("Home().SetSettingChecked after lift(): %v", err)
+	}
+	if got := s.Home().GetSetting("theme"); got != "light" {
+		t.Fatalf("Home().GetSetting(theme) = %q, want light", got)
+	}
 }

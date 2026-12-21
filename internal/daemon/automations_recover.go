@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"encoding/json"
 
 	"github.com/victorarias/attn/internal/automation"
@@ -10,13 +9,17 @@ import (
 )
 
 func (d *Daemon) recoverAutomations() {
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		return
+	}
 	runs, err := d.store.ListPendingAutomationRuns()
 	if err != nil {
 		d.logf("automation recovery list: %v", err)
 		return
 	}
 	for i := range runs {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			return
 		}
 		occurrence, occurrenceErr := d.store.GetAutomationOccurrence(runs[i].OccurrenceID)
@@ -24,15 +27,15 @@ func (d *Daemon) recoverAutomations() {
 			d.logf("automation recovery occurrence %s: %v", runs[i].OccurrenceID, occurrenceErr)
 			continue
 		}
-		d.automationMu.Lock()
+		d.home.automationMu.Lock()
 		run, err := d.store.GetAutomationRun(runs[i].ID)
 		if err == nil && run.State == store.AutomationRunStatePending && automationRunRecovers(run, occurrence) {
-			err = d.deliverAutomationRun(context.Background(), run)
+			err = d.deliverAutomationRun(homeCtx, run)
 			if err != nil {
 				_, err = d.handleAutomationDeliveryError(run, err)
 			}
 		}
-		d.automationMu.Unlock()
+		d.home.automationMu.Unlock()
 		if err != nil {
 			d.logf("automation recovery run %s: %v", runs[i].ID, err)
 		}
@@ -44,12 +47,16 @@ func automationRunRecovers(run *store.AutomationRun, occurrence *store.Automatio
 }
 
 func (d *Daemon) recoverAutomationsAtStart() bool {
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		return true
+	}
 	if d.pendingRunNeedsGitHub() {
 		pausepoint.At(pausepoint.AutomationRecoveryAwaitsGitHub)
 		select {
-		case <-d.gitHubHostsKnown:
-		case <-d.life.Done():
-			return false
+		case <-d.home.gitHubHostsKnown:
+		case <-homeCtx.Done():
+			return d.home.Held() || d.home.Yielded() || !d.enrollmentStatus().IsHome()
 		}
 	}
 	if d.stopping() {

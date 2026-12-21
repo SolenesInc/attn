@@ -31,8 +31,8 @@ func (d *Daemon) handleCrewCloseWS(client *wsClient, msg *protocol.CrewCloseMess
 }
 
 func (d *Daemon) crewClose(asker crewAsker, name string) (*protocol.CrewCloseResult, error) {
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 
 	member, err := d.crewAskedMember(asker, name)
 	if err != nil {

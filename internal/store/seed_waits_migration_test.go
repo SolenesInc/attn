@@ -44,7 +44,7 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	bothAt := now.Add(6 * time.Hour)
 	standby := func(seedID, note string) {
 		t.Helper()
-		if _, err := older.db.Exec(`INSERT INTO seed_standby (seed_id, profile_id, tender, note, set_at, set_by) VALUES (?, ?, ?, ?, ?, ?)`,
+		if _, err := older.home.db.Exec(`INSERT INTO seed_standby (seed_id, profile_id, tender, note, set_at, set_by) VALUES (?, ?, ?, ?, ?, ?)`,
 			seedID, profileID, who.Session(protocol.SessionID("tender-of-"+seedID)), note, now.Format(time.RFC3339Nano), setBy); err != nil {
 			t.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	reminder := func(seedID, message string, at time.Time) {
 		t.Helper()
 		stored := `{"at":"` + at.Format(time.RFC3339) + `","message":"` + message + `","set_at":"` + now.Format(time.RFC3339Nano) + `","set_by":"` + setBy.String() + `"}`
-		if _, err := older.db.Exec(`INSERT INTO seed_reminders (seed_id, remind_at, reminder) VALUES (?, ?, ?)`, seedID, at.Unix(), stored); err != nil {
+		if _, err := older.home.db.Exec(`INSERT INTO seed_reminders (seed_id, remind_at, reminder) VALUES (?, ?, ?)`, seedID, at.Unix(), stored); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,11 +63,11 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	tenderResume := map[string]string{profileID: "watches", "profile-any": "any", "profile-off": "off"}
 	for id, value := range tenderResume {
 		if id != profileID {
-			if _, err := older.db.Exec(`INSERT INTO profiles (id, name, created_at) VALUES (?, ?, ?)`, id, id, now.Format(time.RFC3339Nano)); err != nil {
+			if _, err := older.home.db.Exec(`INSERT INTO profiles (id, name, created_at) VALUES (?, ?, ?)`, id, id, now.Format(time.RFC3339Nano)); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := older.db.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'garden.tender_resume', ?)`, id, value); err != nil {
+		if _, err := older.home.db.Exec(`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'garden.tender_resume', ?)`, id, value); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestAnUpgradeTurnsEveryStandbyAndReminderIntoAWaitWithADeadline(t *testing.
 	}
 	for _, table := range []string{"seed_standby", "seed_reminders"} {
 		var n int
-		if err := upgraded.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = ?`, table).Scan(&n); err != nil || n != 0 {
+		if err := upgraded.home.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name = ?`, table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("table %s is still there after the upgrade (%d, %v)", table, n, err)
 		}
 	}

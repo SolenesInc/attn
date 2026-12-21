@@ -85,7 +85,7 @@ func (w *modelWorld) createShadow() {
 		cols = append(cols, fmt.Sprintf("%s %s", shadowColumn(f.Name), docstore.ColumnAffinity(f.Type)))
 	}
 	stmt := fmt.Sprintf("CREATE TABLE %s (%s)", w.shadow, strings.Join(cols, ", "))
-	if _, err := w.s.db.Exec(stmt); err != nil {
+	if _, err := w.s.home.db.Exec(stmt); err != nil {
 		w.t.Fatalf("create shadow: %v", err)
 	}
 }
@@ -111,7 +111,7 @@ func (w *modelWorld) loadCorpus(bodies []string) {
 func (w *modelWorld) refillShadow() {
 	w.t.Helper()
 	w.anchors = map[string]*docstore.Document{}
-	if _, err := w.s.db.Exec("DELETE FROM " + w.shadow); err != nil {
+	if _, err := w.s.home.db.Exec("DELETE FROM " + w.shadow); err != nil {
 		w.t.Fatalf("clear shadow: %v", err)
 	}
 	names := []string{"id", "body", "created_at", "updated_at"}
@@ -122,7 +122,7 @@ func (w *modelWorld) refillShadow() {
 	}
 	stmt := fmt.Sprintf("INSERT INTO %s (%s) SELECT %s FROM %s",
 		w.shadow, strings.Join(names, ", "), strings.Join(exprs, ", "), w.table)
-	if _, err := w.s.db.Exec(stmt); err != nil {
+	if _, err := w.s.home.db.Exec(stmt); err != nil {
 		w.t.Fatalf("fill shadow: %v", err)
 	}
 }
@@ -307,7 +307,7 @@ func (w *modelWorld) unindexedIDs(q docstore.Query) ([]string, error) {
 
 func (w *modelWorld) scanIDs(stmt string, args []any) []string {
 	w.t.Helper()
-	rows, err := w.s.db.Query(stmt, args...)
+	rows, err := w.s.home.db.Query(stmt, args...)
 	if err != nil {
 		w.t.Fatalf("%s: %v", stmt, err)
 	}
@@ -807,7 +807,7 @@ func (w *modelWorld) redeclare(decl docstore.CollectionSchema, now time.Time) {
 		w.t.Fatalf("redeclare: %v", err)
 	}
 	w.schema = declOf(w.t, w.s, decl.Namespace, decl.Collection)
-	if _, err := w.s.db.Exec("DROP TABLE " + w.shadow); err != nil {
+	if _, err := w.s.home.db.Exec("DROP TABLE " + w.shadow); err != nil {
 		w.t.Fatalf("drop shadow: %v", err)
 	}
 	w.createShadow()

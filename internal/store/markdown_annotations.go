@@ -25,7 +25,7 @@ func (s *Store) GetMarkdownAnnotationDraft(key HostPath) (*MarkdownAnnotationDra
 	defer s.mu.Unlock()
 	draft := &MarkdownAnnotationDraft{Host: key.Host, Path: key.Path, Annotations: "[]"}
 	var generation, tombstone int
-	err := s.db.QueryRow("SELECT annotations_json, generation, tombstone_generation, updated_at FROM markdown_annotation_drafts WHERE host = ? AND path = ?", key.Host, key.Path).
+	err := s.home.db.QueryRow("SELECT annotations_json, generation, tombstone_generation, updated_at FROM markdown_annotation_drafts WHERE host = ? AND path = ?", key.Host, key.Path).
 		Scan(&draft.Annotations, &generation, &tombstone, &draft.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return draft, nil
@@ -78,7 +78,7 @@ func (s *Store) rewriteMarkdownDraft(key HostPath, now time.Time, rewrite func([
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to begin annotation draft change: %w", err)
 	}

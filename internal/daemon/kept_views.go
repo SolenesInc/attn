@@ -218,7 +218,7 @@ func (d *Daemon) placeKeptView(ctx context.Context, profileID, name string) erro
 
 func (d *Daemon) placeKeptViewWith(ctx context.Context, profileID, name string, wait bool) error {
 	key := keptViewKey{profileID: profileID, name: name}
-	folders := &d.keptViewFolders
+	folders := &d.home.keptViewFolders
 	var done chan struct{}
 	for {
 		folders.mu.Lock()
@@ -269,18 +269,18 @@ func (d *Daemon) placeKeptViewWith(ctx context.Context, profileID, name string, 
 		if err := d.store.SetViewFolder(profileID, name, d.machineFor(view.MachineID).ID(), written.Folder, view.Version); err != nil {
 			return err
 		}
-		d.desktopTiles.mu.Lock()
-		d.desktopTiles.viewsSeq++
-		d.desktopTiles.signalHostLocked(host)
-		d.desktopTiles.mu.Unlock()
-		d.dataSets.dirtyView(profileID, name)
+		d.home.desktopTiles.mu.Lock()
+		d.home.desktopTiles.viewsSeq++
+		d.home.desktopTiles.signalHostLocked(host)
+		d.home.desktopTiles.mu.Unlock()
+		d.home.dataSets.dirtyView(profileID, name)
 		d.nudgeDesktopTileContent()
 	}
 }
 
 func (d *Daemon) placeKeptViewLater(profileID, name string) {
 	key := keptViewKey{profileID: profileID, name: name}
-	folders := &d.keptViewFolders
+	folders := &d.home.keptViewFolders
 	folders.mu.Lock()
 	already := folders.placing[key] != nil
 	folders.mu.Unlock()

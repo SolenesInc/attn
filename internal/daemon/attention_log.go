@@ -123,14 +123,14 @@ func (d *Daemon) loadAttentionLog() {
 	if err := scanner.Err(); err != nil {
 		d.logf("attention: decision log: %v", err)
 	}
-	d.attention.mu.Lock()
-	d.attention.judged = judged
-	d.attention.waits = waits
-	d.attention.finished = finished
-	d.attention.mu.Unlock()
+	d.home.attention.mu.Lock()
+	d.home.attention.judged = judged
+	d.home.attention.waits = waits
+	d.home.attention.finished = finished
+	d.home.attention.mu.Unlock()
 	var stateFacts []bus.Event
 	for _, entry := range surfaced {
-		d.attention.surface(entry)
+		d.home.attention.surface(entry)
 		stateFacts = append(stateFacts, d.sessionStateChangedEvent(entry.Session))
 	}
 	for _, notice := range dispatcherNotices {

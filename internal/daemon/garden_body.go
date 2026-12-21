@@ -60,7 +60,7 @@ func (c *seedBodyCoalescer) close(seedID string) {
 }
 
 func (d *Daemon) closeSeedBodyCoalesce(seedID string) {
-	d.seedBodyCoalesce.close(seedID)
+	d.home.seedBodyCoalesce.close(seedID)
 }
 
 type seedBodyConflictError string
@@ -550,7 +550,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 		}
 		now := d.gardenTime()
 
-		win, hasWin := d.seedBodyCoalesce.get(seed.ID)
+		win, hasWin := d.home.seedBodyCoalesce.get(seed.ID)
 		if hasWin && win.version == latest.Version && win.version > 0 && now.Sub(win.lastEditAt) <= seedBodyCoalesceIdleWindow {
 			verID := garden.BodyVersion{Seed: seed.ID, Version: win.version}.ID()
 			verDoc, found, err := d.store.GetDocument(*versionSchema, verID)
@@ -579,7 +579,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 				if err != nil {
 					return err
 				}
-				d.seedBodyCoalesce.record(seed.ID, win.version, now)
+				d.home.seedBodyCoalesce.record(seed.ID, win.version, now)
 				d.announceCommitted()
 				return nil
 			}
@@ -640,7 +640,7 @@ func (d *Daemon) commitSeedInlineDocEdit(seedID string, nextDoc attndoc.Doc, nex
 		if err != nil {
 			return err
 		}
-		d.seedBodyCoalesce.record(seed.ID, version.Version, now)
+		d.home.seedBodyCoalesce.record(seed.ID, version.Version, now)
 		d.announceGardenCommit(eventSeqs)
 		return nil
 	}

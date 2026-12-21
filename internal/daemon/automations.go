@@ -95,8 +95,8 @@ func (d *Daemon) automationRun(ctx context.Context, scope string, definitionID i
 }
 
 func (d *Daemon) deliverClaimedAutomationRun(ctx context.Context, profileID string, definitionID int, runID string, created bool) (*store.AutomationRun, error) {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	ps := d.profileStore(profileID)
 	run, err := ps.GetAutomationRun(runID)
 	if err != nil {

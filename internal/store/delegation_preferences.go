@@ -58,7 +58,7 @@ const delegationPreferencesRowColumns = `revision, parent, restores, config, ori
 func (s *Store) GetDelegationPreferences() (delegationprefs.Config, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.readDelegationPreferences(s.db)
+	return s.readDelegationPreferences(s.home.db)
 }
 
 func (s *Store) readDelegationPreferences(q rowQuerier) (delegationprefs.Config, error) {
@@ -67,7 +67,7 @@ func (s *Store) readDelegationPreferences(q rowQuerier) (delegationprefs.Config,
 }
 
 func (s *Store) readLiveDelegationPreferences(q rowQuerier) (delegationPreferencesRow, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return delegationPreferencesRow{revision: DelegationPreferencesRevision{Config: delegationprefs.Defaults()}}, errors.New("preferences database is unavailable")
 	}
 	row, found, err := scanDelegationPreferencesRow(q.QueryRow(`SELECT ` + delegationPreferencesRowColumns + ` FROM delegation_preference_revisions ORDER BY revision DESC LIMIT 1`))
@@ -181,10 +181,10 @@ func (s *Store) appendDelegationPreferences(
 ) (DelegationPreferencesRevision, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return DelegationPreferencesRevision{Config: delegationprefs.Defaults()}, errors.New("preferences database is unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return DelegationPreferencesRevision{}, err
 	}
@@ -220,10 +220,10 @@ func (s *Store) appendDelegationPreferences(
 func (s *Store) DelegationPreferencesHistory(limit int) ([]DelegationPreferencesRevision, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("preferences database is unavailable")
 	}
-	rows, err := s.db.Query(`SELECT `+delegationPreferencesRowColumns+` FROM delegation_preference_revisions ORDER BY revision DESC LIMIT ?`, limit+1)
+	rows, err := s.home.db.Query(`SELECT `+delegationPreferencesRowColumns+` FROM delegation_preference_revisions ORDER BY revision DESC LIMIT ?`, limit+1)
 	if err != nil {
 		return nil, err
 	}

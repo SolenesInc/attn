@@ -26,7 +26,7 @@ func (s *Store) QuickCaptureReplay(profileID string, msg protocol.QuickCaptureSe
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var submission string
-	err := s.db.QueryRow(`SELECT submission FROM quick_captures WHERE profile_id=? AND id=?`, profileID, msg.CaptureID).Scan(&submission)
+	err := s.home.db.QueryRow(`SELECT submission FROM quick_captures WHERE profile_id=? AND id=?`, profileID, msg.CaptureID).Scan(&submission)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -42,7 +42,7 @@ func (s *Store) QuickCaptureReplay(profileID string, msg protocol.QuickCaptureSe
 func (s *Store) SaveQuickCapture(profileID string, msg protocol.QuickCaptureSendMessage, to who.Address, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (s *Store) SaveQuickCapture(profileID string, msg protocol.QuickCaptureSend
 func (s *Store) QuickCapture(profileID, id string) (*protocol.QuickCaptureRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return quickCaptureRecord(s.db, profileID, id)
+	return quickCaptureRecord(s.home.db, profileID, id)
 }
 
 type quickCaptureQuery interface {
@@ -129,14 +129,14 @@ func (s *Store) QuickCaptures(profileID string, limit int, cursor string) ([]pro
 	args := []any{profileID}
 	if cursor != "" {
 		var created string
-		if err := s.db.QueryRow(`SELECT created_at FROM quick_captures WHERE profile_id=? AND id=?`, profileID, cursor).Scan(&created); err != nil {
+		if err := s.home.db.QueryRow(`SELECT created_at FROM quick_captures WHERE profile_id=? AND id=?`, profileID, cursor).Scan(&created); err != nil {
 			return nil, nil, fmt.Errorf("invalid quick capture cursor %q: %w", cursor, err)
 		}
 		where += ` AND (created_at < ? OR (created_at = ? AND id < ?))`
 		args = append(args, created, created, cursor)
 	}
 	args = append(args, limit)
-	rows, err := s.db.Query(`SELECT id FROM quick_captures`+where+` ORDER BY created_at DESC,id DESC LIMIT ?`, args...)
+	rows, err := s.home.db.Query(`SELECT id FROM quick_captures`+where+` ORDER BY created_at DESC,id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,7 +156,7 @@ func (s *Store) QuickCaptures(profileID string, limit int, cursor string) ([]pro
 	}
 	result := []protocol.QuickCaptureRecord{}
 	for _, id := range ids {
-		r, err := quickCaptureRecord(s.db, profileID, id)
+		r, err := quickCaptureRecord(s.home.db, profileID, id)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -166,7 +166,7 @@ func (s *Store) QuickCaptures(profileID string, limit int, cursor string) ([]pro
 	if len(result) == limit {
 		last := result[len(result)-1]
 		var more bool
-		if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM quick_captures WHERE profile_id=? AND (created_at < ? OR (created_at = ? AND id < ?)))`, profileID, last.CreatedAt, last.CreatedAt, last.ID).Scan(&more); err != nil {
+		if err := s.home.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM quick_captures WHERE profile_id=? AND (created_at < ? OR (created_at = ? AND id < ?)))`, profileID, last.CreatedAt, last.CreatedAt, last.ID).Scan(&more); err != nil {
 			return nil, nil, err
 		}
 		if more {
@@ -179,7 +179,7 @@ func (s *Store) QuickCaptures(profileID string, limit int, cursor string) ([]pro
 func (s *Store) QuickCaptureDraftAssets(profileID string) ([]protocol.QuickCaptureDraftAsset, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT owner_id,attachment_id,name,state,byte_count FROM attachments WHERE profile_id=? AND owner_kind='quick_capture' AND state IN ('staged','ready') ORDER BY owner_id,attachment_id`, profileID)
+	rows, err := s.home.db.Query(`SELECT owner_id,attachment_id,name,state,byte_count FROM attachments WHERE profile_id=? AND owner_kind='quick_capture' AND state IN ('staged','ready') ORDER BY owner_id,attachment_id`, profileID)
 	if err != nil {
 		return nil, err
 	}

@@ -61,8 +61,8 @@ func (c *sessionRows) putDriver(id protocol.SessionID, gen uint64, cursor AgentD
 }
 
 func (s *Store) sessionsGeneration() (uint64, bool) {
-	if s.writes == nil {
+	if s.home.writes == nil {
 		return 0, false
 	}
-	return s.writes.sessions.Load(), true
+	return s.home.writes.sessions.Load(), true
 }

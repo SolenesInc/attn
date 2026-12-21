@@ -513,8 +513,8 @@ func (d *Daemon) answerAlreadyCommitted(profileID, askID, submission string) boo
 }
 
 func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address) error {
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	ids := slices.Clone(msg.Attachments)
 	for _, answer := range msg.Answers {
 		ids = append(ids, answer.Attachments...)
@@ -1046,8 +1046,8 @@ func (d *Daemon) announceClosedAsks(ids []string) {
 
 func (d *Daemon) removeDiscardedAskFiles(ids []string) {
 	pausepoint.At(pausepoint.AskFilesDiscarding)
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	discarded, err := d.store.DiscardedAttachmentsOf(protocol.AttachmentOwnerKindAsk, ids)
 	if err != nil {
 		d.logf("asks: reading the discarded files of %v: %v", ids, err)

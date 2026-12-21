@@ -43,28 +43,28 @@ type sessionActivityRun struct {
 }
 
 func (d *Daemon) sessionActivityRunRecord(sessionID protocol.SessionID) sessionActivityRun {
-	d.sessionActivityRunsMu.Lock()
-	defer d.sessionActivityRunsMu.Unlock()
-	return d.sessionActivityRuns[sessionID]
+	d.home.sessionActivityRunsMu.Lock()
+	defer d.home.sessionActivityRunsMu.Unlock()
+	return d.home.sessionActivityRuns[sessionID]
 }
 
 func (d *Daemon) noteSessionActivityRun(sessionID protocol.SessionID, mutate func(*sessionActivityRun)) {
-	d.sessionActivityRunsMu.Lock()
-	defer d.sessionActivityRunsMu.Unlock()
-	if d.sessionActivityRuns == nil {
-		d.sessionActivityRuns = make(map[protocol.SessionID]sessionActivityRun)
+	d.home.sessionActivityRunsMu.Lock()
+	defer d.home.sessionActivityRunsMu.Unlock()
+	if d.home.sessionActivityRuns == nil {
+		d.home.sessionActivityRuns = make(map[protocol.SessionID]sessionActivityRun)
 	}
-	record := d.sessionActivityRuns[sessionID]
+	record := d.home.sessionActivityRuns[sessionID]
 	mutate(&record)
-	d.sessionActivityRuns[sessionID] = record
+	d.home.sessionActivityRuns[sessionID] = record
 }
 
 func (d *Daemon) forgetSessionActivityRuns(live map[protocol.SessionID]struct{}) {
-	d.sessionActivityRunsMu.Lock()
-	defer d.sessionActivityRunsMu.Unlock()
-	for id := range d.sessionActivityRuns {
+	d.home.sessionActivityRunsMu.Lock()
+	defer d.home.sessionActivityRunsMu.Unlock()
+	for id := range d.home.sessionActivityRuns {
 		if _, ok := live[id]; !ok {
-			delete(d.sessionActivityRuns, id)
+			delete(d.home.sessionActivityRuns, id)
 		}
 	}
 }

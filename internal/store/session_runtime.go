@@ -43,7 +43,7 @@ func (s *Store) MarkSessionRecoverable(id protocol.SessionID, at time.Time) erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stamp := string(protocol.NewTimestamp(at))
-	if s.db == nil {
+	if s.home.db == nil {
 		if session := s.sessions[id]; session != nil {
 			session.State = protocol.SessionStateRecoverable
 			session.StateSince = stamp
@@ -57,7 +57,7 @@ func (s *Store) MarkSessionRecoverable(id protocol.SessionID, at time.Time) erro
 		s.runtimeRecords[id] = rec
 		return nil
 	}
-	_, err := s.db.Exec(`INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, live)
+	_, err := s.home.db.Exec(`INSERT INTO session_runtime (session_id, state, state_since, state_updated_at, live)
 		VALUES (?, ?, ?, ?, 0)
 		ON CONFLICT(session_id) DO UPDATE SET
 			state = excluded.state,
@@ -146,7 +146,7 @@ func (s *Store) SaveSessionRuntimeBundle(
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.saveSessionRuntimeBundleMemoryLocked(id, bundle, onCommit)
 	}
 	var (
@@ -198,7 +198,7 @@ func (s *Store) SaveSessionRuntimeBundle(
 		factSeqs []int64
 	)
 	if !mirrored {
-		tx, err := s.db.Begin()
+		tx, err := s.home.db.Begin()
 		if err != nil {
 			return false, nil, fmt.Errorf("begin session runtime bundle: %w", err)
 		}
@@ -297,12 +297,11 @@ func (s *Store) SaveSessionRuntimeBundle(
 				return false, nil, fmt.Errorf("commit mirrored session runtime bundle: %w", err)
 			}
 			if written {
-				s.mirroredRuntimes[id] = true
-				s.hasMirror.Store(true)
+				s.mirror.markRuntimeLocked(id)
 			}
 		}
 		if needExit || needFacts {
-			tx, err := s.db.Begin()
+			tx, err := s.home.db.Begin()
 			if err != nil {
 				return false, nil, fmt.Errorf("begin session runtime home side: %w", err)
 			}
@@ -448,7 +447,7 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 func (s *Store) SaveSessionFileReports(id protocol.SessionID, reports string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		records, ok := s.runtimeRecords[id]
 		if !ok {
 			return false
@@ -489,7 +488,7 @@ type SessionRuntimeRecords struct {
 func (s *Store) SessionRuntimeRecords(id protocol.SessionID) SessionRuntimeRecords {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.runtimeRecords[id]
 	}
 	targetDB, mirrored := s.runtimeReadDBLocked(id)
@@ -502,7 +501,7 @@ func (s *Store) SessionRuntimeRecords(id protocol.SessionID) SessionRuntimeRecor
 		return records
 	}
 	if mirrored {
-		records.HomeID = s.mirrorHomeID
+		records.HomeID = s.mirror.homeID
 	}
 	return records
 }
@@ -510,7 +509,7 @@ func (s *Store) SessionRuntimeRecords(id protocol.SessionID) SessionRuntimeRecor
 func (s *Store) HasSessionRuntime(id protocol.SessionID) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		_, ok := s.runtimeRecords[id]
 		return ok
 	}
@@ -525,7 +524,7 @@ func (s *Store) HasSessionRuntime(id protocol.SessionID) bool {
 func (s *Store) SaveSessionPendingConversations(pending map[protocol.SessionID]string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		if s.runtimeRecords == nil {
 			s.runtimeRecords = make(map[protocol.SessionID]SessionRuntimeRecords)
 		}
@@ -539,7 +538,7 @@ func (s *Store) SaveSessionPendingConversations(pending map[protocol.SessionID]s
 	homePending := make(map[protocol.SessionID]string)
 	mirrorPending := make(map[protocol.SessionID]string)
 	for id, chain := range pending {
-		if s.hasMirroredRuntimeLocked(id) && s.mirrorDB != nil {
+		if s.mirror.runtimeDBLocked(id) != nil {
 			mirrorPending[id] = chain
 		} else {
 			homePending[id] = chain
@@ -561,15 +560,14 @@ func (s *Store) SaveSessionPendingConversations(pending map[protocol.SessionID]s
 		}
 		return tx.Commit()
 	}
-	if err := writePending(s.db, homePending); err != nil {
+	if err := writePending(s.home.db, homePending); err != nil {
 		return err
 	}
-	if err := writePending(s.mirrorDB, mirrorPending); err != nil {
+	if err := writePending(s.mirror.db, mirrorPending); err != nil {
 		return err
 	}
 	for id := range mirrorPending {
-		s.mirroredRuntimes[id] = true
-		s.hasMirror.Store(true)
+		s.mirror.markRuntimeLocked(id)
 	}
 	return nil
 }
@@ -578,7 +576,7 @@ func (s *Store) PendingSessionConversations() map[protocol.SessionID]string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	pending := make(map[protocol.SessionID]string)
-	if s.db == nil {
+	if s.home.db == nil {
 		for id, records := range s.runtimeRecords {
 			if records.PendingConversations != "" {
 				pending[id] = records.PendingConversations
@@ -603,9 +601,8 @@ func (s *Store) PendingSessionConversations() map[protocol.SessionID]string {
 			pending[id] = chain
 		}
 	}
-	readPending(s.db)
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		readPending(s.mirrorDB)
+	for _, db := range s.readDBsLocked() {
+		readPending(db)
 	}
 	return pending
 }

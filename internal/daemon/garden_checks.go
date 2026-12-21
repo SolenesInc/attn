@@ -72,8 +72,8 @@ func (d *Daemon) applySeedCheck(ctx context.Context, msg *protocol.SeedCheckMess
 	}
 
 	if verb == garden.CheckVerbAdd {
-		d.checkIDsMu.Lock()
-		defer d.checkIDsMu.Unlock()
+		d.home.checkIDsMu.Lock()
+		defer d.home.checkIDsMu.Unlock()
 	}
 	const attempts = 3
 	for range attempts {

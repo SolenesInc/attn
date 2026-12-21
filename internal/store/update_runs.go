@@ -65,7 +65,7 @@ type UpdateRequest struct {
 
 func (s *Store) CreateUpdateRun(id, installKind, phase, logPath string, now time.Time) (UpdateRun, error) {
 	run := UpdateRun{ID: id, InstallKind: installKind, Phase: phase, LogPath: logPath, CreatedAt: now.UTC()}
-	if _, err := s.db.Exec(
+	if _, err := s.home.db.Exec(
 		`INSERT INTO update_runs (id, install_kind, phase, log_path, created_at) VALUES (?, ?, ?, ?, ?)`,
 		run.ID, run.InstallKind, run.Phase, run.LogPath, run.CreatedAt.Format(sortableTimeFormat),
 	); err != nil {
@@ -75,17 +75,17 @@ func (s *Store) CreateUpdateRun(id, installKind, phase, logPath string, now time
 }
 
 func (s *Store) SetUpdateRunPhase(id, phase string) error {
-	_, err := s.db.Exec(`UPDATE update_runs SET phase = ? WHERE id = ?`, phase, id)
+	_, err := s.home.db.Exec(`UPDATE update_runs SET phase = ? WHERE id = ?`, phase, id)
 	return err
 }
 
 func (s *Store) SetUpdateRunTarget(id, target string) error {
-	_, err := s.db.Exec(`UPDATE update_runs SET target_build = ? WHERE id = ?`, target, id)
+	_, err := s.home.db.Exec(`UPDATE update_runs SET target_build = ? WHERE id = ?`, target, id)
 	return err
 }
 
 func (s *Store) FinishUpdateRun(id, phase, outcome string, now time.Time) error {
-	_, err := s.db.Exec(`UPDATE update_runs SET phase = ?, outcome = ?, finished_at = ? WHERE id = ?`,
+	_, err := s.home.db.Exec(`UPDATE update_runs SET phase = ?, outcome = ?, finished_at = ? WHERE id = ?`,
 		phase, outcome, now.UTC().Format(sortableTimeFormat), id)
 	return err
 }
@@ -93,7 +93,7 @@ func (s *Store) FinishUpdateRun(id, phase, outcome string, now time.Time) error 
 func (s *Store) LatestUpdateRun() (*UpdateRun, error) {
 	var run UpdateRun
 	var created, finished string
-	err := s.db.QueryRow(
+	err := s.home.db.QueryRow(
 		`SELECT id, target_build, install_kind, phase, outcome, log_path, created_at, finished_at
 		 FROM update_runs ORDER BY created_at DESC, id DESC LIMIT 1`,
 	).Scan(&run.ID, &run.TargetBuild, &run.InstallKind, &run.Phase, &run.Outcome, &run.LogPath, &created, &finished)
@@ -115,7 +115,7 @@ func (s *Store) LatestUpdateRun() (*UpdateRun, error) {
 }
 
 func (s *Store) SetUpdateRunOutpost(runID string, outpost UpdateRunOutpost) error {
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`INSERT INTO update_run_outposts (run_id, outpost_id, name, role, state, detail, build, reason, action) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (run_id, outpost_id) DO UPDATE SET name = excluded.name, role = excluded.role, state = excluded.state, detail = excluded.detail, build = excluded.build, reason = excluded.reason, action = excluded.action`,
 		runID, outpost.ID, outpost.Name, cmp.Or(outpost.Role, UpdateRoleOutpost), outpost.State, outpost.Detail, outpost.Build, outpost.Reason, outpost.Action,
@@ -127,7 +127,7 @@ func (s *Store) SetUpdateRunOutpost(runID string, outpost UpdateRunOutpost) erro
 }
 
 func (s *Store) updateRunOutposts(runID string) ([]UpdateRunOutpost, error) {
-	rows, err := s.db.Query(`SELECT outpost_id, name, role, state, detail, build, reason, action FROM update_run_outposts WHERE run_id = ?
+	rows, err := s.home.db.Query(`SELECT outpost_id, name, role, state, detail, build, reason, action FROM update_run_outposts WHERE run_id = ?
 		 ORDER BY CASE role WHEN 'home' THEN 0 WHEN 'app_machine' THEN 1 ELSE 2 END, name, outpost_id`, runID)
 	if err != nil {
 		return nil, fmt.Errorf("store: update run outposts: %w", err)
@@ -153,7 +153,7 @@ func parseUpdateRunTime(value string) time.Time {
 }
 
 func (s *Store) updateRunRequesters(runID string) ([]string, error) {
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT DISTINCT requester FROM update_requests WHERE run_id = ? AND requester != '' ORDER BY requester`, runID)
 	if err != nil {
 		return nil, fmt.Errorf("store: update run requesters: %w", err)
@@ -171,7 +171,7 @@ func (s *Store) updateRunRequesters(runID string) ([]string, error) {
 }
 
 func (s *Store) AddUpdateRequest(request UpdateRequest, state, runID string, now time.Time) error {
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`INSERT INTO update_requests (id, profile_id, requester, reason, state, run_id, notification_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		request.ID, request.ProfileID, request.Requester, request.Reason, state, runID, request.NotificationID, now.UTC().Format(sortableTimeFormat),
 	)
@@ -182,7 +182,7 @@ func (s *Store) AddUpdateRequest(request UpdateRequest, state, runID string, now
 }
 
 func (s *Store) PendingUpdateRequests() ([]UpdateRequest, error) {
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT id, profile_id, requester, reason, notification_id FROM update_requests WHERE state = ? ORDER BY created_at, id`, UpdateRequestPending)
 	if err != nil {
 		return nil, fmt.Errorf("store: pending update requests: %w", err)
@@ -200,11 +200,11 @@ func (s *Store) PendingUpdateRequests() ([]UpdateRequest, error) {
 }
 
 func (s *Store) AttachPendingUpdateRequests(runID string) error {
-	_, err := s.db.Exec(`UPDATE update_requests SET state = ?, run_id = ? WHERE state = ?`, UpdateRequestStarted, runID, UpdateRequestPending)
+	_, err := s.home.db.Exec(`UPDATE update_requests SET state = ?, run_id = ? WHERE state = ?`, UpdateRequestStarted, runID, UpdateRequestPending)
 	return err
 }
 
 func (s *Store) DeclinePendingUpdateRequests(profileID string) error {
-	_, err := s.db.Exec(`UPDATE update_requests SET state = ? WHERE state = ? AND profile_id = ?`, UpdateRequestDeclined, UpdateRequestPending, profileID)
+	_, err := s.home.db.Exec(`UPDATE update_requests SET state = ? WHERE state = ? AND profile_id = ?`, UpdateRequestDeclined, UpdateRequestPending, profileID)
 	return err
 }

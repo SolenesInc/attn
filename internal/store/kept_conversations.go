@@ -35,10 +35,10 @@ func scanKeptConversation(row interface{ Scan(...any) error }) (KeptConversation
 func (s *Store) KeptConversation(agent, resumeID string) (KeptConversation, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return KeptConversation{}, false
 	}
-	k, err := scanKeptConversation(s.db.QueryRow("SELECT "+keptConversationColumns+" FROM kept_conversations WHERE agent=? AND resume_id=?", agent, resumeID))
+	k, err := scanKeptConversation(s.home.db.QueryRow("SELECT "+keptConversationColumns+" FROM kept_conversations WHERE agent=? AND resume_id=?", agent, resumeID))
 	if err != nil && err != sql.ErrNoRows {
 		log.Printf("[store] kept conversation: %v", err)
 	}
@@ -48,10 +48,10 @@ func (s *Store) KeptConversation(agent, resumeID string) (KeptConversation, bool
 func (s *Store) KeptConversations() ([]KeptConversation, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query("SELECT " + keptConversationColumns + " FROM kept_conversations")
+	rows, err := s.home.db.Query("SELECT " + keptConversationColumns + " FROM kept_conversations")
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +77,10 @@ func keptInstant(t time.Time) string {
 func (s *Store) PutKeptConversation(k KeptConversation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec(`INSERT INTO kept_conversations (`+keptConversationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.home.db.Exec(`INSERT INTO kept_conversations (`+keptConversationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(agent, resume_id) DO UPDATE SET source_path=excluded.source_path, bytes=excluded.bytes, stored_bytes=excluded.stored_bytes,
  copied_at=excluded.copied_at, released_at=excluded.released_at, deleted_at=excluded.deleted_at, deleted_by=excluded.deleted_by`,
 		k.ResumeID, k.Agent, k.SourcePath, k.Bytes, k.StoredBytes, keptInstant(k.CopiedAt), keptInstant(k.ReleasedAt), keptInstant(k.DeletedAt), k.DeletedBy)
@@ -90,10 +90,10 @@ func (s *Store) PutKeptConversation(k KeptConversation) error {
 func (s *Store) updateKeptConversation(query, agent, resumeID, at string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false
 	}
-	result, err := s.db.Exec(query, at, agent, resumeID)
+	result, err := s.home.db.Exec(query, at, agent, resumeID)
 	if err != nil {
 		log.Printf("[store] kept conversation update: %v", err)
 		return false
@@ -111,10 +111,10 @@ func (s *Store) RetainKeptConversation(agent, resumeID string) bool {
 func (s *Store) TombstoneKeptConversation(agent, resumeID string, at time.Time, by string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec("UPDATE kept_conversations SET deleted_at=?, deleted_by=? WHERE agent=? AND resume_id=? AND deleted_at=''", keptInstant(at), by, agent, resumeID)
+	_, err := s.home.db.Exec("UPDATE kept_conversations SET deleted_at=?, deleted_by=? WHERE agent=? AND resume_id=? AND deleted_at=''", keptInstant(at), by, agent, resumeID)
 	return err
 }
 
@@ -128,10 +128,10 @@ type ConversationPin struct {
 func (s *Store) PinConversation(agent string, resumeID string, sessionID protocol.SessionID, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec(`INSERT INTO kept_conversation_pins (agent, resume_id, session_id, pinned_at) VALUES (?, ?, ?, ?)
+	_, err := s.home.db.Exec(`INSERT INTO kept_conversation_pins (agent, resume_id, session_id, pinned_at) VALUES (?, ?, ?, ?)
  ON CONFLICT(agent, resume_id) DO UPDATE SET session_id=excluded.session_id`, agent, resumeID, sessionID, keptInstant(at))
 	return err
 }
@@ -139,20 +139,20 @@ func (s *Store) PinConversation(agent string, resumeID string, sessionID protoco
 func (s *Store) UnpinConversation(agent, resumeID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec("DELETE FROM kept_conversation_pins WHERE agent=? AND resume_id=?", agent, resumeID)
+	_, err := s.home.db.Exec("DELETE FROM kept_conversation_pins WHERE agent=? AND resume_id=?", agent, resumeID)
 	return err
 }
 
 func (s *Store) ForgetKeptConversation(agent, resumeID string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -169,10 +169,10 @@ func (s *Store) ForgetKeptConversation(agent, resumeID string, at time.Time) err
 func (s *Store) ConversationPins() ([]ConversationPin, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query("SELECT agent, resume_id, session_id, pinned_at FROM kept_conversation_pins")
+	rows, err := s.home.db.Query("SELECT agent, resume_id, session_id, pinned_at FROM kept_conversation_pins")
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ type ConversationSession struct {
 func (s *Store) ConversationSessions(identifier string) ([]ConversationSession, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
 	query := `SELECT id, user_label, harness_title, agent, directory, resume_session_id, profile_id FROM sessions_with_runtime AS sessions WHERE `
@@ -212,7 +212,7 @@ func (s *Store) ConversationSessions(identifier string) ([]ConversationSession, 
 	} else {
 		query += `EXISTS (SELECT 1 FROM kept_conversations k WHERE k.agent=sessions.agent AND k.resume_id=sessions.resume_session_id) OR EXISTS (SELECT 1 FROM kept_conversation_pins p WHERE p.agent=sessions.agent AND p.resume_id=sessions.resume_session_id)`
 	}
-	rows, err := s.db.Query(query+" ORDER BY "+ledgerAt+" DESC, id DESC", args...)
+	rows, err := s.home.db.Query(query+" ORDER BY "+ledgerAt+" DESC, id DESC", args...)
 	if err != nil {
 		return nil, err
 	}

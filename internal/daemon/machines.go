@@ -190,7 +190,7 @@ func (d *Daemon) machineReadings() ([]protocol.MachineReading, error) {
 	}
 	readings := []protocol.MachineReading{{ID: self.ID, Name: self.Name, Reach: protocol.MachineReachHere, Agents: agentsOn(self.ID), Groups: self.Groups, Clones: d.lastScan(self.ID)}}
 	home := d.enrollmentStatus().IsHome()
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {

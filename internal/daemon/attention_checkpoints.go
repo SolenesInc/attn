@@ -152,18 +152,18 @@ type attentionVerdictProps struct {
 }
 
 func (d *Daemon) subscribeAttentionFacts() {
-	d.attention.unsubscribe = d.eventBus.Subscribe(attentionFactChanges, d.attentionFactChanged)
+	d.home.attention.unsubscribe = d.eventBus.Subscribe(attentionFactChanges, d.attentionFactChanged)
 }
 
 func (d *Daemon) unsubscribeAttentionFacts() {
-	if d.attention.unsubscribe != nil {
-		d.attention.unsubscribe()
-		d.attention.unsubscribe = nil
+	if d.home.attention.unsubscribe != nil {
+		d.home.attention.unsubscribe()
+		d.home.attention.unsubscribe = nil
 	}
 }
 
 func (d *Daemon) attentionWatches(session *protocol.Session) bool {
-	if session == nil || session.Agent == protocol.AgentShellValue || d.monitors().copied(session.ID) || !d.runsHomeRole() {
+	if session == nil || session.Agent == protocol.AgentShellValue || d.monitors().copied(session.ID) || !d.home.Active() {
 		return false
 	}
 	policy := d.monitors().monitor(session.ID).Policy()
@@ -230,7 +230,7 @@ func (d *Daemon) observeAttention(session protocol.SessionID, previous, view ses
 }
 
 func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonitor.View) {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if timer := a.stops[session]; timer != nil {
@@ -261,7 +261,7 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 	signals := d.signalsOf(agent, d.kindOf(session))
 	silent := elapsedSince(view)
 	now := d.clock.Now()
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	since := silent
@@ -314,7 +314,7 @@ func (d *Daemon) attentionFactChanged(event bus.Event) {
 	if event.Name == FactSessionClosed {
 		d.forgetAttention(protocol.SessionID(event.Subject))
 	}
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	var touched []protocol.SessionID
 	for session, judged := range a.judged {
@@ -338,7 +338,7 @@ func (d *Daemon) attentionFactChanged(event bus.Event) {
 func (d *Daemon) forgetAttention(session protocol.SessionID) {
 	d.resolveAttentionFollowUps(session, followUpClosed)
 	d.forgetFinished(session)
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if timer := a.stops[session]; timer != nil {
@@ -361,11 +361,48 @@ func (d *Daemon) forgetAttention(session protocol.SessionID) {
 	delete(a.followUps, session)
 }
 
+func (d *Daemon) pauseAttentionCheckpoints() {
+	a := &d.home.attention
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for id, stop := range a.stops {
+		if stop != nil {
+			stop.Stop()
+		}
+		delete(a.stops, id)
+	}
+	for id, elapsed := range a.elapsed {
+		if elapsed.timer != nil {
+			elapsed.timer.Stop()
+		}
+		delete(a.elapsed, id)
+	}
+	for id, wait := range a.waits {
+		if wait != nil {
+			a.endWaitLocked(id, wait)
+		}
+	}
+	for id, asked := range a.dispatcherAsks {
+		if asked != nil {
+			asked.Stop()
+		}
+		delete(a.dispatcherAsks, id)
+	}
+	for id, pending := range a.followUps {
+		for _, f := range pending {
+			if f != nil && f.timer != nil {
+				f.timer.Stop()
+			}
+		}
+		delete(a.followUps, id)
+	}
+}
+
 func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		return
 	}
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	var marked []protocol.SessionID
 	for session, agent := range a.finished {
@@ -399,20 +436,26 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 		if !stoppedWithNoTurn(view, now) {
 			continue
 		}
-		d.life.Go("attentionSupervisorEnabled", func() {
+		d.home.Spawn(d, "attentionSupervisorEnabled", func(context.Context) {
 			d.attentionCheckpoint(id, attention.CheckpointStop)
 		})
 	}
 }
 
 func (d *Daemon) startAttentionCheckpoints() {
-	d.attention.mu.Lock()
-	d.attention.startedAt = d.clock.Now()
-	d.attention.mu.Unlock()
+	if !d.home.Active() {
+		return
+	}
+	d.home.attention.mu.Lock()
+	d.home.attention.startedAt = d.clock.Now()
+	d.home.attention.mu.Unlock()
 	d.loadAttentionLog()
-	d.life.Go("attentionDaemonStart", func() {
+	d.home.Spawn(d, "attentionDaemonStart", func(homeCtx context.Context) {
 		now := d.clock.Now()
 		for _, session := range d.store.List("") {
+			if homeCtx.Err() != nil {
+				return
+			}
 			if !d.attentionWatches(session) {
 				continue
 			}
@@ -437,7 +480,7 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 	if !ok || !d.attentionWatches(d.store.Get(session)) {
 		return
 	}
-	a := &d.attention
+	a := &d.home.attention
 	release, ok := a.beginJudging(ctx, session)
 	if !ok {
 		return
@@ -531,7 +574,7 @@ func (d *Daemon) recordAttentionVerdict(session protocol.SessionID, at time.Time
 	entry := attention.LogEntry{Kind: attention.LogVerdict, At: at, Session: session, Checkpoint: facts.Checkpoint, Key: key, Stop: stop, Subjects: attentionSubjects(facts),
 		Verdict: verdict.Kind, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, Failure: verdict.Failure,
 		Fallback: verdict.Fallback, FallbackReason: verdict.FallbackReason, Probabilities: verdict.Probabilities, LatencyMs: verdict.Latency.Milliseconds(), Facts: encoded}
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	if a.judged == nil {
 		a.judged = map[protocol.SessionID]judgedFacts{}
@@ -545,7 +588,7 @@ func (d *Daemon) recordAttentionVerdict(session protocol.SessionID, at time.Time
 }
 
 func (d *Daemon) recordAttentionEscalation(entry attention.LogEntry) attention.LogEntry {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	previous := a.judged[entry.Session]
 	entry.Kind = attention.LogVerdict
@@ -566,7 +609,7 @@ func (d *Daemon) recordAttentionEscalation(entry attention.LogEntry) attention.L
 
 func (d *Daemon) startAttentionFollowUp(session protocol.SessionID, at time.Time, checkpoint attention.Checkpoint, verdict attention.Verdict) {
 	followUp := &attentionFollowUp{verdictAt: at, checkpoint: checkpoint, verdict: verdict}
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.followUps == nil {
@@ -579,7 +622,7 @@ func (d *Daemon) startAttentionFollowUp(session protocol.SessionID, at time.Time
 }
 
 func (d *Daemon) resolveAttentionFollowUps(session protocol.SessionID, outcome string) {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	pending := slices.Clone(a.followUps[session])
 	a.mu.Unlock()
@@ -589,7 +632,7 @@ func (d *Daemon) resolveAttentionFollowUps(session protocol.SessionID, outcome s
 }
 
 func (d *Daemon) resolveAttentionFollowUp(session protocol.SessionID, followUp *attentionFollowUp, outcome string) {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	pending := a.followUps[session]
 	index := slices.Index(pending, followUp)

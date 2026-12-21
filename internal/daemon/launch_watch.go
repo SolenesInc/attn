@@ -34,21 +34,21 @@ type launchWatch struct {
 
 func (d *Daemon) watchLaunch(sessionID protocol.SessionID) *launchWatch {
 	watch := &launchWatch{done: make(chan struct{})}
-	d.launchWatchMu.Lock()
-	if d.launchWatches == nil {
-		d.launchWatches = make(map[protocol.SessionID]*launchWatch)
+	d.home.launchWatchMu.Lock()
+	if d.home.launchWatches == nil {
+		d.home.launchWatches = make(map[protocol.SessionID]*launchWatch)
 	}
-	d.launchWatches[sessionID] = watch
-	d.launchWatchMu.Unlock()
+	d.home.launchWatches[sessionID] = watch
+	d.home.launchWatchMu.Unlock()
 	return watch
 }
 
 func (d *Daemon) forgetLaunchWatch(sessionID protocol.SessionID, watch *launchWatch) {
-	d.launchWatchMu.Lock()
-	if d.launchWatches[sessionID] == watch {
-		delete(d.launchWatches, sessionID)
+	d.home.launchWatchMu.Lock()
+	if d.home.launchWatches[sessionID] == watch {
+		delete(d.home.launchWatches, sessionID)
 	}
-	d.launchWatchMu.Unlock()
+	d.home.launchWatchMu.Unlock()
 }
 
 func (d *Daemon) resolveLaunchWatch(sessionID protocol.SessionID, outcome launchOutcome) {
@@ -56,10 +56,10 @@ func (d *Daemon) resolveLaunchWatch(sessionID protocol.SessionID, outcome launch
 }
 
 func (d *Daemon) claimLaunchWatch(sessionID protocol.SessionID) *launchWatch {
-	d.launchWatchMu.Lock()
-	defer d.launchWatchMu.Unlock()
-	watch := d.launchWatches[sessionID]
-	delete(d.launchWatches, sessionID)
+	d.home.launchWatchMu.Lock()
+	defer d.home.launchWatchMu.Unlock()
+	watch := d.home.launchWatches[sessionID]
+	delete(d.home.launchWatches, sessionID)
 	return watch
 }
 
@@ -93,7 +93,7 @@ func (d *Daemon) exitScreenOrBare(sessionID protocol.SessionID, exit sessionmoni
 }
 
 func (d *Daemon) awaitDelegatedLaunch(sessionID protocol.SessionID, watch *launchWatch) launchOutcome {
-	if !d.delegationWaitsForFirstTurn {
+	if !d.home.delegationWaitsForFirstTurn {
 		defer d.forgetLaunchWatch(sessionID, watch)
 		if watch.settled() {
 			return watch.outcome
@@ -234,20 +234,20 @@ func (d *Daemon) watchRecoveredLaunches() {
 			continue
 		}
 		watch := d.watchLaunch(sessionID)
-		d.launchWatchMu.Lock()
-		if d.recoveredLaunches == nil {
-			d.recoveredLaunches = make(map[protocol.SessionID]*launchWatch)
+		d.home.launchWatchMu.Lock()
+		if d.home.recoveredLaunches == nil {
+			d.home.recoveredLaunches = make(map[protocol.SessionID]*launchWatch)
 		}
-		d.recoveredLaunches[sessionID] = watch
-		d.launchWatchMu.Unlock()
+		d.home.recoveredLaunches[sessionID] = watch
+		d.home.launchWatchMu.Unlock()
 	}
 }
 
 func (d *Daemon) takeRecoveredLaunch(sessionID protocol.SessionID) *launchWatch {
-	d.launchWatchMu.Lock()
-	defer d.launchWatchMu.Unlock()
-	watch := d.recoveredLaunches[sessionID]
-	delete(d.recoveredLaunches, sessionID)
+	d.home.launchWatchMu.Lock()
+	defer d.home.launchWatchMu.Unlock()
+	watch := d.home.recoveredLaunches[sessionID]
+	delete(d.home.recoveredLaunches, sessionID)
 	return watch
 }
 

@@ -35,12 +35,12 @@ func (d *Daemon) retireCrewMember(member crew.Member) (*protocol.CrewRetireResul
 	if err := chiefRefusesRetire(member); err != nil {
 		return nil, err
 	}
-	d.crewStartMu.Lock()
+	d.home.crewStartMu.Lock()
 	retirement, err := d.store.RetireCrewMember(member.Key, time.Now(), store.CrewRetireFacts{
 		Updated:   FactCrewUpdated,
 		AskClosed: FactAskClosed,
 	})
-	d.crewStartMu.Unlock()
+	d.home.crewStartMu.Unlock()
 	if err != nil {
 		return nil, err
 	}

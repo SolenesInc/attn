@@ -40,10 +40,10 @@ type execer interface {
 }
 
 func (s *Store) UpsertJob(rec JobRecord) error {
-	if s.db == nil {
+	if s.home.db == nil {
 		return fmt.Errorf("store: no database")
 	}
-	return upsertJob(s.db, rec)
+	return upsertJob(s.home.db, rec)
 }
 
 func upsertJob(ex execer, rec JobRecord) error {
@@ -77,10 +77,10 @@ func upsertJob(ex execer, rec JobRecord) error {
 }
 
 func (s *Store) GetJob(id string) (*JobRecord, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, fmt.Errorf("store: no database")
 	}
-	row := s.db.QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE id = ?`, id)
+	row := s.home.db.QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE id = ?`, id)
 	rec, err := scanJobRow(row)
 	if err == sql.ErrNoRows {
 		return nil, false, nil
@@ -92,13 +92,13 @@ func (s *Store) GetJob(id string) (*JobRecord, bool, error) {
 }
 
 func (s *Store) GetJobByUniqueKey(kind, uniqueKey string) (*JobRecord, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, fmt.Errorf("store: no database")
 	}
 	if uniqueKey == "" {
 		return nil, false, nil
 	}
-	row := s.db.QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE kind = ? AND unique_key = ?`, kind, uniqueKey)
+	row := s.home.db.QueryRow(`SELECT `+jobColumns+` FROM jobs WHERE kind = ? AND unique_key = ?`, kind, uniqueKey)
 	rec, err := scanJobRow(row)
 	if err == sql.ErrNoRows {
 		return nil, false, nil
@@ -110,20 +110,20 @@ func (s *Store) GetJobByUniqueKey(kind, uniqueKey string) (*JobRecord, bool, err
 }
 
 func (s *Store) DeleteJob(id string) error {
-	if s.db == nil {
+	if s.home.db == nil {
 		return fmt.Errorf("store: no database")
 	}
-	if _, err := s.db.Exec(`DELETE FROM jobs WHERE id = ?`, id); err != nil {
+	if _, err := s.home.db.Exec(`DELETE FROM jobs WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("store: delete job %s: %w", id, err)
 	}
 	return nil
 }
 
 func (s *Store) ListJobs() ([]JobRecord, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	rows, err := s.db.Query(`SELECT ` + jobColumns + ` FROM jobs ORDER BY updated_at DESC`)
+	rows, err := s.home.db.Query(`SELECT ` + jobColumns + ` FROM jobs ORDER BY updated_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list jobs: %w", err)
 	}
@@ -131,7 +131,7 @@ func (s *Store) ListJobs() ([]JobRecord, error) {
 }
 
 func (s *Store) EligibleJobs(now time.Time, limit int, kinds ...string) ([]JobRecord, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
 	where := ""
@@ -141,7 +141,7 @@ func (s *Store) EligibleJobs(now time.Time, limit int, kinds ...string) ([]JobRe
 		args = append(args, jsonList(kinds))
 	}
 	args = append(args, limit)
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT `+jobColumns+` FROM jobs
 		 WHERE state IN ('queued', 'failed') AND scheduled_at <= ?`+where+`
 		 ORDER BY priority DESC, scheduled_at ASC, created_at ASC LIMIT ?`, args...)
@@ -152,7 +152,7 @@ func (s *Store) EligibleJobs(now time.Time, limit int, kinds ...string) ([]JobRe
 }
 
 func (s *Store) NextScheduledJob(kinds ...string) (time.Time, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return time.Time{}, false, fmt.Errorf("store: no database")
 	}
 	where := ""
@@ -162,7 +162,7 @@ func (s *Store) NextScheduledJob(kinds ...string) (time.Time, bool, error) {
 		args = append(args, jsonList(kinds))
 	}
 	var next sql.NullString
-	if err := s.db.QueryRow(`SELECT MIN(scheduled_at) FROM jobs WHERE state IN ('queued', 'failed')`+where, args...).Scan(&next); err != nil {
+	if err := s.home.db.QueryRow(`SELECT MIN(scheduled_at) FROM jobs WHERE state IN ('queued', 'failed')`+where, args...).Scan(&next); err != nil {
 		return time.Time{}, false, fmt.Errorf("store: next scheduled job: %w", err)
 	}
 	if !next.Valid {
@@ -172,11 +172,11 @@ func (s *Store) NextScheduledJob(kinds ...string) (time.Time, bool, error) {
 }
 
 func (s *Store) RecoverRunningJobs(now time.Time) (int, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
 	ts := now.UTC().Format(sortableTimeFormat)
-	res, err := s.db.Exec(
+	res, err := s.home.db.Exec(
 		`UPDATE jobs SET state='queued', scheduled_at=?, updated_at=? WHERE state='running'`, ts, ts)
 	if err != nil {
 		return 0, fmt.Errorf("store: recover running jobs: %w", err)
@@ -189,10 +189,10 @@ func (s *Store) RecoverRunningJobs(now time.Time) (int, error) {
 }
 
 func (s *Store) TrimDoneJobs(cutoff time.Time) (int, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
-	res, err := s.db.Exec(
+	res, err := s.home.db.Exec(
 		`DELETE FROM jobs WHERE state='done' AND updated_at < ?`, cutoff.UTC().Format(sortableTimeFormat))
 	if err != nil {
 		return 0, fmt.Errorf("store: trim done jobs: %w", err)

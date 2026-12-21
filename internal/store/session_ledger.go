@@ -85,7 +85,7 @@ func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now tim
 	at := now.UTC().Format(time.RFC3339Nano)
 	delete(s.touchedAt, id)
 
-	if s.db == nil {
+	if s.home.db == nil {
 		session := s.sessions[id]
 		if session == nil {
 			return SessionClosure{}, nil
@@ -112,7 +112,7 @@ func (s *Store) CloseSession(id protocol.SessionID, closed SessionClose, now tim
 		return SessionClosure{Recorded: true}, nil
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return SessionClosure{}, fmt.Errorf("close session %s: %w", id, err)
 	}
@@ -232,7 +232,7 @@ func (s *Store) ReopenSession(id protocol.SessionID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		mark, closed := s.sessionCloses[id]
 		if !closed {
 			return nil
@@ -246,7 +246,7 @@ func (s *Store) ReopenSession(id protocol.SessionID) error {
 		return nil
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return fmt.Errorf("reopen session %s: %w", id, err)
 	}
@@ -285,7 +285,7 @@ func (s *Store) SessionClosed(id protocol.SessionID) bool {
 }
 
 func (s *Store) sessionClosedLocked(id protocol.SessionID) bool {
-	if s.db == nil {
+	if s.home.db == nil {
 		_, closed := s.sessionCloses[id]
 		return closed
 	}
@@ -305,13 +305,13 @@ func (s *Store) SessionLedgerEntry(id protocol.SessionID) *protocol.SessionLedge
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.ledgerEntryMemoryLocked(id)
 	}
 
-	q, selectClause := s.db, ledgerSelect
-	if s.isMirroredSessionLocked(id) {
-		q, selectClause = s.mirrorDB, mirrorLedgerSelect
+	q, selectClause := s.home.db, ledgerSelect
+	if mdb := s.mirror.sessionDBLocked(id); mdb != nil {
+		q, selectClause = mdb, mirrorLedgerSelect
 	}
 	row := q.QueryRow(selectClause+" FROM sessions_with_runtime AS sessions WHERE "+ledgerVisible+" AND id = ?", id)
 	entry, err := s.scanLedgerEntry(row)
@@ -326,7 +326,7 @@ func (s *Store) ClosedSessionsNamed(ref, profileID string, limit int) ([]protoco
 	defer s.mu.RUnlock()
 
 	var matches []protocol.SessionLedgerEntry
-	if s.db == nil {
+	if s.home.db == nil {
 		for id := range s.sessionCloses {
 			entry := s.ledgerEntryMemoryLocked(id)
 			if sessionref.Names(ref, id) && (profileID == "" || entry.ProfileID == profileID) && len(matches) < limit {
@@ -336,7 +336,7 @@ func (s *Store) ClosedSessionsNamed(ref, profileID string, limit int) ([]protoco
 		return matches, nil
 	}
 
-	rows, err := s.db.Query(ledgerSelect+" FROM sessions_with_runtime AS sessions WHERE "+ledgerVisible+
+	rows, err := s.home.db.Query(ledgerSelect+" FROM sessions_with_runtime AS sessions WHERE "+ledgerVisible+
 		" AND closed_at <> '' AND id >= ?1 AND id < ?1 || char(0x10FFFF) AND (?2 = '' OR profile_id = ?2)", sessionref.IDPrefix(ref), profileID)
 	if err != nil {
 		return nil, fmt.Errorf("read closed sessions matching %s: %w", ref, err)
@@ -369,7 +369,7 @@ func (s *Store) SessionLedger(query SessionLedgerQuery) (SessionLedgerPage, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.sessionLedgerMemory(query, limit)
 	}
 	return s.sessionLedgerDB(query, limit)
@@ -480,7 +480,8 @@ func (s *Store) queryLedgerEntries(db *sql.DB, selectClause string, where []stri
 }
 
 func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLedgerPage, error) {
-	hasMirror := s.hasMirror.Load() && s.mirrorDB != nil
+	mirrorDB := s.mirror.activeDBLocked()
+	hasMirror := mirrorDB != nil
 	where, args := query.selection()
 	var mirrorWhere []string
 	var mirrorArgs []any
@@ -494,9 +495,9 @@ func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLed
 		if profileID := strings.TrimSpace(query.ProfileID); profileID != "" {
 			lookup, lookupArgs = lookup+" AND profile_id = ?", append(lookupArgs, profileID)
 		}
-		err := s.db.QueryRow(lookup, lookupArgs...).Scan(&at)
+		err := s.home.db.QueryRow(lookup, lookupArgs...).Scan(&at)
 		if errors.Is(err, sql.ErrNoRows) && hasMirror {
-			err = s.mirrorDB.QueryRow(lookup, lookupArgs...).Scan(&at)
+			err = mirrorDB.QueryRow(lookup, lookupArgs...).Scan(&at)
 		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return SessionLedgerPage{}, &ErrUnknownLedgerCursor{ID: cursor}
@@ -513,12 +514,12 @@ func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLed
 		}
 	}
 
-	entries, matching, err := s.queryLedgerEntries(s.db, ledgerSelect, where, args, limit)
+	entries, matching, err := s.queryLedgerEntries(s.home.db, ledgerSelect, where, args, limit)
 	if err != nil {
 		return SessionLedgerPage{}, err
 	}
 	if hasMirror {
-		mirrorEntries, mirrorMatching, err := s.queryLedgerEntries(s.mirrorDB, mirrorLedgerSelect, mirrorWhere, mirrorArgs, limit)
+		mirrorEntries, mirrorMatching, err := s.queryLedgerEntries(mirrorDB, mirrorLedgerSelect, mirrorWhere, mirrorArgs, limit)
 		if err != nil {
 			return SessionLedgerPage{}, err
 		}
@@ -591,7 +592,7 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 		return counts, rows.Err()
 	}
 
-	repoCounts, err := countFrom(s.db, "repository", clause, args)
+	repoCounts, err := countFrom(s.home.db, "repository", clause, args)
 	if err != nil {
 		return nil, err
 	}
@@ -600,21 +601,21 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 		return nil, err
 	}
 
-	if s.hasMirror.Load() && s.mirrorDB != nil {
+	if mirrorDB := s.mirror.activeDBLocked(); mirrorDB != nil {
 		mirrorWhere, mirrorArgs := query.scopeAndWindowFor(false)
 		if profileID := strings.TrimSpace(query.ProfileID); profileID != "" {
 			mirrorWhere = append(mirrorWhere, "profile_id = ?")
 			mirrorArgs = append(mirrorArgs, profileID)
 		}
 		mirrorClause := whereClause(mirrorWhere)
-		mirrorRepos, err := countFrom(s.mirrorDB, "repository", mirrorClause, mirrorArgs)
+		mirrorRepos, err := countFrom(mirrorDB, "repository", mirrorClause, mirrorArgs)
 		if err != nil {
 			return nil, err
 		}
 		for repo, total := range mirrorRepos {
 			repoCounts[repo] += total
 		}
-		mirrorProfiles, err := countFrom(s.mirrorDB, "profile_id", mirrorClause, mirrorArgs)
+		mirrorProfiles, err := countFrom(mirrorDB, "profile_id", mirrorClause, mirrorArgs)
 		if err != nil {
 			return nil, err
 		}
@@ -646,7 +647,7 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 }
 
 func (s *Store) ledgerProfileFacetsDB(clause string, args []any) ([]protocol.SessionLedgerProfileFacet, error) {
-	rows, err := s.db.Query(`SELECT counted.profile_id, COALESCE(p.name, ''), COALESCE(p.deleted_at, ''), counted.total
+	rows, err := s.home.db.Query(`SELECT counted.profile_id, COALESCE(p.name, ''), COALESCE(p.deleted_at, ''), counted.total
 		FROM (SELECT profile_id, COUNT(*) AS total FROM sessions_with_runtime AS sessions`+clause+` GROUP BY profile_id) counted
 		LEFT JOIN profiles p ON p.id = counted.profile_id
 		WHERE counted.profile_id <> ''
@@ -984,7 +985,7 @@ func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 	if faultpoint.On(faultpoint.SessionDirectoryReads) {
 		return nil, errors.New("session directory read refused")
 	}
-	if s.db == nil {
+	if s.home.db == nil {
 		var uses []SessionDirectoryUse
 		for _, session := range s.sessions {
 			seen, _ := time.Parse(time.RFC3339, session.LastSeen)
@@ -992,12 +993,12 @@ func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 		}
 		return uses, nil
 	}
-	uses, err := querySessionDirectoryUses(s.db)
+	uses, err := querySessionDirectoryUses(s.home.db)
 	if err != nil {
 		return nil, err
 	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		mirrorUses, err := querySessionDirectoryUses(s.mirrorDB)
+	if mirrorDB := s.mirror.activeDBLocked(); mirrorDB != nil {
+		mirrorUses, err := querySessionDirectoryUses(mirrorDB)
 		if err != nil {
 			return nil, err
 		}

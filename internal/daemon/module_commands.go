@@ -72,7 +72,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 	if err := d.requireActiveHomeModule(); err != nil {
 		return protocol.ModuleCommandRunResult{}, err
 	}
-	source, err := d.modules.Running(profile, module)
+	source, err := d.home.modules.Running(profile, module)
 	if err != nil {
 		return protocol.ModuleCommandRunResult{}, refusedModule(err)
 	}

@@ -27,7 +27,7 @@ func TestCompactionKeepsTheNewestFactOfEverySubjectAtOrBelowTheFloor(t *testing.
 	now := time.Date(2026, 8, 5, 9, 0, 0, 0, time.UTC)
 
 	rapid.Check(t, func(t *rapid.T) {
-		if _, err := s.db.Exec(`DELETE FROM bus_events`); err != nil {
+		if _, err := s.home.db.Exec(`DELETE FROM bus_events`); err != nil {
 			t.Fatal(err)
 		}
 		compactable := rapid.SliceOfDistinct(rapid.SampledFrom(names), rapid.ID[string]).Draw(t, "compactable")

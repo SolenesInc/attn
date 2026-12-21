@@ -58,8 +58,8 @@ func (d *Daemon) shipPluginView(profileID, name string) error {
 }
 
 func (d *Daemon) shipViewFiles(profileID, name string, files views.Files) error {
-	d.shipping.Lock()
-	defer d.shipping.Unlock()
+	d.home.shipping.Lock()
+	defer d.home.shipping.Unlock()
 	folder, err := keptViewFolder(profileID, name)
 	if err != nil {
 		return err

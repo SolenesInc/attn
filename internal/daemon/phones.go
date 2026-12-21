@@ -45,16 +45,16 @@ type phonesRuntime struct {
 const outpostUnlinked = "this daemon is an outpost; phones reach its agents through its home, so turn on phone access there"
 
 func (d *Daemon) configurePhoneAccess() {
-	d.phones.configuring.Lock()
-	defer d.phones.configuring.Unlock()
+	d.home.phones.configuring.Lock()
+	defer d.home.phones.configuring.Unlock()
 	switch {
 	case !d.phoneAccessEnabled():
 		d.stopCloudLink("")
 		d.forgetHeldPhonePushes()
 	case !d.enrollmentStatus().IsHome():
 		d.stopCloudLink(outpostUnlinked)
-	case d.homeMoveIdle() != "":
-		d.stopCloudLink(d.homeMoveIdle())
+	case d.home.IdleReason() != "":
+		d.stopCloudLink(d.home.IdleReason())
 	default:
 		d.startCloudLink()
 	}
@@ -62,22 +62,22 @@ func (d *Daemon) configurePhoneAccess() {
 }
 
 func (d *Daemon) startCloudLink() {
-	d.phones.mu.Lock()
-	defer d.phones.mu.Unlock()
-	if d.phones.link != nil {
+	d.home.phones.mu.Lock()
+	defer d.home.phones.mu.Unlock()
+	if d.home.phones.link != nil {
 		return
 	}
 	identity, err := cloudlink.LoadIdentity(d.dataRoot)
 	if err != nil {
-		d.phones.whyUnlinked = fmt.Sprintf("phone access is on, but this home's Attn Cloud keys could not be loaded: %v. Move cloud_sign_key and cloud_noise_key out of %s and turn phone access off and on to create new keys; every phone then pairs again", err, d.dataRoot)
-		d.logf("cloudlink: %s", d.phones.whyUnlinked)
+		d.home.phones.whyUnlinked = fmt.Sprintf("phone access is on, but this home's Attn Cloud keys could not be loaded: %v. Move cloud_sign_key and cloud_noise_key out of %s and turn phone access off and on to create new keys; every phone then pairs again", err, d.dataRoot)
+		d.logf("cloudlink: %s", d.home.phones.whyUnlinked)
 		return
 	}
 	homeCtx, ok := d.home.Context()
 	if !ok {
 		return
 	}
-	d.phones.whyUnlinked = ""
+	d.home.phones.whyUnlinked = ""
 	link := cloudlink.New(cloudlink.Config{CloudURL: cloudURL(), HomeName: homeDisplayName(), Identity: identity, Home: phoneHome{d}, PairingLifetime: pairingLifetime()})
 	ctx, cancel := context.WithCancel(homeCtx)
 	done := make(chan struct{})
@@ -89,16 +89,16 @@ func (d *Daemon) startCloudLink() {
 		cancel()
 		return
 	}
-	d.phones.link, d.phones.stop, d.phones.done, d.phones.pushes = link, cancel, done, pushes
+	d.home.phones.link, d.home.phones.stop, d.home.phones.done, d.home.phones.pushes = link, cancel, done, pushes
 	d.registerPhonePush(pushes)
 }
 
 func (d *Daemon) stopCloudLink(whyUnlinked string) {
-	d.phones.mu.Lock()
-	stop, done := d.phones.stop, d.phones.done
-	d.phones.link, d.phones.stop, d.phones.done, d.phones.pushes = nil, nil, nil, nil
-	d.phones.whyUnlinked = whyUnlinked
-	d.phones.mu.Unlock()
+	d.home.phones.mu.Lock()
+	stop, done := d.home.phones.stop, d.home.phones.done
+	d.home.phones.link, d.home.phones.stop, d.home.phones.done, d.home.phones.pushes = nil, nil, nil, nil
+	d.home.phones.whyUnlinked = whyUnlinked
+	d.home.phones.mu.Unlock()
 	if stop == nil {
 		return
 	}
@@ -108,9 +108,9 @@ func (d *Daemon) stopCloudLink(whyUnlinked string) {
 }
 
 func (d *Daemon) cloudLink() *cloudlink.Link {
-	d.phones.mu.Lock()
-	defer d.phones.mu.Unlock()
-	return d.phones.link
+	d.home.phones.mu.Lock()
+	defer d.home.phones.mu.Unlock()
+	return d.home.phones.link
 }
 
 type phoneHome struct{ d *Daemon }
@@ -181,9 +181,9 @@ func (d *Daemon) phonesSnapshot(profileID string) protocol.PhonesUpdatedMessage 
 		PairingCodes: []protocol.PhonePairingCode{},
 		Pairings:     []protocol.PhonePairing{},
 	}
-	d.phones.mu.Lock()
-	whyUnlinked := d.phones.whyUnlinked
-	d.phones.mu.Unlock()
+	d.home.phones.mu.Lock()
+	whyUnlinked := d.home.phones.whyUnlinked
+	d.home.phones.mu.Unlock()
 	if whyUnlinked != "" {
 		message.Link.Error = protocol.Ptr(whyUnlinked)
 	}
@@ -267,9 +267,9 @@ func (d *Daemon) handlePhonePairBegin(client *wsClient, msg *protocol.PhonePairB
 func (d *Daemon) beginPhonePairing(client *wsClient, profileID string) (protocol.PhonePairingCode, error) {
 	link := d.cloudLink()
 	if link == nil {
-		d.phones.mu.Lock()
-		whyUnlinked := d.phones.whyUnlinked
-		d.phones.mu.Unlock()
+		d.home.phones.mu.Lock()
+		whyUnlinked := d.home.phones.whyUnlinked
+		d.home.phones.mu.Unlock()
 		if whyUnlinked != "" {
 			return protocol.PhonePairingCode{}, errors.New(whyUnlinked)
 		}
@@ -426,7 +426,7 @@ func (d *Daemon) setSessionPushBell(profileID, deviceID string, sessionID protoc
 	if deviceID == "" {
 		d.projectSessionStateChanged(session.ID)
 	}
-	d.homeGateway.nudge()
+	d.home.homeGateway.nudge()
 	return nil
 }
 
@@ -447,7 +447,7 @@ func (d *Daemon) clearSessionPushBell(profileID, deviceID string, sessionID prot
 		if deviceID == "" {
 			d.projectSessionStateChanged(session.ID)
 		}
-		d.homeGateway.nudge()
+		d.home.homeGateway.nudge()
 	}
 	return removed, nil
 }

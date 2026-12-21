@@ -183,8 +183,8 @@ func (d *Daemon) recognizeReverseMachine(hostKey, joining string) (*store.Machin
 	if joining == "" {
 		return nil, &bridge.Refusal{Reason: "removed", Detail: fmt.Sprintf("home %s has no machine with this host key: it was removed there; run attn enrollment join to join again", home)}
 	}
-	if !d.runsHomeRole() {
-		return nil, &bridge.Refusal{Reason: "disabled", Detail: cmp.Or(d.homeMoveIdle(), fmt.Sprintf("%s is not accepting new machines right now", home))}
+	if refusal := d.home.Refusal(fmt.Sprintf("%s is not accepting new machines right now", home)); refusal != "" {
+		return nil, &bridge.Refusal{Reason: "disabled", Detail: refusal}
 	}
 	if own, err := bridge.PublicHostKey(filepath.Join(d.dataRoot, "bridge_host_key")); err == nil && own == hostKey {
 		return nil, &bridge.Refusal{Reason: "self", Detail: fmt.Sprintf("%s is this machine's own daemon; join a home on another machine", home)}
@@ -196,14 +196,11 @@ func (d *Daemon) recognizeReverseMachine(hostKey, joining string) (*store.Machin
 }
 
 func (d *Daemon) addReverseMachine(id, name string, seen bridge.Pin) (store.Machine, error) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.runsHomeRole() {
-		if idle := d.homeMoveIdle(); idle != "" {
-			return store.Machine{}, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
-		}
-		return store.Machine{}, protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost; add a machine at its home")
+	if refusal := d.home.Refusal("this machine is an outpost; add a machine at its home"); refusal != "" {
+		return store.Machine{}, protocol.Refuse(protocol.RefusalWrongState, "%s", refusal)
 	}
 	if conflict := d.outpostConflict(id, seen.HostKey, seen.DaemonID, id); conflict != nil {
 		return store.Machine{}, conflict
@@ -232,7 +229,7 @@ func (r *outpostsRuntime) arrivalsLocked(id string) chan reverseArrival {
 }
 
 func (d *Daemon) deliverReverseArrival(id string, arrival reverseArrival) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
 	rows, err := d.store.ListOutposts()
@@ -266,7 +263,7 @@ func (d *Daemon) deliverReverseArrival(id string, arrival reverseArrival) {
 }
 
 func (d *Daemon) forgetReverseArrivals(id string) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	arrivals := r.arrivals[id]
 	delete(r.arrivals, id)
@@ -282,7 +279,7 @@ func (d *Daemon) forgetReverseArrivals(id string) {
 }
 
 func (d *Daemon) awaitReverseOutpost(ctx context.Context, row store.Machine, run *outpostDial) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	arrivals := r.arrivalsLocked(row.ID)
 	r.mu.Unlock()

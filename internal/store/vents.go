@@ -50,10 +50,10 @@ func (s *Store) AddVent(v Vent, facts ...BusEvent) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return fmt.Errorf("vents need the SQLite store")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -77,10 +77,10 @@ func (s *Store) AddVent(v Vent, facts ...BusEvent) error {
 func (s *Store) WithdrawVent(sessionID protocol.SessionID, id string, at time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -104,10 +104,10 @@ func (s *Store) WithdrawVent(sessionID protocol.SessionID, id string, at time.Ti
 func (s *Store) SetVentDismissed(id string, dismissed bool, at time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -138,10 +138,10 @@ func (s *Store) SetVentDismissed(id string, dismissed bool, at time.Time, facts 
 func (s *Store) SetVentKind(id string, kind protocol.VentKind, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -182,10 +182,10 @@ func (s *Store) SetVentKind(id string, kind protocol.VentKind, facts ...BusEvent
 func (s *Store) SetVentPlanted(id, seedID string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -212,10 +212,10 @@ func (s *Store) SetVentPlanted(id, seedID string, facts ...BusEvent) (bool, erro
 func (s *Store) ClearVentPlanted(id, seedID string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -242,10 +242,10 @@ func (s *Store) ClearVentPlanted(id, seedID string, facts ...BusEvent) (bool, er
 func (s *Store) Vent(id string) (Vent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Vent{}, ErrVentNotFound
 	}
-	v, err := scanVent(s.db.QueryRow("SELECT "+ventColumns+" FROM vents WHERE id = ?", id))
+	v, err := scanVent(s.home.db.QueryRow("SELECT "+ventColumns+" FROM vents WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Vent{}, ErrVentNotFound
 	}
@@ -255,10 +255,10 @@ func (s *Store) Vent(id string) (Vent, error) {
 func (s *Store) Vents(profileID string) ([]Vent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query("SELECT "+ventColumns+" FROM vents WHERE profile_id = ? ORDER BY created_at DESC, id DESC", profileID)
+	rows, err := s.home.db.Query("SELECT "+ventColumns+" FROM vents WHERE profile_id = ? ORDER BY created_at DESC, id DESC", profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -277,10 +277,10 @@ func (s *Store) DeleteDismissedVents(profileID string, changedFact ...string) ([
 func (s *Store) deleteVents(changedFact, where string, args ...any) ([]Vent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -324,10 +324,10 @@ func scanVents(rows *sql.Rows) ([]Vent, error) {
 func (s *Store) QueueVentRecord(id string, record analytics.Record, build analytics.Build, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, fmt.Errorf("vents need the SQLite store")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -358,10 +358,10 @@ func (s *Store) QueueVentRecord(id string, record analytics.Record, build analyt
 func (s *Store) UnqueueVentRecord(id string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}

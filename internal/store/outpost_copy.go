@@ -6,21 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
-
-var copyKeys = map[protocol.CopyTable]string{
-	protocol.CopyTableSessions:         "id",
-	protocol.CopyTableTerminalBindings: "terminal_id",
-	protocol.CopyTableSettings:         "key",
-	protocol.CopyTableApprovalRules:    "id",
-}
 
 type OutboxBatch struct {
 	IDs  []int64
@@ -34,57 +24,11 @@ type outboxEntry struct {
 }
 
 func (s *Store) OutboxChanged() <-chan struct{} {
-	return s.writes.outbox.wait()
+	return s.home.OutboxChanged()
 }
 
-// OutboxBatch reads host's pending copy changes in the order they were written, as the current rows or
-// their deletions, up to budget bytes of encoded rows. A binding carries its session's row, so the outpost
-// never holds a binding without its session.
 func (s *Store) OutboxBatch(host string, budget int) (OutboxBatch, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	seq, err := copySeq(s.db)
-	if err != nil {
-		return OutboxBatch{}, err
-	}
-	entries, err := queryOutbox(s.db, host)
-	if err != nil {
-		return OutboxBatch{}, err
-	}
-	var batch OutboxBatch
-	size := len("[]")
-	carried := map[string]bool{}
-	for _, entry := range entries {
-		rows, err := currentCopyRows(s.db, host, entry, carried)
-		if err != nil {
-			return OutboxBatch{}, err
-		}
-		grown := size
-		for i := range rows {
-			rows[i].Seq = seq
-			row := rows[i]
-			encoded, err := json.Marshal(row)
-			if err != nil {
-				return OutboxBatch{}, err
-			}
-			grown += len(encoded) + len(",")
-		}
-		if grown > budget {
-			if len(batch.IDs) == 0 {
-				return OutboxBatch{}, fmt.Errorf("copy of %s %s for outpost %s is %d bytes, over the %d-byte batch budget", entry.table, entry.key, host, grown, budget)
-			}
-			break
-		}
-		size = grown
-		for _, row := range rows {
-			if row.Table == protocol.CopyTableSessions {
-				carried[row.Key] = true
-			}
-		}
-		batch.IDs = append(batch.IDs, entry.id)
-		batch.Rows = append(batch.Rows, rows...)
-	}
-	return batch, nil
+	return s.home.OutboxBatch(host, budget)
 }
 
 func copySeq(db *sql.DB) (int, error) {
@@ -166,237 +110,23 @@ func copyRow(db *sql.DB, table protocol.CopyTable, key, query string, args ...an
 }
 
 func (s *Store) AckOutbox(ids []int64) error {
-	encoded, err := json.Marshal(ids)
-	if err != nil {
-		return err
-	}
-	_, err = s.db.Exec(`DELETE FROM outpost_outbox WHERE id IN (SELECT value FROM json_each(?))`, string(encoded))
-	return err
+	return s.home.AckOutbox(ids)
 }
 
 func (s *Store) ApplyCopy(ctx context.Context, home string, rows []protocol.CopyRow) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	mirrorDB, err := s.ensureMirrorDBLocked()
-	if err != nil {
-		return err
-	}
-	rows = slices.DeleteFunc(slices.Clone(rows), func(row protocol.CopyRow) bool {
-		return row.Table == protocol.CopyTableSessions && row.Seq < s.copiedSessionSeq[row.Key]
-	})
-	var sessions, bindings, settings, rules []protocol.CopyRow
-	var deleted []string
-	for _, row := range rows {
-		switch {
-		case row.Table == protocol.CopyTableSessions && row.Columns == nil:
-			deleted = append(deleted, row.Key)
-		case row.Table == protocol.CopyTableSessions:
-			sessions = append(sessions, row)
-		case row.Table == protocol.CopyTableTerminalBindings:
-			bindings = append(bindings, row)
-		case row.Table == protocol.CopyTableSettings:
-			if setting.ClassOf(row.Key) != setting.Home {
-				return fmt.Errorf("cannot copy machine setting %s", row.Key)
-			}
-			settings = append(settings, row)
-		case row.Table == protocol.CopyTableApprovalRules:
-			rules = append(rules, row)
-		default:
-			return fmt.Errorf("copy row names unknown table %q", row.Table)
-		}
-	}
-	resetAnalytics := s.copyEndsAnalyticsGenerationLocked(settings, home)
-
-	tx, err := mirrorDB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if home != "" {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO mirror_meta (singleton, home_id) VALUES (1, ?)`, home); err != nil {
-			return fmt.Errorf("record mirror home %s: %w", home, err)
-		}
-	}
-	columns := map[protocol.CopyTable]map[string]bool{}
-	for table := range copyKeys {
-		if columns[table], err = tableColumns(tx, string(table)); err != nil {
-			return err
-		}
-	}
-	for _, row := range slices.Concat(sessions, bindings, settings, rules) {
-		if row.Columns == nil {
-			switch row.Table {
-			case protocol.CopyTableSettings:
-				_, err = tx.Exec(`DELETE FROM settings WHERE key = ?`, row.Key)
-			case protocol.CopyTableApprovalRules:
-				_, err = tx.Exec(`DELETE FROM approval_rules WHERE id = ?`, row.Key)
-			default:
-				_, err = tx.Exec(`DELETE FROM terminal_bindings WHERE terminal_id = ?`, row.Key)
-			}
-		} else {
-			err = upsertCopyRow(tx, row, columns[row.Table])
-		}
-		if err != nil {
-			return fmt.Errorf("apply copy of %s %s: %w", row.Table, row.Key, err)
-		}
-	}
-	for _, id := range deleted {
-		if err := s.saveUnsavedSessionCostTx(tx, protocol.SessionID(id)); err != nil {
-			return err
-		}
-		var exists bool
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ?)`, id).Scan(&exists); err != nil {
-			return err
-		}
-		if exists {
-			if err := finalizeSessionCostTx(tx, protocol.SessionID(id)); err != nil {
-				return err
-			}
-		}
-	}
-	if len(deleted) > 0 {
-		if err := deleteMirroredSessionsTx(tx, `id IN (SELECT value FROM json_each(?))`, jsonList(deleted)); err != nil {
-			return err
-		}
-	}
-	pausepoint.At(pausepoint.CopyBatchStaged)
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if resetAnalytics && s.db != nil {
-		if _, err := clearAnalyticsOutbox(s.db); err != nil {
-			return err
-		}
-	}
-	for _, row := range rows {
-		if row.Table != protocol.CopyTableSessions {
-			continue
-		}
-		if row.Seq > s.copiedSessionSeq[row.Key] {
-			s.copiedSessionSeq[row.Key] = row.Seq
-		}
-		if row.Columns == nil {
-			s.forgetSessionCost(protocol.SessionID(row.Key))
-		}
-	}
-	if err := s.reloadMirrorStateLocked(); err != nil {
-		return err
-	}
-	if s.writes != nil {
-		s.writes.sessions.Add(1)
-	}
-	s.announceTerminalBindingsLocked()
-	return nil
-}
-
-func (s *Store) copyEndsAnalyticsGenerationLocked(settings []protocol.CopyRow, home string) bool {
-	return slices.ContainsFunc(settings, func(row protocol.CopyRow) bool {
-		if row.Key != setting.AnalyticsSubjectSecret.Key && row.Key != setting.AnalyticsClearedAt.Key {
-			return false
-		}
-		value, _ := row.Columns["value"].(string)
-		return value != s.homeSettingLocked(row.Key, home)
-	})
+	return s.mirror.ApplyCopy(ctx, home, rows)
 }
 
 func (s *Store) StartCopyOrder() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.copiedSessionSeq = make(map[string]int)
+	s.mirror.StartCopyOrder()
 }
 
 func (s *Store) DropCopyNotFrom(home string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.mirrorDB == nil {
-		return nil
-	}
-	var removed []protocol.SessionID
-	tx, err := s.mirrorDB.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if home == "" || home != s.mirrorHomeID {
-		rows, err := tx.Query(`SELECT session_id FROM session_runtime UNION SELECT id FROM sessions`)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id protocol.SessionID
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
-			}
-			removed = append(removed, id)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		if err := wipeMirrorTx(tx); err != nil {
-			return err
-		}
-	} else {
-		rows, err := tx.Query(`SELECT id FROM sessions WHERE closed_at != ''`)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id protocol.SessionID
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return err
-			}
-			removed = append(removed, id)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM session_runtime WHERE session_id IN (SELECT id FROM sessions WHERE closed_at != '')`); err != nil {
-			return err
-		}
-		if err := deleteMirroredSessionsTx(tx, `closed_at != ''`); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	for _, id := range removed {
-		s.forgetSessionCost(id)
-	}
-	if err := s.reloadMirrorStateLocked(); err != nil {
-		return err
-	}
-	if s.writes != nil {
-		s.writes.sessions.Add(1)
-	}
-	s.announceTerminalBindingsLocked()
-	return nil
+	return s.mirror.DropCopyNotFrom(home)
 }
 
 func (s *Store) AdoptCopySource(from, to string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.mirrorDB == nil || from == "" || s.mirrorHomeID != from {
-		return false, nil
-	}
-	result, err := s.mirrorDB.Exec(`UPDATE mirror_meta SET home_id = ? WHERE singleton = 1 AND home_id = ?`, to, from)
-	if err != nil {
-		return false, err
-	}
-	adopted, err := result.RowsAffected()
-	if err != nil || adopted == 0 {
-		return false, err
-	}
-	return true, s.reloadMirrorStateLocked()
+	return s.mirror.AdoptCopySource(from, to)
 }
 
 func deleteMirroredSessionsTx(tx *sql.Tx, where string, args ...any) error {
@@ -413,8 +143,8 @@ func deleteMirroredSessionsTx(tx *sql.Tx, where string, args ...any) error {
 	return nil
 }
 
-func upsertCopyRow(tx *sql.Tx, row protocol.CopyRow, known map[string]bool) error {
-	keyColumn := copyKeys[row.Table]
+func upsertCopyRow(tx *sql.Tx, spec mirrorTableSpec, row protocol.CopyRow, known map[string]bool) error {
+	keyColumn := spec.primaryKey
 	if key, _ := row.Columns[keyColumn].(string); key != row.Key {
 		return fmt.Errorf("column %s is %v, not the row key", keyColumn, row.Columns[keyColumn])
 	}
@@ -430,7 +160,7 @@ func upsertCopyRow(tx *sql.Tx, row protocol.CopyRow, known map[string]bool) erro
 			updates = append(updates, name+" = excluded."+name)
 		}
 	}
-	query := `INSERT INTO ` + string(row.Table) + ` (` + strings.Join(names, ", ") + `) VALUES (` + strings.TrimSuffix(strings.Repeat("?, ", len(names)), ", ") + `) ON CONFLICT(` + keyColumn + `) DO `
+	query := `INSERT INTO ` + spec.name + ` (` + strings.Join(names, ", ") + `) VALUES (` + strings.TrimSuffix(strings.Repeat("?, ", len(names)), ", ") + `) ON CONFLICT(` + keyColumn + `) DO `
 	if len(updates) == 0 {
 		query += `NOTHING`
 	} else {
@@ -469,63 +199,15 @@ func jsonList(values []string) string {
 }
 
 func (s *Store) SessionCopy(session protocol.SessionID) ([]protocol.CopyRow, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	seq, err := copySeq(s.db)
-	if err != nil {
-		return nil, err
-	}
-	row, err := copyRow(s.db, protocol.CopyTableSessions, string(session), `SELECT * FROM sessions WHERE id = ? AND closed_at = ''`, session)
-	if err != nil {
-		return nil, err
-	}
-	row.Seq = seq
-	return []protocol.CopyRow{row}, nil
+	return s.home.SessionCopy(session)
 }
 
 func (s *Store) LaunchCopy(session protocol.SessionID, terminal protocol.TerminalID) ([]protocol.CopyRow, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	seq, err := copySeq(s.db)
-	if err != nil {
-		return nil, err
-	}
-	row, err := copyRow(s.db, protocol.CopyTableSessions, string(session), `SELECT * FROM sessions WHERE id = ? AND closed_at = ''`, session)
-	if err != nil {
-		return nil, err
-	}
-	row.Seq = seq
-	if terminal == "" {
-		return []protocol.CopyRow{row}, nil
-	}
-	binding := protocol.CopyRow{Table: protocol.CopyTableTerminalBindings, Key: string(terminal), Columns: map[string]any{"terminal_id": string(terminal), "session_id": string(session)}}
-	return []protocol.CopyRow{row, binding}, nil
+	return s.home.LaunchCopy(session, terminal)
 }
 
 func (s *Store) RequeueOutpostCopy(host string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT host,'sessions',id FROM sessions WHERE host = ? AND closed_at = '' ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT s.host,'terminal_bindings',b.terminal_id FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id WHERE s.host = ? AND s.closed_at = '' ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT ?, 'settings', key FROM settings WHERE attn_home_setting(key) ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(`INSERT INTO outpost_outbox(host,tbl,key) SELECT ?, 'approval_rules', id FROM approval_rules WHERE true ON CONFLICT(host,tbl,key) DO NOTHING`, host); err != nil {
-		return err
-	}
-	if err = tx.Commit(); err != nil {
-		return err
-	}
-	return nil
+	return s.home.RequeueOutpostCopy(host)
 }
 
 func (s *Store) SessionHost(id protocol.SessionID) (host string, copied, known bool) {
@@ -534,15 +216,15 @@ func (s *Store) SessionHost(id protocol.SessionID) (host string, copied, known b
 	if session, copied := s.openSessionLocked(id); session != nil {
 		return protocol.Deref(session.Host), copied, true
 	}
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", false, false
 	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		if err := s.mirrorDB.QueryRow(`SELECT host FROM sessions WHERE id = ?`, id).Scan(&host); err == nil {
+	if mdb := s.mirror.activeDBLocked(); mdb != nil {
+		if err := mdb.QueryRow(`SELECT host FROM sessions WHERE id = ?`, id).Scan(&host); err == nil {
 			return host, true, true
 		}
 	}
-	if err := s.db.QueryRow(`SELECT host FROM sessions WHERE id = ?`, id).Scan(&host); err != nil {
+	if err := s.home.db.QueryRow(`SELECT host FROM sessions WHERE id = ?`, id).Scan(&host); err != nil {
 		return "", false, false
 	}
 	return host, false, true
@@ -570,23 +252,16 @@ func transactWritingCopies(ctx context.Context, db *sql.DB, apply func(*sql.Tx) 
 }
 
 func (s *Store) reloadSettingsLocked() error {
-	settings, copies, err := readSettings(s.db)
+	copies, err := s.home.reloadSettingsLocked()
 	if err != nil {
 		return err
 	}
-	if s.machineDB != nil {
-		machineSettings, err := readMachineSettings(s.machineDB)
-		if err != nil {
-			return err
-		}
-		for key, value := range machineSettings {
-			settings[key] = value
-		}
+	if err := s.machine.ReloadSettings(); err != nil {
+		return err
 	}
-	s.settings = settings
-	if s.mirrorDB != nil {
-		return s.reloadMirrorStateLocked()
+	if s.mirror.db != nil {
+		return s.mirror.reloadStateLocked()
 	}
-	s.settingCopies = copies
+	s.mirror.setLegacyCopiesLocked(copies)
 	return nil
 }

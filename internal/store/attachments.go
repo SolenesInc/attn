@@ -37,7 +37,7 @@ func scanAttachment(row inboxDeliveryScanner) (StoredAttachment, error) {
 func (s *Store) Attachment(id string) (*StoredAttachment, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	a, err := scanAttachment(s.db.QueryRow(attachmentSelect+` WHERE attachment_id=?`, id))
+	a, err := scanAttachment(s.home.db.QueryRow(attachmentSelect+` WHERE attachment_id=?`, id))
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -50,7 +50,7 @@ func (s *Store) Attachment(id string) (*StoredAttachment, error) {
 func (s *Store) SaveAttachment(a StoredAttachment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(`INSERT INTO attachments(attachment_id,profile_id,owner_kind,owner_id,name,media_type,byte_count,state)
+	result, err := s.home.db.Exec(`INSERT INTO attachments(attachment_id,profile_id,owner_kind,owner_id,name,media_type,byte_count,state)
 SELECT ?,?,?,?,?,?,?,?
 WHERE ?!='ask' OR EXISTS(SELECT 1 FROM asks WHERE id=? AND answered_at='') OR EXISTS(SELECT 1 FROM attachments WHERE attachment_id=?)
 ON CONFLICT(attachment_id) DO UPDATE SET media_type=excluded.media_type,byte_count=excluded.byte_count,state=excluded.state WHERE attachments.state NOT IN ('committed','discarded')`,
@@ -74,7 +74,7 @@ func (s *Store) AttachmentsIn(states ...AttachmentState) ([]StoredAttachment, er
 	defer s.mu.RUnlock()
 	result := []StoredAttachment{}
 	for _, state := range states {
-		rows, err := s.db.Query(attachmentSelect+` WHERE state=? ORDER BY attachment_id`, state)
+		rows, err := s.home.db.Query(attachmentSelect+` WHERE state=? ORDER BY attachment_id`, state)
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +100,7 @@ func (s *Store) DiscardedAttachmentsOf(kind protocol.AttachmentOwnerKind, ownerI
 	defer s.mu.RUnlock()
 	result := []StoredAttachment{}
 	for _, ownerID := range ownerIDs {
-		rows, err := s.db.Query(attachmentSelect+` WHERE owner_kind=? AND owner_id=? AND state=?`, kind, ownerID, AttachmentDiscarded)
+		rows, err := s.home.db.Query(attachmentSelect+` WHERE owner_kind=? AND owner_id=? AND state=?`, kind, ownerID, AttachmentDiscarded)
 		if err != nil {
 			return nil, err
 		}
@@ -125,7 +125,7 @@ func (s *Store) DiscardedAttachmentsOf(kind protocol.AttachmentOwnerKind, ownerI
 func (s *Store) AttachmentsOwnedBy(profileID string, owner protocol.AttachmentOwner) ([]StoredAttachment, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(attachmentSelect+` WHERE profile_id=? AND owner_kind=? AND owner_id=? ORDER BY attachment_id`, profileID, owner.Kind, owner.ID)
+	rows, err := s.home.db.Query(attachmentSelect+` WHERE profile_id=? AND owner_kind=? AND owner_id=? ORDER BY attachment_id`, profileID, owner.Kind, owner.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s *Store) AttachmentsOwnedBy(profileID string, owner protocol.AttachmentOw
 func (s *Store) ForgetAttachment(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`DELETE FROM attachments WHERE attachment_id=?`, id)
+	_, err := s.home.db.Exec(`DELETE FROM attachments WHERE attachment_id=?`, id)
 	return err
 }
 
@@ -172,7 +172,7 @@ func commitAttachments(tx *sql.Tx, profileID string, owner protocol.AttachmentOw
 func (s *Store) OwnedAttachments(profileID string, owner protocol.AttachmentOwner) ([]protocol.Attachment, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return committedAttachments(s.db, profileID, owner)
+	return committedAttachments(s.home.db, profileID, owner)
 }
 
 func committedAttachments(q quickCaptureQuery, profileID string, owner protocol.AttachmentOwner) ([]protocol.Attachment, error) {

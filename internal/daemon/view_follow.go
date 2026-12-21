@@ -51,7 +51,7 @@ func (d *Daemon) startViewFollows() {
 }
 
 func (d *Daemon) watchFollowedFolder(folder string, files []string) {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	defer follows.mu.Unlock()
 	select {
@@ -80,7 +80,7 @@ func (d *Daemon) watchFollowedFolder(folder string, files []string) {
 }
 
 func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	w := follows.watchers[folder]
 	delete(follows.watchers, folder)
@@ -104,7 +104,7 @@ func (d *Daemon) rewatchFollowedFolder(ctx context.Context, folder string) error
 }
 
 func (d *Daemon) unwatchUnfollowedFolders() {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	followed, err := d.store.FollowedViews()
 	if err != nil {
@@ -126,7 +126,7 @@ func (d *Daemon) unwatchUnfollowedFolders() {
 }
 
 func (d *Daemon) stopViewFollows() {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	watchers := follows.watchers
 	follows.watchers = nil
@@ -137,7 +137,7 @@ func (d *Daemon) stopViewFollows() {
 }
 
 func (d *Daemon) scheduleFollowedFolderChange(folder string) {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	if follows.running[folder] != nil {
 		if follows.dirty == nil {
@@ -255,7 +255,7 @@ func (d *Daemon) reloadFollowed(ctx context.Context, view store.KeptView) (int, 
 			return view.Version, false, err
 		}
 		d.noteViewsChanged()
-		d.dataSets.dirtyView(view.ProfileID, view.Name)
+		d.home.dataSets.dirtyView(view.ProfileID, view.Name)
 		d.replaced(ctx, view)
 		return version, true, nil
 	}
@@ -269,9 +269,9 @@ func (d *Daemon) followedFiles(folder string) (views.Files, error) {
 	if !info.IsDir() {
 		return nil, command.Refuse(command.CodeHasProblems, "%s is not a folder", folder)
 	}
-	d.viewFollows.mu.Lock()
-	watcher := d.viewFollows.watchers[folder]
-	d.viewFollows.mu.Unlock()
+	d.home.viewFollows.mu.Lock()
+	watcher := d.home.viewFollows.watchers[folder]
+	d.home.viewFollows.mu.Unlock()
 	viewFile := filepath.Join(folder, views.ViewFile)
 	if fileInfo, err := os.Stat(viewFile); err == nil && fileInfo.IsDir() {
 		watcher.SetFiles(nil)
@@ -312,7 +312,7 @@ func followRefusalReason(err error) string {
 }
 
 func (d *Daemon) setFollowRefusalLocked(key keptViewKey, why string) bool {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	if follows.refused[key] == why {
 		return false
 	}
@@ -328,7 +328,7 @@ func (d *Daemon) setFollowRefusalLocked(key keptViewKey, why string) bool {
 }
 
 func (d *Daemon) bumpFollowRefusalTiles(key keptViewKey) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	for _, held := range delivery.documents {
 		if held.kept == key && held.serial > 0 {
@@ -341,7 +341,7 @@ func (d *Daemon) bumpFollowRefusalTiles(key keptViewKey) {
 
 func (d *Daemon) noteFollowRefusalIfFollowing(key keptViewKey, expectedFollows string, err error) (store.KeptView, bool, error) {
 	why := followRefusalReason(err)
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	now, kept, checkErr := d.store.KeptView(key.profileID, key.name)
 	if checkErr != nil || !kept || now.Follows != expectedFollows {
@@ -358,7 +358,7 @@ func (d *Daemon) noteFollowRefusalIfFollowing(key keptViewKey, expectedFollows s
 
 func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 	why := followRefusalReason(err)
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	changed := d.setFollowRefusalLocked(key, why)
 	follows.mu.Unlock()
@@ -368,14 +368,14 @@ func (d *Daemon) noteFollowRefusal(key keptViewKey, err error) {
 }
 
 func (d *Daemon) forgetFollowRefusal(key keptViewKey) {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	delete(follows.refused, key)
 	follows.mu.Unlock()
 }
 
 func (d *Daemon) forgetProfileFollowRefusals(profileID string) {
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	for key := range follows.refused {
 		if key.profileID == profileID {
@@ -389,7 +389,7 @@ func (d *Daemon) withFollowRefusal(view *protocol.ViewDocument, key keptViewKey)
 	if view == nil || key.name == "" {
 		return view
 	}
-	follows := &d.viewFollows
+	follows := &d.home.viewFollows
 	follows.mu.Lock()
 	why := follows.refused[key]
 	follows.mu.Unlock()
@@ -533,7 +533,7 @@ func (d *Daemon) runViewRename(ctx context.Context, c command.Caller, a command.
 	d.forgetFollowRefusal(from)
 	for _, name := range []string{view.Name, a.Name} {
 		d.evictViewStoreSchema(profile.ID, name)
-		d.dataSets.dirtyView(profile.ID, name)
+		d.home.dataSets.dirtyView(profile.ID, name)
 	}
 	d.noteViewsChanged()
 	if err := d.placeKeptView(ctx, profile.ID, a.Name); err != nil {

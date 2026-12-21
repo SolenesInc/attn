@@ -33,7 +33,7 @@ func (s *Store) HasLiveDoc(path string) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var exists int
-	err := s.db.QueryRow(`SELECT 1 FROM live_docs WHERE path = ?`, path).Scan(&exists)
+	err := s.home.db.QueryRow(`SELECT 1 FROM live_docs WHERE path = ?`, path).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -45,7 +45,7 @@ func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
 	defer s.mu.RUnlock()
 	var writtenRev int
 	var writtenCollab sql.NullString
-	err := s.db.QueryRow(`SELECT written_rev, json_extract(written, '$.collab') FROM live_docs WHERE path = ?`, path).
+	err := s.home.db.QueryRow(`SELECT written_rev, json_extract(written, '$.collab') FROM live_docs WHERE path = ?`, path).
 		Scan(&writtenRev, &writtenCollab)
 	if errors.Is(err, sql.ErrNoRows) {
 		return LiveDocCollabRow{}, false, nil
@@ -57,7 +57,7 @@ func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
 	if writtenCollab.Valid {
 		out.WrittenCollab = json.RawMessage(writtenCollab.String)
 	}
-	rows, err := s.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
+	rows, err := s.home.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
 		WHERE path = ? AND rev > ? AND json_extract(entry, '$.kind') = 'collab' ORDER BY rev`, path, writtenRev)
 	if err != nil {
 		return LiveDocCollabRow{}, false, err
@@ -80,7 +80,7 @@ func (s *Store) LiveDocCollab(path string) (LiveDocCollabRow, bool, error) {
 func (s *Store) ListCollabLiveDocs() ([]LiveDocCollabRow, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT path, written_rev, json_extract(written, '$.collab') FROM live_docs
+	rows, err := s.home.db.Query(`SELECT path, written_rev, json_extract(written, '$.collab') FROM live_docs
 		WHERE json_extract(written, '$.collab.active') = 1
 		   OR EXISTS (
 		       SELECT 1 FROM live_doc_ops
@@ -113,7 +113,7 @@ func (s *Store) ListCollabLiveDocs() ([]LiveDocCollabRow, error) {
 	}
 	out := make([]LiveDocCollabRow, 0, len(seeds))
 	for _, item := range seeds {
-		opRows, err := s.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
+		opRows, err := s.home.db.Query(`SELECT json_extract(entry, '$.collab') FROM live_doc_ops
 			WHERE path = ? AND rev > ? AND json_extract(entry, '$.kind') = 'collab' ORDER BY rev`, item.row.Path, item.writtenRev)
 		if err != nil {
 			return nil, err
@@ -145,7 +145,7 @@ func (s *Store) LiveDoc(path string) (LiveDoc, bool, error) {
 	defer s.mu.RUnlock()
 	doc := LiveDoc{Path: path}
 	var written, reconcile string
-	err := s.db.QueryRow(`SELECT written_rev, written, reconcile FROM live_docs WHERE path = ?`, path).
+	err := s.home.db.QueryRow(`SELECT written_rev, written, reconcile FROM live_docs WHERE path = ?`, path).
 		Scan(&doc.WrittenRev, &written, &reconcile)
 	if errors.Is(err, sql.ErrNoRows) {
 		return LiveDoc{}, false, nil
@@ -154,7 +154,7 @@ func (s *Store) LiveDoc(path string) (LiveDoc, bool, error) {
 		return LiveDoc{}, false, err
 	}
 	doc.Written, doc.Reconcile = json.RawMessage(written), json.RawMessage(reconcile)
-	rows, err := s.db.Query(`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND rev > ? ORDER BY rev`, path, doc.WrittenRev)
+	rows, err := s.home.db.Query(`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND rev > ? ORDER BY rev`, path, doc.WrittenRev)
 	if err != nil {
 		return LiveDoc{}, false, err
 	}
@@ -213,7 +213,7 @@ func (s *Store) FindLiveDocOpByID(path, opID string) (LiveDocOp, bool, error) {
 	defer s.mu.RUnlock()
 	var op LiveDocOp
 	var entry string
-	err := s.db.QueryRow(
+	err := s.home.db.QueryRow(
 		`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND json_extract(entry, '$.op.id') = ? ORDER BY rev DESC LIMIT 1`,
 		path, opID,
 	).Scan(&op.Rev, &entry)
@@ -230,7 +230,7 @@ func (s *Store) FindLiveDocOpByID(path, opID string) (LiveDocOp, bool, error) {
 func (s *Store) LiveDocOpsSince(path string, sinceRev int) ([]LiveDocOp, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND rev > ? ORDER BY rev`,
 		path, sinceRev,
 	)
@@ -262,7 +262,7 @@ func (s *Store) MaxLiveDocOpRev(path string) (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var maxRev sql.NullInt64
-	if err := s.db.QueryRow(`SELECT MAX(rev) FROM live_doc_ops WHERE path = ?`, path).Scan(&maxRev); err != nil {
+	if err := s.home.db.QueryRow(`SELECT MAX(rev) FROM live_doc_ops WHERE path = ?`, path).Scan(&maxRev); err != nil {
 		return 0, err
 	}
 	if !maxRev.Valid {
@@ -329,7 +329,7 @@ func (s *Store) LiveDocPathsAt(paths []string) ([]string, error) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT DISTINCT live_docs.path FROM live_docs, json_each(?) AS changed
+	rows, err := s.home.db.Query(`SELECT DISTINCT live_docs.path FROM live_docs, json_each(?) AS changed
 		WHERE live_docs.path = changed.value OR substr(live_docs.path, 1, length(changed.value) + 1) = changed.value || '/'
 		ORDER BY live_docs.path`, string(encoded))
 	if err != nil {
@@ -350,7 +350,7 @@ func (s *Store) LiveDocPathsAt(paths []string) ([]string, error) {
 func (s *Store) liveDocTx(write func(*sql.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

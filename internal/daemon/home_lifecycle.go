@@ -2,10 +2,16 @@ package daemon
 
 import (
 	"context"
+	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/victorarias/attn/internal/modules"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
+	"github.com/victorarias/attn/internal/who"
+	"github.com/victorarias/brout/gateway"
 )
 
 type homeState int
@@ -50,6 +56,120 @@ type Home struct {
 	cancel   context.CancelFunc
 	lift     func()
 	activeCh chan struct{}
+
+	outposts               outpostsRuntime
+	phones                 phonesRuntime
+	senders                senderPairings
+	homeGateway            homeGatewayConns
+	homeGatewayUnsubscribe func()
+	analyticsUpload        analyticsUpload
+	brout                  *gateway.Gateway
+	broutServer            http.Handler
+	broutLoad              broutLoad
+
+	gardenSeeds                    store.DocumentsMemo[gardenSeeds]
+	gardenBeds                     store.DocumentsMemo[gardenBeds]
+	gardenBedsMu                   sync.Mutex
+	seedFileMu                     sync.Mutex
+	gardenMintNoteID               func() (string, error)
+	gardenNow                      func() time.Time
+	checkIDsMu                     sync.Mutex
+	gardenWatchMu                  sync.Mutex
+	gardenBellsResolvedThrough     int64
+	dispatchSeedsMu                sync.Mutex
+	dispatchSeeds                  map[protocol.SessionID]string
+	dispatchersBySession           map[protocol.SessionID]who.Actor
+	dispatchFromChief              map[protocol.SessionID]bool
+	dispatchProjectionRevs         map[protocol.SessionID]int64
+	dispatchSeedsLoaded            bool
+	gardenSeedEventConsumerErr     error
+	gardenSeedEventConsumerStarted bool
+	seedBodyCoalesce               seedBodyCoalescer
+	beforeSeedMoveWrite            func(seedID string)
+	harvestWhenMu                  sync.Mutex
+	harvestWhenUntracked           map[string]bool
+	tenderResumes                  tenderResumeLedger
+
+	gitHubHostsKnown       chan struct{}
+	gitHubPollingOffLogged bool
+	prRefreshMu            sync.Mutex
+	launchFetch            launchFetch
+	prDetailFetches        prDetailFetches
+	sessionPRUnsubHooks    func()
+	sessionPRHosts         func(host string) (sessionPRHost, bool)
+	sessionPRRefreshMu     sync.Mutex
+	sessionPRNotFoundSince map[string]time.Time
+	sessionPRFailingSince  map[string]time.Time
+
+	automationMu            sync.Mutex
+	automationLaunchResults sync.Map
+	automationLaunchWaits   sync.Map
+
+	delegationMu                sync.Mutex
+	delegationRunning           map[string]bool
+	routingMu                   sync.Mutex
+	routingPicks                map[string]int
+	delegationCheckoutMu        sync.Mutex
+	delegationWaitsForFirstTurn bool
+
+	inboxMu          sync.Mutex
+	mailboxWakes     map[who.Address]*mailboxWake
+	doorbells        map[protocol.SessionID]*doorbell
+	inboxUnsubscribe func()
+
+	crewCharterMu      sync.Mutex
+	crewStartMu        sync.Mutex
+	crewExitedMu       sync.Mutex
+	crewExitedSessions map[string]string
+
+	emptyDesktops       emptyDesktopRemoval
+	modules             *modules.Store
+	moduleData          moduleData
+	surfaces            sessionSurfaces
+	programsOnce        sync.Once
+	programs            *modulePrograms
+	dataSets            dataSets
+	dataSetsUnsubscribe func()
+	desktopTiles        desktopTileDelivery
+	scriptReports       scriptReports
+	keptViewFolders     keptViewFolders
+	viewFollows         viewFollows
+	shipping            sync.Mutex
+	viewStoreSchemas    viewStoreSchemaCache
+
+	attachmentMu                sync.Mutex
+	askTerminalsUnsubscribe     func()
+	askTerminalsUnsettled       atomic.Bool
+	moveCheckTerminalsMu        sync.Mutex
+	moveCheckTerminalsPending   map[protocol.TerminalID]string
+	moveCheckTerminalsUnsettled atomic.Bool
+	botTurnsUnsubscribe         func()
+	attention                   attentionCheckpoints
+	lastBackupMu                sync.Mutex
+	lastBackupAt                time.Time
+	homeMove                    homeMoveRuntime
+	homePathsPush               homePathsPush
+	conversationKeepMu          sync.Mutex
+	launchWatchMu               sync.Mutex
+	launchWatches               map[protocol.SessionID]*launchWatch
+	recoveredLaunches           map[protocol.SessionID]*launchWatch
+	forkOffers                  forkOffers
+	sessionActivityRunsMu       sync.Mutex
+	sessionActivityRuns         map[protocol.SessionID]sessionActivityRun
+	costWindows                 sessionCostWindows
+}
+
+func newHome(modulesDir string) *Home {
+	h := &Home{
+		gitHubHostsKnown:            make(chan struct{}),
+		dataSets:                    newDataSets(),
+		desktopTiles:                newDesktopTileDelivery(),
+		delegationWaitsForFirstTurn: true,
+	}
+	if modulesDir != "" {
+		h.modules = modules.NewStore(modulesDir)
+	}
+	return h
 }
 
 func (h *Home) WaitActive(ctx context.Context) bool {
@@ -103,6 +223,21 @@ func (h *Home) IdleReason() string {
 	}
 }
 
+func (h *Home) Refusal(notHome string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch h.state {
+	case homeActive:
+		return ""
+	case homeHeld:
+		return homeHeldReason
+	case homeYielded:
+		return homeYieldedReason
+	default:
+		return notHome
+	}
+}
+
 func (h *Home) Context() (context.Context, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -110,6 +245,27 @@ func (h *Home) Context() (context.Context, bool) {
 		return h.ctx, true
 	}
 	return inactiveHomeContext(), false
+}
+
+func (h *Home) DeriveContext(parent context.Context) (context.Context, context.CancelFunc, bool) {
+	homeCtx, ok := h.Context()
+	if !ok {
+		return inactiveHomeContext(), func() {}, false
+	}
+	ctx, cancel := context.WithCancel(parent)
+	stop := context.AfterFunc(homeCtx, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}, true
+}
+
+func (h *Home) Spawn(d *Daemon, name string, fn func(context.Context)) bool {
+	homeCtx, ok := h.Context()
+	if !ok {
+		return false
+	}
+	return d.life.Go(name, func() { fn(homeCtx) })
 }
 
 func (h *Home) StartHeld() {
@@ -145,7 +301,7 @@ func (h *Home) Fence(s *store.Store) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if (h.state == homeHeld || h.state == homeYielded) && h.lift == nil {
-		h.lift = s.Fence()
+		h.lift = s.Home().Fence()
 	}
 }
 
@@ -161,11 +317,14 @@ func (h *Home) Hold(d *Daemon, id string) {
 	h.state = homeHeld
 	h.mu.Unlock()
 
-	d.analyticsUpload.withdraw()
+	h.analyticsUpload.withdraw()
 	d.configurePhoneAccess()
 	d.reloadBrout()
 	d.configureNotebookSync()
 	d.stopEveryModuleProgram()
+	d.pauseInbox()
+	d.pauseAttentionCheckpoints()
+	d.stopEmptyDesktopRemoval()
 	began := time.Now()
 	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(foregroundCleanupProtection) error {
 		d.settleJobQueueRole()
@@ -197,25 +356,27 @@ func (h *Home) Resume(d *Daemon) {
 	}
 	h.mu.Unlock()
 	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true, configureNotebookSync: true})
-	if d.runsHomeRole() {
-		d.life.Go("resumeHomeAfterHold", func() {
-			select {
-			case <-d.recoverySettledSignal():
-			case <-d.life.Done():
-				return
-			}
-			if !d.runsHomeRole() {
-				return
-			}
-			d.startModulePrograms()
-			d.recoverChatHarnesses(d.life.Context())
-			d.settleAskTerminals()
-			d.settleStartupMoveCheckTerminals()
-			d.resumeLaunches()
-			d.recoverInbox()
-			d.reviveRecoverableAgents("")
-		})
-	}
+	h.Spawn(d, "resumeHomeAfterHold", func(homeCtx context.Context) {
+		select {
+		case <-d.recoverySettledSignal():
+		case <-homeCtx.Done():
+			return
+		}
+		if homeCtx.Err() != nil {
+			return
+		}
+		d.startModulePrograms()
+		d.recoverChatHarnesses(homeCtx)
+		if homeCtx.Err() != nil {
+			return
+		}
+		d.settleAskTerminals()
+		d.settleStartupMoveCheckTerminals()
+		d.resumeLaunches()
+		d.recoverInbox()
+		d.reviveRecoverableAgents("")
+		d.startAttentionCheckpoints()
+	})
 }
 
 func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
@@ -236,8 +397,12 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	}
 	h.mu.Unlock()
 	if !isHome {
-		d.analyticsUpload.withdraw()
+		h.analyticsUpload.withdraw()
 		d.stopEveryModuleProgram()
+		d.pauseInbox()
+		d.pauseAttentionCheckpoints()
+		d.stopEmptyDesktopRemoval()
+		h.resetTransient()
 	}
 	if wasHome != isHome {
 		opts.reconfigureOutposts = true
@@ -250,6 +415,33 @@ func (h *Home) Stop() {
 	defer h.mu.Unlock()
 	h.cancelLocked()
 	h.state = homeOff
+}
+
+func (h *Home) resetTransient() {
+	h.dispatchSeedsMu.Lock()
+	h.dispatchSeedsLoaded = false
+	h.dispatchSeeds = nil
+	h.dispatchersBySession = nil
+	h.dispatchFromChief = nil
+	h.dispatchProjectionRevs = nil
+	h.dispatchSeedsMu.Unlock()
+
+	h.launchFetch.mu.Lock()
+	h.launchFetch.finishedAt = time.Time{}
+	h.launchFetch.mu.Unlock()
+
+	h.harvestWhenMu.Lock()
+	h.harvestWhenUntracked = nil
+	h.harvestWhenMu.Unlock()
+
+	h.sessionPRRefreshMu.Lock()
+	h.sessionPRNotFoundSince = nil
+	h.sessionPRFailingSince = nil
+	h.sessionPRRefreshMu.Unlock()
+
+	h.moduleData.mu.Lock()
+	h.moduleData.trees = nil
+	h.moduleData.mu.Unlock()
 }
 
 func (h *Home) activateLocked(parent context.Context) {
@@ -274,9 +466,9 @@ func (h *Home) cancelLocked() {
 }
 
 func (d *Daemon) reconcileHomeSubsystems(opts homeReconcile) {
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		for _, host := range d.gitHubHosts() {
-			d.store.RememberGitHubHost(host)
+			d.store.Home().RememberGitHubHost(host)
 		}
 	}
 	if opts.reconfigureOutposts {

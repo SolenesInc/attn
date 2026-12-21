@@ -33,7 +33,7 @@ func (s *Store) AttnDocSidecar(profileID, docKey string) (AttnDocSidecarRow, boo
 	defer s.mu.RUnlock()
 	var row AttnDocSidecarRow
 	var state string
-	err := s.db.QueryRow(
+	err := s.home.db.QueryRow(
 		`SELECT profile_id, doc_key, rev, state, updated_at FROM attndoc_sidecar WHERE profile_id = ? AND doc_key = ?`,
 		profileID, docKey,
 	).Scan(&row.ProfileID, &row.DocKey, &row.Rev, &state, &row.UpdatedAt)
@@ -54,7 +54,7 @@ func (s *Store) SaveAttnDocSidecar(profileID, docKey string, rev int, state json
 		state = json.RawMessage(`{}`)
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`INSERT INTO attndoc_sidecar (profile_id, doc_key, rev, state, updated_at)
 		 VALUES (?, ?, ?, ?, ?)
 		 ON CONFLICT(profile_id, doc_key) DO UPDATE SET rev = excluded.rev, state = excluded.state, updated_at = excluded.updated_at`,
@@ -76,7 +76,7 @@ func (s *Store) AppendAttnDocSidecarOp(profileID, docKey string, op AttnDocSidec
 	if op.CreatedAt == "" {
 		op.CreatedAt = now
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Store) AppendAttnDocSidecarOp(profileID, docKey string, op AttnDocSidec
 func (s *Store) AttnDocSidecarOpsSince(profileID, docKey string, sinceRev int) ([]AttnDocSidecarOp, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT rev, op_id, client_id, ops, author, created_at
 		 FROM attndoc_sidecar_ops
 		 WHERE profile_id = ? AND doc_key = ? AND rev > ?
@@ -140,7 +140,7 @@ func (s *Store) FindAttnDocSidecarOpByID(profileID, docKey, opID string) (AttnDo
 	defer s.mu.RUnlock()
 	var op AttnDocSidecarOp
 	var opsRaw, authorRaw string
-	err := s.db.QueryRow(
+	err := s.home.db.QueryRow(
 		`SELECT rev, op_id, client_id, ops, author, created_at
 		 FROM attndoc_sidecar_ops
 		 WHERE profile_id = ? AND doc_key = ? AND op_id = ?`,
@@ -160,7 +160,7 @@ func (s *Store) FindAttnDocSidecarOpByID(profileID, docKey, opID string) (AttnDo
 func (s *Store) DeleteAttnDocSidecar(profileID, docKey string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

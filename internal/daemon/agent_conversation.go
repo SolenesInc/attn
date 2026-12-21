@@ -239,9 +239,9 @@ func (d *Daemon) applyAgentConversation(observation agentConversationObservation
 }
 
 func (d *Daemon) resetSessionActivityRuntime(sessionID protocol.SessionID) {
-	d.sessionActivityRunsMu.Lock()
-	delete(d.sessionActivityRuns, sessionID)
-	d.sessionActivityRunsMu.Unlock()
+	d.home.sessionActivityRunsMu.Lock()
+	delete(d.home.sessionActivityRuns, sessionID)
+	d.home.sessionActivityRunsMu.Unlock()
 }
 
 func (d *Daemon) replayPendingConversations() {

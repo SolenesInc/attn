@@ -41,11 +41,11 @@ func (s *Store) transitionSessionConversation(sessionID protocol.SessionID, nati
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("begin conversation transition: %w", err)
 	}
@@ -111,7 +111,7 @@ func (s *Store) GetSessionConversation(sessionID protocol.SessionID) SessionConv
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return SessionConversation{}
 	}
 
@@ -131,20 +131,14 @@ func (s *Store) ConversationBoundToOtherSession(sessionID protocol.SessionID, na
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return false
 	}
 	var bound bool
 	trimmed := strings.TrimSpace(nativeID)
 	id := protocol.TrimID(sessionID)
-	if err := s.db.QueryRow(
-		`SELECT EXISTS(SELECT 1 FROM sessions WHERE resume_session_id = ? AND id != ? AND closed_at = '')`,
-		trimmed, id,
-	).Scan(&bound); err == nil && bound {
-		return true
-	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		if err := s.mirrorDB.QueryRow(
+	for _, db := range s.readDBsLocked() {
+		if err := db.QueryRow(
 			`SELECT EXISTS(SELECT 1 FROM sessions WHERE resume_session_id = ? AND id != ? AND closed_at = '')`,
 			trimmed, id,
 		).Scan(&bound); err == nil && bound {
@@ -157,7 +151,7 @@ func (s *Store) ConversationBoundToOtherSession(sessionID protocol.SessionID, na
 func (s *Store) ConversationOwner(sessionID protocol.SessionID, nativeID string) protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ""
 	}
 	var owner protocol.SessionID
@@ -177,10 +171,10 @@ func (s *Store) SetSessionLaunchedAt(sessionID protocol.SessionID, launchedAt ti
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return
 	}
-	if _, err := s.db.Exec(
+	if _, err := s.home.db.Exec(
 		`UPDATE sessions SET launched_at = ? WHERE id = ? AND closed_at = ''`,
 		launchedAt.UTC().Format(time.RFC3339Nano),
 		sessionID,
@@ -193,7 +187,7 @@ func (s *Store) SessionLaunchedAt(sessionID protocol.SessionID) time.Time {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return time.Time{}
 	}
 	var launchedAt string
@@ -211,10 +205,10 @@ func (s *Store) SessionLaunchedAt(sessionID protocol.SessionID) time.Time {
 func (s *Store) ConversationsOpenInManySessions() [][]protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`WITH held AS (
+	rows, err := s.home.db.Query(`WITH held AS (
 			SELECT id, profile_id, agent, resume_session_id,
 				CASE WHEN MAX(lifetime = 'server') OVER (PARTITION BY profile_id, agent, resume_session_id)
 					THEN host ELSE '' END AS server_host

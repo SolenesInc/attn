@@ -101,7 +101,7 @@ func (d *Daemon) attentionBrout(ctx context.Context, session protocol.SessionID,
 		cancel()
 	})
 	defer budget.Stop()
-	answer, attempts, err := d.brout.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
+	answer, attempts, err := d.home.brout.Decide(ctx, decision.Request{State: state, Questions: attentionQuestions()})
 	outcome := headlessOutcome(ctx, err)
 	if err != nil && spent.Load() {
 		err = &decision.Error{Type: "unavailable", Message: fmt.Sprintf("no routing model answered within %s", broutRequestBudget)}

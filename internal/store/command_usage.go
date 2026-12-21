@@ -24,10 +24,10 @@ func decayedCommandScore(score float64, lastUsedAt, now time.Time) float64 {
 func (s *Store) RecordCommandUsage(profileID, commandID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return profiles.Errorf(profiles.CodeUnavailable, "command usage needs the SQLite store")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -62,13 +62,13 @@ func (s *Store) RecordCommandUsage(profileID, commandID string) error {
 func (s *Store) GetCommandUsage(profileID string) ([]CommandUsage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, profiles.Errorf(profiles.CodeUnavailable, "command usage needs the SQLite store")
 	}
-	if _, err := loadLiveProfile(s.db, profileID); err != nil {
+	if _, err := loadLiveProfile(s.home.db, profileID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query("SELECT command_id, score, last_used_at FROM command_usage WHERE profile_id = ? ORDER BY command_id", profileID)
+	rows, err := s.home.db.Query("SELECT command_id, score, last_used_at FROM command_usage WHERE profile_id = ? ORDER BY command_id", profileID)
 	if err != nil {
 		return nil, err
 	}

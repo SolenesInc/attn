@@ -21,7 +21,7 @@ func TestTheHomeDesktopMigrationGivesEveryLiveProfileOneHomeAtTheTop(t *testing.
 		t.Fatal(err)
 	}
 	gone, _ := mustCreateProfile(t, old, "gone")
-	if _, err := old.db.Exec(`UPDATE profiles SET deleted_at = ? WHERE id = ?`, time.Now().UTC().Format(sortableTimeFormat), gone.ID); err != nil {
+	if _, err := old.home.db.Exec(`UPDATE profiles SET deleted_at = ? WHERE id = ?`, time.Now().UTC().Format(sortableTimeFormat), gone.ID); err != nil {
 		t.Fatal(err)
 	}
 	before := map[string][]string{}

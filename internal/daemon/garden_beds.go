@@ -68,7 +68,7 @@ func (d *Daemon) rememberedGardenBeds() (gardenBeds, error) {
 		}
 		return gardenBeds{}, err
 	}
-	return store.RememberDocuments(d.store, &d.gardenBeds, *schema, func() (gardenBeds, error) {
+	return store.RememberDocuments(d.store, &d.home.gardenBeds, *schema, func() (gardenBeds, error) {
 		return d.readGardenBeds(*schema)
 	}, func(previous gardenBeds, written []string) (gardenBeds, error) {
 		return d.refreshGardenBeds(*schema, previous, written)
@@ -468,8 +468,8 @@ func (d *Daemon) seedBedAdd(ctx context.Context, caller command.Caller, profileI
 	}
 	slug := garden.BedSlug(name)
 
-	d.gardenBedsMu.Lock()
-	defer d.gardenBedsMu.Unlock()
+	d.home.gardenBedsMu.Lock()
+	defer d.home.gardenBedsMu.Unlock()
 
 	existing, _, _, err := d.bedsInProfile(profileID)
 	if err != nil {
@@ -553,8 +553,8 @@ func (d *Daemon) seedBedSet(ctx context.Context, caller command.Caller, profileI
 		}
 	}
 
-	d.gardenBedsMu.Lock()
-	defer d.gardenBedsMu.Unlock()
+	d.home.gardenBedsMu.Lock()
+	defer d.home.gardenBedsMu.Unlock()
 
 	existing, docs, _, err := d.bedsInProfile(profileID)
 	if err != nil {
@@ -624,8 +624,8 @@ func (d *Daemon) seedBedRemove(profileID, ref string) (*protocol.SeedBedDeleteRe
 		return nil, gardenV2OffRefusal()
 	}
 
-	d.gardenBedsMu.Lock()
-	defer d.gardenBedsMu.Unlock()
+	d.home.gardenBedsMu.Lock()
+	defer d.home.gardenBedsMu.Unlock()
 
 	existing, docs, _, err := d.bedsInProfile(profileID)
 	if err != nil {

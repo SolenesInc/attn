@@ -33,10 +33,10 @@ func scanBot(row interface{ Scan(...any) error }) (bot.Bot, error) {
 func (s *Store) botsWhere(where string, args ...any) ([]bot.Bot, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
 	}
-	rows, err := s.db.Query(`SELECT `+botColumns+` FROM bots WHERE `+where+` ORDER BY name COLLATE NOCASE, id`, args...)
+	rows, err := s.home.db.Query(`SELECT `+botColumns+` FROM bots WHERE `+where+` ORDER BY name COLLATE NOCASE, id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -57,14 +57,14 @@ func (s *Store) Bots(profileID string) ([]bot.Bot, error) {
 }
 
 func (s *Store) AllBots() ([]bot.Bot, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	return s.botsWhere(`1`)
 }
 
 func (s *Store) BotOfSession(id protocol.SessionID) (bot.Bot, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return bot.Bot{}, false, nil
 	}
 	bots, err := s.botsWhere(`session_id = ?`, string(id))
@@ -89,10 +89,10 @@ func botNameHeld(tx *sql.Tx, profileID, name, except string) error {
 func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -116,10 +116,10 @@ func (s *Store) AddBotChat(session *protocol.Session, b bot.Bot, facts ...BusEve
 func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (bot.Bot, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return bot.Bot{}, false, profiles.Errorf(profiles.CodeUnavailable, "bots need the SQLite store")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return bot.Bot{}, false, err
 	}
@@ -166,10 +166,10 @@ func (s *Store) SetBot(id string, change BotChange, facts ...BusEvent) (bot.Bot,
 func (s *Store) SetBotLastLine(session protocol.SessionID, line string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}

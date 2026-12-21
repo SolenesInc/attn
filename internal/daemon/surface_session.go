@@ -110,10 +110,10 @@ func (d *Daemon) surfaceTileParams(profileID, params string) (string, error) {
 	if err != nil {
 		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
 	}
-	d.surfaces.mu.Lock()
-	s := d.surfaces.byID[tile.Surface]
+	d.home.surfaces.mu.Lock()
+	s := d.home.surfaces.byID[tile.Surface]
 	ok := s != nil && s.profileID == profileID
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	if !ok {
 		return "", profiles.Errorf(profiles.CodeNotFound, "no surface %s in this profile", tile.Surface)
 	}
@@ -128,9 +128,9 @@ func (d *Daemon) surfacesProfile(c command.Caller) (profiles.Profile, error) {
 }
 
 func (d *Daemon) lookupSessionSurface(profileID, id string) (*sessionSurface, error) {
-	d.surfaces.mu.Lock()
-	defer d.surfaces.mu.Unlock()
-	s := d.surfaces.byID[id]
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
+	s := d.home.surfaces.byID[id]
 	if s == nil || s.profileID != profileID {
 		return nil, command.Refuse(command.CodeNotFound, "no surface %s in this profile", id)
 	}
@@ -158,10 +158,10 @@ func (d *Daemon) sendSessionSurfaces(client *wsClient) {
 	if profile == "" || !d.on(setting.SurfacesEnabled) {
 		return
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	var changes []protocol.ModuleDataChange
-	for _, id := range slices.Sorted(maps.Keys(d.surfaces.byID)) {
-		s := d.surfaces.byID[id]
+	for _, id := range slices.Sorted(maps.Keys(d.home.surfaces.byID)) {
+		s := d.home.surfaces.byID[id]
 		if s.profileID != profile {
 			continue
 		}
@@ -170,7 +170,7 @@ func (d *Daemon) sendSessionSurfaces(client *wsClient) {
 			Value: s.tree.Snapshot(),
 		})
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	if len(changes) == 0 {
 		return
 	}
@@ -187,30 +187,30 @@ func (d *Daemon) surfacesSettingChanged(on bool) {
 		d.wsHub.ForEachClient(d.sendSessionSurfaces)
 		return
 	}
-	d.surfaces.mu.Lock()
-	all := make([]*sessionSurface, 0, len(d.surfaces.byID))
-	for _, s := range d.surfaces.byID {
+	d.home.surfaces.mu.Lock()
+	all := make([]*sessionSurface, 0, len(d.home.surfaces.byID))
+	for _, s := range d.home.surfaces.byID {
 		all = append(all, s)
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	for _, s := range all {
 		d.closeSessionSurface(s)
 	}
 }
 
 func (d *Daemon) closeSessionSurface(s *sessionSurface) {
-	d.surfaces.mu.Lock()
-	held, exists := d.surfaces.byID[s.id]
+	d.home.surfaces.mu.Lock()
+	held, exists := d.home.surfaces.byID[s.id]
 	if !exists || held != s {
-		d.surfaces.mu.Unlock()
+		d.home.surfaces.mu.Unlock()
 		return
 	}
-	delete(d.surfaces.byID, s.id)
+	delete(d.home.surfaces.byID, s.id)
 	stream := s.stream
 	s.stream = nil
 	profileID := s.profileID
 	closedName := cmp.Or(s.name, s.id)
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	if stream != nil {
 		stream.notifyClosed(closedName)
@@ -220,9 +220,9 @@ func (d *Daemon) closeSessionSurface(s *sessionSurface) {
 }
 
 func (d *Daemon) isLiveSurface(profileID, surfaceID string) bool {
-	d.surfaces.mu.Lock()
-	defer d.surfaces.mu.Unlock()
-	s := d.surfaces.byID[surfaceID]
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
+	s := d.home.surfaces.byID[surfaceID]
 	return s != nil && s.profileID == profileID
 }
 
@@ -284,22 +284,22 @@ func (d *Daemon) sweepOrphanSurfaceTiles(profileID string) {
 }
 
 func (d *Daemon) surfaceTileClosed(profileID, desktopID, leafID, surfaceID string) {
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	var match *sessionSurface
 	if surfaceID != "" {
-		if s := d.surfaces.byID[surfaceID]; s != nil && (profileID == "" || s.profileID == profileID) {
+		if s := d.home.surfaces.byID[surfaceID]; s != nil && (profileID == "" || s.profileID == profileID) {
 			match = s
 		}
 	}
 	if match == nil {
-		for _, s := range d.surfaces.byID {
+		for _, s := range d.home.surfaces.byID {
 			if s.tileID == leafID && (desktopID == "" || s.desktopID == "" || s.desktopID == desktopID) {
 				match = s
 				break
 			}
 		}
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	if match != nil {
 		d.closeSessionSurface(match)
 	}
@@ -309,10 +309,10 @@ func (d *Daemon) surfaceTilesMoved(moved []protocol.LeafMoved) {
 	if len(moved) == 0 {
 		return
 	}
-	d.surfaces.mu.Lock()
-	defer d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Lock()
+	defer d.home.surfaces.mu.Unlock()
 	for _, m := range moved {
-		for _, s := range d.surfaces.byID {
+		for _, s := range d.home.surfaces.byID {
 			if s.tileID == m.FromLeafID && (s.desktopID == "" || s.desktopID == m.FromDesktopID) {
 				s.desktopID = m.ToDesktopID
 				s.tileID = m.ToLeafID
@@ -334,9 +334,9 @@ func (d *Daemon) closeDesktopSurfaces(desktop profiles.Desktop) {
 			surfaceIDs[tile.Surface] = struct{}{}
 		}
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	var owned []*sessionSurface
-	for _, s := range d.surfaces.byID {
+	for _, s := range d.home.surfaces.byID {
 		if s.desktopID == desktop.ID {
 			owned = append(owned, s)
 			continue
@@ -345,7 +345,7 @@ func (d *Daemon) closeDesktopSurfaces(desktop profiles.Desktop) {
 			owned = append(owned, s)
 		}
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	for _, s := range owned {
 		d.closeSessionSurface(s)
 	}
@@ -355,14 +355,14 @@ func (d *Daemon) closeProfileSurfaces(profileID string) {
 	if profileID == "" {
 		return
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	var owned []*sessionSurface
-	for _, s := range d.surfaces.byID {
+	for _, s := range d.home.surfaces.byID {
 		if s.profileID == profileID {
 			owned = append(owned, s)
 		}
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	for _, s := range owned {
 		d.closeSessionSurface(s)
 	}
@@ -372,14 +372,14 @@ func (d *Daemon) closeSessionSurfaces(sessionID protocol.SessionID) {
 	if sessionID == "" {
 		return
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	var owned []*sessionSurface
-	for _, s := range d.surfaces.byID {
+	for _, s := range d.home.surfaces.byID {
 		if s.sessionID == sessionID {
 			owned = append(owned, s)
 		}
 	}
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	for _, s := range owned {
 		d.closeSessionSurface(s)
 	}
@@ -401,10 +401,10 @@ func (d *Daemon) handleSurfaceAction(client *wsClient, msg *protocol.SurfaceActi
 		d.sendToClient(client, event)
 		return
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	stream := s.stream
 	surfaceName := cmp.Or(s.name, s.id)
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	if stream != nil {
 		args := map[string]any{}
@@ -452,11 +452,11 @@ func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string,
 		recorded["node_id"] = nodeID
 	}
 
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	sessionID := s.sessionID
 	title := cmp.Or(s.title, s.id)
 	id := s.id
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 
 	if sessionID == "" {
 		return fmt.Errorf("no script or session is listening for answers from surface %s", id)
@@ -475,9 +475,9 @@ func (d *Daemon) deliverSurfaceAnswers(s *sessionSurface, action, nodeID string,
 		d.logf("surface %s: sending answers to inbox: %v", id, err)
 		return fmt.Errorf("could not deliver answers to session %s: %v", sessionID, err)
 	}
-	d.surfaces.mu.Lock()
+	d.home.surfaces.mu.Lock()
 	s.answers = recorded
-	d.surfaces.mu.Unlock()
+	d.home.surfaces.mu.Unlock()
 	if holder := d.inboxHolder(to); holder != nil && holder.State != protocol.SessionStatePendingApproval {
 		d.handBackTurn(holder.ID)
 	}

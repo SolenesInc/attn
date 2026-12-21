@@ -34,7 +34,7 @@ func (s *Store) SnoozedSessions() map[protocol.SessionID]time.Time {
 
 	snoozed := make(map[protocol.SessionID]time.Time)
 
-	if s.db == nil {
+	if s.home.db == nil {
 		for id, stamps := range s.turnStamps {
 			if !stamps.SnoozedUntil.IsZero() {
 				snoozed[id] = stamps.SnoozedUntil
@@ -64,9 +64,8 @@ func (s *Store) SnoozedSessions() map[protocol.SessionID]time.Time {
 			}
 		}
 	}
-	readSnoozed(s.db)
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		readSnoozed(s.mirrorDB)
+	for _, db := range s.readDBsLocked() {
+		readSnoozed(db)
 	}
 	return snoozed
 }
@@ -78,7 +77,7 @@ func (s *Store) TurnStamps(id protocol.SessionID) TurnStamps {
 }
 
 func (s *Store) turnStampsLocked(id protocol.SessionID) TurnStamps {
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.turnStamps[id]
 	}
 
@@ -113,7 +112,7 @@ func (s *Store) turnStampsLocked(id protocol.SessionID) TurnStamps {
 func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		stamps := s.turnStamps[id]
 		stamps.OpenedAt, stamps.SettledAt = openedAt, settledAt
 		s.setTurnStampsLocked(id, stamps)
@@ -130,8 +129,7 @@ func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bo
 	}
 	changed, err := result.RowsAffected()
 	if err == nil && changed > 0 && mirrored {
-		s.mirroredRuntimes[id] = true
-		s.hasMirror.Store(true)
+		s.mirror.markRuntimeLocked(id)
 	}
 	return err == nil && changed > 0
 }
@@ -169,7 +167,7 @@ func ApplyTurnStamps(session *protocol.Session, stamps TurnStamps) {
 func (s *Store) SetSessionPriority(id protocol.SessionID, priority bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		session := s.sessions[id]
 		if session == nil {
 			return false
@@ -180,7 +178,7 @@ func (s *Store) SetSessionPriority(id protocol.SessionID, priority bool) bool {
 		}
 		return true
 	}
-	result, err := s.db.Exec(`UPDATE sessions SET priority = ? WHERE id = ? AND closed_at = ''`, boolToInt(priority), id)
+	result, err := s.home.db.Exec(`UPDATE sessions SET priority = ? WHERE id = ? AND closed_at = ''`, boolToInt(priority), id)
 	if err != nil {
 		log.Printf("[store] SetSessionPriority: failed for session %s: %v", id, err)
 		return false

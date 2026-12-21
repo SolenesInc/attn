@@ -31,10 +31,10 @@ const upsertSessionExitScreenSQL = `
 func (s *Store) SaveSessionExitScreen(rec SessionExitScreen, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
-	_, err := s.db.Exec(upsertSessionExitScreenSQL,
+	_, err := s.home.db.Exec(upsertSessionExitScreenSQL,
 		rec.SessionID, rec.Text, rec.Cols, rec.Rows, rec.ExitCode, rec.ExitSignal, now.Format(time.RFC3339Nano))
 	return err
 }
@@ -42,11 +42,11 @@ func (s *Store) SaveSessionExitScreen(rec SessionExitScreen, now time.Time) erro
 func (s *Store) GetSessionExitScreen(sessionID protocol.SessionID) *SessionExitScreen {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 	rec := SessionExitScreen{SessionID: sessionID}
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT text, cols, rows, exit_code, exit_signal, exited_at
 		FROM session_exit_screens WHERE session_id = ?`, sessionID).
 		Scan(&rec.Text, &rec.Cols, &rec.Rows, &rec.ExitCode, &rec.ExitSignal, &rec.ExitedAt)
@@ -62,11 +62,11 @@ func (s *Store) GetSessionExitScreen(sessionID protocol.SessionID) *SessionExitS
 func (s *Store) DeleteSessionExitScreenBefore(sessionID protocol.SessionID, before time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 	var stamp string
-	err := s.db.QueryRow(`SELECT exited_at FROM session_exit_screens WHERE session_id = ?`, sessionID).Scan(&stamp)
+	err := s.home.db.QueryRow(`SELECT exited_at FROM session_exit_screens WHERE session_id = ?`, sessionID).Scan(&stamp)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -80,18 +80,18 @@ func (s *Store) DeleteSessionExitScreenBefore(sessionID protocol.SessionID, befo
 	if !exitedAt.Before(before) {
 		return nil
 	}
-	_, err = s.db.Exec(`DELETE FROM session_exit_screens WHERE session_id = ?`, sessionID)
+	_, err = s.home.db.Exec(`DELETE FROM session_exit_screens WHERE session_id = ?`, sessionID)
 	return err
 }
 
 func (s *Store) GetSessionExit(sessionID protocol.SessionID) *protocol.TerminalExit {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 	var rec SessionExitScreen
-	err := s.db.QueryRow(`SELECT exit_code, exit_signal, exited_at FROM session_exit_screens WHERE session_id = ?`, sessionID).
+	err := s.home.db.QueryRow(`SELECT exit_code, exit_signal, exited_at FROM session_exit_screens WHERE session_id = ?`, sessionID).
 		Scan(&rec.ExitCode, &rec.ExitSignal, &rec.ExitedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

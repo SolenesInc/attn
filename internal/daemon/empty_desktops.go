@@ -26,11 +26,28 @@ func emptyDesktopGraceFromEnv() time.Duration {
 }
 
 func (d *Daemon) desktopEmptied(at time.Time) {
-	d.scheduleEmptyDesktopRemoval(at.Add(d.emptyDesktops.grace))
+	if !d.home.Active() {
+		return
+	}
+	d.scheduleEmptyDesktopRemoval(at.Add(d.home.emptyDesktops.grace))
+}
+
+func (d *Daemon) stopEmptyDesktopRemoval() {
+	r := &d.home.emptyDesktops
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+	r.due = time.Time{}
 }
 
 func (d *Daemon) scheduleEmptyDesktopRemoval(due time.Time) {
-	r := &d.emptyDesktops
+	if !d.home.Active() {
+		return
+	}
+	r := &d.home.emptyDesktops
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.timer != nil {
@@ -44,10 +61,13 @@ func (d *Daemon) scheduleEmptyDesktopRemoval(due time.Time) {
 }
 
 func (d *Daemon) removeEmptyDesktops() {
-	r := &d.emptyDesktops
+	r := &d.home.emptyDesktops
 	r.mu.Lock()
 	r.timer = nil
 	r.mu.Unlock()
+	if !d.home.Active() {
+		return
+	}
 	profileIDs, next, err := d.store.RemoveEmptyDesktops(r.grace)
 	if err != nil {
 		d.logf("removing empty desktops: %v", err)

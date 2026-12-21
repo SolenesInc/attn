@@ -413,10 +413,10 @@ func (s *Store) PlaceBackgroundSession(sessionID protocol.SessionID, pane profil
 			}
 			desktop, _, err = loadOrCreateNumberedDesktop(tx, now, profile.ID, last)
 			if profiles.IsNotFound(err) || err == nil && (desktop.ProfileID != profile.ID || s.unlistedHome(desktop)) {
-				desktop, err = launchItemDesktop(tx, &s.writes.documents, now, profile, kind, id)
+				desktop, err = launchItemDesktop(tx, &s.home.writes.documents, now, profile, kind, id)
 			}
 		} else {
-			desktop, err = launchItemDesktop(tx, &s.writes.documents, now, profile, kind, id)
+			desktop, err = launchItemDesktop(tx, &s.home.writes.documents, now, profile, kind, id)
 		}
 		if err == nil && s.unlistedHome(desktop) {
 			desktop, err = loadLaunchDesktop(tx, profile, "")
@@ -523,7 +523,7 @@ func (s *Store) CommitCrewSettings(w DocumentWrite, fact BusEvent, now time.Time
 	}
 	var result DocumentWriteResult
 	err = s.profilesTx(func(tx *sql.Tx, stamp string) error {
-		results, _, err := commitDocumentWritesWith(tx, &s.writes.documents, []DocumentCommit{{Write: w, Fact: fact}}, []string{table}, now)
+		results, _, err := commitDocumentWritesWith(tx, &s.home.writes.documents, []DocumentCommit{{Write: w, Fact: fact}}, []string{table}, now)
 		if err != nil {
 			return err
 		}
@@ -623,10 +623,10 @@ func (s *Store) OnTerminalBindings(fn func([]TerminalBinding)) {
 }
 
 func (s *Store) announceTerminalBindingsLocked() {
-	if s.terminalBindings == nil || s.db == nil {
+	if s.terminalBindings == nil || s.home.db == nil {
 		return
 	}
-	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(b.ask_id, ''), COALESCE(b.move_check, ''), COALESCE(b.chat_sign_in_agent, '') FROM terminal_bindings b
+	rows, err := s.home.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(b.ask_id, ''), COALESCE(b.move_check, ''), COALESCE(b.chat_sign_in_agent, '') FROM terminal_bindings b
  LEFT JOIN desktop_panes p ON p.runtime_id = b.terminal_id
  ORDER BY COALESCE(p.created_at, ''), COALESCE(p.pane_id, ''), b.terminal_id`)
 	if err != nil {
@@ -647,8 +647,8 @@ func (s *Store) announceTerminalBindingsLocked() {
 		log.Printf("[store] listing terminal bindings: %v", err)
 		return
 	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		mRows, err := s.mirrorDB.Query(`SELECT terminal_id, session_id, COALESCE(ask_id, ''), COALESCE(move_check, ''), COALESCE(chat_sign_in_agent, '') FROM terminal_bindings ORDER BY terminal_id`)
+	if mdb := s.mirror.activeDBLocked(); mdb != nil {
+		mRows, err := mdb.Query(`SELECT terminal_id, session_id, COALESCE(ask_id, ''), COALESCE(move_check, ''), COALESCE(chat_sign_in_agent, '') FROM terminal_bindings ORDER BY terminal_id`)
 		if err != nil {
 			log.Printf("[store] listing mirror terminal bindings: %v", err)
 			return
@@ -783,10 +783,10 @@ func (s *Store) TerminalsOfAllMoveChecks() ([]TerminalBinding, error) {
 func (s *Store) moveCheckTerminals(onHost string, args ...any) ([]TerminalBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, b.move_check FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
+	rows, err := s.home.db.Query(`SELECT b.terminal_id, b.session_id, b.move_check FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
  WHERE b.move_check IS NOT NULL`+onHost+` ORDER BY b.terminal_id`, args...)
 	if err != nil {
 		return nil, err
@@ -806,10 +806,10 @@ func (s *Store) moveCheckTerminals(onHost string, args ...any) ([]TerminalBindin
 func (s *Store) TerminalsOfClosedAsks() ([]TerminalBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, b.ask_id FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
+	rows, err := s.home.db.Query(`SELECT b.terminal_id, b.session_id, b.ask_id FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
  WHERE b.ask_id IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM asks a WHERE a.id = b.ask_id AND a.` + openAsk + `) ORDER BY b.terminal_id`)
 	if err != nil {

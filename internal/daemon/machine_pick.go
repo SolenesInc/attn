@@ -56,8 +56,8 @@ func (d *Daemon) routeRepository(ctx context.Context, id git.Identity, offers fu
 		}
 	}
 	offered := offering()
-	d.routingMu.Lock()
-	defer d.routingMu.Unlock()
+	d.home.routingMu.Lock()
+	defer d.home.routingMu.Unlock()
 	inFlight := d.startsInFlightLocked()
 	for i := range readings {
 		readings[i].Agents.Live += inFlight[readings[i].ID]

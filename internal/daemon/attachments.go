@@ -37,7 +37,7 @@ func (d *Daemon) attachmentPaths(a store.StoredAttachment) (string, string) {
 		return filepath.Join(root, ".staging", a.Owner.ID, a.Attachment.ID+".part"), filepath.Join(root, a.Owner.ID, a.Attachment.ID)
 	case protocol.AttachmentOwnerKindModule:
 		stage, _ := d.attachmentStorePaths(a.ProfileID, a.Attachment.ID)
-		return stage, filepath.Join(d.modules.FilesFolder(a.ProfileID, a.Owner.ID), filepath.FromSlash(modules.PastedPicture(a.Attachment.ID)))
+		return stage, filepath.Join(d.home.modules.FilesFolder(a.ProfileID, a.Owner.ID), filepath.FromSlash(modules.PastedPicture(a.Attachment.ID)))
 	}
 	return d.attachmentStorePaths(a.ProfileID, a.Attachment.ID)
 }
@@ -80,8 +80,8 @@ func (d *Daemon) forgetOldPastes(profileID string, owner protocol.AttachmentOwne
 
 // forgetModulePastes removes every picture pasted into the module's fields, and their rows.
 func (d *Daemon) forgetModulePastes(profileID, module string) error {
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	pasted, err := d.profileStore(profileID).AttachmentsOwnedBy(protocol.AttachmentOwner{Kind: protocol.AttachmentOwnerKindModule, ID: module})
 	if err != nil {
 		return err
@@ -182,7 +182,7 @@ func (d *Daemon) checkAttachmentOwner(profileID string, owner protocol.Attachmen
 		if !d.on(setting.ModulesEnabled) {
 			return fmt.Errorf("a picture pasted into a module needs the setting %s on", setting.ModulesEnabled.Key)
 		}
-		if _, err := d.modules.Running(profileID, owner.ID); err != nil {
+		if _, err := d.home.modules.Running(profileID, owner.ID); err != nil {
 			return err
 		}
 		return nil
@@ -201,8 +201,8 @@ func (d *Daemon) attachmentPut(profileID string, msg *protocol.AttachmentPutMess
 	if err != nil {
 		return nil, fmt.Errorf("invalid file base64: %w", err)
 	}
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
 	if err != nil {
 		return nil, err
@@ -365,8 +365,8 @@ func (d *Daemon) attachmentDownload(profileID string, msg *protocol.AttachmentGe
 	if err := requireCanonicalUUID(msg.AttachmentID); err != nil {
 		return nil, err
 	}
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	a, err := d.profileStore(profileID).Attachment(msg.AttachmentID)
 	if err != nil {
 		if profiles.CodeOf(err) == profiles.CodeCrossProfile {
@@ -399,8 +399,8 @@ func (d *Daemon) attachmentDiscard(profileID string, msg *protocol.AttachmentDis
 	if err := requireCanonicalUUID(msg.AttachmentID); err != nil {
 		return err
 	}
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	ps := d.profileStore(profileID)
 	a, err := ps.Attachment(msg.AttachmentID)
 	if err != nil {
@@ -433,8 +433,8 @@ func (d *Daemon) removeAttachmentFiles(a store.StoredAttachment) error {
 }
 
 func (d *Daemon) recoverAttachments() error {
-	d.attachmentMu.Lock()
-	defer d.attachmentMu.Unlock()
+	d.home.attachmentMu.Lock()
+	defer d.home.attachmentMu.Unlock()
 	if err := d.returnQuickCaptureFilesToTheirCaptures(); err != nil {
 		return err
 	}

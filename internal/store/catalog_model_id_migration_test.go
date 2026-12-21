@@ -26,19 +26,19 @@ func TestUpgradingNamesEachSavedModelByItsCatalogID(t *testing.T) {
 	]}],"fallback":{"selection":{"harness":"claude","provider":"","model":"sonnet","effort":""},"instructions":""}}`
 	now := time.Now().UTC().Format(sortableTimeFormat)
 	for revision, config := range []string{before, latest} {
-		if _, err := s.db.Exec(`INSERT INTO delegation_preference_revisions (revision, parent, config, message, created_at) VALUES (?, ?, ?, 'saved', ?)`, revision+1, revision, config, now); err != nil {
+		if _, err := s.home.db.Exec(`INSERT INTO delegation_preference_revisions (revision, parent, config, message, created_at) VALUES (?, ?, ?, 'saved', ?)`, revision+1, revision, config, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, resolved_preferences) VALUES ('r1', 'op1', '{}', 'accepted', '', 's1', ?, ?, ?)`,
+	if _, err := s.home.db.Exec(`INSERT INTO delegation_operations (request_id, operation_id, request_json, state, progress, session_id, created_at, updated_at, resolved_preferences) VALUES ('r1', 'op1', '{}', 'accepted', '', 's1', ?, ?, ?)`,
 		now, now, `{"selection":{"harness":"sigma","provider":"openai","model":"gpt-5.5","effort":""},"role_name":"Build","instructions":"","revision":2}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES ('model_tier_overrides', ?)`, `[{"harness":"sigma","provider":"openai","model":"gpt-5.5","tier":"deep"},{"harness":"sigma","provider":"","model":"openai/gpt-5.5","tier":"light"},{"harness":"claude","provider":"","model":"opus","tier":"light"},{"harness":"codex","provider":"","model":"gpt-6.1-sol","tier":"standard"}]`); err != nil {
+	if _, err := s.home.db.Exec(`INSERT INTO settings (key, value) VALUES ('model_tier_overrides', ?)`, `[{"harness":"sigma","provider":"openai","model":"gpt-5.5","tier":"deep"},{"harness":"sigma","provider":"","model":"openai/gpt-5.5","tier":"light"},{"harness":"claude","provider":"","model":"opus","tier":"light"},{"harness":"codex","provider":"","model":"gpt-6.1-sol","tier":"standard"}]`); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := migrateDBThrough(s.db, path, version); err != nil {
+	if err := migrateDBThrough(s.home.db, path, version); err != nil {
 		t.Fatal(err)
 	}
 	prefs, err := s.GetDelegationPreferences()
@@ -64,7 +64,7 @@ func TestUpgradingNamesEachSavedModelByItsCatalogID(t *testing.T) {
 	}
 
 	var resolved string
-	if err := s.db.QueryRow(`SELECT resolved_preferences FROM delegation_operations WHERE request_id = 'r1'`).Scan(&resolved); err != nil {
+	if err := s.home.db.QueryRow(`SELECT resolved_preferences FROM delegation_operations WHERE request_id = 'r1'`).Scan(&resolved); err != nil {
 		t.Fatal(err)
 	}
 	var operation struct {
@@ -78,7 +78,7 @@ func TestUpgradingNamesEachSavedModelByItsCatalogID(t *testing.T) {
 	}
 
 	var overrides string
-	if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'model_tier_overrides' AND copied_from = ''`).Scan(&overrides); err != nil {
+	if err := s.home.db.QueryRow(`SELECT value FROM settings WHERE key = 'model_tier_overrides' AND copied_from = ''`).Scan(&overrides); err != nil {
 		t.Fatal(err)
 	}
 	if want := `[{"harness":"sigma","model":"openai/gpt-5.5","tier":"deep"},{"harness":"claude","model":"opus","tier":"light"},{"harness":"codex","model":"gpt-6.1-sol","tier":"standard"}]`; overrides != want {

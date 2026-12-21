@@ -56,14 +56,14 @@ func peerMessageRecord(queryer interface {
 func (s *Store) PeerMessageRecord(id string) (inbox.PeerRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return peerMessageRecord(s.db, id)
+	return peerMessageRecord(s.home.db, id)
 }
 
 func (s *Store) ReadPeerMessage(id string, readBy protocol.SessionID, addresses []who.Address, at time.Time) (inbox.PeerRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return inbox.PeerRecord{}, false, err
 	}
@@ -122,7 +122,7 @@ func (s *Store) PeerMessageGuardCounts(sender who.Party, to who.Address, body st
 	defer s.mu.Unlock()
 
 	var counts inbox.PeerGuardCounts
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT
 			EXISTS (
 				SELECT 1 FROM peer_messages p
@@ -157,7 +157,7 @@ func (s *Store) PutPeerMessage(message inbox.Message, to who.Address) error {
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -174,14 +174,14 @@ func (s *Store) PutPeerMessage(message inbox.Message, to who.Address) error {
 func (s *Store) DropPeerTurn(items []string, lapse string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE peer_messages SET turn='', turn_lapse=?, delivered_as='' WHERE id IN (SELECT source_id FROM inbox_items WHERE kind=? AND id IN (SELECT value FROM json_each(?)))`, lapse, inbox.PeerMessage, jsonStrings(items))
+	_, err := s.home.db.Exec(`UPDATE peer_messages SET turn='', turn_lapse=?, delivered_as='' WHERE id IN (SELECT source_id FROM inbox_items WHERE kind=? AND id IN (SELECT value FROM json_each(?)))`, lapse, inbox.PeerMessage, jsonStrings(items))
 	return err
 }
 
 func (s *Store) DeliverPeerAs(items []string, turn protocol.PeerTurn) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return deliverPeerAs(s.db, items, turn)
+	return deliverPeerAs(s.home.db, items, turn)
 }
 
 func deliverPeerAs(db interface {
@@ -194,7 +194,7 @@ func deliverPeerAs(db interface {
 func (s *Store) PlaceHeldRing(addresses []who.Address, items []string, stamp string, takenAs *protocol.PeerTurn) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

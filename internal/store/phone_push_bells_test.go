@@ -38,7 +38,7 @@ func TestPhonePushBellsMigrationPrefsExpiryAndCleanup(t *testing.T) {
 	defer s.Close()
 
 	var indexName string
-	if err := s.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_phone_push_bells_session'`).Scan(&indexName); err != nil {
+	if err := s.home.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_phone_push_bells_session'`).Scan(&indexName); err != nil {
 		t.Fatalf("missing idx_phone_push_bells_session after migration: %v", err)
 	}
 
@@ -109,7 +109,7 @@ func TestPhonePushBellsMigrationPrefsExpiryAndCleanup(t *testing.T) {
 	}
 	var rawPaused int
 	var rawUntil string
-	if err := s.db.QueryRow(`SELECT push_paused, push_paused_until FROM phone_pairings WHERE device_id = 'phone-a' AND profile_id = ?`, defaultProfileID).Scan(&rawPaused, &rawUntil); err != nil {
+	if err := s.home.db.QueryRow(`SELECT push_paused, push_paused_until FROM phone_pairings WHERE device_id = 'phone-a' AND profile_id = ?`, defaultProfileID).Scan(&rawPaused, &rawUntil); err != nil {
 		t.Fatal(err)
 	}
 	if rawPaused != 0 || rawUntil != "" {
@@ -119,7 +119,7 @@ func TestPhonePushBellsMigrationPrefsExpiryAndCleanup(t *testing.T) {
 	if _, err := s.SetPhonePairingPushPrefs("phone-a", defaultProfileID, PhonePushLevelNone, false, base.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.QueryRow(`SELECT push_paused, push_paused_until FROM phone_pairings WHERE device_id = 'phone-a' AND profile_id = ?`, defaultProfileID).Scan(&rawPaused, &rawUntil); err != nil {
+	if err := s.home.db.QueryRow(`SELECT push_paused, push_paused_until FROM phone_pairings WHERE device_id = 'phone-a' AND profile_id = ?`, defaultProfileID).Scan(&rawPaused, &rawUntil); err != nil {
 		t.Fatal(err)
 	}
 	if rawPaused != 0 || rawUntil != "" {
@@ -170,7 +170,7 @@ func TestPhonePushBellsMigrationPrefsExpiryAndCleanup(t *testing.T) {
 		t.Fatalf("after phone-a expiry, EffectivePhonePushBell(phone-a) = %+v, %v; want session attention", eff, ok)
 	}
 	var count int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM phone_push_bells WHERE profile_id = ? AND device_id = 'phone-a' AND session_id = 'sess-keep'`, defaultProfileID).Scan(&count); err != nil || count != 0 {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM phone_push_bells WHERE profile_id = ? AND device_id = 'phone-a' AND session_id = 'sess-keep'`, defaultProfileID).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("expired bell row count = %d, %v; want 0", count, err)
 	}
 

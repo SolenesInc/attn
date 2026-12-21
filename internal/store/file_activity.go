@@ -59,7 +59,7 @@ func (s *Store) recordFileActivity(activity FileActivity, onlyNewer bool) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return
 	}
 
@@ -71,7 +71,7 @@ func (s *Store) recordFileActivity(activity FileActivity, onlyNewer bool) {
 	use := 1.0
 	var stored float64
 	var storedAt string
-	err := s.db.QueryRow("SELECT use_score, last_at FROM file_activity WHERE profile_id = ? AND host = ? AND path = ? AND source = ?",
+	err := s.home.db.QueryRow("SELECT use_score, last_at FROM file_activity WHERE profile_id = ? AND host = ? AND path = ? AND source = ?",
 		activity.ProfileID, activity.Host, activity.Path, activity.Source).Scan(&stored, &storedAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -114,11 +114,11 @@ func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 
-	rows, err := s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?`, profileID)
+	rows, err := s.home.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?`, profileID)
 	if err != nil {
 		return nil
 	}
@@ -203,7 +203,7 @@ func (s *Store) DeleteFileActivity(profileID, host string, paths ...string) {
 	encodedPaths, _ := json.Marshal(paths)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return
 	}
 	s.execLog("DELETE FROM file_activity WHERE profile_id = ? AND host = ? AND path IN (SELECT value FROM json_each(?))", profileID, host, string(encodedPaths))

@@ -90,7 +90,7 @@ func (d *Daemon) withUnkeptStoreProblem(view *protocol.ViewDocument, document ti
 }
 
 func (d *Daemon) heldKeptView(document tileDocument) keptViewKey {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
 	if held := delivery.documents[document]; held != nil {
@@ -126,14 +126,14 @@ type viewStoreSchemaCache struct {
 }
 
 func (d *Daemon) evictViewStoreSchema(profileID, view string) {
-	c := &d.viewStoreSchemas
+	c := &d.home.viewStoreSchemas
 	c.mu.Lock()
 	delete(c.views, keptViewKey{profileID: profileID, name: view})
 	c.mu.Unlock()
 }
 
 func (d *Daemon) evictProfileViewStoreSchemas(profileID string) {
-	c := &d.viewStoreSchemas
+	c := &d.home.viewStoreSchemas
 	c.mu.Lock()
 	for key := range c.views {
 		if key.profileID == profileID {
@@ -152,7 +152,7 @@ func (d *Daemon) viewStoreFields(s viewStore) ([]protocol.ViewStoreField, error)
 		return nil, command.Refuse(command.CodeNotFound, "this profile keeps no view %s", s.view)
 	}
 	key := keptViewKey{profileID: s.profileID, name: s.view}
-	c := &d.viewStoreSchemas
+	c := &d.home.viewStoreSchemas
 	c.mu.Lock()
 	cached, ok := c.views[key]
 	c.mu.Unlock()

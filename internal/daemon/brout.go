@@ -33,8 +33,8 @@ const (
 )
 
 func (d *Daemon) initBrout() {
-	d.brout = gateway.New(gateway.Options{Store: broutHomeStore{d}, Clock: broutClock{d.clock}})
-	d.broutServer = server.New(server.Options{Router: d.brout})
+	d.home.brout = gateway.New(gateway.Options{Store: broutHomeStore{d}, Clock: broutClock{d.clock}})
+	d.home.broutServer = server.New(server.Options{Router: d.home.brout})
 }
 
 type broutLoad struct {
@@ -71,11 +71,11 @@ func (d *Daemon) retryFailedBroutLoad() {
 }
 
 func (d *Daemon) startBroutLoad(force bool) {
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		if !force {
 			return
 		}
-		l := &d.broutLoad
+		l := &d.home.broutLoad
 		l.mu.Lock()
 		l.gen++
 		gen := l.gen
@@ -88,7 +88,7 @@ func (d *Daemon) startBroutLoad(force bool) {
 		}
 		l.reloadMu.Lock()
 		if d.isBroutLoadGen(gen) {
-			_ = d.brout.Reload()
+			_ = d.home.brout.Reload()
 		}
 		l.reloadMu.Unlock()
 		d.configureBroutEndpoint()
@@ -100,7 +100,7 @@ func (d *Daemon) startBroutLoad(force bool) {
 		strings.TrimSpace(d.store.GetSetting(setting.BroutConfig.Key)) == ""
 	secretsInKeychain := d.store.GetSetting(setting.BroutSecrets.Key) == setting.SecretInKeychain
 
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.mu.Lock()
 	if !force && (!l.read || l.err == nil || l.loading) {
 		l.mu.Unlock()
@@ -175,14 +175,14 @@ func (d *Daemon) startBroutLoad(force bool) {
 }
 
 func (d *Daemon) isBroutLoadGen(gen uint64) bool {
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.gen == gen
 }
 
 func (d *Daemon) finishBroutLoad(gen uint64, fetched broutKeychainFetch) {
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.reloadMu.Lock()
 	defer l.reloadMu.Unlock()
 	if !d.isBroutLoadGen(gen) {
@@ -206,7 +206,7 @@ func (d *Daemon) finishBroutLoad(gen uint64, fetched broutKeychainFetch) {
 	}
 	l.preloaded = preloaded
 	l.mu.Unlock()
-	reloadErr := d.brout.Reload()
+	reloadErr := d.home.brout.Reload()
 	l.mu.Lock()
 	l.preloaded = nil
 	if l.gen != gen {
@@ -218,7 +218,7 @@ func (d *Daemon) finishBroutLoad(gen uint64, fetched broutKeychainFetch) {
 	}
 	if conversionErr != nil {
 		conversionFailure := setting.BroutTypeSafeKey.Key + ": " + conversionErr.Error()
-		if len(d.brout.Routing()) == 0 {
+		if len(d.home.brout.Routing()) == 0 {
 			failed = append([]string{conversionFailure}, failed...)
 		} else {
 			d.logf("brout: serving the document while %s", conversionFailure)
@@ -235,7 +235,7 @@ func (d *Daemon) finishBroutLoad(gen uint64, fetched broutKeychainFetch) {
 }
 
 func (d *Daemon) cancelBroutLoad(err error) {
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.mu.Lock()
 	l.gen++
 	cancel := l.cancel
@@ -248,10 +248,10 @@ func (d *Daemon) cancelBroutLoad(err error) {
 }
 
 func (d *Daemon) broutUnavailableReason() string {
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		return ""
 	}
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.mu.Lock()
 	read, err := l.read, l.err
 	l.mu.Unlock()
@@ -266,10 +266,10 @@ func (d *Daemon) broutUnavailableReason() string {
 }
 
 func (d *Daemon) broutHomeOff() string {
-	if idle := d.homeMoveIdle(); idle != "" {
+	if idle := d.home.IdleReason(); idle != "" {
 		return idle
 	}
-	l := &d.broutLoad
+	l := &d.home.broutLoad
 	l.mu.Lock()
 	read, err := l.read, l.err
 	l.mu.Unlock()
@@ -278,14 +278,14 @@ func (d *Daemon) broutHomeOff() string {
 		return setting.BroutConfig.Key + " is not read yet"
 	case err != nil:
 		return err.Error()
-	case len(d.brout.Routing()) == 0:
+	case len(d.home.brout.Routing()) == 0:
 		return "no routing entry"
 	}
 	return ""
 }
 
 func (d *Daemon) broutDecides() bool {
-	return d.runsHomeRole() && d.broutHomeOff() == ""
+	return d.home.Active() && d.broutHomeOff() == ""
 }
 
 func copiedBroutRoutes(document string) bool {
@@ -544,7 +544,7 @@ func (d *Daemon) answerBrout(w http.ResponseWriter, r *http.Request) {
 		writeBroutUnavailable(w, reason)
 		return
 	}
-	d.broutServer.ServeHTTP(w, r)
+	d.home.broutServer.ServeHTTP(w, r)
 }
 
 func writeBroutUnavailable(w http.ResponseWriter, reason string) {

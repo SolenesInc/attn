@@ -28,16 +28,16 @@ func checkLegacyLaunchDesktopRepair(t *testing.T, alreadyUpgraded bool) {
 		t.Fatal(err)
 	}
 	var profileID string
-	if err := s.db.QueryRow(`SELECT id FROM profiles WHERE deleted_at = '' LIMIT 1`).Scan(&profileID); err != nil {
+	if err := s.home.db.QueryRow(`SELECT id FROM profiles WHERE deleted_at = '' LIMIT 1`).Scan(&profileID); err != nil {
 		t.Fatal(err)
 	}
 	insertRow := func(id, name, orderKey string) {
 		t.Helper()
-		if _, err := s.db.Exec(`INSERT INTO desktops (id, profile_id, name, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES (?, ?, ?, ?, '', '', 1, ?, ?)`, id, profileID, name, orderKey, legacyTime, legacyTime); err != nil {
+		if _, err := s.home.db.Exec(`INSERT INTO desktops (id, profile_id, name, order_key, tree_json, active_pane_id, revision, created_at, updated_at) VALUES (?, ?, ?, ?, '', '', 1, ?, ?)`, id, profileID, name, orderKey, legacyTime, legacyTime); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.db.Exec(`INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, profile_id, created_at, updated_at, deleted_at) VALUES
+	if _, err := s.home.db.Exec(`INSERT INTO automation_definitions (id, name, enabled, revision, spec_json, profile_id, created_at, updated_at, deleted_at) VALUES
 		(10, 'Nightly check', 1, 1, '{}', ?, 'now', 'now', ''),
 		(11, 'Slotted check', 1, 1, '{}', ?, 'now', 'now', ''),
 		(12, 'Custom check', 1, 1, '{}', ?, 'now', 'now', ''),
@@ -46,7 +46,7 @@ func checkLegacyLaunchDesktopRepair(t *testing.T, alreadyUpgraded bool) {
 		profileID, profileID, profileID, profileID, profileID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO crew_members (member_key, name, profile_id, retired_at) VALUES ('alder', 'Alder', ?, '')`, profileID); err != nil {
+	if _, err := s.home.db.Exec(`INSERT INTO crew_members (member_key, name, profile_id, retired_at) VALUES ('alder', 'Alder', ?, '')`, profileID); err != nil {
 		t.Fatal(err)
 	}
 	slottedID := profileID + "/desktop_5"
@@ -56,7 +56,7 @@ func checkLegacyLaunchDesktopRepair(t *testing.T, alreadyUpgraded bool) {
 	insertRow("d-custom", "Ops", "e")
 	insertRow("d-shared", "Shared check", "f")
 	insertRow("d-user", "Focus", "g")
-	if _, err := s.db.Exec(`INSERT INTO launch_desktops (kind, item_id, desktop_id, confirmed) VALUES
+	if _, err := s.home.db.Exec(`INSERT INTO launch_desktops (kind, item_id, desktop_id, confirmed) VALUES
 		('automation', '10', 'd-explicit', 1),
 		('crew', 'alder', 'd-crew-own', 1),
 		('automation', '11', ?, 1),
@@ -87,7 +87,7 @@ func checkLegacyLaunchDesktopRepair(t *testing.T, alreadyUpgraded bool) {
 			t.Fatalf("the first migration left the same-named desktop as %+v (%v)", previous, err)
 		}
 		var raw string
-		if err := intermediate.db.QueryRow(`SELECT applied_at FROM schema_migrations WHERE version = ?`, originalMigration).Scan(&raw); err != nil {
+		if err := intermediate.home.db.QueryRow(`SELECT applied_at FROM schema_migrations WHERE version = ?`, originalMigration).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
 		applied, err := time.Parse(time.DateTime, raw)
@@ -95,11 +95,11 @@ func checkLegacyLaunchDesktopRepair(t *testing.T, alreadyUpgraded bool) {
 			t.Fatal(err)
 		}
 		sameSecond := applied.Add(time.Second - time.Nanosecond).Format(sortableTimeFormat)
-		if _, err := intermediate.db.Exec(`UPDATE desktops SET created_at = ? WHERE id = 'd-explicit'`, sameSecond); err != nil {
+		if _, err := intermediate.home.db.Exec(`UPDATE desktops SET created_at = ? WHERE id = 'd-explicit'`, sameSecond); err != nil {
 			t.Fatal(err)
 		}
 		later := applied.Add(time.Second).Format(sortableTimeFormat)
-		if _, err := intermediate.db.Exec(`INSERT INTO desktops (id, profile_id, name, order_key, tree_json, active_pane_id, revision, created_at, updated_at, ephemeral)
+		if _, err := intermediate.home.db.Exec(`INSERT INTO desktops (id, profile_id, name, order_key, tree_json, active_pane_id, revision, created_at, updated_at, ephemeral)
 			VALUES ('d-new', ?, 'New launch', 'h', '', '', 1, ?, ?, 1)`, profileID, later, later); err != nil {
 			t.Fatal(err)
 		}

@@ -34,7 +34,7 @@ type broutSecrets map[string]broutProviderSecrets
 
 func (s broutHomeStore) Load() (gateway.Config, error) {
 	d := s.d
-	if !d.runsHomeRole() {
+	if !d.home.Active() {
 		return gateway.Config{}, nil
 	}
 	doc, err := parseBroutDocument(d.store.GetSetting(setting.BroutConfig.Key))
@@ -42,9 +42,9 @@ func (s broutHomeStore) Load() (gateway.Config, error) {
 		return gateway.Config{}, err
 	}
 	var stored string
-	d.broutLoad.mu.Lock()
-	preloaded := d.broutLoad.preloaded
-	d.broutLoad.mu.Unlock()
+	d.home.broutLoad.mu.Lock()
+	preloaded := d.home.broutLoad.preloaded
+	d.home.broutLoad.mu.Unlock()
 	if preloaded != nil {
 		stored, err = preloaded.value, preloaded.err
 	} else {
@@ -67,11 +67,8 @@ func (s broutHomeStore) Save(doc gateway.Config) error {
 
 func (s broutHomeStore) saveReturningSecrets(doc gateway.Config) (string, error) {
 	d := s.d
-	if !d.enrollmentStatus().IsHome() {
-		return "", errors.New("brout's document is kept at the home")
-	}
-	if idle := d.homeMoveIdle(); idle != "" {
-		return "", errors.New(idle)
+	if refusal := d.home.Refusal("brout's document is kept at the home"); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	kept, secrets := splitBroutSecrets(doc)
 	value := ""
@@ -157,7 +154,7 @@ func splitBroutSecrets(doc gateway.Config) (gateway.Config, broutSecrets) {
 
 func (d *Daemon) convertTypeSafeKeyWith(fetched broutKeychainFetch) (*string, error) {
 	key := setting.BroutTypeSafeKey.Key
-	if !d.runsHomeRole() || d.store.GetSetting(key) == "" {
+	if !d.home.Active() || d.store.GetSetting(key) == "" {
 		return nil, nil
 	}
 	var savedSecrets *string
@@ -202,20 +199,17 @@ type broutApplied struct {
 }
 
 func (d *Daemon) broutApply(_ context.Context, msg protocol.BroutApplyMessage) (broutApplied, error) {
-	if !d.enrollmentStatus().IsHome() {
-		return broutApplied{}, errors.New("brout's document is kept at the home")
-	}
-	if idle := d.homeMoveIdle(); idle != "" {
-		return broutApplied{}, errors.New(idle)
+	if refusal := d.home.Refusal("brout's document is kept at the home"); refusal != "" {
+		return broutApplied{}, errors.New(refusal)
 	}
 	doc, ignored, err := parseBroutApply(msg)
 	if err == nil {
-		d.broutLoad.reloadMu.Lock()
-		err = d.brout.Apply(doc)
+		d.home.broutLoad.reloadMu.Lock()
+		err = d.home.brout.Apply(doc)
 		if err == nil {
 			d.cancelBroutLoad(nil)
 		}
-		d.broutLoad.reloadMu.Unlock()
+		d.home.broutLoad.reloadMu.Unlock()
 	}
 	if refused, ok := errors.AsType[*gateway.FieldError](err); ok {
 		return broutApplied{Field: refused.Field, Refusal: refused.Message}, nil
@@ -248,7 +242,7 @@ func parseBroutApply(msg protocol.BroutApplyMessage) (gateway.Config, []string, 
 }
 
 func (d *Daemon) broutDocument(ignored []string) *protocol.BroutDocument {
-	doc := d.brout.Config()
+	doc := d.home.brout.Config()
 	text, _ := json.Marshal(doc)
 	return &protocol.BroutDocument{Document: string(text), Toml: string(doc.TOML()), Ignored: ignored}
 }
@@ -258,7 +252,7 @@ func (d *Daemon) broutTest(ctx context.Context, msg protocol.BroutTestMessage) (
 		d.retryFailedBroutLoad()
 		return nil, errors.New(reason)
 	}
-	attempt := d.brout.Test(ctx, msg.Model)
+	attempt := d.home.brout.Test(ctx, msg.Model)
 	result := &protocol.BroutTestResult{Model: msg.Model, Status: attempt.Status, DurationMs: int(attempt.Duration.Milliseconds())}
 	if attempt.Error != "" {
 		result.Error = protocol.Ptr(attempt.Error)
@@ -314,7 +308,7 @@ func (d *Daemon) broutCommands() map[string]command.Handler {
 				d.retryFailedBroutLoad()
 				return nil, errors.New(reason)
 			}
-			models := d.brout.Routing()
+			models := d.home.brout.Routing()
 			if model := args.Model; model != "" {
 				models = []string{model}
 			}

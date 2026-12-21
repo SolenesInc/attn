@@ -279,8 +279,8 @@ func (d *Daemon) keepConversations(now time.Time) {
 	if d.store == nil {
 		return
 	}
-	d.conversationKeepMu.Lock()
-	defer d.conversationKeepMu.Unlock()
+	d.home.conversationKeepMu.Lock()
+	defer d.home.conversationKeepMu.Unlock()
 	referenced, unreadable, err := d.referencedConversations()
 	if err != nil {
 		d.logf("conversation keep: read references: %v", err)
@@ -410,8 +410,8 @@ func (d *Daemon) retireConversations(all []store.KeptConversation, changed map[c
 	if len(all) == 0 {
 		return
 	}
-	d.gardenWatchMu.Lock()
-	defer d.gardenWatchMu.Unlock()
+	d.home.gardenWatchMu.Lock()
+	defer d.home.gardenWatchMu.Unlock()
 	err := d.worktreeMaintenance.TryBackgroundRemoval(context.Background(), d.queueConversationKeep, func(automaticWorktreeCleanupProtection) error {
 		referenced, unreadable, err := d.referencedConversations()
 		if err != nil {

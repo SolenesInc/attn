@@ -13,14 +13,14 @@ import (
 func (s *Store) GardenSessionProfileIDs(sessionIDs []protocol.SessionID) (map[protocol.SessionID]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("garden recipient profiles need the SQLite store")
 	}
 	ids, err := json.Marshal(sessionIDs)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT id, profile_id, 0 AS delegated FROM sessions_with_runtime WHERE id IN (SELECT value FROM json_each(?1))
+	rows, err := s.home.db.Query(`SELECT id, profile_id, 0 AS delegated FROM sessions_with_runtime WHERE id IN (SELECT value FROM json_each(?1))
 		UNION ALL SELECT session_id, coalesce(json_extract(request_json, '$.profile_id'), ''), 1 FROM delegation_operations
 		WHERE session_id IN (SELECT value FROM json_each(?1)) AND state IN (?2, ?3)
 		ORDER BY delegated`, string(ids),

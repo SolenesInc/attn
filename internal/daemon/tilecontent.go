@@ -490,7 +490,7 @@ func (d *Daemon) runDesktopTileContent(done <-chan struct{}) {
 		select {
 		case <-done:
 			return
-		case <-d.desktopTiles.nudge:
+		case <-d.home.desktopTiles.nudge:
 			d.deliverDesktopTileContent()
 		}
 	}

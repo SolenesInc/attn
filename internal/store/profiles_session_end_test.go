@@ -34,7 +34,7 @@ func TestAMoveWhoseTargetWriteFailsLeavesTheSourceUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	target, _ = mustPlace(t, s, target.ID, "agent-b")
-	if _, err := s.db.Exec(`UPDATE desktop_panes SET status = 'melted' WHERE session_id = 'agent-b'`); err != nil {
+	if _, err := s.home.db.Exec(`UPDATE desktop_panes SET status = 'melted' WHERE session_id = 'agent-b'`); err != nil {
 		t.Fatal(err)
 	}
 

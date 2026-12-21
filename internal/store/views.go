@@ -39,7 +39,7 @@ type ViewVersion struct {
 func (s *Store) KeepView(profileID, name, machineID string, version ViewVersion, files map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (s *Store) KeepView(profileID, name, machineID string, version ViewVersion,
 func (s *Store) OverrideView(profileID, name, machineID, plugin string, shipped ViewVersion, shippedFiles map[string][]byte, edited ViewVersion, editedFiles map[string][]byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func (s *Store) SaveFollowedViewVersion(profileID, name string, after int, folde
 func (s *Store) saveViewVersion(profileID, name string, after int, expectedFollows, machineID string, version ViewVersion, files map[string][]byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, err
 	}
@@ -152,7 +152,7 @@ func (s *Store) KeptView(profileID, name string) (KeptView, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	view := KeptView{ProfileID: profileID, Name: name}
-	err := s.db.QueryRow(`SELECT version, machine_id, folder, folder_version, overrides_plugin, follows FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
+	err := s.home.db.QueryRow(`SELECT version, machine_id, folder, folder_version, overrides_plugin, follows FROM views WHERE profile_id = ? AND name = ?`, profileID, name).
 		Scan(&view.Version, &view.MachineID, &view.Folder, &view.FolderVersion, &view.OverridesPlugin, &view.Follows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
@@ -168,7 +168,7 @@ func (s *Store) KeptViewAt(folder string, machineIDs ...string) (KeptView, bool,
 	for _, id := range machineIDs {
 		args = append(args, id)
 	}
-	err := s.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version, overrides_plugin, follows FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
+	err := s.home.db.QueryRow(`SELECT profile_id, name, version, machine_id, folder_version, overrides_plugin, follows FROM views WHERE folder = ? AND folder != '' AND machine_id IN (?`+strings.Repeat(", ?", len(machineIDs)-1)+`)`, args...).
 		Scan(&view.ProfileID, &view.Name, &view.Version, &view.MachineID, &view.FolderVersion, &view.OverridesPlugin, &view.Follows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return view, false, nil
@@ -189,7 +189,7 @@ func (s *Store) FollowedViews() ([]KeptView, error) {
 }
 
 func (s *Store) keptViews(clause string, args ...any) ([]KeptView, error) {
-	rows, err := s.db.Query(`SELECT views.profile_id, views.name, views.version, views.machine_id, views.folder, views.folder_version, views.overrides_plugin, views.follows FROM views `+clause, args...)
+	rows, err := s.home.db.Query(`SELECT views.profile_id, views.name, views.version, views.machine_id, views.folder, views.folder_version, views.overrides_plugin, views.follows FROM views `+clause, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -208,14 +208,14 @@ func (s *Store) keptViews(clause string, args ...any) ([]KeptView, error) {
 func (s *Store) SetViewFollows(profileID, name, folder string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE views SET follows = ? WHERE profile_id = ? AND name = ?`, folder, profileID, name)
+	_, err := s.home.db.Exec(`UPDATE views SET follows = ? WHERE profile_id = ? AND name = ?`, folder, profileID, name)
 	return err
 }
 
 func (s *Store) RenameView(profileID, from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -242,7 +242,7 @@ func (s *Store) RenameView(profileID, from, to string) error {
 func (s *Store) ViewVersions(profileID, name string) ([]ViewVersion, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT version, note, restored_from, saved_at, saved_by FROM view_versions WHERE profile_id = ? AND name = ? ORDER BY version`, profileID, name)
+	rows, err := s.home.db.Query(`SELECT version, note, restored_from, saved_at, saved_by FROM view_versions WHERE profile_id = ? AND name = ? ORDER BY version`, profileID, name)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func (s *Store) ViewFile(profileID, name string, version int, file string) ([]by
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var content []byte
-	err := s.db.QueryRow(`SELECT content FROM view_files WHERE profile_id = ? AND name = ? AND version = ? AND file = ?`, profileID, name, version, file).Scan(&content)
+	err := s.home.db.QueryRow(`SELECT content FROM view_files WHERE profile_id = ? AND name = ? AND version = ? AND file = ?`, profileID, name, version, file).Scan(&content)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("the view %s has no %s in version %d", name, file, version)
 	}
@@ -274,7 +274,7 @@ func (s *Store) ViewFile(profileID, name string, version int, file string) ([]by
 func (s *Store) ViewFiles(profileID, name string, version int) (map[string][]byte, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT file, content FROM view_files WHERE profile_id = ? AND name = ? AND version = ?`, profileID, name, version)
+	rows, err := s.home.db.Query(`SELECT file, content FROM view_files WHERE profile_id = ? AND name = ? AND version = ?`, profileID, name, version)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (s *Store) ViewFiles(profileID, name string, version int) (map[string][]byt
 func (s *Store) SetViewFolder(profileID, name, host, folder string, version int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -331,7 +331,7 @@ func (s *Store) SetViewFolder(profileID, name, host, folder string, version int)
 func (s *Store) DeleteView(view KeptView, host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

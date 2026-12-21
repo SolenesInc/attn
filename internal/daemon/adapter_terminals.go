@@ -17,7 +17,7 @@ func (d *Daemon) adapterTerminalOwner(t harness.TerminalID) (string, bool) {
 	if d.store == nil {
 		return "", false
 	}
-	owner, owned, err := d.store.AdapterTerminalOwner(string(t))
+	owner, owned, err := d.store.Machine().AdapterTerminalOwner(string(t))
 	if err != nil {
 		d.logf("read the owner of terminal %s: %v; keeping it as an adapter's", t, err)
 		return "", true
@@ -27,11 +27,11 @@ func (d *Daemon) adapterTerminalOwner(t harness.TerminalID) (string, bool) {
 
 func (d *Daemon) startAdapterTerminal(ctx context.Context, owner string, opts ptybackend.SpawnOptions) error {
 	pausepoint.At(pausepoint.AdapterTerminalStarting)
-	if err := d.store.SaveAdapterTerminal(string(opts.ID), owner); err != nil {
+	if err := d.store.Machine().SaveAdapterTerminal(string(opts.ID), owner); err != nil {
 		return err
 	}
 	if err := d.spawnTerminal(ctx, withLifecycleID(opts)); err != nil {
-		if forgetErr := d.store.DeleteAdapterTerminal(string(opts.ID)); forgetErr != nil {
+		if forgetErr := d.store.Machine().DeleteAdapterTerminal(string(opts.ID)); forgetErr != nil {
 			d.logf("forget adapter terminal %s: %v", opts.ID, forgetErr)
 		}
 		return err
@@ -43,7 +43,7 @@ func (d *Daemon) adoptAdapterTerminal(ctx context.Context, owner string, t harne
 	if _, live := d.liveTerminals(ctx)[t]; !live {
 		return
 	}
-	if err := d.store.SaveAdapterTerminal(string(t), owner); err != nil {
+	if err := d.store.Machine().SaveAdapterTerminal(string(t), owner); err != nil {
 		d.logf("record adapter terminal %s: %v", t, err)
 	}
 }
@@ -52,13 +52,13 @@ func (d *Daemon) forgetAdapterTerminal(t harness.TerminalID) {
 	if d.store == nil {
 		return
 	}
-	if err := d.store.DeleteAdapterTerminal(string(t)); err != nil {
+	if err := d.store.Machine().DeleteAdapterTerminal(string(t)); err != nil {
 		d.logf("forget adapter terminal %s: %v", t, err)
 	}
 }
 
 func (d *Daemon) sweepAdapterTerminals(ctx context.Context) {
-	owned, err := d.store.AdapterTerminals()
+	owned, err := d.store.Machine().AdapterTerminals()
 	if err != nil {
 		d.logf("sweep adapter terminals: %v", err)
 		return

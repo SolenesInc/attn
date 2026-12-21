@@ -60,14 +60,14 @@ func (f *prDetailFetches) finish(id string) {
 }
 
 func (d *Daemon) fetchPRDetails(client *github.Client, id, repo string, number int) (bool, error) {
-	started := d.prDetailFetches.begin(id)
-	defer d.prDetailFetches.finish(id)
+	started := d.home.prDetailFetches.begin(id)
+	defer d.home.prDetailFetches.finish(id)
 
 	details, err := client.FetchPRDetails(repo, number)
 	if err != nil {
 		return false, err
 	}
-	return d.prDetailFetches.acceptUnlessSuperseded(id, started, func() (bool, error) {
+	return d.home.prDetailFetches.acceptUnlessSuperseded(id, started, func() (bool, error) {
 		return d.store.UpdatePRDetails(id, details.Mergeable, details.MergeableState, details.CIStatus, details.ReviewStatus, details.HeadSHA, details.HeadBranch)
 	})
 }
@@ -100,18 +100,21 @@ func (f *launchFetch) end(askedEveryPR bool, now time.Time) {
 }
 
 func (d *Daemon) fetchPRDetailsOnConnect() {
-	select {
-	case <-d.gitHubHostsKnown:
-	case <-d.life.Done():
-		return
-	}
 	homeCtx, ok := d.home.Context()
 	if !ok {
 		return
 	}
-	if !d.launchFetch.begin(time.Now()) {
+	select {
+	case <-d.home.gitHubHostsKnown:
+	case <-homeCtx.Done():
+		return
+	}
+	if homeCtx.Err() != nil {
+		return
+	}
+	if !d.home.launchFetch.begin(time.Now()) {
 		return
 	}
 	askedEveryPR := d.fetchAllPRDetails(homeCtx)
-	d.launchFetch.end(askedEveryPR, time.Now())
+	d.home.launchFetch.end(askedEveryPR, time.Now())
 }

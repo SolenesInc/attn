@@ -123,28 +123,28 @@ const liveArtifactByName = "profile_id = ? AND ifnull(owner_seed_id, '') = ? AND
 func (s *Store) Artifact(id string) (Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Artifact{}, sql.ErrConnDone
 	}
-	return loadArtifact(s.db, "id = ?", id)
+	return loadArtifact(s.home.db, "id = ?", id)
 }
 
 func (s *Store) LiveArtifact(profileID string, owner ArtifactOwner, name string) (Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Artifact{}, sql.ErrConnDone
 	}
-	return loadArtifact(s.db, liveArtifactByName, profileID, owner.SeedID, owner.SessionID, name)
+	return loadArtifact(s.home.db, liveArtifactByName, profileID, owner.SeedID, owner.SessionID, name)
 }
 
 func (s *Store) LiveArtifacts(profileID string) ([]Artifact, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query("SELECT "+artifactColumns+" FROM artifacts WHERE profile_id = ? AND withdrawn_at_ms IS NULL ORDER BY name, id", profileID)
+	rows, err := s.home.db.Query("SELECT "+artifactColumns+" FROM artifacts WHERE profile_id = ? AND withdrawn_at_ms IS NULL ORDER BY name, id", profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func (s *Store) LiveArtifacts(profileID string) ([]Artifact, error) {
 		return nil, err
 	}
 	for i := range out {
-		if out[i].Versions, err = artifactVersions(s.db, out[i].ID); err != nil {
+		if out[i].Versions, err = artifactVersions(s.home.db, out[i].ID); err != nil {
 			return nil, err
 		}
 	}
@@ -172,10 +172,10 @@ func (s *Store) LiveArtifacts(profileID string) ([]Artifact, error) {
 func (s *Store) PublishArtifact(p ArtifactPublish, keep func(id string) error, fact func(Artifact) BusEvent) (Artifact, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Artifact{}, false, sql.ErrConnDone
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return Artifact{}, false, err
 	}
@@ -227,10 +227,10 @@ func (s *Store) PublishArtifact(p ArtifactPublish, keep func(id string) error, f
 func (s *Store) WithdrawArtifact(id string, at time.Time, fact func(Artifact) BusEvent) (Artifact, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Artifact{}, sql.ErrConnDone
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return Artifact{}, err
 	}

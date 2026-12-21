@@ -96,9 +96,9 @@ func RememberDocuments[T any](
 	defer memo.reading.Unlock()
 	for {
 		s.mu.RLock()
-		gen := s.writes.documents.generation(schema.Table)
+		gen := s.home.writes.documents.generation(schema.Table)
 		previous, previousGen, kept := memo.lookup()
-		written, known := s.writes.documents.writtenSince(previousGen)
+		written, known := s.home.writes.documents.writtenSince(previousGen)
 		s.mu.RUnlock()
 		if kept && previousGen == gen {
 			return previous, nil

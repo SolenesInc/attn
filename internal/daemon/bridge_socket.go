@@ -256,7 +256,7 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 		previous.Close()
 	}
 	d.finishMoveOnBridge(conn.Peer().DaemonID)
-	d.store.StartCopyOrder()
+	d.store.Mirror().StartCopyOrder()
 	d.configureNotebookSync()
 	if !session.Start("outpostViews", func(ctx context.Context) { d.sendOutpostViews(ctx, conn) }) {
 		session.Close()

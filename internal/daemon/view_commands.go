@@ -169,7 +169,7 @@ func attnViewCommand(command catalog.Command, scope viewScope) (viewCommandRun, 
 			if err := d.store.SetSettingChecked(setting.WhatsNewDismissed.Key, field("id")); err != nil {
 				return err
 			}
-			d.dataSets.dirtySet("", "app")
+			d.home.dataSets.dirtySet("", "app")
 			return nil
 		}
 	default:
@@ -268,7 +268,7 @@ func (s viewScope) text(template []protocol.ViewTemplatePiece) string {
 }
 
 func (d *Daemon) setViewCommandPhase(document tileDocument, ran protocol.ViewCommand, starting bool) bool {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	held := delivery.documents[document]
 	if held == nil || held.view == nil {

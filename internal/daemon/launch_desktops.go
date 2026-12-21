@@ -30,8 +30,8 @@ func (d *Daemon) launchDesktopResult(scope, action, requestID, kind, id string, 
 	write := setting != nil || ref != nil
 	result := protocol.LaunchDesktopResultMessage{Event: protocol.EventLaunchDesktopResult, Action: action, RequestID: requestID}
 	if kind == "automation" && write {
-		d.automationMu.Lock()
-		defer d.automationMu.Unlock()
+		d.home.automationMu.Lock()
+		defer d.home.automationMu.Unlock()
 		if member, checkErr := d.automationTargetsMember(scope, id); checkErr != nil {
 			result.Error = protocol.Ptr(checkErr.Error())
 			return result

@@ -58,12 +58,12 @@ func (s *Store) SetGardenSeedWatch(watcher who.Party, seedID string, watching bo
 		err error
 	)
 	if watching {
-		res, err = s.db.Exec(`
+		res, err = s.home.db.Exec(`
 			INSERT OR IGNORE INTO garden_seed_watches(watcher, seed_id, created_at)
 			VALUES (?, ?, ?)
 		`, watcher, seedID, now.UTC().Format(sortableTimeFormat))
 	} else {
-		res, err = s.db.Exec(`DELETE FROM garden_seed_watches WHERE watcher = ? AND seed_id = ?`,
+		res, err = s.home.db.Exec(`DELETE FROM garden_seed_watches WHERE watcher = ? AND seed_id = ?`,
 			watcher, seedID)
 	}
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Store) GardenSeedWatching(watcher who.Party, seedID string) (bool, erro
 	defer s.mu.Unlock()
 
 	var watching bool
-	if err := s.db.QueryRow(`
+	if err := s.home.db.QueryRow(`
 		SELECT EXISTS(SELECT 1 FROM garden_seed_watches WHERE watcher = ? AND seed_id = ?)
 	`, watcher, seedID).Scan(&watching); err != nil {
 		return false, fmt.Errorf("read garden seed watch: %w", err)
@@ -94,7 +94,7 @@ func (s *Store) GardenSeedWatches(seedIDs ...string) ([]SeedWatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	rows, err := s.db.Query(`SELECT watcher, seed_id FROM garden_seed_watches WHERE seed_id IN (SELECT value FROM json_each(?))`, string(ids))
+	rows, err := s.home.db.Query(`SELECT watcher, seed_id FROM garden_seed_watches WHERE seed_id IN (SELECT value FROM json_each(?))`, string(ids))
 	if err != nil {
 		return nil, fmt.Errorf("list garden seed watches: %w", err)
 	}
@@ -113,7 +113,7 @@ func (s *Store) GardenSeedWatches(seedIDs ...string) ([]SeedWatch, error) {
 func (s *Store) GardenSeedsWatchedBy(watcher who.Party) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT seed_id FROM garden_seed_watches WHERE watcher = ? ORDER BY seed_id`, watcher)
+	rows, err := s.home.db.Query(`SELECT seed_id FROM garden_seed_watches WHERE watcher = ? ORDER BY seed_id`, watcher)
 	if err != nil {
 		return nil, fmt.Errorf("list seeds watched by %s: %w", watcher, err)
 	}
@@ -159,7 +159,7 @@ func (s *Store) HandleGardenSeedEvent(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -222,7 +222,7 @@ func (s *Store) HandleGardenSeedEvent(
 func (s *Store) UnreadGardenSeedMailboxItems(to who.Address) ([]GardenSeedMailboxItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT source_id, bell_name FROM inbox_items
+	rows, err := s.home.db.Query(`SELECT source_id, bell_name FROM inbox_items
   WHERE address = ? AND kind = ? AND read_at = ''`, to.String(), inbox.SeedUpdate)
 	if err != nil {
 		return nil, fmt.Errorf("read queued Garden seed mailbox items: %w", err)
@@ -243,7 +243,7 @@ func (s *Store) UnreadGardenSeedMailboxItems(to who.Address) ([]GardenSeedMailbo
 func (s *Store) PendingGardenSeedMailboxItems() ([]GardenSeedMailboxItem, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT address, source_id, bell_name FROM inbox_items
+	rows, err := s.home.db.Query(`SELECT address, source_id, bell_name FROM inbox_items
   WHERE kind = ? AND read_at = '' ORDER BY address, source_id`, inbox.SeedUpdate)
 	if err != nil {
 		return nil, fmt.Errorf("read all queued Garden seed mailbox items: %w", err)
@@ -268,7 +268,7 @@ func (s *Store) PendingGardenSeedMailboxItems() ([]GardenSeedMailboxItem, error)
 func (s *Store) PendingGardenSeedBellNames() ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rows, err := s.db.Query(`SELECT DISTINCT bell_name FROM inbox_items
+	rows, err := s.home.db.Query(`SELECT DISTINCT bell_name FROM inbox_items
 	  WHERE kind = ? AND read_at = '' ORDER BY bell_name`, inbox.SeedUpdate)
 	if err != nil {
 		return nil, fmt.Errorf("read queued Garden seed bell definitions: %w", err)

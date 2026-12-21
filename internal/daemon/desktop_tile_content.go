@@ -86,14 +86,14 @@ func newDesktopTileDelivery() desktopTileDelivery {
 }
 
 func (d *Daemon) noteViewsChanged() {
-	d.desktopTiles.mu.Lock()
-	d.desktopTiles.viewsSeq++
-	d.desktopTiles.mu.Unlock()
+	d.home.desktopTiles.mu.Lock()
+	d.home.desktopTiles.viewsSeq++
+	d.home.desktopTiles.mu.Unlock()
 }
 
 func (d *Daemon) nudgeDesktopTileContent() {
 	select {
-	case d.desktopTiles.nudge <- struct{}{}:
+	case d.home.desktopTiles.nudge <- struct{}{}:
 	default:
 	}
 }
@@ -185,7 +185,7 @@ func desktopTileContentMessage(key desktopTileKey, document tileDocument, held *
 }
 
 func (d *Daemon) annotationsChanged(key store.HostPath, generation int) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	if held := delivery.documents[tileDocument{host: d.machineFor(key.Host).Outpost(), path: key.Path}]; held != nil && held.serial > 0 {
 		held.annotations = generation
@@ -200,7 +200,7 @@ func (d *Daemon) deliverDesktopTileContent() {
 	if d.wsHub != nil {
 		d.wsHub.ForEachClient(func(client *wsClient) { clients = append(clients, client) })
 	}
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
 	connected := map[*wsClient]bool{}
@@ -212,7 +212,7 @@ func (d *Daemon) deliverDesktopTileContent() {
 		connected[client] = true
 		d.deliverToClient(client, shown, wanted, shapedViews, unshaped)
 	}
-	d.dataSets.want(wanted)
+	d.home.dataSets.want(wanted)
 	for client := range delivery.delivered {
 		if !connected[client] {
 			delete(delivery.delivered, client)
@@ -243,7 +243,7 @@ func (d *Daemon) deliverToClient(
 	shapedViews map[tileDocument][]*protocol.ViewDocument,
 	unshaped map[tileDocument]bool,
 ) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	client.arrangementMu.Lock()
 	defer client.arrangementMu.Unlock()
 	delivered := delivery.delivered[client]
@@ -355,7 +355,7 @@ func (d *Daemon) deliverToClient(
 }
 
 func (d *Daemon) holdTileDocumentLocked(document tileDocument) *heldTileDocument {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	held := &heldTileDocument{}
 	if kept, err := d.keptViewOf(document); err != nil {
 		d.logf("tile %s: which kept view it is: %v", document.path, err)
@@ -385,7 +385,7 @@ func (delivery *desktopTileDelivery) signalHostLocked(host string) {
 }
 
 func (d *Daemon) keepTileDocumentsWatched(ctx context.Context, host string, conn *bridge.Conn) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	watcher := &tileWatcher{changed: make(chan struct{}, 1), conn: conn}
 	delivery.mu.Lock()
 	delivery.viewsSeq++
@@ -572,7 +572,7 @@ func (d *Daemon) startView(client *wsClient, profileID, desktopID, tileID string
 		return err
 	}
 	document := tile.document
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	held := delivery.documents[document]
 	var commands []store.StartedViewCommand
@@ -611,7 +611,7 @@ func callTileDocuments[R any](ctx context.Context, d *Daemon, conn *bridge.Conn,
 }
 
 func (d *Daemon) failTileDocuments(host string, err error) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	d.failTileDocumentsLocked(host, err)
 	delivery.mu.Unlock()
@@ -619,7 +619,7 @@ func (d *Daemon) failTileDocuments(host string, err error) {
 }
 
 func (d *Daemon) failTileDocumentsLocked(host string, err error) {
-	for document, held := range d.desktopTiles.documents {
+	for document, held := range d.home.desktopTiles.documents {
 		if document.host == host {
 			held.content, held.hash, held.review, held.view, held.commands, held.err = "", "", nil, nil, nil, err
 			held.serial++
@@ -631,7 +631,7 @@ func (d *Daemon) recordWrittenTileDocument(document tileDocument, content, hash 
 	if version <= 0 {
 		return
 	}
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	held := delivery.documents[document]
 	notify := false
@@ -657,7 +657,7 @@ func (d *Daemon) tileDocumentChanged(ctx context.Context, msg protocol.TileDocum
 }
 
 func (d *Daemon) tileDocumentReported(document tileDocument, version int) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	defer delivery.mu.Unlock()
 	held := delivery.documents[document]
@@ -675,7 +675,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 	held.reading = true
 	target := held.newest
 	var conn *bridge.Conn
-	if watcher := d.desktopTiles.watching[document.host]; watcher != nil {
+	if watcher := d.home.desktopTiles.watching[document.host]; watcher != nil {
 		conn = watcher.conn
 	}
 	d.life.Go("readTileDocument", func() {
@@ -689,7 +689,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		} else if answer.Error != nil {
 			err = errors.New(*answer.Error)
 		}
-		delivery := &d.desktopTiles
+		delivery := &d.home.desktopTiles
 		delivery.mu.Lock()
 		held.reading = false
 		if delivery.documents[document] == held {

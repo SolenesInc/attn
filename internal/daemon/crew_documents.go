@@ -46,8 +46,8 @@ func (d *Daemon) crewCharterGet(asker crewAsker, name string) (*protocol.CrewCha
 }
 
 func (d *Daemon) crewCharterSet(asker crewAsker, name, content, expectedToken string) (*protocol.CrewCharterSetResult, error) {
-	d.crewCharterMu.Lock()
-	defer d.crewCharterMu.Unlock()
+	d.home.crewCharterMu.Lock()
+	defer d.home.crewCharterMu.Unlock()
 
 	member, err := d.crewDocumentMember(asker, name)
 	if err != nil {

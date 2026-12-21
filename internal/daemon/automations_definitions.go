@@ -119,8 +119,8 @@ func (d *Daemon) automationApplyWithGuards(ctx context.Context, raw, profileID, 
 }
 
 func (d *Daemon) automationApplyLocked(ctx context.Context, spec automation.DefinitionSpec, canonical []byte, profileID string, guard func(*store.AutomationDefinition) error, launch *launchDesktopWrite) (*store.AutomationDefinition, error) {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
@@ -251,8 +251,8 @@ func (d *Daemon) cancelPendingAutomationRuns(definitionID int, reason string) er
 }
 
 func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definitionID int, enabled bool) (*store.AutomationDefinition, error) {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}
@@ -278,8 +278,8 @@ func (d *Daemon) automationSetEnabled(ctx context.Context, scope string, definit
 }
 
 func (d *Daemon) automationDelete(ctx context.Context, scope string, definitionID int) error {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("deadline exceeded waiting for an in-flight automation delivery: %w", err)
 	}

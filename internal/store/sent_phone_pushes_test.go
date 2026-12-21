@@ -26,7 +26,7 @@ func TestSentPhonePushesMigrationAndLifecycle(t *testing.T) {
 	defer s.Close()
 
 	var indexName string
-	if err := s.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_sent_phone_pushes_session'`).Scan(&indexName); err != nil {
+	if err := s.home.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_sent_phone_pushes_session'`).Scan(&indexName); err != nil {
 		t.Fatalf("missing idx_sent_phone_pushes_session after migration: %v", err)
 	}
 

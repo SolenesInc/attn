@@ -97,8 +97,8 @@ func (d *Daemon) programGet(p *programProcess, path []string) {
 			reply.Reason = err.Error()
 			return
 		}
-		d.moduleData.mu.Lock()
-		defer d.moduleData.mu.Unlock()
+		d.home.moduleData.mu.Lock()
+		defer d.home.moduleData.mu.Unlock()
 		tree, err := d.moduleTreeLocked(p.key.profile, manifest)
 		if err != nil {
 			reply.Reason = err.Error()

@@ -41,7 +41,7 @@ func (t annotationDraftTable) get(s *Store, key string) (annotationDraft, error)
 		"SELECT annotations_json, %s, generation, tombstone_generation, updated_at FROM %s WHERE %s = ?",
 		t.noteColumn(), t.table, t.key,
 	)
-	err := s.db.QueryRow(query, key).Scan(&annotations, &note, &generation, &tombstone, &updatedAt)
+	err := s.home.db.QueryRow(query, key).Scan(&annotations, &note, &generation, &tombstone, &updatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return annotationDraft{Annotations: "[]", Generation: 0}, nil
 	}
@@ -60,7 +60,7 @@ func (t annotationDraftTable) save(s *Store, key string, annotationsJSON string,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin %s save: %w", t.table, err)
 	}
@@ -105,7 +105,7 @@ func (t annotationDraftTable) clear(s *Store, key string, generation int, now ti
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin %s clear: %w", t.table, err)
 	}
@@ -148,7 +148,7 @@ func (t annotationDraftTable) delete(s *Store, key string) error {
 	defer s.mu.Unlock()
 
 	query := fmt.Sprintf("DELETE FROM %s WHERE %s = ?", t.table, t.key)
-	if _, err := s.db.Exec(query, key); err != nil {
+	if _, err := s.home.db.Exec(query, key); err != nil {
 		return fmt.Errorf("failed to delete %s draft: %w", t.table, err)
 	}
 	return nil

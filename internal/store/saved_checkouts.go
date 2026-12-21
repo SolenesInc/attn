@@ -76,10 +76,11 @@ func scanSavedCheckout(scan func(...any) error) (SavedCheckout, error) {
 	return saved, nil
 }
 
-func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+func (m *MachineStore) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
 		return errNoDatabase
 	}
 	at := now.UTC().Format(time.RFC3339Nano)
@@ -87,12 +88,12 @@ func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.machineSQL().Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, owner_profile, created_at, updated_at)
+	_, err = db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, owner_profile, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, saved.Plugins.column(), string(setup), saved.Owner, at, at)
 	return err
 }
 
-func (s *Store) RecordSavedCheckout(saved SavedCheckout, now time.Time) error {
+func (m *MachineStore) RecordSavedCheckout(saved SavedCheckout, now time.Time) error {
 	ignored, err := json.Marshal(saved.Ignored)
 	if err != nil {
 		return err
@@ -100,17 +101,18 @@ func (s *Store) RecordSavedCheckout(saved SavedCheckout, now time.Time) error {
 	if saved.Ignored == nil {
 		ignored = []byte("[]")
 	}
-	return s.updateSavedCheckout(`UPDATE saved_checkouts SET git_commit = ?, head = ?, git_dir = ?, ignored = ?, updated_at = ? WHERE generation = ?`,
+	return m.updateSavedCheckout(`UPDATE saved_checkouts SET git_commit = ?, head = ?, git_dir = ?, ignored = ?, updated_at = ? WHERE generation = ?`,
 		saved.Commit, saved.Head, saved.GitDir, string(ignored), now.UTC().Format(time.RFC3339Nano), saved.Generation)
 }
 
-func (s *Store) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase, failure string, now time.Time) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+func (m *MachineStore) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase, failure string, now time.Time) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
 		return false, errNoDatabase
 	}
-	result, err := s.machineSQL().Exec(`UPDATE saved_checkouts SET phase = ?, failure = ?, updated_at = ? WHERE generation = ? AND phase = ?`,
+	result, err := db.Exec(`UPDATE saved_checkouts SET phase = ?, failure = ?, updated_at = ? WHERE generation = ? AND phase = ?`,
 		to, failure, now.UTC().Format(time.RFC3339Nano), generation, from)
 	if err != nil {
 		return false, err
@@ -119,41 +121,43 @@ func (s *Store) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase
 	return moved == 1, err
 }
 
-func (s *Store) NoteSavedCheckoutFailure(generation, failure string, now time.Time) error {
-	return s.updateSavedCheckout(`UPDATE saved_checkouts SET failure = ?, updated_at = ? WHERE generation = ?`,
+func (m *MachineStore) NoteSavedCheckoutFailure(generation, failure string, now time.Time) error {
+	return m.updateSavedCheckout(`UPDATE saved_checkouts SET failure = ?, updated_at = ? WHERE generation = ?`,
 		failure, now.UTC().Format(time.RFC3339Nano), generation)
 }
 
-func (s *Store) ForgetSavedCheckout(generation string) error {
-	return s.updateSavedCheckout(`DELETE FROM saved_checkouts WHERE generation = ?`, generation)
+func (m *MachineStore) ForgetSavedCheckout(generation string) error {
+	return m.updateSavedCheckout(`DELETE FROM saved_checkouts WHERE generation = ?`, generation)
 }
 
-func (s *Store) SetSavedCheckoutOwner(generation, ownerProfile string, now time.Time) error {
-	return s.updateSavedCheckout(`UPDATE saved_checkouts SET owner_profile = ?, updated_at = ? WHERE generation = ?`,
+func (m *MachineStore) SetSavedCheckoutOwner(generation, ownerProfile string, now time.Time) error {
+	return m.updateSavedCheckout(`UPDATE saved_checkouts SET owner_profile = ?, updated_at = ? WHERE generation = ?`,
 		ownerProfile, now.UTC().Format(time.RFC3339Nano), generation)
 }
 
-func (s *Store) updateSavedCheckout(query string, args ...any) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+func (m *MachineStore) updateSavedCheckout(query string, args ...any) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
 		return errNoDatabase
 	}
-	_, err := s.machineSQL().Exec(query, args...)
+	_, err := db.Exec(query, args...)
 	return err
 }
 
-func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
-	return s.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
+func (m *MachineStore) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
+	return m.querySavedCheckouts(`WHERE path = ? OR (main_repo = ? AND branch = ?)`, path, mainRepo, branch)
 }
 
-func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+func (m *MachineStore) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
 		return nil, errNoDatabase
 	}
-	tx, err := s.machineSQL().Begin()
+	tx, err := db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -194,17 +198,18 @@ func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]st
 	return superseded, tx.Commit()
 }
 
-func (s *Store) UnsettledSavedCheckouts() ([]SavedCheckout, error) {
-	return s.querySavedCheckouts(`WHERE phase IN (?, ?)`, SavedCheckoutSaving, SavedCheckoutRestoring)
+func (m *MachineStore) UnsettledSavedCheckouts() ([]SavedCheckout, error) {
+	return m.querySavedCheckouts(`WHERE phase IN (?, ?)`, SavedCheckoutSaving, SavedCheckoutRestoring)
 }
 
-func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if s.db == nil {
+func (m *MachineStore) querySavedCheckouts(where string, args ...any) ([]SavedCheckout, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	db := m.sql()
+	if db == nil {
 		return nil, nil
 	}
-	rows, err := s.machineSQL().Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts `+where+` ORDER BY created_at, generation`, args...)
+	rows, err := db.Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts `+where+` ORDER BY created_at, generation`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -220,9 +225,49 @@ func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout,
 	return out, rows.Err()
 }
 
-func (s *Store) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {
+func (m *MachineStore) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {
 	if mainRepo == "" {
-		return s.querySavedCheckouts(``)
+		return m.querySavedCheckouts(``)
 	}
-	return s.querySavedCheckouts(`WHERE main_repo = ?`, mainRepo)
+	return m.querySavedCheckouts(`WHERE main_repo = ?`, mainRepo)
+}
+
+func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
+	return s.machine.BeginSavingCheckout(saved, now)
+}
+
+func (s *Store) RecordSavedCheckout(saved SavedCheckout, now time.Time) error {
+	return s.machine.RecordSavedCheckout(saved, now)
+}
+
+func (s *Store) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase, failure string, now time.Time) (bool, error) {
+	return s.machine.MoveSavedCheckout(generation, from, to, failure, now)
+}
+
+func (s *Store) NoteSavedCheckoutFailure(generation, failure string, now time.Time) error {
+	return s.machine.NoteSavedCheckoutFailure(generation, failure, now)
+}
+
+func (s *Store) ForgetSavedCheckout(generation string) error {
+	return s.machine.ForgetSavedCheckout(generation)
+}
+
+func (s *Store) SetSavedCheckoutOwner(generation, ownerProfile string, now time.Time) error {
+	return s.machine.SetSavedCheckoutOwner(generation, ownerProfile, now)
+}
+
+func (s *Store) SavedCheckoutsFor(mainRepo, path, branch string) ([]SavedCheckout, error) {
+	return s.machine.SavedCheckoutsFor(mainRepo, path, branch)
+}
+
+func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]string, error) {
+	return s.machine.MarkSavedCheckoutRemoved(generation, now)
+}
+
+func (s *Store) UnsettledSavedCheckouts() ([]SavedCheckout, error) {
+	return s.machine.UnsettledSavedCheckouts()
+}
+
+func (s *Store) SavedCheckouts(mainRepo string) ([]SavedCheckout, error) {
+	return s.machine.SavedCheckouts(mainRepo)
 }

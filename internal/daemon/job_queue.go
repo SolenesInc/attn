@@ -45,9 +45,9 @@ const (
 
 func (d *Daemon) jobQueueRole() jobQueueRole {
 	switch {
-	case d.homeMoveIdle() != "":
+	case d.home.IdleReason() != "":
 		return jobQueueStopped
-	case d.runsHomeRole():
+	case d.home.Active():
 		return jobQueueHome
 	}
 	return jobQueueOutpost

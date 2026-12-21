@@ -33,7 +33,7 @@ func (d *Daemon) analyticsEnabled() bool {
 	if !d.on(setting.AnalyticsEnabled) {
 		return false
 	}
-	return d.runsHomeRole() || (!d.enrollmentStatus().IsHome() && d.setting(setting.AnalyticsSubjectSecret) != "")
+	return d.home.Active() || (!d.enrollmentStatus().IsHome() && d.setting(setting.AnalyticsSubjectSecret) != "")
 }
 
 func (d *Daemon) analyticsCopySource() string {
@@ -44,8 +44,8 @@ func (d *Daemon) analyticsSecret() ([]byte, error) {
 	if !d.enrollmentStatus().IsHome() {
 		return hex.DecodeString(d.setting(setting.AnalyticsSubjectSecret))
 	}
-	if !d.runsHomeRole() {
-		return nil, errors.New(d.homeMoveIdle())
+	if refusal := d.home.Refusal("not running as home"); refusal != "" {
+		return nil, errors.New(refusal)
 	}
 	secret, err := ensureAnalyticsSecret(d.dataRoot)
 	if err != nil {
@@ -185,7 +185,7 @@ func (d *Daemon) sendAnalyticsStatusWSResult(client *wsClient, msg *protocol.Get
 		if !status.LastSentAt.IsZero() {
 			result.LastSentAt = protocol.Ptr(status.LastSentAt.UTC().Format(time.RFC3339Nano))
 		}
-		if refusal := d.analyticsUpload.lastRefusal(); refusal != "" {
+		if refusal := d.home.analyticsUpload.lastRefusal(); refusal != "" {
 			result.LastRefusal = &refusal
 		}
 		result.IngestURL = config.AnalyticsIngestURL()

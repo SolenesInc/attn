@@ -18,7 +18,7 @@ func TestBackfillDispatchMachineMigrationRecordsSessionHostAndLeavesOrphansUnkno
 		t.Fatal(err)
 	}
 	profile, _ := mustCreateProfile(t, old, "Work")
-	if _, err := old.db.Exec(`
+	if _, err := old.home.db.Exec(`
 INSERT INTO sessions(id,user_label,directory,created_at,profile_id,host,closed_at) VALUES
  ('home-open','Home open','/work/home','',?,'',''),
  ('home-closed','Home closed','/work/home-old','',?,'','2026-11-18T10:00:00Z'),
@@ -27,7 +27,7 @@ INSERT INTO sessions(id,user_label,directory,created_at,profile_id,host,closed_a
 `, profile.ID, profile.ID, profile.ID, profile.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := transactWritingCopies(context.Background(), old.db, func(tx *sql.Tx) error {
+	if err := transactWritingCopies(context.Background(), old.home.db, func(tx *sql.Tx) error {
 		_, execErr := tx.Exec(`
 INSERT INTO sessions(id,user_label,directory,created_at,profile_id,host,copied_from,closed_at) VALUES
  ('copied-outpost','Copied outpost','/home/user/local','',?,'outpost-far','d-home','')

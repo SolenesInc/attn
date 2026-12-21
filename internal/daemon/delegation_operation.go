@@ -211,13 +211,20 @@ func (d *Daemon) startDelegationForeground(ctx context.Context, msg *protocol.De
 }
 
 func (d *Daemon) runDelegationOperation(id string) {
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		return
+	}
 	if !d.beginDelegationRun(id) {
 		return
 	}
 	defer d.endDelegationRun(id)
 	select {
 	case <-d.recoverySettledSignal():
-	case <-d.life.Done():
+	case <-homeCtx.Done():
+		return
+	}
+	if homeCtx.Err() != nil {
 		return
 	}
 	record, err := d.store.GetDelegationOperation(id)
@@ -233,7 +240,10 @@ func (d *Daemon) runDelegationOperation(id string) {
 		d.finishDelegationFailure(id, err)
 		return
 	}
-	if err := d.waitForDelegationHost(id, target.Host); err != nil {
+	if err := d.waitForDelegationHost(homeCtx, id, target.Host); err != nil {
+		if homeCtx.Err() != nil {
+			return
+		}
 		d.finishDelegationFailure(id, err)
 		return
 	}
@@ -242,20 +252,20 @@ func (d *Daemon) runDelegationOperation(id string) {
 		return
 	}
 	defer release()
-	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(homeCtx, func(protection foregroundCleanupProtection) error {
 		d.runDelegationOperationProtected(protection, record)
 		return nil
 	})
 }
 
-func (d *Daemon) waitForDelegationHost(id, host string) error {
+func (d *Daemon) waitForDelegationHost(homeCtx context.Context, id, host string) error {
 	if d.machineFor(host).IsLocal() {
 		return nil
 	}
 	name := host
 	reported := false
 	for {
-		r := &d.outposts
+		r := &d.home.outposts
 		r.mu.Lock()
 		if r.changed == nil {
 			r.changed = make(chan struct{})
@@ -287,8 +297,8 @@ func (d *Daemon) waitForDelegationHost(id, host string) error {
 			reported = true
 		}
 		select {
-		case <-d.life.Done():
-			return d.life.Context().Err()
+		case <-homeCtx.Done():
+			return homeCtx.Err()
 		case <-changed:
 		}
 	}
@@ -513,22 +523,22 @@ func (d *Daemon) persistDelegationTerminal(id string, state protocol.DelegationO
 }
 
 func (d *Daemon) beginDelegationRun(id string) bool {
-	d.delegationMu.Lock()
-	defer d.delegationMu.Unlock()
-	if d.delegationRunning == nil {
-		d.delegationRunning = make(map[string]bool)
+	d.home.delegationMu.Lock()
+	defer d.home.delegationMu.Unlock()
+	if d.home.delegationRunning == nil {
+		d.home.delegationRunning = make(map[string]bool)
 	}
-	if d.delegationRunning[id] {
+	if d.home.delegationRunning[id] {
 		return false
 	}
-	d.delegationRunning[id] = true
+	d.home.delegationRunning[id] = true
 	return true
 }
 
 func (d *Daemon) endDelegationRun(id string) {
-	d.delegationMu.Lock()
-	delete(d.delegationRunning, id)
-	d.delegationMu.Unlock()
+	d.home.delegationMu.Lock()
+	delete(d.home.delegationRunning, id)
+	d.home.delegationMu.Unlock()
 }
 
 func delegationSettled(operation *protocol.DelegationOperation) bool {

@@ -14,7 +14,7 @@ func TestUpgradeKeepsTheCopyNameAKnownNotebookFolderAlreadyHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := "/home/someone/Attn Notebook"
-	if _, err := s.db.Exec(`INSERT INTO notebook_folders (id, folder_key, root_path, created_at) VALUES ('notebook-d-1-0011aabb', '0011aabb', ?, '2026-01-01T00:00:00Z')`, root); err != nil {
+	if _, err := s.home.db.Exec(`INSERT INTO notebook_folders (id, folder_key, root_path, created_at) VALUES ('notebook-d-1-0011aabb', '0011aabb', ?, '2026-01-01T00:00:00Z')`, root); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {

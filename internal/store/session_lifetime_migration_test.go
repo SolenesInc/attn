@@ -27,7 +27,7 @@ func TestUpgradeKeepsEverySessionsConversationWhereItRan(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range saved {
-		if _, err := old.db.Exec(`INSERT INTO sessions(id,user_label,directory,agent,link) VALUES(?,'s','/tmp',?,?)`, s.id, s.agent, s.link); err != nil {
+		if _, err := old.home.db.Exec(`INSERT INTO sessions(id,user_label,directory,agent,link) VALUES(?,'s','/tmp',?,?)`, s.id, s.agent, s.link); err != nil {
 			t.Fatal(err)
 		}
 	}

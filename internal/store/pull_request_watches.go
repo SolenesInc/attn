@@ -58,10 +58,10 @@ func (s *Store) WatchPullRequest(rec SessionPullRequestRecord, to who.Address, m
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, false, errors.New("store has no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, false, err
 	}
@@ -122,10 +122,10 @@ func (s *Store) WatchPullRequest(rec SessionPullRequestRecord, to who.Address, m
 func (s *Store) StopPullRequestWatch(to who.Address, prID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("store has no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -147,10 +147,10 @@ func (s *Store) StopPullRequestWatch(to who.Address, prID string) (bool, error) 
 func (s *Store) MovePullRequestWatch(from, to who.Address, prID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("store has no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -208,10 +208,10 @@ func clearUnreadPullRequestStateItems(tx *sql.Tx, to who.Address, prID string) e
 func (s *Store) PullRequestWatches() []PullRequestWatch {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT ` + pullRequestWatchColumns + ` FROM pull_request_watches ORDER BY pr_id, created_at, session_id`)
+	rows, err := s.home.db.Query(`SELECT ` + pullRequestWatchColumns + ` FROM pull_request_watches ORDER BY pr_id, created_at, session_id`)
 	if err != nil {
 		return nil
 	}
@@ -223,10 +223,10 @@ func (s *Store) PullRequestWatches() []PullRequestWatch {
 func (s *Store) PullRequestWatch(to who.Address, prID string) (PullRequestWatch, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return PullRequestWatch{}, false
 	}
-	watch, err := scanPullRequestWatch(s.db.QueryRow(`SELECT `+pullRequestWatchColumns+` FROM pull_request_watches WHERE address=? AND pr_id=?`, to.String(), prID))
+	watch, err := scanPullRequestWatch(s.home.db.QueryRow(`SELECT `+pullRequestWatchColumns+` FROM pull_request_watches WHERE address=? AND pr_id=?`, to.String(), prID))
 	return watch, err == nil
 }
 
@@ -255,10 +255,10 @@ func (s *Store) PullRequestWatchesToWaitingSeeds() (map[string][]WatchedPullRequ
 func (s *Store) watchedPullRequests(where string, args ...any) ([]WatchedPullRequest, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("store has no database")
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+qualifiedColumns("w", pullRequestWatchColumns)+`, `+qualifiedColumns("pr", sessionPullRequestColumns)+`
 		FROM pull_request_watches w
 		JOIN session_pull_requests pr ON pr.session_id=w.session_id AND pr.pr_id=w.pr_id
@@ -287,10 +287,10 @@ func (s *Store) watchedPullRequests(where string, args ...any) ([]WatchedPullReq
 func (s *Store) WatchedSessionPullRequests() []SessionPullRequestRecord {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT ` + sessionPullRequestColumns + ` FROM session_pull_requests pr
 		WHERE EXISTS(SELECT 1 FROM pull_request_watches w WHERE w.session_id=pr.session_id AND w.pr_id=pr.pr_id)
 		ORDER BY pr.created_at DESC, pr.rowid DESC`)
@@ -305,7 +305,7 @@ func (s *Store) WatchedSessionPullRequests() []SessionPullRequestRecord {
 func (s *Store) SessionPullRequestSessionIDs(prID string) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT session_id FROM session_pull_requests WHERE pr_id=? ORDER BY session_id`, prID)
+	rows, err := s.home.db.Query(`SELECT session_id FROM session_pull_requests WHERE pr_id=? ORDER BY session_id`, prID)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +345,7 @@ func (s *Store) ReconcilePullRequestWatch(update PullRequestWatchReconcile) ([]I
 	if err != nil {
 		return nil, false, err
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -433,7 +433,7 @@ func (s *Store) ReconcilePullRequestWatch(update PullRequestWatchReconcile) ([]I
 func (s *Store) RecordPullRequestWatchFailure(to who.Address, sessionID protocol.SessionID, prID string, createdAt string, mode prreadiness.Mode, reviewer, message string, outage *inbox.Item, at time.Time) (*InboxDelivery, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}

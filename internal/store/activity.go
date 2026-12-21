@@ -20,7 +20,7 @@ func (s *Store) GetSessionActivity(id protocol.SessionID) SessionActivity {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		session, ok := s.sessions[id]
 		if !ok {
 			return SessionActivity{}
@@ -71,7 +71,7 @@ func (s *Store) updateSessionActivity(id protocol.SessionID, resumeID *string, l
 		stamp = at.UTC().Format(docstore.TimeFormat)
 	}
 
-	if s.db == nil {
+	if s.home.db == nil {
 		if resumeID != nil && *resumeID != "" {
 			return false
 		}
@@ -97,7 +97,7 @@ func (s *Store) updateSessionActivity(id protocol.SessionID, resumeID *string, l
 		query += ` AND resume_session_id = ?`
 		args = append(args, *resumeID)
 	}
-	result, err := s.db.Exec(query, args...)
+	result, err := s.home.db.Exec(query, args...)
 	if err != nil {
 		log.Printf("[store] UpdateSessionActivity: failed for session %s: %v", id, err)
 		return false
@@ -119,7 +119,7 @@ func (s *Store) setSessionActivityCursor(id protocol.SessionID, resumeID *string
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		if resumeID != nil && *resumeID != "" {
 			return false
 		}
@@ -143,7 +143,7 @@ func (s *Store) setSessionActivityCursor(id protocol.SessionID, resumeID *string
 		query += ` AND resume_session_id = ?`
 		args = append(args, *resumeID)
 	}
-	result, err := s.db.Exec(query, args...)
+	result, err := s.home.db.Exec(query, args...)
 	if err != nil {
 		log.Printf("[store] SetSessionActivityCursor: failed for session %s: %v", id, err)
 		return false

@@ -444,7 +444,7 @@ func (d *Daemon) ensureEventBus() {
 	if d.store != nil {
 		backing = d.newSQLBusStore()
 	}
-	d.attention.lastFactAt, _ = d.store.NewestBusEventAt()
+	d.home.attention.lastFactAt, _ = d.store.NewestBusEventAt()
 	d.eventBus = bus.New(bus.Options{
 		Store:       backing,
 		Log:         d.logf,
@@ -463,13 +463,13 @@ func (d *Daemon) ensureEventBus() {
 	d.subscribeAttentionFacts()
 	d.subscribeDocumentFacts()
 	d.subscribeSessionPullRequestFacts()
-	d.gardenSeedEventConsumerErr = d.registerGardenSeedEventConsumer()
+	d.home.gardenSeedEventConsumerErr = d.registerGardenSeedEventConsumer()
 }
 
 func (d *Daemon) startEventBus() error {
 	d.ensureEventBus()
-	if d.gardenSeedEventConsumerErr != nil {
-		return d.gardenSeedEventConsumerErr
+	if d.home.gardenSeedEventConsumerErr != nil {
+		return d.home.gardenSeedEventConsumerErr
 	}
 	if err := d.validatePendingGardenSeedBells(); err != nil {
 		return err
@@ -477,14 +477,14 @@ func (d *Daemon) startEventBus() error {
 	if err := d.eventBus.Start(); err != nil {
 		return err
 	}
-	d.gardenSeedEventConsumerStarted = true
+	d.home.gardenSeedEventConsumerStarted = true
 	return nil
 }
 
 func (d *Daemon) stopEventBus() {
-	if d.inboxUnsubscribe != nil {
-		d.inboxUnsubscribe()
-		d.inboxUnsubscribe = nil
+	if d.home.inboxUnsubscribe != nil {
+		d.home.inboxUnsubscribe()
+		d.home.inboxUnsubscribe = nil
 	}
 	d.unsubscribeMonitorPolicyFacts()
 	d.unsubscribeBotTurns()
@@ -502,7 +502,7 @@ func (d *Daemon) stopEventBus() {
 	if d.eventBus != nil {
 		d.eventBus.Stop()
 	}
-	d.gardenSeedEventConsumerStarted = false
+	d.home.gardenSeedEventConsumerStarted = false
 }
 
 func (d *Daemon) projectToClients(ev bus.Event) {

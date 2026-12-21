@@ -11,11 +11,11 @@ import (
 func (s *Store) ProfileSetting(profileID, key string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ""
 	}
 	var value string
-	if err := s.db.QueryRow(`SELECT value FROM profile_settings WHERE profile_id = ? AND key = ?`, profileID, key).Scan(&value); err != nil {
+	if err := s.home.db.QueryRow(`SELECT value FROM profile_settings WHERE profile_id = ? AND key = ?`, profileID, key).Scan(&value); err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("[store] read profile setting %q of %s: %v", key, profileID, err)
 		}
@@ -28,10 +28,10 @@ func (s *Store) LiveProfileSettingValues(key string) (map[string]string, error) 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	values := map[string]string{}
-	if s.db == nil {
+	if s.home.db == nil {
 		return values, nil
 	}
-	rows, err := s.db.Query(`SELECT ps.profile_id, ps.value FROM profile_settings ps JOIN profiles p ON p.id = ps.profile_id WHERE ps.key = ? AND p.deleted_at = ''`, key)
+	rows, err := s.home.db.Query(`SELECT ps.profile_id, ps.value FROM profile_settings ps JOIN profiles p ON p.id = ps.profile_id WHERE ps.key = ? AND p.deleted_at = ''`, key)
 	if err != nil {
 		return nil, fmt.Errorf("read profile setting %q: %w", key, err)
 	}
@@ -58,10 +58,10 @@ func (s *Store) SetProfileSetting(profileID, key, value string, facts ...BusEven
 func (s *Store) SetProfileSettings(profileID string, changes []ProfileSettingChange, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("settings database is unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

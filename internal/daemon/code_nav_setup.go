@@ -177,7 +177,7 @@ func (d *Daemon) delegationFallbackReady() bool {
 }
 
 func (d *Daemon) reviewsOfRepositoryChanged(host, repository string) {
-	delivery := &d.desktopTiles
+	delivery := &d.home.desktopTiles
 	delivery.mu.Lock()
 	for document, held := range delivery.documents {
 		if document.host == host && held.serial > 0 && held.review != nil && held.review.Repository == repository {

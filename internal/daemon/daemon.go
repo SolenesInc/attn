@@ -50,7 +50,6 @@ import (
 	"github.com/victorarias/attn/internal/layouttree"
 	"github.com/victorarias/attn/internal/logging"
 	"github.com/victorarias/attn/internal/machinevitals"
-	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/pathutil"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -63,7 +62,6 @@ import (
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/unixsock"
 	"github.com/victorarias/attn/internal/who"
-	"github.com/victorarias/brout/gateway"
 )
 
 type workerReconcileReport struct {
@@ -117,155 +115,108 @@ const (
 )
 
 type Daemon struct {
-	monitorsOnce            sync.Once
-	monitorState            *monitorIndex
-	outposts                outpostsRuntime
-	releases                releaseAvailability
-	homeUpdate              homeUpdateNotice
-	updateRuns              updateRuns
-	outpost                 outpostRuntime
-	homeGateway             homeGatewayConns
-	phones                  phonesRuntime
-	senders                 senderPairings
-	recentFileStat          func(string) (os.FileInfo, error)
-	recentFilePruneGate     chan struct{}
-	socketPath              string
-	pidPath                 string
-	run                     daemonRun
-	pidFile                 *os.File
-	dataRoot                string
-	daemonInstanceID        string
-	clientToken             string
-	agentKey                agentKey
-	agentToolSet            agentToolServers
-	store                   *store.Store
-	gardenSeeds             store.DocumentsMemo[gardenSeeds]
-	gardenBeds              store.DocumentsMemo[gardenBeds]
-	gardenBedsMu            sync.Mutex
-	prRefreshMu             sync.Mutex
-	launchFetch             launchFetch
-	prDetailFetches         prDetailFetches
-	automationMu            sync.Mutex
-	automationLaunchResults sync.Map
-	automationLaunchWaits   sync.Map
-	repositoryStores        repositoryStores
-	wsWriteTimeout          time.Duration
-	wsPingInterval          time.Duration
-	wsPingTimeout           time.Duration
-	listener                net.Listener
-	httpServer              *http.Server
-	httpListener            net.Listener
-	httpHandler             http.Handler
-	diagServer              *diag.Server
-	diagListener            net.Listener
-	harnessWSListenerFD     string
-	harnessDiagListenerFD   string
-	startedByHomeUnit       bool
-	wsHub                   *wsHub
-	startedAt               time.Time
-	analyticsUpload         analyticsUpload
-	analyticsOnSince        atomic.Pointer[time.Time]
-	appIdentity             atomic.Pointer[appIdentity]
-	departedPresentUntil    time.Time
-	presenceMu              sync.RWMutex
-	crewCharterMu           sync.Mutex
-	life                    lifetime
-	stopOnce                sync.Once
-	logger                  *logging.Logger
-	debugLogging            bool
-	ghRegistry              *github.ClientRegistry
-	repositoryIndex         git.CloneIndex
-	repositoryScanMu        sync.Mutex
-	scanningRepositories    *sharedCalls[string, protocol.RepositoryScan]
-	lastScans               map[string]protocol.MachineClones
-	reopenGitMu             sync.Mutex
-	sessionDirectories      sessionDirectories
-	checkoutCoord           checkoutCoordinator
-	returningWorktrees      *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
-	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
-	gitExec                 gitExecutor
-	worktreeMaintenance     worktreeMaintenanceCoordinator
-	worktreeCreators        worktreeCreators
-	warnings                []protocol.DaemonWarning
-	warningsMu              sync.RWMutex
-	ptyBackend              ptybackend.Backend
-	sharedPTYHost           *ptybackend.WorkerBackend
-	harnessHostBinary       string
-	chatAgents              chatAgents
-	upgradingMu             sync.Mutex
-	upgradingWorkers        map[harness.TerminalID]chan struct{}
-	ptyRecovered            chan struct{}
-	monitorTerminalsDirty   atomic.Bool
+	monitorsOnce          sync.Once
+	monitorState          *monitorIndex
+	releases              releaseAvailability
+	homeUpdate            homeUpdateNotice
+	updateRuns            updateRuns
+	outpost               outpostRuntime
+	recentFileStat        func(string) (os.FileInfo, error)
+	recentFilePruneGate   chan struct{}
+	socketPath            string
+	pidPath               string
+	run                   daemonRun
+	pidFile               *os.File
+	dataRoot              string
+	daemonInstanceID      string
+	clientToken           string
+	agentKey              agentKey
+	agentToolSet          agentToolServers
+	store                 *store.Store
+	repositoryStores      repositoryStores
+	wsWriteTimeout        time.Duration
+	wsPingInterval        time.Duration
+	wsPingTimeout         time.Duration
+	listener              net.Listener
+	httpServer            *http.Server
+	httpListener          net.Listener
+	httpHandler           http.Handler
+	diagServer            *diag.Server
+	diagListener          net.Listener
+	harnessWSListenerFD   string
+	harnessDiagListenerFD string
+	startedByHomeUnit     bool
+	wsHub                 *wsHub
+	startedAt             time.Time
+	analyticsOnSince      atomic.Pointer[time.Time]
+	appIdentity           atomic.Pointer[appIdentity]
+	departedPresentUntil  time.Time
+	presenceMu            sync.RWMutex
+	life                  lifetime
+	stopOnce              sync.Once
+	logger                *logging.Logger
+	debugLogging          bool
+	ghRegistry            *github.ClientRegistry
+	repositoryIndex       git.CloneIndex
+	repositoryScanMu      sync.Mutex
+	scanningRepositories  *sharedCalls[string, protocol.RepositoryScan]
+	lastScans             map[string]protocol.MachineClones
+	reopenGitMu           sync.Mutex
+	sessionDirectories    sessionDirectories
+	checkoutCoord         checkoutCoordinator
+	returningWorktrees    *sharedCalls[protocol.SessionID, protocol.ReopenWorktreeResult]
+	reopenBranches        *sharedCalls[reopenBranchKey, branchInspection]
+	gitExec               gitExecutor
+	worktreeMaintenance   worktreeMaintenanceCoordinator
+	worktreeCreators      worktreeCreators
+	warnings              []protocol.DaemonWarning
+	warningsMu            sync.RWMutex
+	ptyBackend            ptybackend.Backend
+	sharedPTYHost         *ptybackend.WorkerBackend
+	harnessHostBinary     string
+	chatAgents            chatAgents
+	upgradingMu           sync.Mutex
+	upgradingWorkers      map[harness.TerminalID]chan struct{}
+	ptyRecovered          chan struct{}
+	monitorTerminalsDirty atomic.Bool
 
 	sessionTitleExec func(ctx context.Context, session *protocol.Session, conversation string) (string, error)
 
-	seedFileMu                  sync.Mutex
-	harnessModelQueries         singleflight.Group
-	harnessModelCatalogs        sync.Map
-	delegationMu                sync.Mutex
-	delegationRunning           map[string]bool
-	routingMu                   sync.Mutex
-	routingPicks                map[string]int
-	delegationCheckoutMu        sync.Mutex
-	delegationWaitsForFirstTurn bool
-	launchWatchMu               sync.Mutex
-	launchWatches               map[protocol.SessionID]*launchWatch
-	recoveredLaunches           map[protocol.SessionID]*launchWatch
-	typedCommands               sync.Map
-	terminalExitIntentMu        sync.Mutex
-	terminalExitIntents         map[harness.TerminalID]terminalExitIntent
-	replacedRuntimes            map[harness.TerminalID][]string
+	harnessModelQueries  singleflight.Group
+	harnessModelCatalogs sync.Map
+	typedCommands        sync.Map
+	terminalExitIntentMu sync.Mutex
+	terminalExitIntents  map[harness.TerminalID]terminalExitIntent
+	replacedRuntimes     map[harness.TerminalID][]string
 
 	sessionLifecycles  sessionLifecycleCoordinator
 	pendingAdoptionsMu sync.Mutex
 	pendingAdoptions   map[pendingAdoptionKey]harness.Adoption
 	terminalEndLocks   sessionLocks
 
-	terminalsOnce               sync.Once
-	ptySizes                    terminalSizes
-	routerOnce                  sync.Once
-	commandsOnce                sync.Once
-	commands                    *command.Layer
-	routes                      *Router
-	terminalState               *terminalRegistry
-	listenAgentSocket           func(path string) (net.Listener, error)
-	tenderResumes               tenderResumeLedger
-	compactions                 compactionLedger
-	attention                   attentionCheckpoints
-	brout                       *gateway.Gateway
-	broutServer                 http.Handler
-	broutLoad                   broutLoad
-	broutEndpoint               broutEndpoint
-	homeReports                 homeReportQueue
-	returned                    returnedInputs
-	clientCommands              map[string]registeredClientCommand
-	socketCommands              map[string]func(ctx context.Context, msg any) protocol.Response
-	catalogCommands             map[string]command.Handler
-	profileSnapshots            []harness.ProfileSnapshot
-	couriers                    *courier.Couriers
-	builtins                    []harness.Harness
-	pluginHarnesses             builtin.PluginHarnesses
-	attachmentMu                sync.Mutex
-	inboxMu                     sync.Mutex
-	mailboxWakes                map[who.Address]*mailboxWake
-	doorbells                   map[protocol.SessionID]*doorbell
-	inboxUnsubscribe            func()
-	monitorPolicyUnsubscribe    func()
-	botTurnsUnsubscribe         func()
-	chatConfigUnsubscribe       func()
-	askTerminalsUnsubscribe     func()
-	dataSetsUnsubscribe         func()
-	askTerminalsUnsettled       atomic.Bool
-	moveCheckTerminalsMu        sync.Mutex
-	moveCheckTerminalsPending   map[protocol.TerminalID]string
-	moveCheckTerminalsUnsettled atomic.Bool
-	crewStartMu                 sync.Mutex
-	crewExitedMu                sync.Mutex
-	crewExitedSessions          map[string]string
-	supportInputTraceOnce       sync.Once
-	supportInputTrace           *supportInputTraceRing
-
-	emptyDesktops emptyDesktopRemoval
+	terminalsOnce            sync.Once
+	ptySizes                 terminalSizes
+	routerOnce               sync.Once
+	commandsOnce             sync.Once
+	commands                 *command.Layer
+	routes                   *Router
+	terminalState            *terminalRegistry
+	listenAgentSocket        func(path string) (net.Listener, error)
+	compactions              compactionLedger
+	broutEndpoint            broutEndpoint
+	homeReports              homeReportQueue
+	returned                 returnedInputs
+	clientCommands           map[string]registeredClientCommand
+	socketCommands           map[string]func(ctx context.Context, msg any) protocol.Response
+	catalogCommands          map[string]command.Handler
+	profileSnapshots         []harness.ProfileSnapshot
+	couriers                 *courier.Couriers
+	builtins                 []harness.Harness
+	pluginHarnesses          builtin.PluginHarnesses
+	monitorPolicyUnsubscribe func()
+	chatConfigUnsubscribe    func()
+	supportInputTraceOnce    sync.Once
+	supportInputTrace        *supportInputTraceRing
 
 	modelCallsRunning modelCallsRunning
 	modelCallSpare    modelCallSpare
@@ -282,11 +233,6 @@ type Daemon struct {
 	folderWatch         func(*stepclock.Clock, string, func(), func(error)) *notebook.FolderWatcher
 	clock               *stepclock.Clock
 	vitals              *machinevitals.Sampler
-	modules             *modules.Store
-	moduleData          moduleData
-	surfaces            sessionSurfaces
-	programsOnce        sync.Once
-	programs            *modulePrograms
 	processes           *machinevitals.Processes
 	rootWatchers        map[fsWatchKey]*notebook.Watcher
 	fsMu                sync.Mutex
@@ -294,7 +240,6 @@ type Daemon struct {
 	fsWatchMu           sync.Mutex
 	fsWatchRefs         map[fsWatchKey]map[*wsClient]int
 	pendingInitialWS    map[*wsClient]struct{}
-	gitHubHostsKnown    chan struct{}
 	startedOnce         sync.Once
 	startedCh           chan struct{}
 	plugins             *pluginRegistry
@@ -318,83 +263,40 @@ type Daemon struct {
 
 	openTileMu sync.Mutex
 
-	desktopTiles     desktopTileDelivery
-	scriptReports    scriptReports
-	keptViewFolders  keptViewFolders
-	viewFollows      viewFollows
-	shipping         sync.Mutex
-	viewStoreSchemas viewStoreSchemaCache
-	tileDocuments    tileDocumentWatch
-	viewRuns         viewRuns
-	dataSets         dataSets
-	costWindows      sessionCostWindows
-	codeNav          *codenav.Manager
-	codeNavOutside   codeNavOutside
-	codeNavSetups    codeNavSetups
+	tileDocuments  tileDocumentWatch
+	viewRuns       viewRuns
+	codeNav        *codenav.Manager
+	codeNavOutside codeNavOutside
+	codeNavSetups  codeNavSetups
 
 	browserControl         appRequests[browserControlResult]
 	calloutRequests        appRequests[calloutReply]
 	appPerformanceRequests appRequests[*protocol.AppPerformance]
 	viewTileRequests       appRequests[viewTileReply]
 
-	lastBackupMu sync.Mutex
-	lastBackupAt time.Time
+	eventBus       *bus.Bus
+	busUnsubscribe func()
 
-	gardenMintNoteID           func() (string, error)
-	gardenNow                  func() time.Time
-	gitHubPollingOffLogged     bool
-	checkIDsMu                 sync.Mutex
-	gardenWatchMu              sync.Mutex
-	gardenBellsResolvedThrough int64
-	dispatchSeedsMu            sync.Mutex
-	dispatchSeeds              map[protocol.SessionID]string
-	dispatchersBySession       map[protocol.SessionID]who.Actor
-	dispatchFromChief          map[protocol.SessionID]bool
-	dispatchProjectionRevs     map[protocol.SessionID]int64
-	dispatchSeedsLoaded        bool
+	liveDocs  liveDocs
+	blockDocs blockDocs
 
-	eventBus                       *bus.Bus
-	busUnsubscribe                 func()
-	homeGatewayUnsubscribe         func()
-	gardenSeedEventConsumerErr     error
-	gardenSeedEventConsumerStarted bool
-
-	liveDocs         liveDocs
-	blockDocs        blockDocs
-	seedBodyCoalesce seedBodyCoalescer
-
-	docSubsMu              sync.Mutex
-	docSubs                map[string]*docSubscription
-	docSubsSeq             int64
-	docUnsubHooks          func()
-	sessionPRUnsubHooks    func()
-	sessionPRHosts         func(host string) (sessionPRHost, bool)
-	sessionPRRefreshMu     sync.Mutex
-	sessionPRNotFoundSince map[string]time.Time
-	sessionPRFailingSince  map[string]time.Time
-	beforeSeedMoveWrite    func(seedID string)
-
-	harvestWhenMu        sync.Mutex
-	harvestWhenUntracked map[string]bool
+	docSubsMu     sync.Mutex
+	docSubs       map[string]*docSubscription
+	docSubsSeq    int64
+	docUnsubHooks func()
 
 	snapshotMu           sync.Mutex
 	snapshotDepth        int
 	pendingSnapshots     map[string]func()
 	pendingSnapshotOrder []string
 
-	conversationKeepMu   sync.Mutex
 	jobQueueMu           sync.RWMutex
 	jobQueue             *jobs.Runner
 	jobQueueRoleChanged  chan chan struct{}
-	home                 Home
-	homeMove             homeMoveRuntime
-	homePathsPush        homePathsPush
+	home                 *Home
+	homeMoveTargetMu     sync.Mutex
 	harnessCrons         []harnessCron
 	taskFailureRenderers map[string]taskFailureRenderer
-
-	forkOffers            forkOffers
-	sessionActivityRunsMu sync.Mutex
-	sessionActivityRuns   map[protocol.SessionID]sessionActivityRun
 }
 
 func (d *Daemon) addWarning(code, message string) {
@@ -561,7 +463,6 @@ func New(socketPath string) *Daemon {
 		listenAgentSocket:   unixsock.ListenAtomically,
 		clock:               stepclock.Process(),
 		vitals:              machinevitals.New(stepclock.Process()),
-		modules:             modules.NewStore(filepath.Join(config.DataDir(), "modules")),
 		processes:           machinevitals.NewProcesses(stepclock.Process()),
 		recentFilePruneGate: make(chan struct{}, 1),
 		ptyRecovered:        make(chan struct{}),
@@ -570,28 +471,25 @@ func New(socketPath string) *Daemon {
 		dataRoot:            dataRoot,
 		wsHub:               newWSHub(),
 		startedAt:           time.Now(),
-		desktopTiles:        newDesktopTileDelivery(),
 		tileDocuments:       newTileDocumentWatch(),
 		viewRuns:            newViewRuns(),
-		dataSets:            newDataSets(),
 		logger:              logger,
 		debugLogging:        logger != nil && logger.DebugEnabled(),
 		ghRegistry:          github.NewClientRegistry(),
 
 		pendingInitialWS: make(map[*wsClient]struct{}),
-		gitHubHostsKnown: make(chan struct{}),
 		startedCh:        make(chan struct{}),
 
 		plugins:             newPluginRegistry(),
 		pluginHealthEnabled: true,
 		jobQueueRoleChanged: make(chan chan struct{}, 1),
 		pluginDir:           pluginDirForSocket(socketPath),
+		home:                newHome(filepath.Join(config.DataDir(), "modules")),
 	}
-	d.modules.SetBuiltInGate("bots", d.botsRefusal)
-	d.modules.SetBuiltInGate("about", d.surfacesRefusal)
-	d.modules.SetBuiltInGate("pull-requests", d.surfacesRefusal)
+	d.home.modules.SetBuiltInGate("bots", d.botsRefusal)
+	d.home.modules.SetBuiltInGate("about", d.surfacesRefusal)
+	d.home.modules.SetBuiltInGate("pull-requests", d.surfacesRefusal)
 	d.wireGitExecution(productionGitExecutorConfig)
-	d.delegationWaitsForFirstTurn = true
 	d.sessionTitleExec = d.execSessionTitle
 	d.loginEnv = newLoginEnv(&d.life, d.logf)
 	d.pluginStartEnded = make(chan struct{})
@@ -633,8 +531,11 @@ func (d *Daemon) Start() error {
 	if d.pendingInitialWS == nil {
 		d.pendingInitialWS = make(map[*wsClient]struct{})
 	}
-	if d.gitHubHostsKnown == nil {
-		d.gitHubHostsKnown = make(chan struct{})
+	if d.home == nil {
+		d.home = newHome(filepath.Join(config.DataDir(), "modules"))
+	}
+	if d.home.gitHubHostsKnown == nil {
+		d.home.gitHubHostsKnown = make(chan struct{})
 	}
 	if d.startedCh == nil {
 		d.startedCh = make(chan struct{})
@@ -675,11 +576,11 @@ func (d *Daemon) Start() error {
 	}
 	d.resumeHomeMoveAtStart()
 	d.home.Start(d)
-	d.fenceHeldHome()
-	d.emptyDesktops.grace = emptyDesktopGraceFromEnv()
+	d.home.Fence(d.store)
+	d.home.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	d.initBuiltInModules()
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		d.listHomeDesktops()
 		d.sweepOrphanSurfaceTiles("")
 	}
@@ -688,7 +589,7 @@ func (d *Daemon) Start() error {
 	if err := d.startEventBus(); err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		d.ensureGardenCollections()
 		if err := d.adoptInlineSeedBodies(); err != nil {
 			return fmt.Errorf("keep seed bodies from an older build: %w", err)
@@ -717,10 +618,10 @@ func (d *Daemon) Start() error {
 	d.applyHeadlessContextWindowCap()
 	d.applyHeadlessTasksMode()
 	pausepoint.At(pausepoint.DaemonEnrollmentLoaded)
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		d.copyImagesOfAsksOpenedBeforeImagesTravelled()
 	}
-	if d.homeMoveIdle() == "" {
+	if d.home.IdleReason() == "" {
 		if err := d.recoverAttachments(); err != nil {
 			d.logf("attachment recovery incomplete: %v", err)
 		}
@@ -730,7 +631,7 @@ func (d *Daemon) Start() error {
 	d.recoverInterruptedPluginSwaps()
 	d.refreshDeclarativePlugins()
 	var updateRunAtStart *store.UpdateRun
-	if d.homeMoveIdle() == "" {
+	if d.home.IdleReason() == "" {
 		d.failRunOfOtherMachines()
 		updateRunAtStart = d.latestUpdateRun()
 	}
@@ -752,7 +653,7 @@ func (d *Daemon) Start() error {
 	d.configureAnalytics()
 	d.configurePhoneAccess()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		d.ensureCrewCollections()
 		d.importCrewHomes()
 		d.ensureChiefs()
@@ -767,7 +668,7 @@ func (d *Daemon) Start() error {
 	}()
 
 	previousRunSessions := d.storedSessionIDs()
-	if d.homeMoveIdle() == "" {
+	if d.home.IdleReason() == "" {
 		d.noticeCommandsCutByRestart()
 	}
 	if d.listener == nil {
@@ -796,7 +697,7 @@ func (d *Daemon) Start() error {
 	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
 	d.startViewFollows()
-	if d.runsHomeRole() {
+	if d.home.Active() {
 		d.startModulePrograms()
 	}
 
@@ -819,7 +720,7 @@ func (d *Daemon) Start() error {
 
 	gitHubCLIChecked := make(chan struct{})
 	d.life.Go("refreshGitHubHosts", func() {
-		defer close(d.gitHubHostsKnown)
+		defer close(d.home.gitHubHostsKnown)
 		cliUsable := d.checkGitHubCLI()
 		discover := func() {
 			if err := d.discoverGitHubHosts(cliUsable); err != nil {
@@ -884,10 +785,10 @@ func (d *Daemon) Start() error {
 		}
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
-		if d.homeMoveIdle() == "" {
+		if d.home.IdleReason() == "" {
 			d.settleAskTerminals()
 		}
-		if d.runsHomeRole() {
+		if d.home.Active() {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 				d.logf("ask commands: ending the runs no daemon watches: %v", err)
 			}
@@ -895,7 +796,7 @@ func (d *Daemon) Start() error {
 				d.logf("module commands: ending the runs no daemon watches: %v", err)
 			}
 		}
-		if d.homeMoveIdle() == "" {
+		if d.home.IdleReason() == "" {
 			d.settleStartupMoveCheckTerminals()
 		}
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
@@ -903,7 +804,7 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		if d.runsHomeRole() {
+		if d.home.Active() {
 			d.resumeLaunches()
 		}
 		d.upgradeStaleTerminals()
@@ -913,7 +814,7 @@ func (d *Daemon) Start() error {
 		if d.stopping() {
 			return
 		}
-		if d.runsHomeRole() {
+		if d.home.Active() {
 			d.lockGardenRoles()
 			gardenBellErr := d.discardAllIneligibleGardenSeedBellsLocked()
 			d.unlockGardenRoles()
@@ -928,17 +829,17 @@ func (d *Daemon) Start() error {
 		case <-d.life.Done():
 			return
 		}
-		if d.runsHomeRole() && !d.recoverAutomationsAtStart() {
+		if d.home.Active() && !d.recoverAutomationsAtStart() {
 			return
 		}
 		maintenanceHeld := d.clock.Hold()
 		d.setRecovering(false)
 		d.startPermanentMaintenance()
 		maintenanceHeld()
-		if d.homeMoveIdle() == "" {
+		if d.home.IdleReason() == "" {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		}
-		if d.runsHomeRole() {
+		if d.home.Active() {
 			d.resumePendingDelegations()
 			d.reviveRecoverableAgents("")
 			d.startAttentionCheckpoints()
@@ -947,13 +848,11 @@ func (d *Daemon) Start() error {
 	})
 
 	d.signalStarted()
-	if d.runsHomeRole() {
-		d.life.Go("reconcileSeedFileObservations", func() {
-			if err := d.reconcileSeedFileObservations(); err != nil {
-				d.logf("Garden seed file startup reconciliation incomplete: %v", err)
-			}
-		})
-	}
+	d.home.Spawn(d, "reconcileSeedFileObservations", func(context.Context) {
+		if err := d.reconcileSeedFileObservations(); err != nil {
+			d.logf("Garden seed file startup reconciliation incomplete: %v", err)
+		}
+	})
 	startSucceeded = true
 
 	for {
@@ -2418,7 +2317,7 @@ func (d *Daemon) recordSessionClose(sessionID protocol.SessionID, closing *proto
 		d.logf("close session %s: %v", sessionID, err)
 		return store.SessionClosure{}, err
 	}
-	d.forkOffers.end(sessionID)
+	d.home.forkOffers.end(sessionID)
 	unregistered := d.sessionForBroadcast(closing)
 	if _, pending := d.sessionMonitor(sessionID).PendingConversation(); !pending {
 		d.forgetMonitor(sessionID)
@@ -2457,7 +2356,7 @@ func (d *Daemon) removeReapedSession(sessionID protocol.SessionID) {
 	}
 	d.kickInboxAfterCommit(who.ToSession(sessionID))
 	d.clearSnoozeState(sessionID)
-	d.forkOffers.end(sessionID)
+	d.home.forkOffers.end(sessionID)
 	d.sessionMonitor(sessionID).FenceInput()
 	closedAsks := d.store.Remove(sessionID, FactAskClosed)
 	for _, terminal := range terminals {
@@ -2688,13 +2587,16 @@ const gitHubHostsTimer stepclock.Name = "daemon-github-hosts"
 
 func (d *Daemon) refreshGitHubHostsLoop() {
 	d.every(gitHubHostsTimer, 5*time.Minute, func() {
-		if !d.runsHomeRole() {
+		homeCtx, ok := d.home.Context()
+		if !ok {
 			return
 		}
-		if err := d.refreshGitHubHosts(); err != nil {
+		if err := d.discoverGitHubHostsContext(homeCtx, d.checkGitHubCLI()); err != nil {
 			d.logf("GitHub host refresh failed: %v", err)
 		}
-		d.recoverAutomations()
+		if homeCtx.Err() == nil {
+			d.recoverAutomations()
+		}
 	})
 }
 
@@ -2722,11 +2624,11 @@ func (d *Daemon) checkGitHubCLI() bool {
 	return true
 }
 
-func (d *Daemon) refreshGitHubHosts() error {
-	return d.discoverGitHubHosts(d.checkGitHubCLI())
+func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
+	return d.discoverGitHubHostsContext(d.life.Context(), cliUsable)
 }
 
-func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
+func (d *Daemon) discoverGitHubHostsContext(ctx context.Context, cliUsable bool) error {
 	if d.ghRegistry == nil {
 		d.ghRegistry = github.NewClientRegistry()
 	}
@@ -2735,7 +2637,7 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 	if mockURL := mockGitHubURL(); mockURL != "" {
 		if err := d.registerMockClient(mockURL); err != nil {
 			d.logf("Mock GitHub client not available: %v", err)
-		} else if d.runsHomeRole() {
+		} else if d.home.Active() {
 			d.forgetPRsOfHostsOtherThan(d.gitHubHosts())
 		}
 		d.broadcastGitHubHosts(hostsBefore)
@@ -2743,8 +2645,8 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 	}
 
 	if reason := gitHubPollingOffReason(); reason != "" {
-		if !d.gitHubPollingOffLogged {
-			d.gitHubPollingOffLogged = true
+		if !d.home.gitHubPollingOffLogged {
+			d.home.gitHubPollingOffLogged = true
 			d.logf("%s", reason)
 		}
 		for _, host := range d.ghRegistry.Hosts() {
@@ -2759,7 +2661,7 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 	}
 	pausepoint.At(pausepoint.DaemonGitHubHostDiscovery)
 
-	hosts, err := github.DiscoverHosts(d.life.Context())
+	hosts, err := github.DiscoverHosts(ctx)
 	if err != nil {
 		d.logf("GitHub host discovery failed: %v", err)
 		return nil
@@ -2768,6 +2670,9 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 	discovered := make(map[string]bool)
 	var reported []string
 	for _, hostInfo := range hosts {
+		if ctx.Err() != nil {
+			return nil
+		}
 		if hostInfo.Host == "" {
 			continue
 		}
@@ -2776,19 +2681,19 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 			d.logf("GitHub host %s is signed in but gh reports it unusable", hostInfo.Host)
 			continue
 		}
-		token, err := github.GetTokenForHost(d.life.Context(), hostInfo.Host)
+		token, err := github.GetTokenForHost(ctx, hostInfo.Host)
 		if err != nil {
 			d.logf("GitHub token fetch failed for %s: %v", hostInfo.Host, err)
 			continue
 		}
-		if err := d.registerGitHubClient(hostInfo.Host, hostInfo.APIURL, token); err != nil {
+		if err := d.registerGitHubClientContext(ctx, hostInfo.Host, hostInfo.APIURL, token); err != nil {
 			d.logf("GitHub client create failed for %s: %v", hostInfo.Host, err)
 			continue
 		}
 		discovered[hostInfo.Host] = true
 		pausepoint.At(pausepoint.DaemonGitHubHostRegistered)
 	}
-	if d.stopping() {
+	if ctx.Err() != nil || d.stopping() {
 		return nil
 	}
 
@@ -2801,7 +2706,7 @@ func (d *Daemon) discoverGitHubHosts(cliUsable bool) error {
 			d.ghRegistry.Remove(host)
 		}
 	}
-	if len(reported) > 0 && d.runsHomeRole() {
+	if len(reported) > 0 && d.home.Active() {
 		d.forgetPRsOfHostsOtherThan(reported)
 	}
 
@@ -2829,11 +2734,15 @@ func (d *Daemon) forgetPRsOfHostsOtherThan(hosts []string) {
 }
 
 func (d *Daemon) registerGitHubClient(host, apiURL, token string) error {
-	if err := d.ghRegistry.Ensure(d.life.Context(), d.logf, host, apiURL, token); err != nil {
+	return d.registerGitHubClientContext(d.life.Context(), host, apiURL, token)
+}
+
+func (d *Daemon) registerGitHubClientContext(ctx context.Context, host, apiURL, token string) error {
+	if err := d.ghRegistry.Ensure(ctx, d.logf, host, apiURL, token); err != nil {
 		return err
 	}
-	if d.runsHomeRole() {
-		d.store.RememberGitHubHost(host)
+	if d.home.Active() {
+		d.store.Home().RememberGitHubHost(host)
 	}
 	return nil
 }
@@ -3982,7 +3891,7 @@ func (d *Daemon) doPRPoll() {
 	if !d.githubAvailable() || !ok {
 		return
 	}
-	d.prRefreshMu.Lock()
+	d.home.prRefreshMu.Lock()
 
 	observedByHost := make(map[string]successfulPRObservation)
 	var earliestReset time.Time
@@ -4034,11 +3943,11 @@ func (d *Daemon) doPRPoll() {
 	}
 
 	if homeCtx.Err() != nil {
-		d.prRefreshMu.Unlock()
+		d.home.prRefreshMu.Unlock()
 		return
 	}
 	stored := d.life.Do("doPRPoll", func() { d.storePRPoll(observedByHost) })
-	d.prRefreshMu.Unlock()
+	d.home.prRefreshMu.Unlock()
 	if stored && homeCtx.Err() == nil {
 		d.doDetailRefresh(homeCtx)
 	}
@@ -4320,14 +4229,18 @@ func (d *Daemon) doRefreshPRsWithResult() error {
 	if !d.githubAvailable() {
 		return fmt.Errorf("GitHub client not available")
 	}
-	d.prRefreshMu.Lock()
-	defer d.prRefreshMu.Unlock()
+	homeCtx, ok := d.home.Context()
+	if !ok {
+		return errors.New(d.home.Refusal("this daemon is not running as home"))
+	}
+	d.home.prRefreshMu.Lock()
+	defer d.home.prRefreshMu.Unlock()
 
 	observedByHost := make(map[string]successfulPRObservation)
 	var firstErr error
 
 	for _, host := range d.ghRegistry.Hosts() {
-		if d.stopping() {
+		if homeCtx.Err() != nil {
 			break
 		}
 		client, ok := d.ghRegistry.Get(host)

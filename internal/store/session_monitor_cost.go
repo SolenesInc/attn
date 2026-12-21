@@ -67,8 +67,7 @@ func (s *Store) writeSessionCost(sessionID protocol.SessionID, state sessioncost
 	res, err := targetDB.Exec(upsertRuntimeCost+" AND closed_at = ''"+onRuntimeCostConflict, sessionID, string(encoded), sessionID)
 	if err == nil && mirrored {
 		if n, _ := res.RowsAffected(); n > 0 {
-			s.mirroredRuntimes[sessionID] = true
-			s.hasMirror.Store(true)
+			s.mirror.markRuntimeLocked(sessionID)
 		}
 	}
 	return err
@@ -122,7 +121,7 @@ func decodeSessionMonitorCost(raw string) (sessioncost.Checkpoint, error) {
 }
 
 func (s *Store) sessionCheckpointLocked(sessionID protocol.SessionID) (sessioncost.Checkpoint, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return s.sessionCosts[sessionID], nil
 	}
 	entry, _, err := s.liveSessionCost(sessionID)
@@ -163,7 +162,7 @@ func (s *Store) SessionCostUsages(sessionIDs []protocol.SessionID) (map[protocol
 	var stored []protocol.SessionID
 	s.costMu.Lock()
 	for _, id := range sessionIDs {
-		state, cached := s.sessionCosts[id], s.db == nil
+		state, cached := s.sessionCosts[id], s.home.db == nil
 		if entry := s.liveCosts[id]; entry != nil {
 			state, cached = entry.state, true
 		}
@@ -202,12 +201,12 @@ func (s *Store) SessionCostUsages(sessionIDs []protocol.SessionID) (map[protocol
 		}
 		return rows.Err()
 	}
-	if err := readUsages(s.db); err != nil {
-		return nil, err
-	}
-	if s.hasMirror.Load() && s.mirrorDB != nil && len(usages) < len(sessionIDs) {
-		if err := readUsages(s.mirrorDB); err != nil {
+	for _, db := range s.readDBsLocked() {
+		if err := readUsages(db); err != nil {
 			return nil, err
+		}
+		if len(usages) >= len(sessionIDs) {
+			break
 		}
 	}
 	return usages, nil
@@ -216,7 +215,7 @@ func (s *Store) SessionCostUsages(sessionIDs []protocol.SessionID) (map[protocol
 func (s *Store) ApplySessionCostSnapshot(sessionID protocol.SessionID, state sessioncost.Checkpoint, durable bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		if s.sessionIsLiveLocked(sessionID) {
 			s.sessionCosts[sessionID] = state
 		}

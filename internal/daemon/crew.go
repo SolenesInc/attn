@@ -432,19 +432,19 @@ func (d *Daemon) releaseExitedCrewBinding(sessionID protocol.SessionID) {
 }
 
 func (d *Daemon) noteCrewExitedSession(memberID string, sessionID protocol.SessionID) {
-	d.crewExitedMu.Lock()
-	defer d.crewExitedMu.Unlock()
-	if d.crewExitedSessions == nil {
-		d.crewExitedSessions = make(map[string]string)
+	d.home.crewExitedMu.Lock()
+	defer d.home.crewExitedMu.Unlock()
+	if d.home.crewExitedSessions == nil {
+		d.home.crewExitedSessions = make(map[string]string)
 	}
-	d.crewExitedSessions[memberID] = string(sessionID)
+	d.home.crewExitedSessions[memberID] = string(sessionID)
 }
 
 func (d *Daemon) takeCrewExitedSession(memberID string) string {
-	d.crewExitedMu.Lock()
-	defer d.crewExitedMu.Unlock()
-	sessionID := d.crewExitedSessions[memberID]
-	delete(d.crewExitedSessions, memberID)
+	d.home.crewExitedMu.Lock()
+	defer d.home.crewExitedMu.Unlock()
+	sessionID := d.home.crewExitedSessions[memberID]
+	delete(d.home.crewExitedSessions, memberID)
 	return sessionID
 }
 

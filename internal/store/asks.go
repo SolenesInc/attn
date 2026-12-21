@@ -62,7 +62,7 @@ const openAsk = "answered_at = ''"
 func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return fmt.Errorf("asks need the SQLite store")
 	}
 	dueAt := ""
@@ -77,7 +77,7 @@ func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 	args := []any{a.ID, a.SessionID, a.To.String(), a.Subject, a.Markdown, a.BaseDir, a.Host, a.Cwd, a.CreatedAt,
 		re.AskID, protocol.Deref(re.Subject), protocol.Deref(re.Answer), protocol.Deref(re.AnsweredAt), dueAt, a.SessionID}
 	if seedID, ok := a.To.TenderOf(); ok {
-		_, seeds, found, err := readCollection(s.db, garden.Namespace, garden.CollectionSeeds)
+		_, seeds, found, err := readCollection(s.home.db, garden.Namespace, garden.CollectionSeeds)
 		if err != nil {
 			return err
 		}
@@ -87,7 +87,7 @@ func (s *Store) AddAsk(a Ask, defaultDueAt time.Time, facts ...BusEvent) error {
 		query += " AND EXISTS (SELECT 1 FROM " + seeds + " WHERE id = ? AND json_extract(body, '$.status') IN (?, ?, ?))"
 		args = append(args, seedID, garden.StatusPlanted, garden.StatusGrowing, garden.StatusParked)
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -134,11 +134,11 @@ func (s *Store) HasAsksTo(to who.Address) (bool, error) {
 func (s *Store) askExists(query string, args ...any) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
 	var exists bool
-	err := s.db.QueryRow(query, args...).Scan(&exists)
+	err := s.home.db.QueryRow(query, args...).Scan(&exists)
 	return exists, err
 }
 
@@ -153,10 +153,10 @@ func (s *Store) OpenAsksFrom(session protocol.SessionID) ([]Ask, error) {
 func (s *Store) queryAsks(query string, args ...any) ([]Ask, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.home.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (s *Store) queryAsks(query string, args ...any) ([]Ask, error) {
 		return nil, err
 	}
 	for i := range asks {
-		if err := readAskAfterward(s.db, &asks[i]); err != nil {
+		if err := readAskAfterward(s.home.db, &asks[i]); err != nil {
 			return nil, err
 		}
 	}
@@ -246,10 +246,10 @@ func amendmentsOf(db rowsQuerier, askID string, references map[int][]protocol.As
 func (s *Store) AmendAsk(id string, amendment AskAmendment, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ErrAskNotOpen
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -279,10 +279,10 @@ func (s *Store) SaveAskDraft(id string, draft protocol.AskDraft, at time.Time) e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ErrAskNotOpen
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -324,26 +324,26 @@ func (s *Store) GetAsk(id string) (Ask, error) {
 func (s *Store) getAsk(id, condition string) (Ask, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return Ask{}, ErrAskGone
 	}
-	a, err := scanAsk(s.db.QueryRow("SELECT "+askColumns+" FROM asks WHERE id = ?"+condition, id))
+	a, err := scanAsk(s.home.db.QueryRow("SELECT "+askColumns+" FROM asks WHERE id = ?"+condition, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Ask{}, ErrAskGone
 	}
 	if err != nil {
 		return Ask{}, err
 	}
-	return a, readAskAfterward(s.db, &a)
+	return a, readAskAfterward(s.home.db, &a)
 }
 
 func (s *Store) CloseAsk(id string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ErrAskNotOpen
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -360,10 +360,10 @@ func (s *Store) CloseAsk(id string, facts ...BusEvent) error {
 func (s *Store) AnswerAsk(profileID, id string, reply protocol.AskReply, answer inbox.Item, at time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ErrAskNotOpen
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -438,10 +438,10 @@ func (s *Store) AsksWithDefaultDue(now time.Time) ([]Ask, error) {
 func (s *Store) FireAskDefault(id string, notice inbox.Item, now time.Time) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -463,10 +463,10 @@ func (s *Store) FireAskDefault(id string, notice inbox.Item, now time.Time) (boo
 func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -489,10 +489,10 @@ func (s *Store) ForgetRepliesBefore(cutoff time.Time, closedFact ...string) ([]s
 func (s *Store) CloseAsksTo(to who.Address, closedFact ...string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}

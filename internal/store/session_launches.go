@@ -23,10 +23,10 @@ func (s *Store) AddWithLaunchUnlessTeardown(session *protocol.Session, userLabel
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -52,10 +52,10 @@ func (s *Store) AddWithLaunchUnlessTeardown(session *protocol.Session, userLabel
 func (s *Store) SessionLaunch(id protocol.SessionID) (SessionLaunch, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return SessionLaunch{}, false
 	}
-	launch, err := readSessionLaunch(s.db.QueryRow(`SELECT request, steps FROM session_launches WHERE session_id = ?`, id))
+	launch, err := readSessionLaunch(s.home.db.QueryRow(`SELECT request, steps FROM session_launches WHERE session_id = ?`, id))
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			log.Printf("[store] read the launch of session %s: %v", id, err)
@@ -68,10 +68,10 @@ func (s *Store) SessionLaunch(id protocol.SessionID) (SessionLaunch, bool) {
 func (s *Store) SessionLaunches() map[protocol.SessionID]SessionLaunch {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT session_id, request, steps FROM session_launches`)
+	rows, err := s.home.db.Query(`SELECT session_id, request, steps FROM session_launches`)
 	if err != nil {
 		log.Printf("[store] read session launches: %v", err)
 		return nil
@@ -98,10 +98,10 @@ func (s *Store) SessionLaunches() map[protocol.SessionID]SessionLaunch {
 func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.LaunchStep, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -131,10 +131,10 @@ func (s *Store) SetLaunchStep(id protocol.SessionID, index int, step protocol.La
 func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("store has no database")
 	}
-	result, err := s.db.Exec(`UPDATE session_launches SET request = ?, updated_at = ? WHERE session_id = ?`, string(request), time.Now().UTC().Format(time.RFC3339Nano), id)
+	result, err := s.home.db.Exec(`UPDATE session_launches SET request = ?, updated_at = ? WHERE session_id = ?`, string(request), time.Now().UTC().Format(time.RFC3339Nano), id)
 	if err != nil {
 		return err
 	}
@@ -147,18 +147,18 @@ func (s *Store) SetLaunchRequest(id protocol.SessionID, request json.RawMessage)
 func (s *Store) RemoveSessionLaunch(id protocol.SessionID, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
 	if len(facts) == 0 {
-		res, err := s.db.Exec(`DELETE FROM session_launches WHERE session_id = ?`, id)
+		res, err := s.home.db.Exec(`DELETE FROM session_launches WHERE session_id = ?`, id)
 		if err != nil {
 			return false, err
 		}
 		n, _ := res.RowsAffected()
 		return n > 0, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -182,10 +182,10 @@ func (s *Store) RemoveSessionLaunch(id protocol.SessionID, facts ...BusEvent) (b
 func (s *Store) UnfinishedLaunches() []protocol.SessionID {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT l.session_id FROM session_launches l JOIN sessions s ON s.id = l.session_id
 		WHERE s.closed_at = '' ORDER BY l.created_at, l.session_id`)
 	if err != nil {

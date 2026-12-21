@@ -32,7 +32,7 @@ func TestBackfillSeedAutomationIDMigrationStampsExistingAutomationSeedsOnly(t *t
 		`INSERT INTO automation_continuity_bindings(id,definition_id,continuity_key,ticket_id,session_id,status,created_at,updated_at,seed_id,profile_id) VALUES
 			('bind-1',10,'ck-1','','sess-3','active','2026-11-01T00:00:00Z','2026-11-01T00:00:00Z','s-frombd','` + profile.ID + `')`,
 	} {
-		if _, err := old.db.Exec(query); err != nil {
+		if _, err := old.home.db.Exec(query); err != nil {
 			t.Fatal(err)
 		}
 	}

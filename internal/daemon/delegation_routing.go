@@ -352,7 +352,7 @@ func (d *Daemon) startsInFlightLocked() map[string]int {
 			counts[target.Host]++
 		}
 	}
-	for host, picks := range d.routingPicks {
+	for host, picks := range d.home.routingPicks {
 		counts[host] += picks
 	}
 	return counts
@@ -364,10 +364,10 @@ type startReservation struct {
 }
 
 func (d *Daemon) reserveStartLocked(host string) *startReservation {
-	if d.routingPicks == nil {
-		d.routingPicks = map[string]int{}
+	if d.home.routingPicks == nil {
+		d.home.routingPicks = map[string]int{}
 	}
-	d.routingPicks[host]++
+	d.home.routingPicks[host]++
 	return &startReservation{d: d, host: host}
 }
 
@@ -375,10 +375,10 @@ func (r *startReservation) release() {
 	if r == nil || r.host == "" {
 		return
 	}
-	r.d.routingMu.Lock()
-	defer r.d.routingMu.Unlock()
-	if r.d.routingPicks[r.host]--; r.d.routingPicks[r.host] <= 0 {
-		delete(r.d.routingPicks, r.host)
+	r.d.home.routingMu.Lock()
+	defer r.d.home.routingMu.Unlock()
+	if r.d.home.routingPicks[r.host]--; r.d.home.routingPicks[r.host] <= 0 {
+		delete(r.d.home.routingPicks, r.host)
 	}
 	r.host = ""
 }

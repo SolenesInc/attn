@@ -70,10 +70,10 @@ func (s *Store) EnsureNotification(rec NotificationRecord, now time.Time, create
 }
 
 func (s *Store) insertNotification(insert string, rec NotificationRecord, now time.Time, createdFact string) (NotificationRecord, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: add notification: %w", err)
 	}
@@ -122,10 +122,10 @@ func (s *Store) RaiseNotification(rec NotificationRecord, now time.Time, created
 	if rec.ID == "" {
 		return NotificationRecord{}, false, fmt.Errorf("store: raise notification needs an id")
 	}
-	if s.db == nil {
+	if s.home.db == nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return NotificationRecord{}, false, fmt.Errorf("store: raise notification %s: %w", rec.ID, err)
 	}
@@ -146,10 +146,10 @@ func (s *Store) RaiseNotification(rec NotificationRecord, now time.Time, created
 const notificationsSeenBy = `profile_id IN ('', ?)`
 
 func (s *Store) ListNotifications(profileID string) ([]NotificationRecord, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT id, kind, severity, title, body, detail, trigger, impact, cause, diagnostic, actions_json, source_kind, source_id, profile_id, created_at, read_at
 		 FROM notifications WHERE `+notificationsSeenBy+` ORDER BY created_at DESC, id DESC`, profileID)
 	if err != nil {
@@ -168,18 +168,18 @@ func (s *Store) ListNotifications(profileID string) ([]NotificationRecord, error
 }
 
 func (s *Store) UnreadNotificationCount(profileID string) (int, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE read_at = '' AND `+notificationsSeenBy, profileID).Scan(&n); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE read_at = '' AND `+notificationsSeenBy, profileID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: unread notification count: %w", err)
 	}
 	return n, nil
 }
 
 func (s *Store) UnreadCriticalNotifications(profileID string) (int, string, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, "", fmt.Errorf("store: no database")
 	}
 	var (
@@ -187,7 +187,7 @@ func (s *Store) UnreadCriticalNotifications(profileID string) (int, string, erro
 		title string
 	)
 	critical := string(NotificationCritical)
-	if err := s.db.QueryRow(
+	if err := s.home.db.QueryRow(
 		`SELECT COUNT(*),
 		        COALESCE((SELECT title FROM notifications
 		                  WHERE read_at = '' AND severity = ? AND `+notificationsSeenBy+`
@@ -200,10 +200,10 @@ func (s *Store) UnreadCriticalNotifications(profileID string) (int, string, erro
 }
 
 func (s *Store) ResolveNotification(id string, now time.Time, readFact ...string) (bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("store: resolve notification %s: %w", id, err)
 	}
@@ -233,10 +233,10 @@ func (s *Store) ResolveNotification(id string, now time.Time, readFact ...string
 }
 
 func (s *Store) GetNotification(id string) (*NotificationRecord, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	row := s.db.QueryRow(
+	row := s.home.db.QueryRow(
 		`SELECT id, kind, severity, title, body, detail, trigger, impact, cause, diagnostic, actions_json, source_kind, source_id, profile_id, created_at, read_at
 		 FROM notifications WHERE id = ?`,
 		id,
@@ -252,10 +252,10 @@ func (s *Store) GetNotification(id string) (*NotificationRecord, error) {
 }
 
 func (s *Store) MarkNotificationRead(profileID, id string, now time.Time, readFact ...string) (bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("store: mark notification read %s: %w", id, err)
 	}
@@ -284,10 +284,10 @@ func (s *Store) MarkNotificationRead(profileID, id string, now time.Time, readFa
 }
 
 func (s *Store) MarkAllNotificationsRead(profileID string, now time.Time, readFact ...string) ([]string, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, fmt.Errorf("store: mark all notifications read: %w", err)
 	}

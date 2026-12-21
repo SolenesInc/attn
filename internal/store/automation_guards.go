@@ -22,12 +22,12 @@ type AutomationGuardCheck struct {
 func (s *Store) GetAutomationGuardCheck(definitionID int) (*AutomationGuardCheck, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
 	var check AutomationGuardCheck
 	var checkedAt string
-	err := s.db.QueryRow(`SELECT c.guard,c.checked_at,c.outcome,c.detail,c.checks_since_run,c.handled_output,c.handled_run_id,COALESCE(r.state,'') FROM automation_guard_checks c LEFT JOIN automation_runs r ON r.id=c.handled_run_id WHERE c.definition_id=?`, definitionID).Scan(&check.Guard, &checkedAt, &check.Outcome, &check.Detail, &check.ChecksSinceRun, &check.HandledOutput, &check.HandledRunID, &check.HandledRunState)
+	err := s.home.db.QueryRow(`SELECT c.guard,c.checked_at,c.outcome,c.detail,c.checks_since_run,c.handled_output,c.handled_run_id,COALESCE(r.state,'') FROM automation_guard_checks c LEFT JOIN automation_runs r ON r.id=c.handled_run_id WHERE c.definition_id=?`, definitionID).Scan(&check.Guard, &checkedAt, &check.Outcome, &check.Detail, &check.ChecksSinceRun, &check.HandledOutput, &check.HandledRunID, &check.HandledRunState)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -41,10 +41,10 @@ func (s *Store) GetAutomationGuardCheck(definitionID int) (*AutomationGuardCheck
 func (s *Store) RecordAutomationGuardSkip(definitionID int, guard, outcome, detail string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`INSERT INTO automation_guard_checks(definition_id,guard,checked_at,outcome,detail,checks_since_run) VALUES(?,?,?,?,?,1)
+	_, err := s.home.db.Exec(`INSERT INTO automation_guard_checks(definition_id,guard,checked_at,outcome,detail,checks_since_run) VALUES(?,?,?,?,?,1)
  ON CONFLICT(definition_id) DO UPDATE SET
  handled_output=CASE WHEN excluded.outcome='empty' OR guard!=excluded.guard THEN '' ELSE handled_output END,
  handled_run_id=CASE WHEN excluded.outcome='empty' OR guard!=excluded.guard THEN '' ELSE handled_run_id END,

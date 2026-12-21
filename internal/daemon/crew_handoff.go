@@ -67,8 +67,8 @@ func (d *Daemon) boundCrewMember(sessionID protocol.SessionID) (crew.Member, boo
 }
 
 func (d *Daemon) crewHandoff(sessionID protocol.SessionID, note string, retry bool) (*protocol.CrewHandoffResult, error) {
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	if sessionID == "" {
 		return nil, fmt.Errorf("a handoff is filed by the member's own session; none was named (run from its terminal or pass --session)")
 	}

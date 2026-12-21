@@ -5,35 +5,51 @@ import (
 	"errors"
 )
 
-func (s *Store) SaveAdapterTerminal(terminal, owner string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.machineSQL().Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES (?, ?) ON CONFLICT(terminal_id) DO UPDATE SET owner = excluded.owner`, terminal, owner)
+func (m *MachineStore) SaveAdapterTerminal(terminal, owner string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
+		return nil
+	}
+	_, err := db.Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES (?, ?) ON CONFLICT(terminal_id) DO UPDATE SET owner = excluded.owner`, terminal, owner)
 	return err
 }
 
-func (s *Store) DeleteAdapterTerminal(terminal string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.machineSQL().Exec(`DELETE FROM adapter_terminals WHERE terminal_id = ?`, terminal)
+func (m *MachineStore) DeleteAdapterTerminal(terminal string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	db := m.sql()
+	if db == nil {
+		return nil
+	}
+	_, err := db.Exec(`DELETE FROM adapter_terminals WHERE terminal_id = ?`, terminal)
 	return err
 }
 
-func (s *Store) AdapterTerminalOwner(terminal string) (string, bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (m *MachineStore) AdapterTerminalOwner(terminal string) (string, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	db := m.sql()
+	if db == nil {
+		return "", false, nil
+	}
 	var owner string
-	err := s.machineSQL().QueryRow(`SELECT owner FROM adapter_terminals WHERE terminal_id = ?`, terminal).Scan(&owner)
+	err := db.QueryRow(`SELECT owner FROM adapter_terminals WHERE terminal_id = ?`, terminal).Scan(&owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
 	return owner, err == nil, err
 }
 
-func (s *Store) AdapterTerminals() (map[string]string, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	rows, err := s.machineSQL().Query(`SELECT terminal_id, owner FROM adapter_terminals`)
+func (m *MachineStore) AdapterTerminals() (map[string]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	db := m.sql()
+	if db == nil {
+		return map[string]string{}, nil
+	}
+	rows, err := db.Query(`SELECT terminal_id, owner FROM adapter_terminals`)
 	if err != nil {
 		return nil, err
 	}
@@ -47,4 +63,20 @@ func (s *Store) AdapterTerminals() (map[string]string, error) {
 		owners[terminal] = owner
 	}
 	return owners, rows.Err()
+}
+
+func (s *Store) SaveAdapterTerminal(terminal, owner string) error {
+	return s.machine.SaveAdapterTerminal(terminal, owner)
+}
+
+func (s *Store) DeleteAdapterTerminal(terminal string) error {
+	return s.machine.DeleteAdapterTerminal(terminal)
+}
+
+func (s *Store) AdapterTerminalOwner(terminal string) (string, bool, error) {
+	return s.machine.AdapterTerminalOwner(terminal)
+}
+
+func (s *Store) AdapterTerminals() (map[string]string, error) {
+	return s.machine.AdapterTerminals()
 }

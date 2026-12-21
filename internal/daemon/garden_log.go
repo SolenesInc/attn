@@ -187,7 +187,7 @@ func (d *Daemon) writeSeedChangeProtected(
 			return docstore.Document{}, nil, err
 		}
 		if garden.Closed(seed.Status) {
-			d.tenderResumes.forget(seed.ID)
+			d.home.tenderResumes.forget(seed.ID)
 			defer d.postAwaitedSeedClosed(seed)
 		}
 		d.announceGardenCommit(eventSeqs)

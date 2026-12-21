@@ -29,7 +29,7 @@ func TestJoinQueueMigrationPutsEveryAutomationThatStartsAgentsInTheQueue(t *test
 	retired := before(automation.DefinitionSpec{ID: 2, Name: "Retired", Trigger: automation.TriggerSpec{Type: "manual"}, Prompt: "Old.",
 		Launch: automation.LaunchSpec{Driver: "codex"}, Location: automation.LocationSpec{Type: "directory", Path: "/work/old"}})
 	letter := before(automation.DefinitionSpec{ID: 3, Name: "Letter", Trigger: automation.TriggerSpec{Type: "manual"}, Member: "scout", Prompt: "Write."})
-	if _, err := old.db.Exec(`INSERT INTO automation_definitions(id,name,enabled,revision,spec_json,created_at,updated_at,deleted_at,profile_id) VALUES
+	if _, err := old.home.db.Exec(`INSERT INTO automation_definitions(id,name,enabled,revision,spec_json,created_at,updated_at,deleted_at,profile_id) VALUES
 		(1,'Nightly <check>',1,4,?,'2026-11-01T00:00:00Z','2026-11-01T00:00:00Z','',?),
 		(2,'Retired',1,1,?,'2026-11-01T00:00:00Z','2026-11-01T00:00:00Z','2026-11-02T00:00:00Z',?),
 		(3,'Letter',1,1,?,'2026-11-01T00:00:00Z','2026-11-01T00:00:00Z','',?)`,

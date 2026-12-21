@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"time"
@@ -52,29 +53,30 @@ func (d *Daemon) performDatabaseBackup() {
 		}
 	}()
 
-	if d.store == nil {
+	homeCtx, ok := d.home.Context()
+	if !ok || d.store == nil {
 		return
 	}
 
 	pausepoint.At(pausepoint.DatabaseBackupStarting)
-	path, err := d.store.BackupNow(d.life.Context(), d.backupDir())
+	path, err := d.store.Home().BackupNow(homeCtx, d.backupDir())
 	pausepoint.Done(pausepoint.DatabaseBackupCopied, err)
 	if err != nil {
 		d.logf("database backup failed: %v", err)
 		return
 	}
 	d.logf("database backup written to %s", path)
-	d.backUpChatLog(path)
+	d.backUpChatLog(homeCtx, path)
 
-	d.lastBackupMu.Lock()
-	d.lastBackupAt = d.clock.Now().UTC()
-	d.lastBackupMu.Unlock()
+	d.home.lastBackupMu.Lock()
+	d.home.lastBackupAt = d.clock.Now().UTC()
+	d.home.lastBackupMu.Unlock()
 
 	d.publishFact(FactBackupWritten, path, nil)
 	d.pruneEligibleDatabaseBackups()
 }
 
-func (d *Daemon) backUpChatLog(attnBackup string) {
+func (d *Daemon) backUpChatLog(ctx context.Context, attnBackup string) {
 	d.chatAgents.mu.Lock()
 	log := d.chatAgents.log
 	d.chatAgents.mu.Unlock()
@@ -82,7 +84,7 @@ func (d *Daemon) backUpChatLog(attnBackup string) {
 		return
 	}
 	path := store.ChatLogBackup(attnBackup)
-	if err := log.BackupTo(d.life.Context(), path); err != nil {
+	if err := log.BackupTo(ctx, path); err != nil {
 		d.logf("chat log backup failed: %v", err)
 		return
 	}

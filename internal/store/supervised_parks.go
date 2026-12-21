@@ -15,11 +15,12 @@ type SupervisedPark struct {
 	ExitError      string
 }
 
-func (s *Store) SaveSupervisedPark(park SupervisedPark) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) SaveSupervisedPark(park SupervisedPark) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 	exitAt := ""
@@ -30,7 +31,7 @@ func (s *Store) SaveSupervisedPark(park SupervisedPark) error {
 	if park.ExitCode != nil {
 		exitCode = *park.ExitCode
 	}
-	_, err := s.machineSQL().Exec(`
+	_, err := db.Exec(`
 		INSERT INTO supervised_parks (child, parked_at, restart_attempt, exit_at, exit_code, exit_signal, exit_error)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(child) DO UPDATE SET
@@ -45,11 +46,12 @@ func (s *Store) SaveSupervisedPark(park SupervisedPark) error {
 	return err
 }
 
-func (s *Store) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (m *MachineStore) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return SupervisedPark{}, false, nil
 	}
 	var (
@@ -58,7 +60,7 @@ func (s *Store) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
 		exitAt   string
 		exitCode sql.NullInt64
 	)
-	err := s.machineSQL().QueryRow(`
+	err := db.QueryRow(`
 		SELECT child, parked_at, restart_attempt, exit_at, exit_code, exit_signal, exit_error
 		FROM supervised_parks WHERE child = ?
 	`, child).Scan(&park.Child, &parkedAt, &park.RestartAttempt, &exitAt, &exitCode,
@@ -81,14 +83,15 @@ func (s *Store) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
 	return park, true, nil
 }
 
-func (s *Store) ClearSupervisedPark(child string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) ClearSupervisedPark(child string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return false, nil
 	}
-	result, err := s.machineSQL().Exec(`DELETE FROM supervised_parks WHERE child = ?`, child)
+	result, err := db.Exec(`DELETE FROM supervised_parks WHERE child = ?`, child)
 	if err != nil {
 		return false, err
 	}
@@ -97,4 +100,16 @@ func (s *Store) ClearSupervisedPark(child string) (bool, error) {
 		return false, err
 	}
 	return affected > 0, nil
+}
+
+func (s *Store) SaveSupervisedPark(park SupervisedPark) error {
+	return s.machine.SaveSupervisedPark(park)
+}
+
+func (s *Store) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
+	return s.machine.GetSupervisedPark(child)
+}
+
+func (s *Store) ClearSupervisedPark(child string) (bool, error) {
+	return s.machine.ClearSupervisedPark(child)
 }

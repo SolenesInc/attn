@@ -25,7 +25,7 @@ func TestCopiedRowsLiveInMirrorDBAndRefuseHomeWrites(t *testing.T) {
 	}
 	for _, table := range []string{"sessions", "terminal_bindings", "settings"} {
 		var count int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil {
+		if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		if count != 0 {

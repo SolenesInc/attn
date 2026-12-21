@@ -23,17 +23,17 @@ type moduleData struct {
 
 func (d *Daemon) moduleTreeLocked(profile string, manifest modules.Manifest) (modules.Tree, error) {
 	key := moduleKey{profile, manifest.Name}
-	if tree, ok := d.moduleData.trees[key]; ok {
+	if tree, ok := d.home.moduleData.trees[key]; ok {
 		return tree, nil
 	}
-	tree, err := d.modules.LoadSaved(profile, manifest)
+	tree, err := d.home.modules.LoadSaved(profile, manifest)
 	if err != nil {
 		return nil, err
 	}
-	if d.moduleData.trees == nil {
-		d.moduleData.trees = map[moduleKey]modules.Tree{}
+	if d.home.moduleData.trees == nil {
+		d.home.moduleData.trees = map[moduleKey]modules.Tree{}
 	}
-	d.moduleData.trees[key] = tree
+	d.home.moduleData.trees[key] = tree
 	return tree, nil
 }
 
@@ -51,8 +51,8 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 	if err := d.requireActiveHomeModule(); err != nil {
 		return false, err
 	}
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
 	tree, err := d.moduleTreeLocked(profile, manifest)
 	if err != nil {
 		return false, err
@@ -84,7 +84,7 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 		if !saves[name] {
 			continue
 		}
-		if err := d.modules.Save(profile, manifest.Name, tree, name); err != nil {
+		if err := d.home.modules.Save(profile, manifest.Name, tree, name); err != nil {
 			d.logf("module %s: saving data %s: %v", manifest.Name, name, err)
 		}
 	}
@@ -93,8 +93,8 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 }
 
 func (d *Daemon) sendModuleData(client *wsClient, profile string, manifest modules.Manifest) {
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
 	tree, err := d.moduleTreeLocked(profile, manifest)
 	if err != nil {
 		d.logf("module %s: reading its data: %v", manifest.Name, err)
@@ -114,9 +114,9 @@ func (d *Daemon) sendModuleData(client *wsClient, profile string, manifest modul
 // no longer declared goes, and a saved name newly declared (or loaded for the first time after a
 // broken version is fixed) comes back from its file.
 func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) {
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
-	tree, ok := d.moduleData.trees[moduleKey{profile, manifest.Name}]
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
+	tree, ok := d.home.moduleData.trees[moduleKey{profile, manifest.Name}]
 	if !ok {
 		loaded, err := d.moduleTreeLocked(profile, manifest)
 		if err != nil {
@@ -133,7 +133,7 @@ func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) 
 		d.toProfileClients(profile, event)
 		return
 	}
-	saved, err := d.modules.LoadSaved(profile, manifest)
+	saved, err := d.home.modules.LoadSaved(profile, manifest)
 	if err != nil {
 		d.logf("module %s: reading its saved data: %v", manifest.Name, err)
 	}
@@ -156,17 +156,17 @@ func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) 
 }
 
 func (d *Daemon) forgetModuleData(profile, module string) {
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
-	delete(d.moduleData.trees, moduleKey{profile, module})
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
+	delete(d.home.moduleData.trees, moduleKey{profile, module})
 }
 
 func (d *Daemon) dropProfileModuleData(profileID string) {
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
-	for key := range d.moduleData.trees {
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
+	for key := range d.home.moduleData.trees {
 		if key.profile == profileID {
-			delete(d.moduleData.trees, key)
+			delete(d.home.moduleData.trees, key)
 		}
 	}
 }
@@ -194,7 +194,7 @@ func (d *Daemon) moduleDataTarget(c command.Caller, module string, path []string
 	if err != nil {
 		return "", modules.Manifest{}, modules.Change{}, modules.Data{}, err
 	}
-	source, err := d.modules.Running(profile, module)
+	source, err := d.home.modules.Running(profile, module)
 	if err != nil {
 		return "", modules.Manifest{}, modules.Change{}, modules.Data{}, refusedModule(err)
 	}
@@ -224,8 +224,8 @@ func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	d.moduleData.mu.Lock()
-	defer d.moduleData.mu.Unlock()
+	d.home.moduleData.mu.Lock()
+	defer d.home.moduleData.mu.Unlock()
 	tree, err := d.moduleTreeLocked(profile, manifest)
 	if err != nil {
 		return nil, err

@@ -205,8 +205,8 @@ func (d *Daemon) crewStartAsked(msg *protocol.CrewStartMessage, request crewStar
 	if err != nil {
 		return nil, err
 	}
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	request.Kind = protocol.Deref(msg.Kind)
 	return d.crewStartSessionLocked(member.ID, strings.TrimSpace(strings.ToLower(protocol.Deref(msg.Agent))), nil, request)
 }
@@ -240,8 +240,8 @@ func (d *Daemon) handleCrewStartWS(client *wsClient, msg *protocol.CrewStartMess
 }
 
 func (d *Daemon) crewStart(name, agent string) (*protocol.CrewStartResult, error) {
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	return d.crewStartSessionLocked(name, agent, nil, crewStartRequest{})
 }
 

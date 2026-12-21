@@ -321,4 +321,8 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 	t.Run("home-hold-and-resume-lifecycle", func(t *testing.T) {
 		daemon.VerifyHomeHoldAndResumeLifecycle(t, t.TempDir())
 	})
+
+	t.Run("home-context-lifecycle-and-role-transitions", func(t *testing.T) {
+		daemon.VerifyHomeContextLifecycleAndRoleTransitions(t, t.TempDir())
+	})
 }

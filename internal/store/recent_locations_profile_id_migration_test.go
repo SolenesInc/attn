@@ -39,7 +39,7 @@ func TestRecentLocationsProfileIDMigrationBackfillsFromSessionsAndIsolatesProfil
 		{"s-shared-a", dirShared, profA.ID},
 		{"s-shared-b", dirShared, profB.ID},
 	} {
-		if _, err := old.db.Exec(
+		if _, err := old.home.db.Exec(
 			`INSERT INTO sessions (id, user_label, directory, agent, profile_id, host) VALUES (?, ?, ?, 'claude', ?, ?)`,
 			s.id, s.id, s.dir, s.profileID, selfID,
 		); err != nil {
@@ -48,7 +48,7 @@ func TestRecentLocationsProfileIDMigrationBackfillsFromSessionsAndIsolatesProfil
 	}
 
 	for _, dir := range []string{dirA, dirB, dirShared} {
-		if _, err := old.db.Exec(
+		if _, err := old.home.db.Exec(
 			`INSERT INTO recent_locations (host, path, last_seen, use_count) VALUES (?, ?, ?, 2)`,
 			selfID, dir, now,
 		); err != nil {
@@ -83,7 +83,7 @@ func TestRecentLocationsProfileIDMigrationBackfillsFromSessionsAndIsolatesProfil
 	}
 
 	var emptyHostErr error
-	_, emptyHostErr = upgraded.db.Exec(`INSERT INTO recent_locations (profile_id, host, path, last_seen) VALUES (?, '', '/tmp/bad', ?)`, profA.ID, now)
+	_, emptyHostErr = upgraded.home.db.Exec(`INSERT INTO recent_locations (profile_id, host, path, last_seen) VALUES (?, '', '/tmp/bad', ?)`, profA.ID, now)
 	if emptyHostErr == nil || !strings.Contains(emptyHostErr.Error(), "recent_locations.host must name a machine") {
 		t.Fatalf("machine_required_recent_locations_insert trigger lost across migration: %v", emptyHostErr)
 	}

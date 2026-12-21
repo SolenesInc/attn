@@ -8,7 +8,7 @@ import (
 )
 
 func (d *Daemon) subscribeBotTurns() {
-	d.botTurnsUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactSessionStateChanged}, func(ev bus.Event) {
+	d.home.botTurnsUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactSessionStateChanged}, func(ev bus.Event) {
 		session := protocol.SessionID(ev.Subject)
 		if d.monitors().monitor(session).Policy().Bot {
 			d.life.Go("botRunEnded", func() { d.botRunEnded(session, ev) })
@@ -17,9 +17,9 @@ func (d *Daemon) subscribeBotTurns() {
 }
 
 func (d *Daemon) unsubscribeBotTurns() {
-	if d.botTurnsUnsubscribe != nil {
-		d.botTurnsUnsubscribe()
-		d.botTurnsUnsubscribe = nil
+	if d.home.botTurnsUnsubscribe != nil {
+		d.home.botTurnsUnsubscribe()
+		d.home.botTurnsUnsubscribe = nil
 	}
 }
 

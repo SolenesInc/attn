@@ -56,7 +56,6 @@ const (
 var errTargetMoveInProgress = errors.New("this machine is already staging, committing or aborting a home move; retry once it finishes")
 
 type homeMoveRuntime struct {
-	targetMu sync.Mutex
 	mu       sync.Mutex
 	inFlight bool
 	checking *protocol.HomeMove
@@ -111,34 +110,10 @@ type homeMovePlan struct {
 
 var exitForMove = func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }
 
-func (d *Daemon) runsHomeRole() bool {
-	return d.home.Active()
-}
-
 type homeMoveRun struct {
 	ended   chan struct{}
 	outcome protocol.HomeMove
 	err     error
-}
-
-func (d *Daemon) homeMoveIdle() string {
-	return d.home.IdleReason()
-}
-
-func (d *Daemon) homeMoveHeld() bool {
-	return d.home.Held()
-}
-
-func (d *Daemon) holdForMove(id string) {
-	d.home.Hold(d, id)
-}
-
-func (d *Daemon) fenceHeldHome() {
-	d.home.Fence(d.store)
-}
-
-func (d *Daemon) releaseMoveHold() {
-	d.home.Resume(d)
 }
 
 func (d *Daemon) settleHomeMoveAtStart() error {
@@ -330,9 +305,9 @@ func homeMoveResult(requestID string, move protocol.HomeMove, err error) protoco
 }
 
 func (d *Daemon) homeMoveStatusOnceEnded(ctx context.Context) (protocol.HomeMove, error) {
-	d.homeMove.mu.Lock()
-	run := d.homeMove.run
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	run := d.home.homeMove.run
+	d.home.homeMove.mu.Unlock()
 	if run == nil {
 		return d.homeMoveStatus()
 	}
@@ -346,9 +321,9 @@ func (d *Daemon) homeMoveStatusOnceEnded(ctx context.Context) (protocol.HomeMove
 
 func (d *Daemon) homeMoveStatus() (protocol.HomeMove, error) {
 	record, found, err := homemove.Latest(d.dataRoot)
-	d.homeMove.mu.Lock()
-	checking := d.homeMove.checking
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	checking := d.home.homeMove.checking
+	d.home.homeMove.mu.Unlock()
 	if err == nil && checking != nil && (!found || record.ID != protocol.Deref(checking.ID)) {
 		return *checking, nil
 	}
@@ -391,22 +366,22 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 	if d.home.Yielded() {
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, homeYieldedReason)
 	}
-	d.homeMove.mu.Lock()
+	d.home.homeMove.mu.Lock()
 	checkOnly := protocol.Deref(msg.Check)
 	if !checkOnly {
-		if d.homeMove.inFlight {
-			d.homeMove.mu.Unlock()
+		if d.home.homeMove.inFlight {
+			d.home.homeMove.mu.Unlock()
 			return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "a home move or rollback is already in progress")
 		}
-		d.homeMove.inFlight = true
+		d.home.homeMove.inFlight = true
 	}
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Unlock()
 	var releaseInFlight func()
 	if !checkOnly {
 		releaseInFlight = sync.OnceFunc(func() {
-			d.homeMove.mu.Lock()
-			d.homeMove.inFlight = false
-			d.homeMove.mu.Unlock()
+			d.home.homeMove.mu.Lock()
+			d.home.homeMove.inFlight = false
+			d.home.homeMove.mu.Unlock()
 		})
 		defer releaseInFlight()
 	}
@@ -440,20 +415,20 @@ func (d *Daemon) homeMoveCommand(ctx context.Context, msg *protocol.HomeMoveMess
 			return protocol.HomeMove{}, false, err
 		}
 		run := &homeMoveRun{ended: make(chan struct{})}
-		d.homeMove.mu.Lock()
-		d.homeMove.run = run
-		d.homeMove.checking = &protocol.HomeMove{ID: protocol.Ptr(id), Side: protocol.Ptr(string(homemove.SideFrom)), Step: stepChecking, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: []protocol.HomeMoveCheck{}, Paths: []protocol.HomePath{}}
-		d.homeMove.mu.Unlock()
+		d.home.homeMove.mu.Lock()
+		d.home.homeMove.run = run
+		d.home.homeMove.checking = &protocol.HomeMove{ID: protocol.Ptr(id), Side: protocol.Ptr(string(homemove.SideFrom)), Step: stepChecking, From: protocol.Ptr(d.bridgeIdentity().Name), To: protocol.Ptr(target.Name), Checks: []protocol.HomeMoveCheck{}, Paths: []protocol.HomePath{}}
+		d.home.homeMove.mu.Unlock()
 		defer func() {
 			run.outcome, run.err = move, err
 			if run.outcome.ID == nil {
 				run.outcome.ID = protocol.Ptr(id)
 			}
-			d.homeMove.mu.Lock()
-			if d.homeMove.checking != nil && protocol.Deref(d.homeMove.checking.ID) == id {
-				d.homeMove.checking = nil
+			d.home.homeMove.mu.Lock()
+			if d.home.homeMove.checking != nil && protocol.Deref(d.home.homeMove.checking.ID) == id {
+				d.home.homeMove.checking = nil
 			}
-			d.homeMove.mu.Unlock()
+			d.home.homeMove.mu.Unlock()
 			releaseInFlight()
 			close(run.ended)
 		}()
@@ -635,7 +610,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		record.Enrollment.Dial = plan.dial
 	}
 	steps.begin("fence")
-	d.holdForMove(id)
+	d.home.Hold(d, id)
 	d.endWrapUp()
 	fail := func(err error) (protocol.HomeMove, bool, error) {
 		steps.end()
@@ -643,7 +618,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		if abortErr := homemove.Abort(d.dataRoot, id); abortErr != nil {
 			d.logf("home move %s: forget the staged move: %v", id, abortErr)
 		}
-		d.releaseMoveHold()
+		d.home.Resume(d)
 		d.settleMoveAgents(ending)
 		info.Step, info.Error = string(homemove.StepAborted), protocol.Ptr(err.Error())
 		d.logf("home move %s: aborted: %v", id, err)
@@ -791,7 +766,7 @@ func (d *Daemon) finishHomeMoveCommit(ctx context.Context, record homemove.Recor
 }
 
 func (d *Daemon) targetHoldsMovedHome(record homemove.Record) bool {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	run := r.dialers[record.To.ID]
@@ -803,10 +778,10 @@ func (d *Daemon) targetHoldsMovedHome(record homemove.Record) bool {
 }
 
 func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool, error) {
-	d.homeMove.mu.Lock()
-	if d.homeMove.inFlight {
-		wrap, run := d.homeMove.wrapUp, d.homeMove.run
-		d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	if d.home.homeMove.inFlight {
+		wrap, run := d.home.homeMove.wrapUp, d.home.homeMove.run
+		d.home.homeMove.mu.Unlock()
 		if wrap != nil && run != nil {
 			wrap.stop()
 			<-run.ended
@@ -814,12 +789,12 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 		}
 		return protocol.HomeMove{}, false, protocol.Refuse(protocol.RefusalWrongState, "a home move or rollback is already in progress")
 	}
-	d.homeMove.inFlight = true
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.inFlight = true
+	d.home.homeMove.mu.Unlock()
 	defer func() {
-		d.homeMove.mu.Lock()
-		d.homeMove.inFlight = false
-		d.homeMove.mu.Unlock()
+		d.home.homeMove.mu.Lock()
+		d.home.homeMove.inFlight = false
+		d.home.homeMove.mu.Unlock()
 	}()
 	record, found, err := homemove.Latest(d.dataRoot)
 	if err != nil {
@@ -849,7 +824,7 @@ func (d *Daemon) rollbackHomeMove(ctx context.Context) (protocol.HomeMove, bool,
 		if err := homemove.Abort(d.dataRoot, record.ID); err != nil {
 			return moveInfo(record), false, err
 		}
-		d.releaseMoveHold()
+		d.home.Resume(d)
 		d.settleMoveAgents(endingOf(record, false))
 		record.Step = homemove.StepAborted
 		return moveInfo(record), false, nil
@@ -1227,10 +1202,10 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err erro
 	if err := homemove.CheckRoots(record.Roots); err != nil {
 		return err
 	}
-	if !d.homeMove.targetMu.TryLock() {
+	if !d.homeMoveTargetMu.TryLock() {
 		return errTargetMoveInProgress
 	}
-	defer d.homeMove.targetMu.Unlock()
+	defer d.homeMoveTargetMu.Unlock()
 	if latest, found, err := homemove.Latest(d.dataRoot); err != nil {
 		return err
 	} else if found && latest.Side == homemove.SideTo && latest.Step == homemove.StepCommitted {
@@ -1381,18 +1356,18 @@ func (d *Daemon) forgetOtherStagedMoves(keep string) error {
 }
 
 func (d *Daemon) abortStagedHome(id string) error {
-	if !d.homeMove.targetMu.TryLock() {
+	if !d.homeMoveTargetMu.TryLock() {
 		return errTargetMoveInProgress
 	}
-	defer d.homeMove.targetMu.Unlock()
+	defer d.homeMoveTargetMu.Unlock()
 	return homemove.Abort(d.dataRoot, id)
 }
 
 func (d *Daemon) commitStagedHome(id string) error {
-	if !d.homeMove.targetMu.TryLock() {
+	if !d.homeMoveTargetMu.TryLock() {
 		return errTargetMoveInProgress
 	}
-	defer d.homeMove.targetMu.Unlock()
+	defer d.homeMoveTargetMu.Unlock()
 	record, err := homemove.Read(d.dataRoot, id)
 	if err != nil {
 		return fmt.Errorf("this machine has not staged move %s: %w", id, err)

@@ -262,7 +262,7 @@ func (d *Daemon) outpostSessionFor(host string) (*bridgeSession, string, error) 
 	if err != nil {
 		return nil, host, err
 	}
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if session, reach := outpostSessionReach(d.enrollmentStatus().IsHome(), r.dialers[row.ID]); reach == protocol.OutpostReachReachable {

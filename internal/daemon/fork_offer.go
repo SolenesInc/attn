@@ -42,13 +42,13 @@ var errForkOriginalGone = errors.New("the session it was forked from is gone")
 
 func (d *Daemon) decorateSessionForkOffer(clone *protocol.Session) {
 	clone.ForkOffer = nil
-	if original, ok := d.forkOffers.of(clone.ID); ok {
+	if original, ok := d.home.forkOffers.of(clone.ID); ok {
 		clone.ForkOffer = protocol.Ptr(original)
 	}
 }
 
 func (d *Daemon) endForkOffer(fork protocol.SessionID) {
-	if d.forkOffers.end(fork) {
+	if d.home.forkOffers.end(fork) {
 		d.publishFact(FactSessionReregistered, string(fork), nil)
 	}
 }
@@ -65,7 +65,7 @@ func (d *Daemon) handleForkOfferOpen(client *wsClient, msg *protocol.ForkOfferOp
 		if fork == nil {
 			return profileActionOutcome{}, profiles.Errorf(profiles.CodeNotFound, "session %s is not open", forkID)
 		}
-		original, offered := d.forkOffers.of(forkID)
+		original, offered := d.home.forkOffers.of(forkID)
 		if !offered {
 			return profileActionOutcome{}, nil
 		}

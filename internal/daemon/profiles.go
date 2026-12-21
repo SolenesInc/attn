@@ -480,13 +480,13 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
-		d.automationMu.Lock()
+		d.home.automationMu.Lock()
 		deleted, closedAsks, err := d.store.DeleteProfile(msg.ProfileID, int64(msg.ExpectedRevision), members, store.DeleteProfileFacts{
 			AskClosed:      FactAskClosed,
 			PhonesChanged:  FactPhonesChanged,
 			ProfileDeleted: FactProfileDeleted,
 		})
-		d.automationMu.Unlock()
+		d.home.automationMu.Unlock()
 		if err != nil {
 			return profileActionOutcome{}, err
 		}
@@ -495,8 +495,8 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 		d.closeProfileSurfaces(deleted.ID)
 		d.stopProfileModulePrograms(deleted.ID)
 		d.dropProfileModuleData(deleted.ID)
-		if d.modules != nil {
-			if err := d.modules.RemoveProfile(deleted.ID); err != nil {
+		if d.home.modules != nil {
+			if err := d.home.modules.RemoveProfile(deleted.ID); err != nil {
 				d.logf("delete profile %s: remove module folder: %v", deleted.ID, err)
 			}
 		}
@@ -1153,7 +1153,7 @@ func clientProfileSnapshots() []clientProfileSnapshot {
 		{
 			name: "home_paths",
 			send: func(d *Daemon, client *wsClient, profileID string) {
-				if !d.runsHomeRole() {
+				if !d.home.Active() {
 					return
 				}
 				if result, err := d.homePathsResult(profileID); err == nil {

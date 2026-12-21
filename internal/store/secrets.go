@@ -84,11 +84,11 @@ func (s *Store) Secret(key string) (string, error) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", errors.New("settings database is unavailable")
 	}
 	var value string
-	err := s.db.QueryRow(`SELECT value FROM secrets WHERE key = ?`, key).Scan(&value)
+	err := s.home.db.QueryRow(`SELECT value FROM secrets WHERE key = ?`, key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -101,10 +101,10 @@ func (s *Store) Secret(key string) (string, error) {
 func (s *Store) secretWritable() error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("settings database is unavailable")
 	}
-	if s.writes != nil && s.writes.documents.fenced.Load() {
+	if s.home.Fenced() {
 		return ErrFenced
 	}
 	return nil
@@ -150,13 +150,13 @@ func (s *Store) SetSecret(key, value string) (string, error) {
 func (s *Store) writeSecret(key, inDatabase, shown string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("settings database is unavailable")
 	}
-	if s.writes != nil && s.writes.documents.fenced.Load() {
+	if s.home.Fenced() {
 		return ErrFenced
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func (s *Store) writeSecret(key, inDatabase, shown string) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("set secret %q: %w", key, err)
 	}
-	s.settings[key] = shown
+	s.home.settings[key] = shown
 	return nil
 }
 

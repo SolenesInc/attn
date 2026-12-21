@@ -43,14 +43,19 @@ func (d *Daemon) observeDueSchedules(ctx context.Context, now time.Time) {
 	if d.isRecovering() || d.moveHoldsAgents() != "" {
 		return
 	}
+	ctx, cancelHome, ok := d.home.DeriveContext(ctx)
+	if !ok {
+		return
+	}
+	defer cancelHome()
 	release, held := d.life.Hold("observeDueSchedules")
 	if !held {
 		return
 	}
 	defer release()
-	d.automationMu.Lock()
+	d.home.automationMu.Lock()
 	persistErr := d.persistAutomationLaunchOutcomes()
-	d.automationMu.Unlock()
+	d.home.automationMu.Unlock()
 	if persistErr != nil {
 		d.logf("automation launch persistence: %v", persistErr)
 	}
@@ -257,7 +262,7 @@ func (d *Daemon) claimAndDeliverScheduledRun(definition store.AutomationDefiniti
 	}
 	d.broadcastAutomationsChanged(definition.ID)
 	pausepoint.At(pausepoint.AutomationRunReserved)
-	d.automationMu.Lock()
+	d.home.automationMu.Lock()
 	current, loadErr := d.store.GetAutomationRun(run.ID)
 	if loadErr == nil && current != nil && current.State == store.AutomationRunStatePending {
 		if deliverErr := d.deliverAutomationRun(context.Background(), current); deliverErr != nil {
@@ -265,7 +270,7 @@ func (d *Daemon) claimAndDeliverScheduledRun(definition store.AutomationDefiniti
 			loadErr = deliverErr
 		}
 	}
-	d.automationMu.Unlock()
+	d.home.automationMu.Unlock()
 	if loadErr != nil {
 		d.logf("automation schedule observation deliver %d: %v", definition.ID, loadErr)
 	}

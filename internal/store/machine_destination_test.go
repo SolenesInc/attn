@@ -12,7 +12,7 @@ func TestReverseMachinesShareTheEmptyDestinationWhileSSHDestinationsStayUnique(t
 	}
 	defer s.Close()
 	for _, id := range []string{"reverse-1", "reverse-2"} {
-		if _, err := s.db.Exec(`INSERT INTO machines (id, name, transport, added_at) VALUES (?, ?, 'reverse', '2026-11-27T00:00:00Z')`, id, id); err != nil {
+		if _, err := s.home.db.Exec(`INSERT INTO machines (id, name, transport, added_at) VALUES (?, ?, 'reverse', '2026-11-27T00:00:00Z')`, id, id); err != nil {
 			t.Fatalf("add %s: %v", id, err)
 		}
 	}

@@ -27,14 +27,14 @@ func TestTheDoorbellMigrationMovesRingsToTheirSessionsAndKeepsWakes(t *testing.T
 	}
 	defer s.Close()
 	var rung, pending string
-	if err := s.db.QueryRow(`SELECT rung_at,pending_input FROM inbox_doorbells WHERE session_id='reader'`).Scan(&rung, &pending); err != nil || rung != "2026-11-28T10:00:00Z" || pending != "" {
+	if err := s.home.db.QueryRow(`SELECT rung_at,pending_input FROM inbox_doorbells WHERE session_id='reader'`).Scan(&rung, &pending); err != nil || rung != "2026-11-28T10:00:00Z" || pending != "" {
 		t.Fatalf("reader's doorbell rung=%q pending=%q err=%v", rung, pending, err)
 	}
-	if err := s.db.QueryRow(`SELECT pending_input FROM inbox_doorbells WHERE session_id='crew-day'`).Scan(&pending); err != nil || pending != `{"message":{"session_id":"crew-day","delivery_id":"first"}}` {
+	if err := s.home.db.QueryRow(`SELECT pending_input FROM inbox_doorbells WHERE session_id='crew-day'`).Scan(&pending); err != nil || pending != `{"message":{"session_id":"crew-day","delivery_id":"first"}}` {
 		t.Fatalf("crew day's pending ring=%q err=%v, want the first of its two", pending, err)
 	}
 	wakes := map[string]string{}
-	rows, err := s.db.Query(`SELECT address,outstanding_at FROM inbox_delivery`)
+	rows, err := s.home.db.Query(`SELECT address,outstanding_at FROM inbox_delivery`)
 	if err != nil {
 		t.Fatal(err)
 	}

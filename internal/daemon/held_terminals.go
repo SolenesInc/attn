@@ -12,32 +12,32 @@ import (
 )
 
 func (d *Daemon) subscribeAskTerminalSettling() {
-	d.askTerminalsUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactAskClosed}, func(bus.Event) { d.kickAskTerminalSettling() })
+	d.home.askTerminalsUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactAskClosed}, func(bus.Event) { d.kickAskTerminalSettling() })
 }
 
 func (d *Daemon) unsubscribeAskTerminalSettling() {
-	if d.askTerminalsUnsubscribe != nil {
-		d.askTerminalsUnsubscribe()
-		d.askTerminalsUnsubscribe = nil
+	if d.home.askTerminalsUnsubscribe != nil {
+		d.home.askTerminalsUnsubscribe()
+		d.home.askTerminalsUnsubscribe = nil
 	}
 }
 
 func (d *Daemon) kickAskTerminalSettling() {
-	if d.homeMoveIdle() != "" {
+	if d.home.IdleReason() != "" {
 		return
 	}
-	if !d.askTerminalsUnsettled.CompareAndSwap(false, true) {
+	if !d.home.askTerminalsUnsettled.CompareAndSwap(false, true) {
 		return
 	}
 	d.life.Go("settleAskTerminals", func() {
-		d.askTerminalsUnsettled.Store(false)
+		d.home.askTerminalsUnsettled.Store(false)
 		crashpoint.At(pausepoint.AskTerminalsSettling)
 		d.settleAskTerminals()
 	})
 }
 
 func (d *Daemon) settleAskTerminals() {
-	if d.homeMoveIdle() != "" {
+	if d.home.IdleReason() != "" {
 		return
 	}
 	held, err := d.store.TerminalsOfClosedAsks()
@@ -150,22 +150,22 @@ func (d *Daemon) endMoveCheckTerminals(machine string) {
 }
 
 func (d *Daemon) markMoveCheckTerminalPending(id protocol.TerminalID, reason string) {
-	d.moveCheckTerminalsMu.Lock()
-	defer d.moveCheckTerminalsMu.Unlock()
-	if d.moveCheckTerminalsPending == nil {
-		d.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
+	d.home.moveCheckTerminalsMu.Lock()
+	defer d.home.moveCheckTerminalsMu.Unlock()
+	if d.home.moveCheckTerminalsPending == nil {
+		d.home.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
 	}
-	d.moveCheckTerminalsPending[id] = reason
+	d.home.moveCheckTerminalsPending[id] = reason
 }
 
 func (d *Daemon) clearMoveCheckTerminalPending(id protocol.TerminalID) {
-	d.moveCheckTerminalsMu.Lock()
-	defer d.moveCheckTerminalsMu.Unlock()
-	delete(d.moveCheckTerminalsPending, id)
+	d.home.moveCheckTerminalsMu.Lock()
+	defer d.home.moveCheckTerminalsMu.Unlock()
+	delete(d.home.moveCheckTerminalsPending, id)
 }
 
 func (d *Daemon) settleStartupMoveCheckTerminals() {
-	if d.homeMoveIdle() != "" {
+	if d.home.IdleReason() != "" {
 		return
 	}
 	held, err := d.store.TerminalsOfAllMoveChecks()
@@ -176,43 +176,43 @@ func (d *Daemon) settleStartupMoveCheckTerminals() {
 	if len(held) == 0 {
 		return
 	}
-	d.moveCheckTerminalsMu.Lock()
-	if d.moveCheckTerminalsPending == nil {
-		d.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
+	d.home.moveCheckTerminalsMu.Lock()
+	if d.home.moveCheckTerminalsPending == nil {
+		d.home.moveCheckTerminalsPending = map[protocol.TerminalID]string{}
 	}
 	for _, binding := range held {
-		if _, exists := d.moveCheckTerminalsPending[binding.TerminalID]; !exists {
-			d.moveCheckTerminalsPending[binding.TerminalID] = "the home daemon restarted, so no move check is pending for the " + binding.MoveCheck + " check that held its terminal"
+		if _, exists := d.home.moveCheckTerminalsPending[binding.TerminalID]; !exists {
+			d.home.moveCheckTerminalsPending[binding.TerminalID] = "the home daemon restarted, so no move check is pending for the " + binding.MoveCheck + " check that held its terminal"
 		}
 	}
-	d.moveCheckTerminalsMu.Unlock()
+	d.home.moveCheckTerminalsMu.Unlock()
 	d.settlePendingMoveCheckTerminals()
 }
 
 func (d *Daemon) kickMoveCheckTerminalSettling() {
-	if d.homeMoveIdle() != "" {
+	if d.home.IdleReason() != "" {
 		return
 	}
-	if !d.moveCheckTerminalsUnsettled.CompareAndSwap(false, true) {
+	if !d.home.moveCheckTerminalsUnsettled.CompareAndSwap(false, true) {
 		return
 	}
 	d.life.Go("settleMoveCheckTerminals", func() {
-		d.moveCheckTerminalsUnsettled.Store(false)
+		d.home.moveCheckTerminalsUnsettled.Store(false)
 		d.settlePendingMoveCheckTerminals()
 	})
 }
 
 func (d *Daemon) settlePendingMoveCheckTerminals() {
-	d.moveCheckTerminalsMu.Lock()
-	if len(d.moveCheckTerminalsPending) == 0 {
-		d.moveCheckTerminalsMu.Unlock()
+	d.home.moveCheckTerminalsMu.Lock()
+	if len(d.home.moveCheckTerminalsPending) == 0 {
+		d.home.moveCheckTerminalsMu.Unlock()
 		return
 	}
-	pending := make(map[protocol.TerminalID]string, len(d.moveCheckTerminalsPending))
-	for id, reason := range d.moveCheckTerminalsPending {
+	pending := make(map[protocol.TerminalID]string, len(d.home.moveCheckTerminalsPending))
+	for id, reason := range d.home.moveCheckTerminalsPending {
 		pending[id] = reason
 	}
-	d.moveCheckTerminalsMu.Unlock()
+	d.home.moveCheckTerminalsMu.Unlock()
 
 	held, err := d.store.TerminalsOfAllMoveChecks()
 	if err != nil {
@@ -223,13 +223,13 @@ func (d *Daemon) settlePendingMoveCheckTerminals() {
 	for _, binding := range held {
 		live[binding.TerminalID] = struct{}{}
 	}
-	d.moveCheckTerminalsMu.Lock()
+	d.home.moveCheckTerminalsMu.Lock()
 	for id := range pending {
 		if _, ok := live[id]; !ok {
-			delete(d.moveCheckTerminalsPending, id)
+			delete(d.home.moveCheckTerminalsPending, id)
 		}
 	}
-	d.moveCheckTerminalsMu.Unlock()
+	d.home.moveCheckTerminalsMu.Unlock()
 
 	for _, binding := range held {
 		reason, ok := pending[binding.TerminalID]

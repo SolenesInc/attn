@@ -29,15 +29,11 @@ type outpostPush struct {
 }
 
 func (d *Daemon) handleUpdateOutpost(client *wsClient, id string) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.runsHomeRole() {
-		msg := "this machine is an outpost; update an outpost at its home"
-		if idle := d.homeMoveIdle(); idle != "" {
-			msg = idle
-		}
-		d.sendCommandError(client, protocol.CmdUpdateOutpost, msg)
+	if refusal := d.home.Refusal("this machine is an outpost; update an outpost at its home"); refusal != "" {
+		d.sendCommandError(client, protocol.CmdUpdateOutpost, refusal)
 		return
 	}
 	row, err := d.machineByID(id)
@@ -76,7 +72,7 @@ func (d *Daemon) handleUpdateOutpost(client *wsClient, id string) {
 }
 
 func (d *Daemon) startOutpostInstall(row store.Machine) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	if r.pushes == nil {
 		r.pushes = make(map[string]*outpostPush)
@@ -104,7 +100,7 @@ func (d *Daemon) setOutpostUpdate(push *outpostPush, phase string, failure error
 	if failure != nil {
 		outcome, cause = failure.Error(), outpostbuild.Cause(failure)
 	}
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	id := push.id
 	current := r.pushes[id] == push
@@ -128,7 +124,7 @@ func (d *Daemon) setOutpostUpdate(push *outpostPush, phase string, failure error
 }
 
 func (d *Daemon) beginOutpostAdd(row store.Machine, cancel context.CancelFunc) *outpostPush {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.pushes == nil {
@@ -147,7 +143,7 @@ func (d *Daemon) beginOutpostAdd(row store.Machine, cancel context.CancelFunc) *
 }
 
 func (d *Daemon) finishOutpostPush(push *outpostPush, err error) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	push.running = false
 	r.mu.Unlock()
@@ -181,9 +177,9 @@ func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *ou
 	d.noteOutpostHostMissing(row.ID, hostMissing)
 	if push != nil && (force || different || hostMissing) {
 		if err := d.installOutpost(ctx, remote, probe, func(phase string) { d.setOutpostUpdate(push, phase, nil) }); err != nil {
-			d.outposts.mu.Lock()
+			d.home.outposts.mu.Lock()
 			push.installFailed = true
-			d.outposts.mu.Unlock()
+			d.home.outposts.mu.Unlock()
 			found := "nothing installed"
 			var peer *bridge.Identity
 			if probe.Build != nil {
@@ -204,7 +200,7 @@ func (d *Daemon) prepareOutpost(ctx context.Context, row store.Machine, push *ou
 }
 
 func (d *Daemon) noteOutpostHostMissing(id string, missing bool) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	run := r.dialers[id]
 	changed := run != nil && run.hostMissing != missing
@@ -237,7 +233,7 @@ func (d *Daemon) reconnectOutpostOnHomeBuild(ctx context.Context, row store.Mach
 	wait := stepclock.NewTimer(OutpostRejoinTimer, rejoinOnNewBuild)
 	defer wait.Stop()
 	for {
-		r := &d.outposts
+		r := &d.home.outposts
 		r.mu.Lock()
 		connected := run.state == bridge.StateConnected && run.build == self.String()
 		if r.changed == nil {
@@ -301,7 +297,7 @@ func (d *Daemon) installOutpost(ctx context.Context, remote outpostRemote, probe
 }
 
 func (d *Daemon) cancelOutpostUpdate(id string) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	push := r.pushes[id]
 	if push != nil {

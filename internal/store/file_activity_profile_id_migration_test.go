@@ -56,7 +56,7 @@ func TestFileActivityProfileIDMigrationBackfillsPreservesTriggersAndSeparatesPro
 		{profC.ID, sharedChild},
 		{profDeleted.ID, deletedRoot},
 	} {
-		if _, err := old.db.Exec(
+		if _, err := old.home.db.Exec(
 			`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'notebook.root', ?)`,
 			kv[0], kv[1],
 		); err != nil {
@@ -64,26 +64,26 @@ func TestFileActivityProfileIDMigrationBackfillsPreservesTriggersAndSeparatesPro
 		}
 	}
 	profD, _ := mustCreateProfile(t, old, "Delta")
-	if _, err := old.db.Exec(
+	if _, err := old.home.db.Exec(
 		`INSERT INTO profile_settings (profile_id, key, value) VALUES (?, 'notebook.root', ?)`,
 		profD.ID, sharedChild,
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.db.Exec(
+	if _, err := old.home.db.Exec(
 		`UPDATE profiles SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?`,
 		profDeleted.ID,
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old.db.Exec(
+	if _, err := old.home.db.Exec(
 		`INSERT INTO sessions (id, user_label, directory, created_at, profile_id, host, closed_at) VALUES ('s-alpha', 'Alpha agent', '/work', '', ?, ?, '')`,
 		profA.ID, selfID,
 	); err != nil {
 		t.Fatal(err)
 	}
 	nowStr := time.Now().Truncate(time.Second).Local().Format(time.RFC3339)
-	if _, err := old.db.Exec(`
+	if _, err := old.home.db.Exec(`
 		INSERT INTO file_activity (host, path, source, session_id, last_at, count, use_score) VALUES
 			(?, '/work/alpha.md', 'opened', 's-alpha', ?, 2, 2.0),
 			(?, ?, 'opened', NULL, ?, 1, 1.0),
@@ -114,7 +114,7 @@ func TestFileActivityProfileIDMigrationBackfillsPreservesTriggersAndSeparatesPro
 	profileOf := func(path string) string {
 		t.Helper()
 		var got string
-		if err := upgraded.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = ?`, path).Scan(&got); err != nil {
+		if err := upgraded.home.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = ?`, path).Scan(&got); err != nil {
 			t.Fatalf("query profile_id for %s: %v", path, err)
 		}
 		return got
@@ -141,13 +141,13 @@ func TestFileActivityProfileIDMigrationBackfillsPreservesTriggersAndSeparatesPro
 	}
 
 	var indexName string
-	if err := upgraded.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_file_activity_last_at'`).Scan(&indexName); err != nil {
+	if err := upgraded.home.db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_file_activity_last_at'`).Scan(&indexName); err != nil {
 		t.Fatalf("missing idx_file_activity_last_at after migration: %v", err)
 	}
-	if _, err := upgraded.db.Exec(`INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES (?, '', '/bad.md', 'opened', ?)`, profA.ID, nowStr); err == nil || !strings.Contains(err.Error(), "file_activity.host must name a machine") {
+	if _, err := upgraded.home.db.Exec(`INSERT INTO file_activity (profile_id, host, path, source, last_at) VALUES (?, '', '/bad.md', 'opened', ?)`, profA.ID, nowStr); err == nil || !strings.Contains(err.Error(), "file_activity.host must name a machine") {
 		t.Fatalf("expected insert trigger rejection for empty host, got %v", err)
 	}
-	if _, err := upgraded.db.Exec(`UPDATE file_activity SET host = '' WHERE path = '/work/alpha.md'`); err == nil || !strings.Contains(err.Error(), "file_activity.host must name a machine") {
+	if _, err := upgraded.home.db.Exec(`UPDATE file_activity SET host = '' WHERE path = '/work/alpha.md'`); err == nil || !strings.Contains(err.Error(), "file_activity.host must name a machine") {
 		t.Fatalf("expected update trigger rejection for empty host, got %v", err)
 	}
 
@@ -200,7 +200,7 @@ func TestFileActivityProfileIDMigrationAssignsSoleProfileOnlyWhenNoDeletedProfil
 	}
 	onlyID := profiles[0].ID
 	nowStr := time.Now().Truncate(time.Second).Local().Format(time.RFC3339)
-	if _, err := old.db.Exec(
+	if _, err := old.home.db.Exec(
 		`INSERT INTO file_activity (host, path, source, session_id, last_at, count, use_score) VALUES (?, '/solo/note.md', 'opened', NULL, ?, 1, 1.0)`,
 		old.MachineID(), nowStr,
 	); err != nil {
@@ -215,7 +215,7 @@ func TestFileActivityProfileIDMigrationAssignsSoleProfileOnlyWhenNoDeletedProfil
 	}
 	defer upgraded.Close()
 	var got string
-	if err := upgraded.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = '/solo/note.md'`).Scan(&got); err != nil {
+	if err := upgraded.home.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = '/solo/note.md'`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
 	if got != onlyID {
@@ -228,10 +228,10 @@ func TestFileActivityProfileIDMigrationAssignsSoleProfileOnlyWhenNoDeletedProfil
 		t.Fatal(err)
 	}
 	gone, _ := mustCreateProfile(t, old2, "Gone")
-	if _, err := old2.db.Exec(`UPDATE profiles SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?`, gone.ID); err != nil {
+	if _, err := old2.home.db.Exec(`UPDATE profiles SET deleted_at = '2026-12-01T00:00:00Z' WHERE id = ?`, gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := old2.db.Exec(
+	if _, err := old2.home.db.Exec(
 		`INSERT INTO file_activity (host, path, source, session_id, last_at, count, use_score) VALUES (?, '/ambiguous/note.md', 'opened', NULL, ?, 1, 1.0)`,
 		old2.MachineID(), nowStr,
 	); err != nil {
@@ -246,7 +246,7 @@ func TestFileActivityProfileIDMigrationAssignsSoleProfileOnlyWhenNoDeletedProfil
 	}
 	defer upgraded2.Close()
 	var got2 string
-	if err := upgraded2.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = '/ambiguous/note.md'`).Scan(&got2); err != nil {
+	if err := upgraded2.home.db.QueryRow(`SELECT profile_id FROM file_activity WHERE path = '/ambiguous/note.md'`).Scan(&got2); err != nil {
 		t.Fatal(err)
 	}
 	if got2 != "" {

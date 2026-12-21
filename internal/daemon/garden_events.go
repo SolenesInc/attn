@@ -49,7 +49,7 @@ func (d *Daemon) announceGardenCommit(seqs []int64) {
 		if d.eventBus != nil {
 			d.eventBus.Announce()
 		}
-		if d.gardenSeedEventConsumerStarted || d.store == nil {
+		if d.home.gardenSeedEventConsumerStarted || d.store == nil {
 			return
 		}
 		for _, seq := range seqs {
@@ -70,12 +70,12 @@ func (d *Daemon) announceGardenCommit(seqs []int64) {
 }
 
 func (d *Daemon) lockGardenRoles() {
-	d.gardenWatchMu.Lock()
+	d.home.gardenWatchMu.Lock()
 	d.resolveCommittedGardenSeedBells()
 }
 
 func (d *Daemon) unlockGardenRoles() {
-	d.gardenWatchMu.Unlock()
+	d.home.gardenWatchMu.Unlock()
 }
 
 const gardenSeedBellBatch = 256
@@ -89,7 +89,7 @@ func (d *Daemon) resolveCommittedGardenSeedBells() {
 		d.logf("Garden seed bells were left to the consumer: reading the event log bounds: %v", err)
 		return
 	}
-	if head <= d.gardenBellsResolvedThrough {
+	if head <= d.home.gardenBellsResolvedThrough {
 		return
 	}
 	consumer, ok, err := d.store.GetBusConsumer(gardenSeedBellConsumer)
@@ -100,7 +100,7 @@ func (d *Daemon) resolveCommittedGardenSeedBells() {
 	if !ok || !consumer.Enabled {
 		return
 	}
-	after := max(d.gardenBellsResolvedThrough, consumer.Cursor)
+	after := max(d.home.gardenBellsResolvedThrough, consumer.Cursor)
 	for after < head {
 		rows, err := d.store.BusEventsNamedBetween(after, head, "garden.seed.*", gardenSeedBellBatch)
 		if err != nil {
@@ -121,7 +121,7 @@ func (d *Daemon) resolveCommittedGardenSeedBells() {
 			after = rows[len(rows)-1].Seq
 		}
 	}
-	d.gardenBellsResolvedThrough = head
+	d.home.gardenBellsResolvedThrough = head
 }
 
 func firstString(values []string) string {

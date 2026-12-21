@@ -11,7 +11,7 @@ import (
 
 func TestAnUpgradedDatabaseDropsTheHomesCopyOfEachMachineSetting(t *testing.T) {
 	const version = 1795763784029208
-	path := filepath.Join(t.TempDir(), "outpost.db")
+	path := filepath.Join(t.TempDir(), "outpost.home.db")
 	db, err := OpenDBAtSchemaVersion(path, version-1)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestAnUpgradedDatabaseDropsTheHomesCopyOfEachMachineSetting(t *testing.T) {
 	defer s.Close()
 	for key, own := range moved {
 		var copied, queued int
-		if err := s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM settings WHERE key = ?), (SELECT COUNT(*) FROM outpost_outbox WHERE tbl = 'settings' AND key = ?)`, key, key).Scan(&copied, &queued); err != nil || copied != 0 || queued != 0 {
+		if err := s.home.db.QueryRow(`SELECT (SELECT COUNT(*) FROM settings WHERE key = ?), (SELECT COUNT(*) FROM outpost_outbox WHERE tbl = 'settings' AND key = ?)`, key, key).Scan(&copied, &queued); err != nil || copied != 0 || queued != 0 {
 			t.Fatalf("%s after the upgrade: %d copied rows and %d queued copies, %v; want neither", key, copied, queued, err)
 		}
 		if err := s.SetSettingChecked(key, own); err != nil {

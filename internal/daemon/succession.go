@@ -73,7 +73,7 @@ func (d *Daemon) succeed(ends *terminalEndLock, t harness.TerminalID, from *prot
 	}
 	crashpoint.At(crashAfterSuccessionCommitted)
 	if forkOf != "" {
-		d.forkOffers.offer(sc.To, forkOf)
+		d.home.forkOffers.offer(sc.To, forkOf)
 	}
 	if outcome.MemberDay.Changed {
 		d.invalidateGardenSeedParties("crew handoff")

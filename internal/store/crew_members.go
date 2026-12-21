@@ -24,10 +24,10 @@ type CrewIdentity struct {
 func (s *Store) CrewIdentities() (map[string]CrewIdentity, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, profiles.Errorf(profiles.CodeUnavailable, "crew members need the SQLite store")
 	}
-	rows, err := s.db.Query(`SELECT m.member_key, m.profile_id, m.name, m.retired_at != '', COALESCE(p.chief_member = m.member_key, 0)
+	rows, err := s.home.db.Query(`SELECT m.member_key, m.profile_id, m.name, m.retired_at != '', COALESCE(p.chief_member = m.member_key, 0)
 		FROM crew_members m LEFT JOIN profiles p ON p.id = m.profile_id`)
 	if err != nil {
 		return nil, err
@@ -47,11 +47,11 @@ func (s *Store) CrewIdentities() (map[string]CrewIdentity, error) {
 func (s *Store) CrewProfile(key string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", profiles.Errorf(profiles.CodeUnavailable, "profiles need the SQLite store")
 	}
 	var profileID string
-	err := s.db.QueryRow(`SELECT profile_id FROM crew_members WHERE member_key = ?`, key).Scan(&profileID)
+	err := s.home.db.QueryRow(`SELECT profile_id FROM crew_members WHERE member_key = ?`, key).Scan(&profileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -254,7 +254,7 @@ const homeSessionsInDirectory = `host = ? AND (directory = ? OR substr(directory
 func (s *Store) HomeSessionsInDirectory(dir string) ([]protocol.SessionID, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT id FROM sessions WHERE `+homeSessionsInDirectory, s.MachineID(), dir, dir, dir)
+	rows, err := s.home.db.Query(`SELECT id FROM sessions WHERE `+homeSessionsInDirectory, s.MachineID(), dir, dir, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -286,7 +286,7 @@ func (s *Store) RenameCrewMemberMovingHome(key, name string, move CrewHomeMove, 
 		if previous, err = renameCrewMember(tx, key, name); err != nil {
 			return err
 		}
-		if written, _, err = commitDocumentWritesWith(tx, &s.writes.documents, move.Documents, tables, now); err != nil {
+		if written, _, err = commitDocumentWritesWith(tx, &s.home.writes.documents, move.Documents, tables, now); err != nil {
 			return err
 		}
 		if _, err = move.followSessionsOn(tx, s.MachineID()); err != nil {
@@ -338,11 +338,11 @@ func renameCrewMember(tx *sql.Tx, key, name string) (previous string, err error)
 }
 
 func (s *Store) MemberLatestSession(key string) (protocol.SessionID, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", nil
 	}
 	var id protocol.SessionID
-	err := s.db.QueryRow(`SELECT latest_session FROM crew_members WHERE member_key = ?`, key).Scan(&id)
+	err := s.home.db.QueryRow(`SELECT latest_session FROM crew_members WHERE member_key = ?`, key).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -371,11 +371,11 @@ func recordMemberSessionTx(tx *sql.Tx, key string, id protocol.SessionID) error 
 }
 
 func (s *Store) SessionMemberKey(id protocol.SessionID) (string, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", nil
 	}
 	var key string
-	err := s.db.QueryRow(`SELECT member_key FROM sessions WHERE id = ?`, id).Scan(&key)
+	err := s.home.db.QueryRow(`SELECT member_key FROM sessions WHERE id = ?`, id).Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

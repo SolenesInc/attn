@@ -51,10 +51,10 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, errors.New("delegation idempotency requires a database")
 	}
-	if existing, err := getDelegationOperation(s.db, requestID); err == nil {
+	if existing, err := getDelegationOperation(s.home.db, requestID); err == nil {
 		if existing.RequestJSON != requestJSON {
 			return nil, false, ErrDelegationRequestConflict
 		}
@@ -69,7 +69,7 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 		return nil, false, err
 	}
 	if request.ProfileID != "" {
-		if _, err := loadLiveProfile(s.db, request.ProfileID); err != nil {
+		if _, err := loadLiveProfile(s.home.db, request.ProfileID); err != nil {
 			return nil, false, err
 		}
 	}
@@ -78,7 +78,7 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 		if err := json.Unmarshal([]byte(resolvedPreferences), &resolved); err != nil {
 			return nil, false, err
 		}
-		current, err := s.readDelegationPreferences(s.db)
+		current, err := s.readDelegationPreferences(s.home.db)
 		if err != nil {
 			return nil, false, err
 		}
@@ -87,7 +87,7 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 		}
 	}
 	stamp := now.UTC().Format(sortableTimeFormat)
-	result, err := s.db.Exec(`INSERT INTO delegation_operations
+	result, err := s.home.db.Exec(`INSERT INTO delegation_operations
 		(request_id, operation_id, request_json, state, progress, session_id, chief_session_id, ticket_id, resolved_preferences,
 		 base_commit, parent_seed_id, handover_seed_rev, handover_tender, created_at, updated_at, profile_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -104,7 +104,7 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 	if err != nil {
 		return nil, false, fmt.Errorf("claim delegation operation rows: %w", err)
 	}
-	record, err := getDelegationOperation(s.db, requestID)
+	record, err := getDelegationOperation(s.home.db, requestID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -117,10 +117,10 @@ func (s *Store) ClaimDelegationOperationWithHandoverSnapshot(requestID string, o
 func (s *Store) GetDelegationOperation(id string) (*DelegationOperationRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrNoRows
 	}
-	return getDelegationOperation(s.db, id)
+	return getDelegationOperation(s.home.db, id)
 }
 
 func (s *Store) SessionDelegationRoles() (map[protocol.SessionID]*protocol.SessionDelegationRole, error) {
@@ -136,10 +136,10 @@ func (s *Store) sessionDelegationRoles(where string, args ...any) (map[protocol.
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	roles := map[protocol.SessionID]*protocol.SessionDelegationRole{}
-	if s.db == nil {
+	if s.home.db == nil {
 		return roles, nil
 	}
-	rows, err := s.db.Query(`SELECT operation.session_id, operation.resolved_preferences
+	rows, err := s.home.db.Query(`SELECT operation.session_id, operation.resolved_preferences
 		FROM sessions AS session JOIN delegation_operations AS operation ON operation.session_id = session.id
 		WHERE `+where+` AND operation.resolved_preferences != ''
 		ORDER BY operation.created_at, operation.request_id`, args...)
@@ -254,7 +254,7 @@ func (s *Store) RecordDelegationResolution(id, seedID, directory, branch, baseCo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stamp := now.UTC().Format(sortableTimeFormat)
-	_, err := s.db.Exec(`UPDATE delegation_operations SET
+	_, err := s.home.db.Exec(`UPDATE delegation_operations SET
 		ticket_id = CASE WHEN ? = '' THEN ticket_id ELSE ? END,
 		directory = CASE WHEN ? = '' THEN directory ELSE ? END,
 		branch = CASE WHEN ? = '' THEN branch ELSE ? END,
@@ -273,7 +273,7 @@ func (s *Store) MarkDelegationWorktreeOwned(id, path, token string, now time.Tim
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	stamp := now.UTC().Format(sortableTimeFormat)
-	_, err := s.db.Exec(`UPDATE delegation_operations SET worktree_path = ?, worktree_owned = 1, worktree_token = ?, updated_at = ?
+	_, err := s.home.db.Exec(`UPDATE delegation_operations SET worktree_path = ?, worktree_owned = 1, worktree_token = ?, updated_at = ?
 		WHERE request_id = ? OR operation_id = ?`, path, token, stamp, id, id)
 	if err == nil {
 		s.delegationChanges.notify()
@@ -284,7 +284,7 @@ func (s *Store) MarkDelegationWorktreeOwned(id, path, token string, now time.Tim
 func (s *Store) UpdateDelegationOperation(id string, state protocol.DelegationOperationState, progress, profileID, seedID, worktreePath string, result *protocol.DelegateResult, operationErr error, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("delegation idempotency requires a database")
 	}
 	resultJSON := ""
@@ -313,7 +313,7 @@ func (s *Store) UpdateDelegationOperation(id string, state protocol.DelegationOp
 		resultDirectory = result.Directory
 		resultBranch = protocol.Deref(result.Branch)
 	}
-	_, err := s.db.Exec(`UPDATE delegation_operations SET state = ?, progress = ?,
+	_, err := s.home.db.Exec(`UPDATE delegation_operations SET state = ?, progress = ?,
 		profile_id = CASE WHEN ? = '' THEN profile_id ELSE ? END,
 		ticket_id = CASE WHEN ? = '' THEN ticket_id ELSE ? END,
 		directory = CASE WHEN ? = '' THEN directory ELSE ? END,
@@ -355,7 +355,7 @@ func delegationFailureCode(message string) string {
 func (s *Store) PendingDelegationOperations() ([]DelegationOperationRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT request_id FROM delegation_operations WHERE state IN (?, ?) ORDER BY created_at`,
+	rows, err := s.home.db.Query(`SELECT request_id FROM delegation_operations WHERE state IN (?, ?) ORDER BY created_at`,
 		string(protocol.DelegationOperationStateAccepted), string(protocol.DelegationOperationStatePreparing))
 	if err != nil {
 		return nil, err
@@ -377,7 +377,7 @@ func (s *Store) PendingDelegationOperations() ([]DelegationOperationRecord, erro
 	}
 	var out []DelegationOperationRecord
 	for _, id := range ids {
-		rec, err := getDelegationOperation(s.db, id)
+		rec, err := getDelegationOperation(s.home.db, id)
 		if err != nil {
 			return nil, err
 		}
@@ -389,21 +389,21 @@ func (s *Store) PendingDelegationOperations() ([]DelegationOperationRecord, erro
 func (s *Store) DelegationSessionReserved(sessionID protocol.SessionID) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil || protocol.TrimID(sessionID) == "" {
+	if s.home.db == nil || protocol.TrimID(sessionID) == "" {
 		return false
 	}
 	var found int
-	err := s.db.QueryRow(`SELECT 1 FROM delegation_operations WHERE session_id = ? AND state IN (?, ?) LIMIT 1`, protocol.TrimID(sessionID), string(protocol.DelegationOperationStateAccepted), string(protocol.DelegationOperationStatePreparing)).Scan(&found)
+	err := s.home.db.QueryRow(`SELECT 1 FROM delegation_operations WHERE session_id = ? AND state IN (?, ?) LIMIT 1`, protocol.TrimID(sessionID), string(protocol.DelegationOperationStateAccepted), string(protocol.DelegationOperationStatePreparing)).Scan(&found)
 	return err == nil
 }
 
 func (s *Store) SessionDelegated(sessionID protocol.SessionID) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil || protocol.TrimID(sessionID) == "" {
+	if s.home.db == nil || protocol.TrimID(sessionID) == "" {
 		return false
 	}
 	var found int
-	err := s.db.QueryRow(`SELECT 1 FROM delegation_operations WHERE session_id = ? AND state != ? LIMIT 1`, protocol.TrimID(sessionID), string(protocol.DelegationOperationStateFailed)).Scan(&found)
+	err := s.home.db.QueryRow(`SELECT 1 FROM delegation_operations WHERE session_id = ? AND state != ? LIMIT 1`, protocol.TrimID(sessionID), string(protocol.DelegationOperationStateFailed)).Scan(&found)
 	return err == nil
 }

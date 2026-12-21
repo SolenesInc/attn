@@ -31,10 +31,10 @@ func (s *Store) AppendBusEvent(e BusEvent, now time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, nil
 	}
-	return appendBusEventWith(s.db, e, now)
+	return appendBusEventWith(s.home.db, e, now)
 }
 
 func (s *Store) AppendBusEvents(events []BusEvent, now time.Time) ([]int64, error) {
@@ -44,17 +44,17 @@ func (s *Store) AppendBusEvents(events []BusEvent, now time.Time) ([]int64, erro
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return make([]int64, len(events)), nil
 	}
 	if len(events) == 1 {
-		seq, err := appendBusEventWith(s.db, events[0], now)
+		seq, err := appendBusEventWith(s.home.db, events[0], now)
 		if err != nil {
 			return nil, err
 		}
 		return []int64{seq}, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -83,10 +83,10 @@ func (s *Store) AppendBusEventOnceReplacingSource(
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, false, err
 	}
@@ -151,10 +151,10 @@ func (s *Store) AppendGardenSeedFileObservation(
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, false, err
 	}
@@ -195,10 +195,10 @@ func (s *Store) AppendGardenSeedFileTransferObservation(
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, false, err
 	}
@@ -234,10 +234,10 @@ func (s *Store) GardenSeedsWithFileObservation() (map[string]bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	observed := make(map[string]bool)
-	if s.db == nil {
+	if s.home.db == nil {
 		return observed, nil
 	}
-	rows, err := s.db.Query(`SELECT DISTINCT seed_id FROM garden_seed_artifact_observations`)
+	rows, err := s.home.db.Query(`SELECT DISTINCT seed_id FROM garden_seed_artifact_observations`)
 	if err != nil {
 		return nil, err
 	}
@@ -304,11 +304,11 @@ func (s *Store) NewestBusEventAt() (time.Time, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return time.Time{}, nil
 	}
 	var createdAt string
-	err := s.db.QueryRow(`SELECT created_at FROM bus_events ORDER BY seq DESC LIMIT 1`).Scan(&createdAt)
+	err := s.home.db.QueryRow(`SELECT created_at FROM bus_events ORDER BY seq DESC LIMIT 1`).Scan(&createdAt)
 	switch err {
 	case nil:
 		return parseStoredTime(createdAt), nil
@@ -323,13 +323,13 @@ func (s *Store) BusEventsSince(cursor int64, limit int) ([]BusEvent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT seq, name, subject, payload, source, created_at
 		FROM bus_events WHERE seq > ? ORDER BY seq ASC LIMIT ?
 	`, cursor, limit)
@@ -343,10 +343,10 @@ func (s *Store) BusEventsNamedBetween(after, through int64, pattern string, limi
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT seq, name, subject, payload, source, created_at
 		FROM bus_events WHERE seq > ? AND seq <= ? AND name GLOB ? ORDER BY seq ASC LIMIT ?
 	`, after, through, pattern, limit)
@@ -360,7 +360,7 @@ func (s *Store) BusEventsAbout(name string, subjects []string, after, through in
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil || len(subjects) == 0 {
+	if s.home.db == nil || len(subjects) == 0 {
 		return nil, nil
 	}
 	args := make([]any, 0, len(subjects)+3)
@@ -368,7 +368,7 @@ func (s *Store) BusEventsAbout(name string, subjects []string, after, through in
 		args = append(args, subject)
 	}
 	args = append(args, after, through, name)
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT seq, name, subject, payload, source, created_at
 		FROM bus_events
 		WHERE subject IN (?`+strings.Repeat(",?", len(subjects)-1)+`) AND seq > ? AND seq <= ? AND name = ?
@@ -402,11 +402,11 @@ func (s *Store) BusBounds() (earliest, head int64, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, 0, nil
 	}
 	var lo sql.NullInt64
-	if err := s.db.QueryRow(`SELECT (SELECT MIN(seq) FROM bus_events), `+busHeadSQL).Scan(&lo, &head); err != nil {
+	if err := s.home.db.QueryRow(`SELECT (SELECT MIN(seq) FROM bus_events), `+busHeadSQL).Scan(&lo, &head); err != nil {
 		return 0, 0, err
 	}
 	if !lo.Valid {
@@ -421,7 +421,7 @@ func (s *Store) GetBusConsumer(name string) (BusConsumer, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return BusConsumer{}, false, nil
 	}
 	var (
@@ -429,7 +429,7 @@ func (s *Store) GetBusConsumer(name string) (BusConsumer, bool, error) {
 		enabled   int
 		updatedAt string
 	)
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT name, cursor, filter, enabled, updated_at FROM bus_consumers WHERE name = ?
 	`, name).Scan(&c.Name, &c.Cursor, &c.Filter, &enabled, &updatedAt)
 	switch err {
@@ -448,14 +448,14 @@ func (s *Store) SaveBusConsumer(c BusConsumer, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 	enabled := 0
 	if c.Enabled {
 		enabled = 1
 	}
-	_, err := s.db.Exec(`
+	_, err := s.home.db.Exec(`
 		INSERT INTO bus_consumers (name, cursor, filter, enabled, updated_at)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET filter = excluded.filter, updated_at = excluded.updated_at
@@ -467,10 +467,10 @@ func (s *Store) SetBusConsumerCursor(name string, cursor int64, now time.Time) (
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return true, nil
 	}
-	res, err := s.db.Exec(`
+	res, err := s.home.db.Exec(`
 		UPDATE bus_consumers SET cursor = ?, updated_at = ? WHERE name = ? AND enabled = 1
 	`, cursor, formatStoredTime(now), name)
 	if err != nil {
@@ -484,10 +484,10 @@ func (s *Store) AdvanceBusConsumerCursor(name string, cursor int64, now time.Tim
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	_, err := s.db.Exec(`
+	_, err := s.home.db.Exec(`
 		UPDATE bus_consumers SET cursor = MAX(cursor, ?), updated_at = ? WHERE name = ?
 	`, cursor, formatStoredTime(now), name)
 	return err
@@ -497,14 +497,14 @@ func (s *Store) SetBusConsumerEnabled(name string, enabled bool, now time.Time) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
 	flag := 0
 	if enabled {
 		flag = 1
 	}
-	res, err := s.db.Exec(`
+	res, err := s.home.db.Exec(`
 		UPDATE bus_consumers SET enabled = ?, updated_at = ? WHERE name = ?
 	`, flag, formatStoredTime(now), name)
 	if err != nil {
@@ -518,10 +518,10 @@ func (s *Store) DeleteBusConsumer(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	_, err := s.db.Exec(`DELETE FROM bus_consumers WHERE name = ?`, name)
+	_, err := s.home.db.Exec(`DELETE FROM bus_consumers WHERE name = ?`, name)
 	return err
 }
 
@@ -529,10 +529,10 @@ func (s *Store) ListBusConsumers() ([]BusConsumer, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT c.name, c.cursor, c.filter, c.enabled,
 		       c.updated_at
 		FROM bus_consumers c ORDER BY c.name ASC
@@ -564,10 +564,10 @@ func (s *Store) TrimBusEvents(cutoff time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, err
 	}
@@ -607,7 +607,7 @@ func (s *Store) CompactBusEvents(names []string, floor int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil || len(names) == 0 {
+	if s.home.db == nil || len(names) == 0 {
 		return 0, nil
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(names)), ",")
@@ -619,7 +619,7 @@ func (s *Store) CompactBusEvents(names []string, floor int64) (int, error) {
 	for _, n := range names {
 		args = append(args, n)
 	}
-	res, err := s.db.Exec(`
+	res, err := s.home.db.Exec(`
 		DELETE FROM bus_events
 		WHERE name IN (`+placeholders+`)
 		  AND seq <= ?
@@ -645,7 +645,7 @@ type BusProducer struct {
 }
 
 func (s *Store) BusProducers(cutoffs []time.Time) ([]BusProducer, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	var (
@@ -656,7 +656,7 @@ func (s *Store) BusProducers(cutoffs []time.Time) ([]BusProducer, error) {
 		columns.WriteString(", COALESCE(SUM(created_at >= ?), 0)")
 		args = append(args, formatStoredTime(c))
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT name,
 		       COUNT(*),
 		       COALESCE(SUM(LENGTH(name) + LENGTH(subject) + LENGTH(payload) + LENGTH(source) + LENGTH(created_at)), 0),
@@ -690,11 +690,11 @@ func (s *Store) BusPendingBytes(above int64) (int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, nil
 	}
 	var bytes int64
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT COALESCE(SUM(LENGTH(name) + LENGTH(subject) + LENGTH(payload) + LENGTH(source) + LENGTH(created_at)), 0)
 		FROM bus_events WHERE seq > ?
 	`, above).Scan(&bytes)
@@ -708,11 +708,11 @@ func (s *Store) BusEventTimeAt(seq int64) (time.Time, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return time.Time{}, false, nil
 	}
 	var createdAt string
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT created_at FROM bus_events WHERE seq >= ? ORDER BY seq ASC LIMIT 1
 	`, seq).Scan(&createdAt)
 	switch err {
@@ -729,10 +729,10 @@ func (s *Store) BusLogSize() (rows int64, bytes int64, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, 0, nil
 	}
-	err = s.db.QueryRow(`
+	err = s.home.db.QueryRow(`
 		SELECT COUNT(*),
 		       COALESCE(SUM(LENGTH(name) + LENGTH(subject) + LENGTH(payload) + LENGTH(source) + LENGTH(created_at)), 0)
 		FROM bus_events

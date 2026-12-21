@@ -187,7 +187,7 @@ func TestDeletingAProfileRemovesItsViewsAndFollowedViewsExcludesSoftDeletedProfi
 	}
 	for _, table := range []string{"views", "view_versions", "view_files", "view_started", "view_drafts", "view_sends"} {
 		var count int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE profile_id = ?`, side.ID).Scan(&count); err != nil {
+		if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE profile_id = ?`, side.ID).Scan(&count); err != nil {
 			t.Fatalf("count %s: %v", table, err)
 		}
 		if count != 0 {
@@ -195,7 +195,7 @@ func TestDeletingAProfileRemovesItsViewsAndFollowedViewsExcludesSoftDeletedProfi
 		}
 	}
 
-	if _, err := s.db.Exec(`INSERT INTO views (profile_id, name, version, machine_id, follows) VALUES (?, 'stale', 1, '', '/tmp/legacy-folder')`, side.ID); err != nil {
+	if _, err := s.home.db.Exec(`INSERT INTO views (profile_id, name, version, machine_id, follows) VALUES (?, 'stale', 1, '', '/tmp/legacy-folder')`, side.ID); err != nil {
 		t.Fatal(err)
 	}
 	followed, err = s.FollowedViews()
@@ -275,7 +275,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	}
 	mustExec := func(query string, args ...any) {
 		t.Helper()
-		mustExecDB(s.db, query, args...)
+		mustExecDB(s.home.db, query, args...)
 	}
 
 	type profileFixture struct {
@@ -362,7 +362,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		mustExec(`INSERT INTO crew_members (member_key, profile_id, name, latest_session, retired_at) VALUES (?, ?, ?, ?, ?)`,
 			f.memberKey, profileID, "Chief "+tag, f.sessionID, now)
 
-		defRes, err := s.db.Exec(
+		defRes, err := s.home.db.Exec(
 			`INSERT INTO automation_definitions (name, enabled, revision, spec_json, created_at, updated_at, deleted_at, profile_id) VALUES (?, 0, 1, '{}', ?, ?, ?, ?)`,
 			"deleted-def-"+tag, now, now, now, profileID,
 		)
@@ -519,7 +519,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	countRows := func(query string, args ...any) int {
 		t.Helper()
 		var n int
-		if err := s.db.QueryRow(query, args...).Scan(&n); err != nil {
+		if err := s.home.db.QueryRow(query, args...).Scan(&n); err != nil {
 			t.Fatalf("count %q: %v", query, err)
 		}
 		return n
@@ -832,7 +832,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	for _, entry := range []struct {
 		label string
 		db    *sql.DB
-	}{{"home.db", s.db}, {"machine.db", s.machineDB}} {
+	}{{"home.db", s.home.db}, {"machine.db", s.machine.db}} {
 		if entry.db == nil {
 			t.Fatalf("%s is nil", entry.label)
 		}
@@ -979,21 +979,21 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		t.Errorf("views/<home> collection missing after DeleteProfile: found=%v err=%v", found, err)
 	}
 	var unretiredCrew int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM crew_members WHERE profile_id = ? AND (retired_at = '' OR latest_session != '')`, side.ID).Scan(&unretiredCrew); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM crew_members WHERE profile_id = ? AND (retired_at = '' OR latest_session != '')`, side.ID).Scan(&unretiredCrew); err != nil {
 		t.Fatal(err)
 	}
 	if unretiredCrew != 0 {
 		t.Errorf("DeleteProfile left %d non-retired or session-linked crew_members rows for deleted profile", unretiredCrew)
 	}
 	var orphanedDelegations int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, side.ID, sideFix.sessionID, side.ID).Scan(&orphanedDelegations); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, side.ID, sideFix.sessionID, side.ID).Scan(&orphanedDelegations); err != nil {
 		t.Fatal(err)
 	}
 	if orphanedDelegations != 0 {
 		t.Errorf("DeleteProfile left %d orphaned delegation_operations rows (including empty-profile_id failures) for deleted profile", orphanedDelegations)
 	}
 	var homeDelegations int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, home.ID, homeFix.sessionID, home.ID).Scan(&homeDelegations); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE profile_id = ? OR session_id = ? OR json_extract(request_json, '$.profile_id') = ?`, home.ID, homeFix.sessionID, home.ID).Scan(&homeDelegations); err != nil {
 		t.Fatal(err)
 	}
 	if homeDelegations != 3 {
@@ -1003,7 +1003,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	if len(dynamicDocTables) == 0 {
 		t.Fatal("expected dynamic doc_* tables to exist in sqlite_master")
 	}
-	docRows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'doc_*' ORDER BY name`)
+	docRows, err := s.home.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'doc_*' ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1027,7 +1027,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 		if strings.HasSuffix(table, "_text") {
 			var sideHits int
 			for _, needle := range []string{sideFix.seedID, "note-side", sideFix.customDocID, sideFix.viewDocID} {
-				if err := s.db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM "%s" WHERE id = ?`, table), needle).Scan(&sideHits); err != nil {
+				if err := s.home.db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM "%s" WHERE id = ?`, table), needle).Scan(&sideHits); err != nil {
 					t.Fatalf("count %s for %s: %v", table, needle, err)
 				}
 				if sideHits != 0 {
@@ -1035,7 +1035,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 				}
 			}
 			var total int
-			if err := s.db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, table)).Scan(&total); err != nil {
+			if err := s.home.db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, table)).Scan(&total); err != nil {
 				t.Fatalf("count %s: %v", table, err)
 			}
 			if total == 0 {
@@ -1044,7 +1044,7 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 			continue
 		}
 
-		rows, err := s.db.Query(fmt.Sprintf(`SELECT id, body FROM "%s"`, table))
+		rows, err := s.home.db.Query(fmt.Sprintf(`SELECT id, body FROM "%s"`, table))
 		if err != nil {
 			t.Fatalf("scan %s: %v", table, err)
 		}

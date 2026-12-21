@@ -27,10 +27,10 @@ type ModuleCommandRun struct {
 func (s *Store) StartModuleCommandRun(r ModuleCommandRun) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("the store is closed")
 	}
-	_, err := s.db.Exec(`INSERT INTO module_command_runs (profile_id, run_id, module, command, program, caller, started_at)
+	_, err := s.home.db.Exec(`INSERT INTO module_command_runs (profile_id, run_id, module, command, program, caller, started_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		r.ProfileID, r.RunID, r.Module, r.Command, r.Program, r.Caller, r.StartedAt.UTC().Format(sortableTimeFormat))
 	return err
@@ -39,12 +39,12 @@ func (s *Store) StartModuleCommandRun(r ModuleCommandRun) error {
 func (s *Store) ModuleCommandRun(profileID, runID string) (ModuleCommandRun, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return ModuleCommandRun{}, false, nil
 	}
 	var r ModuleCommandRun
 	var outcome, startedAt string
-	err := s.db.QueryRow(`SELECT profile_id, run_id, module, command, program, caller, outcome, reason, started_at
+	err := s.home.db.QueryRow(`SELECT profile_id, run_id, module, command, program, caller, outcome, reason, started_at
 		FROM module_command_runs WHERE profile_id = ? AND run_id = ?`, profileID, runID).
 		Scan(&r.ProfileID, &r.RunID, &r.Module, &r.Command, &r.Program, &r.Caller, &outcome, &r.Reason, &startedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -62,10 +62,10 @@ func (s *Store) ModuleCommandRun(profileID, runID string) (ModuleCommandRun, boo
 func (s *Store) EndModuleCommandRun(profileID, runID string, outcome protocol.ModuleCommandOutcome, reason string, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	_, err := s.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE profile_id = ? AND run_id = ? AND outcome = ''",
+	_, err := s.home.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE profile_id = ? AND run_id = ? AND outcome = ''",
 		string(outcome), reason, at.UTC().Format(sortableTimeFormat), profileID, runID)
 	return err
 }
@@ -75,11 +75,11 @@ func (s *Store) EndModuleCommandRun(profileID, runID string, outcome protocol.Mo
 func (s *Store) EndRunningModuleCommandRuns(startedBefore time.Time, reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 	at := startedBefore.UTC().Format(sortableTimeFormat)
-	_, err := s.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE outcome = '' AND started_at < ?",
+	_, err := s.home.db.Exec("UPDATE module_command_runs SET outcome = ?, reason = ?, ended_at = ? WHERE outcome = '' AND started_at < ?",
 		string(protocol.ModuleCommandOutcomeUnknown), reason, at, at)
 	return err
 }

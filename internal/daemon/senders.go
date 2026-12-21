@@ -41,12 +41,12 @@ func senderTokenHash(token string) string {
 }
 
 func (d *Daemon) pendingSenderPairing() *protocol.SenderPairingRequest {
-	d.senders.mu.Lock()
-	defer d.senders.mu.Unlock()
-	if d.senders.pending == nil {
+	d.home.senders.mu.Lock()
+	defer d.home.senders.mu.Unlock()
+	if d.home.senders.pending == nil {
 		return nil
 	}
-	request := d.senders.pending.request
+	request := d.home.senders.pending.request
 	return &request
 }
 
@@ -93,21 +93,21 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 		request: protocol.SenderPairingRequest{ID: uuid.NewString(), Name: name, Code: fmt.Sprintf("%04d", code.Int64()), RequestedAt: time.Now().UTC().Format(time.RFC3339Nano)},
 		allowed: make(chan senderPairingDecision, 1),
 	}
-	d.senders.mu.Lock()
-	if waiting := d.senders.pending; waiting != nil {
-		d.senders.mu.Unlock()
+	d.home.senders.mu.Lock()
+	if waiting := d.home.senders.pending; waiting != nil {
+		d.home.senders.mu.Unlock()
 		d.sendError(conn, fmt.Sprintf("%q is already waiting for the user to allow or deny it, and attn asks about one program at a time; ask again after the user answers", waiting.request.Name))
 		return
 	}
-	d.senders.pending = pairing
-	d.senders.mu.Unlock()
+	d.home.senders.pending = pairing
+	d.home.senders.mu.Unlock()
 	committed := false
 	defer func() {
-		d.senders.mu.Lock()
-		if d.senders.pending == pairing {
-			d.senders.pending = nil
+		d.home.senders.mu.Lock()
+		if d.home.senders.pending == pairing {
+			d.home.senders.pending = nil
 		}
-		d.senders.mu.Unlock()
+		d.home.senders.mu.Unlock()
 		if committed {
 			d.announceCommitted()
 			return
@@ -152,9 +152,9 @@ func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage
 }
 
 func (d *Daemon) decideSenderPairing(pairingID string, decision senderPairingDecision) error {
-	d.senders.mu.Lock()
-	defer d.senders.mu.Unlock()
-	pairing := d.senders.pending
+	d.home.senders.mu.Lock()
+	defer d.home.senders.mu.Unlock()
+	pairing := d.home.senders.pending
 	if pairing == nil || pairing.request.ID != pairingID {
 		return fmt.Errorf("pairing %s is no longer waiting; the program may have stopped asking", pairingID)
 	}
@@ -171,7 +171,7 @@ func (d *Daemon) decideSenderPairing(pairingID string, decision senderPairingDec
 			return fmt.Errorf("profile %q already has a sender named %q; remove it from Paired senders, then allow again", profile.Name, pairing.request.Name)
 		}
 	}
-	d.senders.pending = nil
+	d.home.senders.pending = nil
 	pairing.allowed <- decision
 	return nil
 }

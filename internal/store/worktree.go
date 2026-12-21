@@ -113,15 +113,16 @@ const worktreeColumns = `path, branch, main_repo, created_at, origin, pinned_at,
 	observed_at, head_sha, detached, dirty, dirty_files, stashes, unpushed, merged_signal,
 	prunable, last_activity_at, sweep_status, sweep_reason, sweep_at, refresh_error, setup_plugins`
 
-func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) AddWorktree(wt *Worktree) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return false
 	}
 
-	tx, err := s.machineSQL().Begin()
+	tx, err := db.Begin()
 	if err != nil {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
@@ -148,23 +149,34 @@ func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
 	}
+	return true
+}
+
+func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
+	if !s.machine.AddWorktree(wt) {
+		return false
+	}
 	if len(facts) > 0 {
-		if _, err := appendBusEventsWith(s.db, facts, time.Now()); err != nil {
+		s.mu.Lock()
+		err := s.home.appendBusEvents(facts)
+		s.mu.Unlock()
+		if err != nil {
 			log.Printf("[store] add worktree %s facts: %v", wt.Path, err)
 		}
 	}
 	return true
 }
 
-func (s *Store) GetWorktree(path string) *Worktree {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (m *MachineStore) GetWorktree(path string) *Worktree {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 
-	row := s.machineSQL().QueryRow(`SELECT `+worktreeColumns+` FROM worktrees WHERE path = ?`, path)
+	row := db.QueryRow(`SELECT `+worktreeColumns+` FROM worktrees WHERE path = ?`, path)
 	wt, err := scanWorktree(row)
 	if err != nil {
 		return nil
@@ -172,54 +184,82 @@ func (s *Store) GetWorktree(path string) *Worktree {
 	return wt
 }
 
-func (s *Store) RemoveWorktree(path string, facts ...BusEvent) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) GetWorktree(path string) *Worktree {
+	return s.machine.GetWorktree(path)
+}
 
-	if s.db == nil {
+func (m *MachineStore) RemoveWorktree(path string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	db := m.sql()
+	if db == nil {
 		return false
 	}
 
-	if _, err := s.machineSQL().Exec("DELETE FROM worktrees WHERE path = ?", path); err != nil {
+	if _, err := db.Exec("DELETE FROM worktrees WHERE path = ?", path); err != nil {
 		log.Printf("[store] remove worktree %s: %v", path, err)
 		return false
 	}
+	return true
+}
+
+func (s *Store) RemoveWorktree(path string, facts ...BusEvent) bool {
+	if !s.machine.RemoveWorktree(path) {
+		return false
+	}
 	if len(facts) > 0 {
-		if _, err := appendBusEventsWith(s.db, facts, time.Now()); err != nil {
+		s.mu.Lock()
+		err := s.home.appendBusEvents(facts)
+		s.mu.Unlock()
+		if err != nil {
 			log.Printf("[store] remove worktree %s facts: %v", path, err)
 		}
 	}
 	return true
 }
 
+func (m *MachineStore) ListWorktreesByRepo(mainRepo string) []*Worktree {
+	return m.queryWorktrees(`SELECT `+worktreeColumns+` FROM worktrees WHERE main_repo = ? ORDER BY path`, mainRepo)
+}
+
 func (s *Store) ListWorktreesByRepo(mainRepo string) []*Worktree {
-	return s.queryWorktrees(`SELECT `+worktreeColumns+` FROM worktrees WHERE main_repo = ? ORDER BY path`, mainRepo)
+	return s.machine.ListWorktreesByRepo(mainRepo)
+}
+
+func (m *MachineStore) ListWorktrees() []*Worktree {
+	return m.queryWorktrees(`SELECT ` + worktreeColumns + ` FROM worktrees ORDER BY main_repo, path`)
 }
 
 func (s *Store) ListWorktrees() []*Worktree {
-	return s.queryWorktrees(`SELECT ` + worktreeColumns + ` FROM worktrees ORDER BY main_repo, path`)
+	return s.machine.ListWorktrees()
+}
+
+func (m *MachineStore) MonitorWorktreeRepository(mainRepo string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.sql() == nil {
+		return
+	}
+
+	m.execLog(`INSERT INTO monitored_worktree_repositories (main_repo) VALUES (?) ON CONFLICT DO NOTHING`, mainRepo)
 }
 
 func (s *Store) MonitorWorktreeRepository(mainRepo string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.db == nil {
-		return
-	}
-
-	s.execMachineLog(`INSERT INTO monitored_worktree_repositories (main_repo) VALUES (?) ON CONFLICT DO NOTHING`, mainRepo)
+	s.machine.MonitorWorktreeRepository(mainRepo)
 }
 
-func (s *Store) ForgetWorktreeRepository(mainRepo string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) ForgetWorktreeRepository(mainRepo string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	db := m.sql()
+	if db == nil {
 		return
 	}
 
-	tx, err := s.machineSQL().Begin()
+	tx, err := db.Begin()
 	if err != nil {
 		log.Printf("[store] forget worktree repository %s: %v", mainRepo, err)
 		return
@@ -242,26 +282,35 @@ func (s *Store) ForgetWorktreeRepository(mainRepo string) {
 	}
 }
 
-func (s *Store) DiscardForgottenWorktreePins(mainRepo string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) ForgetWorktreeRepository(mainRepo string) {
+	s.machine.ForgetWorktreeRepository(mainRepo)
+}
 
-	if s.db == nil {
+func (m *MachineStore) DiscardForgottenWorktreePins(mainRepo string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.sql() == nil {
 		return
 	}
 
-	s.execMachineLog(`DELETE FROM forgotten_worktree_pins WHERE main_repo = ?`, mainRepo)
+	m.execLog(`DELETE FROM forgotten_worktree_pins WHERE main_repo = ?`, mainRepo)
 }
 
-func (s *Store) MonitoredWorktreeRepositories() []string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) DiscardForgottenWorktreePins(mainRepo string) {
+	s.machine.DiscardForgottenWorktreePins(mainRepo)
+}
 
-	if s.db == nil {
+func (m *MachineStore) MonitoredWorktreeRepositories() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 
-	rows, err := s.machineSQL().Query(`SELECT main_repo FROM monitored_worktree_repositories ORDER BY main_repo`)
+	rows, err := db.Query(`SELECT main_repo FROM monitored_worktree_repositories ORDER BY main_repo`)
 	if err != nil {
 		return nil
 	}
@@ -278,15 +327,20 @@ func (s *Store) MonitoredWorktreeRepositories() []string {
 	return repos
 }
 
-func (s *Store) queryWorktrees(query string, args ...interface{}) []*Worktree {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) MonitoredWorktreeRepositories() []string {
+	return s.machine.MonitoredWorktreeRepositories()
+}
 
-	if s.db == nil {
+func (m *MachineStore) queryWorktrees(query string, args ...interface{}) []*Worktree {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 
-	rows, err := s.machineSQL().Query(query, args...)
+	rows, err := db.Query(query, args...)
 	if err != nil {
 		return nil
 	}
@@ -326,23 +380,27 @@ func scanWorktree(row rowScanner) (*Worktree, error) {
 	return &wt, nil
 }
 
-func (s *Store) ApplyWorktreeInventory(path, branch, head string, detached, prunable bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) ApplyWorktreeInventory(path, branch, head string, detached, prunable bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	if m.sql() == nil {
 		return
 	}
 
-	s.execMachineLog(`UPDATE worktrees SET branch = ?, head_sha = ?, detached = ?, prunable = ? WHERE path = ?`,
+	m.execLog(`UPDATE worktrees SET branch = ?, head_sha = ?, detached = ?, prunable = ? WHERE path = ?`,
 		branch, head, detached, prunable, path)
 }
 
-func (s *Store) RecordWorktreeObservation(path string, obs WorktreeObservation, now time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) ApplyWorktreeInventory(path, branch, head string, detached, prunable bool) {
+	s.machine.ApplyWorktreeInventory(path, branch, head, detached, prunable)
+}
 
-	if s.db == nil {
+func (m *MachineStore) RecordWorktreeObservation(path string, obs WorktreeObservation, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.sql() == nil {
 		return
 	}
 
@@ -350,7 +408,7 @@ func (s *Store) RecordWorktreeObservation(path string, obs WorktreeObservation, 
 	if !obs.LastActivityAt.IsZero() {
 		lastActivity = obs.LastActivityAt.Format(time.RFC3339)
 	}
-	s.execMachineLog(`
+	m.execLog(`
 		UPDATE worktrees SET
 			branch = ?, head_sha = ?, detached = ?, dirty = ?, dirty_files = ?, stashes = ?,
 			unpushed = ?, merged_signal = ?, prunable = ?, last_activity_at = ?,
@@ -362,21 +420,29 @@ func (s *Store) RecordWorktreeObservation(path string, obs WorktreeObservation, 
 	)
 }
 
-func (s *Store) RecordWorktreeRefreshError(path, message string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.db == nil {
-		return
-	}
-	s.execMachineLog(`UPDATE worktrees SET refresh_error = ? WHERE path = ?`, message, path)
+func (s *Store) RecordWorktreeObservation(path string, obs WorktreeObservation, now time.Time) {
+	s.machine.RecordWorktreeObservation(path, obs, now)
 }
 
-func (s *Store) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason string, at time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) RecordWorktreeRefreshError(path, message string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	if m.sql() == nil {
+		return
+	}
+	m.execLog(`UPDATE worktrees SET refresh_error = ? WHERE path = ?`, message, path)
+}
+
+func (s *Store) RecordWorktreeRefreshError(path, message string) {
+	s.machine.RecordWorktreeRefreshError(path, message)
+}
+
+func (m *MachineStore) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.sql() == nil {
 		return
 	}
 
@@ -384,15 +450,20 @@ func (s *Store) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason
 	if !at.IsZero() {
 		stamp = at.Format(time.RFC3339)
 	}
-	s.execMachineLog(`UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?`,
+	m.execLog(`UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?`,
 		string(status), reason, stamp, path)
 }
 
-func (s *Store) SetWorktreePin(path string, pinned bool, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason string, at time.Time) {
+	s.machine.SetWorktreeSweep(path, status, reason, at)
+}
 
-	if s.db == nil {
+func (m *MachineStore) SetWorktreePin(path string, pinned bool, now time.Time) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	db := m.sql()
+	if db == nil {
 		return false
 	}
 
@@ -400,12 +471,16 @@ func (s *Store) SetWorktreePin(path string, pinned bool, now time.Time) bool {
 	if pinned {
 		stamp = now.Format(time.RFC3339)
 	}
-	result, err := s.machineSQL().Exec(`UPDATE worktrees SET pinned_at = ? WHERE path = ?`, stamp, path)
+	result, err := db.Exec(`UPDATE worktrees SET pinned_at = ? WHERE path = ?`, stamp, path)
 	if err != nil {
 		return false
 	}
 	affected, err := result.RowsAffected()
 	return err == nil && affected > 0
+}
+
+func (s *Store) SetWorktreePin(path string, pinned bool, now time.Time) bool {
+	return s.machine.SetWorktreePin(path, pinned, now)
 }
 
 type WorktreeSweepLogEntry struct {
@@ -418,11 +493,11 @@ type WorktreeSweepLogEntry struct {
 	At       string `json:"at"`
 }
 
-func (s *Store) AppendWorktreeSweepLog(entry WorktreeSweepLogEntry, now time.Time) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) AppendWorktreeSweepLog(entry WorktreeSweepLogEntry, now time.Time) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	if m.sql() == nil {
 		return ""
 	}
 
@@ -434,18 +509,23 @@ func (s *Store) AppendWorktreeSweepLog(entry WorktreeSweepLogEntry, now time.Tim
 	if at == "" {
 		at = now.Format(time.RFC3339Nano)
 	}
-	s.execMachineLog(`
+	m.execLog(`
 		INSERT OR REPLACE INTO worktree_sweep_log (id, path, main_repo, branch, action, reason, at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		id, entry.Path, entry.MainRepo, entry.Branch, entry.Action, entry.Reason, at)
 	return id
 }
 
-func (s *Store) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLogEntry, int) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) AppendWorktreeSweepLog(entry WorktreeSweepLogEntry, now time.Time) string {
+	return s.machine.AppendWorktreeSweepLog(entry, now)
+}
 
-	if s.db == nil {
+func (m *MachineStore) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLogEntry, int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	db := m.sql()
+	if db == nil {
 		return nil, 0
 	}
 
@@ -457,11 +537,11 @@ func (s *Store) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLog
 	}
 
 	var total int
-	if err := s.machineSQL().QueryRow(`SELECT COUNT(*) FROM worktree_sweep_log`+where, args...).Scan(&total); err != nil {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM worktree_sweep_log`+where, args...).Scan(&total); err != nil {
 		return nil, 0
 	}
 
-	rows, err := s.machineSQL().Query(`
+	rows, err := db.Query(`
 		SELECT id, path, main_repo, branch, action, reason, at
 		FROM worktree_sweep_log`+where+`
 		ORDER BY at DESC, id DESC LIMIT ?`, append(args, limit)...)
@@ -487,6 +567,10 @@ func (s *Store) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLog
 	return entries, omitted
 }
 
+func (s *Store) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLogEntry, int) {
+	return s.machine.WorktreeSweepLog(mainRepo, limit)
+}
+
 type RepoIntegrationBranch struct {
 	MainRepo   string `json:"main_repo"`
 	Branch     string `json:"branch"`
@@ -494,30 +578,35 @@ type RepoIntegrationBranch struct {
 	ResolvedAt string `json:"resolved_at"`
 }
 
-func (s *Store) SetRepoIntegrationBranch(mainRepo, branch, source string, now time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) SetRepoIntegrationBranch(mainRepo, branch, source string, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil {
+	if m.sql() == nil {
 		return
 	}
 
-	s.execMachineLog(`
+	m.execLog(`
 		INSERT OR REPLACE INTO repo_integration_branches (main_repo, branch, source, resolved_at)
 		VALUES (?, ?, ?, ?)`,
 		mainRepo, branch, source, now.Format(time.RFC3339))
 }
 
-func (s *Store) RepoIntegrationBranch(mainRepo string) *RepoIntegrationBranch {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) SetRepoIntegrationBranch(mainRepo, branch, source string, now time.Time) {
+	s.machine.SetRepoIntegrationBranch(mainRepo, branch, source, now)
+}
 
-	if s.db == nil {
+func (m *MachineStore) RepoIntegrationBranch(mainRepo string) *RepoIntegrationBranch {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 
 	var record RepoIntegrationBranch
-	err := s.machineSQL().QueryRow(`
+	err := db.QueryRow(`
 		SELECT main_repo, branch, source, resolved_at
 		FROM repo_integration_branches WHERE main_repo = ?`, mainRepo).Scan(
 		&record.MainRepo, &record.Branch, &record.Source, &record.ResolvedAt)
@@ -527,30 +616,16 @@ func (s *Store) RepoIntegrationBranch(mainRepo string) *RepoIntegrationBranch {
 	return &record
 }
 
+func (s *Store) RepoIntegrationBranch(mainRepo string) *RepoIntegrationBranch {
+	return s.machine.RepoIntegrationBranch(mainRepo)
+}
+
 func (s *Store) RememberGitHubHost(host string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.db == nil {
-		return
-	}
-
-	s.execLog(`INSERT OR IGNORE INTO github_hosts (host) VALUES (?)`, host)
+	s.home.RememberGitHubHost(host)
 }
 
 func (s *Store) IsGitHubHost(host string) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if s.db == nil {
-		return false
-	}
-
-	var known bool
-	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM github_hosts WHERE host = ?)`, host).Scan(&known); err != nil {
-		return false
-	}
-	return known
+	return s.home.IsGitHubHost(host)
 }
 
 type MergedBranch struct {
@@ -561,11 +636,11 @@ type MergedBranch struct {
 	HeadSHA  string `json:"head_sha,omitempty"`
 }
 
-func (s *Store) RecordRepoMergedBranches(mainRepo string, branches []MergedBranch, now time.Time) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (m *MachineStore) RecordRepoMergedBranches(mainRepo string, branches []MergedBranch, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
-	if s.db == nil || len(branches) == 0 {
+	if m.sql() == nil || len(branches) == 0 {
 		return
 	}
 
@@ -574,22 +649,27 @@ func (s *Store) RecordRepoMergedBranches(mainRepo string, branches []MergedBranc
 		if branch.Branch == "" {
 			continue
 		}
-		s.execMachineLog(`
+		m.execLog(`
 			INSERT OR REPLACE INTO repo_merged_branches (main_repo, branch, merged_at, number, url, head_sha, observed_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			mainRepo, branch.Branch, branch.MergedAt, branch.Number, branch.URL, branch.HeadSHA, stamp)
 	}
 }
 
-func (s *Store) RepoMergedBranches(mainRepo string) map[string]MergedBranch {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+func (s *Store) RecordRepoMergedBranches(mainRepo string, branches []MergedBranch, now time.Time) {
+	s.machine.RecordRepoMergedBranches(mainRepo, branches, now)
+}
 
-	if s.db == nil {
+func (m *MachineStore) RepoMergedBranches(mainRepo string) map[string]MergedBranch {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	db := m.sql()
+	if db == nil {
 		return nil
 	}
 
-	rows, err := s.machineSQL().Query(`
+	rows, err := db.Query(`
 		SELECT branch, merged_at, number, url, head_sha
 		FROM repo_merged_branches WHERE main_repo = ?`, mainRepo)
 	if err != nil {
@@ -608,15 +688,19 @@ func (s *Store) RepoMergedBranches(mainRepo string) map[string]MergedBranch {
 	return merged
 }
 
+func (s *Store) RepoMergedBranches(mainRepo string) map[string]MergedBranch {
+	return s.machine.RepoMergedBranches(mainRepo)
+}
+
 func (s *Store) MergedSessionPullRequestBranches() map[string]MergedBranch {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT head_branch, number, url, head_sha FROM session_pull_requests
 		WHERE state = 'merged' AND head_branch != ''`)
 	if err != nil {

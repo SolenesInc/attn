@@ -172,18 +172,18 @@ var dataSetBusFilter = bus.Filter{
 }
 
 func (d *Daemon) subscribeDataSetFacts() {
-	d.dataSetsUnsubscribe = d.eventBus.Subscribe(dataSetBusFilter, d.dataSetFactArrived)
+	d.home.dataSetsUnsubscribe = d.eventBus.Subscribe(dataSetBusFilter, d.dataSetFactArrived)
 }
 
 func (d *Daemon) unsubscribeDataSetFacts() {
-	if d.dataSetsUnsubscribe != nil {
-		d.dataSetsUnsubscribe()
-		d.dataSetsUnsubscribe = nil
+	if d.home.dataSetsUnsubscribe != nil {
+		d.home.dataSetsUnsubscribe()
+		d.home.dataSetsUnsubscribe = nil
 	}
 }
 
 func (d *Daemon) dataSetFactArrived(ev bus.Event) {
-	sets := &d.dataSets
+	sets := &d.home.dataSets
 	if ev.Name == FactRateLimited {
 		if window, ok := decodeFact[rateLimitWindow](d, ev); ok {
 			sets.mu.Lock()
@@ -264,7 +264,7 @@ func factAffectsDataSet(ev bus.Event, key dataSetKey) bool {
 }
 
 func (d *Daemon) runDataSets(done <-chan struct{}) {
-	sets := &d.dataSets
+	sets := &d.home.dataSets
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	for {
@@ -285,7 +285,7 @@ func (d *Daemon) runDataSets(done <-chan struct{}) {
 
 func (d *Daemon) reshapeDataSets() time.Time {
 	now := time.Now()
-	sets := &d.dataSets
+	sets := &d.home.dataSets
 	sets.mu.Lock()
 	byProfile := map[string][]string{}
 	var stores []dataSetKey
@@ -460,7 +460,7 @@ func (d *Daemon) withDataSets(view *protocol.ViewDocument, kept keptViewKey, pro
 	if len(keys) == 0 && (view == nil || !ownsViewStore(view)) {
 		return view, 0, true
 	}
-	sets := &d.dataSets
+	sets := &d.home.dataSets
 	sets.mu.Lock()
 	held := make(map[int]heldDataSet, len(keys))
 	for i, key := range keys {
@@ -481,9 +481,9 @@ func (d *Daemon) withLiveDataSets(view *protocol.ViewDocument, kept keptViewKey,
 	if len(keys) == 0 && (view == nil || !ownsViewStore(view)) {
 		return view
 	}
-	d.dataSets.mu.Lock()
-	rateLimitedUntil := d.dataSets.rateLimitedUntil
-	d.dataSets.mu.Unlock()
+	d.home.dataSets.mu.Lock()
+	rateLimitedUntil := d.home.dataSets.rateLimitedUntil
+	d.home.dataSets.mu.Unlock()
 	var names []string
 	for _, key := range keys {
 		if key.view == "" && !slices.Contains(names, key.name) {

@@ -54,10 +54,10 @@ func (s *Store) SetPhonePushBell(bell PhonePushBell) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	_, err := s.db.Exec(`INSERT INTO phone_push_bells (profile_id, device_id, session_id, level, until)
+	_, err := s.home.db.Exec(`INSERT INTO phone_push_bells (profile_id, device_id, session_id, level, until)
 		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (profile_id, device_id, session_id) DO UPDATE SET level = excluded.level, until = excluded.until`,
 		bell.ProfileID, bell.DeviceID, bell.SessionID, bell.Level, formatOptionalTime(bell.Until))
@@ -67,10 +67,10 @@ func (s *Store) SetPhonePushBell(bell PhonePushBell) error {
 func (s *Store) ClearPhonePushBell(profileID, deviceID, sessionID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, sql.ErrConnDone
 	}
-	result, err := s.db.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ?`,
+	result, err := s.home.db.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ?`,
 		profileID, deviceID, sessionID)
 	if err != nil {
 		return false, err
@@ -104,11 +104,11 @@ func (s *Store) LiveAllPhonesSessionBells(now time.Time) (map[protocol.SessionID
 
 func (s *Store) queryLivePhonePushBells(now time.Time, query string, args ...any) ([]PhonePushBell, error) {
 	s.mu.RLock()
-	if s.db == nil {
+	if s.home.db == nil {
 		s.mu.RUnlock()
 		return nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.home.db.Query(query, args...)
 	if err != nil {
 		s.mu.RUnlock()
 		return nil, err
@@ -153,11 +153,11 @@ func (s *Store) queryLivePhonePushBells(now time.Time, query string, args ...any
 func (s *Store) purgeExpiredPhonePushBells(expired []expiredPhonePushBell) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return
 	}
 	for _, row := range expired {
-		_, _ = s.db.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ? AND until = ?`,
+		_, _ = s.home.db.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ? AND device_id = ? AND session_id = ? AND until = ?`,
 			row.profileID, row.deviceID, row.sessionID, row.rawUntil)
 	}
 }

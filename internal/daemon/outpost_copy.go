@@ -25,8 +25,13 @@ func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.
 		if !d.home.WaitActive(ctx) {
 			return
 		}
-		changed := d.store.OutboxChanged()
-		sent, err := d.sendOutpostCopyBatch(ctx, host, conn)
+		homeCtx, cancelHome, ok := d.home.DeriveContext(ctx)
+		if !ok {
+			continue
+		}
+		changed := d.store.Home().OutboxChanged()
+		sent, err := d.sendOutpostCopyBatch(homeCtx, host, conn)
+		cancelHome()
 		if sent && err == nil {
 			retry = 0
 			continue
@@ -35,6 +40,10 @@ func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.
 		if err != nil {
 			if ctx.Err() != nil {
 				return
+			}
+			if !d.home.Active() {
+				retry = 0
+				continue
 			}
 			if retry == 0 {
 				retry = jobs.DefaultBackoffBase
@@ -56,7 +65,7 @@ func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.
 }
 
 func (d *Daemon) sendOutpostCopyBatch(ctx context.Context, host string, conn *bridge.Conn) (bool, error) {
-	batch, err := d.store.OutboxBatch(host, bridge.MaxCallRequest)
+	batch, err := d.store.Home().OutboxBatch(host, bridge.MaxCallRequest)
 	if err != nil || len(batch.IDs) == 0 {
 		return false, err
 	}
@@ -66,7 +75,7 @@ func (d *Daemon) sendOutpostCopyBatch(ctx context.Context, host string, conn *br
 	if err := conn.Call(ctx, bridgeCallCopy, batch.Rows, nil); err != nil {
 		return false, err
 	}
-	return true, d.store.AckOutbox(batch.IDs)
+	return true, d.store.Home().AckOutbox(batch.IDs)
 }
 
 func carriesSession(rows []protocol.CopyRow) bool {
@@ -181,7 +190,7 @@ func (d *Daemon) applyOutpostCopyForLaunch(ctx context.Context, home string, row
 	if len(copiedSettings) > 0 {
 		before = d.settingValues()
 	}
-	if err := d.store.ApplyCopy(ctx, home, rows); err != nil {
+	if err := d.store.Mirror().ApplyCopy(ctx, home, rows); err != nil {
 		return err
 	}
 	if before != nil {
@@ -213,8 +222,8 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	before := d.settingValues()
 	d.outpost.mu.Lock()
 	status, err := enrollment.Load(d.dataRoot)
-	if err == nil && !status.AwaitsHomeID() && status.MachineID != d.store.MachineID() {
-		status, err = enrollment.RecordMachineID(d.dataRoot, d.store.MachineID())
+	if err == nil && !status.AwaitsHomeID() && status.MachineID != d.store.Machine().MachineID() {
+		status, err = enrollment.RecordMachineID(d.dataRoot, d.store.Machine().MachineID())
 	}
 	if err == nil {
 		d.installEnrollmentLocked(status)
@@ -236,7 +245,7 @@ func (d *Daemon) refreshEnrollment(configureBrout bool) error {
 	if session := d.homeBridgeSession(); session != nil && (home == "" || session.Conn().Peer().HomeID != home) {
 		session.Close()
 	}
-	if err := d.store.DropCopyNotFrom(home); err != nil {
+	if err := d.store.Mirror().DropCopyNotFrom(home); err != nil {
 		return err
 	}
 	d.refreshChangedSettings(before)

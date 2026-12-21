@@ -39,8 +39,8 @@ func (d *Daemon) resumeAsMember(sessionID protocol.SessionID, resume func() erro
 	if key == "" {
 		return resume()
 	}
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	members, _, err := d.readCrewMembers()
 	if err != nil {
 		return err

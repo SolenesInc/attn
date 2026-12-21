@@ -34,7 +34,7 @@ type retryableAutomationDeliveryError struct{ cause error }
 func (e *retryableAutomationDeliveryError) Error() string { return e.cause.Error() }
 func (e *retryableAutomationDeliveryError) Unwrap() error { return e.cause }
 func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliveryErr error) (*store.AutomationRun, error) {
-	if _, launched := d.automationLaunchResults.Load(run.ID); launched {
+	if _, launched := d.home.automationLaunchResults.Load(run.ID); launched {
 		current, err := d.store.GetAutomationRun(run.ID)
 		return current, errors.Join(deliveryErr, err)
 	}
@@ -73,7 +73,7 @@ func (d *Daemon) handleAutomationDeliveryError(run *store.AutomationRun, deliver
 
 func (d *Daemon) persistAutomationLaunchOutcomes() error {
 	var persistErr error
-	d.automationLaunchResults.Range(func(key, value any) bool {
+	d.home.automationLaunchResults.Range(func(key, value any) bool {
 		id, result := key.(string), value.(automation.DeliveryResult)
 		run, err := d.store.GetAutomationRun(id)
 		if err != nil {
@@ -81,7 +81,7 @@ func (d *Daemon) persistAutomationLaunchOutcomes() error {
 			return true
 		}
 		if run == nil || run.State != store.AutomationRunStatePending {
-			d.automationLaunchResults.Delete(id)
+			d.home.automationLaunchResults.Delete(id)
 			return true
 		}
 		persistErr = errors.Join(persistErr, d.finalizeAutomationRun(run, result))
@@ -100,7 +100,7 @@ func automationFailureComment(run *store.AutomationRun, message string) string {
 }
 
 func (d *Daemon) cancelAutomationRun(run *store.AutomationRun, reason, message string) (*store.AutomationRun, error) {
-	if result, launched := d.automationLaunchResults.Load(run.ID); launched {
+	if result, launched := d.home.automationLaunchResults.Load(run.ID); launched {
 		persistErr := d.finalizeAutomationRun(run, result.(automation.DeliveryResult))
 		current, err := d.store.GetAutomationRun(run.ID)
 		return current, errors.Join(persistErr, err)
@@ -201,10 +201,10 @@ func (d *Daemon) recordAutomationRunSeedOutcome(run *store.AutomationRun, body s
 	return err
 }
 func (d *Daemon) deliverAutomationRun(ctx context.Context, run *store.AutomationRun) error {
-	if result, launched := d.automationLaunchResults.Load(run.ID); launched {
+	if result, launched := d.home.automationLaunchResults.Load(run.ID); launched {
 		return d.finalizeAutomationRun(run, result.(automation.DeliveryResult))
 	}
-	if _, confirming := d.automationLaunchWaits.Load(run.ID); confirming {
+	if _, confirming := d.home.automationLaunchWaits.Load(run.ID); confirming {
 		return nil
 	}
 	req, err := d.automationRunRequest(run)
@@ -228,7 +228,7 @@ func (d *Daemon) deliverAutomationRun(ctx context.Context, run *store.Automation
 	if launch != nil {
 		return d.confirmAutomationLaunch(run, req.Launch.Agent, result, launch)
 	}
-	d.automationLaunchResults.Store(run.ID, result)
+	d.home.automationLaunchResults.Store(run.ID, result)
 	return d.finalizeAutomationRun(run, result)
 }
 
@@ -284,12 +284,12 @@ func (d *Daemon) confirmAutomationLaunch(run *store.AutomationRun, agent string,
 		outcome, _ := d.awaitLaunch(result.SessionID, launch, nil)
 		return d.settleAutomationLaunch(run, agent, result, outcome)
 	}
-	d.automationLaunchWaits.Store(run.ID, struct{}{})
+	d.home.automationLaunchWaits.Store(run.ID, struct{}{})
 	confirming := d.life.Go("automation launch confirmation", func() {
 		outcome, _ := d.awaitLaunch(result.SessionID, launch, nil)
-		d.automationMu.Lock()
-		defer d.automationMu.Unlock()
-		d.automationLaunchWaits.Delete(run.ID)
+		d.home.automationMu.Lock()
+		defer d.home.automationMu.Unlock()
+		d.home.automationLaunchWaits.Delete(run.ID)
 		if outcome.interrupted {
 			return
 		}
@@ -304,7 +304,7 @@ func (d *Daemon) confirmAutomationLaunch(run *store.AutomationRun, agent string,
 		}
 	})
 	if !confirming {
-		d.automationLaunchWaits.Delete(run.ID)
+		d.home.automationLaunchWaits.Delete(run.ID)
 		d.forgetLaunchWatch(result.SessionID, launch)
 		return &retryableAutomationDeliveryError{cause: errors.New("the daemon stopped before the agent's first turn")}
 	}
@@ -324,7 +324,7 @@ func (d *Daemon) settleAutomationLaunch(run *store.AutomationRun, agent string, 
 		return errors.New(outcome.unconfirmed)
 	}
 	crashpoint.At(crashAfterAutomationLaunchConfirmed)
-	d.automationLaunchResults.Store(run.ID, result)
+	d.home.automationLaunchResults.Store(run.ID, result)
 	return d.finalizeAutomationRun(run, result)
 }
 
@@ -347,7 +347,7 @@ func (d *Daemon) finalizeAutomationRun(run *store.AutomationRun, result automati
 	if inserted {
 		d.announceGardenCommit([]int64{seq})
 	}
-	d.automationLaunchResults.Delete(run.ID)
+	d.home.automationLaunchResults.Delete(run.ID)
 	d.broadcastAutomationsChanged(run.DefinitionID)
 	return nil
 }

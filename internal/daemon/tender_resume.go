@@ -247,7 +247,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 	if entry := d.store.SessionLedgerEntry(sessionID); entry != nil {
 		channel = d.hasChannel(d.adapterOf(entry.Agent, entry.Kind))
 	}
-	if reopensAt, tripped := d.tenderResumes.reopensAt(seed.ID, d.clock.Now()); tripped {
+	if reopensAt, tripped := d.home.tenderResumes.reopensAt(seed.ID, d.clock.Now()); tripped {
 		receipt.Detail = d.pauseTenderResume(a, seed, tenderResumeTripwire{reopensAt: reopensAt})
 		d.armMailboxWakeLocked(a, wake, reopensAt.Sub(d.clock.Now()))
 		return receipt, nil
@@ -275,7 +275,7 @@ func (d *Daemon) resumeWaitingTenderLocked(a who.Address, waking seedMailWaking,
 			return errInboxNoUnread
 		}
 		d.logInboxExhaustion(a)
-		count = d.tenderResumes.charge(seed.ID, d.clock.Now())
+		count = d.home.tenderResumes.charge(seed.ID, d.clock.Now())
 		var resumeErr error
 		outcome, resumeErr = d.resumeAdmittedContinuation(protection, seed, admitted, tenderResumeCause{
 			mail: true,
@@ -350,7 +350,7 @@ func (d *Daemon) returnTenderWorktree(a who.Address, seed garden.Seed, back work
 			d.noteUnreturnedWorktree(a, seed, err)
 			return
 		}
-		d.tenderResumes.returned(seed.ID)
+		d.home.tenderResumes.returned(seed.ID)
 		d.kickInbox(a)
 	})
 }
@@ -388,7 +388,7 @@ func (d *Daemon) chargeFailedResumeLocked(a who.Address, wake *mailboxWake, seed
 }
 
 func (d *Daemon) noteUnreturnedWorktree(a who.Address, seed garden.Seed, failure error) {
-	if !d.tenderResumes.noteUnreturned(seed.ID, failure.Error()) {
+	if !d.home.tenderResumes.noteUnreturned(seed.ID, failure.Error()) {
 		return
 	}
 	body := fmt.Sprintf("attn could not put back this seed's tender's worktree for %s: %s. The mail waits in the seed's mailbox, and attn tries again every %s.", d.seedMailCause(a), failure, inbox.AttemptDelay)
@@ -469,18 +469,18 @@ func (d *Daemon) blockTenderResume(a who.Address, seed garden.Seed, reason strin
 	first, err := d.store.BlockSeedWaitResume(seed.ID, reason)
 	if err != nil {
 		d.logf("tender resume: recording the block on %s failed, so it lasts until the daemon stops: %v", seed.ID, err)
-		first = d.tenderResumes.block(seed.ID, reason)
+		first = d.home.tenderResumes.block(seed.ID, reason)
 	}
 	return d.announceTenderResumeBlock(a, seed, reason, first)
 }
 
 func (d *Daemon) pauseTenderResume(a who.Address, seed garden.Seed, tripwire tenderResumeTripwire) string {
 	reason := tripwire.Error()
-	return d.announceTenderResumeBlock(a, seed, reason, d.tenderResumes.block(seed.ID, reason))
+	return d.announceTenderResumeBlock(a, seed, reason, d.home.tenderResumes.block(seed.ID, reason))
 }
 
 func (d *Daemon) tenderResumeBlockedBy(seedID string, wait *store.SeedWait) string {
-	if reason := d.tenderResumes.blockedReason(seedID); reason != "" {
+	if reason := d.home.tenderResumes.blockedReason(seedID); reason != "" {
 		return reason
 	}
 	if wait.Open() {
@@ -523,7 +523,7 @@ func (d *Daemon) announceTenderResumeBlock(a who.Address, seed garden.Seed, reas
 }
 
 func (d *Daemon) unblockTenderResume(seedID string) {
-	inMemory := d.tenderResumes.unblock(seedID)
+	inMemory := d.home.tenderResumes.unblock(seedID)
 	recorded, err := d.store.UnblockSeedWaitResume(seedID)
 	if err != nil {
 		d.logf("tender resume: clearing the recorded block on %s failed: %v", seedID, err)

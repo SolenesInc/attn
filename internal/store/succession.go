@@ -106,7 +106,7 @@ func (s *Store) CommitSuccession(sc Succession, terminal protocol.TerminalID, fa
 			factNames = facts[0]
 		}
 		if sc.Member != "" {
-			if outcome.MemberDay, err = moveMemberDayTx(tx, &s.writes.documents, sc.Member, sc.From, sc.To); err != nil {
+			if outcome.MemberDay, err = moveMemberDayTx(tx, &s.home.writes.documents, sc.Member, sc.From, sc.To); err != nil {
 				return fmt.Errorf("move crew member %s's day to %s: %w", sc.Member, sc.To, err)
 			}
 			if outcome.MemberDay.Changed {

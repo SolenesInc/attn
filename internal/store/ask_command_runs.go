@@ -27,11 +27,11 @@ const askCommandRunColumns = "ask_id, command, run, session_id, host, state, exi
 func (s *Store) StartAskCommandRun(r AskCommandRun) (AskCommandRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return AskCommandRun{}, ErrAskNotOpen
 	}
 	r.State = protocol.AskCommandRunStateRunning
-	err := s.db.QueryRow(`INSERT INTO ask_command_runs (ask_id, command, run, session_id, host, state, started_at)
+	err := s.home.db.QueryRow(`INSERT INTO ask_command_runs (ask_id, command, run, session_id, host, state, started_at)
 		SELECT ?, ?, COALESCE((SELECT MAX(run) FROM ask_command_runs WHERE ask_id = ? AND command = ?), 0) + 1, ?, ?, ?, ?
 		WHERE EXISTS (SELECT 1 FROM asks WHERE id = ? AND `+openAsk+`)
 		RETURNING run`,
@@ -45,10 +45,10 @@ func (s *Store) StartAskCommandRun(r AskCommandRun) (AskCommandRun, error) {
 func (s *Store) EndAskCommandRun(r AskCommandRun, notice *inbox.Item, at time.Time, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, nil
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -75,10 +75,10 @@ func (s *Store) EndAskCommandRun(r AskCommandRun, notice *inbox.Item, at time.Ti
 func (s *Store) EndRunningAskCommandRuns(startedBefore time.Time, why string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil
 	}
-	_, err := s.db.Exec("UPDATE ask_command_runs SET state = ?, why = ? WHERE state = ? AND started_at < ?",
+	_, err := s.home.db.Exec("UPDATE ask_command_runs SET state = ?, why = ? WHERE state = ? AND started_at < ?",
 		string(protocol.AskCommandRunStateNotEnded), why, string(protocol.AskCommandRunStateRunning), startedBefore.UTC().Format(sortableTimeFormat))
 	return err
 }
@@ -86,10 +86,10 @@ func (s *Store) EndRunningAskCommandRuns(startedBefore time.Time, why string) er
 func (s *Store) AskCommandRuns(askID string) ([]AskCommandRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query("SELECT "+askCommandRunColumns+" FROM ask_command_runs WHERE ask_id = ? ORDER BY command, run", askID)
+	rows, err := s.home.db.Query("SELECT "+askCommandRunColumns+" FROM ask_command_runs WHERE ask_id = ? ORDER BY command, run", askID)
 	if err != nil {
 		return nil, err
 	}

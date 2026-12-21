@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/mattn/go-sqlite3"
-	"github.com/victorarias/attn/internal/crashpoint"
 )
 
 const (
@@ -37,44 +36,10 @@ const backupUnfinishedName = "unfinished-backup"
 const allRemainingPages = -1
 
 func (s *Store) BackupNow(ctx context.Context, dir string) (string, error) {
-	if s == nil || s.db == nil {
+	if s == nil {
 		return "", fmt.Errorf("backup: store has no open database")
 	}
-	if !s.durable {
-		return "", fmt.Errorf("backup: store is not durably backed (in-memory fallback), skipping backup")
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", fmt.Errorf("backup: create dir %s: %w", dir, err)
-	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return "", fmt.Errorf("backup: chmod dir %s: %w", dir, err)
-	}
-
-	existing, err := listRotatingBackups(dir)
-	if err != nil {
-		return "", fmt.Errorf("backup: %w", err)
-	}
-	next := rotatingBackup{taken: time.Now().UTC().Format(backupNameLayout), n: 1}
-	for _, b := range existing {
-		if b.taken == next.taken {
-			next.n = b.n + 1
-		}
-	}
-	target := filepath.Join(dir, next.name())
-
-	unfinished := filepath.Join(dir, backupUnfinishedName)
-	removeUnfinishedBackup(unfinished)
-	if err := copyDatabaseToFile(ctx, s.db, unfinished); err != nil {
-		removeUnfinishedBackup(unfinished)
-		return "", fmt.Errorf("backup: copy into %s: %w", unfinished, err)
-	}
-	crashpoint.At("database-backup-copied-unnamed")
-	if err := os.Rename(unfinished, target); err != nil {
-		removeUnfinishedBackup(unfinished)
-		return "", fmt.Errorf("backup: %w", err)
-	}
-
-	return target, nil
+	return s.home.BackupNow(ctx, dir)
 }
 
 func removeUnfinishedBackup(path string) {

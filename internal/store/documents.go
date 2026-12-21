@@ -27,7 +27,7 @@ func DocumentChangedFact(namespace, collection, id string, deleted bool) BusEven
 }
 
 func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now time.Time, redeclaredFacts ...BusEvent) (bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, fmt.Errorf("store: no database")
 	}
 	if err := schema.Validate(); err != nil {
@@ -45,7 +45,7 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, fmt.Errorf("store: defining %s/%s: %w", schema.Namespace, schema.Collection, err)
 	}
@@ -55,7 +55,7 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 	if err != nil {
 		return false, err
 	}
-	defer func() { s.writes.documents.reset(table) }()
+	defer func() { s.home.writes.documents.reset(table) }()
 
 	redeclared := false
 	if !found {
@@ -118,10 +118,10 @@ func (s *Store) DefineDocumentCollection(schema docstore.CollectionSchema, now t
 }
 
 func (s *Store) DocumentCollection(namespace, collection string) (*docstore.CollectionSchema, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, fmt.Errorf("store: no database")
 	}
-	schema, table, found, err := readCollectionWithText(s.db, namespace, collection)
+	schema, table, found, err := readCollectionWithText(s.home.db, namespace, collection)
 	if err != nil || !found {
 		return nil, false, err
 	}
@@ -130,10 +130,10 @@ func (s *Store) DocumentCollection(namespace, collection string) (*docstore.Coll
 }
 
 func (s *Store) ListDocumentCollections() ([]docstore.CollectionSchema, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	rows, err := s.db.Query(
+	rows, err := s.home.db.Query(
 		`SELECT id, namespace, collection, fields_json, text_json FROM document_collections ORDER BY namespace, collection`)
 	if err != nil {
 		return nil, fmt.Errorf("store: listing document collections: %w", err)
@@ -162,12 +162,12 @@ func (s *Store) ListDocumentCollections() ([]docstore.CollectionSchema, error) {
 }
 
 func (s *Store) DeleteDocumentCollection(namespace, collection string, removedFact ...func(int) BusEvent) (int, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, fmt.Errorf("store: no database")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, fmt.Errorf("store: deleting %s/%s: %w", namespace, collection, err)
 	}
@@ -180,7 +180,7 @@ func (s *Store) DeleteDocumentCollection(namespace, collection string, removedFa
 	if !found {
 		return 0, nil
 	}
-	s.writes.documents.reset(table)
+	s.home.writes.documents.reset(table)
 
 	var n int
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
@@ -219,12 +219,12 @@ func (s *Store) PutDocument(schema docstore.CollectionSchema, id string, body []
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	rev, err := putDocumentWith(tx, &s.writes.documents, schema, table, id, body, now, expected)
+	rev, err := putDocumentWith(tx, &s.home.writes.documents, schema, table, id, body, now, expected)
 	if err != nil {
 		return 0, err
 	}
@@ -290,7 +290,7 @@ func (s *Store) GetDocument(schema docstore.CollectionSchema, id string) (*docst
 	if err != nil {
 		return nil, false, err
 	}
-	return getDocumentWith(s.db, schema.Namespace, schema.Collection, table, id)
+	return getDocumentWith(s.home.db, schema.Namespace, schema.Collection, table, id)
 }
 
 func getDocumentWith(q rowQuerier, namespace, collection, table, id string) (*docstore.Document, bool, error) {
@@ -312,12 +312,12 @@ func (s *Store) DeleteDocument(schema docstore.CollectionSchema, id string, expe
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	found, err := deleteDocumentWith(tx, &s.writes.documents, schema, table, id, expected)
+	found, err := deleteDocumentWith(tx, &s.home.writes.documents, schema, table, id, expected)
 	if err != nil {
 		return false, err
 	}
@@ -460,7 +460,7 @@ func (s *Store) commitDocumentWrites(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		w := commits[0].Write
 		return nil, nil, fmt.Errorf("store: writing %s/%s/%s: %w",
@@ -468,7 +468,7 @@ func (s *Store) commitDocumentWrites(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	results, changed, err := commitDocumentWritesWith(tx, &s.writes.documents, commits, tables, now)
+	results, changed, err := commitDocumentWritesWith(tx, &s.home.writes.documents, commits, tables, now)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -538,10 +538,10 @@ func commitDocumentWritesWith(tx *sql.Tx, written *documentWrites, commits []Doc
 }
 
 func (s *Store) queryDocuments(c docstore.Compiled) ([]docstore.Document, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
-	return queryDocumentsWith(s.db, c)
+	return queryDocumentsWith(s.home.db, c)
 }
 
 func queryDocumentsWith(q rowsQuerier, c docstore.Compiled) ([]docstore.Document, error) {
@@ -591,7 +591,7 @@ type DocumentRead struct {
 }
 
 func (s *Store) ReadDocument(namespace, collection, id string) (DocumentRead, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return DocumentRead{}, false, fmt.Errorf("store: no database")
 	}
 	tx, err := s.beginReadSnapshot()
@@ -622,7 +622,7 @@ type CountRead struct {
 }
 
 func (s *Store) CountQuery(q docstore.Query) (CountRead, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return CountRead{}, false, fmt.Errorf("store: no database")
 	}
 	tx, err := s.beginReadSnapshot()
@@ -668,7 +668,7 @@ func (s *Store) CountQuery(q docstore.Query) (CountRead, bool, error) {
 }
 
 func (s *Store) ReadQuery(q docstore.Query) (QueryRead, bool, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return QueryRead{}, false, fmt.Errorf("store: no database")
 	}
 	tx, err := s.beginReadSnapshot()
@@ -745,7 +745,7 @@ func (s *Store) ReadInlineSeedBodies(schema docstore.CollectionSchema) ([]Inline
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT id, json_extract(body, '$.body') FROM ` + table + ` WHERE json_type(body, '$.body') = 'text' AND json_extract(body, '$.body') <> ''`)
+	rows, err := s.home.db.Query(`SELECT id, json_extract(body, '$.body') FROM ` + table + ` WHERE json_type(body, '$.body') = 'text' AND json_extract(body, '$.body') <> ''`)
 	if err != nil {
 		return nil, fmt.Errorf("store: reading inline seed bodies: %w", err)
 	}
@@ -774,7 +774,7 @@ func (s *Store) ReadDocumentsByID(schema docstore.CollectionSchema, ids []string
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := s.db.Query(`SELECT `+documentColumns+` FROM `+table+` WHERE id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
+	rows, err := s.home.db.Query(`SELECT `+documentColumns+` FROM `+table+` WHERE id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: reading %s/%s by id: %w", schema.Namespace, schema.Collection, err)
 	}
@@ -795,14 +795,14 @@ func (s *Store) CountDocuments(schema docstore.CollectionSchema) (int, error) {
 		return 0, err
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: counting %s/%s: %w", schema.Namespace, schema.Collection, err)
 	}
 	return n, nil
 }
 
 func (s *Store) QueryPlan(c docstore.Compiled) ([]string, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, fmt.Errorf("store: no database")
 	}
 	if err := docstore.ValidateTableName(c.Table); err != nil {
@@ -814,7 +814,7 @@ func (s *Store) QueryPlan(c docstore.Compiled) ([]string, error) {
 	}
 	stmt += ` ORDER BY ` + c.Order + ` LIMIT ?`
 
-	rows, err := s.db.Query(`EXPLAIN QUERY PLAN `+stmt, append(append([]any{}, c.Args...), c.Limit)...)
+	rows, err := s.home.db.Query(`EXPLAIN QUERY PLAN `+stmt, append(append([]any{}, c.Args...), c.Limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: explaining query: %w", err)
 	}
@@ -832,7 +832,7 @@ func (s *Store) QueryPlan(c docstore.Compiled) ([]string, error) {
 }
 
 func (s *Store) documentTable(schema docstore.CollectionSchema) (string, error) {
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", fmt.Errorf("store: no database")
 	}
 	if err := docstore.ValidateTableName(schema.Table); err != nil {
@@ -946,7 +946,7 @@ type readSnapshot struct {
 
 func (s *Store) beginReadSnapshot() (*readSnapshot, error) {
 	ctx := context.Background()
-	conn, err := s.db.Conn(ctx)
+	conn, err := s.home.db.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}

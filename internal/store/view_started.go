@@ -12,7 +12,7 @@ type StartedViewCommand struct {
 func (s *Store) StartViewCommands(profileID, view, machineID string, commands []StartedViewCommand, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -32,7 +32,7 @@ func (s *Store) StartViewCommands(profileID, view, machineID string, commands []
 func (s *Store) StartedViewCommands(profileID, view, machineID string) ([]StartedViewCommand, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT line, script_sha256 FROM view_started WHERE profile_id = ? AND view = ? AND machine_id = ? ORDER BY line`, profileID, view, machineID)
+	rows, err := s.home.db.Query(`SELECT line, script_sha256 FROM view_started WHERE profile_id = ? AND view = ? AND machine_id = ? ORDER BY line`, profileID, view, machineID)
 	if err != nil {
 		return nil, err
 	}

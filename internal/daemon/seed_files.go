@@ -293,8 +293,8 @@ func (d *Daemon) seedFileObservationChecksum(seedID string) (string, error) {
 }
 
 func (d *Daemon) recordObservedSeedFiles(seedID string) error {
-	d.seedFileMu.Lock()
-	defer d.seedFileMu.Unlock()
+	d.home.seedFileMu.Lock()
+	defer d.home.seedFileMu.Unlock()
 	checksum, err := d.seedFileObservationChecksum(seedID)
 	if err != nil {
 		return err
@@ -541,8 +541,8 @@ func (d *Daemon) transferSeedFile(msg *protocol.SeedFileTransferMessage, root st
 		legacy = &validated
 	}
 
-	d.seedFileMu.Lock()
-	defer d.seedFileMu.Unlock()
+	d.home.seedFileMu.Lock()
+	defer d.home.seedFileMu.Unlock()
 	if heldHash != nil {
 		kept, err := keepHeldFile(source, destination, *heldHash)
 		if kept != nil || err != nil {
@@ -596,8 +596,8 @@ func keepHeldFile(source, destination, homeHash string) (*seedFileMachineTransfe
 func (d *Daemon) observeSeedFileTransfer(msg *protocol.SeedFileTransferMessage, transferred *seedFileMachineTransfer, by who.Actor) (*protocol.SeedFileTransferResult, error) {
 	receipt, result := transferred.Receipt, transferred.Result
 	seedID := receipt.SeedID
-	d.seedFileMu.Lock()
-	defer d.seedFileMu.Unlock()
+	d.home.seedFileMu.Lock()
+	defer d.home.seedFileMu.Unlock()
 	if receipt.Legacy != nil {
 		if err := d.detachLegacyLinkedDocument(seedID, protocol.Deref(msg.SourceSessionID), by, *receipt.Legacy); err != nil {
 			return nil, fmt.Errorf("seed file transferred but linked file is still associated: %w; run the same command again", err)

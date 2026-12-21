@@ -16,14 +16,11 @@ import (
 )
 
 func (d *Daemon) changeOutpost(action, id, name, address string) error {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
-	if !d.runsHomeRole() {
-		if idle := d.homeMoveIdle(); idle != "" {
-			return protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
-		}
-		return protocol.Refuse(protocol.RefusalWrongState, "this machine is an outpost; %s an outpost at its home", action)
+	if refusal := d.home.Refusal(fmt.Sprintf("this machine is an outpost; %s an outpost at its home", action)); refusal != "" {
+		return protocol.Refuse(protocol.RefusalWrongState, "%s", refusal)
 	}
 	if action == "add" {
 		name = strings.TrimSpace(name)
@@ -156,7 +153,7 @@ func (d *Daemon) outpostsUpdatedMessage() *protocol.OutpostsUpdatedMessage {
 		return message
 	}
 	home := d.enrollmentStatus().IsHome()
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, row := range rows {

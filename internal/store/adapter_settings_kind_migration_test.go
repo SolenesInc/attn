@@ -43,7 +43,7 @@ func TestAnUpgradedDatabaseKeepsEachHarnessSettingUnderItsTerminalKey(t *testing
 		"default_effort_codex":             "the home's high",
 		"default_context_window_cap_snipe": "150000",
 	}
-	path := filepath.Join(t.TempDir(), "outpost.db")
+	path := filepath.Join(t.TempDir(), "outpost.home.db")
 	db, err := OpenDBAtSchemaVersion(path, version-1)
 	if err != nil {
 		t.Fatal(err)

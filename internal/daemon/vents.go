@@ -101,8 +101,8 @@ func (d *Daemon) queueVentRecord(vent storedVent, facts ...store.BusEvent) error
 }
 
 func (d *Daemon) unqueueVentRecord(id string, facts ...store.BusEvent) (bool, error) {
-	d.analyticsUpload.run.Lock()
-	defer d.analyticsUpload.run.Unlock()
+	d.home.analyticsUpload.run.Lock()
+	defer d.home.analyticsUpload.run.Unlock()
 	unqueued, err := d.store.UnqueueVentRecord(id, facts...)
 	if errors.Is(err, store.ErrVentSent) {
 		return false, fmt.Errorf("vent %s was already sent to attn's maintainers, so it cannot be kept here", id)
@@ -159,9 +159,9 @@ func (d *Daemon) setVentKind(id string, kind protocol.VentKind, profileID string
 		return err
 	}
 	fact := busFact(FactVentChanged, id)
-	d.analyticsUpload.run.Lock()
+	d.home.analyticsUpload.run.Lock()
 	changed, err := d.profileStore(profileID).SetVentKind(id, kind, fact)
-	d.analyticsUpload.run.Unlock()
+	d.home.analyticsUpload.run.Unlock()
 	switch {
 	case errors.Is(err, store.ErrVentSent):
 		return protocol.Refuse(protocol.RefusalWrongState, "vent %s was already sent to attn's maintainers, so its kind stays attn", id)
@@ -289,9 +289,9 @@ func (d *Daemon) sessionModels(session *protocol.Session, intent store.LaunchInt
 func (d *Daemon) withdrawVent(sessionID protocol.SessionID, id string) (protocol.VentWithdrawResult, error) {
 	id = strings.TrimSpace(id)
 	fact := busFact(FactVentChanged, id)
-	d.analyticsUpload.run.Lock()
+	d.home.analyticsUpload.run.Lock()
 	withdrawn, err := d.store.WithdrawVent(sessionID, id, time.Now(), fact)
-	d.analyticsUpload.run.Unlock()
+	d.home.analyticsUpload.run.Unlock()
 	if err != nil {
 		return protocol.VentWithdrawResult{}, err
 	}

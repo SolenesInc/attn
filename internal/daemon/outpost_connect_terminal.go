@@ -30,7 +30,7 @@ func (d *Daemon) handleConnectOutpostInTerminal(client *wsClient, msg *protocol.
 }
 
 func (d *Daemon) connectOutpostInTerminal(client *wsClient, id string) (placementOutcome, error) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
 	row, commandSession, connectable, err := d.outpostCommandTarget(id)
@@ -69,7 +69,7 @@ func (d *Daemon) connectOutpostInTerminal(client *wsClient, id string) (placemen
 }
 
 func (d *Daemon) retryOutpostCommand(msg *protocol.SpawnSessionMessage, policy internalSpawnPolicy) error {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
 	row, commandSession, connectable, err := d.outpostCommandTarget(policy.command.OutpostID)
@@ -87,8 +87,8 @@ func (d *Daemon) retryOutpostCommand(msg *protocol.SpawnSessionMessage, policy i
 }
 
 func (d *Daemon) outpostCommandTarget(id string) (store.Machine, protocol.SessionID, bool, error) {
-	if !d.runsHomeRole() {
-		if idle := d.homeMoveIdle(); idle != "" {
+	if !d.home.Active() {
+		if idle := d.home.IdleReason(); idle != "" {
 			return store.Machine{}, "", false, protocol.Refuse(protocol.RefusalWrongState, "%s", idle)
 		}
 		return store.Machine{}, "", false, errors.New("this machine is an outpost; connect to an outpost in a terminal at its home")
@@ -107,7 +107,7 @@ func (d *Daemon) outpostCommandTarget(id string) (store.Machine, protocol.Sessio
 	if row.ID == "" {
 		return store.Machine{}, "", false, fmt.Errorf("outpost %q does not exist", id)
 	}
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	run := r.dialers[id]
@@ -152,7 +152,7 @@ func (d *Daemon) finishCommandTerminal(session protocol.SessionID, exit sessionm
 }
 
 func (d *Daemon) releaseOutpostCommand(session protocol.SessionID, id string, code int) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	run := r.dialers[id]
@@ -184,13 +184,13 @@ func (d *Daemon) closeOutpostCommand(id string) {
 func (d *Daemon) reconcileOutpostCommandTerminals() {
 	live := d.liveSessions(context.Background())
 	waiting := map[protocol.SessionID]string{}
-	d.outposts.mu.Lock()
-	for id, run := range d.outposts.dialers {
+	d.home.outposts.mu.Lock()
+	for id, run := range d.home.outposts.dialers {
 		if run.commandSession != "" {
 			waiting[run.commandSession] = id
 		}
 	}
-	d.outposts.mu.Unlock()
+	d.home.outposts.mu.Unlock()
 	for session, outpost := range waiting {
 		if exit := d.store.GetSessionExit(session); exit != nil {
 			code := exit.Code

@@ -52,8 +52,8 @@ type seedContinuation struct {
 }
 
 func (d *Daemon) gardenTime() time.Time {
-	if d.gardenNow != nil {
-		return d.gardenNow().UTC()
+	if d.home.gardenNow != nil {
+		return d.home.gardenNow().UTC()
 	}
 	return time.Now().Add(d.clock.Advanced()).UTC()
 }

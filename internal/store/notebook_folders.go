@@ -14,7 +14,7 @@ func (s *Store) NotebookFolderKeys(roots []string, fresh func(root string) Noteb
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	keys := make(map[string]NotebookFolderKey, len(roots))
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}

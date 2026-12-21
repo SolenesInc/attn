@@ -266,7 +266,7 @@ func (d *Daemon) runViewKeep(ctx context.Context, c command.Caller, a command.Vi
 	}
 	d.evictViewStoreSchema(profile.ID, a.Name)
 	d.noteViewsChanged()
-	d.dataSets.dirtyView(profile.ID, a.Name)
+	d.home.dataSets.dirtyView(profile.ID, a.Name)
 	d.placed(ctx, profile.ID, a.Name)
 	return protocol.ViewKeepResult{View: a.Name, Version: 1}, nil
 }
@@ -316,7 +316,7 @@ func (d *Daemon) runViewEdit(ctx context.Context, c command.Caller, a command.Vi
 		return nil, err
 	}
 	d.noteViewsChanged()
-	d.dataSets.dirtyView(profile.ID, view.name)
+	d.home.dataSets.dirtyView(profile.ID, view.name)
 	d.saved(ctx, profile.ID, view)
 	return protocol.ViewEditResult{View: view.name, Version: version, PreviousVersion: view.version()}, nil
 }
@@ -367,7 +367,7 @@ func (d *Daemon) runViewRestore(ctx context.Context, c command.Caller, a command
 		return nil, err
 	}
 	d.noteViewsChanged()
-	d.dataSets.dirtyView(profile.ID, view.name)
+	d.home.dataSets.dirtyView(profile.ID, view.name)
 	d.saved(ctx, profile.ID, view)
 	return protocol.ViewRestoreResult{View: view.name, Version: protocol.Ptr(version), RestoredFrom: protocol.Ptr(restore)}, nil
 }
@@ -394,7 +394,7 @@ func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int6
 		}
 		d.evictViewStoreSchema(profileID, view.name)
 		d.noteViewsChanged()
-		d.dataSets.dirtyView(profileID, view.name)
+		d.home.dataSets.dirtyView(profileID, view.name)
 		if view.builtIn {
 			if err := d.shipBuiltInView(profileID, view.name); err != nil {
 				return nil, err
@@ -407,12 +407,12 @@ func (d *Daemon) restoreOriginal(profileID string, view namedView, version *int6
 		if folder, err := keptViewFolder(profileID, view.name); err == nil {
 			doc := tileDocument{path: filepath.Join(folder, views.ViewFile)}
 			d.tileDocuments.bump([]string{doc.path})
-			d.desktopTiles.mu.Lock()
-			if held := d.desktopTiles.documents[doc]; held != nil {
+			d.home.desktopTiles.mu.Lock()
+			if held := d.home.desktopTiles.documents[doc]; held != nil {
 				held.kept = keptViewKey{}
 			}
-			d.desktopTiles.signalHostLocked(doc.host)
-			d.desktopTiles.mu.Unlock()
+			d.home.desktopTiles.signalHostLocked(doc.host)
+			d.home.desktopTiles.mu.Unlock()
 			d.viewAnswersChanged(profileID, doc)
 		}
 	}
@@ -451,7 +451,7 @@ func (d *Daemon) runViewFork(ctx context.Context, c command.Caller, a command.Vi
 	}
 	d.evictViewStoreSchema(profile.ID, a.Name)
 	d.noteViewsChanged()
-	d.dataSets.dirtyView(profile.ID, a.Name)
+	d.home.dataSets.dirtyView(profile.ID, a.Name)
 	d.placed(ctx, profile.ID, a.Name)
 	return protocol.ViewForkResult{View: a.Name, From: view.name, Version: 1}, nil
 }
@@ -498,7 +498,7 @@ func (d *Daemon) runViewDelete(ctx context.Context, c command.Caller, a command.
 	}
 	d.evictViewStoreSchema(profile.ID, view.Name)
 	d.noteViewsChanged()
-	d.dataSets.dirtyView(profile.ID, view.Name)
+	d.home.dataSets.dirtyView(profile.ID, view.Name)
 	d.forgetFollowRefusal(keptViewKey{profileID: profile.ID, name: view.Name})
 	d.unwatchUnfollowedFolders()
 	d.removeKeptViewFolder(ctx, view)

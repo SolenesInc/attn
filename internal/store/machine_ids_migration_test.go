@@ -27,7 +27,7 @@ var machineReferences = map[string]string{
 func requireEveryMachineNamed(t *testing.T, s *Store) {
 	t.Helper()
 	machines := map[string]bool{}
-	rows, err := s.db.Query(`SELECT id FROM machines`)
+	rows, err := s.home.db.Query(`SELECT id FROM machines`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func requireEveryMachineNamed(t *testing.T, s *Store) {
 	rows.Close()
 	for table, column := range machineReferences {
 		var unnamed int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM ` + table + ` WHERE ` + column + ` IN ('', 'local')`).Scan(&unnamed); err != nil {
+		if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM ` + table + ` WHERE ` + column + ` IN ('', 'local')`).Scan(&unnamed); err != nil {
 			t.Fatal(err)
 		}
 		if unnamed != 0 {
@@ -49,7 +49,7 @@ func requireEveryMachineNamed(t *testing.T, s *Store) {
 		}
 	}
 	var settingKeys []string
-	keys, err := s.db.Query(`SELECT key FROM settings WHERE key LIKE '%local%'`)
+	keys, err := s.home.db.Query(`SELECT key FROM settings WHERE key LIKE '%local%'`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func requireEveryMachineNamed(t *testing.T, s *Store) {
 		t.Errorf("settings still keyed by the local machine: %v", settingKeys)
 	}
 	var unresolved int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE json_extract(request_json, '$.resolved_host') IN ('', 'local')`).Scan(&unresolved); err != nil {
+	if err := s.home.db.QueryRow(`SELECT COUNT(*) FROM delegation_operations WHERE json_extract(request_json, '$.resolved_host') IN ('', 'local')`).Scan(&unresolved); err != nil {
 		t.Fatal(err)
 	}
 	if unresolved != 0 {
@@ -77,7 +77,7 @@ func requireEveryMachineNamed(t *testing.T, s *Store) {
 			continue
 		}
 		var bodies []string
-		rows, err := s.db.Query(`SELECT body FROM ` + declared.Table)
+		rows, err := s.home.db.Query(`SELECT body FROM ` + declared.Table)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestMachineIDsMigrationNamesTheHomeMachineEverywhereAndKeepsTilesInPlace(t 
 	profile, desktop := mustCreateProfile(t, old, "Work")
 	exec := func(query string, args ...any) {
 		t.Helper()
-		if _, err := old.db.Exec(query, args...); err != nil {
+		if _, err := old.home.db.Exec(query, args...); err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
@@ -285,13 +285,13 @@ func TestMachineIDsMigrationNamesTheHomeMachineEverywhereAndKeepsTilesInPlace(t 
 }
 
 func TestMachineIDsMigrationLeavesAnEnrolledOutpostReadingItsCopiesAsThisMachine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "outpost.db")
+	path := filepath.Join(t.TempDir(), "outpost.home.db")
 	old, err := newStoreAtVersion(path, machineIDsMigration-1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	profile, _ := mustCreateProfile(t, old, "Work")
-	if err := transactWritingCopies(context.Background(), old.db, func(tx *sql.Tx) error {
+	if err := transactWritingCopies(context.Background(), old.home.db, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO sessions(id,user_label,directory,created_at,profile_id,host,copied_from,closed_at) VALUES ('copied','Copied','/home/user/repo','',?,'outpost-far','home-1','')`, profile.ID); err != nil {
 			return err
 		}

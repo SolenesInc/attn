@@ -34,7 +34,7 @@ func (d *Daemon) readModulePicture(msg *protocol.ModulePictureReadMessage) (stri
 	if err != nil {
 		return "", err
 	}
-	source, err := d.modules.Running(profile, msg.Module)
+	source, err := d.home.modules.Running(profile, msg.Module)
 	if err != nil {
 		return "", refusedModule(err)
 	}
@@ -43,7 +43,7 @@ func (d *Daemon) readModulePicture(msg *protocol.ModulePictureReadMessage) (stri
 		return "", fmt.Errorf("%s is not a picture attn shows", msg.Path)
 	}
 	var fileErr error
-	if root, err := os.OpenRoot(d.modules.FilesFolder(profile, msg.Module)); err == nil {
+	if root, err := os.OpenRoot(d.home.modules.FilesFolder(profile, msg.Module)); err == nil {
 		defer root.Close()
 		file, openErr := root.OpenFile(filepath.FromSlash(msg.Path), os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if openErr == nil {

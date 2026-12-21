@@ -26,7 +26,7 @@ func (d *Daemon) installEnrollmentLocked(status enrollment.Status) {
 }
 
 func (d *Daemon) adoptHomeID(status enrollment.Status) error {
-	copies, err := d.store.AdoptCopySource(status.HomeDaemonID, status.HomeID)
+	copies, err := d.store.Mirror().AdoptCopySource(status.HomeDaemonID, status.HomeID)
 	if err != nil {
 		return fmt.Errorf("store the copies from home %s under its home id %s: %w", status.HomeDaemonID, status.HomeID, err)
 	}

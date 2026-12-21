@@ -38,10 +38,10 @@ type homeBoundField struct {
 func (s *Store) HomeBoundPaths() ([]HomeBoundPath, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, profiles.Errorf(profiles.CodeUnavailable, "home-bound paths need the SQLite store")
 	}
-	fields, err := readHomeBoundFields(s.db)
+	fields, err := readHomeBoundFields(s.home.db)
 	if err != nil {
 		return nil, err
 	}

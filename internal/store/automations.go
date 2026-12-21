@@ -144,11 +144,11 @@ func (s *Store) AutomationReviewRequestNeedsClaim(definitionID int, subjectKey s
 func (s *Store) AutomationReviewRequestHeadNeedsClaim(definitionID int, subjectKey string, cycle int, headSHA string) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("automation persistence unavailable")
 	}
 	var active, currentCycle, baselineCycle int
-	err := s.db.QueryRow(`SELECT active,cycle,baseline_cycle FROM automation_review_request_edges WHERE definition_id=? AND subject_key=?`, definitionID, subjectKey).Scan(&active, &currentCycle, &baselineCycle)
+	err := s.home.db.QueryRow(`SELECT active,cycle,baseline_cycle FROM automation_review_request_edges WHERE definition_id=? AND subject_key=?`, definitionID, subjectKey).Scan(&active, &currentCycle, &baselineCycle)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -158,7 +158,7 @@ func (s *Store) AutomationReviewRequestHeadNeedsClaim(definitionID int, subjectK
 	if active != 1 || currentCycle != cycle || cycle <= baselineCycle {
 		return false, nil
 	}
-	hasOccurrence, hasPending, matchesHead, err := githubReviewCycleStatus(s.db, definitionID, subjectKey, cycle, headSHA)
+	hasOccurrence, hasPending, matchesHead, err := githubReviewCycleStatus(s.home.db, definitionID, subjectKey, cycle, headSHA)
 	return hasPending || !hasOccurrence || !matchesHead, err
 }
 
@@ -214,10 +214,10 @@ func (s *Store) UpsertAutomationDefinition(id int, name, specJSON, profileID str
 func (s *Store) UpsertAutomationDefinitionWithLaunch(id int, name, specJSON, profileID string, now time.Time, launch *LaunchDesktopSetting, changedFact ...string) (*AutomationDefinition, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -334,10 +334,10 @@ func (s *Store) SetAutomationEnabled(id int, enabled bool, now time.Time, facts 
 			s.mu.Unlock()
 		}
 	}()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -395,10 +395,10 @@ func scanAutomationDefinition(scanner interface{ Scan(...any) error }) (*Automat
 func (s *Store) GetAutomationDefinition(id int) (*AutomationDefinition, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	d, err := scanAutomationDefinition(s.db.QueryRow(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE id=? AND deleted_at=''`, id))
+	d, err := scanAutomationDefinition(s.home.db.QueryRow(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE id=? AND deleted_at=''`, id))
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -408,10 +408,10 @@ func (s *Store) GetAutomationDefinition(id int) (*AutomationDefinition, error) {
 func (s *Store) GetAutomationDefinitionIncludingDeleted(id int) (*AutomationDefinition, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	d, err := scanAutomationDefinition(s.db.QueryRow(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE id=?`, id))
+	d, err := scanAutomationDefinition(s.home.db.QueryRow(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE id=?`, id))
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -435,10 +435,10 @@ func scanAutomationContinuityBinding(scanner interface{ Scan(...any) error }) (*
 func (s *Store) GetActiveAutomationContinuityBinding(definitionID int, continuityKey string) (*AutomationContinuityBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
-	b, err := scanAutomationContinuityBinding(s.db.QueryRow(`SELECT `+automationContinuityBindingColumns+` FROM automation_continuity_bindings WHERE definition_id=? AND continuity_key=? AND status=?`, definitionID, continuityKey, AutomationBindingStatusActive))
+	b, err := scanAutomationContinuityBinding(s.home.db.QueryRow(`SELECT `+automationContinuityBindingColumns+` FROM automation_continuity_bindings WHERE definition_id=? AND continuity_key=? AND status=?`, definitionID, continuityKey, AutomationBindingStatusActive))
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -448,11 +448,11 @@ func (s *Store) GetActiveAutomationContinuityBinding(definitionID int, continuit
 func (s *Store) OriginAutomationRunIDForSeed(definitionID int, seedID string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", errors.New("automation persistence unavailable")
 	}
 	var origin string
-	err := s.db.QueryRow(`SELECT origin_run_id FROM automation_continuity_bindings WHERE definition_id=? AND seed_id=? AND origin_run_id<>'' ORDER BY created_at ASC, id ASC LIMIT 1`, definitionID, seedID).Scan(&origin)
+	err := s.home.db.QueryRow(`SELECT origin_run_id FROM automation_continuity_bindings WHERE definition_id=? AND seed_id=? AND origin_run_id<>'' ORDER BY created_at ASC, id ASC LIMIT 1`, definitionID, seedID).Scan(&origin)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
@@ -462,10 +462,10 @@ func (s *Store) OriginAutomationRunIDForSeed(definitionID int, seedID string) (s
 func (s *Store) ReleaseAutomationContinuityBinding(definitionID int, continuityKey, reason string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`UPDATE automation_continuity_bindings SET status=?,released_reason=?,released_at=?,updated_at=? WHERE definition_id=? AND continuity_key=? AND status=?`,
 		AutomationBindingStatusReleased, reason, formatStoredTime(now), formatStoredTime(now), definitionID, continuityKey, AutomationBindingStatusActive,
 	)
@@ -475,10 +475,10 @@ func (s *Store) ReleaseAutomationContinuityBinding(definitionID int, continuityK
 func (s *Store) ReleaseAutomationContinuityBindings(definitionID int, reason string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(
+	_, err := s.home.db.Exec(
 		`UPDATE automation_continuity_bindings SET status=?,released_reason=?,released_at=?,updated_at=? WHERE definition_id=? AND status=?`,
 		AutomationBindingStatusReleased, reason, formatStoredTime(now), formatStoredTime(now), definitionID, AutomationBindingStatusActive,
 	)
@@ -542,11 +542,11 @@ func seedOfEditedThreadTx(tx *sql.Tx, definitionID int, continuityKey string) (s
 func (s *Store) AutomationSessionAwaitsRotatedSeed(definitionID int, seedID string, session, previous protocol.SessionID) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("automation persistence unavailable")
 	}
 	var awaits int
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT EXISTS(
 			SELECT 1 FROM automation_continuity_bindings
 			WHERE definition_id=? AND seed_id=? AND session_id=? AND status=?
@@ -569,11 +569,11 @@ func (s *Store) AutomationSessionHasContinuityBinding(sessionID protocol.Session
 	if sessionID == "" {
 		return false, nil
 	}
-	if s.db == nil {
+	if s.home.db == nil {
 		return false, errors.New("automation persistence unavailable")
 	}
 	var exists int
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM automation_continuity_bindings WHERE session_id=? AND status=?)`, sessionID, AutomationBindingStatusActive).Scan(&exists)
+	err := s.home.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM automation_continuity_bindings WHERE session_id=? AND status=?)`, sessionID, AutomationBindingStatusActive).Scan(&exists)
 	if err != nil {
 		return false, err
 	}
@@ -583,20 +583,20 @@ func (s *Store) AutomationSessionHasContinuityBinding(sessionID protocol.Session
 func (s *Store) DeactivateAutomationReviewRequestEdges(definitionID int, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`UPDATE automation_review_request_edges SET active=0,updated_at=? WHERE definition_id=?`, formatStoredTime(now), definitionID)
+	_, err := s.home.db.Exec(`UPDATE automation_review_request_edges SET active=0,updated_at=? WHERE definition_id=?`, formatStoredTime(now), definitionID)
 	return err
 }
 
 func (s *Store) FenceAutomationProviderCursors(definitionID int, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -610,10 +610,10 @@ func (s *Store) FenceAutomationProviderCursors(definitionID int, now time.Time) 
 func (s *Store) DeleteAutomationDefinition(id int, now time.Time, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -638,10 +638,10 @@ func (s *Store) DeleteAutomationDefinition(id int, now time.Time, facts ...BusEv
 func (s *Store) ListAutomationDefinitions() ([]AutomationDefinition, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE deleted_at='' ORDER BY id`)
+	rows, err := s.home.db.Query(`SELECT id,name,enabled,revision,spec_json,profile_id,created_at,updated_at,deleted_at FROM automation_definitions WHERE deleted_at='' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -660,10 +660,10 @@ func (s *Store) ListAutomationDefinitions() ([]AutomationDefinition, error) {
 func (s *Store) ListAutomationDefinitionIDsIncludingDeleted() ([]int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT id FROM automation_definitions ORDER BY id`)
+	rows, err := s.home.db.Query(`SELECT id FROM automation_definitions ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -682,10 +682,10 @@ func (s *Store) ListAutomationDefinitionIDsIncludingDeleted() ([]int, error) {
 func (s *Store) ClaimManualAutomationRun(definitionID int, requestID, subjectKey, payloadJSON string, expectedRevision int, snapshotJSON string, observedAt time.Time, ids AutomationRunReservation) (*AutomationRun, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -730,10 +730,10 @@ func (s *Store) ClaimManualAutomationRun(definitionID int, requestID, subjectKey
 func (s *Store) ClaimScheduledAutomationRun(definitionID int, occurrenceKey, continuityKey string, expectedRevision int, payloadJSON, snapshotJSON string, observedAt time.Time, reservation AutomationRunReservation, guardCheck *AutomationGuardCheck) (*AutomationRun, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -792,11 +792,11 @@ func (s *Store) ClaimScheduledAutomationRun(definitionID int, occurrenceKey, con
 func (s *Store) GetAutomationScheduleCursor(definitionID int) (time.Time, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return time.Time{}, false, errors.New("automation persistence unavailable")
 	}
 	var raw string
-	err := s.db.QueryRow(`SELECT observed_at FROM automation_provider_cursors WHERE definition_id=? AND provider='schedule' AND scope='*'`, definitionID).Scan(&raw)
+	err := s.home.db.QueryRow(`SELECT observed_at FROM automation_provider_cursors WHERE definition_id=? AND provider='schedule' AND scope='*'`, definitionID).Scan(&raw)
 	if err == sql.ErrNoRows {
 		return time.Time{}, false, nil
 	}
@@ -813,20 +813,20 @@ func (s *Store) GetAutomationScheduleCursor(definitionID int) (time.Time, bool, 
 func (s *Store) SetAutomationScheduleCursor(definitionID int, at time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`INSERT INTO automation_provider_cursors(definition_id,provider,scope,observed_at) VALUES(?,'schedule','*',?) ON CONFLICT(definition_id,provider,scope) DO UPDATE SET observed_at=excluded.observed_at`, definitionID, at.UTC().Format(sortableTimeFormat))
+	_, err := s.home.db.Exec(`INSERT INTO automation_provider_cursors(definition_id,provider,scope,observed_at) VALUES(?,'schedule','*',?) ON CONFLICT(definition_id,provider,scope) DO UPDATE SET observed_at=excluded.observed_at`, definitionID, at.UTC().Format(sortableTimeFormat))
 	return err
 }
 
 func (s *Store) ReconcileAutomationReviewRequestHeads(definitionID int, host string, observations []AutomationReviewRequestObservation, observedAt time.Time) ([]AutomationReviewRequestCandidate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -943,10 +943,10 @@ func (s *Store) ReconcileAutomationReviewRequestHeads(definitionID int, host str
 func (s *Store) ListWithdrawnGitHubReviewUndeliveredRuns(definitionID int, host string) ([]AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+automationRunColumnsQualified+`
 		FROM automation_runs r
 		JOIN automation_occurrences o ON o.id=r.occurrence_id
@@ -985,10 +985,10 @@ func githubObservationBeforeFence(tx *sql.Tx, definitionID int, observedAt strin
 func (s *Store) ClaimGitHubReviewAutomationRun(definitionID int, subjectKey string, cycle, expectedRevision int, payloadJSON, snapshotJSON string, observedAt time.Time, reserved AutomationRunReservation) (*AutomationRun, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, false, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, false, err
 	}
@@ -1092,7 +1092,7 @@ const automationRunColumns = `id,definition_id,occurrence_id,definition_revision
 const automationRunColumnsQualified = `r.id,r.definition_id,r.occurrence_id,r.definition_revision,r.snapshot_json,r.state,r.cancel_reason,r.attempts,r.last_error,r.seed_id,r.session_id,r.profile_id,r.resolved_location_json,r.created_at,r.updated_at,r.delivered_at,r.launched_at,r.fix_agent,r.fix_directory`
 
 func (s *Store) getAutomationRunUnlocked(id string) (*AutomationRun, error) {
-	r, e := scanAutomationRun(s.db.QueryRow(`SELECT `+automationRunColumns+` FROM automation_runs WHERE id=?`, id))
+	r, e := scanAutomationRun(s.home.db.QueryRow(`SELECT `+automationRunColumns+` FROM automation_runs WHERE id=?`, id))
 	if e == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1101,7 +1101,7 @@ func (s *Store) getAutomationRunUnlocked(id string) (*AutomationRun, error) {
 func (s *Store) GetAutomationRun(id string) (*AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	return s.getAutomationRunUnlocked(id)
@@ -1109,11 +1109,11 @@ func (s *Store) GetAutomationRun(id string) (*AutomationRun, error) {
 func (s *Store) GetManualAutomationRun(definitionID int, requestID string) (*AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	var runID string
-	err := s.db.QueryRow(`SELECT r.id FROM automation_occurrences o JOIN automation_runs r ON r.occurrence_id=o.id WHERE o.definition_id=? AND o.provider='manual' AND o.occurrence_key=?`, definitionID, "manual:"+requestID).Scan(&runID)
+	err := s.home.db.QueryRow(`SELECT r.id FROM automation_occurrences o JOIN automation_runs r ON r.occurrence_id=o.id WHERE o.definition_id=? AND o.provider='manual' AND o.occurrence_key=?`, definitionID, "manual:"+requestID).Scan(&runID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -1125,10 +1125,10 @@ func (s *Store) GetManualAutomationRun(definitionID int, requestID string) (*Aut
 func (s *Store) ListAutomationRuns(definitionID int) ([]AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, e := s.db.Query(`SELECT `+automationRunColumns+` FROM automation_runs WHERE definition_id=? ORDER BY created_at DESC`, definitionID)
+	rows, e := s.home.db.Query(`SELECT `+automationRunColumns+` FROM automation_runs WHERE definition_id=? ORDER BY created_at DESC`, definitionID)
 	if e != nil {
 		return nil, e
 	}
@@ -1153,10 +1153,10 @@ type AutomationRunWithOccurrenceKey struct {
 func (s *Store) ListAutomationRunsWithOccurrenceKeys(definitionID int, limit int) ([]AutomationRunWithOccurrenceKey, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+automationRunColumnsQualified+`,o.occurrence_key,
 			d.name,d.spec_json,o.provider,o.subject_key,o.payload_json,`+automationSingletonSessionColumn+`
 		FROM automation_runs r
@@ -1196,10 +1196,10 @@ func (s *Store) ListAutomationRunsWithOccurrenceKeys(definitionID int, limit int
 func (s *Store) LatestAutomationRunPerDefinition() (map[int]AutomationRunWithOccurrenceKey, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT ` + automationRunColumnsQualified + `,o.occurrence_key,
 			d.name,d.spec_json,o.provider,o.subject_key,o.payload_json,` + automationSingletonSessionColumn + `
 		FROM automation_runs r
@@ -1243,10 +1243,10 @@ func (s *Store) LatestAutomationRunPerDefinition() (map[int]AutomationRunWithOcc
 func (s *Store) ListLatestAutomationProvenanceRecords() ([]AutomationProvenanceRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT r.id,r.definition_id,d.name,d.spec_json,r.session_id,r.seed_id,
 			o.provider,o.subject_key,o.payload_json,r.created_at,` + automationSingletonSessionColumn + `
 		FROM automation_runs r
@@ -1282,12 +1282,12 @@ func (s *Store) ListLatestAutomationProvenanceRecords() ([]AutomationProvenanceR
 func (s *Store) GetAutomationProvenanceRecord(runID string) (*AutomationProvenanceRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
 	var record AutomationProvenanceRecord
 	var created string
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT r.id,r.definition_id,d.name,d.spec_json,r.session_id,r.seed_id,
 			o.provider,o.subject_key,o.payload_json,r.created_at,`+automationSingletonSessionColumn+`
 		FROM automation_runs r
@@ -1316,12 +1316,12 @@ func (s *Store) GetLatestAutomationProvenanceRecordForSeed(seedID string) (*Auto
 func (s *Store) getLatestAutomationProvenanceRecord(where, id string) (*AutomationProvenanceRecord, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil || id == "" {
+	if s.home.db == nil || id == "" {
 		return nil, nil
 	}
 	var record AutomationProvenanceRecord
 	var created string
-	err := s.db.QueryRow(`
+	err := s.home.db.QueryRow(`
 		SELECT r.id,r.definition_id,d.name,d.spec_json,r.session_id,r.seed_id,
 			o.provider,o.subject_key,o.payload_json,r.created_at,`+automationSingletonSessionColumn+`
 		FROM automation_runs r
@@ -1344,10 +1344,10 @@ func (s *Store) getLatestAutomationProvenanceRecord(where, id string) (*Automati
 func (s *Store) ListPendingAutomationRuns() ([]AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, e := s.db.Query(`SELECT `+automationRunColumns+` FROM automation_runs WHERE state=? ORDER BY created_at`, AutomationRunStatePending)
+	rows, e := s.home.db.Query(`SELECT `+automationRunColumns+` FROM automation_runs WHERE state=? ORDER BY created_at`, AutomationRunStatePending)
 	if e != nil {
 		return nil, e
 	}
@@ -1365,21 +1365,21 @@ func (s *Store) ListPendingAutomationRuns() ([]AutomationRun, error) {
 func (s *Store) SetAutomationRunLaunched(id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`UPDATE automation_runs SET launched_at=? WHERE id=? AND launched_at=''`, formatStoredTime(now), id)
+	_, err := s.home.db.Exec(`UPDATE automation_runs SET launched_at=? WHERE id=? AND launched_at=''`, formatStoredTime(now), id)
 	return err
 }
 
 func (s *Store) MarkAutomationRunDelivered(id string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
 	stamp := formatStoredTime(now)
-	result, err := s.db.Exec(`
+	result, err := s.home.db.Exec(`
 		UPDATE automation_runs
 		SET state=?, last_error='', attempts=0, updated_at=?, delivered_at=?
 		WHERE id=? AND state=?
@@ -1391,7 +1391,7 @@ func (s *Store) MarkAutomationRunDelivered(id string, now time.Time) error {
 		return err
 	}
 	var state string
-	if err := s.db.QueryRow(`SELECT state FROM automation_runs WHERE id=?`, id).Scan(&state); err != nil {
+	if err := s.home.db.QueryRow(`SELECT state FROM automation_runs WHERE id=?`, id).Scan(&state); err != nil {
 		return err
 	}
 	if state != AutomationRunStateDelivered {
@@ -1405,10 +1405,10 @@ func (s *Store) MarkAutomationRunDeliveredWithEvent(
 ) (int64, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, false, errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, false, err
 	}
@@ -1465,17 +1465,17 @@ func (s *Store) MarkAutomationRunDeliveredWithEvent(
 func (s *Store) RecordAutomationRunRetryableFailure(id, message string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`UPDATE automation_runs SET attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND state=?`, message, formatStoredTime(now), id, AutomationRunStatePending)
+	_, err := s.home.db.Exec(`UPDATE automation_runs SET attempts=attempts+1,last_error=?,updated_at=? WHERE id=? AND state=?`, message, formatStoredTime(now), id, AutomationRunStatePending)
 	return err
 }
 
 func (s *Store) MarkAutomationRunFailed(id, message string, fix *AutomationRunFix, releaseUnstartedBinding bool, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -1503,20 +1503,20 @@ func (s *Store) MarkAutomationRunFailed(id, message string, fix *AutomationRunFi
 func (s *Store) MarkAutomationRunCancelled(id, reason string, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	_, err := s.db.Exec(`UPDATE automation_runs SET state=?,cancel_reason=?,updated_at=? WHERE id=?`, AutomationRunStateCancelled, reason, formatStoredTime(now), id)
+	_, err := s.home.db.Exec(`UPDATE automation_runs SET state=?,cancel_reason=?,updated_at=? WHERE id=?`, AutomationRunStateCancelled, reason, formatStoredTime(now), id)
 	return err
 }
 
 func (s *Store) ListPrunableAutomationRuns(definitionID int, keep int, olderThan time.Time) ([]AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+automationRunColumns+`
 		FROM automation_runs
 		WHERE definition_id=? AND state IN (?,?,?) AND created_at<?
@@ -1547,10 +1547,10 @@ func (s *Store) ListPrunableAutomationRuns(definitionID int, keep int, olderThan
 func (s *Store) ListTerminalAutomationRuns(definitionID int) ([]AutomationRun, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
+	rows, err := s.home.db.Query(`
 		SELECT `+automationRunColumns+`
 		FROM automation_runs
 		WHERE definition_id=? AND state IN (?,?,?)
@@ -1574,10 +1574,10 @@ func (s *Store) ListTerminalAutomationRuns(definitionID int) ([]AutomationRun, e
 func (s *Store) DeleteAutomationRun(runID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -1605,21 +1605,21 @@ func (s *Store) DeleteAutomationRun(runID string) error {
 func (s *Store) AutomationOccurrencePayload(id string, out *string) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return errors.New("automation persistence unavailable")
 	}
-	return s.db.QueryRow(`SELECT payload_json FROM automation_occurrences WHERE id=?`, id).Scan(out)
+	return s.home.db.QueryRow(`SELECT payload_json FROM automation_occurrences WHERE id=?`, id).Scan(out)
 }
 
 func (s *Store) GetAutomationOccurrence(id string) (*AutomationOccurrence, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, errors.New("automation persistence unavailable")
 	}
 	var occurrence AutomationOccurrence
 	var observedAt, createdAt string
-	err := s.db.QueryRow(`SELECT id,definition_id,provider,occurrence_key,subject_key,observed_at,payload_json,created_at FROM automation_occurrences WHERE id=?`, id).Scan(
+	err := s.home.db.QueryRow(`SELECT id,definition_id,provider,occurrence_key,subject_key,observed_at,payload_json,created_at FROM automation_occurrences WHERE id=?`, id).Scan(
 		&occurrence.ID, &occurrence.DefinitionID, &occurrence.Provider, &occurrence.OccurrenceKey,
 		&occurrence.SubjectKey, &observedAt, &occurrence.PayloadJSON, &createdAt,
 	)

@@ -58,11 +58,8 @@ func (d *Daemon) modulesProfile(c command.Caller) (string, error) {
 }
 
 func (d *Daemon) requireActiveHomeModule() error {
-	if idle := d.homeMoveIdle(); idle != "" {
-		return command.Refuse(string(protocol.RefusalWrongState), "%s", idle)
-	}
-	if !d.runsHomeRole() {
-		return command.Refuse(string(protocol.RefusalWrongState), "only the home runs modules")
+	if refusal := d.home.Refusal("only the home runs modules"); refusal != "" {
+		return command.Refuse(string(protocol.RefusalWrongState), "%s", refusal)
 	}
 	return nil
 }
@@ -102,7 +99,7 @@ func (d *Daemon) runModuleLs(_ context.Context, c command.Caller, _ command.Modu
 	if err != nil {
 		return nil, err
 	}
-	listed, err := d.modules.List(profile)
+	listed, err := d.home.modules.List(profile)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -118,7 +115,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.modules.Get(profile, a.Module)
+	m, err := d.home.modules.Get(profile, a.Module)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -132,7 +129,7 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 	if !m.Runs() {
 		return result, nil
 	}
-	source, err := d.modules.Running(profile, a.Module)
+	source, err := d.home.modules.Running(profile, a.Module)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -176,7 +173,7 @@ func (d *Daemon) runModuleNew(_ context.Context, c command.Caller, a command.Mod
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.modules.New(profile, a.Module, starterModule(a.Module))
+	m, err := d.home.modules.New(profile, a.Module, starterModule(a.Module))
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -199,7 +196,7 @@ func (d *Daemon) runModuleEdit(_ context.Context, c command.Caller, a command.Mo
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.modules.Edit(profile, a.Module)
+	m, err := d.home.modules.Edit(profile, a.Module)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -214,7 +211,7 @@ func (d *Daemon) runModuleApply(ctx context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	m, applied, err := d.modules.Apply(profile, a.Module, d.checkModuleScripts(ctx), time.Now())
+	m, applied, err := d.home.modules.Apply(profile, a.Module, d.checkModuleScripts(ctx), time.Now())
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -232,7 +229,7 @@ func (d *Daemon) runModuleUndo(_ context.Context, c command.Caller, a command.Mo
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.modules.Undo(profile, a.Module)
+	m, err := d.home.modules.Undo(profile, a.Module)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -248,7 +245,7 @@ func (d *Daemon) runModuleRestore(_ context.Context, c command.Caller, a command
 	if err != nil {
 		return nil, err
 	}
-	m, err := d.modules.Restore(profile, a.Module)
+	m, err := d.home.modules.Restore(profile, a.Module)
 	if err != nil {
 		return nil, refusedModule(err)
 	}
@@ -264,7 +261,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 	if err != nil {
 		return nil, err
 	}
-	if err := d.modules.Remove(profile, a.Module); err != nil {
+	if err := d.home.modules.Remove(profile, a.Module); err != nil {
 		return nil, refusedModule(err)
 	}
 	d.syncModulePrograms(profile, a.Module)
@@ -273,7 +270,7 @@ func (d *Daemon) runModuleRemove(_ context.Context, c command.Caller, a command.
 		d.logf("module %s: removing its pasted pictures: %v", a.Module, err)
 	}
 	d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: a.Module})
-	d.homeGateway.nudgeModules()
+	d.home.homeGateway.nudgeModules()
 	return protocol.ModuleRemoveResult{Module: a.Module}, nil
 }
 
@@ -286,7 +283,7 @@ func (d *Daemon) moduleListing(profile string, m modules.Module) protocol.Module
 		listing.Folder = protocol.Ptr(m.Folder)
 	}
 	if m.Runs() {
-		if source, err := d.modules.Running(profile, m.Name); err == nil {
+		if source, err := d.home.modules.Running(profile, m.Name); err == nil {
 			listing.Title = protocol.Ptr(source.Manifest.Title)
 		} else {
 			listing.Problem = protocol.Ptr(err.Error())
@@ -343,17 +340,17 @@ func isExecutable(path string) bool {
 }
 
 func (d *Daemon) moduleVersionChanged(profile, name string) {
-	source, err := d.modules.Running(profile, name)
+	source, err := d.home.modules.Running(profile, name)
 	if err != nil {
 		d.logf("module %s: reading the version that runs: %v", name, err)
 		d.syncModulePrograms(profile, name)
 		d.forgetModuleData(profile, name)
 		d.toProfileClients(profile, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
-		d.homeGateway.nudgeModules()
+		d.home.homeGateway.nudgeModules()
 		return
 	}
 	d.toProfileClients(profile, moduleSourceEvent(profile, source))
-	d.homeGateway.nudgeModules()
+	d.home.homeGateway.nudgeModules()
 	d.reconcileModuleData(profile, source.Manifest)
 	d.syncModulePrograms(profile, name)
 }
@@ -376,7 +373,7 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 	if profile == "" || !d.on(setting.ModulesEnabled) {
 		return
 	}
-	sources, err := d.modules.Sources(profile)
+	sources, err := d.home.modules.Sources(profile)
 	if err != nil {
 		d.logf("modules of profile %s: %v", profile, err)
 		return
@@ -389,14 +386,14 @@ func (d *Daemon) sendModuleSources(client *wsClient) {
 }
 
 func (d *Daemon) initBuiltInModules() {
-	d.modules.SetSurfacesEnabled(d.on(setting.SurfacesEnabled))
+	d.home.modules.SetSurfacesEnabled(d.on(setting.SurfacesEnabled))
 }
 
 func (d *Daemon) builtInModuleChanged(name string) {
 	if !d.on(setting.ModulesEnabled) {
 		return
 	}
-	on := d.modules.BuiltInRefusal(name) == nil
+	on := d.home.modules.BuiltInRefusal(name) == nil
 	if !on {
 		d.stopModulePrograms(name)
 	}
@@ -409,7 +406,7 @@ func (d *Daemon) builtInModuleChanged(name string) {
 			d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
 			return
 		}
-		source, err := d.modules.Running(profile, name)
+		source, err := d.home.modules.Running(profile, name)
 		if err != nil {
 			d.logf("module %s: reading the version that runs: %v", name, err)
 			return
@@ -421,7 +418,7 @@ func (d *Daemon) builtInModuleChanged(name string) {
 	if on {
 		d.startModulePrograms()
 	}
-	d.homeGateway.nudgeModules()
+	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) modulesTurnedOn() {
@@ -442,14 +439,14 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 	if !d.on(setting.ModulesEnabled) {
 		return
 	}
-	pluginNames := d.modules.PluginModuleNames()
+	pluginNames := d.home.modules.PluginModuleNames()
 	if len(pluginNames) == 0 {
 		return
 	}
 	if on {
 		d.wsHub.ForEachClient(d.sendModuleSources)
 		d.startModulePrograms()
-		d.homeGateway.nudgeModules()
+		d.home.homeGateway.nudgeModules()
 		return
 	}
 	d.wsHub.ForEachClient(func(client *wsClient) {
@@ -458,12 +455,12 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 			return
 		}
 		for _, name := range pluginNames {
-			if _, err := d.modules.Running(profile, name); err != nil {
+			if _, err := d.home.modules.Running(profile, name); err != nil {
 				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
 			}
 		}
 	})
-	d.homeGateway.nudgeModules()
+	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) toProfileClients(profile string, message any) {

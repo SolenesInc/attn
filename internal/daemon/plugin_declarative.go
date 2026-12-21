@@ -211,7 +211,7 @@ func (d *Daemon) refreshDeclarativePlugins() (removedViews, activeViews, removed
 }
 
 func (d *Daemon) syncPluginModuleStore(activeModules []string) {
-	if d.modules == nil {
+	if d.home.modules == nil {
 		return
 	}
 	d.declarativePlugins.mu.RLock()
@@ -232,7 +232,7 @@ func (d *Daemon) syncPluginModuleStore(activeModules []string) {
 		}
 		provided[entry.name] = modules.PluginModule{Plugin: entry.plugin, Files: files}
 	}
-	d.modules.SetPluginModules(provided)
+	d.home.modules.SetPluginModules(provided)
 }
 
 func (d *Daemon) reconcileDeclarativePlugins() {
@@ -243,7 +243,7 @@ func (d *Daemon) reconcileDeclarativePlugins() {
 }
 
 func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) {
-	if d.modules == nil || (len(removedModules) == 0 && len(activeModules) == 0) {
+	if d.home.modules == nil || (len(removedModules) == 0 && len(activeModules) == 0) {
 		return
 	}
 	if d.store != nil {
@@ -252,12 +252,12 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 		} else {
 			for _, profile := range allProfiles {
 				for _, name := range removedModules {
-					if _, err := d.modules.Running(profile.ID, name); err != nil {
+					if _, err := d.home.modules.Running(profile.ID, name); err != nil {
 						d.forgetModuleData(profile.ID, name)
 					}
 				}
 				for _, name := range activeModules {
-					if source, err := d.modules.Running(profile.ID, name); err == nil {
+					if source, err := d.home.modules.Running(profile.ID, name); err == nil {
 						d.reconcileModuleData(profile.ID, source.Manifest)
 					}
 				}
@@ -273,12 +273,12 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 			return
 		}
 		for _, name := range removedModules {
-			if _, err := d.modules.Running(profile, name); err != nil {
+			if _, err := d.home.modules.Running(profile, name); err != nil {
 				d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
 			}
 		}
 		for _, name := range activeModules {
-			source, err := d.modules.Running(profile, name)
+			source, err := d.home.modules.Running(profile, name)
 			if err != nil {
 				continue
 			}
@@ -287,7 +287,7 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 			d.sendToClient(client, d.moduleProgramsEvent(profile, source))
 		}
 	})
-	d.homeGateway.nudgeModules()
+	d.home.homeGateway.nudgeModules()
 }
 
 func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) {
@@ -318,7 +318,7 @@ func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) 
 				}
 				bumpedPaths = append(bumpedPaths, filepath.Join(folder, views.ViewFile))
 			}
-			d.dataSets.dirtyView(profile.ID, name)
+			d.home.dataSets.dirtyView(profile.ID, name)
 		}
 		for _, name := range activeViews {
 			_, kept, err := ps.KeptView(name)
@@ -333,7 +333,7 @@ func (d *Daemon) reconcilePluginViewFolders(removedViews, activeViews []string) 
 				if err := d.shipPluginView(profile.ID, name); err != nil {
 					d.logf("refresh plugin view %s: %v", name, err)
 				}
-				d.dataSets.dirtyView(profile.ID, name)
+				d.home.dataSets.dirtyView(profile.ID, name)
 			}
 		}
 	}

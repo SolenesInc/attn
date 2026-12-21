@@ -38,7 +38,7 @@ func (f *finishedAgent) stopDeadline() {
 
 func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 	session := verdict.Session
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	noticed := a.finished[session] != nil
 	a.mu.Unlock()
@@ -69,7 +69,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *finishedAgent, at time.Time) {
 	agent.deadline = d.clock.AfterFuncAt(AttentionFinishedTimer, at, func() {
 		d.life.Do("attentionFinishedNotice", func() {
-			a := &d.attention
+			a := &d.home.attention
 			a.mu.Lock()
 			current := a.finished[session] == agent && agent.mark == nil
 			a.mu.Unlock()
@@ -94,7 +94,7 @@ func (d *Daemon) markFinished(verdict attention.LogEntry) {
 		return
 	}
 	mark := sessionAttention(verdict, verdict.At)
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	agent := a.finished[session]
 	if agent == nil {
@@ -124,7 +124,7 @@ func (d *Daemon) observeFinished(session protocol.SessionID, previous, view sess
 }
 
 func (d *Daemon) unmarkAfterModelRequest(session protocol.SessionID, view sessionmonitor.View) {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	agent := a.finished[session]
 	moved := agent != nil && !view.LastModelRequestAt.V.Equal(agent.silent)
@@ -147,7 +147,7 @@ func (d *Daemon) endFinished(session protocol.SessionID) {
 }
 
 func (d *Daemon) forgetFinished(session protocol.SessionID) *finishedAgent {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	agent := a.finished[session]
 	if agent != nil {
@@ -163,7 +163,7 @@ func (d *Daemon) forgetFinished(session protocol.SessionID) *finishedAgent {
 
 func (d *Daemon) resumeFinished(session protocol.SessionID, view sessionmonitor.View) {
 	d.unmarkAfterModelRequest(session, view)
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	agent := a.finished[session]
@@ -174,7 +174,7 @@ func (d *Daemon) resumeFinished(session protocol.SessionID, view sessionmonitor.
 }
 
 func (d *Daemon) finishedMark(session protocol.SessionID) *protocol.SessionAttention {
-	a := &d.attention
+	a := &d.home.attention
 	a.mu.Lock()
 	var mark *protocol.SessionAttention
 	if agent := a.finished[session]; agent != nil && agent.mark != nil {

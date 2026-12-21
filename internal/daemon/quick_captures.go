@@ -112,9 +112,9 @@ func (d *Daemon) quickCaptureRequest(profileID string, msg any) (*protocol.Quick
 				}
 				seen[id] = true
 			}
-			d.attachmentMu.Lock()
+			d.home.attachmentMu.Lock()
 			err = ps.SaveQuickCapture(*m, to, time.Now())
-			d.attachmentMu.Unlock()
+			d.home.attachmentMu.Unlock()
 			if err != nil {
 				return nil, err
 			}

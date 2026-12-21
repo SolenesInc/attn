@@ -14,7 +14,7 @@ func (s *Store) SetSessionContextWindowCap(id protocol.SessionID, cap int) bool 
 		cap = 0
 	}
 
-	if s.db == nil {
+	if s.home.db == nil {
 		session, ok := s.sessions[id]
 		if !ok {
 			return false
@@ -27,7 +27,7 @@ func (s *Store) SetSessionContextWindowCap(id protocol.SessionID, cap int) bool 
 		return true
 	}
 
-	result, err := s.db.Exec(`UPDATE sessions SET context_window_cap = ? WHERE id = ? AND closed_at = ''`, cap, id)
+	result, err := s.home.db.Exec(`UPDATE sessions SET context_window_cap = ? WHERE id = ? AND closed_at = ''`, cap, id)
 	if err != nil {
 		log.Printf("[store] SetSessionContextWindowCap: failed for session %s: %v", id, err)
 		return false

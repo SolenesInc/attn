@@ -23,14 +23,14 @@ type SessionClaim struct {
 func (s *Store) SessionClaims() ([]SessionClaim, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		claims := make([]SessionClaim, 0, len(s.sessions))
 		for id, session := range s.sessions {
 			claims = append(claims, SessionClaim{ID: id, Kind: session.Kind, State: session.State, Open: true, Host: protocol.Deref(session.Host), RuntimeLive: s.runtimeRecords[id].Live, Label: session.Label, Title: protocol.Deref(session.Title)})
 		}
 		return claims, nil
 	}
-	rows, err := s.db.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, COALESCE(r.live, 0), l.session_id IS NOT NULL
+	rows, err := s.home.db.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, COALESCE(r.live, 0), l.session_id IS NOT NULL
 		FROM sessions s
 		LEFT JOIN session_runtime r ON r.session_id = s.id
 		LEFT JOIN session_launches l ON l.session_id = s.id
@@ -61,8 +61,8 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		mRows, err := s.mirrorDB.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, COALESCE(r.live, 0)
+	if mdb := s.mirror.activeDBLocked(); mdb != nil {
+		mRows, err := mdb.Query(`SELECT s.id, s.kind, COALESCE(r.state, 'launching'), s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, COALESCE(r.live, 0)
 			FROM sessions s
 			LEFT JOIN session_runtime r ON r.session_id = s.id
 			WHERE s.closed_at = ''`)
@@ -91,7 +91,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 			return nil, err
 		}
 	}
-	reserved, err := s.db.Query(`SELECT DISTINCT session_id FROM delegation_operations WHERE session_id != '' AND state IN ('accepted', 'preparing')`)
+	reserved, err := s.home.db.Query(`SELECT DISTINCT session_id FROM delegation_operations WHERE session_id != '' AND state IN ('accepted', 'preparing')`)
 	if err != nil {
 		return nil, err
 	}

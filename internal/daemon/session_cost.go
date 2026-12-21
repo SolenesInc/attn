@@ -18,7 +18,7 @@ type sessionCostWindows struct {
 type costWindow struct{ grew bool }
 
 func (d *Daemon) publishSessionCostChanged(session protocol.SessionID) {
-	windows := &d.costWindows
+	windows := &d.home.costWindows
 	windows.mu.Lock()
 	if window := windows.open[session]; window != nil {
 		window.grew = true
@@ -41,7 +41,7 @@ func (d *Daemon) publishCostAndOpenWindow(session protocol.SessionID) {
 }
 
 func (d *Daemon) endSessionCostWindow(session protocol.SessionID) {
-	windows := &d.costWindows
+	windows := &d.home.costWindows
 	windows.mu.Lock()
 	window := windows.open[session]
 	if window == nil || !window.grew {

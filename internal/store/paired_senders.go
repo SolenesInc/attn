@@ -20,7 +20,7 @@ type PairedSender struct {
 func (s *Store) PairedSenders(profileID string) ([]protocol.PairedSender, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT id, name, created_at, last_used_at FROM paired_senders WHERE profile_id = ? ORDER BY created_at, id`, profileID)
+	rows, err := s.home.db.Query(`SELECT id, name, created_at, last_used_at FROM paired_senders WHERE profile_id = ? ORDER BY created_at, id`, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (s *Store) PairedSenders(profileID string) ([]protocol.PairedSender, error)
 func (s *Store) AddPairedSender(sender PairedSender, tokenHash string, facts ...BusEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func (s *Store) PairedSenderNameTaken(profileID, name string) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var id string
-	err := s.db.QueryRow(`SELECT id FROM paired_senders WHERE profile_id = ? AND name = ?`, profileID, name).Scan(&id)
+	err := s.home.db.QueryRow(`SELECT id FROM paired_senders WHERE profile_id = ? AND name = ?`, profileID, name).Scan(&id)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -75,7 +75,7 @@ func (s *Store) UsePairedSender(tokenHash string, at time.Time) (*PairedSender, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var p PairedSender
-	err := s.db.QueryRow(`SELECT id, profile_id, name, created_at FROM paired_senders WHERE token_hash = ?`, tokenHash).Scan(&p.ID, &p.ProfileID, &p.Name, &p.CreatedAt)
+	err := s.home.db.QueryRow(`SELECT id, profile_id, name, created_at FROM paired_senders WHERE token_hash = ?`, tokenHash).Scan(&p.ID, &p.ProfileID, &p.Name, &p.CreatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -83,7 +83,7 @@ func (s *Store) UsePairedSender(tokenHash string, at time.Time) (*PairedSender, 
 		return nil, err
 	}
 	used := at.UTC().Format(time.RFC3339)
-	if _, err := s.db.Exec(`UPDATE paired_senders SET last_used_at = ? WHERE id = ?`, used, p.ID); err != nil {
+	if _, err := s.home.db.Exec(`UPDATE paired_senders SET last_used_at = ? WHERE id = ?`, used, p.ID); err != nil {
 		return nil, err
 	}
 	p.LastUsedAt = protocol.Ptr(used)
@@ -93,7 +93,7 @@ func (s *Store) UsePairedSender(tokenHash string, at time.Time) (*PairedSender, 
 func (s *Store) RemovePairedSender(profileID, idOrName string, facts ...BusEvent) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -121,6 +121,6 @@ func (s *Store) HasPairedSenders() (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var exists bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM paired_senders)`).Scan(&exists)
+	err := s.home.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM paired_senders)`).Scan(&exists)
 	return exists, err
 }

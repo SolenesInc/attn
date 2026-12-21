@@ -69,7 +69,7 @@ type outpostsRuntime struct {
 }
 
 func (d *Daemon) configureOutposts() {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.actions.Lock()
 	defer r.actions.Unlock()
 	r.mu.Lock()
@@ -126,7 +126,7 @@ func (d *Daemon) startOutpostDial(row store.Machine) *outpostDial {
 		state = bridge.StateLost
 	}
 	run := &outpostDial{cancel: cancel, done: make(chan struct{}), state: state, since: time.Now().UTC().Format(time.RFC3339Nano), platform: row.Platform}
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	if r.dialers == nil {
 		r.dialers = make(map[string]*outpostDial)
@@ -168,7 +168,7 @@ func (d *Daemon) fleetPlatforms() []string {
 }
 
 func (d *Daemon) knownOutpostPlatform(row store.Machine) string {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	run := r.dialers[row.ID]
 	var platform string
@@ -250,7 +250,7 @@ func (d *Daemon) noteOutpostPlatform(id, platform string) {
 	if platform == "" {
 		return
 	}
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	run := r.dialers[id]
 	changed := run == nil || run.platform != platform
@@ -266,7 +266,7 @@ func (d *Daemon) noteOutpostPlatform(id, platform string) {
 }
 
 func (d *Daemon) stopOutpostDial(id string) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	run := r.dialers[id]
 	r.mu.Unlock()
@@ -278,7 +278,7 @@ func (d *Daemon) stopOutpostDial(id string) {
 }
 
 func (d *Daemon) updateOutpost(id string, run *outpostDial, state bridge.State, build string, err error) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	if r.dialers[id] != run {
 		r.mu.Unlock()
@@ -333,7 +333,7 @@ func (r *outpostsRuntime) notifyChangedLocked() {
 func (d *Daemon) setOutpostSession(id string, run *outpostDial, session *bridgeSession) bool {
 	d.monitors().outpostApplyMu.Lock()
 	defer d.monitors().outpostApplyMu.Unlock()
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.dialers[id] != run {
@@ -543,7 +543,7 @@ func (d *Daemon) learnOutpostIdentity(row *store.Machine, peer bridge.Identity) 
 }
 
 func (d *Daemon) rekeyOutpostRuntime(oldID, newID string, run *outpostDial) {
-	r := &d.outposts
+	r := &d.home.outposts
 	r.mu.Lock()
 	if r.dialers[oldID] == run {
 		delete(r.dialers, oldID)
@@ -614,7 +614,7 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 	if !d.home.WaitActive(ctx) {
 		return
 	}
-	if err := d.store.RequeueOutpostCopy(id); err != nil {
+	if err := d.store.Home().RequeueOutpostCopy(id); err != nil {
 		d.logf("outpost %s requeue copy: %v", id, err)
 		return
 	}
@@ -641,7 +641,7 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 	d.kickAskTerminalSettling()
 	d.kickMoveCheckTerminalSettling()
 	d.kickOutpostInboxes(id)
-	d.life.Go("reviveOutpostAgents:"+id, func() { d.reviveRecoverableAgents(id) })
+	d.home.Spawn(d, "reviveOutpostAgents:"+id, func(context.Context) { d.reviveRecoverableAgents(id) })
 	theme := d.currentTerminalTheme()
 	if err := conn.Call(ctx, bridgeCall, protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: id, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]}, nil); err != nil {
 		d.logf("outpost %s theme: %v", id, err)
@@ -674,8 +674,8 @@ func (d *Daemon) outpostConflict(id, hostKey, daemonID, machineID string) *bridg
 }
 
 func (d *Daemon) outpostSSH(row store.Machine) outpostRemote {
-	if d.outposts.remote != nil {
-		return d.outposts.remote(row)
+	if d.home.outposts.remote != nil {
+		return d.home.outposts.remote(row)
 	}
 	return outpostssh.For(row.Destination, outpostssh.ControlPath(config.InstanceLabel(), row.ID), config.InstanceLabel())
 }

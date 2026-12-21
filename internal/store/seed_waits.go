@@ -54,7 +54,7 @@ func scanSeedWait(scan func(...any) error) (string, SeedWait, error) {
 func (s *Store) SeedWait(seedID string) (*SeedWait, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	_, wait, err := scanSeedWait(s.db.QueryRow(`SELECT `+seedWaitReadColumns+` FROM seed_waits WHERE seed_id = ?`, seedID).Scan)
+	_, wait, err := scanSeedWait(s.home.db.QueryRow(`SELECT `+seedWaitReadColumns+` FROM seed_waits WHERE seed_id = ?`, seedID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -67,7 +67,7 @@ func (s *Store) SeedWait(seedID string) (*SeedWait, error) {
 func (s *Store) SeedWaits(endedSince time.Time) (map[string]SeedWait, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT `+seedWaitReadColumns+` FROM seed_waits
+	rows, err := s.home.db.Query(`SELECT `+seedWaitReadColumns+` FROM seed_waits
 		WHERE ended = '' OR julianday(json_extract(ended, '$.at')) >= julianday(?)`, endedSince.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (s *Store) AnyOpenSeedWait() (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var open bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM seed_waits WHERE ended = '')`).Scan(&open)
+	err := s.home.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM seed_waits WHERE ended = '')`).Scan(&open)
 	return open, err
 }
 
@@ -103,7 +103,7 @@ func (s *Store) UnblockSeedWaitResume(seedID string) (bool, error) {
 func (s *Store) changeSeedWaitResumeBlock(query string, args ...any) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(query, args...)
+	result, err := s.home.db.Exec(query, args...)
 	if err != nil {
 		return false, err
 	}
@@ -118,7 +118,7 @@ func (s *Store) DueSeedWaits(now time.Time) ([]string, error) {
 func (s *Store) PostWaitWake(item inbox.Item, seedID string, setAt, at time.Time, replace bool, existingWakeID string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return false, err
 	}
@@ -175,7 +175,7 @@ func (s *Store) OpenWaitsTendedBy(profileID string, tender who.Party) ([]string,
 func (s *Store) seedIDs(query string, args ...any) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.home.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (s *Store) InboxItemsByID(ids []string) ([]inbox.Item, error) {
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := s.db.Query(`SELECT id, address, kind, source_id, coalesce_key, hint, text FROM inbox_items WHERE id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
+	rows, err := s.home.db.Query(`SELECT id, address, kind, source_id, coalesce_key, hint, text FROM inbox_items WHERE id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, args...)
 	if err != nil {
 		return nil, err
 	}

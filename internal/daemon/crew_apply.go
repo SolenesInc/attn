@@ -41,8 +41,8 @@ func (d *Daemon) crewApply(asker crewAsker, name string) (*protocol.CrewApplyRes
 }
 
 func (d *Daemon) crewApplyTarget(asker crewAsker, name string) (crew.Member, *protocol.Session, *protocol.CrewApplyResult, error) {
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	member, err := d.crewAskedMember(asker, name)
 	if err != nil {
 		return crew.Member{}, nil, nil, err

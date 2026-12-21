@@ -63,7 +63,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 	d := New(socketPath)
 	d.outpost.listen = func(string, string) (net.Listener, error) { return memnet.Listen(), nil }
 	if bridgeDialer != nil {
-		d.outposts.remote = func(row store.Machine) outpostRemote {
+		d.home.outposts.remote = func(row store.Machine) outpostRemote {
 			return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: bridgeDialer, build: d.bridgeIdentity().Build}
 		}
 	}
@@ -71,7 +71,7 @@ func StartWireDaemonWithTerminals(socketPath string, unix, ws, diag net.Listener
 	d.clock = clock
 	d.vitals = machinevitals.New(clock)
 	if gardenClock != nil {
-		d.gardenNow = gardenClock
+		d.home.gardenNow = gardenClock
 	}
 	d.harnessHostBinary = os.Getenv("ATTN_TEST_PTY_HOST")
 	switch onHost := os.Getenv("ATTN_TEST_WIRE_ON_PTY_HOST") != ""; {
@@ -139,7 +139,7 @@ func (w *WireDaemon) Stop() error {
 }
 
 func (w *WireDaemon) UseOutpostSSH(remote outpostRemote) {
-	w.d.outposts.remote = func(store.Machine) outpostRemote { return remote }
+	w.d.home.outposts.remote = func(store.Machine) outpostRemote { return remote }
 }
 
 const BridgeCall = bridgeCall
@@ -161,7 +161,7 @@ const (
 )
 
 func (w *WireDaemon) UseBridgeDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
-	w.d.outposts.remote = func(row store.Machine) outpostRemote {
+	w.d.home.outposts.remote = func(row store.Machine) outpostRemote {
 		return &wireOutpostSSH{Client: outpostssh.For(row.Destination, "", "default"), dial: dial, build: w.d.bridgeIdentity().Build}
 	}
 }
@@ -842,7 +842,7 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 		t.Fatalf("PutInbox: %v", err)
 	}
 
-	d.holdForMove("move-nb-hold")
+	d.home.Hold(d, "move-nb-hold")
 
 	select {
 	case <-done:
@@ -934,7 +934,7 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	default:
 	}
 
-	d.releaseMoveHold()
+	d.home.Resume(d)
 
 	select {
 	case err := <-waitDone:
@@ -951,6 +951,209 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 		}
 	case <-time.After(fakeagent.HangGuard):
 		t.Fatal("Home.Resume did not recover deferred ChatAdapter")
+	}
+}
+
+func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "home.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.initBrout()
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.home.Start(d)
+	d.life.Go("testJobQueueRole", func() {
+		for {
+			select {
+			case <-d.life.Done():
+				return
+			case settled := <-d.jobQueueRoleChanged:
+				if settled != nil {
+					close(settled)
+				}
+			}
+		}
+	})
+
+	ctx1, ok := d.home.Context()
+	if !ok || ctx1.Err() != nil {
+		t.Fatalf("active Home.Context() = (ok=%v, err=%v), want (true, nil)", ok, ctx1.Err())
+	}
+	derived1, cancelDerived1, ok := d.home.DeriveContext(context.Background())
+	if !ok || derived1.Err() != nil {
+		t.Fatalf("active Home.DeriveContext() = (ok=%v, err=%v), want (true, nil)", ok, derived1.Err())
+	}
+	defer cancelDerived1()
+
+	workerDone := make(chan struct{})
+	if !d.home.Spawn(d, "testHomeWorker", func(ctx context.Context) {
+		<-ctx.Done()
+		close(workerDone)
+	}) {
+		t.Fatal("Home.Go returned false while active")
+	}
+
+	d.home.Hold(d, "move-ctx")
+
+	select {
+	case <-workerDone:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("Home.Hold did not terminate Home.Go worker via Home.Context()")
+	}
+	select {
+	case <-derived1.Done():
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("Home.Hold did not cancel Home.DeriveContext()")
+	}
+	if ctx, ok := d.home.Context(); ok || ctx.Err() == nil {
+		t.Fatalf("held Home.Context() = (ok=%v, err=%v), want (false, canceled)", ok, ctx.Err())
+	}
+	if d.home.Spawn(d, "testHomeWorkerWhileHeld", func(context.Context) {}) {
+		t.Fatal("Home.Go spawned work while Home was held")
+	}
+	if d.life.Context().Err() != nil {
+		t.Fatalf("Daemon machine context canceled on Home.Hold: %v", d.life.Context().Err())
+	}
+	if !d.store.Home().Fenced() {
+		t.Fatal("Home.Hold did not fence HomeStore")
+	}
+	if err := d.store.Machine().SaveAdapterTerminal("machine-term-during-hold", "codex"); err != nil {
+		t.Fatalf("MachineStore write failed while Home was held: %v", err)
+	}
+	d.performDatabaseBackup()
+	d.home.lastBackupMu.Lock()
+	backupAtHeld := d.home.lastBackupAt
+	d.home.lastBackupMu.Unlock()
+	if !backupAtHeld.IsZero() {
+		t.Fatalf("performDatabaseBackup ran while Home was held: lastBackupAt=%v", backupAtHeld)
+	}
+
+	d.home.Resume(d)
+	ctx2, ok := d.home.Context()
+	if !ok || ctx2.Err() != nil {
+		t.Fatalf("resumed Home.Context() = (ok=%v, err=%v), want (true, nil)", ok, ctx2.Err())
+	}
+	if ctx2 == ctx1 {
+		t.Fatal("Home.Resume reused canceled Home.Context()")
+	}
+	if d.store.Home().Fenced() {
+		t.Fatal("Home.Resume left HomeStore fenced")
+	}
+
+	d.home.StartYielded()
+	select {
+	case <-ctx2.Done():
+	default:
+		t.Fatal("Home.StartYielded did not cancel active Home.Context()")
+	}
+	if !d.home.Yielded() || d.home.IdleReason() != homeYieldedReason {
+		t.Fatalf("Home yielded state = (yielded=%v, reason=%q)", d.home.Yielded(), d.home.IdleReason())
+	}
+	d.home.Resume(d)
+	ctx3, ok := d.home.Context()
+	if !ok || ctx3.Err() != nil {
+		t.Fatalf("Home.Context() after resume from yield = (ok=%v, err=%v), want (true, nil)", ok, ctx3.Err())
+	}
+
+	d.home.dispatchSeedsMu.Lock()
+	d.home.dispatchSeedsLoaded = true
+	d.home.dispatchSeeds = map[protocol.SessionID]string{"s1": "seed-1"}
+	d.home.dispatchSeedsMu.Unlock()
+	d.home.launchFetch.mu.Lock()
+	d.home.launchFetch.finishedAt = time.Now()
+	d.home.launchFetch.mu.Unlock()
+	d.home.attention.mu.Lock()
+	d.home.attention.stops = map[protocol.SessionID]stepclock.Timer{
+		"s1": d.clock.AfterFunc(AttentionStopTimer, time.Hour, func() {}),
+	}
+	d.home.attention.mu.Unlock()
+	d.scheduleEmptyDesktopRemoval(time.Now().Add(time.Hour))
+
+	demoteWorkerDone := make(chan struct{})
+	if !d.home.Spawn(d, "testHomeWorkerDemote", func(ctx context.Context) {
+		<-ctx.Done()
+		close(demoteWorkerDone)
+	}) {
+		t.Fatal("Home.Go returned false before demotion")
+	}
+
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleOutpost, HomeID: "remote-home"})
+	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: true, configureNotebookSync: true})
+
+	select {
+	case <-demoteWorkerDone:
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("ApplyEnrollment demotion did not cancel Home.Context() worker")
+	}
+	if d.home.Active() {
+		t.Fatal("Home.Active() = true after demotion to outpost")
+	}
+	if got := d.home.Refusal("outpost-only"); got != "outpost-only" {
+		t.Fatalf("Home.Refusal after demotion = %q, want outpost-only", got)
+	}
+	d.home.dispatchSeedsMu.Lock()
+	seedsLoaded := d.home.dispatchSeedsLoaded
+	d.home.dispatchSeedsMu.Unlock()
+	if seedsLoaded {
+		t.Fatal("ApplyEnrollment demotion did not reset dispatchSeedsLoaded")
+	}
+	d.home.launchFetch.mu.Lock()
+	launchFinished := d.home.launchFetch.finishedAt
+	d.home.launchFetch.mu.Unlock()
+	if !launchFinished.IsZero() {
+		t.Fatal("ApplyEnrollment demotion did not reset launchFetch.finishedAt")
+	}
+	d.home.attention.mu.Lock()
+	stopsLeft := len(d.home.attention.stops)
+	d.home.attention.mu.Unlock()
+	if stopsLeft != 0 {
+		t.Fatalf("ApplyEnrollment demotion left %d attention stop timers armed", stopsLeft)
+	}
+	d.home.emptyDesktops.mu.Lock()
+	emptyTimer := d.home.emptyDesktops.timer
+	d.home.emptyDesktops.mu.Unlock()
+	if emptyTimer != nil {
+		t.Fatal("ApplyEnrollment demotion left emptyDesktops timer armed")
+	}
+
+	d.performDatabaseBackup()
+	d.doPRPoll()
+	d.startAttentionCheckpoints()
+	if _, err := d.deliverInbox(who.ToSession("s1")); err != nil {
+		t.Fatalf("deliverInbox in outpost mode returned error: %v", err)
+	}
+	if err := d.store.Machine().SaveAdapterTerminal("machine-term-outpost", "claude"); err != nil {
+		t.Fatalf("MachineStore write failed in outpost mode: %v", err)
+	}
+	if err := d.store.Mirror().ApplyCopy(context.Background(), "remote-home", []protocol.CopyRow{
+		{
+			Table: protocol.CopyTableSettings,
+			Key:   "theme",
+			Seq:   1,
+			Columns: protocol.RecordUnknown{
+				"key":   "theme",
+				"value": "light",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("MirrorStore.ApplyCopy failed in outpost mode: %v", err)
+	}
+	if got := d.store.Mirror().CopiedSetting("theme", "remote-home"); got != "light" {
+		t.Fatalf("MirrorStore copied setting = %q, want light", got)
+	}
+
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.home.ApplyEnrollment(d, homeReconcile{configureBrout: true, configureNotebookSync: true})
+	ctx4, ok := d.home.Context()
+	if !ok || ctx4.Err() != nil {
+		t.Fatalf("re-promoted Home.Context() = (ok=%v, err=%v), want (true, nil)", ok, ctx4.Err())
+	}
+	if !d.home.WaitActive(context.Background()) {
+		t.Fatal("Home.WaitActive returned false after re-promotion to Home")
 	}
 }
 

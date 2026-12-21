@@ -183,7 +183,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.SurfacesEnabled.Key {
 		on := setting.ParseBool(value)
-		d.modules.SetSurfacesEnabled(on)
+		d.home.modules.SetSurfacesEnabled(on)
 		d.syncSurfaceModules(on)
 		d.restartSurfacePrograms()
 		d.surfacesSettingChanged(on)
@@ -204,7 +204,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.AnalyticsEnabled.Key {
 		d.configureAnalytics()
-		if d.runsHomeRole() && !d.analyticsEnabled() {
+		if d.home.Active() && !d.analyticsEnabled() {
 			if err := d.endOutpostAnalyticsGeneration(); err != nil {
 				d.logf("analytics: tell outposts to drop what they recorded: %v", err)
 			}
@@ -224,7 +224,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 	}
 	if key == setting.AnalyticsEnabled.Key || key == setting.AnalyticsSharingEnabled.Key {
 		if !d.analyticsSharing() {
-			d.analyticsUpload.withdraw()
+			d.home.analyticsUpload.withdraw()
 		}
 		d.queueAnalyticsShip()
 	}
@@ -364,9 +364,9 @@ func (d *Daemon) daemonSettingsSnapshot() map[string]interface{} {
 
 	settings[setting.NotebookSyncState.Key], settings[setting.NotebookSyncLastError.Key] = d.notebookSyncSettings()
 	settings[setting.NewChatHarness.Key] = d.newChatHarness()
-	d.lastBackupMu.Lock()
-	lastBackupAt := d.lastBackupAt
-	d.lastBackupMu.Unlock()
+	d.home.lastBackupMu.Lock()
+	lastBackupAt := d.home.lastBackupAt
+	d.home.lastBackupMu.Unlock()
 	if !lastBackupAt.IsZero() {
 		settings[setting.DBLastBackupAt.Key] = lastBackupAt.Format(time.RFC3339)
 	}

@@ -36,7 +36,6 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 		store:               st,
 		wsHub:               newWSHub(),
 		startedAt:           time.Now(),
-		desktopTiles:        newDesktopTileDelivery(),
 		tileDocuments:       newTileDocumentWatch(),
 		logger:              nil,
 		ghRegistry:          github.NewClientRegistry(),
@@ -49,6 +48,7 @@ func newForTestingOn(t testing.TB, socketPath string, st *store.Store) *Daemon {
 		pluginDir:           pluginDirForSocket(socketPath),
 		jobQueue:            jobs.New(jobs.Options{}),
 		jobQueueRoleChanged: make(chan chan struct{}, 1),
+		home:                newHome(""),
 	}
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.ensureEventBus()

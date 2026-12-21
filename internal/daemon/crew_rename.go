@@ -16,8 +16,8 @@ func (d *Daemon) crewRename(msg *protocol.CrewRenameMessage) (*protocol.CrewRena
 	if err != nil {
 		return nil, err
 	}
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	name := strings.TrimSpace(msg.Name)
 	validate := crew.ValidateName
 	if member.Chief {

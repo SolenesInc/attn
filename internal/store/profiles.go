@@ -88,12 +88,12 @@ func (s *Store) profilesTx(fn func(tx *sql.Tx, now string) error) error {
 func (s *Store) profilesTxSeq(fn func(tx *sql.Tx, now string) error) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return 0, profiles.Errorf(profiles.CodeUnavailable, "profiles need the SQLite store")
 	}
 	s.profilesSeq++
 	seq := s.profilesSeq
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return 0, err
 	}
@@ -885,10 +885,10 @@ func deleteProfileDocuments(tx *sql.Tx, profileID, seedIDsJSON string) ([]string
 func (s *Store) ProfileSessionIDs(profileID string) ([]protocol.SessionID, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT id FROM sessions WHERE profile_id = ?`, profileID)
+	rows, err := s.home.db.Query(`SELECT id FROM sessions WHERE profile_id = ?`, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -1056,7 +1056,7 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		return profile, nil, err
 	}
 	for _, table := range touchedDocTables {
-		s.writes.documents.reset(table)
+		s.home.writes.documents.reset(table)
 	}
 	return profile, closedAsks, nil
 }
@@ -2263,7 +2263,7 @@ func (s *Store) TileProfileID(tileID string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var profileID string
-	err := s.db.QueryRow(
+	err := s.home.db.QueryRow(
 		`SELECT d.profile_id FROM desktop_panes p JOIN desktops d ON d.id = p.desktop_id WHERE p.pane_id = ? LIMIT 1`,
 		tileID,
 	).Scan(&profileID)
@@ -2279,7 +2279,7 @@ func (s *Store) SessionProfileID(sessionID protocol.SessionID) (string, error) {
 	if row, ok := s.sessions[sessionID]; ok && row != nil && row.ProfileID != "" {
 		return row.ProfileID, nil
 	}
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
 	}
 	var profileID string
@@ -2385,7 +2385,7 @@ func (s *Store) RemoveTerminalTile(terminal protocol.TerminalID) (desktop profil
 }
 
 func (s *Store) unplaceSessionLocked(at time.Time, sessionID protocol.SessionID) error {
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -2409,7 +2409,7 @@ func (s *Store) unplaceSessionLocked(at time.Time, sessionID protocol.SessionID)
 }
 
 func (s *Store) unplaceSessionsLocked(reason, where string, args ...any) {
-	sessionIDs, err := queryColumn[string](s.db, `SELECT DISTINCT session_id FROM desktop_panes WHERE `+where, args...)
+	sessionIDs, err := queryColumn[string](s.home.db, `SELECT DISTINCT session_id FROM desktop_panes WHERE `+where, args...)
 	if err != nil {
 		log.Printf("[store] %s: listing placed sessions: %v", reason, err)
 		return

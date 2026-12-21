@@ -10,7 +10,7 @@ type RepositoryChoice struct {
 func (s *Store) RepositoryChoices() ([]RepositoryChoice, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT identity, host, pinned, COALESCE(default_clone, '') FROM repository_choices ORDER BY identity, host`)
+	rows, err := s.home.db.Query(`SELECT identity, host, pinned, COALESCE(default_clone, '') FROM repository_choices ORDER BY identity, host`)
 	if err != nil {
 		return nil, err
 	}
@@ -29,7 +29,7 @@ func (s *Store) RepositoryChoices() ([]RepositoryChoice, error) {
 func (s *Store) PinRepository(identity, host string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func (s *Store) PinRepository(identity, host string) error {
 func (s *Store) SetRepositoryDefaultClone(identity, host, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return err
 	}

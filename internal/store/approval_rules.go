@@ -22,7 +22,7 @@ func (s *Store) ApprovalRulesInScope(profile string, session protocol.SessionID)
 func (s *Store) approvalRules(where string, args ...any) ([]protocol.ApprovalRule, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
 	var rules []protocol.ApprovalRule
@@ -45,11 +45,8 @@ func (s *Store) approvalRules(where string, args ...any) ([]protocol.ApprovalRul
 		}
 		return rows.Err()
 	}
-	if err := queryDB(s.db); err != nil {
-		return nil, err
-	}
-	if s.hasMirror.Load() && s.mirrorDB != nil {
-		if err := queryDB(s.mirrorDB); err != nil {
+	for _, db := range s.readDBsLocked() {
+		if err := queryDB(db); err != nil {
 			return nil, err
 		}
 	}
@@ -59,10 +56,10 @@ func (s *Store) approvalRules(where string, args ...any) ([]protocol.ApprovalRul
 func (s *Store) KeepApprovalRules(profile string, madeIn protocol.SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string, now time.Time) ([]protocol.ApprovalRule, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.home.db.Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +88,11 @@ func (s *Store) KeepApprovalRules(profile string, madeIn protocol.SessionID, sco
 func (s *Store) ApprovalRuleProfile(id string) (string, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return "", false, sql.ErrConnDone
 	}
 	var profileID string
-	err := s.db.QueryRow("SELECT profile_id FROM approval_rules WHERE id = ?", id).Scan(&profileID)
+	err := s.home.db.QueryRow("SELECT profile_id FROM approval_rules WHERE id = ?", id).Scan(&profileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -110,10 +107,10 @@ var ErrNoApprovalRule = errors.New("no approval rule has that id in this profile
 func (s *Store) RevokeApprovalRule(profile, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.home.db == nil {
 		return sql.ErrConnDone
 	}
-	res, err := s.db.Exec("DELETE FROM approval_rules WHERE profile_id = ? AND id = ?", profile, id)
+	res, err := s.home.db.Exec("DELETE FROM approval_rules WHERE profile_id = ? AND id = ?", profile, id)
 	if err != nil {
 		return err
 	}

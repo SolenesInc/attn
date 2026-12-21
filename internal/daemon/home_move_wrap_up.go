@@ -29,9 +29,9 @@ type moveWrapUp struct {
 func (w *moveWrapUp) stop() { w.cancel.Do(func() { close(w.cancelled) }) }
 
 func (d *Daemon) moveHoldsAgents() string {
-	d.homeMove.mu.Lock()
-	wrapping := d.homeMove.wrapUp != nil
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	wrapping := d.home.homeMove.wrapUp != nil
+	d.home.homeMove.mu.Unlock()
 	if wrapping || d.home.Held() {
 		return "the home is moving to another machine, and nothing starts until the move ends"
 	}
@@ -39,9 +39,9 @@ func (d *Daemon) moveHoldsAgents() string {
 }
 
 func (d *Daemon) endWrapUp() {
-	d.homeMove.mu.Lock()
-	d.homeMove.wrapUp = nil
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	d.home.homeMove.wrapUp = nil
+	d.home.homeMove.mu.Unlock()
 }
 
 type moveAgent struct {
@@ -145,9 +145,9 @@ type wrappedUp struct {
 
 func (d *Daemon) wrapUpForMove(id string, steps *moveSteps) (wrappedUp, bool) {
 	wrap := &moveWrapUp{cancelled: make(chan struct{})}
-	d.homeMove.mu.Lock()
-	d.homeMove.wrapUp = wrap
-	d.homeMove.mu.Unlock()
+	d.home.homeMove.mu.Lock()
+	d.home.homeMove.wrapUp = wrap
+	d.home.homeMove.mu.Unlock()
 	var finishedMu sync.Mutex
 	finished := map[protocol.SessionID]bool{}
 	changed := make(chan struct{}, 1)
@@ -226,8 +226,8 @@ func waitsForLetterOf(agents []protocol.HomeMoveAgent, session protocol.SessionI
 }
 
 func (d *Daemon) requestCrewCloseFor(memberID string, sessionID protocol.SessionID) error {
-	d.crewStartMu.Lock()
-	defer d.crewStartMu.Unlock()
+	d.home.crewStartMu.Lock()
+	defer d.home.crewStartMu.Unlock()
 	member, _, err := d.crewMember(memberID)
 	if err != nil {
 		return err
@@ -237,17 +237,17 @@ func (d *Daemon) requestCrewCloseFor(memberID string, sessionID protocol.Session
 }
 
 func (d *Daemon) showWrapUp(id string, agents []moveAgent) {
-	d.homeMove.mu.Lock()
-	defer d.homeMove.mu.Unlock()
-	if d.homeMove.checking != nil && protocol.Deref(d.homeMove.checking.ID) == id {
-		d.homeMove.checking.Step = stepWrappingUp
-		d.homeMove.checking.Agents = wireAgents(agents)
+	d.home.homeMove.mu.Lock()
+	defer d.home.homeMove.mu.Unlock()
+	if d.home.homeMove.checking != nil && protocol.Deref(d.home.homeMove.checking.ID) == id {
+		d.home.homeMove.checking.Step = stepWrappingUp
+		d.home.homeMove.checking.Agents = wireAgents(agents)
 	}
 }
 
 func (d *Daemon) stopPendingRunsForMove(id string) []homemove.StoppedRun {
-	d.automationMu.Lock()
-	defer d.automationMu.Unlock()
+	d.home.automationMu.Lock()
+	defer d.home.automationMu.Unlock()
 	pending, err := d.store.ListPendingAutomationRuns()
 	if err != nil {
 		d.logf("home move %s: list the runs waiting for delivery: %v", id, err)

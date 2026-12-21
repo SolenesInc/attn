@@ -25,7 +25,7 @@ func TestUpgradeNamesTheMachinesOwnNamelessRowAfterItsHostname(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.Exec(`UPDATE machines SET name = ? WHERE transport = 'self'`, c.name); err != nil {
+		if _, err := s.home.db.Exec(`UPDATE machines SET name = ? WHERE transport = 'self'`, c.name); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.AddOutpost(c.outpost, "user@"+c.outpost); err != nil {

@@ -50,8 +50,8 @@ type sessionPRReadinessHost interface {
 }
 
 func (d *Daemon) sessionPRHostFor(host string) (sessionPRHost, bool) {
-	if d.sessionPRHosts != nil {
-		return d.sessionPRHosts(host)
+	if d.home.sessionPRHosts != nil {
+		return d.home.sessionPRHosts(host)
 	}
 	if d.ghRegistry == nil {
 		return nil, false
@@ -111,8 +111,8 @@ type sessionPullRequestGroup struct {
 }
 
 func (d *Daemon) refreshSessionPullRequestsContext(ctx context.Context, now time.Time, forcePRID string) (fetched, changed int) {
-	d.sessionPRRefreshMu.Lock()
-	defer d.sessionPRRefreshMu.Unlock()
+	d.home.sessionPRRefreshMu.Lock()
+	defer d.home.sessionPRRefreshMu.Unlock()
 	if d.store == nil {
 		return 0, 0
 	}
@@ -195,8 +195,8 @@ func (d *Daemon) refreshSessionPullRequestsContext(ctx context.Context, now time
 				continue
 			}
 			d.logf("session pull requests: GitHub has not found %s for %s, so its watches end and it is recorded closed: %v", group.prID, protocol.HeatColdInterval, err)
-			delete(d.sessionPRNotFoundSince, group.prID)
-			delete(d.sessionPRFailingSince, group.prID)
+			delete(d.home.sessionPRNotFoundSince, group.prID)
+			delete(d.home.sessionPRFailingSince, group.prID)
 			status = group.previous
 			status.State = sessionPullRequestClosed
 			changedSessions = append(changedSessions, d.endPullRequestWatches(group, status, err, now)...)
@@ -205,8 +205,8 @@ func (d *Daemon) refreshSessionPullRequestsContext(ctx context.Context, now time
 				continue
 			}
 		} else {
-			delete(d.sessionPRNotFoundSince, group.prID)
-			delete(d.sessionPRFailingSince, group.prID)
+			delete(d.home.sessionPRNotFoundSince, group.prID)
+			delete(d.home.sessionPRFailingSince, group.prID)
 			fetched++
 			if observation != nil {
 				changedSessions = append(changedSessions, d.processPullRequestWatches(group, *observation, feedbackErr, status, now)...)
@@ -253,15 +253,15 @@ func (d *Daemon) refreshSessionPullRequestsContext(ctx context.Context, now time
 
 func (d *Daemon) notFoundForAColdInterval(prID string, err error, now time.Time) bool {
 	if !errors.Is(err, github.ErrNotFound) {
-		delete(d.sessionPRNotFoundSince, prID)
+		delete(d.home.sessionPRNotFoundSince, prID)
 		return false
 	}
-	since, seen := d.sessionPRNotFoundSince[prID]
+	since, seen := d.home.sessionPRNotFoundSince[prID]
 	if !seen {
-		if d.sessionPRNotFoundSince == nil {
-			d.sessionPRNotFoundSince = make(map[string]time.Time)
+		if d.home.sessionPRNotFoundSince == nil {
+			d.home.sessionPRNotFoundSince = make(map[string]time.Time)
 		}
-		d.sessionPRNotFoundSince[prID] = now
+		d.home.sessionPRNotFoundSince[prID] = now
 		return false
 	}
 	return now.Sub(since) >= protocol.HeatColdInterval
@@ -533,12 +533,12 @@ func sessionPullRequestRecordsForWatches(selected, all []store.SessionPullReques
 
 // Intentionally in-memory (s-zabqmw): a daemon restart resets the 10-minute delay window.
 func (d *Daemon) failingForAColdInterval(prID string, now time.Time) bool {
-	since, seen := d.sessionPRFailingSince[prID]
+	since, seen := d.home.sessionPRFailingSince[prID]
 	if !seen {
-		if d.sessionPRFailingSince == nil {
-			d.sessionPRFailingSince = make(map[string]time.Time)
+		if d.home.sessionPRFailingSince == nil {
+			d.home.sessionPRFailingSince = make(map[string]time.Time)
 		}
-		d.sessionPRFailingSince[prID] = now
+		d.home.sessionPRFailingSince[prID] = now
 		return false
 	}
 	return now.Sub(since) >= protocol.HeatColdInterval
@@ -784,19 +784,19 @@ func pullRequestWatchActionKind(kind string) string {
 }
 
 func (d *Daemon) subscribeSessionPullRequestFacts() {
-	if d.eventBus == nil || d.sessionPRUnsubHooks != nil {
+	if d.eventBus == nil || d.home.sessionPRUnsubHooks != nil {
 		return
 	}
-	d.sessionPRUnsubHooks = d.eventBus.Subscribe(
+	d.home.sessionPRUnsubHooks = d.eventBus.Subscribe(
 		bus.Filter{FactPRUpdated, FactPRDisappeared},
 		d.reheatSessionPullRequest,
 	)
 }
 
 func (d *Daemon) unsubscribeSessionPullRequestFacts() {
-	if d.sessionPRUnsubHooks != nil {
-		d.sessionPRUnsubHooks()
-		d.sessionPRUnsubHooks = nil
+	if d.home.sessionPRUnsubHooks != nil {
+		d.home.sessionPRUnsubHooks()
+		d.home.sessionPRUnsubHooks = nil
 	}
 }
 
