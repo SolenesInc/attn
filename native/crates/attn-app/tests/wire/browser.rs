@@ -71,6 +71,7 @@ impl Engine {
     }
 
     /// The cookies the window gave the engine since the last call, each with its attn profile.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) fn take_cookies(&self) -> GivenCookies {
         self.cookies.take()
     }
