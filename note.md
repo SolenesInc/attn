@@ -1,0 +1,1 @@
+A module's tile now shows a notice above its screen while any of its programs is stopped, changed or crashed, with Start (key `r`) to start them all; `attn module files <module>` prints the folder its programs keep their files in, for setup scripts run by hand. Behind `modules_enabled`.
