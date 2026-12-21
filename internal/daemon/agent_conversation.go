@@ -264,11 +264,10 @@ func (d *Daemon) replayPendingConversations() {
 		}
 		r := d.monitors()
 		monitor := r.registry.Start(nil, sessionmonitor.Start{Session: id, Terminal: pending[0].Terminal, Conversation: conversation.NativeID, Linked: launch.Lifetime == harness.InServer, Launch: func() sessionmonitor.Launch { return launch }, Policy: d.monitorPolicyFrom(d.monitorPolicySources(), shown)})
-		applied := monitor.Snapshot()
+		initial := monitor.Snapshot()
+		initial.PullRequests.Entries = d.recordedLinks(id)
 		r.mu.Lock()
-		r.sessions[id] = newMonitorBinding(monitor, applied, d.copiedSession(id))
-		r.setSnapshot(id, applied)
-		homeOf(monitor).bind(id)
+		r.bindLocked(id, monitor, initial, d.copiedSession(id))
 		r.mu.Unlock()
 	}
 

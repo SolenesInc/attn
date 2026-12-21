@@ -40,6 +40,19 @@ func newMonitorBinding(monitor *sessionmonitor.Monitor, initial sessionmonitor.V
 func (b *monitorBinding) lockCommit()   { b.commitGate <- struct{}{} }
 func (b *monitorBinding) unlockCommit() { <-b.commitGate }
 
+func (r *monitorIndex) bindLocked(id protocol.SessionID, monitor *sessionmonitor.Monitor, initial sessionmonitor.View, copied bool) *monitorBinding {
+	if old := r.sessions[id]; old != nil {
+		old.stopCatchUp()
+	}
+	binding := newMonitorBinding(monitor, initial, copied)
+	r.sessions[id] = binding
+	r.setSnapshot(id, initial)
+	if monitor != nil {
+		homeOf(monitor).bind(id)
+	}
+	return binding
+}
+
 func (r *monitorIndex) replacingRun(id protocol.SessionID, run string) (stillRunning func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -272,16 +285,12 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 			pausepoint.At(pausepoint.ConversationCandidateStart)
 		}
 		r.mu.Lock()
-		if old := r.sessions[sessionID]; old != nil {
-			old.stopCatchUp()
-		}
 		applied := monitor.Snapshot()
 		if candidate != nil {
 			applied = storedView
 		}
 		applied.PullRequests.Entries = d.recordedLinks(sessionID)
-		r.sessions[sessionID] = newMonitorBinding(monitor, applied, d.copiedSession(sessionID))
-		r.setSnapshot(sessionID, applied)
+		r.bindLocked(sessionID, monitor, applied, d.copiedSession(sessionID))
 		if previousID != sessionID {
 			if old := r.sessions[previousID]; old != nil && old.monitor == monitor {
 				old.stopCatchUp()
@@ -289,7 +298,6 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 				r.deleteSnapshot(previousID)
 			}
 		}
-		homeOf(monitor).bind(sessionID)
 		r.mu.Unlock()
 		r.policyMu.Unlock()
 	}

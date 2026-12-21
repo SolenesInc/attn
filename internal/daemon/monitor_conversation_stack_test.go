@@ -94,6 +94,46 @@ func TestAConversationMoveCommittedBeforeACrashReceivesItsOutcomeAfterRestart(t 
 	awaitUsageTokens(recovered, string(next.ID), claudeTokens(reply))
 }
 
+func TestQueuedPendingConversationsReplayAfterCrashWithoutDeadlock(t *testing.T) {
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	s.Start()
+	initial := s.App()
+	first := s.Spawn(initial, fakeagent.Claude, s.Path("shop"))
+	agent := s.Launched(first)
+	initial.TypeLine(first, "before the crash")
+	agent.Prompted()
+	agent.Reply("Ready. <!-- attn:state=waiting_input -->")
+	testworld.AwaitSession(initial, first, func(x protocol.Session) bool { return protocol.Deref(x.TurnOwed) })
+	s.Stop()
+
+	deciding := s.PauseAt(pausepoint.ConversationDecision)
+	s.StartCrashingAt("monitor-conversation-applied")
+	app := s.App()
+	terminal := app.Terminal(first)
+	app.TypeLine(first, "/clear")
+	agent.Prompted()
+	deciding.Await()
+	typeInto(app, terminal, "/clear\r")
+	agent.Prompted()
+	deciding.Release()
+	s.AwaitCrash()
+
+	s.Start()
+	deciding.Await()
+	recovered := s.App()
+	middle, ok := successorIn(recovered.Initial.Sessions, first)
+	if !ok {
+		middle = awaitSuccessor(recovered, first)
+	}
+	deciding.Release()
+	last := awaitSuccessor(recovered, string(middle.ID))
+	recovered.TypeLine(string(last.ID), "after replayed pending moves")
+	agent.Prompted()
+	reply := "Replayed cleanly. <!-- attn:state=waiting_input -->"
+	agent.Reply(reply)
+	awaitUsageTokens(recovered, string(last.ID), claudeTokens(reply))
+}
+
 func TestAReloadDropsThePendingConversationOfTheRuntimeItReplaced(t *testing.T) {
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	deciding := s.PauseAt(pausepoint.ConversationDecision)
