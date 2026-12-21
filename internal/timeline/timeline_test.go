@@ -422,6 +422,46 @@ func TestRowsBeforeTheWindowOfARunThatGoesOnDoNotStream(t *testing.T) {
 	}
 }
 
+func TestSlashCommandsProjectIntoStateQuietlyAndSurviveWindowTruncation(t *testing.T) {
+	chat, s := openChat(t)
+	s.pull()
+
+	commit(t, chat, chatlog.Add{
+		ID: "cmds/1",
+		Data: chatlog.Notice{
+			Event: chatlog.NoticeCommands,
+			Commands: []chatlog.SlashCommand{
+				{Name: "compact", Description: "Summarize the conversation", Hint: "<instructions>"},
+				{Name: "clear", Description: "Start fresh"},
+			},
+			At: 1000,
+		},
+	})
+	s.pull()
+	if len(s.rows()) != 0 {
+		t.Fatalf("commands notice stays quiet, got rows %v", s.rows())
+	}
+	if s.state()["status"] != "idle" {
+		t.Fatalf("commands notice leaves chat idle, got %v", s.state())
+	}
+	want := []any{
+		map[string]any{"name": "compact", "description": "Summarize the conversation", "hint": "<instructions>"},
+		map[string]any{"name": "clear", "description": "Start fresh"},
+	}
+	if !reflect.DeepEqual(s.state()["commands"], want) {
+		t.Fatalf("state commands = %#v, want %#v", s.state()["commands"], want)
+	}
+
+	for i := range timeline.WindowMin + 2 {
+		commit(t, chat, user(fmt.Sprint("u", i), "hi", int64(2000+i)), answered(fmt.Sprint("e", i), 10))
+	}
+	s.pull()
+	if !reflect.DeepEqual(s.state()["commands"], want) {
+		t.Fatalf("state commands after truncation = %#v, want %#v", s.state()["commands"], want)
+	}
+	s.matches()
+}
+
 func readPage(t *testing.T, chat *chatlog.Chat, q timeline.Query) ([]map[string]any, int64) {
 	t.Helper()
 	page, err := timeline.ReadRows(context.Background(), chat, q)

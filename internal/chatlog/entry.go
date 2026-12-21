@@ -145,6 +145,7 @@ const (
 	NoticeCompacting       NoticeEvent = "compacting"
 	NoticeCompactionFailed NoticeEvent = "compaction_failed"
 	NoticeInstructions     NoticeEvent = "instructions"
+	NoticeCommands         NoticeEvent = "commands"
 )
 
 type CompactTrigger string
@@ -163,16 +164,23 @@ type Compaction struct {
 	Message string         `json:"message,omitempty"`
 }
 
+type SlashCommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Hint        string `json:"hint,omitempty"`
+}
+
 type Notice struct {
-	Event        NoticeEvent `json:"event"`
-	Author       *Author     `json:"author,omitempty"`
-	Text         string      `json:"text"`
-	RequestID    string      `json:"request_id,omitempty"`
-	Withdrawn    []Withdrawn `json:"withdrawn,omitempty"`
-	Model        *Model      `json:"model,omitempty"`
-	Compaction   *Compaction `json:"compaction,omitempty"`
-	Instructions *int        `json:"instructions,omitempty"`
-	At           int64       `json:"at"`
+	Event        NoticeEvent    `json:"event"`
+	Author       *Author        `json:"author,omitempty"`
+	Text         string         `json:"text"`
+	RequestID    string         `json:"request_id,omitempty"`
+	Withdrawn    []Withdrawn    `json:"withdrawn,omitempty"`
+	Model        *Model         `json:"model,omitempty"`
+	Compaction   *Compaction    `json:"compaction,omitempty"`
+	Instructions *int           `json:"instructions,omitempty"`
+	Commands     []SlashCommand `json:"commands,omitempty"`
+	At           int64          `json:"at"`
 }
 
 func (n Notice) Compacting() bool { return n.Event == NoticeCompacting && n.Compaction != nil }
@@ -184,7 +192,7 @@ type Model struct {
 }
 
 func (n Notice) Quiet() bool {
-	return (n.Model != nil || n.Instructions != nil) && n.Author == nil && n.Text == ""
+	return (n.Model != nil || n.Instructions != nil || n.Event == NoticeCommands) && n.Author == nil && n.Text == ""
 }
 
 type Withdrawn struct {

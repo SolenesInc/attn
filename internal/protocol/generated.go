@@ -3721,6 +3721,17 @@ type ChatSignOutMessage struct {
 	RequestID string `json:"request_id"`
 }
 
+type ChatSlashCommand struct {
+	// Description corresponds to the JSON schema field "description".
+	Description *string `json:"description,omitempty,omitzero"`
+
+	// Hint corresponds to the JSON schema field "hint".
+	Hint *string `json:"hint,omitempty,omitzero"`
+
+	// Name corresponds to the JSON schema field "name".
+	Name string `json:"name"`
+}
+
 type ChatStartMessage struct {
 	// Agent corresponds to the JSON schema field "agent".
 	Agent *string `json:"agent,omitempty,omitzero"`
@@ -3745,6 +3756,9 @@ type ChatStartMessage struct {
 }
 
 type ChatState struct {
+	// Commands corresponds to the JSON schema field "commands".
+	Commands []ChatSlashCommand `json:"commands,omitempty,omitzero"`
+
 	// CompactThreshold corresponds to the JSON schema field "compactThreshold".
 	CompactThreshold *int `json:"compactThreshold,omitempty,omitzero"`
 

@@ -1078,3 +1078,52 @@ func TestACompactInputWaitsForBackgroundWorkInsteadOfSteeringIntoIt(t *testing.T
 		t.Fatalf("the timeline's notices read %q, want %q", got, want)
 	}
 }
+
+func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing.T) {
+	initWithCommands := step{"answer": map[string]any{"type": "control_response", "response": map[string]any{
+		"subtype": "success", "request_id": "",
+		"response": map[string]any{
+			"claude_code_version": claudesdk.Pinned.CLI,
+			"models":              []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-5"}},
+			"mcp_servers_applied": true,
+			"commands": []any{
+				map[string]any{"name": "compact", "description": "Long description", "menuDescription": "Compact context", "argumentHint": "[instructions]"},
+				map[string]any{"name": "__internal", "description": "Hidden internal command"},
+			},
+		},
+	}}}
+	commandsChanged := emit(map[string]any{
+		"type":    "system",
+		"subtype": "commands_changed",
+		"commands": []any{
+			map[string]any{"name": "compact", "description": "Compact context", "argumentHint": "[instructions]"},
+			map[string]any{"name": "review", "description": "Review diff", "argumentHint": "[branch]"},
+		},
+	})
+	w := scripted(t,
+		expect("control_request/initialize"), initWithCommands,
+		expect("user"), state("running"), systemInit(), commandsChanged, assistant("ok"), result("ok", 0.01), state("idle"),
+	)
+	w.deliver("first", "hi", harness.VoiceUser)
+	w.release(7)
+	w.until("the run ends", "", func(j journalRead) bool {
+		return len(dataOf[chatlog.End](w.entries())) > 0
+	})
+
+	if lines := noticeLines(t, w.entries()); len(lines) != 0 {
+		t.Fatalf("commands notices must stay quiet, got visible notices %q", lines)
+	}
+	var got []chatlog.SlashCommand
+	for _, n := range dataOf[chatlog.Notice](w.entries()) {
+		if n.Event == chatlog.NoticeCommands {
+			got = n.Commands
+		}
+	}
+	want := []chatlog.SlashCommand{
+		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
+		{Name: "review", Description: "Review diff", Hint: "[branch]"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("commands = %+v, want %+v", got, want)
+	}
+}

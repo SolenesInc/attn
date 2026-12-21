@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "786cb2a3a093";
+pub const PROTOCOL_VERSION: &str = "90cffc82ab9b";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -4141,6 +4141,14 @@ impl ChatSignOutMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatSlashCommand {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    pub name: String,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatStartMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4177,6 +4185,8 @@ impl ChatStartMessage {
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Vec<ChatSlashCommand>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compactThreshold: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

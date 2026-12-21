@@ -13452,6 +13452,13 @@ model ChatQueuedInput {
   steer: boolean;
 }
 
+// A slash command offered by the chat's harness.
+model ChatSlashCommand {
+  name: string;
+  description?: string;
+  hint?: string;
+}
+
 // How the chat stands, beside its rows.
 model ChatState {
   status: ChatStatus;
@@ -13470,6 +13477,8 @@ model ChatState {
   contextWindow?: safeint;
   // The context size at which that run's harness compacts by itself.
   compactThreshold?: safeint;
+  // Slash commands offered by the running chat harness.
+  commands?: ChatSlashCommand[];
 }
 
 // The person's words to a chat, from its composer. The home places them on

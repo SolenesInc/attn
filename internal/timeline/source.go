@@ -79,6 +79,7 @@ type view struct {
 	runStartedAt int64
 	desired      chatlog.Desired
 	applied      chatlog.Applied
+	commands     []chatlog.SlashCommand
 }
 
 type compacting struct {
@@ -131,6 +132,9 @@ func (v *view) learn(e chatlog.Entry) {
 		v.runStart, v.runStartedAt = 0, 0
 	case chatlog.Notice:
 		v.compaction(e.Seq, d)
+		if d.Event == chatlog.NoticeCommands {
+			v.commands = d.Commands
+		}
 	default:
 		if v.runStart == 0 {
 			v.runStart, v.runStartedAt = e.Seq, startedAt(e.Data)
@@ -175,6 +179,9 @@ func (v *view) apply(read chatlog.Read) {
 				v.tokens[e.Seq] = spent(d.Usage)
 			case chatlog.Notice:
 				v.compaction(e.Seq, d)
+				if d.Event == chatlog.NoticeCommands {
+					v.commands = d.Commands
+				}
 			}
 			if i, found := slices.BinarySearchFunc(v.window, e.Seq, func(held chatlog.Entry, seq int64) int { return int(held.Seq - seq) }); found {
 				v.window[i] = e
@@ -227,6 +234,13 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 			continue
 		}
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
+	}
+	for _, cmd := range v.commands {
+		state.Commands = append(state.Commands, protocol.ChatSlashCommand{
+			Name:        cmd.Name,
+			Description: optional(cmd.Description),
+			Hint:        optional(cmd.Hint),
+		})
 	}
 	return state
 }

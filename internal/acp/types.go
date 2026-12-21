@@ -496,8 +496,13 @@ type AvailableCommandsUpdate struct {
 }
 
 type AvailableCommand struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name        string                 `json:"name"`
+	Description string                 `json:"description"`
+	Input       *AvailableCommandInput `json:"input,omitempty"`
+}
+
+type AvailableCommandInput struct {
+	Hint string `json:"hint,omitempty"`
 }
 
 // Permission option kinds.

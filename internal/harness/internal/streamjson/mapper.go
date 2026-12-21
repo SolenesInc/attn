@@ -51,6 +51,7 @@ type view struct {
 	compactAsked bool
 	calls        map[string]chatlog.Call
 	compaction   *chat.Compaction
+	commands     []chatlog.SlashCommand
 }
 
 func (m *mapper) Step(st *chat.Step) error {
@@ -356,7 +357,11 @@ func (m *mapper) sync(ctx context.Context) error {
 }
 
 func (m *mapper) load(ctx context.Context) error {
-	m.view.calls = map[string]chatlog.Call{}
+	cmds, err := chat.CommandsOf(ctx, m.c.Log())
+	if err != nil {
+		return err
+	}
+	m.view.commands, m.view.calls = cmds, map[string]chatlog.Call{}
 	var since []chatlog.Entry
 	before := int64(0)
 	for {
@@ -409,6 +414,9 @@ func (m *mapper) observe(e chatlog.Entry) {
 	case chatlog.Notice:
 		if m.view.open && d.Event == chatlog.NoticeInterrupted {
 			m.view.stopped = true
+		}
+		if d.Event == chatlog.NoticeCommands {
+			m.view.commands = d.Commands
 		}
 	}
 }
@@ -743,6 +751,7 @@ func (fx *effects) initialized(answer json.RawMessage) {
 			Value    string `json:"value"`
 			Resolved string `json:"resolvedModel"`
 		} `json:"models"`
+		Commands []wireSlashCommand `json:"commands"`
 	}
 	_ = json.Unmarshal(answer, &init)
 	if found := "v" + init.Version; semver.IsValid(found) && semver.Compare(found, "v"+claudesdk.Floor) < 0 {
@@ -761,6 +770,9 @@ func (fx *effects) initialized(answer json.RawMessage) {
 		}
 	}
 	fx.setConfig(func(c *config) { c.Models, c.Aliases = models, aliases })
+	if len(init.Commands) > 0 {
+		fx.setCommands(init.Commands)
+	}
 }
 
 func (fx *effects) refuse(err error) {

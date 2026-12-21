@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/victorarias/attn/internal/chatlog"
@@ -29,6 +30,20 @@ func fromModel(head chatlog.Head) *chatlog.Model {
 	default:
 		return nil
 	}
+}
+
+func CommandsOf(ctx context.Context, log *chatlog.Chat) ([]chatlog.SlashCommand, error) {
+	marks, err := log.Marks(ctx, math.MaxInt64)
+	if err != nil {
+		return nil, err
+	}
+	var newest []chatlog.SlashCommand
+	for _, e := range marks.Entries {
+		if n, ok := e.Data.(chatlog.Notice); ok && n.Event == chatlog.NoticeCommands {
+			newest = n.Commands
+		}
+	}
+	return newest, nil
 }
 
 func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort string) (string, error) {

@@ -299,7 +299,7 @@ func (r *replay) runs() []string {
 		case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 			continue
 		case chatlog.Notice:
-			if d.Event == chatlog.NoticeModel {
+			if d.Event == chatlog.NoticeModel || d.Event == chatlog.NoticeCommands {
 				continue
 			}
 		}

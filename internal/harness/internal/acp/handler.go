@@ -43,6 +43,7 @@ type handler struct {
 	compaction   *chat.Compaction
 	awaitingSize bool
 	lastUsed     int64
+	commands     []chatlog.SlashCommand
 }
 
 type sessionOpenMeta struct {
@@ -647,6 +648,8 @@ func (h *handler) update(s *step, got received) error {
 		}
 	case *acpconn.CompactionUpdate:
 		h.compactionUpdate(s, u, got)
+	case *acpconn.AvailableCommandsUpdate:
+		h.availableCommands(s, u, got)
 	case *acpconn.UsageUpdate:
 		if h.run != nil && h.run.compact != "" && !h.run.reportedCompaction {
 			return nil
@@ -938,6 +941,10 @@ func (h *handler) sync(ctx context.Context, position int64) error {
 }
 
 func (h *handler) load(ctx context.Context) error {
+	var err error
+	if h.commands, err = chat.CommandsOf(ctx, h.c.Log()); err != nil {
+		return err
+	}
 	var run []chatlog.Entry
 	ended := false
 	contextKnown := false
@@ -1039,6 +1046,9 @@ func (h *handler) observe(e chatlog.Entry) {
 	case chatlog.Notice:
 		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
 			h.run.stopped = true
+		}
+		if d.Event == chatlog.NoticeCommands {
+			h.commands = d.Commands
 		}
 	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
 		if h.run == nil {
@@ -1215,6 +1225,32 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 		s.SetApplied(applied)
 	}
 	return chat.ReconcilePlan{Action: chat.Converged}, nil
+}
+
+func (h *handler) availableCommands(s *step, u *acpconn.AvailableCommandsUpdate, got received) {
+	cmds := make([]chatlog.SlashCommand, 0, len(u.AvailableCommands))
+	for _, c := range u.AvailableCommands {
+		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
+		if name == "" {
+			continue
+		}
+		hint := ""
+		if c.Input != nil {
+			hint = strings.TrimSpace(c.Input.Hint)
+		}
+		cmds = append(cmds, chatlog.SlashCommand{
+			Name:        name,
+			Description: strings.TrimSpace(c.Description),
+			Hint:        hint,
+		})
+	}
+	if slices.Equal(h.commands, cmds) {
+		return
+	}
+	s.notes++
+	id := fmt.Sprintf("cmds/%s/%d/%d", h.agent.ID, s.Head.Position, s.notes)
+	s.Change(chatlog.Add{ID: id, Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: cmds, At: got.At}})
+	h.commands = cmds
 }
 
 func (h *handler) modelNotice(s *step, got received, model chatlog.Model, text string) *chatlog.Add {
