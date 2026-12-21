@@ -1,0 +1,1 @@
+Prepare bridges for the Rust transport switch: answering sides now select TLS 1.3 or SSH from the first byte read, the Rust dialer returns a build refusal when a peer speaks SSH without overwriting saved pins, and `reverseHeader` carries a `transport` field read by the home before dialing. Production bridges remain on SSH until the switch commit lands.
