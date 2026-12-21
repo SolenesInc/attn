@@ -1,0 +1,1 @@
+Unify native app surface visibility into a single layout-derived `SurfaceVisibility` pass computed once per poll tick, replacing divergent desktop visibility helpers, manual `shell::covered`/`holds_the_window` checks, and `State.hidden`, and gating native WebViews (including pop-outs), scripted/module tiles, machines polling, launch-tile ticking, and age wakes from one truth.
