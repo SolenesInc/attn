@@ -18,32 +18,53 @@ import (
 
 const supportInputTraceCapacity = 512
 
-type supportInputTraceRing struct {
-	mu    sync.Mutex
-	next  uint64
-	slots [supportInputTraceCapacity]protocol.SupportInputTrace
+type supportInputTraceSlot struct {
+	entry     protocol.SupportInputTrace
+	profileID string
 }
 
-func (r *supportInputTraceRing) append(entry protocol.SupportInputTrace) {
+type supportInputTraceRing struct {
+	mu            sync.Mutex
+	next          uint64
+	unscopedTotal uint64
+	profileTotals map[string]uint64
+	slots         [supportInputTraceCapacity]supportInputTraceSlot
+}
+
+func (r *supportInputTraceRing) append(entry protocol.SupportInputTrace, profileID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.next++
 	sequence := r.next
 	entry.Sequence = int(sequence)
-	r.slots[(sequence-1)%supportInputTraceCapacity] = entry
+	if profileID == "" {
+		r.unscopedTotal++
+	} else {
+		if r.profileTotals == nil {
+			r.profileTotals = map[string]uint64{}
+		}
+		r.profileTotals[profileID]++
+	}
+	r.slots[(sequence-1)%supportInputTraceCapacity] = supportInputTraceSlot{
+		entry:     entry,
+		profileID: profileID,
+	}
 }
 
-func (r *supportInputTraceRing) snapshot() ([]protocol.SupportInputTrace, uint64) {
+func (r *supportInputTraceRing) snapshot(selected string) ([]supportInputTraceSlot, uint64) {
 	r.mu.Lock()
 	total := r.next
-	entries := make([]protocol.SupportInputTrace, 0, min(int(total), supportInputTraceCapacity))
+	if selected != "" {
+		total = r.profileTotals[selected] + r.unscopedTotal
+	}
+	entries := make([]supportInputTraceSlot, 0, min(int(r.next), supportInputTraceCapacity))
 	for i := range r.slots {
-		if entry := r.slots[i]; entry.Sequence > 0 && uint64(entry.Sequence) <= total {
-			entries = append(entries, entry)
+		if slot := r.slots[i]; slot.entry.Sequence > 0 && uint64(slot.entry.Sequence) <= r.next {
+			entries = append(entries, slot)
 		}
 	}
 	r.mu.Unlock()
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Sequence < entries[j].Sequence })
+	sort.Slice(entries, func(i, j int) bool { return entries[i].entry.Sequence < entries[j].entry.Sequence })
 	return entries, total
 }
 
@@ -119,25 +140,30 @@ func (d *Daemon) recordSupportInputTrace(msg *protocol.PtyInputMessage, received
 		entry.WriteResult = "failed"
 		entry.ErrorClass = protocol.Ptr(supportErrorClass(writeErr))
 	}
-	d.supportInputTraceRing().append(entry)
+	profileID := d.sessionProfileOwner(d.terminalSessionOwner(msg.ID))
+	d.supportInputTraceRing().append(entry, profileID)
 }
 
 func (d *Daemon) handleSupportSnapshot(client *wsClient, msg *protocol.SupportSnapshotMessage) {
 	selected := client.selectedProfile()
+	unscoped := selected == "" || client.machineLink || d.enrollmentStatus().IsOutpost()
 	inProfile := func(id protocol.TerminalID) bool {
-		if selected == "" || client.machineLink || d.enrollmentStatus().IsOutpost() {
+		if unscoped {
 			return true
 		}
 		return d.requireTerminalInProfile(selected, id) == nil
 	}
-	allTraces, _ := d.supportInputTraceRing().snapshot()
-	traces := make([]protocol.SupportInputTrace, 0, len(allTraces))
-	for _, trace := range allTraces {
-		if inProfile(trace.RuntimeID) {
-			traces = append(traces, trace)
+	snapshotProfile := selected
+	if unscoped {
+		snapshotProfile = ""
+	}
+	allSlots, total := d.supportInputTraceRing().snapshot(snapshotProfile)
+	traces := make([]protocol.SupportInputTrace, 0, len(allSlots))
+	for _, slot := range allSlots {
+		if unscoped || slot.profileID == selected || (slot.profileID == "" && inProfile(slot.entry.RuntimeID)) {
+			traces = append(traces, slot.entry)
 		}
 	}
-	total := len(traces)
 	runtimeIDs := make(map[protocol.TerminalID]struct{}, len(traces))
 	if msg.RuntimeIds != nil {
 		for _, runtimeID := range msg.RuntimeIds {

@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/victorarias/attn/internal/inbox"
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
@@ -73,7 +74,7 @@ func (d *Daemon) commentOnArtifact(profileID string, msg protocol.ArtifactCommen
 	}
 	id := strings.TrimSpace(msg.ArtifactID)
 	artifact, err := d.profileStore(profileID).Artifact(id)
-	if errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != profileID {
+	if errors.Is(err, store.ErrArtifactNotFound) || profiles.CodeOf(err) == profiles.CodeCrossProfile || err == nil && artifact.ProfileID != profileID {
 		return fmt.Errorf("no artifact %s", id)
 	}
 	if err != nil {

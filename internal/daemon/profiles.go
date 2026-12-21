@@ -505,6 +505,7 @@ func (d *Daemon) handleProfileDelete(client *wsClient, msg *protocol.ProfileDele
 			_ = os.RemoveAll(filepath.Join(d.dataRoot, "quick-captures", deleted.ID))
 		}
 		d.cleanupDeletedProfileChatLogs(deleted.ID)
+		d.forgetProfileWorktreeCreators(deleted.ID)
 		d.reconcileDeletedProfileSavedCheckouts(deleted.ID)
 		d.unwatchUnfollowedFolders()
 		remaining, err := d.store.MostRecentlyUsedProfile()

@@ -557,12 +557,13 @@ func (e *worktreeNotFoundError) Error() string {
 	return "worktree not found in registry: " + e.path
 }
 
-func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktreeMessage) {
-	_, err := d.doCreateWorktree(msg)
+func (d *Daemon) handleCreateWorktree(conn net.Conn, msg *protocol.CreateWorktreeMessage, callerProfile string) {
+	path, err := d.doCreateWorktree(msg)
 	if err != nil {
 		d.sendError(conn, err.Error())
 		return
 	}
+	d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, callerProfile)
 	d.sendOK(conn)
 }
 
@@ -661,6 +662,7 @@ func hiddenUnsavedReason(access worktreeAccess, host string) string {
 }
 
 func (d *Daemon) handleCreateWorktreeWS(client *wsClient, msg *protocol.CreateWorktreeMessage) {
+	profileID := client.selectedProfile()
 	d.life.Go("handleCreateWorktreeWS", func() {
 		path, err := d.doCreateWorktree(msg)
 		result := protocol.CreateWorktreeResultMessage{
@@ -673,6 +675,7 @@ func (d *Daemon) handleCreateWorktreeWS(client *wsClient, msg *protocol.CreateWo
 			result.Error = protocol.Ptr(err.Error())
 			d.logf("Create worktree failed for %s: %v", msg.Branch, err)
 		} else {
+			d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
 			d.logf("Create worktree succeeded: %s at %s", msg.Branch, path)
 		}
 		d.sendToClient(client, result)

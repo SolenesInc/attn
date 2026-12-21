@@ -180,12 +180,21 @@ func (d *Daemon) socketWorktreeProfile(caller protocol.SessionID, callerProfile,
 		}
 		return callerProfile, nil
 	}
+	if d.enrollmentStatus().IsOutpost() && requested == "" {
+		return "", nil
+	}
 	profile, err := d.resolveGardenProfile("", requested, "")
 	return profile.ID, err
 }
 
 func (d *Daemon) savedWorktrees(mainRepo string, access worktreeAccess) []protocol.SavedWorktree {
-	rows, err := d.profileStore(access.profile).SavedCheckouts(mainRepo)
+	var rows []store.SavedCheckout
+	var err error
+	if access.profile == "" && d.enrollmentStatus().IsOutpost() {
+		rows, err = d.store.SavedCheckouts(mainRepo)
+	} else {
+		rows, err = d.profileStore(access.profile).SavedCheckouts(mainRepo)
+	}
 	if err != nil {
 		d.logf("worktree list: reading saved checkouts failed: %v", err)
 		return nil

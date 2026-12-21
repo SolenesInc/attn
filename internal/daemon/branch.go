@@ -17,6 +17,7 @@ func (d *Daemon) doCreateWorktreeFromBranch(msg *protocol.CreateWorktreeFromBran
 }
 
 func (d *Daemon) handleCreateWorktreeFromBranchWS(client *wsClient, msg *protocol.CreateWorktreeFromBranchMessage) {
+	profileID := client.selectedProfile()
 	d.life.Go("handleCreateWorktreeFromBranchWS", func() {
 		path, err := d.doCreateWorktreeFromBranch(msg)
 		result := protocol.CreateWorktreeResultMessage{
@@ -29,6 +30,7 @@ func (d *Daemon) handleCreateWorktreeFromBranchWS(client *wsClient, msg *protoco
 			result.Error = protocol.Ptr(err.Error())
 			d.logf("Create worktree from branch failed for %s: %v", msg.Branch, err)
 		} else {
+			d.recordLocalWorktreeCreator(protocol.Deref(msg.Host), msg.MainRepo, path, profileID)
 			d.logf("Create worktree from branch succeeded: %s at %s", msg.Branch, path)
 		}
 		d.sendToClient(client, result)

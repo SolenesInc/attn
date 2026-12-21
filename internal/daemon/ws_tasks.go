@@ -53,7 +53,11 @@ func (d *Daemon) jobTargetProfiles(job *jobs.Job) []string {
 	}
 	switch job.Kind {
 	case sessionActivityKind, sessionTitleKind:
-		if owner := d.sessionProfileOwner(protocol.SessionID(strings.TrimSpace(jobSubject(job)))); owner != "" {
+		subject := protocol.SessionID(strings.TrimSpace(jobSubject(job)))
+		if owner := d.sessionProfileOwner(subject); owner != "" {
+			return []string{owner}
+		}
+		if owner := d.monitorProfileOwner(job, subject); owner != "" {
 			return []string{owner}
 		}
 	case sessionPullRequestSettleKind:
@@ -64,6 +68,25 @@ func (d *Daemon) jobTargetProfiles(job *jobs.Job) []string {
 		}
 	}
 	return nil
+}
+
+func (d *Daemon) monitorProfileOwner(job *jobs.Job, subject protocol.SessionID) string {
+	if job == nil {
+		return ""
+	}
+	for _, candidate := range d.monitors().registry.Monitors() {
+		matches := subject != "" && candidate.Session() == subject
+		if !matches && job.Kind == sessionTitleKind {
+			matches = candidate.TitleKey() == job.UniqueKey || candidate.Session() == protocol.SessionID(job.UniqueKey)
+		}
+		if !matches {
+			continue
+		}
+		if session, _ := candidate.TitleTarget(); session != nil && session.ProfileID != "" {
+			return session.ProfileID
+		}
+	}
+	return ""
 }
 
 func (d *Daemon) jobVisibleToProfile(job *jobs.Job, profileID string) bool {
@@ -168,6 +191,16 @@ func (d *Daemon) sendTaskRetryWSResult(client *wsClient, requestID, taskID strin
 }
 
 func (d *Daemon) projectTasksChanged(ev bus.Event) {
+	if d.enrollmentStatus().IsOutpost() {
+		d.projectSnapshot(snapshotTasks, func() {
+			d.wsHub.PublishPerProfile(func(string) (any, bool) {
+				return protocol.TasksChangedMessage{
+					Event: protocol.EventTasksChanged,
+				}, true
+			})
+		})
+		return
+	}
 	var payload taskChangedPayload
 	if len(ev.Payload) > 0 {
 		_ = ev.Decode(&payload)

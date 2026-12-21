@@ -6,6 +6,7 @@ import (
 	"net"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorarias/attn/internal/bus"
@@ -233,6 +234,109 @@ func (d *Daemon) handleWorktreeRefreshWS(client *wsClient, msg *protocol.Worktre
 	})
 }
 
+type worktreeCreators struct {
+	mu     sync.Mutex
+	byPath map[string]string
+	byRepo map[string][]string
+}
+
+func (d *Daemon) recordLocalWorktreeCreator(host, mainRepo, path, profileID string) {
+	if profileID == "" || !d.machineFor(host).IsLocal() {
+		return
+	}
+	if d.store != nil {
+		if wt := d.store.GetWorktree(path); wt != nil && wt.MainRepo != "" {
+			mainRepo = wt.MainRepo
+		}
+	}
+	d.recordWorktreeCreator(mainRepo, path, profileID)
+}
+
+func (d *Daemon) recordWorktreeCreator(mainRepo, path, profileID string) {
+	profileID = strings.TrimSpace(profileID)
+	if profileID == "" {
+		return
+	}
+	var canonPath, canonRepo string
+	if strings.TrimSpace(path) != "" {
+		canonPath = localMachine().canonicalize(path).path
+	}
+	if strings.TrimSpace(mainRepo) != "" {
+		canonRepo = localMachine().canonicalize(mainRepo).path
+	}
+	d.worktreeCreators.mu.Lock()
+	defer d.worktreeCreators.mu.Unlock()
+	if canonPath != "" {
+		if d.worktreeCreators.byPath == nil {
+			d.worktreeCreators.byPath = map[string]string{}
+		}
+		d.worktreeCreators.byPath[canonPath] = profileID
+	}
+	if canonRepo != "" {
+		if d.worktreeCreators.byRepo == nil {
+			d.worktreeCreators.byRepo = map[string][]string{}
+		}
+		if !slices.Contains(d.worktreeCreators.byRepo[canonRepo], profileID) {
+			d.worktreeCreators.byRepo[canonRepo] = append(d.worktreeCreators.byRepo[canonRepo], profileID)
+		}
+	}
+}
+
+func (d *Daemon) worktreeCreator(canonPath string) string {
+	if canonPath == "" {
+		return ""
+	}
+	d.worktreeCreators.mu.Lock()
+	defer d.worktreeCreators.mu.Unlock()
+	return d.worktreeCreators.byPath[canonPath]
+}
+
+func (d *Daemon) repoCreators(canonRepo string) []string {
+	if canonRepo == "" {
+		return nil
+	}
+	d.worktreeCreators.mu.Lock()
+	defer d.worktreeCreators.mu.Unlock()
+	return slices.Clone(d.worktreeCreators.byRepo[canonRepo])
+}
+
+func (d *Daemon) forgetProfileWorktreeCreators(profileID string) {
+	if profileID == "" {
+		return
+	}
+	d.worktreeCreators.mu.Lock()
+	defer d.worktreeCreators.mu.Unlock()
+	for path, owner := range d.worktreeCreators.byPath {
+		if owner == profileID {
+			delete(d.worktreeCreators.byPath, path)
+		}
+	}
+	for repo, owners := range d.worktreeCreators.byRepo {
+		filtered := owners[:0]
+		for _, owner := range owners {
+			if owner != profileID {
+				filtered = append(filtered, owner)
+			}
+		}
+		if len(filtered) == 0 {
+			delete(d.worktreeCreators.byRepo, repo)
+		} else {
+			d.worktreeCreators.byRepo[repo] = filtered
+		}
+	}
+}
+
+func (d *Daemon) onlyActiveProfileID() string {
+	if d.store == nil {
+		return ""
+	}
+	active, err := d.store.ListProfiles(false)
+	if err != nil || len(active) != 1 {
+		return ""
+	}
+	return active[0].ID
+}
+
 type worktreeSweptPayload struct {
 	Entry    *protocol.WorktreeSweepEntry `json:"entry,omitempty"`
 	Profiles []string                     `json:"profiles,omitempty"`
@@ -255,6 +359,7 @@ func (d *Daemon) worktreeOwnerProfiles(path string, extra ...string) []string {
 	}
 	root := localMachine().normalize(path)
 	canon := localMachine().canonicalize(path).path
+	add(d.worktreeCreator(canon))
 	if saved, err := d.store.SavedCheckoutsFor("", canon, ""); err == nil {
 		for _, row := range saved {
 			if row.Path == canon {
@@ -295,8 +400,12 @@ func (d *Daemon) repoOwnerProfiles(repo string) []string {
 		return owners
 	}
 	canonRepo := localMachine().canonicalize(repo).path
+	for _, p := range d.repoCreators(canonRepo) {
+		add(p)
+	}
 	roots := []normalizedPath{localMachine().normalize(canonRepo)}
 	for _, wt := range d.store.ListWorktreesByRepo(canonRepo) {
+		add(d.worktreeCreator(localMachine().canonicalize(wt.Path).path))
 		roots = append(roots, localMachine().normalize(wt.Path))
 	}
 	matchesAny := func(dir normalizedPath) bool {
@@ -338,6 +447,11 @@ func (d *Daemon) projectWorktreeMessage(profiles []string, message any) {
 		d.wsHub.PublishToMatching(func(*wsClient) bool { return true }, message)
 		return
 	}
+	if len(profiles) == 0 {
+		if only := d.onlyActiveProfileID(); only != "" {
+			profiles = []string{only}
+		}
+	}
 	d.wsHub.PublishToMatching(func(client *wsClient) bool {
 		return client.machineLink || (len(profiles) > 0 && slices.Contains(profiles, client.selectedProfile()))
 	}, message)
@@ -348,7 +462,11 @@ func (d *Daemon) projectWorktreeStateChanged(ev bus.Event) {
 	if !ok {
 		return
 	}
-	d.projectWorktreeMessage(d.worktreeOwnerProfiles(worktree.Path), &protocol.WebSocketEvent{
+	profiles := d.worktreeOwnerProfiles(worktree.Path)
+	if len(profiles) == 0 && worktree.MainRepo != "" {
+		profiles = d.repoOwnerProfiles(worktree.MainRepo)
+	}
+	d.projectWorktreeMessage(profiles, &protocol.WebSocketEvent{
 		Event:     protocol.EventWorktreeStateChanged,
 		Worktrees: []protocol.Worktree{worktree},
 	})
@@ -370,7 +488,7 @@ func (d *Daemon) projectWorktreeSwept(ev bus.Event) {
 	}
 	if len(profiles) == 0 {
 		profiles = d.worktreeOwnerProfiles(entry.Path)
-		if len(profiles) == 0 && entry.Path == entry.MainRepo {
+		if len(profiles) == 0 && entry.MainRepo != "" {
 			profiles = d.repoOwnerProfiles(entry.MainRepo)
 		}
 	}

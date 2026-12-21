@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/victorarias/attn/internal/profiles"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
@@ -21,7 +22,7 @@ func (d *Daemon) phoneArtifact(conn *homeGatewayConn, id string) (store.Artifact
 		return store.Artifact{}, setting.ArtifactsEnabled.Refusal()
 	}
 	artifact, err := d.profileStore(conn.phone.ProfileID).Artifact(id)
-	if errors.Is(err, store.ErrArtifactNotFound) || err == nil && artifact.ProfileID != conn.phone.ProfileID {
+	if errors.Is(err, store.ErrArtifactNotFound) || profiles.CodeOf(err) == profiles.CodeCrossProfile || err == nil && artifact.ProfileID != conn.phone.ProfileID {
 		return store.Artifact{}, fmt.Errorf("no artifact %s", id)
 	}
 	return artifact, err

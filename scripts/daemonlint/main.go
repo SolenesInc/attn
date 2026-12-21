@@ -144,6 +144,7 @@ var allowedUnscopedHandlerStoreCalls = map[string]string{
 	"internal/daemon/home_move_wrap_up.go (*Daemon).homeAgents":                   "home move wraps up running automations across all profiles on the home",
 	"internal/daemon/profiles.go (*Daemon).reconcileDeletedProfileSavedCheckouts": "profile deletion reconciles shared saved_checkouts ownership across surviving live profiles",
 	"internal/daemon/session_ledger.go (*Daemon).handleSessionShow":               "unscoped human CLI fallback when callerProfile is empty; uses d.profileStore(callerProfile).SessionLedgerEntry otherwise",
+	"internal/daemon/worktree_recovery.go (*Daemon).savedWorktrees":               "unscoped outpost worktree_list has no local profile; profile callers use d.profileStore(access.profile).SavedCheckouts",
 	"internal/daemon/ws_outposts.go (*Daemon).changeOutpost":                      "outpost removal closes sessions across all profiles hosted on that outpost",
 }
 

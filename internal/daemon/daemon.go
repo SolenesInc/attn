@@ -185,6 +185,7 @@ type Daemon struct {
 	reopenBranches          *sharedCalls[reopenBranchKey, branchInspection]
 	gitExec                 gitExecutor
 	worktreeMaintenance     worktreeMaintenanceCoordinator
+	worktreeCreators        worktreeCreators
 	warnings                []protocol.DaemonWarning
 	warningsMu              sync.RWMutex
 	ptyBackend              ptybackend.Backend
@@ -3292,7 +3293,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdOpenSentFiles:
 		d.handleOpenSentFiles(conn, msg.(*protocol.OpenSentFilesMessage), caller, callerProfile)
 	case protocol.CmdCreateWorktree:
-		d.handleCreateWorktree(conn, msg.(*protocol.CreateWorktreeMessage))
+		d.handleCreateWorktree(conn, msg.(*protocol.CreateWorktreeMessage), callerProfile)
 	case protocol.CmdDeleteWorktree:
 		d.handleDeleteWorktree(conn, msg.(*protocol.DeleteWorktreeMessage), caller, callerProfile)
 	case protocol.CmdKeptConversationList:

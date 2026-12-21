@@ -267,7 +267,7 @@ try {
         await observer.waitFor(() => !observer.getSession(member.binding_session), 'synthetic crew session closed');
       }
       fs.rmSync(home, { recursive: true, force: true });
-      runAttn(['doc', 'delete', 'core/crew', 'members', mailbox]);
+      if (member) runAttn(['crew', 'retire', `member:${mailbox}`]);
       assert.equal(JSON.parse(runAttn(['crew', 'list', '--json'])).some(member => member.id === mailbox), false);
     });
     fs.mkdirSync(home, { recursive: true });

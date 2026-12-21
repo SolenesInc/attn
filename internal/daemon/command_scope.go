@@ -689,7 +689,11 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 			return d.requireClientProfile(selected, msg.(*protocol.ModulePictureReadMessage).ProfileID)
 		}),
 		protocol.CmdModuleScreenReport: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ModuleScreenReportMessage).DesktopID)
+			m := msg.(*protocol.ModuleScreenReportMessage)
+			if !m.Runs {
+				return nil
+			}
+			return d.requireDesktopInProfile(selected, m.DesktopID)
 		}),
 		protocol.CmdSurfaceAction: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireClientProfile(selected, msg.(*protocol.SurfaceActionMessage).ProfileID)
@@ -758,7 +762,11 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewSendMessage).DesktopID)
 		}),
 		protocol.CmdViewScriptReport: profileAuthorized(func(d *Daemon, selected string, msg any) error {
-			return d.requireDesktopInProfile(selected, msg.(*protocol.ViewScriptReportMessage).DesktopID)
+			m := msg.(*protocol.ViewScriptReportMessage)
+			if !m.Runs {
+				return nil
+			}
+			return d.requireDesktopInProfile(selected, m.DesktopID)
 		}),
 
 		protocol.CmdOpenMarkdown: profileAuthorized(func(d *Daemon, selected string, msg any) error {
@@ -989,9 +997,12 @@ func buildSocketCommandScopes() map[string]commandScopeRule {
 		protocol.CmdPullRequestCreated: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			m := msg.(*protocol.PullRequestCreatedMessage)
 			if err := d.requireSessionInProfile(callerProfile, m.ID); err != nil {
-				return err
+				return profiles.Errorf(profiles.CodeNotFound, "unknown session %s", protocol.TrimID(m.ID))
 			}
-			return d.requireTerminalInProfile(callerProfile, protocol.Deref(m.TerminalID))
+			if err := d.requireTerminalInProfile(callerProfile, protocol.Deref(m.TerminalID)); err != nil {
+				return profiles.Errorf(profiles.CodeNotFound, "unknown session %s", protocol.TrimID(m.ID))
+			}
+			return nil
 		}),
 		protocol.CmdHookNotification: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			return d.requireTerminalInProfile(callerProfile, msg.(*protocol.HookNotificationMessage).ID)
@@ -1032,14 +1043,20 @@ func buildSocketCommandScopes() map[string]commandScopeRule {
 			if err := d.requireSessionInProfile(callerProfile, protocol.Deref(m.CallerSessionID)); err != nil {
 				return err
 			}
-			return d.requireSessionInProfile(callerProfile, m.SessionID)
+			if err := d.requireSessionInProfile(callerProfile, m.SessionID); err != nil {
+				return profiles.Errorf(profiles.CodeNotFound, "unknown live session %s", protocol.TrimID(m.SessionID))
+			}
+			return nil
 		}),
 		protocol.CmdWakeTurn: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			m := msg.(*protocol.WakeTurnMessage)
 			if err := d.requireSessionInProfile(callerProfile, protocol.Deref(m.CallerSessionID)); err != nil {
 				return err
 			}
-			return d.requireSessionInProfile(callerProfile, m.SessionID)
+			if err := d.requireSessionInProfile(callerProfile, m.SessionID); err != nil {
+				return profiles.Errorf(profiles.CodeNotFound, "unknown live session %s", protocol.TrimID(m.SessionID))
+			}
+			return nil
 		}),
 		protocol.CmdRenameSession: profileAuthorized(func(d *Daemon, callerProfile string, msg any) error {
 			return d.requireSessionInProfile(callerProfile, msg.(*protocol.RenameSessionMessage).SessionID)
@@ -1558,7 +1575,7 @@ func (d *Daemon) requireAttachmentInProfile(selected, attachmentID string) error
 		return nil
 	}
 	att, err := d.store.Attachment(attachmentID)
-	if err != nil {
+	if err != nil || att == nil {
 		return nil
 	}
 	if att.ProfileID == "" || att.ProfileID == selected {
