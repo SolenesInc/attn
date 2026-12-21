@@ -32,12 +32,20 @@ describe('attndoc shared golden block OT vectors', () => {
       const serverOps = tc.server_ops.map(decodeBlockOp)
 
       const afterServer = applyBlockOps(base, serverOps)
-      const transformedClient = transformBlockOps(clientOps, afterServer.committed, tc.client_first)
+      const afterClient = applyBlockOps(base, clientOps)
+      const transformedClient = transformBlockOps(
+        afterClient.committed,
+        afterServer.committed,
+        tc.client_first,
+      )
       const serverFirstDoc = applyBlockOps(afterServer.doc, transformedClient).doc
       expect(marshalAttnDocCanonical(serverFirstDoc), `${tc.name} (server-first)`).toBe(tc.want)
 
-      const afterClient = applyBlockOps(base, clientOps)
-      const transformedServer = transformBlockOps(serverOps, afterClient.committed, !tc.client_first)
+      const transformedServer = transformBlockOps(
+        afterServer.committed,
+        afterClient.committed,
+        !tc.client_first,
+      )
       const clientFirstDoc = applyBlockOps(afterClient.doc, transformedServer).doc
       expect(marshalAttnDocCanonical(clientFirstDoc), `${tc.name} (client-first TP1)`).toBe(tc.want)
     }
@@ -76,5 +84,76 @@ describe('attndoc shared golden block OT vectors', () => {
         },
       ]),
     ).toThrow(/duplicate/i)
+  })
+
+  it('rebases or supersedes local splice based on wire-decoded replace old_text', () => {
+    const cases: ReadonlyArray<{
+      readonly name: string
+      readonly initialText: string
+      readonly spliceAt: number
+      readonly replaceText: string
+      readonly rawOldText: unknown
+      readonly includeOldText: boolean
+      readonly wantText: string
+    }> = [
+      {
+        name: 'empty string old_text rebases local splice',
+        initialText: '',
+        spliceAt: 0,
+        replaceText: 'Hi',
+        rawOldText: '',
+        includeOldText: true,
+        wantText: 'Hi!',
+      },
+      {
+        name: 'non-empty old_text rebases local splice',
+        initialText: 'Hello',
+        spliceAt: 5,
+        replaceText: 'Say: Hello',
+        rawOldText: 'Hello',
+        includeOldText: true,
+        wantText: 'Say: Hello!',
+      },
+      {
+        name: 'omitted old_text supersedes local splice',
+        initialText: 'Hello',
+        spliceAt: 5,
+        replaceText: 'Say: Hello',
+        rawOldText: undefined,
+        includeOldText: false,
+        wantText: 'Say: Hello',
+      },
+      {
+        name: 'null old_text supersedes local splice',
+        initialText: 'Hello',
+        spliceAt: 5,
+        replaceText: 'Say: Hello',
+        rawOldText: null,
+        includeOldText: true,
+        wantText: 'Say: Hello',
+      },
+    ]
+
+    for (const tc of cases) {
+      const base = parseAttnDocStrict(
+        `{"v":1,"blocks":[\n  {"id":"b1","t":"p"${tc.initialText ? `,"c":[${JSON.stringify(tc.initialText)}]` : ''}}\n]}\n`,
+      )
+      const wireReplace = decodeBlockOp({
+        op: 'replace',
+        block_id: 'b1',
+        block: { id: 'b1', t: 'p', c: [tc.replaceText] },
+        ...(tc.includeOldText ? { old_text: tc.rawOldText } : {}),
+      })
+      const afterServer = applyBlockOps(base, [wireReplace])
+      const rebasedClient = transformBlockOps(
+        [{ op: 'splice', block_id: 'b1', at: tc.spliceAt, del: 0, ins: '!' }],
+        [wireReplace],
+        false,
+      )
+      const result = applyBlockOps(afterServer.doc, rebasedClient).doc
+      expect(marshalAttnDocCanonical(result), tc.name).toBe(
+        `{"v":1,"blocks":[\n  {"id":"b1","t":"p","c":[${JSON.stringify(tc.wantText)}]}\n]}\n`,
+      )
+    }
   })
 })

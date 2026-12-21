@@ -33,6 +33,7 @@ export type BlockOp =
       readonly block_id: string
       readonly block: Block
       readonly deleted_ids?: ReadonlyArray<string>
+      readonly old_text?: string
     }
   | {
       readonly op: 'splice'
@@ -116,11 +117,13 @@ export const decodeBlockOp = (raw: unknown): BlockOp => {
     }
     case 'replace': {
       const block = decodeBlock(obj['block'])
+      const oldText = typeof obj['old_text'] === 'string' ? obj['old_text'] : undefined
       return {
         op: 'replace',
         block_id: str('block_id') || block.id,
         block,
         deleted_ids: strArr('deleted_ids'),
+        ...(oldText !== undefined ? { old_text: oldText } : {}),
       }
     }
     case 'splice':
@@ -547,7 +550,9 @@ export const applyBlockOps = (
         validateChildPlacement(parentType, repl.t)
         const slot = findSlot(blocks, '', op.block_id)!
         const { list } = getChildren(slot.parentId)
-        const oldIds = collectOrderedIds([list[slot.index]!])
+        const oldBlock = list[slot.index]!
+        const oldIds = collectOrderedIds([oldBlock])
+        const oldText = runsPlainText(oldBlock.c)
         const newOrderedIds = collectOrderedIds([repl])
         const newIds = new Set<string>()
         for (const id of newOrderedIds) {
@@ -561,7 +566,7 @@ export const applyBlockOps = (
         }
         const deletedIds = oldIds.filter((id) => id !== op.block_id && !newIds.has(id))
         list[slot.index] = repl
-        committed.push({ ...op, deleted_ids: deletedIds })
+        committed.push({ ...op, block: cloneBlock(repl), deleted_ids: deletedIds, old_text: oldText })
         break
       }
       case 'splice': {
@@ -708,8 +713,185 @@ const opTargetsBlock = (op: BlockOp, blockId: string): boolean => {
 const opTargetsAny = (op: BlockOp, rootId: string, deleted?: ReadonlyArray<string>): boolean =>
   opTargetsBlock(op, rootId) || (deleted ?? []).some((id) => opTargetsBlock(op, id))
 
-const isInlineOpOn = (op: BlockOp, targetId: string): boolean =>
+const isInlineOpOn = (
+  op: BlockOp,
+  targetId: string,
+): op is Extract<BlockOp, { op: 'splice' | 'format' | 'split' }> =>
   (op.op === 'splice' || op.op === 'format' || op.op === 'split') && op.block_id === targetId
+
+const INLINE_TEXT_BLOCK_TYPES = new Set([
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'li',
+  'todo',
+  'toggle',
+  'code',
+  'mermaid',
+  'td',
+  'raw_md',
+])
+
+const supportsInlineTextBlockType = (t: string): boolean => INLINE_TEXT_BLOCK_TYPES.has(t)
+
+const isUtf8Start = (bytes: Uint8Array, idx: number): boolean =>
+  idx === bytes.length || (bytes[idx]! & 0xc0) !== 0x80
+
+const diffReplaceTextSplices = (blockId: string, oldText: string, newText: string): BlockOp[] => {
+  if (oldText === newText) return []
+  const oldBytes = encoder.encode(oldText)
+  const newBytes = encoder.encode(newText)
+  let start = 0
+  while (start < oldBytes.length && start < newBytes.length && oldBytes[start] === newBytes[start]) {
+    start++
+  }
+  while (start > 0 && (!isUtf8Start(oldBytes, start) || !isUtf8Start(newBytes, start))) {
+    start--
+  }
+  let oldEnd = oldBytes.length
+  let newEnd = newBytes.length
+  while (oldEnd > start && newEnd > start && oldBytes[oldEnd - 1] === newBytes[newEnd - 1]) {
+    oldEnd--
+    newEnd--
+  }
+  while (
+    (oldEnd < oldBytes.length && !isUtf8Start(oldBytes, oldEnd)) ||
+    (newEnd < newBytes.length && !isUtf8Start(newBytes, newEnd))
+  ) {
+    oldEnd++
+    newEnd++
+  }
+  return expandAtomicOps([
+    {
+      op: 'splice',
+      block_id: blockId,
+      at: start,
+      del: oldEnd - start,
+      ins: newText.slice(utf8ToUtf16Offset(newText, start), utf8ToUtf16Offset(newText, newEnd)),
+    },
+  ])
+}
+
+const transformInlineVsReplace = (
+  inlineOp: Extract<BlockOp, { op: 'splice' | 'format' | 'split' }>,
+  repl: Extract<BlockOp, { op: 'replace' }>,
+  inlineFirst: boolean,
+): [BlockOp[], BlockOp[]] => {
+  if (repl.old_text === undefined || !supportsInlineTextBlockType(repl.block.t)) {
+    return [[], [repl]]
+  }
+  const oldText = repl.old_text
+  let spliceStartU16 = 0
+  let spliceEndU16 = 0
+  let splitAtU16 = 0
+  try {
+    switch (inlineOp.op) {
+      case 'splice':
+        if (
+          !Number.isInteger(inlineOp.at) ||
+          !Number.isInteger(inlineOp.del) ||
+          inlineOp.at < 0 ||
+          inlineOp.del < 0
+        ) {
+          return [[], [repl]]
+        }
+        spliceStartU16 = utf8ToUtf16Offset(oldText, inlineOp.at)
+        spliceEndU16 = utf8ToUtf16Offset(oldText, inlineOp.at + inlineOp.del)
+        break
+      case 'format':
+        if (
+          !Number.isInteger(inlineOp.start) ||
+          !Number.isInteger(inlineOp.end) ||
+          inlineOp.start < 0 ||
+          inlineOp.end < inlineOp.start
+        ) {
+          return [[], [repl]]
+        }
+        utf8ToUtf16Offset(oldText, inlineOp.start)
+        utf8ToUtf16Offset(oldText, inlineOp.end)
+        break
+      case 'split':
+        if (!Number.isInteger(inlineOp.at) || inlineOp.at < 0) {
+          return [[], [repl]]
+        }
+        splitAtU16 = utf8ToUtf16Offset(oldText, inlineOp.at)
+        break
+    }
+  } catch {
+    return [[], [repl]]
+  }
+
+  const newText = runsPlainText(repl.block.c)
+  const diffOps = diffReplaceTextSplices(repl.block_id, oldText, newText)
+  const [rebasedInline] = transformOpSeq([inlineOp], diffOps, inlineFirst)
+
+  switch (inlineOp.op) {
+    case 'splice': {
+      const nextBlock = cloneBlock(repl.block)
+      for (const sp of rebasedInline) {
+        if (sp.op !== 'splice') continue
+        try {
+          const nextRuns = applySpliceToRuns(nextBlock.c ?? [], sp.at, sp.del, sp.ins)
+          if (nextRuns.length > 0) nextBlock.c = nextRuns
+          else delete nextBlock.c
+        } catch {
+          return [[], [repl]]
+        }
+      }
+      const nextOld = oldText.slice(0, spliceStartU16) + inlineOp.ins + oldText.slice(spliceEndU16)
+      return [rebasedInline, [{ ...repl, block: nextBlock, old_text: nextOld }]]
+    }
+    case 'format': {
+      const nextBlock = cloneBlock(repl.block)
+      for (const fm of rebasedInline) {
+        if (fm.op !== 'format') continue
+        try {
+          const nextRuns = applyFormatToRuns(nextBlock.c ?? [], fm.start, fm.end, fm.mark, fm.mode)
+          if (nextRuns.length > 0) nextBlock.c = nextRuns
+          else delete nextBlock.c
+        } catch {
+          return [[], [repl]]
+        }
+      }
+      return [rebasedInline, [{ ...repl, block: nextBlock, old_text: oldText }]]
+    }
+    case 'split': {
+      if (rebasedInline.length !== 1 || rebasedInline[0]!.op !== 'split') {
+        return [[], [repl]]
+      }
+      const sp = rebasedInline[0]!
+      let leftRuns: Run[]
+      let rightRuns: Run[]
+      try {
+        ;[leftRuns, rightRuns] = splitRunsAt(repl.block.c ?? [], sp.at)
+      } catch {
+        return [[], [repl]]
+      }
+      const leftBlock = cloneBlock(repl.block)
+      if (leftRuns.length > 0) leftBlock.c = leftRuns
+      else delete leftBlock.c
+      const resolvedType = sp.new_type || (leftBlock.t === 'li' || leftBlock.t === 'todo' ? leftBlock.t : 'p')
+      const rightBlock: MutableBlock = {
+        id: sp.new_id,
+        t: resolvedType,
+        ...(resolvedType === 'todo' ? { attrs: { checked: false } } : {}),
+        ...(rightRuns.length > 0 ? { c: rightRuns } : {}),
+      }
+      const oldLeft = oldText.slice(0, splitAtU16)
+      const oldRight = oldText.slice(splitAtU16)
+      const leftRepl: BlockOp = { ...repl, block: leftBlock, old_text: oldLeft }
+      const rightRepl: BlockOp = {
+        op: 'replace',
+        block_id: sp.new_id,
+        block: rightBlock,
+        deleted_ids: [],
+        old_text: oldRight,
+      }
+      return [rebasedInline, [leftRepl, rightRepl]]
+    }
+  }
+}
 
 const splicesToOps = (blockId: string, parts: ReadonlyArray<TextSplice>): BlockOp[] =>
   parts
@@ -841,17 +1023,21 @@ const transformOpPair = (a: BlockOp, b: BlockOp, aFirst: boolean): [BlockOp[], B
   if (b.op === 'delete' && opTargetsAny(a, b.block_id, b.deleted_ids)) return [[], [b]]
   if (a.op === 'delete' && opTargetsAny(b, a.block_id, a.deleted_ids)) return [[a], []]
 
-  if (
-    b.op === 'replace' &&
-    ((b.deleted_ids ?? []).some((id) => opTargetsBlock(a, id)) || isInlineOpOn(a, b.block_id))
-  ) {
+  if (a.op === 'replace' && b.op === 'replace' && a.block_id === b.block_id) {
+    return aFirst ? [[a], []] : [[], [b]]
+  }
+  if (b.op === 'replace' && (b.deleted_ids ?? []).some((id) => opTargetsBlock(a, id))) {
     return [[], [b]]
   }
-  if (
-    a.op === 'replace' &&
-    ((a.deleted_ids ?? []).some((id) => opTargetsBlock(b, id)) || isInlineOpOn(b, a.block_id))
-  ) {
+  if (a.op === 'replace' && (a.deleted_ids ?? []).some((id) => opTargetsBlock(b, id))) {
     return [[a], []]
+  }
+  if (b.op === 'replace' && isInlineOpOn(a, b.block_id)) {
+    return transformInlineVsReplace(a, b, aFirst)
+  }
+  if (a.op === 'replace' && isInlineOpOn(b, a.block_id)) {
+    const [bAfter, aAfter] = transformInlineVsReplace(b, a, !aFirst)
+    return [aAfter, bAfter]
   }
 
   if (a.op === 'splice' && b.op === 'splice') {

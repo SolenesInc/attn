@@ -207,6 +207,43 @@
       "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"divider\"}\n]}\n"
     },
     {
+      "name": "concurrent replace preserves multi-op local typing on same block",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 11, "ins": " A"},
+        {"op": "splice", "block_id": "b1", "at": 13, "ins": "B!"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "h2", "c": ["Say: Hello world"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"h2\",\"c\":[\"Say: Hello world AB!\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace inserting leading U+FEFF preserves local typing offset",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello\"]}\n]}\n",
+      "client_ops": [
+        {"op": "splice", "block_id": "b1", "at": 5, "ins": "!"}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["\ufeffHello"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"\ufeffHello!\"]}\n]}\n"
+    },
+    {
+      "name": "concurrent replace on same block tie-breaks deterministically",
+      "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Hello world\"]}\n]}\n",
+      "client_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["Client"]}}
+      ],
+      "server_ops": [
+        {"op": "replace", "block_id": "b1", "block": {"id": "b1", "t": "p", "c": ["Server"]}}
+      ],
+      "client_first": false,
+      "want": "{\"v\":1,\"blocks\":[\n  {\"id\":\"b1\",\"t\":\"p\",\"c\":[\"Server\"]}\n]}\n"
+    },
+    {
       "name": "concurrent set_attr on distinct keys preserves both",
       "initial": "{\"v\":1,\"blocks\":[\n  {\"id\":\"c1\",\"t\":\"callout\",\"attrs\":{\"tone\":\"info\"},\"kids\":[\n    {\"id\":\"p1\",\"t\":\"p\",\"c\":[\"Note\"]}\n  ]}\n]}\n",
       "client_ops": [
