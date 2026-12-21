@@ -244,12 +244,14 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 		inBubbleWithAgents(t, func(t *testing.T, w *world) {
 			app, day := crewDayInBubble(t, w, nil)
 			seed := memberTendsASeed(t, w, protocol.SessionID(day.id))
+			want := day.takenCount() + 1
 			authorize(app, seed, "Ask before releasing.")
-			w.advance(0)
+			day.awaitTaken(want, "the authorization change")
 			judge(t, typedAuthorizations(day), true, "set")
 			day.reply("Noted. <!-- attn:state=idle -->")
+			want = day.takenCount() + 1
 			authorize(app, seed, "")
-			w.advance(0)
+			day.awaitTaken(want, "the cleared authorization")
 			judge(t, typedAuthorizations(day)[1:], true, "cleared")
 		})
 	})
@@ -303,7 +305,9 @@ func TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools(t 
 			}
 			w.terminal(string(woken)).WorkerReportsItsProcessRunning()
 			started := w.bootBubbleClaude(t, string(woken))
+			want := started.takenCount() + 1
 			started.reply("Up. <!-- attn:state=idle -->")
+			started.awaitTaken(want, "the authorization change")
 			judge(t, typedAuthorizations(started), true, "set while asleep")
 		})
 	})

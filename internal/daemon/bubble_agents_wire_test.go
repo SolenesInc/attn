@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -132,14 +133,14 @@ func (a *bubbleClaude) take(prompt string) {
 	a.takeMu.Unlock()
 }
 
-// typePrompt sends text into the terminal through app and waits until the fake Claude has finished reporting
-// UserPromptSubmit to the daemon, matching real Claude Code's synchronous UserPromptSubmit hook before a turn runs.
-func (a *bubbleClaude) typePrompt(app *testworld.Peer, text string) {
-	a.t.Helper()
+func (a *bubbleClaude) takenCount() int {
 	a.takeMu.Lock()
-	want := len(a.taken) + 1
-	a.takeMu.Unlock()
-	app.TypeLine(a.id, text)
+	defer a.takeMu.Unlock()
+	return len(a.taken)
+}
+
+func (a *bubbleClaude) awaitTaken(want int, what string) {
+	a.t.Helper()
 	guard := time.NewTimer(fakeagent.HangGuard)
 	defer guard.Stop()
 	for {
@@ -153,9 +154,18 @@ func (a *bubbleClaude) typePrompt(app *testworld.Peer, text string) {
 		select {
 		case <-wait:
 		case <-guard.C:
-			a.t.Fatalf("%s did not take prompt %q within %s", a.id, text, fakeagent.HangGuard)
+			a.t.Fatalf("%s did not take %s within %s", a.id, what, fakeagent.HangGuard)
 		}
 	}
+}
+
+// typePrompt sends text into the terminal through app and waits until the fake Claude has finished reporting
+// UserPromptSubmit to the daemon, matching real Claude Code's synchronous UserPromptSubmit hook before a turn runs.
+func (a *bubbleClaude) typePrompt(app *testworld.Peer, text string) {
+	a.t.Helper()
+	want := a.takenCount() + 1
+	app.TypeLine(a.id, text)
+	a.awaitTaken(want, fmt.Sprintf("prompt %q", text))
 }
 
 func (a *bubbleClaude) reply(text string) {
