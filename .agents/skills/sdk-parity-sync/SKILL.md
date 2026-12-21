@@ -71,50 +71,62 @@ none is open.
    set -o pipefail; go run ./scripts/sdk-parity bump <sdk> 2>&1 | tee bump.txt
    ```
 
-3. When it stops at `bump: classify the N rows above`, classify each row its
-   `problem:` lines name, in `internal/sdkparity/corpus/classification/<family>.txt`,
+3. When `bump` stops at `bump: classify the N rows above`, classify each row its
+   `problem:` lines name in `internal/sdkparity/corpus/classification/<family>.txt`,
    by the statuses in [Classification](../../../docs/internal/sdk-parity.md#classification):
-   - A row a glob covers needs nothing: it never shows as a problem. A new
-     member of a type the port carries raw that no glob covers:
-     `passthrough`, with the reason the type's other members give.
-   - A CHANGELOG entry (`changelog:<version>#<n>`): read it in
+   - A row a glob covers needs nothing because it never shows as a problem. For
+     a new member of a type the port carries raw that no glob covers, write
+     `passthrough` with the reason the type's other members give.
+   - For a CHANGELOG entry (`changelog:<version>#<n>`), read it in
      `~/.cache/attn-sdk-parity/changelog/CHANGELOG.md`. Write
-     `not-applicable` with the scenario that already shows it, or why the
-     pipe between the SDK and the CLI does not change. Otherwise write
-     `planned <what a scenario must show>` in the family whose rows it
-     touches.
-   - A new `Options` field, `Query` method, control subtype, stdout kind or
-     capture: `planned <note>` in its family, unless it is plainly no part of
-     the contract.
-   - A line that names a row the manifest lost: delete the line.
+     `ported <Go identifier>` when the port and an existing scenario already
+     cover it, `not-ported <reason>` when it touches surface the port leaves
+     out (D6), or `not-applicable <reason>` when the pipe between the SDK and
+     the CLI does not change. Otherwise write `planned <what a scenario must show>`
+     in the family whose rows it touches.
+   - For a new `Options` field, `Query` method, control subtype, stdout kind or
+     capture, write `planned <note>` in its family unless it is plainly no part
+     of the contract.
+   - For a line that names a row the manifest lost, delete the line.
 
    Ask the user only when a row needs a decision, such as an option attn
-   might choose never to port. Then run the checks:
+   might choose never to port.
+4. Refresh `internal/fakeagent/journals/claude.accounts.json` and run the
+   verification checks. `bump` never runs `account-answers`, so even a bump
+   with no classification problems fails
+   `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` until that file
+   matches the new pin:
+   - On Linux, where the claude.ai sign-in is a file, run
+     `go run ./scripts/sdk-parity account-answers`, then run:
 
-   ```sh
-   set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
-   ```
+     ```sh
+     set -o pipefail; go run ./scripts/sdk-parity bump --verify 2>&1 | tee verify.txt
+     ```
 
-   A bump with no classification problems runs these checks itself.
-4. Read the reports. `bump.txt` names each recording that failed to record,
-   each recording the bump rewrote and its changed channels, each
-   `identity:` difference, and the manifest's added, removed and changed
-   rows. `verify.txt` ends with each check and whether it passed: the
-   port's tests, `live` on the new CLI, the floor, `oldest-sdk` and the
-   accounts tier. To list the `ported` rows whose hash changed, compare the
-   manifest's changed rows with
+   - On macOS, the sign-in lives in Keychain, so `account-answers` cannot run
+     there. Run `bump --verify` if `bump` stopped for classification.
+     `TestTheStandInClaudeAnswersTheAccountsThePinnedCLIAnswered` will fail
+     until `claude.accounts.json` is refreshed on Linux, so treat that failure
+     under step 6.
+5. Read the reports. `bump.txt` names each recording or `sweep` step that
+   failed, each recording the bump rewrote and its changed channels, the
+   `identity:` count and any indented `identity:` differences, and the
+   manifest's added, removed, changed and doc-changed rows. `verify.txt` ends
+   with each check and whether it passed: the port's tests, `live` on the new
+   CLI, the floor, `oldest-sdk` and the accounts tier. To list the `ported`
+   rows whose hash changed, compare the manifest's changed rows with
    `go run ./scripts/sdk-parity status --rows`.
-5. Act on the outcome:
+6. Act on the outcome:
 
    | Outcome | What you do |
    |---|---|
-   | Every check passes, no `identity:` line, and no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, the manifest, the classification, the recordings, the fixtures, the sweep and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
-   | Every check passes and identity is unchanged, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
-   | A recording failed, a check failed, or an `identity:` line shows the SDK's identity rules changed | Land nothing; the pin stays. Plant or update the drift seed with each failure. For an identity change, also open an ask with the `identity:` lines, since attn names itself by those rules (plan s-q7pqgq, D5). |
+   | Every check passes, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
+   | Every check passes and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
+   | A recording, `sweep`, or a check failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also open an ask with the `identity:` lines, since attn names itself by those rules (plan s-q7pqgq, D5). |
 
    A failed `oldest-sdk` means the new CLI no longer serves the pin. Put
    that on the drift seed first.
-6. Remove the worktree after the bump lands, or after the drift seed holds
+7. Remove the worktree after the bump lands, or after the drift seed holds
    its failures.
 
 ## Check the user's Claude Code
@@ -127,14 +139,14 @@ and check it against the pin:
    path the guard printed:
 
    ```sh
-   go run ./scripts/sdk-parity live --cli <path> 2>&1 | tee live-user.txt
-   go run ./scripts/sdk-parity oldest-sdk --cli <path> 2>&1 | tee oldest-user.txt
+   set -o pipefail; go run ./scripts/sdk-parity live --cli <path> 2>&1 | tee live-user.txt
+   set -o pipefail; go run ./scripts/sdk-parity oldest-sdk --cli <path> 2>&1 | tee oldest-user.txt
    ```
 
 2. Attach both reports to your stake: they are the drift report.
-3. A scenario where the port differs from the reference is a port bug. Put
-   it on the drift seed. So is a failed `oldest-sdk`: the user's CLI no
-   longer serves the pin.
+3. Put any failure on the drift seed. A scenario where `live` fails or where
+   the port differs from the reference is a port bug, and a failed `oldest-sdk`
+   means the user's CLI no longer serves the pin.
 
 ## Run the accounts tier
 
@@ -144,7 +156,7 @@ D19). `bump --verify` runs it. In a run the user started where nothing
 moved, run it alone:
 
 ```sh
-go run ./scripts/sdk-parity accounts 2>&1 | tee accounts.txt
+set -o pipefail; go run ./scripts/sdk-parity accounts 2>&1 | tee accounts.txt
 ```
 
 It needs `ATTN_TEST_ACCOUNTS` on this machine. Without it, the tier fails:

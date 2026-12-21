@@ -38,8 +38,8 @@ func bumpCommand(args []string) error {
 	return verifyPin(batch)
 }
 
-// movePin writes the pin, records every scenario and fixture at it, keeping each committed recording whose normalized
-// channels did not change, then rebuilds the sweep, the manifest and the rule probes.
+// movePin writes the pin, records every scenario and fixture at it, keeping each committed recording whose metadata
+// and normalized channels did not change, then rebuilds the manifest and sweep and checks classification.
 func movePin(version, batch string) error {
 	f, err := fetch(version)
 	if err != nil {
@@ -102,51 +102,18 @@ func movePin(version, batch string) error {
 	if err := settleAll(filepath.Join(corpusDir(), "fixtures"), freshFixtures, settled); err != nil {
 		return err
 	}
+	fmt.Println("== manifest")
+	if err := manifestCommand([]string{f.SDK}); err != nil {
+		return err
+	}
 	fmt.Println("== sweep")
 	if err := sweepCommand(nil); err != nil {
 		fmt.Printf("sweep: FAILED: %v\n", err)
 		failed = append(failed, "sweep")
 	}
-	fmt.Println("== manifest")
-	if err := manifestCommand([]string{f.SDK}); err != nil {
-		return err
-	}
-	fmt.Println("== probes")
-	if err := probesCommand(nil); err != nil {
-		return err
-	}
-	stale, err := unrecordedScenarios()
+	problems, err := checkClassification()
 	if err != nil {
 		return err
-	}
-	if len(stale) > 0 {
-		fmt.Printf("== record the %d probes and scenarios with no recording at the pin\n", len(stale))
-		for _, name := range stale {
-			if err := recordScenario(name, f, versionDir, records, standIns, recordTo{dir: filepath.Join(corpusDir(), "recordings")}); err != nil {
-				if errors.As(err, new(interrupted)) {
-					return err
-				}
-				fmt.Printf("%s: FAILED: %v\n", name, err)
-				failed = append(failed, name)
-			}
-		}
-		fmt.Println("== manifest, with the new recordings")
-		if err := manifestCommand([]string{f.SDK}); err != nil {
-			return err
-		}
-	}
-	m, err := loadManifest()
-	if err != nil {
-		return err
-	}
-	files, err := classificationFiles()
-	if err != nil {
-		return err
-	}
-	problems := sdkparity.Classify(m, files).Problems
-	fmt.Printf("== classification: %d problems\n", len(problems))
-	for _, problem := range problems {
-		fmt.Println("problem: " + problem)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("bump: %d recordings or steps failed at SDK %s: %s; the pin moved, and the failed recordings keep their committed files", len(failed), f.SDK, strings.Join(failed, ", "))
@@ -157,15 +124,97 @@ func movePin(version, batch string) error {
 	return nil
 }
 
-// verifyPin runs the port's tests and the live tier on the pinned CLI, checks the floor and oldestDesktopSdk, and runs
-// the accounts tier, and fails when any of them fails.
+// syncProbes checks classification, updates rule probes for the current pin, records any new or changed scenarios in a
+// fresh batch, and updates the manifest when new recordings were written.
+func syncProbes() error {
+	problems, err := checkClassification()
+	if err != nil {
+		return err
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("bump: classify the %d rows above in corpus/classification, then run go run ./scripts/sdk-parity bump --verify", len(problems))
+	}
+	fmt.Println("== probes")
+	if err := probesCommand(nil); err != nil {
+		return err
+	}
+	stale, err := unrecordedScenarios()
+	if err != nil {
+		return err
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	p, err := readPin()
+	if err != nil {
+		return err
+	}
+	f, versionDir, err := requireFetched(p)
+	if err != nil {
+		return err
+	}
+	records := recordBatch()
+	standIns := &standIns{dir: records}
+	fmt.Printf("== record the %d probes and scenarios with no current recording\n", len(stale))
+	var failed []string
+	for _, name := range stale {
+		if err := os.RemoveAll(filepath.Join(records, filepath.FromSlash(name))); err != nil {
+			return err
+		}
+		if err := recordScenario(name, f, versionDir, records, standIns, recordTo{dir: filepath.Join(corpusDir(), "recordings")}); err != nil {
+			if errors.As(err, new(interrupted)) {
+				return err
+			}
+			fmt.Printf("%s: FAILED: %v\n", name, err)
+			failed = append(failed, name)
+		}
+	}
+	fmt.Println("== manifest, with the new recordings")
+	if err := manifestCommand([]string{f.SDK}); err != nil {
+		return err
+	}
+	problems, err = checkClassification()
+	if err != nil {
+		return err
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("bump: %d probe recordings failed at SDK %s: %s", len(failed), f.SDK, strings.Join(failed, ", "))
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("bump: classify the %d rows above in corpus/classification, then run go run ./scripts/sdk-parity bump --verify", len(problems))
+	}
+	return nil
+}
+
+func checkClassification() ([]string, error) {
+	m, err := loadManifest()
+	if err != nil {
+		return nil, err
+	}
+	files, err := classificationFiles()
+	if err != nil {
+		return nil, err
+	}
+	problems := sdkparity.Classify(m, files).Problems
+	fmt.Printf("== classification: %d problems\n", len(problems))
+	for _, problem := range problems {
+		fmt.Println("problem: " + problem)
+	}
+	return problems, nil
+}
+
+// verifyPin updates rule probes for the current pin, then runs the port's tests and the live tier on the pinned CLI,
+// checks the floor and oldestDesktopSdk, and runs the accounts tier, and fails when any of them fails.
 func verifyPin(batch string) error {
+	if err := syncProbes(); err != nil {
+		return err
+	}
 	steps := []struct {
 		name string
 		run  func() error
 	}{
 		{"tests", func() error {
-			cmd := exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), "--packages", "./internal/claudesdk/...", "./internal/sdkparity/...", "./scripts/sdk-parity/...")
+			cmd := exec.Command(filepath.Join(repoRoot(), "scripts", "test-go.sh"), "--packages", "./internal/claudesdk/...", "./internal/sdkparity/...", "./internal/fakeagent/...", "./scripts/sdk-parity/...")
 			cmd.Dir, cmd.Stdout, cmd.Stderr = repoRoot(), os.Stdout, os.Stderr
 			return cmd.Run()
 		}},

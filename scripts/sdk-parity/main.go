@@ -27,7 +27,7 @@ const usage = `usage: sdk-parity <command>
   floor --probe                            probe paired CLIs downward from the pin and write the oldest that passes to pin.json's floor
   bump <sdk-version> | bump --verify       move the pin to a release and record the corpus at it, then verify the port there; --verify only verifies
   guard                                    print the newest SDK on npm and the version and path of the CLI claude_chat_executable resolves to
-  oldest-sdk [--cli path]                  print the oldest SDK the pinned CLI, or this claude, serves; fail when the pin is below it
+  oldest-sdk [--cli path]                  print the oldest SDK the pinned CLI, or the one --cli names, serves; fail when the pin is below it
   port-driver run.json                     drive the Go port through a run as driver.mjs drives the SDK (run by live)
   matrix-run plan.json                     run the matrix's checks with no network (run by matrix)
   loopback-only command [args ...]         bring loopback up in the matrix's network namespace and become the command (run by matrix on Linux)
