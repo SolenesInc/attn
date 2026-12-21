@@ -48,6 +48,9 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			askShellSession := w.Spawn(app, protocol.AgentShellValue, w.Path("shop"))
 			askShell := testworld.AwaitSession(app, askShellSession, func(s protocol.Session) bool { return s.ID == protocol.SessionID(askShellSession) })
 
+			moveCheckSession := w.Spawn(app, protocol.AgentShellValue, w.Path("shop"))
+			testworld.AwaitSession(app, moveCheckSession, func(s protocol.Session) bool { return s.ID == protocol.SessionID(moveCheckSession) })
+
 			app.Close()
 			w.stop()
 
@@ -147,6 +150,10 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 				seedStore.Close()
 				t.Fatalf("close seeded ask: %v", err)
 			}
+			if err := seedStore.PlaceInMoveCheck(protocol.SessionID(moveCheckSession), protocol.TerminalID(moveCheckSession), "space"); err != nil {
+				seedStore.Close()
+				t.Fatalf("bind move-check terminal: %v", err)
+			}
 			if err := seedStore.Close(); err != nil {
 				t.Fatalf("close seed store: %v", err)
 			}
@@ -166,10 +173,13 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			app = w.App()
 			cli := w.Client()
 
-			var sawAskShell, sawPendingLaunch bool
+			var sawAskShell, sawMoveCheckShell, sawPendingLaunch bool
 			for _, s := range app.Initial.Sessions {
 				if s.ID == protocol.SessionID(askShellSession) {
 					sawAskShell = true
+				}
+				if s.ID == protocol.SessionID(moveCheckSession) {
+					sawMoveCheckShell = true
 				}
 				if s.ID == pendingLaunchID {
 					sawPendingLaunch = true
@@ -177,6 +187,9 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			}
 			if !sawAskShell {
 				t.Fatalf("settleAskTerminals closed ask-bound shell %s on %s boot", askShellSession, tc.name)
+			}
+			if !sawMoveCheckShell {
+				t.Fatalf("settleStartupMoveCheckTerminals closed move-check shell %s on %s boot", moveCheckSession, tc.name)
 			}
 			if !sawPendingLaunch {
 				t.Fatalf("unfinished launch %s disappeared on %s boot", pendingLaunchID, tc.name)
@@ -271,6 +284,13 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 			if len(closedBindings) != 1 || closedBindings[0].SessionID != protocol.SessionID(askShellSession) {
 				t.Fatalf("closed-ask terminal binding mutated during %s startup: %+v", tc.name, closedBindings)
 			}
+			moveCheckBindings, err := verifyStore.TerminalsOfAllMoveChecks()
+			if err != nil {
+				t.Fatalf("TerminalsOfAllMoveChecks: %v", err)
+			}
+			if len(moveCheckBindings) != 1 || moveCheckBindings[0].SessionID != protocol.SessionID(moveCheckSession) {
+				t.Fatalf("move-check terminal binding mutated during %s startup: %+v", tc.name, moveCheckBindings)
+			}
 		})
 	}
 
@@ -298,7 +318,7 @@ func TestHeldAndYieldedHomeFenceBlocksOutpostSettingsAskAndStartupMutations(t *t
 		}
 	})
 
-	t.Run("home-hold-stops-notebook-sync", func(t *testing.T) {
-		daemon.VerifyHomeHoldStopsNotebookSync(t, t.TempDir())
+	t.Run("home-hold-and-resume-lifecycle", func(t *testing.T) {
+		daemon.VerifyHomeHoldAndResumeLifecycle(t, t.TempDir())
 	})
 }

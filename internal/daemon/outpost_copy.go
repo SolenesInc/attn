@@ -22,6 +22,9 @@ const bridgeCallCopy = "copy"
 func (d *Daemon) sendOutpostCopy(ctx context.Context, host string, conn *bridge.Conn) {
 	var retry time.Duration
 	for {
+		if !d.home.WaitActive(ctx) {
+			return
+		}
 		changed := d.store.OutboxChanged()
 		sent, err := d.sendOutpostCopyBatch(ctx, host, conn)
 		if sent && err == nil {

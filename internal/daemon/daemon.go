@@ -793,7 +793,9 @@ func (d *Daemon) Start() error {
 	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
 	d.startViewFollows()
-	d.startModulePrograms()
+	if d.runsHomeRole() {
+		d.startModulePrograms()
+	}
 
 	if hooks, ok := d.ptyBackend.(ptybackend.LifecycleHooks); ok {
 		hooks.SetExitHandler(func(info ptybackend.ExitInfo) { d.handlePTYExit(info) })
@@ -890,7 +892,9 @@ func (d *Daemon) Start() error {
 				d.logf("module commands: ending the runs no daemon watches: %v", err)
 			}
 		}
-		d.settleStartupMoveCheckTerminals()
+		if d.homeMoveIdle() == "" {
+			d.settleStartupMoveCheckTerminals()
+		}
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
 		d.reconcileOutpostCommandTerminals()
 		if d.stopping() {

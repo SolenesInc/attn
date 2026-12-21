@@ -618,7 +618,7 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 	ps := d.modulePrograms()
 	wanted := map[programKey]bool{}
 	source, err := d.modules.Running(profile, module)
-	if err == nil && d.on(setting.ModulesEnabled) {
+	if err == nil && d.runsHomeRole() && d.on(setting.ModulesEnabled) {
 		starts, err := d.modules.Starts(profile, module)
 		if err != nil {
 			d.logf("module %s: reading its programs' starts: %v", module, err)
@@ -646,6 +646,9 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 }
 
 func (d *Daemon) startModulePrograms() {
+	if d.modules == nil || !d.runsHomeRole() {
+		return
+	}
 	starts, err := d.modules.EveryStart()
 	if err != nil {
 		d.logf("module programs: reading starts: %v", err)

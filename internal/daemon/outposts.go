@@ -611,11 +611,17 @@ func (d *Daemon) bridgeOutpost(ctx context.Context, id string, run *outpostDial,
 }
 
 func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) {
+	if !d.home.WaitActive(ctx) {
+		return
+	}
 	if err := d.store.RequeueOutpostCopy(id); err != nil {
 		d.logf("outpost %s requeue copy: %v", id, err)
 		return
 	}
 	for {
+		if !d.home.WaitActive(ctx) {
+			return
+		}
 		sent, err := d.sendOutpostCopyBatch(ctx, id, conn)
 		if err != nil {
 			d.logf("outpost %s initial copy: %v", id, err)
@@ -625,12 +631,16 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 			break
 		}
 	}
+	if !d.home.WaitActive(ctx) {
+		return
+	}
 	if err := d.recoverOutpost(ctx, id, conn); err != nil {
 		d.logf("outpost %s recovery: %v", id, err)
 		return
 	}
 	d.kickAskTerminalSettling()
 	d.kickMoveCheckTerminalSettling()
+	d.kickOutpostInboxes(id)
 	d.life.Go("reviveOutpostAgents:"+id, func() { d.reviveRecoverableAgents(id) })
 	theme := d.currentTerminalTheme()
 	if err := conn.Call(ctx, bridgeCall, protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: id, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]}, nil); err != nil {

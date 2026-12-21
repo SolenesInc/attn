@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -233,6 +234,9 @@ func (d *Daemon) inboxHolder(a who.Address) *protocol.Session {
 	return holder
 }
 func (d *Daemon) deliverInbox(a who.Address) (inbox.Receipt, error) {
+	if !d.runsHomeRole() {
+		return inbox.Receipt{Detail: cmp.Or(d.homeMoveIdle(), "not running as home")}, nil
+	}
 	if d.isRecovering() {
 		d.kickInbox(a)
 		return inbox.Receipt{Detail: "queued until daemon recovery completes"}, nil
@@ -415,7 +419,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		bell.stopHold.Stop()
 		bell.stopHold = nil
 	}
-	if bell.stopped || d.life.Ended() {
+	if bell.stopped || d.life.Ended() || !d.runsHomeRole() {
 		return receipt, nil
 	}
 	holder := d.store.Get(session)
@@ -1040,6 +1044,9 @@ func (d *Daemon) kickSeedInboxes() {
 func (d *Daemon) subscribeInboxFacts() {
 	d.inboxUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactCrewBound, FactCrewReleased, FactCrewUpdated, FactSessionRegistered, FactSessionLaunchChanged, FactSessionUnregistered, FactSessionClosed, FactSessionPTYExited,
 		seedEvents.NameTended, seedEvents.NameParked, seedEvents.NameHarvested, seedEvents.NameWithered, seedEvents.NameReplanted}, func(ev bus.Event) {
+		if !d.runsHomeRole() {
+			return
+		}
 		switch ev.Name {
 		case seedEvents.NameTended, seedEvents.NameParked, seedEvents.NameHarvested, seedEvents.NameWithered, seedEvents.NameReplanted:
 			d.kickInbox(who.ToTenderOf(ev.Subject))

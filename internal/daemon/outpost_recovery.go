@@ -151,6 +151,9 @@ func (d *Daemon) recoverOutpost(ctx context.Context, host string, conn *bridge.C
 }
 
 func (d *Daemon) kickOutpostInboxes(host string) {
+	if !d.runsHomeRole() {
+		return
+	}
 	for _, session := range d.store.List("") {
 		if protocol.Deref(session.Host) == host {
 			d.kickSessionInboxAddresses(session.ID)

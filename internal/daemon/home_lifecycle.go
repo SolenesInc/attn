@@ -43,12 +43,33 @@ type homeReconcile struct {
 }
 
 type Home struct {
-	mu      sync.Mutex
-	transMu sync.Mutex
-	state   homeState
-	ctx     context.Context
-	cancel  context.CancelFunc
-	lift    func()
+	mu       sync.Mutex
+	transMu  sync.Mutex
+	state    homeState
+	ctx      context.Context
+	cancel   context.CancelFunc
+	lift     func()
+	activeCh chan struct{}
+}
+
+func (h *Home) WaitActive(ctx context.Context) bool {
+	for {
+		h.mu.Lock()
+		if h.state == homeActive {
+			h.mu.Unlock()
+			return true
+		}
+		if h.activeCh == nil {
+			h.activeCh = make(chan struct{})
+		}
+		ch := h.activeCh
+		h.mu.Unlock()
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 func (h *Home) Active() bool {
@@ -144,6 +165,7 @@ func (h *Home) Hold(d *Daemon, id string) {
 	d.configurePhoneAccess()
 	d.reloadBrout()
 	d.configureNotebookSync()
+	d.stopEveryModuleProgram()
 	began := time.Now()
 	_ = d.worktreeMaintenance.ProtectFromAutomaticCleanup(d.life.Context(), func(foregroundCleanupProtection) error {
 		d.settleJobQueueRole()
@@ -165,6 +187,11 @@ func (h *Home) Resume(d *Daemon) {
 	}
 	lift := h.lift
 	h.lift = nil
+	h.mu.Unlock()
+	if lift != nil {
+		lift()
+	}
+	h.mu.Lock()
 	if isHome && !d.life.Ended() {
 		h.activateLocked(d.life.Context())
 	} else {
@@ -172,10 +199,26 @@ func (h *Home) Resume(d *Daemon) {
 		h.state = homeOff
 	}
 	h.mu.Unlock()
-	if lift != nil {
-		lift()
-	}
 	d.reconcileHomeSubsystems(homeReconcile{configureBrout: true, configureNotebookSync: true})
+	if d.runsHomeRole() {
+		d.life.Go("resumeHomeAfterHold", func() {
+			select {
+			case <-d.recoverySettledSignal():
+			case <-d.life.Done():
+				return
+			}
+			if !d.runsHomeRole() {
+				return
+			}
+			d.startModulePrograms()
+			d.recoverChatHarnesses(d.life.Context())
+			d.settleAskTerminals()
+			d.settleStartupMoveCheckTerminals()
+			d.resumeLaunches()
+			d.recoverInbox()
+			d.reviveRecoverableAgents("")
+		})
+	}
 }
 
 func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
@@ -198,6 +241,7 @@ func (h *Home) ApplyEnrollment(d *Daemon, opts homeReconcile) {
 	}
 	if !isHome {
 		d.analyticsUpload.withdraw()
+		d.stopEveryModuleProgram()
 	}
 	if wasHome != isHome {
 		opts.reconfigureOutposts = true
@@ -219,6 +263,10 @@ func (h *Home) activateLocked(parent context.Context) {
 	h.cancelLocked()
 	h.ctx, h.cancel = context.WithCancel(parent)
 	h.state = homeActive
+	if h.activeCh != nil {
+		close(h.activeCh)
+		h.activeCh = nil
+	}
 }
 
 func (h *Home) cancelLocked() {

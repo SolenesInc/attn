@@ -206,6 +206,9 @@ func (d *Daemon) pushNotebookFolders(ctx context.Context, conn *bridge.Conn, ope
 	pushed, failed := false, false
 	backoff := bridge.ReconnectInterval
 	for ctx.Err() == nil {
+		if !d.home.WaitActive(ctx) {
+			return
+		}
 		changed := d.notebookFoldersChanges()
 		d.notebookSync.mu.Lock()
 		listed := d.notebookSync.folders != nil

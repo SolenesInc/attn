@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
 	"github.com/victorarias/attn/internal/enrollment"
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/livedoc"
 	"github.com/victorarias/attn/internal/machinevitals"
@@ -27,6 +28,7 @@ import (
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
+	"github.com/victorarias/attn/internal/who"
 )
 
 type WireDaemon struct {
@@ -310,7 +312,25 @@ func VerifyCheckoutKeyMergeCoversBothPaths(wtA, wtB, wtC, repo string) error {
 	return nil
 }
 
-func VerifyHomeHoldStopsNotebookSync(t testing.TB, dir string) {
+type stubChatAdapter struct {
+	harness.ChatAdapter
+	recovered chan harness.RecoverPoint
+}
+
+func (s *stubChatAdapter) Recover(_ context.Context, point harness.RecoverPoint) {
+	s.recovered <- point
+}
+
+type stubTermAdapter struct {
+	harness.Adapter
+	recovered chan harness.RecoverPoint
+}
+
+func (s *stubTermAdapter) Recover(_ context.Context, point harness.RecoverPoint) {
+	s.recovered <- point
+}
+
+func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 	t.Helper()
 	st, err := store.NewWithDB(filepath.Join(dir, "home.db"))
 	if err != nil {
@@ -335,13 +355,18 @@ func VerifyHomeHoldStopsNotebookSync(t testing.TB, dir string) {
 		}
 	})
 
+	chatAdapter := &stubChatAdapter{recovered: make(chan harness.RecoverPoint, 4)}
+	termAdapter := &stubTermAdapter{recovered: make(chan harness.RecoverPoint, 4)}
+	d.builtins = []harness.Harness{
+		{ID: "stub-chat", Chat: chatAdapter, Terminal: termAdapter},
+	}
+
 	runCtx, runCancel := context.WithCancel(d.life.Context())
 	done := make(chan struct{})
 	go func() {
 		<-runCtx.Done()
 		close(done)
 	}()
-
 	d.notebookSync.mu.Lock()
 	d.notebookSync.run = &notebookSyncRun{
 		home:   "home-1",
@@ -352,6 +377,16 @@ func VerifyHomeHoldStopsNotebookSync(t testing.TB, dir string) {
 		done:   done,
 	}
 	d.notebookSync.mu.Unlock()
+
+	ps := d.modulePrograms()
+	progKey := programKey{profile: "p1", module: "mod1", program: "tick"}
+	every := &everyProgram{
+		timer: d.clock.AfterFunc(moduleProgramEveryTimer, time.Hour, func() {}),
+	}
+	ps.mu.Lock()
+	ps.keys[progKey.child()] = progKey
+	ps.every[progKey] = every
+	ps.mu.Unlock()
 
 	d.holdForMove("move-nb-hold")
 
@@ -371,5 +406,77 @@ func VerifyHomeHoldStopsNotebookSync(t testing.TB, dir string) {
 	}
 	if state, _ := d.notebookSyncSettings(); state != "off" {
 		t.Fatalf("notebookSyncSettings() state = %q after Home.Hold, want off", state)
+	}
+
+	ps.mu.Lock()
+	progStopped := every.stopped && every.timer == nil && ps.every[progKey] == nil
+	ps.mu.Unlock()
+	if !progStopped {
+		t.Fatal("Home.Hold did not stop active module program")
+	}
+
+	receipt, err := d.deliverInbox(who.ToSession("s1"))
+	if err != nil {
+		t.Fatalf("deliverInbox while held returned error: %v", err)
+	}
+	if receipt.Detail == "" {
+		t.Fatal("deliverInbox while held returned empty refusal detail")
+	}
+	if _, err := d.ringSession("s1", true); err != nil {
+		t.Fatalf("ringSession while held returned error: %v", err)
+	}
+
+	d.recoverHarnesses(context.Background(), harness.RecoverProcesses)
+	select {
+	case pt := <-chatAdapter.recovered:
+		t.Fatalf("recoverHarnesses ran ChatAdapter.Recover(%v) while home was held", pt)
+	default:
+	}
+	select {
+	case pt := <-termAdapter.recovered:
+		if pt != harness.RecoverProcesses {
+			t.Fatalf("terminal adapter got %v, want RecoverProcesses", pt)
+		}
+	default:
+		t.Fatal("recoverHarnesses did not run non-chat Terminal adapter while home was held")
+	}
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if d.home.WaitActive(canceledCtx) {
+		t.Fatal("Home.WaitActive returned true on canceled context while held")
+	}
+
+	waitDone := make(chan error, 1)
+	go func() {
+		if !d.home.WaitActive(context.Background()) {
+			waitDone <- errors.New("WaitActive returned false unexpectedly")
+			return
+		}
+		waitDone <- d.store.RequeueOutpostCopy("outpost-1")
+	}()
+	select {
+	case err := <-waitDone:
+		t.Fatalf("Home.WaitActive unblocked before Home.Resume (err=%v)", err)
+	default:
+	}
+
+	d.releaseMoveHold()
+
+	select {
+	case err := <-waitDone:
+		if err != nil {
+			t.Fatalf("store write immediately after Home.WaitActive woke failed: %v", err)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("Home.WaitActive did not wake on Home.Resume")
+	}
+	select {
+	case pt := <-chatAdapter.recovered:
+		if pt != harness.RecoverProcesses {
+			t.Fatalf("Home.Resume recovered chat with %v, want RecoverProcesses", pt)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("Home.Resume did not recover deferred ChatAdapter")
 	}
 }

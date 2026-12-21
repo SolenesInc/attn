@@ -209,8 +209,21 @@ func (d *Daemon) startHarnesses(ctx context.Context) {
 }
 
 func (d *Daemon) recoverHarnesses(ctx context.Context, point harness.RecoverPoint) {
-	for _, a := range d.adapters() {
-		a.Recover(ctx, point)
+	for _, h := range d.harnesses() {
+		for kind, a := range h.Adapters() {
+			if kind == harness.Chat && point == harness.RecoverProcesses && d.homeMoveIdle() != "" {
+				continue
+			}
+			a.Recover(ctx, point)
+		}
+	}
+}
+
+func (d *Daemon) recoverChatHarnesses(ctx context.Context) {
+	for _, h := range d.harnesses() {
+		if a := h.Adapter(harness.Chat); a != nil {
+			a.Recover(ctx, harness.RecoverProcesses)
+		}
 	}
 }
 

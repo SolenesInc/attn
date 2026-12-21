@@ -23,6 +23,9 @@ func (d *Daemon) unsubscribeAskTerminalSettling() {
 }
 
 func (d *Daemon) kickAskTerminalSettling() {
+	if d.homeMoveIdle() != "" {
+		return
+	}
 	if !d.askTerminalsUnsettled.CompareAndSwap(false, true) {
 		return
 	}
@@ -34,6 +37,9 @@ func (d *Daemon) kickAskTerminalSettling() {
 }
 
 func (d *Daemon) settleAskTerminals() {
+	if d.homeMoveIdle() != "" {
+		return
+	}
 	held, err := d.store.TerminalsOfClosedAsks()
 	defer func() { pausepoint.Done(pausepoint.AskTerminalsSettled, err) }()
 	if err != nil {
@@ -159,6 +165,9 @@ func (d *Daemon) clearMoveCheckTerminalPending(id protocol.TerminalID) {
 }
 
 func (d *Daemon) settleStartupMoveCheckTerminals() {
+	if d.homeMoveIdle() != "" {
+		return
+	}
 	held, err := d.store.TerminalsOfAllMoveChecks()
 	if err != nil {
 		d.logf("home move: listing the shells move checks hold at start: %v", err)
@@ -181,6 +190,9 @@ func (d *Daemon) settleStartupMoveCheckTerminals() {
 }
 
 func (d *Daemon) kickMoveCheckTerminalSettling() {
+	if d.homeMoveIdle() != "" {
+		return
+	}
 	if !d.moveCheckTerminalsUnsettled.CompareAndSwap(false, true) {
 		return
 	}

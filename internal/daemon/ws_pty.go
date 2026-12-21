@@ -507,6 +507,9 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 }
 
 func (d *Daemon) reviveRecoverableAgents(host string) {
+	if !d.runsHomeRole() {
+		return
+	}
 	pausepoint.At(pausepoint.RecoverableAgentsReviving)
 	for _, session := range d.store.List("") {
 		if d.hasLaunch(session.ID) {

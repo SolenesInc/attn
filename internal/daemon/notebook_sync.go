@@ -1095,6 +1095,9 @@ func (d *Daemon) receiveNotebookSyncReport(ctx context.Context, msg protocol.Not
 func (d *Daemon) pushNotebookVerdicts(ctx context.Context, run *outpostDial, conn *bridge.Conn) {
 	var sent *protocol.OutpostNotebook
 	for ctx.Err() == nil {
+		if !d.home.WaitActive(ctx) {
+			return
+		}
 		r := &d.outposts
 		r.mu.Lock()
 		if r.changed == nil {
