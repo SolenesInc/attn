@@ -135,22 +135,26 @@ func (d *Daemon) loadAttentionLog(homeCtx context.Context) bool {
 	d.home.attention.judged = judged
 	d.home.attention.waits = waits
 	d.home.attention.finished = finished
+	var stateSessions []protocol.SessionID
+	for _, entry := range surfaced {
+		d.home.attention.surfaceLocked(entry)
+		stateSessions = append(stateSessions, entry.Session)
+	}
+	for _, notice := range dispatcherNotices {
+		d.awaitDispatcherLocked(notice)
+	}
+	for session, agent := range finished {
+		if agent.mark != nil {
+			stateSessions = append(stateSessions, session)
+		}
+	}
 	d.home.attention.mu.Unlock()
 	if homeCtx.Err() != nil {
 		return false
 	}
-	var stateFacts []bus.Event
-	for _, entry := range surfaced {
-		d.home.attention.surface(entry)
-		stateFacts = append(stateFacts, d.sessionStateChangedEvent(entry.Session))
-	}
-	for _, notice := range dispatcherNotices {
-		d.awaitDispatcher(notice)
-	}
-	for session, agent := range finished {
-		if agent.mark != nil {
-			stateFacts = append(stateFacts, d.sessionStateChangedEvent(session))
-		}
+	stateFacts := make([]bus.Event, len(stateSessions))
+	for i, session := range stateSessions {
+		stateFacts[i] = d.sessionStateChangedEvent(session)
 	}
 	d.publishFacts(stateFacts)
 	for verdict := range pending {

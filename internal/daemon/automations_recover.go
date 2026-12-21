@@ -55,7 +55,7 @@ func (d *Daemon) recoverAutomationsAtStart(homeCtx context.Context) bool {
 		select {
 		case <-d.home.gitHubHostsKnown:
 		case <-homeCtx.Done():
-			return d.home.Held() || d.home.Yielded() || !d.enrollmentStatus().IsHome()
+			return !d.stopping()
 		}
 	}
 	if d.stopping() {

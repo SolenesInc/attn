@@ -578,11 +578,17 @@ func (d *Daemon) Start() error {
 	d.home.Start(d)
 	startupHomeCtx, startupHome := d.home.Context()
 	startupHomeActive := func() bool { return startupHome && startupHomeCtx.Err() == nil }
+	d.setRecovering(true)
+	defer func() {
+		if !startSucceeded {
+			d.setRecovering(false)
+		}
+	}()
 	d.home.Fence(d.store)
 	d.home.emptyDesktops.grace = emptyDesktopGraceFromEnv()
 	d.store.OnEmptyDesktop(d.desktopEmptied)
 	d.initBuiltInModules()
-	if d.home.Active() {
+	if startupHomeActive() {
 		d.listHomeDesktops()
 		d.sweepOrphanSurfaceTiles("")
 	}
@@ -591,7 +597,7 @@ func (d *Daemon) Start() error {
 	if err := d.startEventBus(); err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
-	if d.home.Active() {
+	if startupHomeActive() {
 		d.ensureGardenCollections()
 		if err := d.adoptInlineSeedBodies(); err != nil {
 			return fmt.Errorf("keep seed bodies from an older build: %w", err)
@@ -620,7 +626,7 @@ func (d *Daemon) Start() error {
 	d.applyHeadlessContextWindowCap()
 	d.applyHeadlessTasksMode()
 	pausepoint.At(pausepoint.DaemonEnrollmentLoaded)
-	if d.home.Active() {
+	if startupHomeActive() {
 		d.copyImagesOfAsksOpenedBeforeImagesTravelled()
 	}
 	if d.home.IdleReason() == "" {
@@ -655,19 +661,13 @@ func (d *Daemon) Start() error {
 	d.configureAnalytics()
 	d.configurePhoneAccess()
 	d.recordAnalytics(analytics.StreamSample, "daemon_start", d.run.ID, previous)
-	if d.home.Active() {
+	if startupHomeActive() {
 		d.ensureCrewCollections()
 		d.importCrewHomes()
 		d.ensureChiefs()
 		d.settleHiddenHomeDesktops()
 		d.removeEmptyDesktops()
 	}
-	d.setRecovering(true)
-	defer func() {
-		if !startSucceeded {
-			d.setRecovering(false)
-		}
-	}()
 
 	previousRunSessions := d.storedSessionIDs()
 	if d.home.IdleReason() == "" {
@@ -699,7 +699,7 @@ func (d *Daemon) Start() error {
 	d.life.Go("runDataSets", func() { d.runDataSets(d.life.Done()) })
 	d.life.Go("tileDocumentsHere", func() { d.keepTileDocumentsWatched(d.life.Context(), "", nil) })
 	d.startViewFollows()
-	if d.home.Active() {
+	if startupHomeActive() {
 		d.startModulePrograms()
 	}
 
@@ -842,9 +842,17 @@ func (d *Daemon) Start() error {
 			d.life.Go("reconcileUpdateRun", func() { d.reconcileUpdateRun(updateRunAtStart) })
 		}
 		if startupHomeActive() {
-			d.resumePendingDelegations()
-			d.reviveRecoverableAgents("")
-			d.startAttentionCheckpoints(startupHomeCtx)
+			d.home.activateMu.Lock()
+			if startupHomeActive() {
+				d.resumePendingDelegations()
+			}
+			if startupHomeActive() {
+				d.reviveRecoverableAgents(startupHomeCtx, "")
+			}
+			if startupHomeActive() {
+				d.startAttentionCheckpoints(startupHomeCtx)
+			}
+			d.home.activateMu.Unlock()
 		}
 		d.settleEndedMove()
 	})
@@ -1589,7 +1597,9 @@ func (d *Daemon) runDeferredWorkerReconciliation(maxAttempts int, retryInterval 
 		} else if reconcile.MarkedIdle > 0 || reconcile.MarkedRecoverable > 0 || reconcile.Reaped > 0 {
 			d.logf("deferred worker reconciliation: marked_idle=%d marked_recoverable=%d reaped=%d", reconcile.MarkedIdle, reconcile.MarkedRecoverable, reconcile.Reaped)
 		}
-		d.reviveRecoverableAgents("")
+		if homeCtx, ok := d.home.Context(); ok {
+			d.reviveRecoverableAgents(homeCtx, "")
+		}
 		return
 	}
 }
@@ -1637,8 +1647,8 @@ func (d *Daemon) Stop() {
 
 func (d *Daemon) stop() {
 	d.log("daemon stopping")
-	d.home.Stop()
 	d.life.end()
+	d.home.Stop()
 	if d.listener != nil {
 		d.listener.Close()
 		d.listener = nil

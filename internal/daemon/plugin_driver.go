@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -287,9 +288,9 @@ func (d *Daemon) handlePluginDriverMethod(plugin *pluginConnection, msg jsonRPCM
 		d.resolvePluginDriverRoutes(plugin.name, normalizePluginAgent(params.Agent))
 		d.pushMonitorPolicies()
 		d.publishFact(FactPluginDriverRegistered, plugin.name, nil)
-		d.life.Go("reviveAgentsOfRegisteredDriver", func() {
+		d.home.Spawn(d, "reviveAgentsOfRegisteredDriver", func(homeCtx context.Context) {
 			if !d.isRecovering() {
-				d.reviveRecoverableAgents("")
+				d.reviveRecoverableAgents(homeCtx, "")
 			}
 		})
 		result := pluginDriverRegisterResult{OK: true, ActiveRuns: d.activePluginRuns(plugin.name)}

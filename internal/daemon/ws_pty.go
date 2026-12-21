@@ -506,12 +506,15 @@ func (d *Daemon) reviveSession(sessionID protocol.SessionID, cols, rows int) err
 	return nil
 }
 
-func (d *Daemon) reviveRecoverableAgents(host string) {
-	if !d.home.Active() {
+func (d *Daemon) reviveRecoverableAgents(homeCtx context.Context, host string) {
+	if homeCtx == nil || homeCtx.Err() != nil {
 		return
 	}
 	pausepoint.At(pausepoint.RecoverableAgentsReviving)
 	for _, session := range d.store.List("") {
+		if homeCtx.Err() != nil || d.stopping() {
+			return
+		}
 		if phase := d.sessionLifecyclePhase(session.ID); phase == sessionPhaseLaunching || phase == sessionPhaseClosing {
 			continue
 		}
@@ -519,9 +522,6 @@ func (d *Daemon) reviveRecoverableAgents(host string) {
 			if !d.serverOwns(session.ID) || d.hidden(session.ID) || d.store.GetSessionExit(session.ID) != nil || d.sessionHasLiveWorker(session.ID) {
 				continue
 			}
-		}
-		if d.stopping() {
-			return
 		}
 		if protocol.Deref(session.Host) != host || d.copiedSession(session.ID) || session.Agent == protocol.AgentShellValue || !d.knowsHarness(string(session.Agent)) || d.chat(session) {
 			continue

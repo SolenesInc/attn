@@ -1270,6 +1270,11 @@ func VerifyHomeContextLifecycleAndRoleTransitions(t testing.TB, dir string) {
 	if !d.home.WaitActive(context.Background()) {
 		t.Fatal("Home.WaitActive returned false after re-promotion to Home")
 	}
+	staleCtx, cancelStale := context.WithCancel(context.Background())
+	cancelStale()
+	if !d.recoverAutomationsAtStart(staleCtx) {
+		t.Fatal("recoverAutomationsAtStart(canceledHomeCtx) returned false while daemon not stopping")
+	}
 
 	outpostDir := filepath.Join(dir, "outpost-promote")
 	if err := os.MkdirAll(outpostDir, 0o700); err != nil {

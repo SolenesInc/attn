@@ -312,7 +312,7 @@ func (d *Daemon) updateOutpost(id string, run *outpostDial, state bridge.State, 
 	}
 	r.mu.Unlock()
 	if connected {
-		d.homeReturned(id)
+		d.life.Go("homeReturned", func() { d.homeReturned(id) })
 	}
 	if changed {
 		d.publishFact(FactOutpostChanged, id, nil)
@@ -641,7 +641,7 @@ func (d *Daemon) syncOutpost(ctx context.Context, id string, conn *bridge.Conn) 
 	d.kickAskTerminalSettling()
 	d.kickMoveCheckTerminalSettling()
 	d.kickOutpostInboxes(id)
-	d.home.Spawn(d, "reviveOutpostAgents:"+id, func(context.Context) { d.reviveRecoverableAgents(id) })
+	d.home.Spawn(d, "reviveOutpostAgents:"+id, func(homeCtx context.Context) { d.reviveRecoverableAgents(homeCtx, id) })
 	theme := d.currentTerminalTheme()
 	if err := conn.Call(ctx, bridgeCall, protocol.TerminalThemeMessage{Cmd: protocol.CmdTerminalTheme, Host: id, Foreground: theme.Foreground, Background: theme.Background, Cursor: theme.Cursor, AnsiPalette: theme.ANSIPalette[:]}, nil); err != nil {
 		d.logf("outpost %s theme: %v", id, err)

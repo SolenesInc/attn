@@ -426,7 +426,7 @@ func (d *Daemon) activateHomeSubsystems(homeCtx context.Context) {
 	if homeCtx.Err() != nil {
 		return
 	}
-	d.reviveRecoverableAgents("")
+	d.reviveRecoverableAgents(homeCtx, "")
 	if homeCtx.Err() != nil {
 		return
 	}

@@ -294,12 +294,23 @@ func (d *Daemon) askDispatcher(dispatcher protocol.SessionID, verdict attention.
 }
 
 func (d *Daemon) awaitDispatcher(notice attention.LogEntry) {
+	if !d.home.Active() {
+		return
+	}
+	a := &d.home.attention
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !d.home.Active() {
+		return
+	}
+	d.awaitDispatcherLocked(notice)
+}
+
+func (d *Daemon) awaitDispatcherLocked(notice attention.LogEntry) {
 	delegate, dispatcher, silent := notice.Session, notice.To, notice.SilentSince
 	surface := attention.LogEntry{Session: delegate, Checkpoint: notice.Checkpoint, Verdict: attention.Open, Decider: "rule:dispatcher_silent", Label: notice.Label,
 		Reason: fmt.Sprintf("its dispatcher made no model request within %s of the supervisor's notice: %s", minutesText(attentionNoticeAnswerWindow), notice.Reason)}
 	a := &d.home.attention
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	if asked := a.dispatcherAsks[delegate]; asked != nil {
 		asked.Stop()
 	}
@@ -310,6 +321,9 @@ func (d *Daemon) awaitDispatcher(notice attention.LogEntry) {
 	deadline := latest(notice.At.Add(attentionNoticeAnswerWindow), a.startedAt.Add(attentionNoticeHoldAtStart))
 	asked = d.clock.AfterFuncAt(AttentionNoticeTimer, deadline, func() {
 		d.life.Do("attentionDispatcherNotice", func() {
+			if !d.home.Active() {
+				return
+			}
 			a.mu.Lock()
 			current := a.dispatcherAsks[delegate] == asked
 			if current {
@@ -409,6 +423,10 @@ func minutesText(d time.Duration) string {
 func (a *attentionCheckpoints) surface(entry attention.LogEntry) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.surfaceLocked(entry)
+}
+
+func (a *attentionCheckpoints) surfaceLocked(entry attention.LogEntry) {
 	if a.surfaced == nil {
 		a.surfaced = map[protocol.SessionID]surfacedTurn{}
 	}
