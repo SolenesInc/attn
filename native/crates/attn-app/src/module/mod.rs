@@ -309,21 +309,24 @@ fn sidebar_in_view(state: &State, vis: &crate::visibility::SurfaceVisibility) ->
 
 pub(crate) fn sidebar(state: &State, t: &Tokens) -> Option<El> {
     let screen = sidebar_drawn(state)?;
-    Some(
-        col()
-            .key("module.sidebar")
-            .role("navigation")
-            .label("Sidebar")
-            .w(crate::sidebar::width::of(state))
-            .h_full()
-            .fill(t.bg_panel)
-            .border_sides([0.0, 1.0, 0.0, 0.0], t.border)
-            .child(escape::order(
-                screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
-                sidebar_key(&screen),
-                escape::Last::GiveBack,
-            )),
-    )
+    let islands = crate::desktop::shows_islands(state);
+    let column = col()
+        .key("module.sidebar")
+        .role("navigation")
+        .label("Sidebar")
+        .w(crate::sidebar::width::of(state))
+        .h_full()
+        .fill(t.bg_panel)
+        .border_sides(
+            [0.0, crate::sidebar::line_against_tiles(islands), 0.0, 0.0],
+            t.border,
+        )
+        .child(escape::order(
+            screen.draw(state, &sidebar_key(&screen), "sidebar", Data::Nil, t),
+            sidebar_key(&screen),
+            escape::Last::GiveBack,
+        ));
+    Some(crate::sidebar::frame(state, t, column))
 }
 
 fn tile_screen(facts: &Facts, params: &str) -> Result<Screen, String> {
@@ -458,7 +461,50 @@ fn module_tiles(facts: &Facts) -> impl Iterator<Item = (TileKey, &str)> + '_ {
         })
 }
 
-pub(crate) fn places(state: &State) -> Vec<TileKey> {
+/// The places of module screens to keep. Each initial state from the home empties `facts.modules`
+/// until its `module_source` frames follow one by one in alphabetical order; while a reconnect is
+/// replaying those sources, previously held places stay until their own module arrives (or
+/// `modules_enabled` turns off, the profile changes, or `sidebar.screen` moves away).
+pub(crate) fn held_places(state: &mut State) -> Vec<TileKey> {
+    let selected = state.facts.profiles.selected.clone();
+    let on = enabled(&state.facts);
+    if !on || state.modules.held.0 != selected {
+        state.modules.pending.clear();
+    } else if state.facts.modules.is_empty() && !state.modules.held.1.is_empty() {
+        for key in &state.modules.held.1 {
+            if !state.modules.pending.contains(key) {
+                state.modules.pending.push(key.clone());
+            }
+        }
+    }
+    let mut places = places(state);
+    if !state.modules.pending.is_empty() {
+        let wanted_sidebar = state
+            .facts
+            .settings
+            .get(SIDEBAR_SETTING)
+            .map(|s| s.trim().to_owned());
+        state.modules.pending.retain(|key| {
+            let module = key.tile.split('/').next().unwrap_or("");
+            if state.facts.modules.contains_key(module) {
+                return false;
+            }
+            if key.desktop == SIDEBAR && wanted_sidebar.as_deref() != Some(key.tile.as_str()) {
+                return false;
+            }
+            true
+        });
+        for key in &state.modules.pending {
+            if !places.contains(key) {
+                places.push(key.clone());
+            }
+        }
+    }
+    state.modules.held = (selected, places.clone());
+    places
+}
+
+fn places(state: &State) -> Vec<TileKey> {
     let facts = &state.facts;
     let mut out: Vec<TileKey> = if enabled(facts) {
         (sidebar_screen(facts).map(|s| sidebar_key(&s)).into_iter())
@@ -532,6 +578,8 @@ pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -
 #[derive(Default)]
 pub(crate) struct Feed {
     profile: Option<String>,
+    held: (String, Vec<TileKey>),
+    pending: Vec<TileKey>,
     sessions_at: usize,
     revisions_at: usize,
     desktops_at: usize,
@@ -552,6 +600,7 @@ pub(crate) struct Feed {
     bots_enabled: bool,
     chats_global_at: (usize, usize, u64, u64),
     chats_inputs: BTreeMap<String, app_data::ChatInput>,
+    chief: Option<(String, crate::chief::Phase)>,
     harnesses_at: usize,
     phones_at: usize,
     phones_asked: bool,
@@ -568,6 +617,7 @@ pub(crate) struct Seen<'a> {
     keymap: &'a Arc<crate::Keymap>,
     drag: Option<(String, Option<String>)>,
     chats: Option<BTreeMap<String, Data>>,
+    chief: Option<(String, crate::chief::Phase)>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -668,6 +718,7 @@ impl Feed {
         let current_desktop = facts.current_desktop().map(|d| d.id.clone());
         if sessions_moved
             || at(&facts.desktops) != self.desktops_at
+            || at(&facts.crew) != self.crew_at
             || current_desktop != self.current_desktop
         {
             self.desktops_at = at(&facts.desktops);
@@ -738,9 +789,11 @@ impl Feed {
             self.slice("drag", app_data::drag(seen.drag.as_ref()), &mut changes);
             self.drag = Some(seen.drag);
         }
-        if at(&facts.crew) != self.crew_at {
+        if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);
-            self.slice("crew", app_data::crew(facts), &mut changes);
+            let crew = app_data::crew(facts, seen.chief.as_ref());
+            self.slice("crew", crew, &mut changes);
+            self.chief = seen.chief;
         }
         let bots_on = crate::sidebar::bots::enabled(facts);
         if at(&facts.bots) != self.bots_at || bots_on != self.bots_enabled {
@@ -856,6 +909,7 @@ fn desktops_and_placements(
         .filter(|d| in_profile(facts, &d.profile_id))
         .collect();
     let current = facts.current_desktop().map(|d| d.id.as_str());
+    let listing = crate::sidebar::model::Listing::of(facts);
     let desktops = (ours.iter())
         .map(|d| {
             let fields = BTreeMap::from([
@@ -874,6 +928,10 @@ fn desktops_and_placements(
                     Data::Bool(current == Some(d.id.as_str())),
                 ),
                 ("home".to_owned(), Data::Bool(d.is_home())),
+                (
+                    "listed".to_owned(),
+                    Data::Bool(listing.lists(d, current == Some(d.id.as_str()))),
+                ),
             ]);
             (d.id.clone(), Data::Map(fields))
         })
@@ -1013,6 +1071,9 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
         chats,
+        chief: crate::chief::member(state)
+            .zip(crate::chief::view(state))
+            .map(|(member, view)| (member.id.clone(), view.phase)),
     };
     let changes = state.modules.feed(&state.facts, seen);
     state.modules.chats_global_at = chats_global_key;

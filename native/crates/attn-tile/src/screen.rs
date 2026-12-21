@@ -706,6 +706,38 @@ impl Screen {
             .any(|list| list.shown && !list.clocked.is_empty())
     }
 
+    /// Puts the cursor of the `ui.list` keyed `key` on its first row when it is on none of its
+    /// rows, as the screen hands that list the keyboard.
+    pub(crate) fn cursor_into(&self, key: &str) {
+        let mut lists = self.lists.borrow_mut();
+        for list in lists.iter_mut() {
+            let Some(shows) = (list.drawn.iter())
+                .find(|(drawn, _, _)| drawn == key)
+                .map(|(_, shows, _)| shows.clone())
+            else {
+                continue;
+            };
+            let keys = list.keys_in(&shows);
+            let Some(first) = keys.first() else {
+                return;
+            };
+            if list
+                .cursor
+                .as_ref()
+                .is_some_and(|cursor| keys.contains(cursor))
+            {
+                return;
+            }
+            for row in list.cursor.iter().chain([first]) {
+                *list.versions.entry(row.clone()).or_default() += 1;
+            }
+            list.cursor = Some(first.clone());
+            drop(lists);
+            self.moved();
+            return;
+        }
+    }
+
     /// Keeps the keyboard with a kept list whose focused `ui.list` emptied.
     pub(crate) fn keep_keyboard(&self, tx: &mut Tx) {
         let focused = tx.focused().map(str::to_owned);

@@ -44,9 +44,9 @@ return {
 - Do not require `@attn/tile` (that is for views; `apply` refuses it). Use `attn.box()` for layout size (treat `0, 0` before first layout as wide). Per-frame motion uses `attn.everyFrame(true)` with exported `frame(dt)`: return `true` only when parts must rebuild (`nil` or `false` updates canvases and `ui.live` values without rebuilding parts). `task.wait(seconds)` and `task.delay(seconds, fn)` are for waiting.
 - `attn.run(command, args)` runs only from the user's own act (press, key/typed text, submit, paste, menu pick, drop, or link press — not `frame`, `reappear`, hover, `onFocus`, drag move, or scroll) and returns `{ outcome, reason, run }`. A handler may run at most one command or write first; once `attn.run` answers, the handler may only call `data.put` and `data.remove` (any number of times, sequentially). On the phone only `agent.open` runs; other commands return `refused`.
 - Bind `Escape` in a screen only while it has somewhere to go back to (such as closing a detail view), so `Escape` still lets the user leave the tile.
-- Give every `ui.keys` a `key` (required by `apply`). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing).
+- Give every `ui.keys` a `key` (required by `apply`). Keys are scoped to each screen drawing (`attn.focus`, `attn.scrollIntoView`, and overlay `anchor` act only on the calling drawing). `attn.focus(key)` on a `ui.list` puts its cursor on its first row unless it is already on one of its rows. A `ui.keys` hears unbound typed keys in `onText` (`{ text, paste }`), including while a `ui.list` inside holds focus, so typing on a list can feed a field with `attn.appendText(key, text)` and `attn.focus(key)`. Neither `attn.setText` nor `attn.appendText` runs the field's `onChange`; read `attn.text(key)` for the updated text.
 - Each tile keeps its own `attn.subject()` for life, along with separate field drafts and list cursors.
-- In a sidebar screen, put the main agent list first so attention-queue shortcuts (⌘↓ / ⌘↑) walk it.
+- In a sidebar screen, put the main agent list first so attention-queue shortcuts (⌘↓ / ⌘↑) walk it. A sidebar screen draws inside attn's sidebar frame (with its resize edge) in the attention queue flow only, and keeps its state across flow switches and daemon reconnects.
 - The phone omits desktop-only `attn.*` data (listed under "On the desktop only" in `attn module guide types`), so handle `nil` or empty values if the screen also shows on the phone.
 
 ## attn's elements in a screen
@@ -54,7 +54,8 @@ return {
 `attn module guide types` lists every prop and signature; the non-obvious constraints are below:
 
 - `ui.popover`: draws in attn's own panel, so give its child no fill, border, or shadow. Give a popover holding a `ui.field` an explicit `w`. Set `onDismiss` for menus/dialogs so Escape or an outside click closes it; omit `onDismiss` on hover peeks.
-- `ui.menu`: takes `items` of `{ key, label, detail, icon }` or `{ separator = true }`.
+- `ui.menu`: takes `width` (minimum width in points, 190 by default) and `items` of `{ key, label, detail, icon?, glyph? }` (`glyph` draws a text mark in place of `icon`) or `{ separator = true }`.
+- `ui.icon`: draws attn's icons by name, including delegation role marks `role-search`, `role-diamond`, `role-code`, `role-arrow`, `role-list`, `role-bug`, `role-spark`, `role-circle`, `role-layers`, and `role-chain`.
 - `ui.drop`: takes tile drops in a sidebar screen (`desktop` id). Read `attn.drag` (`from`, `to`) while a drag is active to highlight source and target.
 - `ui.logo`: omit `state` (or pass `"launching"`) for no status ring.
 - `ui.field`: state persists across module reloads by `(screen, key)`. With `lines = n`, Return inserts a newline and Cmd/Ctrl+Return calls `onSubmit`. To keep a draft when a command is refused, omit `clears` and call `attn.setText(key, "")` only when `outcome == "ok"`. Pasted images fire `onPaste` with `{ kind = "image", width, height, src }` (saved under `ATTN_MODULE_FILES`, or `{ error }` over 20 MB); pass `src` to `ui.image` or a module command (commands wait for pasted uploads before running).

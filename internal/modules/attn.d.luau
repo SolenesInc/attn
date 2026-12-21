@@ -41,6 +41,7 @@ export type Desktop = {
 	id: string, -- what attn.run("desktop.goTo", { id }) takes
 	name: string, -- the title attn's sidebar shows
 	home: boolean, -- true for the profile's home desktop
+	listed: boolean, -- true for a desktop attn's sidebar lists, as its desktop strip does
 	current: boolean, -- true for the desktop the app shows
 	order_key: string, -- sorts desktops in the order attn's sidebar uses
 	slot: number, -- the desktop's number key, 0 when it has none
@@ -53,6 +54,7 @@ export type Shown = {
 export type Crew = {
 	name: string,
 	chief: boolean, -- true for the profile's Chief
+	phase: string?, -- the Chief's alone: unconfigured, configuring, starting, in_session, closing or between_sessions
 	session: string?, -- the member's session while it is in session
 }
 
@@ -281,6 +283,9 @@ declare attn: {
 	-- An error while drawing. To keep a refused command's text, leave clears out and call
 	-- setText(key, "") once the outcome is ok.
 	setText: (key: string, text: string) -> boolean,
+	-- Adds text at the end of the ui.field keyed key, the caret after it and nothing selected, on
+	-- setText's terms, and returns whether it did.
+	appendText: (key: string, text: string) -> boolean,
 	canvas: (key: string) -> Canvas, -- the drawing of the screen's ui.canvas part with that key (at most 16 canvases)
 	everyFrame: (on: boolean) -> (), -- while on and the screen is shown, calls exported frame(dt); return true only when parts must rebuild
 	keyHeld: (name: string) -> boolean, -- true while a key listed in ui.keys is held and the screen has focus (case-insensitive)
@@ -312,7 +317,7 @@ declare ui: {
 	drag: (props: Props, children: { Child }?) -> any, -- { onDrag = fn(e) }: makes its child draggable
 	canvas: (props: Props) -> any, -- { key, onPointer }: shows the drawing of attn.canvas(key)
 	popover: (props: Props, children: { Child }?) -> any, -- { key, anchor, open, side, align, gap, w, label, onHover, onDismiss }: draws its children in attn's own panel beside anchor, so its child takes no fill, border or shadow of its own
-	menu: (props: Props) -> any, -- { key, anchor, open, align, label, title, items, note, onPick, onDismiss }: attn's row menu
+	menu: (props: Props) -> any, -- { key, anchor, open, align, width, label, title, items, note, onPick, onDismiss }: attn's row menu
 	drop: (props: Props, children: { Child }?) -> any, -- { key, desktop }: a tile let go over it moves to that desktop
 	logo: (props: Props) -> any, -- { harness, state, label }: a harness's logo in the ring of an agent's state
 	field: (props: Props) -> any, -- { key, label, placeholder, lines, clears, onChange, onSubmit, onPaste, keys, whenEmpty, onKey, onFocus }: attn's text field, of one line or of lines = n

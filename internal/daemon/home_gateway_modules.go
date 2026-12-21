@@ -12,7 +12,7 @@ import (
 	"github.com/victorarias/attn/internal/setting"
 )
 
-const homeGatewayModulesAPI = 29
+const homeGatewayModulesAPI = 30
 
 // desktopShortcutSlots is the number of desktops a shortcut reaches, as the desktop app numbers them.
 const desktopShortcutSlots = 9
