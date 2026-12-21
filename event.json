@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: bus hold during conversation move",
+  "at": "2026-12-21T23:17:06.405Z",
+  "repairs": "0478225613"
+}
