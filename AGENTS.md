@@ -19,7 +19,7 @@ attn runs all day, every day: memory that creeps or CPU burned while idle is a d
 - Before adding a lock, retry, or race guard, find why the two operations collide and remove the shared state or split ownership.
 - The daemon owns application state; the native app owns rendering.
 - Modules are a set of primitives that give attn functionality. When you extend or change them, build primitives that any module can use, built-in or not, with modules as a whole in view, and then use them in your work. Never add one that serves a single feature.
-- Never determine whether the composer holds text; no behavior depends on it. Detecting typing activity is fine.
+- Never determine whether the terminal composer holds text. No behavior depends on it. Detecting typing activity is fine.
 - Everything belongs to one profile for life. Items in one profile do not exist in another and must never leak across profiles.
 - Production `attn daemon stop` does not drain (no signal handler; SIGTERM exits immediately, SIGKILL after 5 s). Never rely on work finishing during stop.
 - Land riskier changes behind `feature(...)` in `internal/setting`.
