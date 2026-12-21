@@ -80,7 +80,8 @@ impl Tree {
         tree
     }
 
-    fn rebuild(&mut self, kept: &Kept) {
+    fn rebuild(&mut self, kept: &Kept) -> Vec<String> {
+        let was: HashSet<String> = self.at.keys().cloned().collect();
         self.at.clear();
         self.children.clear();
         if let Some(Data::Map(nodes)) = kept.get(&self.nodes) {
@@ -102,14 +103,16 @@ impl Tree {
             .chain([ROOT.to_owned()])
             .map(|id| (id, next))
             .collect();
+        was.into_iter()
+            .filter(|id| !self.at.contains_key(id))
+            .collect()
     }
 
-    fn touched(&mut self, kept: &Kept, touched: &Touched) {
+    fn touched(&mut self, kept: &Kept, touched: &Touched) -> Vec<String> {
         let mut ids: Vec<&str> = Vec::new();
         for path in &touched.paths {
             if self.nodes.starts_with(path) {
-                self.rebuild(kept);
-                return;
+                return self.rebuild(kept);
             }
             if path.len() > self.nodes.len() && path.starts_with(&self.nodes) {
                 ids.push(&path[self.nodes.len()]);
@@ -118,15 +121,16 @@ impl Tree {
         ids.retain(|id| *id != ROOT);
         ids.sort_unstable();
         ids.dedup();
-        self.refresh(kept, &ids);
+        self.refresh(kept, &ids)
     }
 
     /// Places each node of `ids` as the kept data holds it now, and sorts each list of siblings
     /// it changed once, so a frame that re-places a whole lane costs one sort, not one per node.
-    fn refresh(&mut self, kept: &Kept, ids: &[&str]) {
+    fn refresh(&mut self, kept: &Kept, ids: &[&str]) -> Vec<String> {
         let mut gone: HashMap<String, HashSet<String>> = HashMap::new();
         let mut came: Vec<(String, String, String)> = Vec::new();
         let mut drawn: Vec<String> = Vec::new();
+        let mut removed: Vec<String> = Vec::new();
         let mut path = self.nodes.clone();
         path.push(String::new());
         for &id in ids {
@@ -147,6 +151,7 @@ impl Tree {
                     None => {
                         self.at.remove(id);
                         self.version.remove(id);
+                        removed.push(id.to_owned());
                     }
                 }
             }
@@ -175,6 +180,7 @@ impl Tree {
         for id in lists.iter().chain(&drawn) {
             self.touch(id);
         }
+        removed
     }
 
     /// Moves the version of `id` and of every node above it, up to the surface itself.
@@ -259,12 +265,24 @@ pub(crate) struct Surfaces {
 }
 
 impl Surfaces {
-    pub(crate) fn touched(&mut self, kept: &Kept, touched: &Touched) {
-        for tree in self.trees.values_mut() {
-            tree.touched(kept, touched);
+    pub(crate) fn touched(&mut self, kept: &Kept, touched: &Touched) -> Vec<String> {
+        let mut removed = Vec::new();
+        for (surface, tree) in &mut self.trees {
+            let gone = tree.touched(kept, touched);
+            if !gone.is_empty() {
+                let from = surface.join(".");
+                for id in gone {
+                    removed.push(format!("{from}/{id}"));
+                }
+            }
         }
         let trees = &self.trees;
         self.runs.retain(|(surface, id), _| {
+            trees
+                .get(surface)
+                .is_some_and(|tree| tree.at.contains_key(id))
+        });
+        self.typed.retain(|(surface, id), _| {
             trees
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
@@ -294,6 +312,7 @@ impl Surfaces {
                 .get(surface)
                 .is_some_and(|tree| tree.at.contains_key(id))
         });
+        removed
     }
 
     fn set_key_handler(&self, surface: &Path, id: &str, handler: Option<KeyHandler>) {
@@ -391,7 +410,7 @@ impl Surfaces {
             .take_while(|(key, _)| key.starts_with(prefix))
             .map(|(key, field)| {
                 let mut h = DefaultHasher::new();
-                field.edit.hash(&mut h);
+                field.hash(&mut h);
                 (key[prefix.len()..].to_owned(), h.finish())
             })
             .collect();
@@ -725,9 +744,8 @@ impl<S: 'static> Walk<'_, S> {
                 doors.borrow_mut().fields.insert(key.clone(), field);
             })
         });
-        let left = fields.map(|fields| -> Hook<S> {
-            Rc::new(move |s: &mut S| fields(s).edit(&tile, &key).focused = false)
-        });
+        let left = fields
+            .map(|fields| -> Hook<S> { Rc::new(move |s: &mut S| fields(s).blur(&tile, &key)) });
         FieldParts {
             shown,
             edit,
@@ -1394,6 +1412,16 @@ fn dispatch_action(
     {
         return;
     }
+    let submitted = (event == "submit" && !clears)
+        .then(|| {
+            doors
+                .borrow()
+                .fields
+                .get(&format!("{from}/{id}"))
+                .map(|field| field.typed)
+        })
+        .flatten()
+        .filter(|&typed| typed > 0);
     let held = match event {
         "change" => fields
             .iter()
@@ -1433,11 +1461,18 @@ fn dispatch_action(
         let run =
             (outcome != "ok").then(|| Run::Refused(reason.unwrap_or_else(|| outcome.to_owned())));
         screen.surfaces_mut().set_run(&surface, &id, run);
-        if clears && outcome == "ok" {
-            doors_done
-                .borrow_mut()
-                .cleared
-                .push((tile, format!("{from}/{id}")));
+        if outcome == "ok" {
+            if clears {
+                doors_done
+                    .borrow_mut()
+                    .cleared
+                    .push((tile, format!("{from}/{id}")));
+            } else if let Some(typed) = submitted {
+                doors_done
+                    .borrow_mut()
+                    .settled
+                    .push((tile, format!("{from}/{id}"), typed));
+            }
         }
         if let Some(keyed) = keyed.filter(|_| outcome == "ok") {
             doors_done.borrow_mut().focus = Some((keyed, true));

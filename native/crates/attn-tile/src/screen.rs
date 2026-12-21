@@ -643,9 +643,9 @@ impl Screen {
     /// Takes the paths a change of kept data touched: the items they affect wait to be placed
     /// again, the rows that read them are built again, and the screen draws again when its
     /// last render read one of them, a path under it or a path above it.
-    pub(crate) fn touched(&self, touched: &Touched) {
+    pub(crate) fn touched(&self, touched: &Touched) -> Vec<String> {
         if touched.paths.is_empty() {
-            return;
+            return Vec::new();
         }
         let kept = self.shared.kept.borrow();
         let mut moved = (touched.paths.iter()).any(|path| {
@@ -669,10 +669,11 @@ impl Screen {
             moved |= !affected.is_empty() || !redraw.is_empty();
             list.waiting.extend(affected);
         }
-        self.surfaces.borrow_mut().touched(&kept, touched);
+        let removed = self.surfaces.borrow_mut().touched(&kept, touched);
         if moved {
             self.moved();
         }
+        removed
     }
 
     /// Makes the items whose order asked about a time that has now passed wait to be placed, and

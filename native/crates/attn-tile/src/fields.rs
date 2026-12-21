@@ -44,8 +44,25 @@ impl Fields {
             .is_none_or(|field| field.edit.text.is_empty())
     }
 
-    pub(crate) fn forget_one(&mut self, name: &str, key: &str) {
-        self.0.remove(&(name.to_owned(), key.to_owned()));
+    pub(crate) fn blur(&mut self, name: &str, key: &str) {
+        if let Some(field) = self.0.get_mut(&(name.to_owned(), key.to_owned())) {
+            field.edit.focused = false;
+        }
+    }
+
+    pub(crate) fn settle(&mut self, name: &str, key: &str, typed: u64) -> bool {
+        let Some(field) = self.0.get_mut(&(name.to_owned(), key.to_owned())) else {
+            return false;
+        };
+        if field.typed == 0 || field.typed != typed {
+            return false;
+        }
+        field.typed = 0;
+        true
+    }
+
+    pub(crate) fn forget_one(&mut self, name: &str, key: &str) -> bool {
+        self.0.remove(&(name.to_owned(), key.to_owned())).is_some()
     }
 
     pub(crate) fn of(&self, name: &str) -> BTreeMap<String, Field> {

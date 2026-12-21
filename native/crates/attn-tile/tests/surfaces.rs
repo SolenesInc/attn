@@ -187,10 +187,10 @@ fn input<'a>(node: &'a serde_json::Value, name: &str) -> Option<&'a serde_json::
         .find_map(|child| input(child, name))
 }
 
-/// The text the field of `tile` draws, and whether it holds the keyboard.
-fn drawn_input(window: &Window, tile: &str) -> (String, bool) {
+/// The text the field `id` of `tile` draws, and whether it holds the keyboard.
+fn drawn_field(window: &Window, tile: &str, id: &str) -> (String, bool) {
     let tree = window.rt.accessibility_json();
-    let name = format!("{tile}/kanban.board/todo.new");
+    let name = format!("{tile}/kanban.board/{id}");
     let node = input(&tree, &name).unwrap_or_else(|| panic!("no field {name}"));
     let focused = node["states"]
         .as_array()
@@ -199,6 +199,11 @@ fn drawn_input(window: &Window, tile: &str) -> (String, bool) {
         node["value"].as_str().unwrap_or_default().to_owned(),
         focused,
     )
+}
+
+/// The text the field of `tile` draws, and whether it holds the keyboard.
+fn drawn_input(window: &Window, tile: &str) -> (String, bool) {
+    drawn_field(window, tile, "todo.new")
 }
 
 /// Rune keeps one drag for the whole process, across windows, so tests that press or drag take
@@ -300,6 +305,110 @@ fn a_field_takes_the_programs_value_only_while_the_person_is_not_in_it() {
     window.rt.pointer_up(x + 4.0, y + 4.0);
     window.frames(3);
     assert_eq!(drawn_input(&window, "board"), ("second".to_owned(), false));
+}
+
+fn press_return(window: &mut Window) {
+    window.rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::default(),
+    });
+    window.frames(2);
+}
+
+#[test]
+fn a_field_takes_the_programs_new_value_after_submit_or_removal() {
+    let _turn = pointer();
+    let mut window = boards(&["board"]);
+    let details_field = |value: &str| {
+        node(
+            "details.title",
+            "field",
+            "doing",
+            "z",
+            map(&[
+                ("placeholder", Data::from("Title")),
+                ("value", Data::from(value)),
+                ("actions", map(&[("submit", Data::from("rename"))])),
+            ]),
+        )
+    };
+    let mut changes = start();
+    changes.push(details_field("Write the changelog"));
+    apply(&mut window, changes);
+    assert_eq!(
+        drawn_field(&window, "board", "details.title"),
+        ("Write the changelog".to_owned(), false)
+    );
+
+    press_at(&mut window, "board/kanban.board/details.title");
+    end_of_line(&mut window);
+    type_text(&mut window, "!");
+    press_return(&mut window);
+    let mut runs = calls(&mut window);
+    assert_eq!(runs.len(), 1);
+    let run = runs.remove(0);
+    assert_eq!(run.command, "rename");
+    let Data::Map(args) = &run.args else {
+        panic!("args are a map: {:?}", run.args)
+    };
+    assert_eq!(args.get("text"), Some(&Data::from("Write the changelog!")));
+
+    window.update(|_| run.outcome.ok());
+    window.frames(3);
+
+    let (x, y, _, _) = bounds(&window, "board/kanban.board/todo");
+    window.rt.pointer_down(x + 4.0, y + 4.0);
+    window.rt.pointer_up(x + 4.0, y + 4.0);
+    window.frames(2);
+    apply(&mut window, vec![details_field("Fix the flaky test")]);
+    assert_eq!(
+        drawn_field(&window, "board", "details.title"),
+        ("Fix the flaky test".to_owned(), false),
+        "after a submitted edit, opening another card shows that card's title"
+    );
+
+    press_at(&mut window, "board/kanban.board/details.title");
+    press_return(&mut window);
+    let mut runs = calls(&mut window);
+    assert_eq!(runs.len(), 1);
+    let run = runs.remove(0);
+    let Data::Map(args) = &run.args else {
+        panic!("args are a map: {:?}", run.args)
+    };
+    assert_eq!(
+        args.get("text"),
+        Some(&Data::from("Fix the flaky test")),
+        "Return on the second card does not rewrite it with the first card's title"
+    );
+    window.update(|_| run.outcome.ok());
+    window.frames(2);
+
+    end_of_line(&mut window);
+    type_text(&mut window, " v2");
+    press_return(&mut window);
+    let mut runs = calls(&mut window);
+    assert_eq!(runs.len(), 1);
+    let run = runs.remove(0);
+    type_text(&mut window, " draft");
+    window.update(|_| run.outcome.ok());
+    window.frames(3);
+    window.rt.pointer_down(x + 4.0, y + 4.0);
+    window.rt.pointer_up(x + 4.0, y + 4.0);
+    window.frames(2);
+    apply(&mut window, vec![details_field("Fix the flaky test v2")]);
+    assert_eq!(
+        drawn_field(&window, "board", "details.title"),
+        ("Fix the flaky test v2 draft".to_owned(), false),
+        "typing added while a submit was in flight is not overwritten on ok"
+    );
+
+    apply(&mut window, vec![Change::remove(at("details.title"))]);
+    apply(&mut window, vec![details_field("Ship it")]);
+    assert_eq!(
+        drawn_field(&window, "board", "details.title"),
+        ("Ship it".to_owned(), false),
+        "removing a field node forgets its unsubmitted text"
+    );
 }
 
 fn bounds(window: &Window, key: &str) -> (f32, f32, f32, f32) {

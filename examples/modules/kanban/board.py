@@ -137,16 +137,16 @@ def details_node(card_id):
     notes = card.get("notes", {})
     subs = card.get("subtasks", {})
     children = [
-        {"id": "details.title", "k": "field", "p": {"value": card["title"], "placeholder": "Title, with #tags", "actions": {"submit": "rename"}}},
-        {"id": "details.due", "k": "field", "p": {"value": card.get("due", ""), "placeholder": "Due: YYYY-MM-DD, today, tomorrow or a weekday", "actions": {"submit": "due"}}},
+        {"id": f"details.{card_id}.title", "k": "field", "p": {"value": card["title"], "placeholder": "Title, with #tags", "actions": {"submit": "rename"}}},
+        {"id": f"details.{card_id}.due", "k": "field", "p": {"value": card.get("due", ""), "placeholder": "Due: YYYY-MM-DD, today, tomorrow or a weekday", "actions": {"submit": "due"}}},
         {"id": "details.subtasks", "k": "col", "p": {"head": "Subtasks", "gap": "small"}, "c": [
             *[{"id": f"details.sub.{key}", "k": "check", "p": {"label": sub["text"], "checked": sub.get("done", False), "actions": {"change": "tick"}}}
               for key, sub in sorted(subs.items())],
-            {"id": "details.sub.new", "k": "field", "p": {"placeholder": "+ Add subtask", "clears": True, "actions": {"submit": "subtask"}}},
+            {"id": f"details.{card_id}.sub.new", "k": "field", "p": {"placeholder": "+ Add subtask", "clears": True, "actions": {"submit": "subtask"}}},
         ]},
         {"id": "details.notes", "k": "col", "p": {"head": "Notes", "gap": "small"}, "c": [
             *[{"id": f"details.note.{key}", "k": "text", "p": {"text": text}} for key, text in sorted(notes.items())],
-            {"id": "details.note.new", "k": "field", "p": {"placeholder": "+ Add a note", "clears": True, "actions": {"submit": "note"}}},
+            {"id": f"details.{card_id}.note.new", "k": "field", "p": {"placeholder": "+ Add a note", "clears": True, "actions": {"submit": "note"}}},
         ]},
         {"id": "details.actions", "k": "row", "p": {"gap": "small"}, "c": [
             {"id": "details.delete", "k": "button", "p": {"label": "Delete card", "look": "danger", "actions": {"press": "delete"}}},
@@ -180,8 +180,14 @@ def card_named(args):
     card_id = args.get("card") or args.get("dragged") or args.get("id")
     if card_id in cards:
         return card_id
-    if isinstance(card_id, str) and card_id.startswith("details.") and opened in cards:
-        return opened
+    if isinstance(card_id, str) and card_id.startswith("details."):
+        parts = card_id.split(".")
+        if len(parts) >= 3:
+            if parts[1] in cards:
+                return parts[1]
+            raise Refused(f"no card {parts[1]}")
+        if opened in cards:
+            return opened
     if isinstance(card_id, str) and card_id.split(".")[0] in cards:
         return card_id.split(".")[0]
     raise Refused(f"no card {card_id}")

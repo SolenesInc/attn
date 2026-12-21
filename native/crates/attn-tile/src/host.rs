@@ -819,10 +819,22 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         waiting |= still_waiting;
         follow.changed |= placed_any;
         for tile in &tiles {
-            let cleared = std::mem::take(&mut tile.doors.borrow_mut().cleared);
+            let (cleared, settled) = {
+                let mut doors = tile.doors.borrow_mut();
+                (
+                    std::mem::take(&mut doors.cleared),
+                    std::mem::take(&mut doors.settled),
+                )
+            };
             for (name, key) in cleared {
-                self.fields.forget_one(&name, &key);
-                follow.changed = true;
+                if self.fields.forget_one(&name, &key) {
+                    follow.changed = true;
+                }
+            }
+            for (name, key, typed) in settled {
+                if self.fields.settle(&name, &key, typed) {
+                    follow.changed = true;
+                }
             }
         }
         for tile in &tiles {
@@ -894,7 +906,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         let ((), ms) = fences::cpu_ms(|| {
             let touched = self.shared.apply(changes);
             for tile in tiles.values() {
-                tile.screen.touched(&touched);
+                let removed = tile.screen.touched(&touched);
+                if !removed.is_empty() {
+                    let name = tile.name.borrow().clone();
+                    let mut doors = tile.doors.borrow_mut();
+                    for key in removed {
+                        doors.cleared.push((name.clone(), key));
+                    }
+                }
             }
         });
         times.changed(ms);
