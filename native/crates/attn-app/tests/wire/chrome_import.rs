@@ -56,7 +56,7 @@ const SESSION: Row = Row {
     priority: 2,
 };
 
-const ROWS: [Row; 8] = [
+const ROWS: [Row; 9] = [
     SESSION,
     Row {
         host: "shop.test",
@@ -99,6 +99,11 @@ const ROWS: [Row; 8] = [
         host: "news.test",
         name: "news",
         sealed: NEWS,
+        ..SESSION
+    },
+    Row {
+        host: ".doubleclick.net",
+        name: "ad",
         ..SESSION
     },
 ];
@@ -266,6 +271,22 @@ impl Scene {
         for site in sites {
             self.press(&format!("settings.chromium.import.site.{site}"));
         }
+    }
+
+    fn find_site(&mut self, wanted: &str) {
+        self.press("settings.chromium.import.filter");
+        self.world
+            .automate("type", json!({"text": wanted}))
+            .unwrap_or_else(|why| panic!("type {wanted}: {why}"));
+        self.world.settle();
+    }
+
+    fn imported_sites(&mut self) -> Vec<String> {
+        self.press("settings.chromium.import.start");
+        self.work();
+        let given = self.chromium.take_cookies();
+        let sites = given.iter().flat_map(|(_, sites)| sites_of(sites));
+        sites.map(str::to_owned).collect()
     }
 
     fn passwords_asked_for(&self) -> usize {
@@ -474,4 +495,78 @@ fn with_several_chrome_profiles_the_person_picks_one_and_chrome_is_never_written
     assert_eq!(std::fs::read(&store).expect("Chrome's store"), before);
     let beside = std::fs::read_dir(store.parent().expect("a folder")).expect("a folder");
     assert_eq!(beside.count(), 1, "nothing is left beside Chrome's store");
+}
+
+#[test]
+fn select_all_picks_every_site_but_the_trackers_and_clear_unpicks_them() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&[]);
+    assert_eq!(scene.said("start").as_deref(), Some("Import"));
+    assert_eq!(scene.said("select.shown").as_deref(), Some("Select all"));
+    assert!(scene.shows("warning"));
+
+    scene.press("settings.chromium.import.select.shown");
+    assert_eq!(scene.said("start").as_deref(), Some("Import 2 sites"));
+    scene.press("settings.chromium.import.select.clear");
+    assert_eq!(scene.said("start").as_deref(), Some("Import"));
+
+    scene.press("settings.chromium.import.select.shown");
+    assert_eq!(scene.imported_sites(), ["news.test", "shop.test"]);
+}
+
+#[test]
+fn while_a_filter_is_typed_select_picks_only_the_sites_it_shows() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&[]);
+    scene.find_site("news");
+    assert!(!scene.shows("site.shop.test"));
+    assert_eq!(
+        scene.said("select.shown").as_deref(),
+        Some("Select 1 shown")
+    );
+    scene.press("settings.chromium.import.select.shown");
+    assert_eq!(scene.imported_sites(), ["news.test"]);
+}
+
+#[test]
+fn trackers_stay_out_of_the_list_and_of_select_all_until_the_person_shows_them() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&[]);
+    assert!(!scene.shows("site.doubleclick.net"));
+    assert_eq!(scene.said("trackers").as_deref(), Some("Show 1 tracker"));
+    scene.find_site("doubleclick");
+    assert_eq!(
+        scene.said("trackers").as_deref(),
+        Some("Show 1 tracker"),
+        "a tracker the person looks for can still be found"
+    );
+    scene.press("settings.chromium.import.trackers");
+    assert!(scene.shows("site.doubleclick.net") && !scene.shows("trackers"));
+    scene.press("settings.chromium.import.select.shown");
+    assert_eq!(scene.imported_sites(), ["doubleclick.net"]);
+}
+
+#[test]
+fn a_chrome_folder_macos_blocks_is_told_apart_from_a_missing_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let allow = |folder: &Path, mode| {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
+            .expect("change who may read Chrome's folder");
+    };
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    let chrome = scene.chrome.path().to_path_buf();
+    allow(&chrome, 0o000);
+    scene.press("settings.chromium.import.open");
+    allow(&chrome, 0o700);
+    let blocked = scene.said("error").expect("an error");
+    assert!(blocked.contains("macOS blocked attn"), "{blocked}");
+    assert!(
+        blocked.contains("System Settings → Privacy & Security → Files & Folders"),
+        "{blocked}"
+    );
+
+    std::fs::remove_dir_all(&chrome).expect("remove the made-up Chrome");
+    scene.press("settings.chromium.import.open");
+    let missing = scene.said("error").expect("an error");
+    assert!(missing.contains("has no data at"), "{missing}");
 }

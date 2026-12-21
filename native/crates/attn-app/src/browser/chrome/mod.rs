@@ -5,6 +5,8 @@
 mod copy;
 #[cfg(target_os = "macos")]
 mod reader;
+#[cfg(target_os = "macos")]
+mod trackers;
 
 #[cfg(target_os = "macos")]
 pub use copy::{import, profiles, read_sites};
@@ -60,11 +62,12 @@ pub struct ChromeProfile {
 }
 
 /// A registrable domain, such as `example.com`, and how many unexpired cookies it and its
-/// subdomains hold.
+/// subdomains hold. A `tracker` only serves or measures ads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Site {
     pub domain: String,
     pub cookies: usize,
+    pub tracker: bool,
 }
 
 /// How the cookies of one picked site fared.

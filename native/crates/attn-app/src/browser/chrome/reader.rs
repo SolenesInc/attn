@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, Row};
 use serde_json::Value;
 
 use super::super::cookie_key::{CookieKey, DEFAULT_FOLDER, value_for};
+use super::trackers::is_tracker;
 use super::{ChromeCookie, ChromeProfile, Copied, Priority, SameSite, Secret, Site, SiteCookies};
 
 /// Where a profile keeps its cookies: Chromium moved them into `Network` on some platforms.
@@ -15,11 +17,16 @@ const HOST_HASHED: i64 = 24;
 const FROM_1601_TO_1970_MS: i64 = 11_644_473_600_000;
 const SECURE_SCHEME: i64 = 2;
 const COPY_TRIES: usize = 5;
+const BLOCKED: &str = "macOS blocked attn from reading Google Chrome's data. Allow attn in \
+                       System Settings → Privacy & Security → Files & Folders, then try again.";
 const BUSY: &str = "Chrome is saving its cookies. Try again in a moment.";
 
 pub(super) fn profiles(chrome: &Path) -> Result<Vec<ChromeProfile>, String> {
-    let entries = fs::read_dir(chrome)
-        .map_err(|_| format!("Google Chrome has no data at {}.", chrome.display()))?;
+    let entries = fs::read_dir(chrome).map_err(|why| match why.kind() {
+        ErrorKind::PermissionDenied => BLOCKED.to_owned(),
+        ErrorKind::NotFound => format!("Google Chrome has no data at {}.", chrome.display()),
+        _ => format!("attn could not read {}: {why}", chrome.display()),
+    })?;
     let known: Value = fs::read(chrome.join("Local State"))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -55,7 +62,11 @@ pub(super) fn sites(profile: &Path, now_ms: i64) -> Result<Vec<Site>, String> {
     })?;
     Ok(counts
         .into_iter()
-        .map(|(domain, cookies)| Site { domain, cookies })
+        .map(|(domain, cookies)| Site {
+            tracker: is_tracker(&domain),
+            domain,
+            cookies,
+        })
         .collect())
 }
 
@@ -261,9 +272,12 @@ fn copy_still(store: &Path, to: &Path) -> Result<(), String> {
             let _ = fs::remove_file(&copy);
             if stamp.is_some()
                 && let Err(why) = fs::copy(beside(store, part), &copy)
-                && why.kind() != std::io::ErrorKind::NotFound
+                && why.kind() != ErrorKind::NotFound
             {
-                return Err(format!("attn could not copy Chrome's cookies: {why}"));
+                return Err(match why.kind() {
+                    ErrorKind::PermissionDenied => BLOCKED.to_owned(),
+                    _ => format!("attn could not copy Chrome's cookies: {why}"),
+                });
             }
         }
         if stamps() == before {

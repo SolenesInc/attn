@@ -25,9 +25,36 @@ struct Import {
     sites: Option<Vec<Site>>,
     picked: BTreeSet<String>,
     filter: TextEdit,
+    trackers_shown: bool,
     importing: bool,
     imported: Vec<Copied>,
     refused: Option<String>,
+}
+
+impl Import {
+    fn wanted(&self) -> String {
+        self.filter.text.trim().to_lowercase()
+    }
+
+    fn matching(&self, tracker: bool) -> impl Iterator<Item = &Site> {
+        let wanted = self.wanted();
+        (self.sites.iter().flatten())
+            .filter(move |site| site.tracker == tracker && site.domain.contains(&wanted))
+    }
+
+    /// The sites the list shows: those that match the filter, trackers last and only once the
+    /// person asked for them.
+    fn shown(&self) -> impl Iterator<Item = &Site> {
+        let trackers = self.matching(true).filter(|_| self.trackers_shown);
+        self.matching(false).chain(trackers)
+    }
+
+    fn trackers_hidden(&self) -> usize {
+        if self.trackers_shown {
+            return 0;
+        }
+        self.matching(true).count()
+    }
 }
 
 fn import(state: &mut State) -> &mut Import {
@@ -69,6 +96,7 @@ fn read(state: &mut State, from: ChromeProfile) {
     import.sites = None;
     import.picked.clear();
     import.filter = TextEdit::default();
+    import.trackers_shown = false;
     import.refused = asked.err();
 }
 
@@ -87,6 +115,20 @@ pub(crate) fn sites_read(
         Ok(sites) => import.sites = Some(sites),
         Err(why) => import.refused = Some(why),
     }
+}
+
+fn select_shown(state: &mut State, _: &mut Tx) {
+    let import = import(state);
+    let shown: Vec<String> = import.shown().map(|site| site.domain.clone()).collect();
+    import.picked.extend(shown);
+}
+
+fn clear(state: &mut State, _: &mut Tx) {
+    import(state).picked.clear();
+}
+
+fn show_trackers(state: &mut State, _: &mut Tx) {
+    import(state).trackers_shown = true;
 }
 
 fn start(state: &mut State, _: &mut Tx) {
@@ -130,16 +172,13 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
     let none = Import::default();
     let import = state.window.settings.imports.0.get(selected);
     let import = import.unwrap_or(&none);
-    let mut blocks = vec![
-        Prose::hint(
-            format!("{KEY}.about"),
-            format!(
-                "Copy the logins of sites you pick from Google Chrome into {into}'s browser \
-                 tiles, once. Agents that use this browser can act as you on those sites."
-            ),
-        )
-        .build(t),
-    ];
+    let mut about = format!(
+        "Copy the logins of sites you pick from Google Chrome into {into}'s browser tiles, once."
+    );
+    if !import.open {
+        about.push_str(" Agents that use this browser can act as you on those sites.");
+    }
+    let mut blocks = vec![Prose::hint(format!("{KEY}.about"), about).build(t)];
     if import.open {
         blocks.extend(picker(import, t));
     } else {
@@ -187,7 +226,7 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
         );
     }
     match &import.sites {
-        Some(sites) => blocks.extend(sites_field(import, sites, t)),
+        Some(_) => blocks.extend(sites_field(import, t)),
         None if import.from.is_some() && import.refused.is_none() => blocks
             .push(Status::new(format!("{KEY}.reading"), "Reading Chrome's sites…", true).build(t)),
         None => {}
@@ -229,27 +268,30 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
     blocks
 }
 
-fn sites_field(import: &Import, sites: &[Site], t: &Tokens) -> Vec<Block> {
-    let wanted = import.filter.text.trim().to_lowercase();
+fn sites_field(import: &Import, t: &Tokens) -> Vec<Block> {
+    let hidden = import.trackers_hidden();
     let list = List::new(format!("{KEY}.sites"), "Sites with cookies in Chrome").rows(
-        (sites.iter())
-            .filter(|site| site.domain.contains(&wanted))
-            .map(|site| {
-                let domain = site.domain.clone();
-                Check::new(format!("{KEY}.site.{domain}"), domain.clone())
-                    .note(count_of(site.cookies, "cookie", "cookies"))
-                    .checked(import.picked.contains(&domain))
-                    .disabled(import.importing)
-                    .build(t, move |state: &mut State, _: &mut Tx| {
-                        let picked = &mut self::import(state).picked;
-                        if !picked.remove(&domain) {
-                            picked.insert(domain.clone());
-                        }
-                    })
-                    .into()
-            }),
+        import.shown().map(|site| {
+            let domain = site.domain.clone();
+            Check::new(format!("{KEY}.site.{domain}"), domain.clone())
+                .note(count_of(site.cookies, "cookie", "cookies"))
+                .checked(import.picked.contains(&domain))
+                .disabled(import.importing)
+                .build(t, move |state: &mut State, _: &mut Tx| {
+                    let picked = &mut self::import(state).picked;
+                    if !picked.remove(&domain) {
+                        picked.insert(domain.clone());
+                    }
+                })
+                .into()
+        }),
     );
-    let list = list.empty(format!("{KEY}.sites.empty"), "No such site.", None);
+    let none = if hidden > 0 {
+        "Only trackers match."
+    } else {
+        "No such site."
+    };
+    let list = list.empty(format!("{KEY}.sites.empty"), none, None);
     vec![
         Field::new(FILTER, "Sites to import")
             .control(line_box(
@@ -262,6 +304,12 @@ fn sites_field(import: &Import, sites: &[Site], t: &Tokens) -> Vec<Block> {
                 t,
             ))
             .build(t),
+        select_actions(import, hidden, t),
+        Notice::warn(
+            format!("{KEY}.warning"),
+            "Agents can act as you on every site you import.",
+        )
+        .build(t),
         Field::new(
             format!("{KEY}.picked"),
             format!("{} picked", import.picked.len()),
@@ -269,6 +317,43 @@ fn sites_field(import: &Import, sites: &[Site], t: &Tokens) -> Vec<Block> {
         .control(list.scrolling_up_to(SITES_AT_MOST, t))
         .build(t),
     ]
+}
+
+fn select_actions(import: &Import, hidden: usize, t: &Tokens) -> Block {
+    let shown = import.shown().count();
+    let all_picked = import
+        .shown()
+        .all(|site| import.picked.contains(&site.domain));
+    let select = if import.wanted().is_empty() {
+        "Select all".to_owned()
+    } else {
+        format!("Select {shown} shown")
+    };
+    let mut actions = Actions::new(format!("{KEY}.select"))
+        .push(
+            Button::new(select)
+                .disabled(import.importing || all_picked)
+                .on_press_tx(select_shown)
+                .build(t)
+                .key(format!("{KEY}.select.shown")),
+        )
+        .push(
+            Button::new("Clear")
+                .disabled(import.importing || import.picked.is_empty())
+                .on_press_tx(clear)
+                .build(t)
+                .key(format!("{KEY}.select.clear")),
+        );
+    if hidden > 0 {
+        actions = actions.then_end().push(
+            Button::new(format!("Show {}", count_of(hidden, "tracker", "trackers")))
+                .disabled(import.importing)
+                .on_press_tx(show_trackers)
+                .build(t)
+                .key(format!("{KEY}.trackers")),
+        );
+    }
+    actions.build()
 }
 
 fn fared(import: &Import, into: &str, t: &Tokens) -> Vec<Block> {
