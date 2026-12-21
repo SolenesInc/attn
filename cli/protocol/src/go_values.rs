@@ -216,7 +216,6 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "desktop_audio_pack", machine: false, default_on: false },
     Setting { key: "desktop_audio_channels", machine: false, default_on: false },
     Setting { key: "auto_approve_enabled", machine: false, default_on: true },
-    Setting { key: "chat_auto_approve_enabled", machine: false, default_on: true },
     Setting { key: "queue_mode_enabled", machine: false, default_on: false },
     Setting { key: "queue_crew_enabled", machine: false, default_on: false },
     Setting { key: "sidebar_harness_logos_enabled", machine: false, default_on: true },

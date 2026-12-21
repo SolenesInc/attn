@@ -159,7 +159,14 @@ func (s sweep) switcher(script []acpExchange) func(acpLine) (any, bool) {
 			ConfigID string `json:"configId"`
 			Value    string `json:"value"`
 		}
-		if l.Method != "session/set_config_option" || json.Unmarshal(l.Params, &p) != nil || categoryOf(recorded, p.ConfigID) != "model" {
+		if l.Method != "session/set_config_option" || json.Unmarshal(l.Params, &p) != nil {
+			return nil, false
+		}
+		switch categoryOf(recorded, p.ConfigID) {
+		case "mode":
+			return map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"configOptions": s.on(recorded, map[any]string{"mode": p.Value})}}, true
+		case "model":
+		default:
 			return nil, false
 		}
 		if _, swept := s[p.Value]; !swept {

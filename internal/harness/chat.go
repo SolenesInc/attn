@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/victorarias/attn/internal/courier"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/stepclock"
 )
 
@@ -34,6 +35,7 @@ type ChatPart interface {
 	Interrupt(ctx context.Context, s SessionID, request string) error
 	Continue(ctx context.Context, s SessionID) error
 	Model(ctx context.Context, s SessionID, model, effort string) (chosen string, err error)
+	PermissionMode(ctx context.Context, s SessionID, mode protocol.ChatPermissionMode) error
 	Leave(ctx context.Context, s SessionID, to Choice) error
 	Approve(ctx context.Context, s SessionID, call string, a Approval) error
 	Sync(ctx context.Context, s SessionID) error

@@ -1611,6 +1611,9 @@ func (d *Daemon) handleClientMessage(client *wsClient, data []byte) (stages comm
 	case protocol.CmdChatModel:
 		model := msg.(*protocol.ChatModelMessage)
 		d.answerChat(client, model.SessionID, model.RequestID, *model)
+	case protocol.CmdChatPermissionMode:
+		mode := msg.(*protocol.ChatPermissionModeMessage)
+		d.answerChat(client, mode.SessionID, mode.RequestID, *mode)
 	case protocol.CmdChatProviders:
 		m := *msg.(*protocol.ChatProvidersMessage)
 		d.handleChatProviders(client, m, m.RequestID, m.Host, m.Agent)

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "7404437513bf";
+pub const PROTOCOL_VERSION: &str = "a686102a3abb";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -3722,6 +3722,38 @@ impl ChatNoticeRow {
     }
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ChatPermission {
+    pub mode: ChatPermissionMode,
+    #[serde(deserialize_with = "null_as_default")]
+    pub modes: Vec<ChatPermissionMode>,
+}
+pub type ChatPermissionMode = String;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatPermissionModeMessage {
+    pub cmd: String,
+    pub mode: ChatPermissionMode,
+    pub request_id: String,
+    pub session_id: SessionID,
+}
+
+impl Default for ChatPermissionModeMessage {
+    fn default() -> Self {
+        Self {
+            cmd: "chat_permission_mode".to_string(),
+            mode: Default::default(),
+            request_id: Default::default(),
+            session_id: Default::default(),
+        }
+    }
+}
+
+impl ChatPermissionModeMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChatProvider {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -4202,6 +4234,8 @@ pub struct ChatState {
     pub inbox: Option<Vec<ChatQueuedInput>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ChatModelSelection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<ChatPermission>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
     pub status: ChatStatus,

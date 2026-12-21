@@ -3385,6 +3385,35 @@ type ChatNoticeRow struct {
 	Withdrawn []ChatWithdrawnInput `json:"withdrawn,omitempty,omitzero"`
 }
 
+type ChatPermission struct {
+	// Mode corresponds to the JSON schema field "mode".
+	Mode ChatPermissionMode `json:"mode"`
+
+	// Modes corresponds to the JSON schema field "modes".
+	Modes []ChatPermissionMode `json:"modes"`
+}
+
+type ChatPermissionMode string
+
+const ChatPermissionModeAcceptEdits ChatPermissionMode = "accept_edits"
+const ChatPermissionModeAuto ChatPermissionMode = "auto"
+
+type ChatPermissionModeMessage struct {
+	// Cmd corresponds to the JSON schema field "cmd".
+	Cmd string `json:"cmd"`
+
+	// Mode corresponds to the JSON schema field "mode".
+	Mode ChatPermissionMode `json:"mode"`
+
+	// RequestID corresponds to the JSON schema field "request_id".
+	RequestID string `json:"request_id"`
+
+	// SessionID corresponds to the JSON schema field "session_id".
+	SessionID SessionID `json:"session_id"`
+}
+
+const ChatPermissionModeYolo ChatPermissionMode = "yolo"
+
 type ChatProvider struct {
 	// Account corresponds to the JSON schema field "account".
 	Account *string `json:"account,omitempty,omitzero"`
@@ -3779,6 +3808,9 @@ type ChatState struct {
 
 	// Model corresponds to the JSON schema field "model".
 	Model *ChatModelSelection `json:"model,omitempty,omitzero"`
+
+	// Permission corresponds to the JSON schema field "permission".
+	Permission *ChatPermission `json:"permission,omitempty,omitzero"`
 
 	// Since corresponds to the JSON schema field "since".
 	Since *int `json:"since,omitempty,omitzero"`

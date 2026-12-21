@@ -667,10 +667,15 @@ pub(super) fn dock(
             rune::KeyPlatform::current(),
         ))
     });
+    let permission_open = tiles
+        .permission_menu
+        .as_ref()
+        .is_some_and(|m| m.pane == pane && m.session == session);
+    let permission = super::permission::chip((pane, session), chat, permission_open, t);
     let acts = composer_actions(pane, session, chat, talk, waits, t);
     let card = chat_composer_card(
         field(pane, session, talk, waits, bot_name, t),
-        model,
+        model.into_iter().chain(permission).collect(),
         meter,
         acts,
         t,
@@ -1122,6 +1127,12 @@ pub(super) fn run_scoped(
                 composer_key(pane),
                 tx,
             );
+            true
+        }
+        crate::keymap::ScopedCommand::ChatPermissionMode
+            if super::permission::has_a_choice(chat) =>
+        {
+            super::permission::toggle(state, pane, session, tx);
             true
         }
         crate::keymap::ScopedCommand::ChatContinue if ended_unanswered(chat) => {

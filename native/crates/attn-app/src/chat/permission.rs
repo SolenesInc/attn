@@ -1,0 +1,153 @@
+use attn_client::Chat;
+use attn_protocol::{ChatPermission, ChatPermissionModeMessage};
+use attn_ui::Tokens;
+use attn_ui::system::{Size, Trigger, TriggerLook, Type, words};
+use rune::{El, Tx};
+use rune_kit::{Menu, MenuItem, Placement};
+use serde::Deserialize;
+
+use super::talk::composer_key;
+use crate::State;
+use crate::requests::Refused;
+
+pub(super) const YOLO: &str = "yolo";
+
+pub(super) struct PermissionMenu {
+    pub(super) session: String,
+    pub(super) pane: String,
+}
+
+fn label(mode: &str) -> &str {
+    match mode {
+        "accept_edits" => "Accept edits",
+        "auto" => "Auto",
+        YOLO => "YOLO",
+        other => other,
+    }
+}
+
+pub(super) fn of(chat: &Chat) -> Option<ChatPermission> {
+    ChatPermission::deserialize(chat.state()?.get("permission")?).ok()
+}
+
+pub(super) fn has_a_choice(chat: &Chat) -> bool {
+    of(chat).is_some_and(|permission| permission.modes.len() > 1)
+}
+
+pub(super) fn can_go_yolo(chat: &Chat) -> bool {
+    of(chat).is_some_and(|permission| {
+        permission.mode != YOLO && permission.modes.iter().any(|mode| mode == YOLO)
+    })
+}
+
+fn chip_key(pane: &str) -> String {
+    format!("tile.{pane}.chat.permission")
+}
+
+pub(super) fn chip(
+    (pane, session): (&str, &str),
+    chat: &Chat,
+    open: bool,
+    t: &Tokens,
+) -> Option<El> {
+    let permission = of(chat)?;
+    let named = label(&permission.mode).to_owned();
+    let ink = if permission.mode == YOLO {
+        t.warning
+    } else {
+        t.text_primary
+    };
+    let said = words(named.clone(), Type::Body, ink).single_line();
+    if permission.modes.len() < 2 {
+        return Some(
+            said.key(chip_key(pane))
+                .role("group")
+                .label(format!("Permission mode: {named}")),
+        );
+    }
+    let (pane_owned, session_owned) = (pane.to_owned(), session.to_owned());
+    Some(
+        El::from(
+            Trigger::new(chip_key(pane), "Permission mode", said)
+                .look(TriggerLook::Quiet)
+                .size(Size::Compact)
+                .value(named)
+                .open(open)
+                .build(t, move |state: &mut State, tx: &mut Tx| {
+                    toggle(state, &pane_owned, &session_owned, tx)
+                }),
+        )
+        .description(crate::keymap::scoped_label(
+            crate::keymap::ScopedCommand::ChatPermissionMode,
+            rune::KeyPlatform::current(),
+        )),
+    )
+}
+
+pub(super) fn toggle(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
+    if state.window.desk.chats.permission_menu.is_some() {
+        close(state, tx);
+        return;
+    }
+    let chats = &mut state.window.desk.chats;
+    chats.permission_menu = Some(PermissionMenu {
+        session: session.to_owned(),
+        pane: pane.to_owned(),
+    });
+    chats.revision += 1;
+}
+
+fn close(state: &mut State, tx: &mut Tx) {
+    let chats = &mut state.window.desk.chats;
+    if let Some(menu) = chats.permission_menu.take() {
+        chats.revision += 1;
+        tx.focus(composer_key(&menu.pane), false);
+    }
+}
+
+pub(super) fn choose(state: &mut State, session: &str, mode: &str, tx: &mut Tx) {
+    let (session_id, mode) = (session.to_owned(), mode.to_owned());
+    state.act(
+        |request_id| ChatPermissionModeMessage {
+            request_id,
+            session_id,
+            mode,
+            ..ChatPermissionModeMessage::new()
+        },
+        Refused::Prefixed("Could not switch the permission mode"),
+        |_, _, _| {},
+        tx,
+    );
+}
+
+pub(super) fn overlay(state: &State, menu: &PermissionMenu, t: &Tokens, layers: &mut Vec<El>) {
+    let Some(permission) = state
+        .facts
+        .chats
+        .get(&menu.session)
+        .and_then(|chat| of(chat))
+    else {
+        return;
+    };
+    let items = permission.modes.iter().map(|mode| {
+        let (session, picked) = (menu.session.clone(), mode.clone());
+        MenuItem::new(label(mode))
+            .key(format!("{}.{mode}", chip_key(&menu.pane)))
+            .checked(*mode == permission.mode)
+            .on_select_tx(move |state: &mut State, tx: &mut Tx| {
+                close(state, tx);
+                choose(state, &session, &picked, tx);
+            })
+    });
+    items
+        .fold(
+            Menu::new(format!("{}.menu", chip_key(&menu.pane)))
+                .label("Permission mode")
+                .anchor(chip_key(&menu.pane))
+                .placement(Placement::TopStart)
+                .open(true)
+                .on_close_tx(close),
+            Menu::item,
+        )
+        .build(attn_ui::kit(t), layers);
+}

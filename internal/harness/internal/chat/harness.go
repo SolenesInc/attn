@@ -276,10 +276,18 @@ func (h *Harness) Timeline(_ context.Context, s harness.SessionID) (courier.Sour
 	if err != nil {
 		return nil, err
 	}
-	threshold := func(id string, window int64) int64 {
-		return chatdef.CompactThreshold(id, window, h.host.Setting)
-	}
-	return timeline.Source(c.log, string(s), threshold), nil
+	return timeline.Source(c.log, string(s), timeline.Harnesses{
+		CompactThreshold: func(id string, window int64) int64 {
+			return chatdef.CompactThreshold(id, window, h.host.Setting)
+		},
+		Permission: func(id string, picked protocol.ChatPermissionMode) *protocol.ChatPermission {
+			def, known := chatdef.Of(id)
+			if !known {
+				return nil
+			}
+			return &protocol.ChatPermission{Mode: def.PermissionMode(picked), Modes: def.PermissionModes()}
+		},
+	}), nil
 }
 
 func (h *Harness) Rows(ctx context.Context, s harness.SessionID, q harness.RowsQuery) (json.RawMessage, error) {

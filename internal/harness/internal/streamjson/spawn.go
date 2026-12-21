@@ -55,6 +55,7 @@ func (m *mapper) Spawn(ctx context.Context, s chat.Spawning) (chat.Spawn, error)
 		InstructionsInSession: true,
 		ToolsHash:             s.Desired.ToolsHash,
 		DesiredGen:            s.DesiredGen,
+		AgentMode:             o.PermissionMode.Or(""),
 	}
 	return chat.Spawn{Argv: append([]string{l.Command}, l.Args...), Env: l.Env, Dir: l.Dir, Out: w.lines, State: state, Applied: applied}, nil
 }
@@ -82,9 +83,7 @@ func (m *mapper) options(s chat.Spawning, session string) (claudesdk.Options, mo
 	if s.Dir != "" {
 		o.Cwd = claudesdk.Value(s.Dir)
 	}
-	if !claude.SettingsNameAMode(o.Env, s.Dir) {
-		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
-	}
+	o.PermissionMode = claudesdk.Value(def.Modes[def.PermissionMode(s.Desired.PermissionMode)])
 	prompt := claudesdk.SystemPrompt{
 		Type:   claudesdk.SystemPromptPreset,
 		Preset: systemPromptPreset,

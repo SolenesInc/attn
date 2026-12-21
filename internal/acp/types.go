@@ -228,6 +228,7 @@ const CodeAuthRequired = -32000
 // Config option categories attn reads.
 const (
 	CategoryModel        = "model"
+	CategoryMode         = "mode"
 	CategoryThoughtLevel = "thought_level"
 )
 

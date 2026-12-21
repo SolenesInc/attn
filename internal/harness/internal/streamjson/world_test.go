@@ -529,6 +529,9 @@ func (w *world) answerCards() {
 	}
 }
 
+// settingsFileMode is the flag attn adds where a recording's Claude took a mode that asks from its settings file.
+const settingsFileMode = "--permission-mode=acceptEdits"
+
 // played is what the player's processes saw and did, as a recording, with each env as its delta against what attn
 // itself gives a chat's claude.
 func (w *world) played(meta sdkparity.Meta) sdkparity.Recording {
@@ -539,7 +542,8 @@ func (w *world) played(meta sdkparity.Meta) sdkparity.Recording {
 	}
 	got := sdkparity.Recording{Meta: meta, Wire: sdkparity.MergeWire(spawns, wires)}
 	for _, s := range spawns {
-		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: s.Argv[1:], Env: sdkparity.EnvDelta(w.base, s.Env), Cwd: s.Cwd})
+		argv := slices.DeleteFunc(s.Argv[1:], func(arg string) bool { return arg == settingsFileMode })
+		got.Spawns = append(got.Spawns, sdkparity.Spawn{Argv: argv, Env: sdkparity.EnvDelta(w.base, s.Env), Cwd: s.Cwd})
 	}
 	return sdkparity.Portable(got, w.root)
 }

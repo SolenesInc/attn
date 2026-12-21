@@ -1,0 +1,160 @@
+package daemon_test
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/testworld"
+)
+
+var everyPermissionMode = []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeAuto, protocol.ChatPermissionModeYolo}
+
+func (s *chatScreen) awaitPermission(mode protocol.ChatPermissionMode, modes ...protocol.ChatPermissionMode) {
+	s.t.Helper()
+	for {
+		if s.held != nil {
+			var state struct {
+				Permission protocol.ChatPermission `json:"permission"`
+			}
+			data, err := json.Marshal(s.held["state"])
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &state); err != nil {
+				s.t.Fatal(err)
+			}
+			if state.Permission.Mode == mode && slices.Equal(state.Permission.Modes, modes) {
+				return
+			}
+		}
+		s.next()
+	}
+}
+
+func TestAChatNoOneSetAModeForIsOnYoloAndRunsWhatItsAgentAsksAbout(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session := acpChat(t, w, app, fake.harness, "")
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			screen := watchChat(t, app, session, "screen", nil)
+			screen.awaitPermission(protocol.ChatPermissionModeYolo, everyPermissionMode...)
+
+			fake.ask(t, w, app, session, "rm -rf build")
+			if got := fake.heard(t, w); !got.allowed {
+				t.Fatalf("the agent heard %+v, want its call allowed with nobody asked", got)
+			}
+		})
+	}
+}
+
+func TestSwitchingAChatToYoloRunsTheCallThatWaits(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session, screen, call := heldChat(t, w, app, fake)
+			screen.awaitPermission(protocol.ChatPermissionModeAcceptEdits, everyPermissionMode...)
+
+			setPermissionMode(t, app, session, protocol.ChatPermissionModeYolo)
+			if got := fake.heard(t, w); !got.allowed {
+				t.Fatalf("the agent heard %+v, want its waiting call allowed", got)
+			}
+			screen.awaitRow(func(r chatRow) bool { return r.ID == call.ID && r.Approval.State == "allowed" })
+		})
+	}
+}
+
+func TestAChatsModeReachesItsWorkingAgentInTheAgentsWordAndSurvivesARestart(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex)
+	app := w.App()
+	codex := approvalFakes()[1]
+	session, screen, _ := heldChat(t, w, app, codex)
+	if got := w.AwaitACPRead(fakeagent.ACPModeSet).Text; got != "workspace-write" {
+		t.Fatalf("Codex was put in %q for Accept edits, want workspace-write", got)
+	}
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAuto)
+	if got := w.AwaitACPRead(fakeagent.ACPModeSet).Text; got != "agent" {
+		t.Fatalf("Codex was put in %q for Auto while its call waits, want agent", got)
+	}
+	screen.awaitPermission(protocol.ChatPermissionModeAuto, everyPermissionMode...)
+
+	w.restart()
+	watchChat(t, w.App(), session, "after-restart", nil).awaitPermission(protocol.ChatPermissionModeAuto, everyPermissionMode...)
+}
+
+func TestAcceptEditsPutsOpenCodeInTheAgentAttnAddsToIt(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.OpenCode, "")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
+	request := uuid.NewString()
+	requireTalked(t, "a send", talkToChat(app, request, protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: request, SessionID: protocol.SessionID(session), Text: "find the flaky test"}))
+	if got := w.AwaitACPRead(fakeagent.ACPModeSet).Text; got != "accept-edits" {
+		t.Fatalf("OpenCode was put in %q for Accept edits, want accept-edits", got)
+	}
+}
+
+func TestACallASubagentAsksAboutAfterTheTurnWaitsOnACard(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	opencode := approvalFakes()[1]
+	opencode.harness = fakeagent.OpenCode
+	session, screen := approvingChat(t, w, app, opencode)
+	mark := sendToChat(t, app, session, "words-1", "ask-later rm -rf build")
+	call := screen.awaitRow(func(r chatRow) bool { return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting" })
+	testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+	if r := approve(t, app, session, call.ID, "allow-1", "now", ""); !r.Success {
+		t.Fatalf("allowing the subagent's call: %s", protocol.Deref(r.Error))
+	}
+	if got := opencode.heard(t, w); !got.allowed {
+		t.Fatalf("the subagent heard %+v, want its call allowed", got)
+	}
+}
+
+func TestAChatRefusesAModeItsHarnessDoesNotHave(t *testing.T) {
+	for _, c := range []struct {
+		harness fakeagent.Harness
+		asked   protocol.ChatPermissionMode
+		says    string
+	}{
+		{fakeagent.OpenCode, protocol.ChatPermissionModeAuto, "OpenCode has no Auto: pick Accept edits or YOLO"},
+		{fakeagent.Pi, protocol.ChatPermissionModeAcceptEdits, "Pi has no Accept edits: pick YOLO"},
+	} {
+		t.Run(string(c.harness), func(t *testing.T) {
+			w := newWorld(t, c.harness)
+			app := w.App()
+			session := acpChat(t, w, app, c.harness, "")
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			if r := askForPermissionMode(app, session, c.asked); r.Success || !strings.Contains(protocol.Deref(r.Error), c.says) {
+				t.Fatalf("a switch to %s was answered %+v, want it refused with %q", c.asked, r, c.says)
+			}
+		})
+	}
+}
+
+func TestAChatSwitchedToAHarnessWithoutItsModeUsesOneThatAsksAndHasItsModeAgainOnceBack(t *testing.T) {
+	w := newWorld(t, fakeagent.Codex, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAuto)
+
+	switchTo(t, app, session, "model-1", fakeagent.OpenCode, "opencode/big-pickle")
+	screen := watchChat(t, app, session, "screen", nil)
+	screen.awaitPermission(protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeYolo)
+	screen.awaitRow(func(r chatRow) bool {
+		return r.Tag == "notice" && strings.Contains(r.Text, "OpenCode has no Auto, so this chat uses Accept edits")
+	})
+
+	switchTo(t, app, session, "model-2", fakeagent.Codex, "gpt-6.2-astra")
+	screen.awaitPermission(protocol.ChatPermissionModeAuto, everyPermissionMode...)
+}

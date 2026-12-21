@@ -62,7 +62,6 @@ func rowTexts(rows []chatRow) []string {
 func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
-	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
 		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
@@ -79,6 +78,7 @@ func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *te
 		t.Fatalf("after a send the chat's rows are %q, want the answer to it last", got)
 	}
 
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	asking := len(app.Log())
 	screen := watchChat(t, app, session, "screen-"+session, nil)
 	requireTalked(t, "a send that asks", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "ask"}))

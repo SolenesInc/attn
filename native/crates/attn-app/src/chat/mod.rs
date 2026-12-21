@@ -20,6 +20,7 @@ use crate::settings::route::{ChipSaid, ChipWords};
 mod approval;
 mod composer_md;
 mod minimap;
+mod permission;
 mod rows;
 pub(crate) mod rules;
 mod state_line;
@@ -49,6 +50,7 @@ pub(crate) struct Tiles {
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,
     history_popover: Option<talk::HistoryPopover>,
+    permission_menu: Option<permission::PermissionMenu>,
     rules: rules::Rules,
     revision: u64,
 }
@@ -536,6 +538,13 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             .is_some_and(|p| p.session == session)
         {
             chats.history_popover = None;
+        }
+        if chats
+            .permission_menu
+            .as_ref()
+            .is_some_and(|m| m.session == session)
+        {
+            chats.permission_menu = None;
         }
         chats.revision += 1;
         state.daemon.close_chat(&session);
@@ -1058,6 +1067,9 @@ pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let chats = &state.window.desk.chats;
     if let Some(pop) = &chats.history_popover {
         layers.push(talk::history_popover_overlay(state, pop, t));
+    }
+    if let Some(menu) = &chats.permission_menu {
+        permission::overlay(state, menu, t, layers);
     }
 }
 

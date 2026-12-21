@@ -3,13 +3,16 @@ package chatdef
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
+	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/download"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/claude"
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/marks"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
 
@@ -29,10 +32,13 @@ type Definition struct {
 	Login             *Terminal
 	Logout            *Terminal
 	SignInUnconfirmed bool
+	Modes             map[protocol.ChatPermissionMode]string
 	Download          *Download
 	UpdatesItself     bool
 	AutoCompact       func(window int64, settingOf func(*setting.Setting) string) int64
 }
+
+var permissionModes = []protocol.ChatPermissionMode{protocol.ChatPermissionModeAcceptEdits, protocol.ChatPermissionModeAuto, protocol.ChatPermissionModeYolo}
 
 type Protocol string
 
@@ -75,7 +81,12 @@ var ClaudeCode = Definition{
 	MarksBackground: true,
 	Models:          true,
 	Efforts:         EffortsInDiscovery,
-	AutoCompact:     func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
+	Modes: map[protocol.ChatPermissionMode]string{
+		protocol.ChatPermissionModeAcceptEdits: string(claudesdk.PermissionModeAcceptEdits),
+		protocol.ChatPermissionModeAuto:        string(claudesdk.PermissionModeAuto),
+		protocol.ChatPermissionModeYolo:        string(claudesdk.PermissionModeAcceptEdits),
+	},
+	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
 }
 
 // claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window
@@ -128,6 +139,11 @@ var Codex = Definition{
 	Efforts:    EffortsBySwitching,
 	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
 	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
+	Modes: map[protocol.ChatPermissionMode]string{
+		protocol.ChatPermissionModeAcceptEdits: "workspace-write",
+		protocol.ChatPermissionModeAuto:        "agent",
+		protocol.ChatPermissionModeYolo:        "workspace-write",
+	},
 	Env: func(settingOf func(*setting.Setting) string) []string {
 		if !codexBackgroundCompaction(settingOf) {
 			return nil
@@ -159,8 +175,21 @@ var Agy = Definition{
 	InstructionsMeta: []string{"antigravity", "systemPrompt", "append"},
 	Models:           true,
 	Efforts:          EffortsBySwitching,
-	UpdatesItself:    true,
+	Modes: map[protocol.ChatPermissionMode]string{
+		protocol.ChatPermissionModeAcceptEdits: "accept-edits",
+		protocol.ChatPermissionModeAuto:        "auto",
+		protocol.ChatPermissionModeYolo:        "accept-edits",
+	},
+	UpdatesItself: true,
 }
+
+// openCodeAsks lets an OpenCode agent edit files alone and makes it ask before its other calls. The .env patterns are
+// OpenCode's defaults, which an agent's own rules replace.
+const openCodeAsks = `"*":"ask","read":{"*":"allow","*.env":"ask","*.env.*":"ask","*.env.example":"allow"},"edit":"allow","list":"allow","glob":"allow","grep":"allow","skill":"allow","todowrite":"allow","todoread":"allow"`
+
+// openCodeAgents adds the agent of Accept edits, as OpenCode's own build agent asks about no command, and the one
+// subagent it may start, as OpenCode's own subagents ask about none either.
+const openCodeAgents = `{"agent":{"accept-edits":{"mode":"primary","description":"Edits files alone and asks before its other calls.","permission":{` + openCodeAsks + `,"subagent":{"*":"deny","accept-edits-helper":"allow"}}},"accept-edits-helper":{"mode":"subagent","description":"General-purpose agent for research and tasks of several steps.","permission":{` + openCodeAsks + `,"subagent":"deny"}}}}`
 
 var OpenCode = Definition{
 	Protocol:          ACP,
@@ -173,6 +202,13 @@ var OpenCode = Definition{
 	Login:             &Terminal{Args: []string{"auth", "login"}},
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
+	Env: func(func(*setting.Setting) string) []string {
+		return []string{"OPENCODE_CONFIG_CONTENT=" + openCodeAgents}
+	},
+	Modes: map[protocol.ChatPermissionMode]string{
+		protocol.ChatPermissionModeAcceptEdits: "accept-edits",
+		protocol.ChatPermissionModeYolo:        "build",
+	},
 	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 {
 		return window - max(window*openCodeReservePercent/100, openCodeReserveFloor)
 	},
@@ -186,12 +222,41 @@ var Pi = Definition{
 	Models:      true,
 	Efforts:     EffortsBySwitching,
 	StartupMeta: []string{"piAcp", "startupInfo"},
+	Modes:       map[protocol.ChatPermissionMode]string{protocol.ChatPermissionModeYolo: ""},
 	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}
 
+func Of(id harness.ID) (Definition, bool) {
+	for _, def := range Definitions {
+		if def.ID() == id {
+			return def, true
+		}
+	}
+	return Definition{}, false
+}
+
 func (def Definition) ID() harness.ID { return def.Harness.ID }
+
+func (def Definition) PermissionModes() []protocol.ChatPermissionMode {
+	return slices.DeleteFunc(slices.Clone(permissionModes), func(m protocol.ChatPermissionMode) bool {
+		_, has := def.Modes[m]
+		return !has
+	})
+}
+
+// PermissionMode is the mode a chat uses under this harness: the picked one, YOLO when none is picked, or else the
+// harness's most careful one.
+func (def Definition) PermissionMode(picked protocol.ChatPermissionMode) protocol.ChatPermissionMode {
+	if picked == "" {
+		return protocol.ChatPermissionModeYolo
+	}
+	if _, has := def.Modes[picked]; has {
+		return picked
+	}
+	return def.PermissionModes()[0]
+}
 
 func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string) []string {
 	if def.Env == nil {

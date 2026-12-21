@@ -323,6 +323,10 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 		return h.startOver(s, got.At)
 	case acpconn.MethodSetConfigOption:
 		set, err := acpconn.DecodeResult[acpconn.SetConfigOptionResult](m)
+		if err != nil && w.Input == acpconn.CategoryMode {
+			s.PermissionModeRefused(fmt.Sprintf("%s/%d", h.agent.ID, w.RPC), got.At, err.Error())
+			return nil
+		}
 		if err != nil {
 			now := h.harness.model(s.config)
 			s.SettleModel(h.harness.def.ID(), now.ID, now.Effort, h.modelNotice(s, got, now, "could not switch the model: "+err.Error()))
@@ -769,6 +773,11 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 }
 
 func (h *handler) pump(ctx context.Context, s *step) error {
+	if s.session != "" && s.waiting(setupMethods...) == nil && !s.Ending() && !s.Switching() {
+		if err := h.syncPermissionMode(s); err != nil {
+			return err
+		}
+	}
 	return h.turn.Pump(ctx, s.Step, &s.stored, chat.PumpOptions{
 		Ready:        s.session != "" && s.waiting(setupMethods...) == nil,
 		ActiveTurn:   s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own),
@@ -1016,6 +1025,7 @@ func (h *handler) started(s *step, got received, options []acpconn.ConfigOption,
 		ToolsHash:             meta.ToolsHash,
 		DesiredGen:            s.Applied.DesiredGen,
 		InstructionsInSession: meta.InstructionsInSess,
+		AgentMode:             s.config.current(acpconn.CategoryMode),
 	}
 	switch {
 	case isNew:
@@ -1085,6 +1095,17 @@ func (h *handler) reconcile(s *step, drift chat.Drift, hasInput, isCompact bool)
 		s.SetApplied(applied)
 	}
 	return chat.ReconcilePlan{Action: chat.Converged}, nil
+}
+
+func (h *handler) syncPermissionMode(s *step) error {
+	return s.SyncPermissionMode(func(agentMode string) error {
+		if !s.config.offers(acpconn.CategoryMode, agentMode) {
+			s.PermissionModeRefused(fmt.Sprintf("%s/%d", h.agent.ID, s.Head.Position), h.c.Now(), "it offers no such mode")
+			return nil
+		}
+		params := acpconn.SetConfigOptionParams{SessionID: s.session, ConfigID: s.config.option(acpconn.CategoryMode).ID, Value: agentMode}
+		return s.call(acpconn.MethodSetConfigOption, params, acpconn.CategoryMode)
+	})
 }
 
 func (h *handler) availableCommands(s *step, u *acpconn.AvailableCommandsUpdate, got received) {

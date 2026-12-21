@@ -154,6 +154,16 @@ refusals only, on a free model (no test account sign-in).
   probes OpenCode still sent the next request and held the prompt open until it
   was answered, so attn answers a request whose call has ended as cancelled.
   `[2.4.5]` (source, and probes on `s-dp5v3n`).
+- **Modes:** its mode option lists agents. `build` asked before nothing, so
+  Accept edits runs in `accept-edits`, an agent attn adds through
+  `OPENCODE_CONFIG_CONTENT`: it edited on its own and asked before each of 3
+  shell commands. A mode switch during a turn reached the turn's next call. A
+  subagent runs under its own rules, not its parent's, so `accept-edits` may
+  start only `accept-edits-helper`, which asks too. That subagent works on after
+  the turn ends, and its requests come on the parent's session. The rules attn adds come
+  after the user's, so in Accept edits a call the user's config denies asks
+  instead; `build` keeps their denials, which is why YOLO runs in it. Probes on
+  2026-12-21 `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

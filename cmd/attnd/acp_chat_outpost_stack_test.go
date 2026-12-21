@@ -367,17 +367,17 @@ func TestAnAlwaysAnsweredInAChatOnAnOutpostIsKeptAtTheHomeAndHoldsInEveryChatOfT
 	pair := acpChatOutpostPair(t, func(p *testworld.OutpostPair) {
 		rulesCopied = p.Outpost.PassesOf(pausepoint.OutboxApprovalRulesApplied)
 	})
-	app, outpostMachine := pair.App, pair.Outpost.MachineApp()
-	testworld.Request(app, protocol.SetSettingMessage{Cmd: protocol.CmdSetSetting, Key: "chat_auto_approve_enabled", Value: "false", RequestID: protocol.Ptr("cards-on")},
-		protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool { return protocol.Deref(m.RequestID) == "cards-on" })
-	testworld.Await(outpostMachine, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
-		return m.Settings["chat_auto_approve_enabled"] == "false"
-	})
+	app := pair.App
 	awaitAgentAvailable(app, fakeagent.Codex)
 	onOutpost := pair.Home.Spawn(app, fakeagent.Codex, pair.Outpost.Path("shop"), inChat, func(m *protocol.SpawnSessionMessage) { m.Host = protocol.Ptr(pair.Host) })
 	atHome := pair.Home.Spawn(app, fakeagent.Codex, pair.Home.Path("shop"), inChat)
 	for _, session := range []string{onOutpost, atHome} {
 		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		request := uuid.NewString()
+		if switched := testworld.Request(app, protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: request, SessionID: protocol.SessionID(session), Mode: protocol.ChatPermissionModeAcceptEdits},
+			protocol.EventChatResult, func(r protocol.ChatResultMessage) bool { return r.RequestID == request }); !switched.Success {
+			t.Fatalf("switch chat %s to accept edits: %s", session, protocol.Deref(switched.Error))
+		}
 	}
 	outpostScreen, homeScreen := watchCourier(t, app, onOutpost, "outpost-screen", nil), watchCourier(t, app, atHome, "home-screen", nil)
 

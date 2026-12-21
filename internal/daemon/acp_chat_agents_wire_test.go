@@ -22,7 +22,6 @@ func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string
 func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy)
 	app := w.App()
-	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
 	opened := w.AwaitACPRead(acpNew)
 	attnServerOf(t, opened)
@@ -33,6 +32,7 @@ func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 		t.Fatalf("the chat's rows are %q, want %q", got, want)
 	}
 
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	screen := watchChat(t, app, session, "screen-"+session, nil)
 	mark := sendToChat(t, app, session, "words-1", "List the files in this folder.")
 	asking := screen.awaitRow(func(r chatRow) bool { return r.Approval != nil && r.Approval.State == "waiting" })

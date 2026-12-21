@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -66,6 +67,9 @@ const RecordedPrompt = "recorded"
 //	                 the end of the subagent's call, as claude-agent-acp does after a stop
 //	ask [command]    asks attn's permission to run command, rm -rf build when none is named, in a call of its own, and
 //	                 answers with the option attn chose; ask other <title> asks the same about a call of kind other
+//	ask-later <command>
+//	                 answers, and then asks attn's permission to run command with no run open, as a background subagent
+//	                 of OpenCode 2.4.5 does
 //	asks <a>; <b>    asks for each command at once, each in a call of its own, and answers with the options attn
 //	                 chose, in order
 //	run <command>    runs command in a shell, in the agent's own environment and folder, and answers with what it
@@ -119,12 +123,16 @@ const ACPStopped = "stopped"
 // the answer's result.
 const ACPPermission = "session/request_permission"
 
+// ACPModeSet is the method of the ACPRead each switch of the agent's mode makes; its Text is the agent's word for it.
+const ACPModeSet = "session/set_config_option mode"
+
 const methodACPRead = "acp_read"
 
 // FakeACPModels and FakeACPEfforts are the values of the scripted ACP agent's model and effort config options.
 var (
 	FakeACPModels  = []string{"default", "haiku", "opus"}
 	FakeACPEfforts = []string{"default", "low", "medium", "high"}
+	fakeACPModes   = []string{"agent", "workspace-write"}
 )
 
 const FakeACPDefaultRuns = "opus"
@@ -230,6 +238,7 @@ type scriptedACP struct {
 	recorded map[string]acpExchange
 	model    string
 	effort   string
+	mode     string
 	turns    int
 	startup  [][]byte
 	efforts  sweep
@@ -279,7 +288,7 @@ func runScriptedACP(name string) int {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", ScriptedACPAgentName, err)
 		return 1
 	}
-	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, efforts: efforts, model: FakeACPModels[0], effort: FakeACPEfforts[0]}
+	a := &scriptedACP{name: name, out: json.NewEncoder(os.Stdout), control: control.start(), pending: map[string]chan json.RawMessage{}, cancel: make(chan struct{}, 1), recorded: recorded, efforts: efforts, model: FakeACPModels[0], effort: FakeACPEfforts[0], mode: fakeACPModes[0]}
 	for _, o := range a.recordedOptions() {
 		option, _ := o.(map[string]any)
 		runs, _ := option["currentValue"].(string)
@@ -288,6 +297,8 @@ func runScriptedACP(name string) int {
 			a.model = runs
 		case "thought_level":
 			a.effort = runs
+		case "mode":
+			a.mode = runs
 		}
 	}
 	stop := sync.OnceFunc(func() {
@@ -361,7 +372,7 @@ func (a *scriptedACP) opened(id json.RawMessage, ex acpExchange, session string)
 	answer := acpExchange{expect: ex.expect}
 	for _, line := range ex.reply {
 		if !bytes.Contains(line, []byte(`"sessionUpdate":"agent_message_chunk"`)) {
-			answer.reply = append(answer.reply, line)
+			answer.reply = append(answer.reply, a.withOptions(line))
 			continue
 		}
 		a.mu.Lock()
@@ -369,6 +380,24 @@ func (a *scriptedACP) opened(id json.RawMessage, ex acpExchange, session string)
 		a.mu.Unlock()
 	}
 	a.replay(id, answer, session)
+}
+
+// withOptions is a recorded line with the config options it answers as the agent has them now.
+func (a *scriptedACP) withOptions(line json.RawMessage) json.RawMessage {
+	var answer map[string]any
+	if json.Unmarshal(line, &answer) != nil {
+		return line
+	}
+	result, _ := answer["result"].(map[string]any)
+	if result["configOptions"] == nil {
+		return line
+	}
+	result["configOptions"] = a.configOptions()
+	now, err := json.Marshal(answer)
+	if err != nil {
+		panic(err)
+	}
+	return now
 }
 
 // sendStartup sends the agent messages opened held, ahead of the first prompt's answer.
@@ -638,6 +667,9 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 		a.update(session, map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "pr", "status": "completed", "content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": "```console\n" + arg + "\n```"}}}})
 		a.say(session, "opened "+arg)
 		ended("end_turn")
+	case "ask-later":
+		ended("end_turn")
+		<-a.askPermission(session, arg)
 	case "ask", "asks":
 		asked := []string{arg}
 		if command == "asks" {
@@ -792,7 +824,7 @@ func (a *scriptedACP) configOptions() []any {
 		return entry
 	}
 	effort := func(v string) map[string]any { return map[string]any{"value": v, "name": named(v)} }
-	return []any{option("model", "model", a.model, FakeACPModels, model), option("effort", "thought_level", a.effort, FakeACPEfforts, effort)}
+	return []any{option("model", "model", a.model, FakeACPModels, model), option("effort", "thought_level", a.effort, FakeACPEfforts, effort), option("mode", "mode", a.mode, fakeACPModes, effort)}
 }
 
 // recordedOptions are the config options the recorded session/new offered, each on the model or effort the agent
@@ -802,7 +834,31 @@ func (a *scriptedACP) recordedOptions() []any {
 	if recorded == nil {
 		return nil
 	}
-	return a.efforts.on(recorded, map[any]string{"model": a.model, "thought_level": a.effort})
+	return a.efforts.on(withConfiguredAgents(recorded), map[any]string{"model": a.model, "thought_level": a.effort, "mode": a.mode})
+}
+
+// withConfiguredAgents adds the agents OPENCODE_CONFIG_CONTENT defines to the mode option, as opencode v2.4.5 does.
+func withConfiguredAgents(recorded []map[string]any) []map[string]any {
+	var config struct {
+		Agent map[string]json.RawMessage `json:"agent"`
+	}
+	if json.Unmarshal([]byte(os.Getenv("OPENCODE_CONFIG_CONTENT")), &config) != nil {
+		return recorded
+	}
+	options := slices.Clone(recorded)
+	for i, o := range options {
+		if o["category"] != "mode" {
+			continue
+		}
+		o = maps.Clone(o)
+		values, _ := o["options"].([]any)
+		values = slices.Clone(values)
+		for name := range config.Agent {
+			values = append(values, map[string]any{"value": name, "name": name})
+		}
+		o["options"], options[i] = values, o
+	}
+	return options
 }
 
 // recordedCategory is the category of the config option id the recorded session/new offered.
@@ -839,9 +895,15 @@ func (a *scriptedACP) setConfigOption(l acpLine) {
 		Value    string `json:"value"`
 	}
 	_ = json.Unmarshal(l.Params, &p)
-	a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
+	if p.ConfigID == "mode" {
+		a.tell(ACPRead{Method: ACPModeSet, Text: p.Value})
+	} else {
+		a.tell(ACPRead{Method: "session/set_config_option", Text: p.ConfigID + "=" + p.Value})
+	}
 	a.mu.Lock()
 	switch {
+	case p.ConfigID == "mode" && (slices.Contains(fakeACPModes, p.Value) || slices.Contains(a.recordedValues("mode"), p.Value)):
+		a.mode = p.Value
 	case p.ConfigID == "model" && (slices.Contains(FakeACPModels, p.Value) || slices.Contains(a.recordedValues("model"), p.Value)) && a.swept(p.Value):
 		a.model = p.Value
 		if option := a.efforts[p.Value]; option != nil && !offersValue(option, a.effort) {

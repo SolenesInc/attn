@@ -1161,13 +1161,13 @@ pub fn chat_icon_action(
 /// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
 pub fn chat_composer_card(
     field: El,
-    model: Option<El>,
+    chips: Vec<El>,
     meter: Option<El>,
     acts: Vec<El>,
     t: &Tokens,
 ) -> El {
     let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
-        .children(model)
+        .children(chips)
         .child(el_fill())
         .children(meter)
         .children(acts);

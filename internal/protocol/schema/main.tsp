@@ -13452,6 +13452,19 @@ model ChatSlashCommand {
   hint?: string;
 }
 
+// What a chat's agent may do without the person. accept_edits: edit files,
+// with the calls its agent asks about waiting on a card; Codex asks only to
+// leave its sandbox. auto: what the agent's own reviewer
+// approves, with the rest waiting on a card. yolo: every call.
+enum ChatPermissionMode { accept_edits, auto, yolo }
+
+// The permission mode a chat uses, and those its harness has, in the order a
+// menu lists them.
+model ChatPermission {
+  mode: ChatPermissionMode;
+  modes: ChatPermissionMode[];
+}
+
 // How the chat stands, beside its rows.
 model ChatState {
   status: ChatStatus;
@@ -13459,6 +13472,7 @@ model ChatState {
   // began. ms since the epoch.
   since?: safeint;
   `model`?: ChatModelSelection;
+  permission?: ChatPermission;
   // Oldest first.
   inbox?: ChatQueuedInput[];
   // The tokens the chat's runs spent.
@@ -13536,8 +13550,18 @@ model ChatModelMessage {
   effort?: string;
 }
 
+// Sets the permission mode of a chat, also while it works. The chat refuses a
+// mode its harness does not have. yolo also lets the calls that wait run.
+@extension("x-on", #{ session: "session_id" })
+model ChatPermissionModeMessage {
+  cmd: "chat_permission_mode";
+  request_id: string;
+  session_id: SessionID;
+  mode: ChatPermissionMode;
+}
+
 // Answers chat_send, chat_stop, chat_approve, chat_continue, chat_model,
-// approval_rules and approval_rule_revoke.
+// chat_permission_mode, approval_rules and approval_rule_revoke.
 model ChatResultMessage {
   event: "chat_result";
   request_id: string;

@@ -432,14 +432,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             queued,
             chat_composer_card(
                 chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
-                Some(
+                vec![
                     words("Opus 5.5 · high".to_owned(), Type::Small, t.text_secondary)
                         .key("chat.model")
                         .single_line()
                         .truncate()
                         .shrink()
                         .min_w(0.0),
-                ),
+                ],
                 Some(chat_meter(
                     "chat.meter",
                     (0.82, Some(0.95)),

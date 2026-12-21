@@ -32,7 +32,7 @@ func openChat(t *testing.T) (*chatlog.Chat, *screen) {
 	}
 	t.Cleanup(func() { log.Close() })
 	chat := log.Chat("chat-1")
-	return chat, &screen{t: t, chat: chat, source: timeline.Source(chat, "chat-1", nil)}
+	return chat, &screen{t: t, chat: chat, source: timeline.Source(chat, "chat-1", timeline.Harnesses{})}
 }
 
 // pull applies the source's next load and answers it; the source answers at once when the log moved since its last
@@ -77,7 +77,7 @@ func (s *screen) state() map[string]any { return s.held["state"].(map[string]any
 // start, and the state a fresh window has.
 func (s *screen) matches() {
 	s.t.Helper()
-	fresh := timeline.Source(s.chat, "chat-1", nil)
+	fresh := timeline.Source(s.chat, "chat-1", timeline.Harnesses{})
 	load, _, err := fresh(context.Background())
 	if err != nil {
 		s.t.Fatal(err)

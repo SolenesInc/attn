@@ -29,7 +29,12 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
   opens no work for it.
 - **Permissions:** request ids are strings (`"1"`), and each request in the
   probe offered only `allow_once` and `reject_once`. A shell call's command is
-  in `rawInput.CommandLine` `[1.5.24]`.
+  in `rawInput.CommandLine` `[1.5.24]`. `accept-edits` edits on its own and
+  asks before each shell command, and `auto` asks before none, unless the
+  user's settings hold `toolPermission: always-proceed`: agy then asks about
+  nothing in either mode, `rm -r` included, and `agy acp --settings` opened no
+  session to override it. attn uses `accept-edits` for Accept edits and YOLO.
+  Probes on 2026-12-21 `[1.5.25]`.
 - **Model and sign-in:** `session/new` offers config options of category
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat
   picks both `[1.5.24]`. `thought_level`

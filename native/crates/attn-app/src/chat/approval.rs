@@ -455,11 +455,12 @@ fn text<'a>(value: &'a Value, field: &str) -> &'a str {
 
 /// A waiting call's card, keyed by its row, with the reason line in place of its buttons while
 /// `reason` holds what the person writes there, and the lasting answers on `pick`, the choice the
-/// person moved it to, when the call offers them.
+/// person moved it to, when the call offers them. `can_go_yolo` adds the button that switches the
+/// chat to YOLO, which allows this call and every later one.
 pub(super) fn card(
     (pane, session, key): (&str, &str, &str),
     row: &Row,
-    (selected, pick): (bool, Option<usize>),
+    (selected, pick, can_go_yolo): (bool, Option<usize>, bool),
     reason: Option<&TextEdit>,
     t: &Tokens,
 ) -> El {
@@ -550,6 +551,21 @@ pub(super) fn card(
                     },
                 ),
             );
+            if can_go_yolo {
+                let session = s.clone();
+                answers.push(
+                    El::from(
+                        Button::new("YOLO from now on")
+                            .look(Look::Plain)
+                            .size(Size::Compact)
+                            .build(t),
+                    )
+                    .key(format!("tile.{pane}.chat.card.yolo"))
+                    .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                        super::permission::choose(state, &session, super::permission::YOLO, tx)
+                    }),
+                );
+            }
             let pattern = lasting.map(|lasting| {
                 let pick = lasting.resolve(pick);
                 let said = (lasting.patterns(pick).iter())

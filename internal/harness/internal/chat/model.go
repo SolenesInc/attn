@@ -111,8 +111,9 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 		Effort:              effort,
 		InstructionsVersion: c.InstructionsVersion(),
 		ToolsHash:           c.toolsHash(),
+		PermissionMode:      head.Desired.PermissionMode,
 	}
-	pick, err := pickID()
+	pick, err := pickID("model")
 	if err != nil {
 		return "", err
 	}
@@ -133,12 +134,12 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	return model, nil
 }
 
-func pickID() (string, error) {
+func pickID(kind string) (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return "model/" + hex.EncodeToString(b), nil
+	return kind + "/" + hex.EncodeToString(b), nil
 }
 
 func (h *Harness) initDesired(ctx context.Context, c *Chat, req harness.LaunchRequest) error {

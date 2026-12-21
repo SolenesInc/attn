@@ -97,10 +97,20 @@ func heldChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (s
 // approvingChat is an idle chat, and a screen watching it.
 func approvingChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen) {
 	t.Helper()
-	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fake.harness, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	return session, watchChat(t, app, session, "screen-"+session, nil)
+}
+
+func setPermissionMode(t *testing.T, app *testworld.Peer, session string, mode protocol.ChatPermissionMode) {
+	t.Helper()
+	requireTalked(t, "a switch to "+string(mode), askForPermissionMode(app, session, mode))
+}
+
+func askForPermissionMode(app *testworld.Peer, session string, mode protocol.ChatPermissionMode) protocol.ChatResultMessage {
+	request := uuid.NewString()
+	return talkToChat(app, request, protocol.ChatPermissionModeMessage{Cmd: protocol.CmdChatPermissionMode, RequestID: request, SessionID: protocol.SessionID(session), Mode: mode})
 }
 
 // askedAbout has the chat's agent ask to run command, and returns the call's row once attn answered it or holds it.
@@ -229,9 +239,9 @@ func TestRefusingAHeldCallTellsTheAgentWhoRefusedItAndTheirWords(t *testing.T) {
 func TestARefusalInAChatWhoseAgentStopsItsTurnForItReadsOnToTheRefusalsWordsWithNoFailedRun(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
-	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
 	idleRows(t, app, session, 0)
+	setPermissionMode(t, app, session, protocol.ChatPermissionModeAcceptEdits)
 	screen := watchChat(t, app, session, "screen-"+session, nil)
 	w.DropACPReads(acpPrompt)
 	refusal := person() + " refused this call and wrote: use make clean. Do not try it again another way. If it is still needed, ask " + person() + " first."
@@ -277,25 +287,6 @@ func TestStoppingAChatAnswersItsHeldRequestAsCancelled(t *testing.T) {
 			}
 			if r := approve(t, app, session, call.ID, "approve-1", "now", ""); r.Success {
 				t.Fatal("allowing a call a stop cancelled succeeded, want it refused")
-			}
-		})
-	}
-}
-
-func TestAChatAllowsItsAgentsRequestAtOnceUnlessAutoApproveIsOff(t *testing.T) {
-	for _, fake := range approvalFakes() {
-		t.Run(fake.name, func(t *testing.T) {
-			w := newWorld(t, fake.harness)
-			app := w.App()
-			session := acpChat(t, w, app, fake.harness, "")
-			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
-			asking := len(app.Log())
-			fake.ask(t, w, app, session, "rm -rf build")
-			if got := fake.heard(t, w); !got.allowed {
-				t.Fatalf("the agent heard %+v, want its call allowed", got)
-			}
-			if ended := turnEnded(app, session, asking); ended.State != protocol.SessionStateIdle {
-				t.Fatalf("the chat ended its turn %s, want idle", ended.State)
 			}
 		})
 	}

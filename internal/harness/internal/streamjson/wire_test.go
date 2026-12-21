@@ -14,6 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 	timelinepkg "github.com/victorarias/attn/internal/timeline"
@@ -222,27 +223,26 @@ func TestAStateThisBuildCannotReadEndsTheAgentAndTheNextPromptResumes(t *testing
 	}
 }
 
-// TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode: a chat's Claude whose settings name no permission mode
-// starts in auto, where Claude Code's own check judges each call, as claude-agent-acp started it. A mode the settings name wins, so the chat passes none and Claude Code starts in it.
-func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
-	mode := func(m string) string { return `{"permissions":{"defaultMode":"` + m + `"}}` }
+// A YOLO chat's Claude runs in acceptEdits, where it asks attn, and attn says yes: in auto a reviewer of its own could
+// refuse a call.
+func TestAChatsClaudeStartsInItsWordForTheChatsPermissionMode(t *testing.T) {
 	for _, c := range []struct {
-		name  string
-		files map[string]string
-		auto  bool
+		name   string
+		picked protocol.ChatPermissionMode
+		flag   string
 	}{
-		{"no settings", nil, true},
-		{"user settings without a mode", map[string]string{"home/.claude/settings.json": `{"model":"opus"}`}, true},
-		{"user settings name default", map[string]string{"home/.claude/settings.json": mode("default")}, false},
-		{"user settings name auto", map[string]string{"home/.claude/settings.json": mode("auto")}, false},
-		{"the folder's settings name plan", map[string]string{"work/.claude/settings.json": mode("plan")}, false},
-		{"the folder's local settings name acceptEdits", map[string]string{"work/.claude/settings.local.json": mode("acceptEdits")}, false},
-		{"the folder's settings name bypassPermissions, which Claude ignores there", map[string]string{"work/.claude/settings.json": mode("bypassPermissions")}, true},
+		{"no pick, so YOLO", "", "--permission-mode=acceptEdits"},
+		{"Accept edits", protocol.ChatPermissionModeAcceptEdits, "--permission-mode=acceptEdits"},
+		{"Auto", protocol.ChatPermissionModeAuto, "--permission-mode=auto"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			steps := []step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}
 			w := scripted(t, append(steps, answered("hello", 0.01)...)...)
-			writeFiles(t, w.root, c.files)
+			if c.picked != "" {
+				if err := w.h.PermissionMode(context.Background(), session, c.picked); err != nil {
+					t.Fatal(err)
+				}
+			}
 			w.deliver("first", "say hello", harness.VoiceUser)
 			w.release(6)
 			w.until("the turn ends", "", func(j journalRead) bool { return j.written >= 6 })
@@ -250,13 +250,29 @@ func TestAChatsClaudeStartsInAutoModeUnlessItsSettingsNameAMode(t *testing.T) {
 			if err != nil || len(spawns) != 1 {
 				t.Fatalf("read %d spawns: %v", len(spawns), err)
 			}
-			if auto := slices.Contains(spawns[0].Argv, "--permission-mode=auto"); auto != c.auto {
-				t.Fatalf("Claude started as %q, want --permission-mode=auto there: %v", spawns[0].Argv, c.auto)
-			}
-			if i := slices.IndexFunc(spawns[0].Argv, func(a string) bool { return strings.HasPrefix(a, "--permission-mode") }); i >= 0 && spawns[0].Argv[i] != "--permission-mode=auto" {
-				t.Fatalf("Claude started as %q, want no permission mode but auto", spawns[0].Argv)
+			if !slices.Contains(spawns[0].Argv, c.flag) {
+				t.Fatalf("Claude started as %q, want %s", spawns[0].Argv, c.flag)
 			}
 		})
+	}
+}
+
+func TestAPickedPermissionModeReachesClaudeWhileItWorks(t *testing.T) {
+	w := scripted(t, expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"), state("running"),
+		expect("control_request/set_permission_mode"), switchAnswer(map[string]any{"subtype": "success", "response": map[string]any{"mode": "auto"}}))
+	w.deliver("first", "say hello", harness.VoiceUser)
+	w.release(2)
+	w.until("Claude works", "", func(j journalRead) bool { return j.written >= 2 })
+	if err := w.h.PermissionMode(context.Background(), session, protocol.ChatPermissionModeAuto); err != nil {
+		t.Fatal(err)
+	}
+	w.release(1)
+	w.until("Claude answers the switch", "", func(j journalRead) bool { return j.written >= 3 })
+	if got, want := stdinKinds(w), []string{"control_request/initialize", "user", "control_request/set_permission_mode"}; !slices.Equal(got, want) {
+		t.Fatalf("Claude read %v, want %v", got, want)
+	}
+	if line := string(w.stdin()[2]); !strings.Contains(line, `"mode":"auto"`) {
+		t.Fatalf("Claude was asked for %s, want auto", line)
 	}
 }
 

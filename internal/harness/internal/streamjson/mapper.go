@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -26,6 +27,7 @@ const (
 	attnAuthor           = "attn"
 	resumeTargetNotFound = "resume_target_not_found"
 	switchRef            = "switch"
+	modeRef              = "mode"
 	effortSetting        = "effortLevel"
 )
 
@@ -159,6 +161,13 @@ func (m *mapper) logf(format string, args ...any) {
 func (m *mapper) pump(ctx context.Context, fx *effects) error {
 	if !fx.s.Core.Ready() || fx.refused {
 		return nil
+	}
+	if err := fx.st.SyncPermissionMode(func(agentMode string) error {
+		ref := modeRef + "/" + strconv.FormatInt(fx.st.Head.Position, 10)
+		fx.feed(claudesdk.Call{At: m.now(), Ref: ref, Request: claudesdk.SetPermissionModeRequest{Mode: claudesdk.PermissionMode(agentMode)}})
+		return fx.err
+	}); err != nil {
+		return err
 	}
 	err := m.turn.Pump(ctx, fx.st, &fx.stored, chat.PumpOptions{
 		Ready:            true,
@@ -523,6 +532,8 @@ func (fx *effects) Resolve(r claudesdk.Resolve) {
 		fx.initialized(r.Value)
 	case r.Ref == switchRef:
 		fx.switched(r.Err)
+	case strings.HasPrefix(r.Ref, modeRef+"/") && r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed):
+		fx.st.PermissionModeRefused(fx.m.agent.ID+"/"+r.Ref, fx.at(), r.Err.Error())
 	case r.Err != nil && !errors.Is(r.Err, claudesdk.ErrClosed):
 		fx.m.logf("Claude Code refused %s: %v", r.Ref, r.Err)
 	}

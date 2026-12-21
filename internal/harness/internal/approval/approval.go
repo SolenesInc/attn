@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/protocol"
-	"github.com/victorarias/attn/internal/setting"
 )
 
 type Decision interface{ decision() }
@@ -30,7 +29,7 @@ type Port interface {
 }
 
 func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, reason string, request json.RawMessage, port Port) {
-	if setting.ParseBool(host.Setting(setting.ChatAutoApproveEnabled)) {
+	if st.PermissionMode() == protocol.ChatPermissionModeYolo {
 		port.Answer(request, AllowOnce{})
 		return
 	}
@@ -97,7 +96,11 @@ func inputText(input json.RawMessage, keys ...string) string {
 }
 
 func Answer(st *chat.Step, port Port) {
+	yolo := st.PermissionMode() == protocol.ChatPermissionModeYolo
 	for _, h := range st.Held {
+		if h.Answer.Choice == "" && yolo {
+			h.Answer = chatlog.Answer{Call: h.Call, Choice: chatlog.ChoiceNow}
+		}
 		if h.Answer.Choice != "" {
 			answer(st, port, h)
 		}

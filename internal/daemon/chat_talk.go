@@ -17,6 +17,7 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 	runs(parts, false, d.approveChatCall)
 	runs(parts, false, d.continueChat)
 	runs(parts, false, d.chooseChatModel)
+	runs(parts, false, d.chooseChatPermissionMode)
 	runs(parts, false, d.saveSessionAgent)
 	runs(parts, false, d.keepApprovalRules)
 }
@@ -112,6 +113,14 @@ func (d *Daemon) chooseChatModel(ctx context.Context, msg protocol.ChatModelMess
 	}
 	_, err = chat.Model(ctx, msg.SessionID, msg.Model, protocol.Deref(msg.Effort))
 	return chatAnswer{}, err
+}
+
+func (d *Daemon) chooseChatPermissionMode(ctx context.Context, msg protocol.ChatPermissionModeMessage) (chatAnswer, error) {
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return chatAnswer{}, err
+	}
+	return chatAnswer{}, chat.PermissionMode(ctx, msg.SessionID, msg.Mode)
 }
 
 func (d *Daemon) newChatHarness() string {

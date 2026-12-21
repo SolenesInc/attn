@@ -37,17 +37,18 @@ func (h *Harness) Leave(ctx context.Context, s harness.SessionID, to harness.Cho
 		return switching(s, *head.LeavingFor)
 	default:
 		from := fromModel(head)
-		id, err := pickID()
+		id, err := pickID("model")
 		if err != nil {
 			return err
 		}
 		picked := chatlog.Model{Harness: to.Harness, ID: to.Model, Effort: to.Effort}
-		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked), Model: &picked, At: c.Now()}
+		notice := chatlog.Notice{Event: chatlog.NoticeModel, Author: new(author(harness.VoiceUser)), Text: switched(from, picked) + modeAfterSwitch(head.Desired.PermissionMode, to.Harness), Model: &picked, At: c.Now()}
 		next := chatlog.Desired{
 			Harness:             to.Harness,
 			Model:               to.Model,
 			Effort:              to.Effort,
 			InstructionsVersion: c.InstructionsVersion(),
+			PermissionMode:      head.Desired.PermissionMode,
 		}
 		if _, err := c.log.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{chatlog.Add{ID: id, Data: notice}}, Leaving: &to, Desired: &next}); err != nil {
 			return err
@@ -81,10 +82,8 @@ func modelName(m chatlog.Model) string {
 }
 
 func displayName(id harness.ID) string {
-	for _, def := range chatdef.Definitions {
-		if def.ID() == id {
-			return def.Harness.DisplayName
-		}
+	if def, known := chatdef.Of(id); known {
+		return def.Harness.DisplayName
 	}
 	return string(id)
 }

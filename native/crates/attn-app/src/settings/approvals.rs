@@ -85,7 +85,7 @@ pub(super) fn page(state: &State, t: &Tokens) -> Vec<Block> {
         }];
     };
     let section = Section::new("settings.block.approvals", "Rules").description(
-        "Each rule lets a chat's agent make the calls it matches without asking. A revoked rule asks again on the next call.",
+        "Each rule lets a chat's agent make the calls it matches without asking. After you revoke one, those calls ask again, except in a chat on YOLO.",
     );
     let section = if held.is_empty() {
         section.push(

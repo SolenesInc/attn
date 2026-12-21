@@ -81,6 +81,9 @@ pub(super) fn build(
     let is_anchor = tile.is_anchor(&item.key);
     let card_selected = super::approval::shows_selection(tile, &item.key);
     let pick = super::approval::pick_of(tile, &item.key);
+    let can_go_yolo = item.row.waits()
+        && (state.facts.chats.get(session))
+            .is_some_and(|chat| super::permission::can_go_yolo(chat));
     let made = super::approval::made(state, item.row.value());
     let reason = (tile.reason.as_ref())
         .filter(|(key, _)| *key == item.key)
@@ -109,7 +112,7 @@ pub(super) fn build(
         item.revision,
         (open, selected, reading, streaming_thought),
         (user_tall, user_expanded, is_anchor, item.within.is_some()),
-        (card_selected, pick),
+        (card_selected, pick, can_go_yolo),
         made.clone(),
         (width_key, copied),
         ids.clone(),
@@ -148,6 +151,7 @@ pub(super) fn build(
                 copied,
                 card_selected,
                 pick,
+                can_go_yolo,
                 made: made.as_ref(),
                 reason: reason.as_ref(),
             },
@@ -261,6 +265,7 @@ struct RowCtx<'a> {
     copied: Option<usize>,
     card_selected: bool,
     pick: Option<usize>,
+    can_go_yolo: bool,
     made: Option<&'a super::approval::Made>,
     reason: Option<&'a rune::TextEdit>,
 }
@@ -351,7 +356,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
             (ctx.pane, ctx.session, ctx.key),
             ctx.row,
-            (ctx.card_selected, ctx.pick),
+            (ctx.card_selected, ctx.pick, ctx.can_go_yolo),
             ctx.reason,
             t,
         ),

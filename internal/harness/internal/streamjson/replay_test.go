@@ -17,6 +17,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
+	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sdkparity"
 	"github.com/victorarias/attn/internal/sdkparity/corpus"
 	"github.com/victorarias/attn/internal/stepclock"
@@ -48,10 +49,11 @@ func corpusDir(t *testing.T) string {
 }
 
 type queryOptions struct {
-	Resume       string `json:"resume"`
-	Model        string `json:"model"`
-	Effort       string `json:"effort"`
-	SystemPrompt struct {
+	PermissionMode string `json:"permissionMode"`
+	Resume         string `json:"resume"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	SystemPrompt   struct {
 		Append string `json:"append"`
 	} `json:"systemPrompt"`
 }
@@ -96,6 +98,15 @@ func newReplay(t *testing.T, e corpus.Entry, s stand) *replay {
 	}
 	r.w.start()
 	if _, err := r.w.h.Model(ctx, session, first.Model, first.Effort); err != nil {
+		t.Fatal(err)
+	}
+	head := r.w.head()
+	desired := head.Desired
+	desired.PermissionMode = protocol.ChatPermissionModeAcceptEdits
+	if first.PermissionMode == "auto" {
+		desired.PermissionMode = protocol.ChatPermissionModeAuto
+	}
+	if _, err := r.w.chat().Commit(ctx, chatlog.Batch{Desired: &desired, DesiredExpectedGen: &head.DesiredGen}); err != nil {
 		t.Fatal(err)
 	}
 	return r

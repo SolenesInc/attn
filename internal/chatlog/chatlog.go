@@ -152,6 +152,9 @@ type Desired struct {
 	Effort              string     `json:"effort,omitempty"`
 	InstructionsVersion int        `json:"instructions_version,omitempty"`
 	ToolsHash           string     `json:"tools_hash,omitempty"`
+	// PermissionMode is the mode the person picked, empty until they pick one. It outlives a switch to a harness
+	// without it.
+	PermissionMode protocol.ChatPermissionMode `json:"permission_mode,omitempty"`
 }
 
 type Applied struct {
@@ -164,6 +167,8 @@ type Applied struct {
 	InstructionsInSession bool       `json:"instructions_in_session,omitempty"`
 	ToolsHash             string     `json:"tools_hash,omitempty"`
 	DesiredGen            int64      `json:"desired_gen,omitempty"`
+	// AgentMode is the agent's own word for the mode attn last put it in.
+	AgentMode string `json:"agent_mode,omitempty"`
 }
 
 type SettleModel struct {

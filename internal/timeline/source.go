@@ -13,10 +13,14 @@ import (
 // readPage is how many entries one read of the log takes when the timeline pages through it.
 const readPage = 256
 
-type Threshold func(harness string, window int64) int64
+// Harnesses answers what the timeline shows of a harness and its log does not hold.
+type Harnesses struct {
+	CompactThreshold func(harness string, window int64) int64
+	Permission       func(harness string, picked protocol.ChatPermissionMode) *protocol.ChatPermission
+}
 
-func Source(chat *chatlog.Chat, conversation string, threshold Threshold) courier.Source {
-	s := &source{chat: chat, view: view{conversation: conversation, threshold: threshold}}
+func Source(chat *chatlog.Chat, conversation string, harnesses Harnesses) courier.Source {
+	s := &source{chat: chat, view: view{conversation: conversation, harnesses: harnesses}}
 	return s.pull
 }
 
@@ -63,7 +67,7 @@ func (s *source) pull(ctx context.Context) ([]byte, bool, error) {
 
 type view struct {
 	conversation    string
-	threshold       Threshold
+	harnesses       Harnesses
 	position        int64
 	window          []chatlog.Entry
 	before          int64
@@ -148,8 +152,8 @@ func (v *view) sized(d chatlog.End) {
 		return
 	}
 	v.size, v.compactsAt = d.Context.Size, 0
-	if v.threshold != nil {
-		v.compactsAt = v.threshold(d.Harness, d.Context.Size)
+	if v.harnesses.CompactThreshold != nil {
+		v.compactsAt = v.harnesses.CompactThreshold(d.Harness, d.Context.Size)
 	}
 }
 
@@ -263,6 +267,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	state.Tokens = nonzero(tokens)
 	if m := currentModel(v.desired, v.applied); m != nil {
 		state.Model = m
+	}
+	if v.harnesses.Permission != nil {
+		state.Permission = v.harnesses.Permission(v.activeHarness(), v.desired.PermissionMode)
 	}
 	if v.contextAt >= v.compactedAt && v.context > 0 {
 		state.Context = nonzero(v.context)

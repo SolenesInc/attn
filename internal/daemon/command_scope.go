@@ -498,6 +498,9 @@ func buildWSCommandScopes() map[string]commandScopeRule {
 		protocol.CmdChatModel: profileAuthorized(func(d *Daemon, selected string, msg any) error {
 			return d.requireChatInProfile(selected, msg.(*protocol.ChatModelMessage).SessionID)
 		}),
+		protocol.CmdChatPermissionMode: profileAuthorized(func(d *Daemon, selected string, msg any) error {
+			return d.requireChatInProfile(selected, msg.(*protocol.ChatPermissionModeMessage).SessionID)
+		}),
 		protocol.CmdApprovalRules: profileHandlerScoped(),
 		protocol.CmdApprovalRuleRevoke: profileAuthorizedAndScoped(func(d *Daemon, selected string, msg any) error {
 			return d.requireApprovalRuleInProfile(selected, msg.(*protocol.ApprovalRuleRevokeMessage).ID)
@@ -1963,6 +1966,8 @@ func (d *Daemon) sendWSProfileRefusal(client *wsClient, cmd string, msg any, err
 	case *protocol.ChatContinueMessage:
 		d.sendToClient(client, protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.ChatModelMessage:
+		d.sendToClient(client, protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
+	case *protocol.ChatPermissionModeMessage:
 		d.sendToClient(client, protocol.ChatResultMessage{Event: protocol.EventChatResult, RequestID: m.RequestID, Error: protocol.Ptr(reason)})
 	case *protocol.ApprovalRuleRevokeMessage:
 		d.sendToClient(client, chatResult(m.RequestID, nil, err))

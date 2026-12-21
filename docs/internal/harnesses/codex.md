@@ -448,8 +448,14 @@ on spike seed `s-0f85xz`, and
   registry, and runs the `codex` it finds through `CODEX_PATH` or `PATH`;
   its package depends on `@openai/codex` `^0.172.0` `[2.13.0]`. attn installs
   both into its own folder with npm and puts their `.bin` first on PATH.
+- **Modes:** `workspace-write` runs commands in a sandbox and asks only to
+  leave the workspace or use the network (`on-request`), so in Accept edits a
+  sandboxed command gets no card. `read-only`, the one stricter preset, asks
+  before edits too. `agent` has Codex's reviewer answer `[2.13.0]` (read from
+  the source).
 - **Not measured:** how a turn ends, a cancel, a second prompt during a turn,
-  usage and cost, MCP, launch instructions, permission options, and kills in a
+  usage and cost, MCP, launch instructions, permission options, what each mode
+  asks about, and kills in a
   turn. `test-accounts` holds no Codex sign-in (plot `s-02kyhc` F28).
 - **Idle cost:** two processes, 259 MB, and 590 ms of CPU in 20 idle seconds
   while signed out `[2.13.0]`. No journal shows how Codex marks a command it

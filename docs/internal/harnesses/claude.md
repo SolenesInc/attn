@@ -559,14 +559,16 @@ recording or contract page it names.
 
 ### Permissions
 
-- **Every call allowed:** attn answers each `can_use_tool` at once, allowing
-  the call with its input unchanged, and refuses every other callback. A call
+- **Calls it asks about:** attn allows a `can_use_tool` at once in YOLO or
+  when a kept rule matches, with its input unchanged, and otherwise holds it on
+  a card. It refuses every other callback. A call
   the session's permission mode allows sends no `can_use_tool`
   ([A turn](../sdk-contract/attn-chat.md#a-turn)) `[2.1.353]`. attn
   disallows `AskUserQuestion`.
-- **Starting mode:** a chat starts in the mode a settings file names, or in
-  auto when none does ([Start](../sdk-contract/attn-chat.md#start))
-  `[2.1.353]`. `claude.SettingsNameAMode` reads the files the CLI reads.
+- **Modes:** a chat runs in `auto` for Auto, and in `acceptEdits` for Accept
+  edits and YOLO, because auto mode's classifier can refuse a call itself. A
+  switch goes out as `set_permission_mode`, also during a turn. The settings
+  files' `defaultMode` does not apply to a chat.
 
 ### Model and sign-in
 

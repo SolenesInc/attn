@@ -166,6 +166,7 @@ var CommandMeta = map[string]CommandMetadata{
 	protocol.CmdApprovalRuleRevoke:         commandMetadata(false, true),
 	protocol.CmdChatContinue:               commandMetadata(false, true),
 	protocol.CmdChatModel:                  commandMetadata(false, true),
+	protocol.CmdChatPermissionMode:         commandMetadata(false, true),
 	protocol.CmdChatProviders:              commandMetadata(false, false),
 	protocol.CmdChatSignIn:                 commandMetadata(false, true),
 	protocol.CmdChatSignInAnswer:           commandMetadata(false, true),
