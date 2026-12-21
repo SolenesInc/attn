@@ -422,10 +422,8 @@ fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-pub(super) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
-    let tiles_show =
-        state.window.tile.is_some() || state.window.view == crate::shell::View::Desktop;
-    if state.hidden || !tiles_show {
+pub(super) fn next_change(state: &State, now_ms: i64, window_visible: bool) -> Option<i64> {
+    if !crate::visibility::tiles_show(state, window_visible) {
         return None;
     }
     state

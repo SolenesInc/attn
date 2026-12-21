@@ -302,40 +302,29 @@ pub(crate) fn open(state: &mut State, tx: &mut Tx) {
 }
 
 pub(crate) fn tile_on_screen(state: &State) -> bool {
-    let is_machines = |leaf: &crate::desktop::layout::Leaf| matches!(leaf.tile(), Some((KIND, _)));
-    if let Some((desktop, leaf)) = crate::desktop::tile_window_leaf(state) {
-        return state
-            .facts
-            .desktops
-            .iter()
-            .find(|d| d.id == desktop)
-            .is_some_and(|d| {
-                d.leaves()
-                    .into_iter()
-                    .any(|l| l.id == leaf && is_machines(l))
-            });
-    }
-    state
-        .facts
-        .current_desktop()
-        .is_some_and(|desktop| crate::desktop::shows_tile_body(state, desktop, KIND))
+    crate::visibility::SurfaceVisibility::layout(state).shows_tile_kind(&state.facts, KIND)
 }
 
-fn cadence(state: &State, tx: &Tx) -> Option<f64> {
+fn cadence(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<f64> {
     if !enabled(&state.facts)
-        || !tx.window_visible()
+        || !vis.window_visible
         || state.facts.connection != Connection::Connected
     {
         return None;
     }
-    if tile_on_screen(state) {
+    if vis.shows_tile_kind(&state.facts, KIND) {
         return Some(TILE_EVERY);
     }
     state.window.tile.is_none().then_some(BUTTON_EVERY)
 }
 
-pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) {
-    let every = cadence(state, tx);
+pub(crate) fn poll(
+    state: &mut State,
+    now: f64,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) {
+    let every = cadence(state, vis);
     processes::poll(state, now, every.filter(|&every| every == TILE_EVERY), tx);
     read(state, now, every, tx);
 }
@@ -391,7 +380,8 @@ pub(crate) fn receive(state: &mut State, reply: &Reply, tx: &mut Tx) -> Option<b
     if !ours {
         return None;
     }
-    let every = cadence(state, tx);
+    let vis = crate::visibility::SurfaceVisibility::of(state, tx);
+    let every = cadence(state, &vis);
     let whole = every == Some(TILE_EVERY);
     let rows = crate::settings::is_open(state)
         && state.window.settings.section == crate::settings::Section::Machines;

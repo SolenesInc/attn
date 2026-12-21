@@ -190,6 +190,10 @@ fn message(state: &State, band: Band) -> Option<u64> {
     Some(hasher.finish())
 }
 
+pub(crate) fn banner_details_shown(state: &State, band: Band, shown: u64) -> bool {
+    message(state, band) == Some(shown)
+}
+
 pub(crate) fn follow_details(state: &mut State) -> bool {
     let Some(layer @ Layer::BannerDetails(band, shown)) = state.window.layer else {
         return false;
@@ -729,15 +733,6 @@ fn title_bar_covered(state: &State) -> bool {
 
 const COVERED_OPACITY: f32 = 0.45;
 
-pub(crate) fn holds_the_window(state: &State) -> bool {
-    crate::crew::is_open(state)
-        || crate::garden::mode(state) == crate::garden::Mode::Full
-        || matches!(
-            state.window.layer,
-            Some(Layer::Ledger | Layer::Notebook | Layer::Asks)
-        )
-}
-
 fn instance_marker(state: &State, t: &Tokens) -> Option<El> {
     let name = state.instance.as_str();
     (name != "default" && !name.is_empty()).then(|| {
@@ -903,70 +898,6 @@ fn layers(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {
         });
     }
     layers
-}
-
-pub(crate) struct Covered {
-    pub(crate) tiles: bool,
-    pub(crate) asks: bool,
-}
-
-pub(crate) fn covered(state: &State) -> Covered {
-    let window = &state.window;
-    let callout = crate::callouts::is_shown(state);
-    let asks_open = crate::asks::is_open(state);
-    let garden = crate::garden::mode(state) == crate::garden::Mode::Full;
-    let layer_other = match window.layer {
-        Some(Layer::Palette(Palette::Search | Palette::Files))
-        | Some(Layer::Ledger)
-        | Some(Layer::Notifications)
-        | Some(Layer::Settings)
-        | Some(Layer::Shortcuts)
-        | Some(Layer::ShortcutEditor)
-        | Some(Layer::ProfileSwitcher)
-        | Some(Layer::WhatsNew)
-        | Some(Layer::DiagnosticReport)
-        | Some(Layer::Notebook) => true,
-        Some(Layer::NewSession) => window.launching.dialog.is_some(),
-        Some(Layer::CloseDesktop) => window.closing_desktop.is_some(),
-        Some(Layer::RemoveBot) => window.bots.removing.is_some(),
-        Some(Layer::Crew) => {
-            window.settings.route_picker.is_some() || crate::launch_desktop::has_overlay(state)
-        }
-        Some(Layer::SharedCodex) => crate::harness::codex::is_confirming(state),
-        Some(Layer::BannerDetails(band, shown)) => message(state, band) == Some(shown),
-        None => window.settings.route_picker.is_some(),
-        Some(Layer::Asks | Layer::Overview | Layer::Arrange) => false,
-    };
-    let floating = (crate::garden::v2::enabled(state)
-        && (window.garden.bed_form.is_some() || window.garden.bed_picker.is_some()))
-        || window.pull_requests.is_merging()
-        || state.views.confirming.is_some()
-        || state.notebook.root_picker.is_some()
-        || crate::automations::form::has_overlay(state)
-        || window.desk.width_control.frame
-        || window.desk.width_control.control
-        || window.desk.peeks.open.is_some()
-        || (!crate::desktop::header_pop::is_in_sheet(state)
-            && window.desk.header_pop.open.is_some())
-        || crate::sidebar::bar_peek::is_open(state)
-        || crate::machines::card_open(state)
-        || crate::garden::state_menu_open(state)
-        || window.snooze.is_some()
-        || window.harness_menu.is_some()
-        || window.session_menu.is_some()
-        || window.crew_rows.has_menu()
-        || window.chief.draft.is_some()
-        || window.rename.is_some()
-        || window.context_cap.is_some()
-        || window.desk.width_label.is_some()
-        || window.desk.drag.as_ref().is_some_and(|d| d.active)
-        || window.desk.chats.has_overlay()
-        || (window.tile.is_none() && state.facts.sender_pairing.is_some());
-    let over = callout || layer_other || floating;
-    Covered {
-        tiles: over || garden || asks_open || window.layer == Some(Layer::Overview),
-        asks: over,
-    }
 }
 
 fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<El> {

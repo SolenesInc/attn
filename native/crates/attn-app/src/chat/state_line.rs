@@ -167,13 +167,11 @@ fn elapsed(ms: i64) -> String {
 }
 
 pub(super) fn working_tick(state: &State, now_ms: i64) -> Option<i64> {
-    working_next_change(state, now_ms).map(|_| now_ms / 1000)
+    working_next_change(state, now_ms, true).map(|_| now_ms / 1000)
 }
 
-fn working_next_change(state: &State, now_ms: i64) -> Option<i64> {
-    let tiles_show =
-        state.window.tile.is_some() || state.window.view == crate::shell::View::Desktop;
-    if state.hidden || !tiles_show {
+fn working_next_change(state: &State, now_ms: i64, window_visible: bool) -> Option<i64> {
+    if !crate::visibility::tiles_show(state, window_visible) {
         return None;
     }
     let working = state.window.desk.chats.tiles.iter().any(|(session, tile)| {
@@ -193,9 +191,9 @@ fn working_next_change(state: &State, now_ms: i64) -> Option<i64> {
     working.then(|| (now_ms / 1000 + 1) * 1000)
 }
 
-pub(crate) fn next_change(state: &State, now_ms: i64) -> Option<i64> {
-    working_next_change(state, now_ms)
+pub(crate) fn next_change(state: &State, now_ms: i64, window_visible: bool) -> Option<i64> {
+    working_next_change(state, now_ms, window_visible)
         .into_iter()
-        .chain(super::talk::next_change(state, now_ms))
+        .chain(super::talk::next_change(state, now_ms, window_visible))
         .min()
 }

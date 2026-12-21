@@ -57,7 +57,8 @@ enum TargetKind {
 }
 
 fn target_kind(state: &State, place: &TileKey, tx: &Tx) -> Option<TargetKind> {
-    let on_screen = crate::desktop::bodies_on_screen(state, tx).is_some_and(|(desktop, leaves)| {
+    let vis = crate::visibility::SurfaceVisibility::of(state, tx);
+    let on_screen = vis.bodies(&state.facts).is_some_and(|(desktop, leaves)| {
         desktop.id == place.desktop && leaves.contains(&place.tile)
     });
     if !on_screen {

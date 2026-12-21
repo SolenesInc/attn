@@ -450,7 +450,7 @@ fn lays_out_islands(
 
 pub(crate) fn shows_islands(state: &State) -> bool {
     state.window.view == crate::shell::View::Desktop
-        && !crate::shell::holds_the_window(state)
+        && !crate::visibility::window_held(state)
         && state
             .facts
             .current_desktop()
@@ -470,38 +470,6 @@ pub(crate) fn tile_session(desktop: &Desktop, tile: &str) -> Option<String> {
             layout::LeafKind::Tile { session, .. } => session.clone(),
             layout::LeafKind::Pane => None,
         })
-}
-
-pub(crate) fn drawn_leaves(state: &crate::State) -> Option<(&Desktop, Vec<String>)> {
-    let desktop = drawn_desktop(state)?;
-    let leaves = match &state.window.tile {
-        Some(tile) => windows::is_popped(state, &tile.desktop, &tile.leaf)
-            .then(|| tile.leaf.clone())
-            .into_iter()
-            .collect(),
-        None => on_screen_leaves(state),
-    };
-    Some((desktop, leaves))
-}
-
-pub(crate) fn bodies_on_screen<'s>(
-    state: &'s crate::State,
-    tx: &Tx,
-) -> Option<(&'s Desktop, Vec<String>)> {
-    if !tx.window_visible() || crate::shell::holds_the_window(state) {
-        return None;
-    }
-    let (desktop, mut leaves) = drawn_leaves(state)?;
-    if state.window.tile.is_none() {
-        let desk = &state.window.desk;
-        if let Some((tree, plan)) = desk.plan(&state.facts, desktop) {
-            let rendered =
-                plan.rendered(&tree, &desk.row(&desktop.id).view, &desktop.active_pane_id);
-            let folded = desk.folded(&desktop.id, &rendered);
-            leaves.retain(|leaf| !folded.contains(leaf));
-        }
-    }
-    Some((desktop, leaves))
 }
 
 pub(crate) fn drawn_desktop(state: &crate::State) -> Option<&Desktop> {
@@ -539,21 +507,6 @@ pub(crate) fn terminal_panes<'f>(
             })
             .collect(),
     }
-}
-
-pub(crate) fn drawn_terminals<'f>(
-    facts: &'f Facts,
-    window: &crate::Window,
-) -> Vec<crate::terminal::Drawn<'f>> {
-    let ahead = window
-        .keyboard_ahead(facts)
-        .then(|| window.keyboard_pane(facts))
-        .flatten();
-    terminal_panes(facts, window)
-        .into_iter()
-        .chain(ahead)
-        .filter_map(|pane| drawn(pane, kept_terminal(facts, pane)?))
-        .collect()
 }
 
 pub(crate) fn kept_terminal<'f>(facts: &Facts, pane: &'f attn_client::Pane) -> Option<&'f str> {
@@ -599,106 +552,12 @@ fn drawn<'f>(pane: &'f attn_client::Pane, runtime: &'f str) -> Option<crate::ter
     })
 }
 
-pub(crate) fn on_screen_leaves(state: &crate::State) -> Vec<String> {
-    if state.window.view == crate::shell::View::Home {
-        return Vec::new();
-    }
-    let Some(desktop) = state.facts.current_desktop() else {
-        return Vec::new();
-    };
-    match state.window.desk.row(&desktop.id).view {
-        View::Focused(leaf) => vec![leaf],
-        _ => state
-            .window
-            .desk
-            .plan(&state.facts, desktop)
-            .map(|(_, plan)| plan.screen.into_iter().flat_map(|c| c.leaf_ids).collect())
-            .unwrap_or_default(),
-    }
-}
-
-pub(crate) fn shows_tile_body(state: &State, desktop: &Desktop, kind: &str) -> bool {
-    let is_kind = |leaf: &layout::Leaf| leaf.tile().is_some_and(|(tile, _)| tile == kind);
-    let desk = &state.window.desk;
-    if state.window.view != crate::shell::View::Desktop
-        || desk.area().is_none()
-        || !desktop.leaves().into_iter().any(is_kind)
-    {
-        return false;
-    }
-    let Some((tree, plan)) = desk.plan(&state.facts, desktop) else {
-        return false;
-    };
-    let row = desk.row(&desktop.id);
-    let shows = |column: &layout::Column| {
-        if accordion::folds(column) {
-            let open = column.last_used(&row.focus_order);
-            return column
-                .node
-                .leaves()
-                .into_iter()
-                .any(|leaf| leaf.id == open && is_kind(leaf));
-        }
-        column.node.leaves().into_iter().any(is_kind)
-    };
-    if let View::Focused(leaf) = &row.view {
-        return match tree.find_leaf(leaf) {
-            Some(Node::Leaf(leaf)) => is_kind(leaf),
-            _ => layout::read_row(&tree).iter().any(shows),
-        };
-    }
-    plan.screen.iter().any(shows)
-}
-
-pub(crate) fn shown_panes<'f>(
-    facts: &'f Facts,
-    window: &crate::Window,
-) -> Vec<&'f attn_client::Pane> {
-    let panes = terminal_panes(facts, window);
-    if window.tile.is_some() {
-        return panes;
-    }
-    if window.view != crate::shell::View::Desktop {
-        return Vec::new();
-    }
-    let Some(desktop) = facts.current_desktop() else {
-        return Vec::new();
-    };
-    let Some((tree, plan)) = window.desk.plan(facts, desktop) else {
-        return Vec::new();
-    };
-    let view = window.desk.row(&desktop.id).view;
-    let rendered = plan.rendered(&tree, &view, &desktop.active_pane_id);
-    let folded = window.desk.folded(&desktop.id, &rendered);
-    rendered
-        .leaves()
-        .into_iter()
-        .filter(|leaf| !folded.contains(&leaf.id))
-        .filter_map(|leaf| panes.iter().copied().find(|pane| pane.pane_id == leaf.id))
-        .collect()
-}
-
 pub(crate) fn on_screen_sessions(state: &crate::State) -> Vec<String> {
-    let Some(desktop) = state.facts.current_desktop() else {
-        return Vec::new();
-    };
-    let leaves = on_screen_leaves(state);
-    desktop
-        .panes
-        .iter()
-        .filter(|p| leaves.contains(&p.pane_id))
-        .map(|p| p.session_id.clone())
-        .collect()
+    crate::visibility::SurfaceVisibility::layout(state).on_screen_sessions(&state.facts)
 }
 
 pub(crate) fn on_screen_tile(state: &State, session: &str) -> Option<String> {
-    let desktop = state.facts.current_desktop()?;
-    let leaves = on_screen_leaves(state);
-    desktop
-        .panes
-        .iter()
-        .find(|p| p.session_id == session && leaves.contains(&p.pane_id))
-        .map(|pane| format!("tile.{}", pane.pane_id))
+    crate::visibility::SurfaceVisibility::layout(state).on_screen_tile(&state.facts, session)
 }
 
 fn request_id() -> String {

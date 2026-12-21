@@ -251,6 +251,25 @@ pub(crate) fn popovers(state: &State) -> Vec<El> {
         .collect()
 }
 
+pub(crate) fn has_popover(state: &State) -> bool {
+    if !enabled(&state.facts) {
+        return false;
+    }
+    let title_bar = [At::Start, At::Middle, At::End]
+        .into_iter()
+        .flat_map(|at| title_bar_screens(state, at))
+        .map(|s| title_bar_key(&s));
+    let tiles = module_tiles(&state.facts)
+        .filter(|(key, _)| {
+            Some(key.desktop.as_str()) == state.facts.current_desktop().map(|d| d.id.as_str())
+        })
+        .map(|(key, _)| key);
+    (sidebar_drawn(state).map(|s| sidebar_key(&s)).into_iter())
+        .chain(title_bar)
+        .chain(tiles)
+        .any(|key| state.views.scripts.has_popover(&key))
+}
+
 fn sidebar_key(screen: &Screen) -> TileKey {
     TileKey {
         desktop: SIDEBAR.to_owned(),
@@ -281,8 +300,8 @@ fn sidebar_drawn(state: &State) -> Option<Screen> {
     sidebar_screen(&state.facts)
 }
 
-fn sidebar_in_view(state: &State, tx: &Tx) -> Option<Screen> {
-    if !tx.window_visible() || crate::shell::holds_the_window(state) {
+fn sidebar_in_view(state: &State, vis: &crate::visibility::SurfaceVisibility) -> Option<Screen> {
+    if !vis.window_visible || vis.window_held {
         return None;
     }
     sidebar_drawn(state)
@@ -475,11 +494,11 @@ pub(crate) fn running_at(state: &State, key: &TileKey) -> Option<(Screen, i64)> 
     Some((screen, version))
 }
 
-pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
+pub(crate) fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -> HashSet<TileKey> {
     let mut shown: HashSet<TileKey> = HashSet::new();
     if enabled(&state.facts) {
-        shown.extend(sidebar_in_view(state, tx).map(|s| sidebar_key(&s)));
-        if tx.window_visible() && crate::connection::shows_desktops(&state.facts.connection) {
+        shown.extend(sidebar_in_view(state, vis).map(|s| sidebar_key(&s)));
+        if vis.window_visible && crate::connection::shows_desktops(&state.facts.connection) {
             shown.extend(
                 [At::Start, At::Middle, At::End]
                     .into_iter()
@@ -487,7 +506,7 @@ pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
                     .map(|s| title_bar_key(&s)),
             );
         }
-        if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
+        if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
             shown.extend(
                 module_tiles(&state.facts)
                     .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
@@ -496,7 +515,7 @@ pub(crate) fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
         }
     }
     if crate::surface::enabled(&state.facts) {
-        if let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) {
+        if let Some((desktop, leaves)) = vis.bodies(&state.facts) {
             shown.extend(
                 crate::surface::tiles(&state.facts)
                     .filter(|(key, _)| key.desktop == desktop.id && leaves.contains(&key.tile))
@@ -936,7 +955,7 @@ fn machines(facts: &Facts, mine: &[&Session]) -> BTreeMap<String, Data> {
     machines
 }
 
-pub(crate) fn feed(state: &mut State, tx: &Tx) {
+pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility) {
     let modules_on = enabled(&state.facts);
     let surfaces_on = crate::surface::enabled(&state.facts);
     if !modules_on && !surfaces_on {
@@ -982,7 +1001,8 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
     };
     let seen = Seen {
         on_screen: state.window.on_screen(&state.facts),
-        tiles: (crate::desktop::bodies_on_screen(state, tx))
+        tiles: vis
+            .bodies(&state.facts)
             .map(|(desktop, leaves)| {
                 (desktop.panes.iter())
                     .filter(|pane| leaves.contains(&pane.pane_id))

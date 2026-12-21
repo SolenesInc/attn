@@ -163,8 +163,8 @@ fn open(state: &State) -> Option<String> {
         .filter(|(_, r)| r.pending.is_some() || r.composer.is_some())
         .peekable();
     open.peek()?;
-    let shown = crate::desktop::on_screen_leaves(state);
-    open.find(|(tile, _)| shown.contains(tile))
+    let vis = crate::visibility::SurfaceVisibility::layout(state);
+    open.find(|(tile, _)| vis.body_leaves.contains(tile))
         .map(|(tile, _)| tile.clone())
 }
 

@@ -416,7 +416,7 @@ pub(crate) fn active(state: &State, tx: &Tx) -> ActiveFocus {
     {
         return ActiveFocus::HeldShell(owner.clone());
     }
-    if !crate::shell::covered(state).asks {
+    if !crate::visibility::covered(state, tx).asks {
         if state.window.focus.asks_terminal()
             && matches!(tx.focused(), Some(crate::asks::panel::TERMINAL) | None)
         {
@@ -452,6 +452,7 @@ pub(crate) fn close_layer(state: &mut State, layer: Layer, tx: &mut Tx) -> bool 
     state.window.apply_focus_return(on_pop, tx);
     if state.window.layer.is_none() {
         sync_tile_keyboard(state, tx);
+        state.tick(tx);
     }
     true
 }

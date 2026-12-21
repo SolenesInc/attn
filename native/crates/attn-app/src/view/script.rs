@@ -304,11 +304,11 @@ pub(super) fn scripted<'s>(
         .filter(|content| content.message.view.as_ref().and_then(of).is_some())
 }
 
-fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
+fn shown(state: &State, vis: &crate::visibility::SurfaceVisibility) -> HashSet<TileKey> {
     let in_asks = crate::asks::panel::shown_view(state)
         .map(|(place, ..)| place)
         .filter(|place| scripted(state, place).is_some());
-    let Some((desktop, leaves)) = crate::desktop::bodies_on_screen(state, tx) else {
+    let Some((desktop, leaves)) = vis.bodies(&state.facts) else {
         return in_asks.into_iter().collect();
     };
     (state.facts.tile_contents.tiles.iter())
@@ -322,10 +322,15 @@ fn shown(state: &State, tx: &Tx) -> HashSet<TileKey> {
         .collect()
 }
 
-pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
-    crate::module::feed(state, tx);
-    let mut shown = shown(state, tx);
-    let modules = crate::module::shown(state, tx);
+pub(crate) fn follow(
+    state: &mut State,
+    now: f64,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
+    crate::module::feed(state, vis);
+    let mut shown = shown(state, vis);
+    let modules = crate::module::shown(state, vis);
     shown.extend(modules.iter().cloned());
     for place in &shown {
         if let Some(content) = scripted(state, place) {

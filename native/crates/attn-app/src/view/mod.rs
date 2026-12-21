@@ -256,8 +256,11 @@ fn clip(host: Option<&str>, document: &str, file: &str) -> Option<sounds::Clip> 
     }
 }
 
-fn drawn_clips(state: &State) -> Vec<(TileKey, (u64, u64), Vec<sounds::Clip>)> {
-    let Some((desktop, leaves)) = crate::desktop::drawn_leaves(state) else {
+fn drawn_clips(
+    state: &State,
+    vis: &crate::visibility::SurfaceVisibility,
+) -> Vec<(TileKey, (u64, u64), Vec<sounds::Clip>)> {
+    let Some((desktop, leaves)) = vis.screen(&state.facts) else {
         return Vec::new();
     };
     let mut drawn = Vec::new();

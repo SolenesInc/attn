@@ -379,7 +379,8 @@ fn changes_of(state: &State, root: Option<&str>) -> u64 {
 }
 
 fn shown_tiles(state: &State) -> Vec<(String, Params, bool, Option<String>)> {
-    let Some((desktop, leaves)) = crate::desktop::drawn_leaves(state) else {
+    let vis = crate::visibility::SurfaceVisibility::layout(state);
+    let Some((desktop, leaves)) = vis.screen(&state.facts) else {
         return Vec::new();
     };
     if leaves.is_empty() {

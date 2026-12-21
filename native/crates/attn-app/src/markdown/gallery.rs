@@ -460,7 +460,12 @@ fn arrived(state: &mut State, source: Source, bytes: Option<Vec<u8>>) {
     }
 }
 
-pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+pub(super) fn poll(
+    state: &mut State,
+    now: f64,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
     let window = state.pictures.window;
     let Some(gallery) = state.pictures.gallery.as_mut() else {
         return false;
@@ -475,7 +480,7 @@ pub(super) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         gallery.ready = ready;
         gallery.look(gallery.view, window);
     }
-    if !gallery.playing || gallery.leading_clip().is_none() || !tx.window_visible() {
+    if !gallery.playing || gallery.leading_clip().is_none() || !vis.window_visible {
         gallery.last = None;
         return built;
     }

@@ -122,7 +122,7 @@ fn heard_key(state: &mut State, ev: &KeyEvent, trace: &TraceId, tx: &mut Tx) -> 
     if crate::held_shell::focused(tx.focused()) && crate::held_shell::holds(state) {
         return held_shell_key(state, ev, trace, tx);
     }
-    if !crate::shell::covered(state).asks {
+    if !crate::visibility::covered(state, tx).asks {
         let terminal = crate::asks::panel::keys_terminal(state);
         match (tx.focused(), &terminal) {
             (Some(crate::asks::panel::TERMINAL), _) | (None, Some(_)) => {

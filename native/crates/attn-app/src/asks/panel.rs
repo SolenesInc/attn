@@ -418,7 +418,7 @@ pub(crate) fn reconnected(state: &mut State) {
 }
 
 pub(crate) fn keys_view(state: &State) -> Option<TileKey> {
-    if crate::shell::covered(state).asks {
+    if crate::visibility::covered_layout(state).asks {
         return None;
     }
     state.window.focus.asks_view()?;
@@ -712,7 +712,7 @@ fn show_open_shell(
 }
 
 pub(crate) fn keys_terminal(state: &State) -> Option<String> {
-    if crate::shell::covered(state).asks || !state.window.focus.asks_terminal() {
+    if crate::visibility::covered_layout(state).asks || !state.window.focus.asks_terminal() {
         return None;
     }
     let panel = state.window.asks.panels.of(&shown_ask(state)?)?;

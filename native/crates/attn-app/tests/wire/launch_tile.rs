@@ -498,6 +498,34 @@ fn a_launching_tile_on_another_desktop_does_not_tick_while_hidden() {
 }
 
 #[test]
+fn a_launching_tile_stops_ticking_when_obscured_by_a_fullscreen_layer_or_hidden() {
+    let mut world = World::start(Daemon::scripted().state(state(running())));
+    world.open_desktop();
+    world.advance(Duration::from_millis(1100));
+    assert!(drawn(&world, "launch.s1.steps"));
+
+    world.gesture(|app| {
+        app.update(|state, tx| {
+            attn_app::dispatch(state, attn_app::Action::NotebookOpenFullscreen, tx);
+        })
+    });
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(5)),
+        "launching tile under fullscreen notebook must not keep ticking"
+    );
+
+    world.gesture(|app| app.press("escape"));
+    world.settle();
+    world.cover(true);
+    world.advance(Duration::from_secs(1));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(5)),
+        "launching tile in a hidden window must not keep ticking"
+    );
+}
+
+#[test]
 fn change_on_a_failed_routed_start_of_one_repository_starts_the_repository_typed_instead() {
     let launch = SessionLaunch {
         steps: vec![

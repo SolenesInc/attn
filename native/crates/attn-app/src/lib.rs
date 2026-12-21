@@ -81,6 +81,7 @@ mod title_bar;
 mod update_run;
 mod view;
 mod vim;
+mod visibility;
 mod warnings;
 pub mod whats_new;
 pub mod window_host;
@@ -170,7 +171,6 @@ pub struct State {
     age_wake: Option<AgeWake>,
     menus: Option<Menus>,
     instance: String,
-    hidden: bool,
     frame_cost: view::FrameCost,
     pub(crate) audio: audio::Audio,
     modules: module::Feed,
@@ -213,6 +213,10 @@ impl State {
     }
 
     fn tick(&mut self, tx: &mut Tx) {
+        if !tx.window_visible() {
+            self.age_wake = None;
+            return;
+        }
         self.window.now_ms = self.wall_ms();
         let now_ms = self.window.now_ms;
         self.age_wake = sidebar::next_change(self, now_ms)
@@ -225,7 +229,7 @@ impl State {
             .chain(review::setup::next_change(self, now_ms))
             .chain(ledger::next_change(self, now_ms))
             .chain(view::next_change(&self.facts.tile_contents, now_ms))
-            .chain(chat::next_change(self, now_ms))
+            .chain(chat::next_change(self, now_ms, true))
             .min()
             .map(|at| match self.age_wake {
                 Some(armed) if armed.at_ms == at => armed,
@@ -391,7 +395,7 @@ pub fn bind(
             follow_terminals(state, tx);
             focus::sync_tile_keyboard(state, tx);
             annotations::draft::follow(state, tx);
-            presence::follow(state);
+            presence::follow(state, tx.window_visible());
         }));
     })
 }
@@ -400,9 +404,7 @@ pub(crate) fn follow_terminals(state: &mut State, tx: &mut Tx) {
     let keyboard = asks::panel::keys_terminal(state)
         .or_else(|| held_shell::keys_terminal(state))
         .or_else(|| state.window.keyboard_terminal(&state.facts));
-    let mut drawn = desktop::drawn_terminals(&state.facts, &state.window);
-    drawn.extend(asks::panel::drawn_terminals(state, &state.facts));
-    drawn.extend(held_shell::drawn_terminals(state, &state.facts));
+    let drawn = visibility::drawn_terminals(state, &state.facts);
     state
         .terminals
         .follow(&state.facts, &drawn, keyboard, tx.clock());
@@ -491,9 +493,6 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let launched =
         launch_desktop::poll(state, tx) | launcher::follow_highlight(state, answered, tx);
     let browsed = launcher::tick(state, tx) | opener::browse_due(state, tx);
-    let pictured = markdown::follow_images(state, now, tx)
-        | harness::logo::poll(state, tx)
-        | view::follow_sounds(state, tx);
     let reviewed = review::follow(state, tx);
     let noted = notebook::follow(state, now, tx);
     let drafted = markdown::drafts::follow(state, now, tx)
@@ -525,18 +524,22 @@ fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
         | shell::follow_details(state)
         | home::pull_requests::poll(state, now);
     let automated = automations::poll(state, now, tx);
-    machines::poll(state, now, tx);
     let pointed =
         callouts::poll(state, tx) | desktop::header_pop::follow_hosts(state) | hints::follow(state);
     let reported = diagnostic_report::poll(state, now, tx);
-    presence::follow(state);
     let expired = shell::expire(state, now, tx) || expired;
     desktop::header_pop::preview_marks(state);
     let artifacts = artifact::feeds::poll(state);
-    let browsed_pages = browser::follow(state, tx);
     let scrolled_chat = chat::follow_scroll(state);
-    let launch_tiles = launch_tile::poll(state, now, tx);
-    let scripted = view::follow_scripts(state, now, tx);
+    let vis = visibility::SurfaceVisibility::of(state, tx);
+    let pictured = markdown::follow_images(state, now, &vis, tx)
+        | harness::logo::poll(state, tx)
+        | view::follow_sounds(state, &vis, tx);
+    machines::poll(state, now, &vis, tx);
+    presence::follow(state, vis.window_visible);
+    let browsed_pages = browser::follow(state, &vis, tx);
+    let launch_tiles = launch_tile::poll(state, now, &vis, tx);
+    let scripted = view::follow_scripts(state, now, &vis, tx);
     asks::panel::follow_view(state, tx);
     expired
         || unanswered
@@ -604,6 +607,7 @@ pub fn tile_window_app(size: (f32, f32)) -> rune::App<State> {
     .on_ime(keys::on_ime)
     .on_field_key(keys::on_field_key)
     .on_modifiers(keys::on_modifiers)
+    .on_visibility(presence::visibility)
     .on_input(presence::input)
     .on_focus(desktop::window_focus)
     .on_quit(desktop::tile_window_quits)

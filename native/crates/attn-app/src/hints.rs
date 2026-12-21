@@ -515,7 +515,9 @@ fn terminals(state: &mut State) -> Vec<Pane> {
     if covered || !state.window.tiles_in_front() {
         return Vec::new();
     }
-    let shown: Vec<(String, String)> = crate::desktop::shown_panes(&state.facts, &state.window)
+    let vis = crate::visibility::SurfaceVisibility::layout(state);
+    let shown: Vec<(String, String)> = vis
+        .visible_panes(&state.facts)
         .into_iter()
         .filter_map(|pane| Some((pane.terminal()?, &pane.session_id)))
         .filter(|(runtime, _)| state.terminals.draws(runtime))

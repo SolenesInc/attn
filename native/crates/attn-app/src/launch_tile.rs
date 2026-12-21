@@ -82,12 +82,18 @@ fn running(launch: &SessionLaunch) -> bool {
     launch.steps.iter().any(|s| s.state == "running")
 }
 
-pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+pub(crate) fn poll(
+    state: &mut State,
+    now: f64,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
     if state.window.desk.launch_tiles.tiles.is_empty() {
         return false;
     }
     let wall = state.wall_ms();
-    let drawn: Vec<&str> = crate::desktop::shown_panes(&state.facts, &state.window)
+    let drawn: Vec<&str> = vis
+        .visible_panes(&state.facts)
         .into_iter()
         .map(|p| p.session_id.as_str())
         .collect();

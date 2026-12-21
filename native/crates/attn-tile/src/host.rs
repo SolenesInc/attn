@@ -393,6 +393,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
             .unwrap_or_default()
     }
 
+    /// Whether the tile drawn at `key` currently holds an open popover.
+    pub fn has_popover(&self, key: &K) -> bool {
+        (self.tiles.borrow().get(key))
+            .filter(|tile| tile.running())
+            .is_some_and(|tile| !tile.doors.borrow().popovers.is_empty())
+    }
+
     /// The body of the tile drawn at `key`, whose elements are keyed by `name`: its script's
     /// elements, or attn's card when the script failed or was stopped. Starts the script the
     /// first time, and reloads it when its source changed.

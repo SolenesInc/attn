@@ -962,3 +962,52 @@ fn an_unchanged_late_reply_wakes_polling_without_requesting_a_new_view() {
     assert_eq!(asked(&world) - since, 1);
     assert_eq!(world.runtime().stats.commits, commits);
 }
+
+#[test]
+fn fullscreen_layers_pause_machines_tile_polling_and_hiding_the_window_rests() {
+    let (mut world, _) = start(typical(), with_tile(), true);
+    choose(&mut world, "home-id");
+    world.advance(Duration::from_secs(2));
+    assert!(!asks_for_processes(&world).is_empty());
+
+    for open in [
+        Action::NotebookOpenFullscreen,
+        Action::ShowAsks { ask: None },
+        Action::DesktopOverview,
+        Action::UiOpenSettings,
+    ] {
+        world.gesture(|app| {
+            app.update(|state, tx| {
+                attn_app::dispatch(state, open.clone(), tx);
+            })
+        });
+        let reads_before = asked(&world);
+        let procs_before = asks_for_processes(&world).len();
+        for _ in 0..5 {
+            world.advance(Duration::from_secs(1));
+        }
+        assert!(
+            asked(&world) - reads_before <= 1,
+            "{} kept polling machines at tile cadence ({} reads in 5s)",
+            open.id(),
+            asked(&world) - reads_before
+        );
+        assert_eq!(
+            asks_for_processes(&world).len(),
+            procs_before,
+            "{} kept polling machine processes while obscured",
+            open.id()
+        );
+        press(&mut world, rune::Key::Escape);
+        world.settle();
+    }
+
+    world.cover(true);
+    let reads_before = asked(&world);
+    world.advance(Duration::from_secs(5));
+    assert!(
+        world.runtime_rests_for(Duration::from_secs(20)),
+        "a hidden window with a machines tile must stay at rest"
+    );
+    assert_eq!(asked(&world), reads_before);
+}

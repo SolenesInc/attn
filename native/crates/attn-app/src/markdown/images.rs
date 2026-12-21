@@ -75,6 +75,12 @@ pub struct Pictures {
     modules: Modules,
 }
 
+impl Pictures {
+    pub(crate) fn has_overlay(&self) -> bool {
+        self.shown.is_some() || self.gallery.is_some()
+    }
+}
+
 /// What module screens draw with `ui.image`: the pictures they draw now, each at its widest, and
 /// those they drew before while the screen that last drew one still shows, the least recently
 /// drawn first to go once the kept ones pass [`KEPT_BYTES`].
@@ -270,7 +276,12 @@ fn pictures_in(document: &str, notebook_root: Option<&str>, source: &str) -> Vec
     found
 }
 
-pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
+pub(crate) fn follow(
+    state: &mut State,
+    now: f64,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
     let contents = state.facts.tile_contents.clone();
     let shown_ask = crate::asks::is_open(state)
         .then(|| state.window.asks.selected.clone())
@@ -476,7 +487,7 @@ pub(crate) fn follow(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     if changed {
         state.pictures.revision += 1;
     }
-    changed | state.pictures.zoom.poll(now, tx) | super::gallery::poll(state, now, tx)
+    changed | state.pictures.zoom.poll(now, tx) | super::gallery::poll(state, now, vis, tx)
 }
 
 fn widest(state: &State, source: &Source, notes: &HashMap<Option<String>, f32>, zoom: f32) -> f32 {

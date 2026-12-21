@@ -138,7 +138,11 @@ pub(crate) fn seek(state: &mut State, clip: &Clip, by: f64) {
     state.views.revision += 1;
 }
 
-pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
+pub(crate) fn follow(
+    state: &mut State,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
     let drawn_desktop = crate::desktop::drawn_desktop(state);
     let row_state = drawn_desktop
         .filter(|_| state.window.tile.is_none())
@@ -159,7 +163,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     ));
     if NO_PLAYER.is_none() && state.views.sounds.followed != Some(followed) {
         state.views.sounds.followed = Some(followed);
-        let shown = super::drawn_clips(state);
+        let shown = super::drawn_clips(state, vis);
         let sounds = &mut state.views.sounds;
         let mut wanted = HashSet::new();
         let mut documents = HashMap::new();

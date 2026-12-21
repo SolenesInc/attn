@@ -272,12 +272,16 @@ fn tiles_of(facts: &Facts, current: Option<&str>, previous: Option<&str>) -> Vec
         .collect()
 }
 
-pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
+pub(crate) fn follow(
+    state: &mut State,
+    vis: &crate::visibility::SurfaceVisibility,
+    tx: &mut Tx,
+) -> bool {
     if !hosts_pages() {
         return false;
     }
     if state.window.tile.is_some() {
-        return follow_out(state, tx);
+        return follow_out(state, vis, tx);
     }
     let mut changed = choose_tile_engine(state);
     if state.browser.engine.is_some() {
@@ -290,7 +294,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) -> bool {
     changed |= heard(state, tx);
     tell_due_tabs(state, tx);
     changed |= probe_waits(state, tx);
-    place_pages(state, tx);
+    place_pages(state, vis, tx);
     hand_keys(state, tx);
     changed
 }
@@ -1128,7 +1132,7 @@ fn shows_here(state: &State, page: &PageId) -> bool {
     !popped_out(state, page)
 }
 
-fn place_pages(state: &mut State, tx: &mut Tx) {
+fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx: &mut Tx) {
     let (out, keys): (Vec<TileKey>, Vec<TileKey>) = state
         .browser
         .pages
@@ -1142,20 +1146,29 @@ fn place_pages(state: &mut State, tx: &mut Tx) {
         }
     }
     let asks = state.browser.asks.is_some();
+    if !vis.window_visible {
+        for key in keys {
+            let _ = show(state, &key, None);
+        }
+        if asks {
+            let _ = show_asks(state, None);
+        }
+        return;
+    }
     if (keys.is_empty() && !asks) || in_place(state) {
         return;
     }
     state.browser.placed_at = Some(rune::commit_generation());
     for key in keys {
         tx.read_element(view::page_key(&key), move |state: &mut State, area, tx| {
-            let at = placement(state, area, crate::shell::covered(state).tiles);
+            let at = placement(state, area, crate::visibility::covered(state, tx).tiles);
             let moved = show(state, &key, at);
             shown(state, moved, tx);
         });
     }
     if asks {
         tx.read_element(crate::asks::panel::PAGE, |state: &mut State, area, tx| {
-            let at = placement(state, area, crate::shell::covered(state).asks);
+            let at = placement(state, area, crate::visibility::covered(state, tx).asks);
             let moved = show_asks(state, at);
             shown(state, moved, tx);
         });
@@ -1296,7 +1309,7 @@ fn placed(
     hand_keys(state, tx);
 }
 
-fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
+fn follow_out(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx: &mut Tx) -> bool {
     let page = crate::desktop::tile_window_leaf(state)
         .filter(|(desktop, leaf)| has_page(state, desktop, leaf))
         .map(|(desktop, tile)| TileKey { desktop, tile });
@@ -1319,6 +1332,15 @@ fn follow_out(state: &mut State, tx: &mut Tx) -> bool {
     let Some(page) = state.browser.out.as_ref().map(|out| out.page.clone()) else {
         return false;
     };
+    if !vis.window_visible {
+        if let Some(out) = state.browser.out.as_mut()
+            && out.at.take().is_some()
+        {
+            report(state, page, None);
+        }
+        hand_keys(state, tx);
+        return false;
+    }
     if !in_place(state) {
         report_out(state, page, tx);
     }
@@ -1331,9 +1353,10 @@ fn report_out(state: &mut State, page: TileKey, tx: &mut Tx) {
     state.browser.placed_at = Some(rune::commit_generation());
     tx.read_element(view::page_key(&page), move |state: &mut State, area, tx| {
         still(state, area.as_ref());
+        let covered = crate::visibility::covered(state, tx).tiles;
         let zoom = crate::settings::text_scale(&state.facts.settings);
         let at = area
-            .filter(|e| !e.inert && e.opacity > 0.0)
+            .filter(|e| !covered && !e.inert && e.opacity > 0.0)
             .filter(|e| e.visible[2] >= 1.0 && e.visible[3] >= 1.0)
             .map(|e| Placement {
                 window: window.clone(),
