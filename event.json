@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Unscoped attn worktree list silently omits every saved worktree on a multi-profile home (internal/daemon/worktree_recovery.go:193)",
+  "at": "2026-12-21T23:40:40.055Z",
+  "detail": "# Unscoped worktree list hides saved worktrees\n\nCommit ef059fc854755215d4c25372395076aa357bb6ff (Close Stage 2 R1 review findings: fail-closed socket/broadcast gates ...), internal/daemon/worktree_recovery.go:190-201 with worktree_surface.go:155-163 (partially adjusted by abb859f18). Found by unit B of Review main pass 179 (seed s-8cjf0q), confirmed by an independent verifier with a targeted Go test at 5ba3604f2.\n\nTrigger: home daemon with two or more active profiles and at least one saved worktree; run \"attn worktree list\" outside an attn session without --profile. socketWorktreeProfile returns an empty profile with a refusal; because msg.Profile is empty the list proceeds unscoped; savedWorktrees only reads d.store.SavedCheckouts when the daemon is an outpost, so a home calls d.profileStore(\"\").SavedCheckouts, which returns ErrProfileRequired; the error is logged and nil returned. The reply is Ok with no saved worktrees, so their --generation ids are invisible to restore/discard.\n\nFix: use d.store.SavedCheckouts(mainRepo) whenever access.profile == \"\" (lines 203-216 already handle unscoped rows), update the scripts/daemonlint/main.go:147 allowlist reason, and add a regression test: unscoped socket WorktreeList on a multi-profile home with saved checkouts.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/daemon/worktree_recovery.go",
+    "line": 193
+  },
+  "culprit": "ef059fc854755215d4c25372395076aa357bb6ff"
+}
