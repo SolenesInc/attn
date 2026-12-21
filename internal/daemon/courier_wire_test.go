@@ -51,8 +51,8 @@ type chatRow struct {
 	Of struct {
 		Data json.RawMessage `json:"data"`
 	} `json:"of"`
-	Module string `json:"module"`
-	Screen string `json:"screen"`
+	Module      string          `json:"module"`
+	Screen      string          `json:"screen"`
 	CardSubject json.RawMessage `json:"-"`
 }
 

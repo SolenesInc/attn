@@ -3,12 +3,12 @@
 #![allow(clippy::all, clippy::pedantic)]
 
 #[rustfmt::skip]
-pub const GROUP_HELP: &str = "usage: attn chat <command>\n\nActs on the chat of the session running the command, which must be an attn chat.\nRequires the experimental settings `modules_enabled` and `chat_agents_enabled`.\nUse attn chat <command> --help for one command's syntax and flags.\n\ncards:\n  place <module>/<screen> [--subject <json>] --text <text> [--json]\n        place a card in your own chat\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
+pub const GROUP_HELP: &str = "usage: attn chat <command>\n\nActs on your own chat, so only an agent in an attn chat can run it.\nUse attn chat <command> --help for one command's syntax and flags.\n\ncards:\n  place <module>/<screen> [--subject <json>] --text <text> [--json]\n        place a chat card\n\nflags:\n  --json                         print the result as JSON (every command that prints a result)\n";
 
 #[rustfmt::skip]
 pub fn help(verb: &str) -> &'static str {
     match verb {
-        "place" => "place <module>/<screen> [--subject <json>] --text <text> [--json]\n      Places a card, a module screen drawn in the chat, in your own chat. The\n      screen must declare `place = \"chat\"`. The card is drawn after your answer\n      when you place it during a run. `--subject` is what the screen is opened\n      for, and the screen reads it; each of its keys ask, seed and bot must name\n      such a thing in your profile. `--text` is the line shown wherever the\n      screen cannot be drawn, such as the transcript.\n\n      Example: attn chat place notes/pinned --subject '{\"seed\":\"s-7k3f9m\"}' --text \"Pinned Clean up the flaky tests\"\n\nflags:\n  --subject <json>               what the screen is opened for, a JSON object\n  --text <text>                  one line that stands for the card\n  --json                         print the result as JSON\n",
+        "place" => "place <module>/<screen> [--subject <json>] --text <text> [--json]\n      Places a chat card in your own chat: a module screen drawn among the\n      messages. The screen must declare `place = \"chat\"`. The card is drawn\n      below your answer. A key ask, seed or bot in `--subject` must name one in\n      your profile.\n\n      Example: attn chat place notes/pinned --subject '{\"seed\":\"s-7k3f9m\"}' --text \"Pinned Clean up the flaky tests\"\n\nflags:\n  --subject <json>               what the screen is opened for, a JSON object\n  --text <text>                  the line shown where the screen cannot be drawn, such as the transcript\n  --json                         print the result as JSON\n",
         _ => panic!("unknown verb: {verb}"),
     }
 }

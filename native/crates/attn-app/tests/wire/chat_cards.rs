@@ -40,7 +40,7 @@ fn notes() -> ModuleSourceEvent {
         screens: vec![ModuleScreen {
             name: "pinned".into(),
             place: "chat".into(),
-            script: "pinned.luau".into(),
+            script: Some("pinned.luau".into()),
             ..ModuleScreen::default()
         }],
         ..ModuleSourceEvent::new()
@@ -156,6 +156,20 @@ fn a_card_whose_screen_is_not_a_chat_screen_or_whose_modules_are_off_shows_its_t
         drawn(&world),
         None,
         "with modules off no card draws its screen"
+    );
+
+    let mut world = start_with(Daemon::scripted(), chat_session(None), with_modules);
+    world.open_desktop();
+    let mut tile = notes();
+    tile.screens[0].place = "tile".into();
+    world.daemon.emit(tile);
+    seed_arrives(&mut world);
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+    assert!(says(&world, "Pinned Clean up the flaky tests"));
+    assert_eq!(
+        drawn(&world),
+        None,
+        "a screen whose place is a tile never draws as a card"
     );
 }
 

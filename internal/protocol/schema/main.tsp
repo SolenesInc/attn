@@ -13353,6 +13353,18 @@ model ChatApproveMessage {
   words?: string;                      // refuse: the user's words
 }
 
+// Places a chat card in the chat of session_id, on the machine the chat runs
+// on. The home has checked the screen and the subject.
+@extension("x-on", #{ session: "session_id" })
+model ChatPlaceMessage {
+  cmd: "chat_place";
+  session_id: SessionID;
+  module: string;
+  screen: string;
+  subject?: unknown;
+  text: string;
+}
+
 // Runs a chat again from where its last run ended without an answer.
 @extension("x-on", #{ session: "session_id" })
 model ChatContinueMessage {

@@ -29,7 +29,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "browser", usage: "browser <command>", summary: "use the in-app browser", hidden: false },
     TopLevel { name: "bus", usage: "bus <command>", summary: "event bus: consumer cursors, lag, kill switch", hidden: false },
     TopLevel { name: "callout", usage: "callout <command>", summary: "point at something in the app", hidden: false },
-    TopLevel { name: "chat", usage: "chat place", summary: "put a module screen in your own chat", hidden: false },
+    TopLevel { name: "chat", usage: "chat place", summary: "put a chat card in your own chat", hidden: false },
     TopLevel { name: "codex", usage: "codex status|update|restart", summary: "shared Codex versions, its update and restart", hidden: false },
     TopLevel { name: "conversation", usage: "conversation <command>", summary: "list, keep forever or forget attn's conversation copies", hidden: false },
     TopLevel { name: "crew", usage: "crew <command>", summary: "work with permanent agents that keep a charter and letters", hidden: false },

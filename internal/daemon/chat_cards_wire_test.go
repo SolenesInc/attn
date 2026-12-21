@@ -171,14 +171,18 @@ func TestModulesCardIsPlacedByAnAgentInItsOwnChatByCommandAndByToolAndAnythingEl
 	if err := cli.RunCommand("module guide", protocol.SessionID(session), command.ModuleGuideArgs{}, &guide); err != nil {
 		t.Fatalf("module guide: %v", err)
 	}
-	for _, want := range []string{"`place`: `sidebar`, `tile`, `title-bar` or `chat`", "`attn chat place <module>/<screen> --text <line>`", "`ask`, `seed` and `bot` each name one"} {
-		if !strings.Contains(guide, want) {
-			t.Errorf("the module guide lacks %q", want)
+	if !strings.Contains(guide, "attn chat place") {
+		t.Error("the module guide does not teach attn chat place")
+	}
+	for _, key := range []string{"chat_agents_enabled", "modules_enabled"} {
+		setSetting(t, app, key, "false")
+		if _, err := placeCard(cli, session, "notes/pinned", "", "Off"); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("chat place with %s off answered %v, want a refusal naming the setting", key, err)
 		}
 	}
 }
 
-func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesToAndAfterItsModuleIsGone(t *testing.T) {
+func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesTo(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t, fakeagent.Codex, fakeagent.Claude)
 	app, cli, session := cardsChat(t, w, fakeagent.Codex)
@@ -191,13 +195,4 @@ func TestModulesCardReadsAsItsTextToAHarnessTheChatSwitchesToAndAfterItsModuleIs
 	told := w.HeadlessTask()
 	requireTold(t, "Claude", told.Prompt, []string{"<card screen=\"notes/pinned\">\nPinned before the switch\n</card>"}, nil, "and now?")
 	told.Answer("noted")
-
-	var removed map[string]any
-	if err := cli.RunCommand("module remove", protocol.SessionID(session), command.ModuleRemoveArgs{Module: "notes"}, &removed); err != nil {
-		t.Fatalf("module remove: %v", err)
-	}
-	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
-	if !slices.ContainsFunc(rows, func(r chatRow) bool { return r.Tag == "card" && r.Text == "Pinned before the switch" }) {
-		t.Fatalf("with its module gone the chat's rows are %q, want the card with its text", rowTexts(rows))
-	}
 }

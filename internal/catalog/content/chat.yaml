@@ -2,29 +2,29 @@
 groups:
   - name: chat
     usage: "place"
-    summary: "put a module screen in your own chat"
+    summary: "put a chat card in your own chat"
     map:
       setting: modules_enabled
       rows:
         - {need: "Put a card in your chat", tools: [chat_place]}
     doc: |
-      Acts on the chat of the session running the command, which must be an attn chat. Requires the experimental settings `modules_enabled` and `chat_agents_enabled`.
+      Acts on your own chat, so only an agent in an attn chat can run it.
     sections:
       - title: Cards
         commands: [chat place]
 
 commands:
   - name: chat place
-    summary: place a card in your own chat
+    summary: place a chat card
     runs: home
     grant: own
     effect: record
     doc: |
-      Places a card, a module screen drawn in the chat, in your own chat. The screen must declare `place = "chat"`. The card is drawn after your answer when you place it during a run. `subject` is what the screen is opened for, and the screen reads it; each of its keys ask, seed and bot must name such a thing in your profile. `text` is the line shown wherever the screen cannot be drawn, such as the transcript.
+      Places a chat card in your own chat: a module screen drawn among the messages. The screen must declare `place = "chat"`. The card is drawn below your answer. A key ask, seed or bot in `subject` must name one in your profile.
     args:
       - {name: card, type: card, required: true, cli: pos, doc: "the screen, as <module>/<screen>"}
       - {name: subject, type: subject, cli: "--subject", doc: "what the screen is opened for, a JSON object"}
-      - {name: text, type: text, required: true, cli: "--text", doc: "one line that stands for the card"}
+      - {name: text, type: text, required: true, cli: "--text", doc: "the line shown where the screen cannot be drawn, such as the transcript"}
     result: ChatPlaceResult
     examples:
       - {card: "notes/pinned", subject: {seed: "s-7k3f9m"}, text: "Pinned Clean up the flaky tests"}

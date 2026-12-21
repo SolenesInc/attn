@@ -128,6 +128,7 @@ const (
 	CmdApprovalRuleRevoke         = "approval_rule_revoke"
 	CmdApprovalRulesKeep          = "approval_rules_keep"
 	CmdChatContinue               = "chat_continue"
+	CmdChatPlace                  = "chat_place"
 	CmdChatModel                  = "chat_model"
 	CmdChatProviders              = "chat_providers"
 	CmdChatSignIn                 = "chat_sign_in"

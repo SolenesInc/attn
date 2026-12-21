@@ -24,8 +24,7 @@ func (d *Daemon) runChatPlace(ctx context.Context, c command.Caller, a command.C
 	if err != nil {
 		return nil, err
 	}
-	chat, err := d.chatOf(c.Session)
-	if err != nil {
+	if _, err := d.chatOf(c.Session); err != nil {
 		return nil, command.Refuse(modules.CodeNotFound, "chat place puts a card in the chat of the session running it, and %s is not an attn chat", c.Session)
 	}
 	module, screen, _ := strings.Cut(a.Card, "/")
@@ -35,11 +34,26 @@ func (d *Daemon) runChatPlace(ctx context.Context, c command.Caller, a command.C
 	if err := d.subjectInProfile(profile, a.Subject); err != nil {
 		return nil, err
 	}
-	id, err := chat.Place(ctx, c.Session, harness.Card{Module: module, Screen: screen, Subject: a.Subject, Text: a.Text})
-	if err != nil {
-		return nil, err
+	msg := protocol.ChatPlaceMessage{Cmd: protocol.CmdChatPlace, SessionID: c.Session, Module: module, Screen: screen, Text: a.Text}
+	if len(a.Subject) > 0 {
+		msg.Subject = a.Subject
 	}
-	return protocol.ChatPlaceResult{ID: id}, nil
+	return Call[protocol.ChatPlaceResult](ctx, d.router(), msg)
+}
+
+func (d *Daemon) placeChatCard(ctx context.Context, msg protocol.ChatPlaceMessage) (protocol.ChatPlaceResult, error) {
+	chat, err := d.chatOf(msg.SessionID)
+	if err != nil {
+		return protocol.ChatPlaceResult{}, err
+	}
+	var subject json.RawMessage
+	if msg.Subject != nil {
+		if subject, err = json.Marshal(msg.Subject); err != nil {
+			return protocol.ChatPlaceResult{}, err
+		}
+	}
+	id, err := chat.Place(ctx, msg.SessionID, harness.Card{Module: msg.Module, Screen: msg.Screen, Subject: subject, Text: msg.Text})
+	return protocol.ChatPlaceResult{ID: id}, err
 }
 
 func (d *Daemon) chatScreen(profile, module, screen string) error {
