@@ -1,0 +1,1 @@
+Switched the reopened Chromium page typing check in `scenario-native-browser.mjs` from the paste-based `text` driver command to `wait_frontmost` followed by `global_text`, fixing the clipboard-restore race that left `#kept` focused and empty on macOS CI (seed `s-jvaxwb`, diagnosed in `s-wh62zz`).
