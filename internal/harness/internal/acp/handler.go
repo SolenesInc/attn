@@ -31,13 +31,13 @@ type handler struct {
 	seen    int64
 	newest  chatlog.Entry
 	message string
-	run     *openRun
+	turn    chat.Turn
 	usage   *acpconn.UsageUpdate
 	caps    acpconn.AgentCapabilities
-	turned  bool
 
 	calls        map[string]chatlog.Call
 	afterStop    bool
+	background   bool
 	last         int64
 	startup      string
 	compaction   *chat.Compaction
@@ -53,17 +53,9 @@ type sessionOpenMeta struct {
 	ToolsHash           string `json:"tools_hash,omitempty"`
 }
 
-type openRun struct {
-	stopped            bool
-	cancelled          bool
-	own                bool
-	compact            chatlog.CompactTrigger
-	compactInput       string
-	reportedCompaction bool
-}
-
 type step struct {
 	*chat.Step
+	stored  []chatlog.Input
 	lines   []received
 	waits   map[int64]chatlog.Wait
 	session string
@@ -82,8 +74,8 @@ type received struct {
 
 func receivedAt(at int64) received { return received{Received: chat.Received{At: at}} }
 
-func newStep(st *chat.Step) *step {
-	s := &step{Step: st, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession, config: configOf(st.Head.AgentConfig)}
+func newStep(st *chat.Step, stored []chatlog.Input) *step {
+	s := &step{Step: st, stored: stored, waits: map[int64]chatlog.Wait{}, session: st.Head.AgentSession, config: configOf(st.Head.AgentConfig)}
 	byRPC := make(map[int64]chatlog.Wait, len(st.Waiting))
 	for _, w := range st.Waiting {
 		s.waits[w.RPC] = w
@@ -212,46 +204,56 @@ func (h *handler) Step(st *chat.Step) error {
 	if err := h.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
-	s := newStep(st)
-	if h.run == nil && s.waiting(acpconn.MethodSessionPrompt) != nil && h.compaction != nil {
-		h.run = &openRun{
-			compact:            cmp.Or(h.compaction.Of().Trigger, chatlog.CompactRequest),
-			compactInput:       h.compaction.InputID(),
-			reportedCompaction: !h.compaction.Open(),
-		}
-	}
 	stored, err := h.c.Log().Stored(ctx)
 	if err != nil {
 		return err
 	}
-	st.Report(chat.Activity{Working: s.waiting(acpconn.MethodSessionPrompt) != nil || len(stored) > 0 || h.run != nil && h.run.own, Turned: h.turned})
-	h.turned = false
+	s := newStep(st, stored)
+	if !h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) != nil && h.compaction != nil {
+		h.turn.Open = true
+		h.turn.Compact = cmp.Or(h.compaction.Of().Trigger, chatlog.CompactRequest)
+		h.turn.CompactInput = h.compaction.InputID()
+		h.turn.ReportedCompaction = !h.compaction.Open()
+	}
 	if st.Head.Journal.Offset == 0 && s.waiting(acpconn.MethodInitialize) == nil {
 		if err := s.call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion, ClientCapabilities: clientCapabilities(), ClientInfo: &acpconn.Implementation{Name: "attn", Version: "1"}}, ""); err != nil {
 			return err
 		}
 	}
 	for _, got := range s.lines {
-		if err := h.take(s, got, stored); err != nil {
+		if err := h.take(s, got); err != nil {
 			return err
 		}
 	}
 	if s.exited {
 		approval.Drop(s.Step, port{h, s})
-		return s.failed
+		if s.failed != nil {
+			return s.failed
+		}
+	} else {
+		approval.Answer(s.Step, port{h, s})
+		if s.failed != nil {
+			return s.failed
+		}
+		if err := h.pump(s); err != nil {
+			return err
+		}
+		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.background)
 	}
-	approval.Answer(s.Step, port{h, s})
-	if s.failed != nil {
-		return s.failed
+	idleCompact := h.turn.Compact == chatlog.CompactIdle || chat.OnlyIdleCompact(s.stored)
+	working := ((h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil) && h.turn.Compact != chatlog.CompactIdle) || chat.HasWork(s.stored)
+	turned := h.turn.TakeTurned()
+	if working || turned || !idleCompact {
+		st.Report(chat.Activity{Working: working, Turned: turned})
 	}
-	return h.pump(s, stored)
+	return nil
 }
 
-func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
+func (h *handler) take(s *step, got received) error {
 	switch {
 	case got.Exited != nil:
 		s.exited = true
-		if h.run != nil && (h.run.own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
+		if h.turn.Open && (h.turn.Own || s.waiting(acpconn.MethodSessionPrompt) != nil) {
 			h.endRun(s, got, h.exitEnd(s, *got.Exited))
 		} else {
 			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, "")
@@ -261,7 +263,7 @@ func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
 		}
 	case got.Answers != nil:
 		delete(s.waits, got.Answers.RPC)
-		return h.answered(s, got, *got.Answers, stored)
+		return h.answered(s, got, *got.Answers)
 	case got.Message == nil:
 	case got.Message.IsRequest():
 		return h.request(s, *got.Message, got.At)
@@ -273,13 +275,13 @@ func (h *handler) take(s *step, got received, stored []chatlog.Input) error {
 	return nil
 }
 
-func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatlog.Input) error {
+func (h *handler) answered(s *step, got received, w chatlog.Wait) error {
 	m := *got.Message
 	switch w.Method {
 	case acpconn.MethodInitialize:
 		init, err := acpconn.DecodeResult[acpconn.InitializeResult](m)
 		if err != nil {
-			h.setupFailed(s, got, err, stored)
+			h.setupFailed(s, got, err)
 			return nil
 		}
 		h.caps = init.AgentCapabilities
@@ -287,7 +289,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatl
 	case acpconn.MethodSessionNew:
 		session, err := acpconn.DecodeResult[acpconn.NewSessionResult](m)
 		if err != nil {
-			h.setupFailed(s, got, err, stored)
+			h.setupFailed(s, got, err)
 			return nil
 		}
 		s.session = session.SessionID
@@ -317,7 +319,7 @@ func (h *handler) answered(s *step, got received, w chatlog.Wait, stored []chatl
 		s.setConfig(set.ConfigOptions)
 		h.applyConfigModel(s)
 	case acpconn.MethodSessionPrompt:
-		if h.run != nil {
+		if h.turn.Open {
 			h.endRun(s, got, h.promptEnd(s, m))
 		}
 	}
@@ -445,14 +447,21 @@ func (h *handler) cwd() string {
 	return ""
 }
 
-func (h *handler) setupFailed(s *step, got received, err error, stored []chatlog.Input) {
-	if len(stored) > 0 {
-		in := stored[0]
-		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+func (h *handler) setupFailed(s *step, got received, err error) {
+	if len(s.stored) > 0 {
+		in := s.stored[0]
+		s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
 		h.openRun(s, in, got.At)
 		end := failedEnd(err)
 		end.StopReason = chat.StopUnsent
 		h.endRun(s, got, end)
+		if len(s.stored) > 1 {
+			inputs, entries := chat.Unsent(s.stored[1:], end.Message, got.At)
+			s.Input(inputs...)
+			s.Change(entries...)
+		}
+		s.RefuseStart(end.Message)
+		s.stored = nil
 	}
 	h.harness.host.Logf("%s: chat %s: the agent refused its session: %v", h.harness.def.ID(), h.c.ID(), err)
 	s.Stop()
@@ -460,6 +469,9 @@ func (h *handler) setupFailed(s *step, got received, err error, stored []chatlog
 
 func (h *handler) exitEnd(s *step, exit chat.Exit) chatlog.End {
 	if prompt := s.waiting(acpconn.MethodSessionPrompt); prompt != nil && prompt.RPC > exit.Read {
+		if prompt.Input != "" {
+			s.Input(chatlog.MarkUnsent{ID: prompt.Input})
+		}
 		return chatlog.End{Outcome: chatlog.Failed, StopReason: chat.StopUnsent, Message: "the agent ended before it read these words"}
 	}
 	return chatlog.End{Outcome: chatlog.CutShort, Calls: h.unreturned()}
@@ -481,7 +493,7 @@ func (h *handler) promptEnd(s *step, m acpconn.Message) chatlog.End {
 		end = failedEnd(err)
 	case result.StopReason == acpconn.StopEndTurn:
 		end.Outcome = chatlog.Answered
-	case result.StopReason == acpconn.StopCancelled && h.run.stopped:
+	case result.StopReason == acpconn.StopCancelled && h.turn.Stopped:
 		end.Outcome = chatlog.Interrupted
 	default:
 		end.Outcome, end.Message = chatlog.Failed, "the agent stopped its run: "+result.StopReason
@@ -635,7 +647,7 @@ func (h *handler) update(s *step, got received) error {
 		if h.startupNotice(n.Update.Kind, u) {
 			return nil
 		}
-		if h.run != nil && h.run.compact == "" {
+		if h.turn.Open && h.turn.Compact == "" {
 			h.chunk(s, n.Update.Kind, u, got)
 		}
 	case *acpconn.ToolCall:
@@ -651,15 +663,15 @@ func (h *handler) update(s *step, got received) error {
 	case *acpconn.AvailableCommandsUpdate:
 		h.availableCommands(s, u, got)
 	case *acpconn.UsageUpdate:
-		if h.run != nil && h.run.compact != "" && !h.run.reportedCompaction {
+		if h.turn.Open && h.turn.Compact != "" && !h.turn.ReportedCompaction {
 			return nil
 		}
 		h.compactedTo(s, u.Used)
 		h.usage = u
 		h.lastUsed = u.Used
-		if h.run != nil && h.run.own && u.Cost != nil {
+		if h.turn.Open && h.turn.Own && u.Cost != nil {
 			end := chatlog.End{Outcome: chatlog.Answered}
-			if h.run.stopped {
+			if h.turn.Stopped {
 				end = chatlog.End{Outcome: chatlog.Interrupted, StopReason: acpconn.StopCancelled}
 			}
 			h.endRun(s, got, h.usageEnd(s, end))
@@ -724,7 +736,7 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 		return err
 	}
 	if !known {
-		if kind != acpconn.UpdateToolCall || h.run == nil {
+		if kind != acpconn.UpdateToolCall || !h.turn.Open {
 			return nil
 		}
 		call = chatlog.Call{Tool: chatlog.ToolOther, Status: chatlog.CallRunning, Started: at}
@@ -732,6 +744,7 @@ func (h *handler) toolCall(s *step, kind string, u *acpconn.ToolCall, at int64) 
 	running := call.Status == chatlog.CallRunning
 	mergeCall(&call, u, at)
 	h.calls[u.ToolCallID] = call
+	h.background = h.background || call.Task != ""
 	if running && call.Status == chatlog.CallDone && !movesOrDeletes(call) {
 		h.c.ReportTool(call)
 	}
@@ -763,26 +776,21 @@ func (h *handler) catchUp(ctx context.Context, owed int64) (string, error) {
 	return chat.CatchUp(ctx, h.c.Log(), owed, hasAttn)
 }
 
-func (h *handler) pump(s *step, stored []chatlog.Input) error {
-	if s.waiting(acpconn.MethodSessionPrompt) != nil || h.run != nil && h.run.own {
-		if h.run == nil || h.run.cancelled {
-			return nil
+func (h *handler) pump(s *step) error {
+	if s.waiting(acpconn.MethodSessionPrompt) != nil || (h.turn.Open && h.turn.Own) {
+		_, err := h.turn.Cancel(s.Step, s.stored,
+			func() { approval.Cancel(s.Step, port{h, s}) },
+			func() (bool, error) {
+				if s.failed != nil {
+					return false, s.failed
+				}
+				return true, s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
+			},
+		)
+		if err != nil {
+			return err
 		}
-		if !h.run.stopped {
-			interrupt := chat.FirstInterrupt(stored)
-			if interrupt == nil {
-				return nil
-			}
-			notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: &interrupt.Author, At: h.c.Now()}
-			s.Change(chatlog.Add{ID: "stop/" + interrupt.ID, Data: notice})
-			h.run.stopped = true
-		}
-		h.run.cancelled = true
-		approval.Cancel(s.Step, port{h, s})
-		if s.failed != nil {
-			return s.failed
-		}
-		return s.Notify(acpconn.MethodSessionCancel, acpconn.CancelParams{SessionID: s.session})
+		return s.failed
 	}
 	if s.Switching() {
 		if !s.Ending() {
@@ -793,6 +801,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	if s.session == "" || s.waiting(setupMethods...) != nil || s.Ending() {
 		return nil
 	}
+	stored := s.stored
 	hasInput := len(stored) > 0
 	var in chatlog.Input
 	if hasInput {
@@ -839,6 +848,7 @@ func (h *handler) pump(s *step, stored []chatlog.Input) error {
 	}
 	pausepoint.At(pausepoint.ACPPromptOwed)
 	s.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+	s.stored = slices.DeleteFunc(slices.Clone(stored), func(item chatlog.Input) bool { return item.ID == in.ID })
 	h.openRun(s, in, h.c.Now())
 	if in.Compact == "" {
 		h.harness.host.Events().Prompt(harness.FromSession(h.c.ID()), h.harness.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
@@ -852,44 +862,30 @@ func (h *handler) openRun(s *step, in chatlog.Input, at int64) {
 		h.usage = nil
 		h.awaitingSize = false
 		h.compaction = s.StartCompactionFor(h.agent.ID, "in/"+in.ID, at, chatlog.NoticeCompacting, chatlog.Compaction{Trigger: in.Compact, Before: before})
-		h.run = &openRun{compact: in.Compact, compactInput: in.ID}
-		h.afterStop = false
-		h.turned = true
-		return
+	} else {
+		h.awaitingSize = false
 	}
-	user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}
-	id := "u/" + in.ID
-	s.Change(chatlog.Add{ID: id, Data: user})
-	h.newest = chatlog.Entry{ID: id, Data: user}
-	var trigger chatlog.CompactTrigger
-	if chat.IsCompactCommand(in.Text) {
-		trigger = chatlog.CompactRequest
+	if added, ok := h.turn.Begin(s.Step, in, at); ok {
+		h.newest = added
 	}
-	h.awaitingSize = false
-	h.run = &openRun{compact: trigger}
 	h.afterStop = false
-	h.turned = true
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func (h *handler) endRun(s *step, got received, end chatlog.End) {
-	if h.run != nil && h.run.compact != "" {
+	if h.turn.Open && h.turn.Compact != "" {
 		h.finishCompactRun(s, &end)
 	} else {
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, "")
 	}
-	end.At = got.At
-	end.Harness = string(h.harness.def.ID())
+	quiet := h.turn.Compact == chatlog.CompactIdle
 	id := "end/" + h.agent.ID + "/" + itoa(got.End)
 	if got.Exited != nil {
 		id = "end/" + h.agent.ID + "/exit"
 	}
-	s.Change(chatlog.Add{ID: id, Data: end})
-	h.newest = chatlog.Entry{ID: id, Data: end}
-	h.run = nil
+	h.newest = h.turn.Finish(s.Step, id, end, got.At, h.harness.def.ID(), quiet)
 	h.afterStop = end.Outcome == chatlog.Interrupted
-	h.turned = true
 	for toolCall, call := range h.calls {
 		if call.Status != chatlog.CallRunning {
 			delete(h.calls, toolCall)
@@ -1014,6 +1010,9 @@ func (h *handler) observe(e chatlog.Entry) {
 	if call, ok := e.Data.(chatlog.Call); ok {
 		if toolCall, ours := strings.CutPrefix(e.ID, callID(h.agent.ID, "")); ours {
 			h.calls[toolCall] = call
+			if call.Task != "" {
+				h.background = true
+			}
 		}
 	}
 	if c, ok := chat.RecoverCompaction(h.agent.ID, e); ok {
@@ -1028,34 +1027,22 @@ func (h *handler) observe(e chatlog.Entry) {
 	}
 	h.last = e.Seq
 	h.newest = e
+	h.turn.Observe(e, true)
 	switch d := e.Data.(type) {
 	case chatlog.User:
 		h.awaitingSize = false
-		var trigger chatlog.CompactTrigger
-		if chat.IsCompactCommand(d.Text) {
-			trigger = chatlog.CompactRequest
-		}
-		h.run = &openRun{compact: trigger}
 		h.afterStop = false
 	case chatlog.End:
-		h.run = nil
 		h.afterStop = d.Outcome == chatlog.Interrupted
 		if d.Context != nil {
 			h.lastUsed = d.Context.Used
 		}
 	case chatlog.Notice:
-		if h.run != nil && d.Event == chatlog.NoticeInterrupted {
-			h.run.stopped = true
-		}
 		if d.Model != nil && d.Model.Harness != "" && d.Model.Harness != string(h.harness.def.ID()) {
 			h.commands = nil
 		}
 		if d.Event == chatlog.NoticeCommands && d.Commands != nil && (d.Commands.Harness == "" || d.Commands.Harness == string(h.harness.def.ID())) {
 			h.commands = d.Commands.Items
-		}
-	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
-		if h.run == nil {
-			h.run = &openRun{own: true}
 		}
 	}
 }

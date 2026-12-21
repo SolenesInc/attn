@@ -88,16 +88,22 @@ type Step struct {
 	Held    []chatlog.Hold
 	Got     []Received
 
-	chat       *Chat
-	batch      chatlog.Batch
-	answered   []int64
-	wake       int64
-	stopping   uint64
-	activity   *Activity
-	idle       *bool
-	compacting *bool
-	compacted  []harness.Compaction
+	chat         *Chat
+	clock        harness.Clock
+	batch        chatlog.Batch
+	answered     []int64
+	wake         int64
+	stopping     uint64
+	activity     *Activity
+	idle         *bool
+	compacting   *bool
+	compacted    []harness.Compaction
+	startRefusal string
 }
+
+func (s *Step) Now() int64 { return s.clock.Now().UnixMilli() }
+
+func (s *Step) RefuseStart(reason string) { s.startRefusal = reason }
 
 func (s *Step) SetState(state []byte) { s.batch.State = append([]byte{}, state...) }
 
@@ -240,6 +246,12 @@ func (c *Conn) Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if head.JournalEnded == c.agent.Journal() {
+			if err := os.RemoveAll(c.agent.dir()); err != nil {
+				return err
+			}
+			return ErrEnded
+		}
 		offset := int64(0)
 		if head.Journal.Host == c.agent.Journal() {
 			offset = head.Journal.Offset
@@ -340,7 +352,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if err != nil {
 		return false, err
 	}
-	step := &Step{Head: head, Desired: head.Desired, Applied: head.Applied, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat}
+	step := &Step{Head: head, Desired: head.Desired, Applied: head.Applied, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat, clock: c.clock}
 	if c.chat != nil {
 		step.stopping = c.chat.stopping()
 	}
@@ -374,6 +386,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	batch.Passed, batch.Answered = passed, step.answered
 	if ended {
+		batch.JournalEnded = c.agent.Journal()
 		batch.Passed = head.OutSeq + int64(len(batch.Out))
 		for _, w := range waiting {
 			if !slices.Contains(step.answered, w.RPC) {
@@ -384,22 +397,34 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	committing, committed := commitPoints(c.protocol)
 	pausepoint.At(committing)
 	crashpoint.At(committing)
-	if _, err := c.log.Commit(ctx, batch); err != nil {
+	committedHead, err := c.log.Commit(ctx, batch)
+	if err != nil {
 		return false, fmt.Errorf("chat: commit journal to %d: %w", offsetOf(batch), err)
 	}
 	pausepoint.At(committed)
 	crashpoint.At(committed)
+	if c.chat != nil {
+		switch {
+		case step.startRefusal != "":
+			c.chat.setStartRefusal(step.startRefusal)
+		case committedAnswered(batch.Entries):
+			c.chat.clearStartRefusal()
+		}
+		if hasRingRollback(batch.Inputs) {
+			c.chat.drainRings(ctx)
+		}
+	}
 	if step.idle != nil && c.chat != nil {
 		c.chat.rest(c.agent, *step.idle)
 		c.chat.syncCompactTimer(ctx)
 	}
-	if step.compacting != nil && !*step.compacting {
+	if step.compacting != nil && !*step.compacting && c.chat != nil {
 		c.chat.compaction(false)
 	}
-	if step.activity != nil {
-		c.chat.report(head.Position, step.activity.Working, step.activity.Turned, step.waiting())
+	if step.activity != nil && c.chat != nil {
+		c.chat.report(committedHead.Position, step.activity.Working, step.activity.Turned, step.waiting())
 	}
-	if step.compacting != nil && *step.compacting {
+	if step.compacting != nil && *step.compacting && c.chat != nil {
 		c.chat.compaction(true)
 	}
 	if c.chat != nil {
@@ -408,10 +433,35 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 		}
 	}
 	c.wake = step.wake
-	if step.stopping != 0 {
+	if step.stopping != 0 && c.chat != nil {
 		c.chat.stopped(step.stopping)
 	}
 	return ended, nil
+}
+
+func committedAnswered(entries []chatlog.Change) bool {
+	for _, ch := range entries {
+		if add, ok := ch.(chatlog.Add); ok {
+			if end, ok := add.Data.(chatlog.End); ok && end.Outcome == chatlog.Answered {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func hasRingRollback(inputs []chatlog.InputChange) bool {
+	for _, ch := range inputs {
+		switch ch := ch.(type) {
+		case chatlog.Move:
+			if ch.To == chatlog.InputWithdrawn || ch.To == chatlog.InputUnsent {
+				return true
+			}
+		case chatlog.MarkUnsent:
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Conn) due() bool { return c.wake != 0 && c.clock.Now().UnixMilli() >= c.wake }

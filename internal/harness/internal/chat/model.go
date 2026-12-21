@@ -128,6 +128,7 @@ func (h *Harness) Model(ctx context.Context, s harness.SessionID, model, effort 
 	}); err != nil {
 		return "", err
 	}
+	c.clearStartRefusal()
 	c.syncCompactTimer(ctx)
 	return model, nil
 }

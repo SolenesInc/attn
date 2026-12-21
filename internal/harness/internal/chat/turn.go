@@ -1,0 +1,140 @@
+package chat
+
+import (
+	"github.com/victorarias/attn/internal/chatlog"
+	"github.com/victorarias/attn/internal/harness"
+)
+
+type Turn struct {
+	Open               bool
+	Stopped            bool
+	Cancelled          bool
+	Own                bool
+	Compact            chatlog.CompactTrigger
+	CompactInput       string
+	ReportedCompaction bool
+	Turned             bool
+}
+
+func (t *Turn) Observe(e chatlog.Entry, openOnOutput bool) {
+	switch d := e.Data.(type) {
+	case chatlog.User:
+		if !t.Open {
+			t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, false
+		}
+		if IsCompactCommand(d.Text) {
+			t.Compact = chatlog.CompactRequest
+		} else {
+			t.Compact = ""
+		}
+	case chatlog.End:
+		t.reset()
+	case chatlog.Notice:
+		if t.Open && d.Event == chatlog.NoticeInterrupted {
+			t.Stopped = true
+		}
+	case chatlog.Assistant, chatlog.Reasoning, chatlog.Call:
+		if openOnOutput && !t.Open {
+			t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, true
+		}
+	}
+}
+
+func (t *Turn) Begin(st *Step, in chatlog.Input, at int64) (chatlog.Entry, bool) {
+	var added chatlog.Entry
+	var hasUser bool
+	if in.Compact == "" {
+		user := chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}
+		id := "u/" + in.ID
+		st.Change(chatlog.Add{ID: id, Data: user})
+		added, hasUser = chatlog.Entry{ID: id, Data: user}, true
+	}
+	if !t.Open {
+		t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, false
+	}
+	if in.Compact != "" {
+		t.Compact, t.CompactInput = in.Compact, in.ID
+	} else if IsCompactCommand(in.Text) {
+		t.Compact, t.CompactInput = chatlog.CompactRequest, ""
+	} else {
+		t.Compact, t.CompactInput = "", ""
+	}
+	t.ReportedCompaction = false
+	if in.Compact != chatlog.CompactIdle {
+		t.Turned = true
+	}
+	return added, hasUser
+}
+
+func (t *Turn) BeginOwn(idleCompact bool) {
+	if !t.Open {
+		t.Open, t.Stopped, t.Cancelled, t.Own = true, false, false, true
+		if !idleCompact {
+			t.Turned = true
+		}
+	}
+}
+
+func (t *Turn) Finish(st *Step, id string, end chatlog.End, at int64, harnessID harness.ID, quiet bool) chatlog.Entry {
+	end.At, end.Harness = at, string(harnessID)
+	st.Change(chatlog.Add{ID: id, Data: end})
+	t.reset()
+	if !quiet {
+		t.Turned = true
+	}
+	return chatlog.Entry{ID: id, Data: end}
+}
+
+func (t *Turn) Cancel(st *Step, stored []chatlog.Input, cancelHolds func(), sendCancel func() (bool, error)) (bool, error) {
+	if !t.Open {
+		return false, nil
+	}
+	if interrupt := FirstInterrupt(stored); interrupt != nil && !t.Stopped {
+		st.Change(chatlog.Add{ID: "stop/" + interrupt.ID, Data: chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: &interrupt.Author, At: st.Now()}})
+		t.Stopped = true
+	}
+	if !t.Stopped && !st.Stopping() {
+		return false, nil
+	}
+	t.Stopped = true
+	if cancelHolds != nil {
+		cancelHolds()
+	}
+	if !t.Cancelled {
+		sent, err := sendCancel()
+		if err != nil {
+			return true, err
+		}
+		if sent {
+			t.Cancelled = true
+		}
+	}
+	return true, nil
+}
+
+func (t *Turn) TakeTurned() bool {
+	turned := t.Turned
+	t.Turned = false
+	return turned
+}
+
+func (t *Turn) reset() {
+	t.Open = false
+	t.Stopped = false
+	t.Cancelled = false
+	t.Own = false
+	t.Compact = ""
+	t.CompactInput = ""
+	t.ReportedCompaction = false
+}
+
+func HasWork(stored []chatlog.Input) bool {
+	for _, in := range stored {
+		if in.Compact != chatlog.CompactIdle {
+			return true
+		}
+	}
+	return false
+}
+
+func OnlyIdleCompact(stored []chatlog.Input) bool { return len(stored) > 0 && !HasWork(stored) }

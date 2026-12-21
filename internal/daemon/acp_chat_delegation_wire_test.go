@@ -7,6 +7,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
@@ -208,4 +209,99 @@ func TestAnAgentsMessageTheUsersStopWithdrewFromAnACPChatGoesBackUnreadOnceAndRe
 	if n := w.ACPReadCount(acpPrompt); n != 3 {
 		t.Fatalf("the chat took %d prompts, want its first, the user's words and one doorbell", n)
 	}
+}
+
+func TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread(t *testing.T) {
+	t.Run("stop-hold-survives-restart", func(t *testing.T) {
+		w, app, session, _ := workingACPChat(t)
+		chat := protocol.SessionID(session)
+		stopping := len(app.Log())
+		requireTalked(t, "stop", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: chat}))
+		w.AwaitACPRead(acpCancel)
+		testworld.AwaitSessionSince(app, stopping, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		w.restart()
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		testworld.AwaitSessionFromConnect(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		later := sendAgentMessage(t, cli, "lead", session, "Hold this until the user speaks.")
+		if want := "the user stopped the target; lands after the user's next prompt"; !strings.Contains(later.Detail, want) {
+			t.Fatalf("after restart a message during stop hold got %q, want %q", later.Detail, want)
+		}
+		if got := w.ACPReadCount(acpPrompt); got != 1 {
+			t.Fatalf("stopped chat after restart took %d prompts, want only its first", got)
+		}
+	})
+
+	t.Run("unsent-start-keeps-ring-unread-and-delivers-once-fixed", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session := claudeChatFake().idle(t, w, app)
+
+		handled := w.PassesOf(pausepoint.ChatAgentEndHandled)
+		w.awaitArmed(harness.ChatIdleTimer)
+		w.advance(15 * time.Minute)
+		<-handled
+
+		gone := filepath.Join(t.TempDir(), "missing-claude")
+		if err := os.WriteFile(gone, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		setSetting(t, app, "claude_chat_executable", gone)
+		if err := os.Remove(gone); err != nil {
+			t.Fatal(err)
+		}
+
+		sent := sendPeerMessage(t, cli, "lead", session, "Check the release notes.")
+		if sent.Status != protocol.AgentMsgStatusQueued {
+			t.Fatalf("peer message when claude binary is missing = %+v, want queued", sent)
+		}
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
+			t.Fatalf("peer message when claude binary is missing was marked read: %+v", status)
+		}
+
+		setSetting(t, app, "claude_chat_executable", "")
+		sendToChat(t, app, session, "words-1", "hello")
+		first := w.HeadlessTask()
+		first.Answer("hi")
+		mail := w.HeadlessTask()
+		if !strings.Contains(mail.Prompt, "Check the release notes.") && !strings.Contains(mail.Prompt, "inbox") {
+			t.Fatalf("after fixing claude binary, chat got %q, want the unread peer message or inbox doorbell", mail.Prompt)
+		}
+		mail.Answer("checked")
+	})
+
+	t.Run("async-refused-start-returns-ring-unread-without-spinning", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		registerSessions(t, w, cli, "lead")
+		session := claudeChatFake().idle(t, w, app)
+
+		broken := filepath.Join(t.TempDir(), "broken-claude")
+		if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		setSetting(t, app, "claude_chat_executable", broken)
+
+		settled := w.PauseAt(pausepoint.InboxRingSettled)
+		sent := sendPeerMessage(t, cli, "lead", session, "Audit the migration.")
+		settled.Await()
+		settled.Release()
+
+		if status := peerMessageStatus(t, cli, "lead", sent.MessageID); status.ReadAt != nil {
+			t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
+		}
+
+		setSetting(t, app, "claude_chat_executable", "")
+		sendToChat(t, app, session, "words-1", "hello")
+		first := w.HeadlessTask()
+		first.Answer("hi")
+		mail := w.HeadlessTask()
+		if !strings.Contains(mail.Prompt, "Audit the migration.") && !strings.Contains(mail.Prompt, "inbox") {
+			t.Fatalf("after fixing broken claude binary, chat got %q, want the returned peer message or inbox doorbell", mail.Prompt)
+		}
+		mail.Answer("audited")
+	})
 }

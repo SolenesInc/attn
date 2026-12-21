@@ -52,7 +52,7 @@ const (
 type spikeClient struct{ chatconn.Mapper }
 
 func (spikeClient) Step(st *chatconn.Step) error {
-	s := newStep(st)
+	s := newStep(st, nil)
 	if s.Head.OutSeq == 0 && len(s.Got) == 0 {
 		_, err := s.Call(acpconn.MethodInitialize, acpconn.InitializeParams{ProtocolVersion: acpconn.ProtocolVersion}, "")
 		return err

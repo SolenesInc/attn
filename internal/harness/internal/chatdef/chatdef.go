@@ -21,6 +21,7 @@ type Definition struct {
 	Args              []string
 	Env               func(settingOf func(*setting.Setting) string) []string
 	HTTPTools         bool
+	MarksBackground   bool
 	InstructionsMeta  []string
 	StartupMeta       []string
 	Models            bool
@@ -67,13 +68,14 @@ type Terminal struct {
 }
 
 var ClaudeCode = Definition{
-	Protocol:    StreamJSON,
-	Harness:     claude.Harness(),
-	Executable:  harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
-	HTTPTools:   true,
-	Models:      true,
-	Efforts:     EffortsInDiscovery,
-	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
+	Protocol:        StreamJSON,
+	Harness:         claude.Harness(),
+	Executable:      harness.Executable{Default: "claude", Env: "ATTN_CLAUDE_CHAT_EXECUTABLE"},
+	HTTPTools:       true,
+	MarksBackground: true,
+	Models:          true,
+	Efforts:         EffortsInDiscovery,
+	AutoCompact:     func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
 }
 
 // claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window

@@ -14,6 +14,7 @@ const stateSchema = 1
 type saved struct {
 	Core         claudesdk.State
 	Sent         int64
+	SentInput    string
 	Replied      bool
 	Interrupted  bool
 	Compact      chatlog.CompactTrigger
@@ -34,6 +35,7 @@ type savedJSON struct {
 	Schema       int                    `json:"schema"`
 	Core         json.RawMessage        `json:"core"`
 	Sent         int64                  `json:"sent,omitzero"`
+	SentInput    string                 `json:"sent_input,omitzero"`
 	Replied      bool                   `json:"replied,omitzero"`
 	Interrupted  bool                   `json:"interrupted,omitzero"`
 	Compact      chatlog.CompactTrigger `json:"compact,omitzero"`
@@ -46,7 +48,7 @@ type savedJSON struct {
 }
 
 func (s saved) encode() ([]byte, error) {
-	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Compact: s.Compact, CompactInput: s.CompactInput, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, SentInput: s.SentInput, Replied: s.Replied, Interrupted: s.Interrupted, Compact: s.Compact, CompactInput: s.CompactInput, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
 }
 
 func decodeSaved(b []byte) (saved, error) {
@@ -63,5 +65,5 @@ func decodeSaved(b []byte) (saved, error) {
 	if err != nil {
 		return saved{}, err
 	}
-	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Compact: j.Compact, CompactInput: j.CompactInput, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
+	return saved{Core: core, Sent: j.Sent, SentInput: j.SentInput, Replied: j.Replied, Interrupted: j.Interrupted, Compact: j.Compact, CompactInput: j.CompactInput, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
 }

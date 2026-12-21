@@ -15,6 +15,7 @@ import (
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/protocol"
 	"pgregory.net/rapid"
 )
 
@@ -680,4 +681,74 @@ func TestAChatsStateLeavesWithTheHarnessThatWroteIt(t *testing.T) {
 		t.Fatalf("hold by c while b holds and leaves for c = (%v, %v), want held", held, err)
 	}
 	requireStateOf("after c took the chat from b", "")
+}
+
+func TestDurableStopHoldJournalEndedAndRingSettlement(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	ctx := context.Background()
+	c := log.Chat("c")
+
+	stopped := int64(1700000000000)
+	ring := &protocol.InboxRingRecord{Address: "session:c", Stamp: "2026-12-21T00:00:00Z", Typed: []string{"m1"}}
+	ring2 := &protocol.InboxRingRecord{Address: "session:c", Stamp: "2026-12-21T00:00:01Z", Typed: []string{"m2"}}
+	head, err := c.Commit(ctx, chatlog.Batch{
+		Journal:   &chatlog.Mark{Host: "inc-1/a1", Offset: 10},
+		StoppedAt: &stopped,
+		Inputs: []chatlog.InputChange{
+			chatlog.Take{Input: chatlog.Input{ID: "i1", Author: chatlog.Author{ID: "attn", Name: "attn"}, Text: "hi", Turn: harness.Queue, Ring: ring}},
+			chatlog.Take{Input: chatlog.Input{ID: "i2", Author: chatlog.Author{ID: "attn", Name: "attn"}, Text: "yo", Turn: harness.Queue, Ring: ring2}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head.StoppedAt != stopped {
+		t.Fatalf("StoppedAt = %d, want %d", head.StoppedAt, stopped)
+	}
+	if unsettled, err := c.UnsettledRings(ctx); err != nil || len(unsettled) != 0 {
+		t.Fatalf("stored rings should not be in UnsettledRings yet: %+v, %v", unsettled, err)
+	}
+
+	if _, err := c.Commit(ctx, chatlog.Batch{
+		JournalEnded: "inc-1/a1",
+		Inputs: []chatlog.InputChange{
+			chatlog.Move{ID: "i1", To: chatlog.InputWithdrawn},
+			chatlog.Move{ID: "i2", To: chatlog.InputSent},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Commit(ctx, chatlog.Batch{
+		Inputs: []chatlog.InputChange{chatlog.MarkUnsent{ID: "i2"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	unsettled, err := c.UnsettledRings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unsettled) != 2 || unsettled[0].ID != "i1" || unsettled[0].State != chatlog.InputWithdrawn || unsettled[1].ID != "i2" || unsettled[1].State != chatlog.InputUnsent {
+		t.Fatalf("UnsettledRings = %+v, want [i1(withdrawn), i2(unsent)]", unsettled)
+	}
+
+	zero := int64(0)
+	head, err = c.Commit(ctx, chatlog.Batch{
+		Journal:   &chatlog.Mark{Host: "inc-1/a2", Offset: 0},
+		StoppedAt: &zero,
+		Inputs:    []chatlog.InputChange{chatlog.SettleRing{ID: "i1"}, chatlog.SettleRing{ID: "i2"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head.StoppedAt != 0 || head.JournalEnded != "" {
+		t.Fatalf("after clearing stop and starting new agent, head = (StoppedAt=%d, JournalEnded=%q), want (0, '')", head.StoppedAt, head.JournalEnded)
+	}
+	if unsettled, err := c.UnsettledRings(ctx); err != nil || len(unsettled) != 0 {
+		t.Fatalf("UnsettledRings after SettleRing = %+v, %v, want empty", unsettled, err)
+	}
 }

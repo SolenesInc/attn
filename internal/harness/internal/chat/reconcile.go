@@ -164,8 +164,11 @@ func (h *Harness) Sync(ctx context.Context, s harness.SessionID) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.syncDesired(ctx)
-	return err
+	if _, err := c.syncDesired(ctx); err != nil {
+		return err
+	}
+	c.clearStartRefusal()
+	return nil
 }
 
 func (h *Harness) SettingChanged(key string) {
@@ -183,6 +186,7 @@ func (h *Harness) SettingChanged(key string) {
 			c.syncCompactTimer(ctx)
 		}
 		if desiredChanged {
+			c.clearStartRefusal()
 			h.host.Life().Go("chatSync", func() {
 				_, _ = c.syncDesired(h.host.Life().Context())
 			})

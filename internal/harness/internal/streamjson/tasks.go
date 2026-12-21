@@ -112,7 +112,7 @@ func (fx *effects) subagentCall(toolUse string) (chatlog.Call, bool) {
 // background notes, before the turn Claude starts by itself, which work it left in the background ended.
 func (fx *effects) background(f taskFrame) {
 	words, ends := taskEndWords[f.Status]
-	if fx.m.view.open || !ends || f.Reason != "" {
+	if fx.m.turn.Open || !ends || f.Reason != "" {
 		return
 	}
 	what := fx.taskDescription(f)

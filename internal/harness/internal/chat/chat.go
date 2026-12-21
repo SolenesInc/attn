@@ -50,7 +50,8 @@ type Chat struct {
 	closing      bool
 	idle         bool
 	stops        map[string]bool
-	stoppedAt    time.Time
+	draining     map[string]bool
+	startRefused string
 	stopAsked    uint64
 	stopSent     uint64
 	resting      stepclock.Timer
@@ -75,6 +76,10 @@ func (c *Chat) Log() *chatlog.Chat { return c.log }
 func (c *Chat) epoch() string { return string(c.id) }
 
 func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChange) error {
+	return c.startBatch(ctx, dir, chatlog.Batch{Inputs: inputs})
+}
+
+func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closing {
@@ -83,10 +88,10 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 	if c.agent != nil {
 		c.wake()
 		c.again = c.again || c.ending
-		if len(inputs) == 0 {
+		if len(extra.Inputs) == 0 && !extra.CancelHolds && extra.StoppedAt == nil {
 			return nil
 		}
-		_, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs})
+		_, err := c.log.Commit(ctx, extra)
 		return err
 	}
 	head, err := c.log.Head(ctx)
@@ -94,15 +99,20 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return err
 	}
 	if c.leavesFor(head) != nil {
-		if len(inputs) > 0 {
-			if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs}); err != nil {
+		if len(extra.Inputs) > 0 || extra.CancelHolds || extra.StoppedAt != nil {
+			if _, err := c.log.Commit(ctx, extra); err != nil {
 				return err
 			}
 		}
 		return c.parkLocked(ctx)
 	}
-	if held, err := c.holdLocked(ctx, head); err != nil || !held {
+	if held, err := c.holdLocked(ctx, head); err != nil {
 		return err
+	} else if !held {
+		if len(extra.Inputs) > 0 {
+			return c.notHeld(head)
+		}
+		return nil
 	}
 	if head, err = c.syncDesired(ctx); err != nil {
 		return err
@@ -135,7 +145,12 @@ func (c *Chat) start(ctx context.Context, dir string, inputs []chatlog.InputChan
 		return fmt.Errorf("start %s: %w", spawn.Argv[0], err)
 	}
 	agent := Agent{Host: host, ID: id}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: inputs, Journal: &chatlog.Mark{Host: agent.Journal()}, Out: spawn.Out, State: spawn.State, Applied: spawn.Applied}); err != nil {
+	batch := extra
+	batch.Journal = &chatlog.Mark{Host: agent.Journal()}
+	batch.Out = spawn.Out
+	batch.State = spawn.State
+	batch.Applied = spawn.Applied
+	if _, err := c.log.Commit(ctx, batch); err != nil {
 		_ = host.Stop(ctx, id)
 		return err
 	}
@@ -259,7 +274,7 @@ func (c *Chat) rest(agent Agent, idle bool) {
 	if c.agent != nil && c.agent.ID == agent.ID {
 		c.idle = idle
 	}
-	if !idle || c.agent == nil || c.agent.ID != agent.ID || c.ending || c.closing {
+	if !idle || !c.h.def.MarksBackground || c.agent == nil || c.agent.ID != agent.ID || c.ending || c.closing {
 		c.wake()
 		return
 	}
@@ -289,6 +304,10 @@ func (c *Chat) recover(ctx context.Context) error {
 	head, err := c.log.Head(ctx)
 	if err != nil {
 		return err
+	}
+	if head.JournalEnded != "" && head.JournalEnded == head.Journal.Host {
+		c.removeJournal(head.Journal.Host)
+		return nil
 	}
 	incarnation, id, ok := JournalOf(head.Journal.Host)
 	if !ok {
@@ -417,20 +436,71 @@ func (c *Chat) stopped(asked uint64) {
 	c.stopSent = max(c.stopSent, asked)
 }
 
-func (c *Chat) holding(thePersons bool) (stoppedAt time.Time, holds bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if thePersons {
-		c.stoppedAt = time.Time{}
-		return time.Time{}, false
+func (c *Chat) holding(ctx context.Context, thePersons bool) (stoppedAt time.Time, holds bool, err error) {
+	head, err := c.log.Head(ctx)
+	if err != nil || head.StoppedAt == 0 {
+		return time.Time{}, false, err
 	}
-	return c.stoppedAt, !c.stoppedAt.IsZero() && c.h.host.Clock().Now().Sub(c.stoppedAt) < harness.StopHold
+	if thePersons {
+		return time.Time{}, false, nil
+	}
+	at := time.UnixMilli(head.StoppedAt)
+	return at, c.h.host.Clock().Now().Sub(at) < harness.StopHold, nil
 }
 
-func (c *Chat) resumeInput() {
+func (c *Chat) startRefusal() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.stoppedAt = time.Time{}
+	return c.startRefused
+}
+
+func (c *Chat) setStartRefusal(reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.startRefused = reason
+}
+
+func (c *Chat) clearStartRefusal() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.startRefused = ""
+}
+
+func (c *Chat) drainRings(ctx context.Context) {
+	unsettled, err := c.log.UnsettledRings(ctx)
+	if err != nil {
+		c.h.host.Logf("%s: chat %s: read unsettled rings: %v", c.h.def.ID(), c.id, err)
+		return
+	}
+	for _, in := range unsettled {
+		if in.Ring == nil {
+			continue
+		}
+		c.mu.Lock()
+		if c.draining[in.ID] {
+			c.mu.Unlock()
+			continue
+		}
+		if c.draining == nil {
+			c.draining = map[string]bool{}
+		}
+		c.draining[in.ID] = true
+		c.mu.Unlock()
+		id, ring := in.ID, *in.Ring
+		c.h.host.Events().Settled(id, ring, false, nil, func() { c.ringSettled(id) })
+	}
+}
+
+func (c *Chat) ringSettled(id string) {
+	ctx := c.h.host.Life().Context()
+	if ctx.Err() == nil {
+		if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.SettleRing{ID: id}}}); err != nil {
+			c.h.host.Logf("%s: chat %s: mark ring %s settled: %v", c.h.def.ID(), c.id, id, err)
+		}
+	}
+	c.mu.Lock()
+	delete(c.draining, id)
+	c.mu.Unlock()
 }
 
 func (c *Chat) runWorking(ctx context.Context) (bool, error) {
@@ -461,37 +531,22 @@ func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUs
 func (c *Chat) interrupt(ctx context.Context, request string) error {
 	c.mu.Lock()
 	done := c.stops[request]
-	prevStoppedAt := c.stoppedAt
-	var setStoppedAt time.Time
-	if !done {
-		setStoppedAt = c.h.host.Clock().Now()
-		c.stoppedAt = setStoppedAt
-	}
 	c.mu.Unlock()
 	if done {
 		return nil
 	}
-	restoreStoppedAt := func() {
-		c.mu.Lock()
-		if c.stoppedAt.Equal(setStoppedAt) {
-			c.stoppedAt = prevStoppedAt
-		}
-		c.mu.Unlock()
-	}
 	for {
 		inputs, err := c.log.Stored(ctx)
 		if err != nil {
-			restoreStoppedAt()
 			return err
 		}
 		running, err := c.runWorking(ctx)
 		if err != nil {
-			restoreStoppedAt()
 			return err
 		}
-		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.Now()}
+		now := c.Now()
+		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: now}
 		var moved []chatlog.InputChange
-		var rings []chatlog.Input
 		var compacts []string
 		for _, in := range inputs {
 			moved = append(moved, chatlog.Move{ID: in.ID, To: chatlog.InputWithdrawn})
@@ -500,31 +555,29 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 			} else {
 				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
 			}
-			if in.Ring != nil {
-				rings = append(rings, in)
-			}
 		}
 		if !running && len(moved) == 0 {
-			restoreStoppedAt()
 			return nil
 		}
 		c.mu.Lock()
 		c.stopAsked++
 		c.mu.Unlock()
-		_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: moved, Entries: []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}}, CancelHolds: true})
+		_, err = c.log.Commit(ctx, chatlog.Batch{
+			Inputs:      moved,
+			Entries:     []chatlog.Change{chatlog.Add{ID: "stop/" + request, Data: notice}},
+			CancelHolds: true,
+			StoppedAt:   &now,
+		})
 		if errors.Is(err, chatlog.ErrConflict) {
 			continue
 		}
 		if err != nil {
-			c.resumeInput()
 			return err
 		}
 		c.mu.Lock()
 		c.stops[request] = true
 		c.mu.Unlock()
-		for _, in := range rings {
-			c.h.host.Events().Settled(in.ID, *in.Ring, false, nil, nil)
-		}
+		c.drainRings(ctx)
 		for _, id := range compacts {
 			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: id, Result: harness.CompactionFailed, Reason: "stopped"})
 		}
@@ -554,11 +607,18 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
-	hasNonIdle := false
+	hasNonIdle, hasRing := false, false
 	for _, in := range stored {
 		if in.Compact != chatlog.CompactIdle {
 			hasNonIdle = true
 		}
+		if in.Ring != nil {
+			hasRing = true
+		}
+	}
+	if hasRing {
+		c.setStartRefusal(message)
+		c.drainRings(ctx)
 	}
 	if hasNonIdle {
 		c.report(head.Position, false, true, false)
@@ -574,7 +634,7 @@ func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputCh
 	var inputs []chatlog.InputChange
 	var entries []chatlog.Change
 	for _, in := range stored {
-		inputs = append(inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+		inputs = append(inputs, chatlog.Move{ID: in.ID, To: chatlog.InputUnsent})
 		if in.Compact != "" {
 			entries = append(entries, chatlog.Add{ID: "n/unsent/c/" + in.ID, Data: chatlog.Notice{Event: chatlog.NoticeCompactionFailed, Compaction: &chatlog.Compaction{Trigger: in.Compact, Message: message}, At: at}})
 			continue
@@ -606,14 +666,18 @@ func (c *Chat) resume(ctx context.Context) error {
 		in.Author, in.Text = run.user.Author, run.user.Text
 	}
 	notice := chatlog.Add{ID: in.ID, Data: chatlog.Notice{Event: chatlog.NoticeContinued, Author: ptr(author(harness.VoiceUser)), At: c.Now()}}
-	_, err = c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{chatlog.Take{Input: in}}, Entries: []chatlog.Change{notice}})
+	_, err = c.log.Commit(ctx, chatlog.Batch{
+		Inputs:    []chatlog.InputChange{chatlog.Take{Input: in}},
+		Entries:   []chatlog.Change{notice},
+		StoppedAt: ptr(int64(0)),
+	})
 	if errors.Is(err, chatlog.ErrConflict) {
 		return errors.New("the chat's last run was continued already")
 	}
 	if err != nil {
 		return err
 	}
-	c.resumeInput()
+	c.clearStartRefusal()
 	return c.serve(ctx)
 }
 

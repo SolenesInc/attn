@@ -78,7 +78,7 @@ func (fx *effects) resultEnd(raw json.RawMessage, lastCall tokens) chatlog.End {
 	}
 	end := chatlog.End{StopReason: r.TerminalReason}
 	switch {
-	case fx.m.view.stopped && isAborted(r.TerminalReason):
+	case fx.m.turn.Stopped && isAborted(r.TerminalReason):
 		end.Outcome = chatlog.Interrupted
 	case !r.IsError && r.Subtype == "success":
 		end.Outcome = chatlog.Answered

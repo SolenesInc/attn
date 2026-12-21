@@ -22,7 +22,7 @@ func (fx *effects) trigger() chatlog.CompactTrigger {
 	if fx.s.Compact != "" {
 		return fx.s.Compact
 	}
-	return chat.CompactTrigger(fx.m.view.open, fx.m.view.compactAsked)
+	return chat.CompactTrigger(fx.m.turn.Open, fx.m.turn.Compact != "")
 }
 
 func (fx *effects) compactionStatus(raw json.RawMessage) {

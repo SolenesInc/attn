@@ -79,7 +79,7 @@ func (h *Harness) chat(s harness.SessionID) (*Chat, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Chat{h: h, id: s, log: log.Chat(string(s)), store: log, stops: map[string]bool{}}
+	c := &Chat{h: h, id: s, log: log.Chat(string(s)), store: log, stops: map[string]bool{}, draining: map[string]bool{}}
 	h.chats[s] = c
 	return c, nil
 }
@@ -117,8 +117,17 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
-	if stoppedAt, holds := c.holding(thePersons); holds {
+	stoppedAt, holds, err := c.holding(ctx, thePersons)
+	if err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	if holds {
 		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
+	}
+	if thePersons {
+		c.clearStartRefusal()
+	} else if refusal := c.startRefusal(); refusal != "" {
+		return harness.Custody{Outcome: harness.Deferred, Reason: refusal}
 	}
 	took, err := c.tookAs(ctx, in.Turn)
 	if err != nil {
@@ -130,7 +139,21 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	}
 	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(in.Voice), Text: in.Text, Turn: took, Ring: in.Ring}}
 	changes = append(changes, taken)
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: changes}); err != nil {
+	batch := chatlog.Batch{
+		Inputs:      changes,
+		CancelHolds: took == harness.Interrupt,
+	}
+	if thePersons {
+		batch.StoppedAt = ptr(int64(0))
+	}
+	if in.Ring != nil {
+		if err := c.startBatch(ctx, "", batch); err != nil {
+			return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+		}
+		c.disarmCompactTimer()
+		return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
+	}
+	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	c.disarmCompactTimer()
@@ -144,11 +167,20 @@ func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Cu
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
-	if stoppedAt, holds := c.holding(thePersons); holds {
+	stoppedAt, holds, err := c.holding(ctx, thePersons)
+	if err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	if holds {
 		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
 	}
 	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactRequest}}
-	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
+	batch := chatlog.Batch{Inputs: []chatlog.InputChange{taken}}
+	if thePersons {
+		c.clearStartRefusal()
+		batch.StoppedAt = ptr(int64(0))
+	}
+	if _, err := c.log.Commit(ctx, batch); err != nil {
 		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
 	}
 	c.disarmCompactTimer()
@@ -199,6 +231,7 @@ func (h *Harness) Recover(ctx context.Context, point harness.RecoverPoint) {
 		}
 		if err == nil {
 			c.syncCompactTimer(ctx)
+			c.drainRings(ctx)
 		}
 		if err != nil {
 			h.host.Logf("%s: recover chat %s: %v", h.def.ID(), session.ID, err)

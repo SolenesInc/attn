@@ -23,15 +23,15 @@ func (h *handler) beforeTokens() int64 {
 }
 
 func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got received) {
-	if h.run != nil {
-		h.run.reportedCompaction = true
+	if h.turn.Open {
+		h.turn.ReportedCompaction = true
 	}
 	if !h.compaction.Open() {
 		var trigger chatlog.CompactTrigger
-		if h.run != nil && h.run.compact != "" {
-			trigger = h.run.compact
+		if h.turn.Open && h.turn.Compact != "" {
+			trigger = h.turn.Compact
 		} else {
-			trigger = chat.CompactTrigger(h.run != nil, false)
+			trigger = chat.CompactTrigger(h.turn.Open, false)
 		}
 		of := chatlog.Compaction{Trigger: trigger, Before: h.beforeTokens()}
 		h.compaction = s.StartCompaction(h.agent.ID, got.End, got.At, chatlog.NoticeCompacting, of)
@@ -57,7 +57,7 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
 		}
 	}
-	if h.run != nil && h.run.compactInput != "" {
+	if h.turn.Open && h.turn.CompactInput != "" {
 		failed := ""
 		switch {
 		case h.compaction != nil && h.compaction.Event() == chatlog.NoticeCompactionFailed:
@@ -65,7 +65,7 @@ func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
 		case end.Outcome != chatlog.Answered:
 			failed = cmp.Or(compactFailureMessage(end.Message), "compaction failed")
 		}
-		s.Compacted(h.run.compactInput, failed)
+		s.Compacted(h.turn.CompactInput, failed)
 	}
 	if end.Outcome != chatlog.Answered && end.Reason == "" {
 		end.Outcome, end.Message = chatlog.Answered, ""

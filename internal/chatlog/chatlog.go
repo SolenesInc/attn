@@ -179,6 +179,7 @@ type Head struct {
 	AgentSession string
 	AgentConfig  string
 	Journal      Mark
+	JournalEnded string
 	OutSeq       int64
 	Harness      harness.ID
 	LeavingFor   *harness.Choice
@@ -186,6 +187,7 @@ type Head struct {
 	Desired      Desired
 	DesiredGen   int64
 	Applied      Applied
+	StoppedAt    int64
 }
 
 type Mark struct {
@@ -197,6 +199,7 @@ type Batch struct {
 	Entries            []Change
 	Inputs             []InputChange
 	Journal            *Mark
+	JournalEnded       string
 	Out                []string
 	Passed             int64
 	Waits              []Wait
@@ -215,6 +218,7 @@ type Batch struct {
 	Desired            *Desired
 	Applied            *Applied
 	SettleModel        *SettleModel
+	StoppedAt          *int64
 }
 
 type Change interface{ change() }
@@ -247,8 +251,14 @@ type Move struct {
 	To InputState
 }
 
-func (Take) inputChange() {}
-func (Move) inputChange() {}
+type MarkUnsent struct{ ID string }
+
+type SettleRing struct{ ID string }
+
+func (Take) inputChange()       {}
+func (Move) inputChange()       {}
+func (MarkUnsent) inputChange() {}
+func (SettleRing) inputChange() {}
 
 type InputState string
 
@@ -256,6 +266,7 @@ const (
 	InputStored    InputState = "stored"
 	InputSent      InputState = "sent"
 	InputWithdrawn InputState = "withdrawn"
+	InputUnsent    InputState = "unsent"
 )
 
 type Input struct {
@@ -335,13 +346,13 @@ func (c *Chat) Commit(ctx context.Context, b Batch) (Head, error) {
 	if err != nil {
 		return Head{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, out_seq, leaving_for, owed, desired, desired_gen, applied)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO chat (id, position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, leaving_for, owed, desired, desired_gen, applied, stopped_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET position = excluded.position, agent_session = excluded.agent_session,
 			agent_config = excluded.agent_config, journal_host = excluded.journal_host, journal_offset = excluded.journal_offset,
-			out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed,
-			desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied`,
-		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.OutSeq, leaving, head.Owed, desired, head.DesiredGen, applied); err != nil {
+			journal_ended = excluded.journal_ended, out_seq = excluded.out_seq, leaving_for = excluded.leaving_for, owed = excluded.owed,
+			desired = excluded.desired, desired_gen = excluded.desired_gen, applied = excluded.applied, stopped_at = excluded.stopped_at`,
+		c.id, head.Position, head.AgentSession, head.AgentConfig, head.Journal.Host, head.Journal.Offset, head.JournalEnded, head.OutSeq, leaving, head.Owed, desired, head.DesiredGen, applied, head.StoppedAt); err != nil {
 		return Head{}, err
 	}
 	if w.state != nil {
@@ -415,8 +426,13 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	if b.Journal != nil && *b.Journal != head.Journal {
 		if b.Journal.Host != head.Journal.Host {
 			w.state = []byte{}
+			head.JournalEnded = ""
 		}
 		head.Journal = *b.Journal
+		changed = true
+	}
+	if b.JournalEnded != "" && b.JournalEnded != head.JournalEnded {
+		head.JournalEnded = b.JournalEnded
 		changed = true
 	}
 	if b.State != nil {
@@ -524,6 +540,10 @@ func (w *writer) apply(head *Head, b Batch) (bool, error) {
 		head.Applied = *b.Applied
 		changed = true
 	}
+	if b.StoppedAt != nil && *b.StoppedAt != head.StoppedAt {
+		head.StoppedAt = *b.StoppedAt
+		changed = true
+	}
 	if settledGen != 0 && head.Applied.Harness == settledHarness && (b.Applied != nil || head.Applied.DesiredGen == b.SettleModel.ExpectedGen) {
 		head.Applied.DesiredGen = settledGen
 		changed = true
@@ -619,21 +639,44 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring, compact)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		ringSettled := 0
+		if ring == "" {
+			ringSettled = 1
+		}
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring, compact, ring_settled)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, string(in.Compact), w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, string(in.Compact), ringSettled, w.chat)
 		if err != nil {
 			return false, err
 		}
 		n, err := res.RowsAffected()
 		return n > 0, err
 	case Move:
-		if ch.To != InputSent && ch.To != InputWithdrawn {
-			return false, fmt.Errorf("chatlog: an input moves to sent or withdrawn, not %q", ch.To)
+		if ch.To != InputSent && ch.To != InputWithdrawn && ch.To != InputUnsent {
+			return false, fmt.Errorf("chatlog: an input moves to sent, withdrawn or unsent, not %q", ch.To)
+		}
+		if ch.To == InputSent {
+			return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
+				`UPDATE input SET state = ?, ring_settled = 1 WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
 		}
 		return true, w.one(fmt.Sprintf("input %q is not stored", ch.ID),
-			`UPDATE input SET state = ? WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
+			`UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND id = ? AND state = ?`, string(ch.To), w.chat, ch.ID, string(InputStored))
+	case MarkUnsent:
+		res, err := w.tx.ExecContext(w.ctx, `UPDATE input SET state = ?, ring_settled = CASE WHEN ring = '' THEN 1 ELSE 0 END WHERE chat = ? AND id = ? AND state = ?`,
+			string(InputUnsent), w.chat, ch.ID, string(InputSent))
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
+	case SettleRing:
+		res, err := w.tx.ExecContext(w.ctx, `UPDATE input SET ring_settled = 1 WHERE chat = ? AND id = ? AND ring_settled = 0`, w.chat, ch.ID)
+		if err != nil {
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n > 0, err
 	}
 	return false, fmt.Errorf("chatlog: unknown input change %T", ch)
 }
@@ -706,8 +749,8 @@ func readHead(ctx context.Context, q querier, chat string) (Head, error) {
 	var h Head
 	var holder, leaving, desired, applied string
 	var owed sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, out_seq, harness, leaving_for, owed, desired, desired_gen, applied FROM chat WHERE id = ?`, chat).
-		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.OutSeq, &holder, &leaving, &owed, &desired, &h.DesiredGen, &applied)
+	err := q.QueryRowContext(ctx, `SELECT position, agent_session, agent_config, journal_host, journal_offset, journal_ended, out_seq, harness, leaving_for, owed, desired, desired_gen, applied, stopped_at FROM chat WHERE id = ?`, chat).
+		Scan(&h.Position, &h.AgentSession, &h.AgentConfig, &h.Journal.Host, &h.Journal.Offset, &h.JournalEnded, &h.OutSeq, &holder, &leaving, &owed, &desired, &h.DesiredGen, &applied, &h.StoppedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Head{}, nil
 	}
@@ -874,7 +917,7 @@ func (c *Chat) park(ctx context.Context, tx *sql.Tx, head Head) error {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_state = X'', owed = NULL, applied = '' WHERE id = ?`, c.id)
+	_, err = tx.ExecContext(ctx, `UPDATE chat SET harness = '', agent_session = '', agent_config = '', journal_host = '', journal_offset = 0, journal_ended = '', journal_state = X'', owed = NULL, applied = '' WHERE id = ?`, c.id)
 	return err
 }
 
@@ -998,7 +1041,15 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return c.readInputs(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+}
+
+func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
+	return c.readInputs(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+}
+
+func (c *Chat) readInputs(ctx context.Context, query string, args ...any) ([]Input, error) {
+	rows, err := c.log.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
