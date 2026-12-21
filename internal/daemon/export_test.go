@@ -601,6 +601,64 @@ func (h *CheckoutCoordHarness) SavedCheckoutExists(mainRepo, path, generation st
 	return false
 }
 
+func (h *CheckoutCoordHarness) SetSessionServerLifetime(id protocol.SessionID) error {
+	return h.d.store.SetSessionLifetime(id, harness.InServer)
+}
+
+func (h *CheckoutCoordHarness) ServerOwns(id protocol.SessionID) bool {
+	return h.d.serverOwns(id)
+}
+
+func (h *CheckoutCoordHarness) VerifyCloseCanceledResumedLaunchSkipsStepFailure(s *protocol.Session) error {
+	if err := h.AddStoredLaunch(s); err != nil {
+		return err
+	}
+	launchCtx, end, ok := h.d.tryResumeSessionLaunch(h.d.life.Context(), s.ID)
+	if !ok {
+		return fmt.Errorf("tryResumeSessionLaunch(%s) returned false", s.ID)
+	}
+	canceled := make(chan struct{})
+	go func() {
+		defer close(canceled)
+		h.d.sessionLifecycles.cancelAndWaitLaunch(s.ID)
+	}()
+	<-launchCtx.Done()
+
+	msg := &protocol.SpawnSessionMessage{
+		Cmd:       protocol.CmdSpawnSession,
+		ID:        s.ID,
+		ProfileID: s.ProfileID,
+		Agent:     string(s.Agent),
+		Kind:      protocol.Ptr(s.Kind),
+		Cwd:       s.Directory,
+	}
+	policy := internalSpawnPolicy{
+		resumesLaunch: true,
+		userStarted:   true,
+		launchCtx:     launchCtx,
+		endLaunch:     end,
+	}
+	_ = h.d.worktreeMaintenance.ProtectFromAutomaticCleanup(context.Background(), func(protection foregroundCleanupProtection) error {
+		lease := h.d.lockSessionLifecycle(s.ID)
+		defer lease.unlock()
+		req := &spawnRequest{msg: msg, policy: policy}
+		_, _ = h.d.runSpawnRequestLocked(context.Background(), protection, req)
+		return nil
+	})
+	<-canceled
+
+	stored, exists := h.d.store.SessionLaunch(s.ID)
+	if !exists {
+		return fmt.Errorf("stored launch for %s was dropped unexpectedly", s.ID)
+	}
+	for _, step := range stored.Steps {
+		if step.State == protocol.LaunchStepStateFailed {
+			return fmt.Errorf("close-canceled resumed launch marked step failed: %+v", step)
+		}
+	}
+	return nil
+}
+
 func (h *CheckoutCoordHarness) SessionState(id protocol.SessionID) protocol.SessionState {
 	if s := h.d.store.Get(id); s != nil {
 		return s.State

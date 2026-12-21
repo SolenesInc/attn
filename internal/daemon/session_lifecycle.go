@@ -382,7 +382,7 @@ func (c *sessionLifecycleCoordinator) beginLaunch(parent context.Context, id pro
 		return nil, nil, err
 	}
 	ctx, cancel := context.WithCancel(parent)
-	run := &launchRun{cancel: cancel, done: make(chan struct{}), attached: true}
+	run := &launchRun{cancel: cancel, done: make(chan struct{})}
 	entry.launch = run
 	c.mu.Unlock()
 	return ctx, c.endLaunchRun(id, entry, run), nil
@@ -770,14 +770,12 @@ func (d *Daemon) settleLaunchPhaseAfterRun(sessionID protocol.SessionID) {
 		return
 	}
 	d.markSessionRecoverable(sessionID)
-	if !d.serverOwns(sessionID) {
-		if err := d.store.MarkSessionRecoverable(sessionID, time.Now()); err != nil {
-			d.logf("session lifecycle: mark recoverable %s: %v", sessionID, err)
-		}
-		if monitor := d.sessionMonitor(sessionID); monitor != nil {
-			monitor.ApplyState(sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.RuntimeLost{}})
-			monitor.RecordProcessExit()
-		}
+	if err := d.store.MarkSessionRecoverable(sessionID, time.Now()); err != nil {
+		d.logf("session lifecycle: mark recoverable %s: %v", sessionID, err)
+	}
+	if monitor := d.sessionMonitor(sessionID); monitor != nil {
+		monitor.ApplyState(sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.RuntimeLost{}})
+		monitor.RecordProcessExit()
 	}
 }
 

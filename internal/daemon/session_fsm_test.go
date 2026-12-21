@@ -79,6 +79,34 @@ func TestSessionFSMEnforcesLaunchClosingAndResumeGuards(t *testing.T) {
 	fsm := daemon.NewSessionFSMHarness()
 	id := protocol.SessionID("sess-fsm-guards")
 
+	_, endLaunch, err := fsm.BeginLaunch(context.Background(), id)
+	if err != nil {
+		t.Fatalf("BeginLaunch from closed: %v", err)
+	}
+	if phase, known := fsm.Phase(id); !known || phase != daemon.SessionPhaseLaunching {
+		t.Fatalf("Phase during launch = (%s, %v), want (launching, true)", phase, known)
+	}
+	if err := fsm.MarkLive(id); err != nil {
+		t.Fatalf("MarkLive while BeginLaunch still active: %v", err)
+	}
+	if got := fsm.ObserveRuntimePhase(id, daemon.SessionPhaseLive); got != daemon.SessionPhaseLaunching {
+		t.Fatalf("ObserveRuntimePhase before BeginLaunch end = %s, want launching", got)
+	}
+	if _, err := fsm.AcquireTeardownLock(id); err == nil || !strings.Contains(err.Error(), "launching") {
+		t.Fatalf("AcquireTeardownLock before BeginLaunch end = %v, want launching refusal", err)
+	}
+	fsm.SyncMonitorLiveness(id, true, false)
+	if phase, _ := fsm.Phase(id); phase != daemon.SessionPhaseLive {
+		t.Fatalf("SyncMonitorLiveness before BeginLaunch end demoted phase to %s, want live", phase)
+	}
+	endLaunch()
+	if got := fsm.ObserveRuntimePhase(id, daemon.SessionPhaseLive); got != daemon.SessionPhaseLive {
+		t.Fatalf("ObserveRuntimePhase after BeginLaunch end = %s, want live", got)
+	}
+	if err := fsm.MarkClosed(id); err != nil {
+		t.Fatalf("MarkClosed: %v", err)
+	}
+
 	ctx, endLaunch, err := fsm.BeginLaunch(context.Background(), id)
 	if err != nil {
 		t.Fatalf("BeginLaunch from closed: %v", err)
@@ -575,6 +603,12 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 	if err := h.AddSessionWithRuntime(localChat, true, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.SetSessionServerLifetime(localChat.ID); err != nil {
+		t.Fatalf("SetSessionServerLifetime: %v", err)
+	}
+	if !h.ServerOwns(localChat.ID) {
+		t.Fatal("expected local chat with InServer lifetime to report ServerOwns=true")
+	}
 	if err := h.CloseSession(localChat.ID); err != nil {
 		t.Fatalf("CloseSession: %v", err)
 	}
@@ -585,6 +619,9 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 	already, err := h.ReopenSessionRuntime(localChat.ID, dir, profileID)
 	if err == nil || already {
 		t.Fatalf("first failed ReopenSessionRuntime = (already=%v, err=%v), want (false, error)", already, err)
+	}
+	if !h.ServerOwns(localChat.ID) {
+		t.Fatal("expected reopened local chat to keep ServerOwns=true")
 	}
 	if phase := h.SessionPhase(ctx, localChat.ID); phase != daemon.SessionPhaseRecoverable {
 		t.Fatalf("phase after failed local chat reopen = %s, want recoverable", phase)
@@ -617,6 +654,9 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 	if err := h.AddSessionWithRuntime(remoteSession, true, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.SetSessionServerLifetime(remoteSession.ID); err != nil {
+		t.Fatalf("SetSessionServerLifetime remote: %v", err)
+	}
 	if err := h.CloseSession(remoteSession.ID); err != nil {
 		t.Fatalf("CloseSession remote: %v", err)
 	}
@@ -631,4 +671,17 @@ func TestClosedAndFailedReopenedChatsResetRuntimeLiveAndNeverStrandAsAlreadyRunn
 		t.Fatalf("ClaimHolds during FSM-only Launching = (%v, %v), want (false, nil)", holds, err)
 	}
 	endLaunch()
+
+	canceledResume := &protocol.Session{
+		ID:        "resumed-launch-close-canceled",
+		Label:     "resumed-launch-close-canceled",
+		Agent:     string(fakeagent.Codex),
+		Kind:      protocol.SessionKindChat,
+		Directory: dir,
+		ProfileID: profileID,
+		State:     protocol.SessionStateLaunching,
+	}
+	if err := h.VerifyCloseCanceledResumedLaunchSkipsStepFailure(canceledResume); err != nil {
+		t.Fatal(err)
+	}
 }

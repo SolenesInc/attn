@@ -856,12 +856,12 @@ func (d *Daemon) runSpawnPipelineReporting(msg *protocol.SpawnSessionMessage, po
 	return placed, rejection
 }
 
-func (d *Daemon) handleSpawnFailure(id protocol.SessionID, policy internalSpawnPolicy, ranSteps bool, rejection *spawnRejection, locked bool) {
+func (d *Daemon) handleSpawnFailure(id protocol.SessionID, policy internalSpawnPolicy, ranSteps bool, rejection *spawnRejection, locked, launchClosing bool) {
 	if rejection == nil || d.store.Get(id) == nil {
 		return
 	}
 	if d.isSessionLaunching(id) {
-		if policy.resumesLaunch && !ranSteps && !d.sessionLifecycles.launchClosing(id) {
+		if policy.resumesLaunch && !ranSteps && !launchClosing {
 			if locked {
 				d.failLaunchBeforeItsStepsLocked(id, policy.userStarted, rejection.reason())
 			} else {
@@ -917,7 +917,7 @@ func (d *Daemon) runSpawnPipelineProtected(protection foregroundCleanupProtectio
 		return *early, nil
 	}
 	if rejection != nil {
-		d.handleSpawnFailure(msg.ID, policy, false, rejection, false)
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, false, d.sessionLifecycles.launchClosing(msg.ID))
 		return placementOutcome{}, rejection
 	}
 	if redirectHolder != "" {
@@ -936,12 +936,12 @@ func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, 
 		return *early, nil
 	}
 	if rejection != nil {
-		d.handleSpawnFailure(msg.ID, policy, false, rejection, true)
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, true, d.sessionLifecycles.launchClosing(msg.ID))
 		return placementOutcome{}, rejection
 	}
 	if redirectHolder != "" {
 		rejection = &spawnRejection{err: fmt.Errorf("conversation %s is already open in session %s", protocol.Deref(msg.ResumeSessionID), redirectHolder)}
-		d.handleSpawnFailure(msg.ID, policy, false, rejection, true)
+		d.handleSpawnFailure(msg.ID, policy, false, rejection, true, d.sessionLifecycles.launchClosing(msg.ID))
 		return placementOutcome{}, rejection
 	}
 	return d.runSpawnRequestLocked(ctx, protection, req)
@@ -950,8 +950,16 @@ func (d *Daemon) runSpawnPipelineLocked(protection foregroundCleanupProtection, 
 func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroundCleanupProtection, req *spawnRequest) (placed placementOutcome, rejection *spawnRejection) {
 	msg, policy := req.msg, req.policy
 	ranSteps := false
+	var finishLaunch func()
+	if policy.launchCtx != nil {
+		finishLaunch = policy.endLaunch
+	}
 	defer func() {
-		d.handleSpawnFailure(msg.ID, policy, ranSteps, rejection, true)
+		launchClosing := d.sessionLifecycles.launchClosing(msg.ID)
+		if finishLaunch != nil {
+			finishLaunch()
+		}
+		d.handleSpawnFailure(msg.ID, policy, ranSteps, rejection, true, launchClosing)
 	}()
 	if d.sessionTeardownInFlight(msg.ID) {
 		return placementOutcome{}, &spawnRejection{err: fmt.Errorf("session %s is closing", msg.ID)}
@@ -983,12 +991,10 @@ func (d *Daemon) runSpawnRequestLocked(ctx context.Context, protection foregroun
 		if startErr != nil {
 			return placementOutcome{}, &spawnRejection{err: startErr}
 		}
-		defer func() {
+		finishLaunch = func() {
 			endLaunchRun()
 			d.settleLaunchPhaseAfterRun(msg.ID)
-		}()
-	} else if policy.endLaunch != nil {
-		defer policy.endLaunch()
+		}
 	}
 	if err := launchCtx.Err(); err != nil {
 		return placementOutcome{}, &spawnRejection{err: err}
