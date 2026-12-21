@@ -29,7 +29,7 @@ Terminals keep running when the app or daemon restarts.
 
 ### People
 
-- Shortcuts (`native/crates/attn-app/src/keymap.rs`): ⌘T (`session.newTerminal`) opens the "New terminal" launcher (`native/crates/attn-app/src/picker/mod.rs`, [agent-launch.md](agent-launch.md)); ⌘` (`terminal.open`) focuses the active tile's terminal; ⌘F (`terminal.find`) opens find; ⌘C copies a selection; ⇧⌘C copies a selected block's command or selection as Markdown; ⌘=/⌘-/⌘0 resize text ([settings.md](settings.md)).
+- Shortcuts (`native/crates/attn-app/src/keymap.rs`): ⌘T (`session.newTerminal`; in a browser tile a new tab, see [browser.md](browser.md)) opens the "New terminal" launcher (`native/crates/attn-app/src/picker/mod.rs`, [agent-launch.md](agent-launch.md)); ⌘` (`terminal.open`) focuses the active tile's terminal; ⌘F (`terminal.find`) opens find; ⌘C copies a selection; ⇧⌘C copies a selected block's command or selection as Markdown; ⌘=/⌘-/⌘0 resize text ([settings.md](settings.md)).
 - Terminal surface (`terminal.<terminal>`, `native/crates/attn-app/src/terminal/mod.rs`):
   - Find bar (`native/crates/attn-app/src/desktop/find_bar.rs`): `terminal.<terminal>.find` ("Find", Match case, match count).
   - Block filter (`native/crates/attn-app/src/desktop/filter_panel.rs`): `terminal.<terminal>.filter`.

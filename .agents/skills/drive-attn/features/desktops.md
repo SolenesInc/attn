@@ -31,7 +31,7 @@ sessions on a launch desktop.
 - `shelf-go`: clicking a shelf entry, peek Open, or jumping to a tile slides the row to that column's last-used tile without reordering; clicking the current entry toggles the overview.
 - `shelf-carry`: ⇧⌥⌘←→ carry the active column along the row.
 - `shelf-send`: ⇧⌥⌘↑ sends the active tile to the shelf (a stacked tile to the row's end, a lone tile past the far edge, or a held column when it would have fit).
-- `shelf-open`: ⌘D, ⌘N, and ⌘T open beside the active column; ⌘⇧D and ⌘⇧N stack below it regardless of stack size.
+- `shelf-open`: ⌘D, ⌘N, and ⌘T (in a browser tile a new tab, see [browser.md](browser.md)) open beside the active column; ⌘⇧D and ⌘⇧N stack below it regardless of stack size.
 - `shelf-close`: ⌘W, an agent exit, and `attn terminal close` return to the most recently used remaining tile on the desktop, sliding the row to show it.
 - `shelf-agent-terminals`: an agent-opened terminal joins the row's end without taking focus; `attn terminal open --down` stacks it below the agent.
 - `shelf-documents`: an agent-opened document slides into view when the active tile still fits, otherwise flags its shelf entry for ⌘J and restores the previous view when closed.
