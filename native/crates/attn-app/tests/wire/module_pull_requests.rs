@@ -297,12 +297,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
         tree_json: row([
             below(
                 module_tile("tile-module-about-attn", "about", "attn"),
-                json!({
-                    "type": "tile",
-                    "tile_id": "tile-view-sessions",
-                    "tile_kind": "markdown",
-                    "tile_params": json!({ "view": "sessions" }).to_string(),
-                }),
+                module_tile("tile-module-sessions-home", "sessions", "home"),
             ),
             module_tile(
                 "tile-module-pull-requests-pull-requests",
@@ -336,7 +331,7 @@ fn home_keeps_its_own_tiles_in_the_window_and_lets_a_docked_sessions_module_pop_
     world.settle();
     for id in [
         "tile.tile-module-about-attn",
-        "tile.tile-view-sessions",
+        "tile.tile-module-sessions-home",
         "tile.tile-module-pull-requests-pull-requests",
     ] {
         assert!(

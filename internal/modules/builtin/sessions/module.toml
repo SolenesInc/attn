@@ -17,6 +17,10 @@ in = "window"
 [data.peek]
 in = "window"
 
+[screen.home]
+script = "home.luau"
+place  = "tile"
+
 [screen.bar]
 script = "bar.luau"
 place  = "title-bar"

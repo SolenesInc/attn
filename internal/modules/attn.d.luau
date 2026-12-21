@@ -133,7 +133,7 @@ export type Asks = {
 export type Ask = {
 	from: string, -- who asks, as attn's Asks panel names them
 	subject: string, -- may hold inline markdown
-	session: string?, -- the agent that hears the answer, absent while none does
+	session: string?, -- the open agent the ask belongs to: its asker, crew member or seed tender; absent while that agent is closed
 	to_chief: boolean, -- true when the answer goes to the profile's Chief
 	questions: number,
 	created_at: string,
@@ -144,11 +144,11 @@ export type Wait = {
 	title: string, -- the seed's title
 	step_slug: string, -- the seed's name within its plot
 	tender: string, -- who waits
-	note: string, -- why it waits
-	next: string, -- what it does once it wakes
+	note: string, -- what it does once it wakes
+	next: string, -- the first line of note
 	deadline: string, -- when it wakes at the latest
 	wakes: string, -- open_session: rings its open session; closed_session: resumes its closed one; member: starts a session for the crew member
-	conditions: string?, -- what wakes it sooner, such as "PR attn#12 · s-1a2b3c closes"
+	conditions: string?, -- what wakes it sooner, such as "PR #12 · s-1a2b3c closes"
 	check: string?, -- ok, or at_risk when attn's last check found a problem with the wake
 	check_reason: string?, -- why the wake is at risk
 	resume_blocked: string?, -- why its session cannot be resumed; the person resumes it here or hands it over
@@ -293,8 +293,10 @@ declare attn: {
 	--   seed.open                { id }           opens the seed in the garden
 	-- On the waiting seed id names, a key of waits:
 	--   seed.wakeNow             { id }           ends the wait and wakes its agent
-	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent
-	--   seed.resumeHere          { id }           resumes the wait's session on this machine
+	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent;
+	--                                              ok once attn asked
+	--   seed.resumeHere          { id }           resumes the waiting agent's closed session where it ran; ok once attn
+	--                                              asked, and attn shows why when that fails
 	--   seed.handOver            { id }           opens attn's delegation of the seed to another agent
 	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent

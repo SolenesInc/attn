@@ -1,0 +1,378 @@
+use std::collections::BTreeMap;
+
+use attn_app::Action;
+use attn_protocol::{
+    ActorView, GardenSeedsUpdatedMessage, ModuleScreen, ModuleSourceEvent, PartyView, Seed,
+    SeedContinuation, SeedWaitCondition, SeedWaitView, Session, WakeCheck,
+};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Daemon, Target, World};
+use serde_json::{Value, json};
+
+use super::queue::{ago, changes, one_desktop, queue, snoozed, turn};
+use super::sidebar::{chord, session};
+
+const HOME: &str = include_str!("../../../../../internal/modules/builtin/sessions/home.luau");
+const BANDS: &str =
+    include_str!("../../../../../internal/modules/builtin/sessions/home_bands.luau");
+const RULES: &str = include_str!("../../../../../internal/modules/builtin/sessions/rules.luau");
+const TILE: &str = "tile.tile-sessions";
+
+fn the_home_screen() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "sessions".into(),
+        title: "Sessions".into(),
+        profile_id: "work".into(),
+        version: 0,
+        built_in: Some(true),
+        files: BTreeMap::from([
+            ("home.luau".to_owned(), HOME.to_owned()),
+            ("home_bands.luau".to_owned(), BANDS.to_owned()),
+            ("rules.luau".to_owned(), RULES.to_owned()),
+        ]),
+        screens: vec![ModuleScreen {
+            name: "home".into(),
+            place: "tile".into(),
+            script: Some("home.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+pub(super) fn waiting(id: &str, title: &str, next: &str, deadline_in: i64) -> Seed {
+    Seed {
+        status: "growing".into(),
+        claimed: true,
+        tender: Some(PartyView {
+            name: "Trellis".into(),
+            r#ref: "member:trellis".into(),
+            session_id: None,
+        }),
+        wait: Some(SeedWaitView {
+            note: next.into(),
+            deadline: ago(-deadline_in),
+            set_at: ago(60),
+            set_by: ActorView {
+                name: "the user".into(),
+                r#ref: "user".into(),
+            },
+            wakes: "member".into(),
+            ..SeedWaitView::default()
+        }),
+        ..super::garden::seed(id, title)
+    }
+}
+
+/// A wait whose wake is at risk and whose session cannot be resumed.
+pub(super) fn troubled(id: &str, title: &str) -> Seed {
+    let mut seed = waiting(id, title, "Rotate the keys", 180);
+    let wait = seed.wait.as_mut().expect("a waiting seed waits");
+    wait.conditions = vec![SeedWaitCondition {
+        kind: "seed_closes".into(),
+        target: "s-rollout".into(),
+    }];
+    wait.check = Some(WakeCheck {
+        state: "at_risk".into(),
+        reason: Some("the original directory no longer exists".into()),
+    });
+    wait.resume_blocked = Some("the conversation is gone".into());
+    seed
+}
+
+fn garden(seeds: Vec<Seed>) -> GardenSeedsUpdatedMessage {
+    GardenSeedsUpdatedMessage {
+        profile_id: "work".into(),
+        total: seeds.len() as i64,
+        seeds,
+        ..GardenSeedsUpdatedMessage::new()
+    }
+}
+
+fn opened(sessions: Vec<Session>, seeds: Vec<Seed>) -> World {
+    let mut state = queue(one_desktop(sessions));
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    for key in ["modules_enabled", "surfaces_enabled", "asks_enabled"] {
+        settings.insert(key.into(), "true".into());
+    }
+    let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "tile-sessions",
+        "tile_kind": "module",
+        "tile_params": json!({ "module": "sessions", "screen": "home" }).to_string(),
+    });
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "tile-sessions".into();
+    let mut world = World::start_sized(Daemon::scripted().state(state), (1600.0, 1200.0));
+    world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    world.daemon.emit(the_home_screen());
+    world.daemon.emit(garden(seeds));
+    for cmd in ["wake_turn", "seed_wait_end"] {
+        world.daemon.on(cmd, move |r| match cmd {
+            "wake_turn" => json!({"event": "command_outcome", "request_id": r["request_id"], "outcome": "ok"}),
+            _ => json!({"event": "seed_wait_end_result", "request_id": r["request_id"], "success": true}),
+        });
+    }
+    world.settle();
+    world
+}
+
+fn words(world: &World) -> String {
+    super::drawn_words(world, TILE).unwrap_or_default()
+}
+
+/// Asserts that the tile says each of `expected`, one after the other.
+fn says_in_order(world: &World, expected: &[&str]) {
+    let words = words(world);
+    let mut rest = words.as_str();
+    for part in expected {
+        let Some((_, after)) = rest.split_once(part) else {
+            panic!("the tile lacks {part:?} after what came before it in: {words}");
+        };
+        rest = after;
+    }
+}
+
+fn press(world: &mut World, key: &str) {
+    world.gesture(|app| app.press(key));
+    world.settle();
+}
+
+fn button(world: &World, row: &str, name: &str) -> Option<String> {
+    (world.screen().find(Target::key(row)).is_some())
+        .then(|| world.screen().descendants(Target::key(row)))?
+        .into_iter()
+        .find(|n| n.role == "button" && n.name.as_deref() == Some(name))
+        .and_then(|n| n.key)
+}
+
+fn click(world: &mut World, row: &str, name: &str) {
+    let key = button(world, row, name)
+        .unwrap_or_else(|| panic!("no {name} on {row}:\n{}", world.screen()));
+    world.gesture(|app| app.click(Target::key(key)));
+    world.settle();
+}
+
+fn sent(world: &World, cmd: &str, field: &str) -> Vec<Value> {
+    (world.daemon.sent_of(cmd).iter())
+        .map(|m| m[field].clone())
+        .collect()
+}
+
+#[test]
+fn homes_sessions_screen_lists_asks_turns_settled_agents_waits_and_snoozes_as_they_change() {
+    let api = Session {
+        activity: Some("Fixing the cache".into()),
+        ..turn("api", 120)
+    };
+    let mut world = opened(
+        vec![
+            api.clone(),
+            turn("web", 5),
+            session("busy", "scheduled"),
+            session("done", "idle"),
+            snoozed("nap", 90),
+        ],
+        vec![
+            waiting("s-later", "Ship the release", "Land after review", 240),
+            troubled("s-soon", "Rotate"),
+        ],
+    );
+    let ask = |id: &str, from: &str, subject: &str| super::asks::ask(id, from, subject, 5, vec![]);
+    super::asks::update_asks(
+        &mut world,
+        vec![
+            ask("a-settled", "busy", "Which bed?"),
+            ask("a-owed", "api", "Drop **the** `cache`?"),
+            ask("a-napping", "nap", "Not now"),
+        ],
+    );
+    world.settle();
+    says_in_order(
+        &world,
+        &[
+            "New session",
+            "ASKS",
+            "api: Drop the cache?",
+            "busy: Which bed?",
+            "YOUR TURN",
+            "2",
+            "api",
+            "2h ago",
+            "Fixing the cache",
+            "web",
+            "5m ago",
+            "SCHEDULED",
+            "busy",
+            "IDLE",
+            "done",
+            "WAITING",
+            "Trellis: Rotate the keys",
+            "in 3h",
+            "s-soon Rotate · until s-rollout closes · resume blocked: the conversation is gone",
+            "Trellis: Land after review",
+            "in 4h",
+            "s-later Ship the release · starts a session for it",
+            "SNOOZED",
+            "1",
+            "nap",
+            "in 2h",
+        ],
+    );
+    let shown = words(&world);
+    assert!(!shown.contains("Not now"), "a snoozed agent's ask: {shown}");
+    assert!(
+        !shown.contains("Take me to the next"),
+        "Follow shows while a turn is open: {shown}"
+    );
+
+    super::asks::update_asks(&mut world, vec![]);
+    world.daemon.emit(garden(vec![]));
+    for owed in [api, turn("web", 5)] {
+        changes(
+            &mut world,
+            Session {
+                turn_owed: None,
+                turn_opened_at: None,
+                state: "scheduled".into(),
+                ..owed
+            },
+        );
+    }
+    world.settle();
+    says_in_order(
+        &world,
+        &[
+            "New session",
+            "Take me to the next",
+            "3 scheduled",
+            "SCHEDULED",
+        ],
+    );
+    let shown = words(&world);
+    for gone in ["ASKS", "YOUR TURN", "WAITING"] {
+        assert!(!shown.contains(gone), "{gone} is empty in: {shown}");
+    }
+}
+
+#[test]
+fn homes_sessions_screen_answers_every_key_and_press_of_the_sessions_view() {
+    let mut blocked = troubled("s-blocked", "Rotate");
+    blocked.continuation = Some(SeedContinuation {
+        agent: "claude".into(),
+        cwd: "/work/attn".into(),
+        handover_placement: "reuse_cwd".into(),
+        ..SeedContinuation::default()
+    });
+    let held = blocked.clone();
+    let mut world = opened(
+        vec![session("busy", "working"), snoozed("nap", 90)],
+        vec![
+            blocked,
+            waiting("s-later", "Ship the release", "Land after review", 240),
+        ],
+    );
+    world.daemon.on(
+        "seed_resume",
+        |r| json!({"event": "seed_resume_result", "request_id": r["request_id"], "success": true}),
+    );
+    world.daemon.on("seed_document_get", move |r| {
+        super::garden::document_reply(r, Some(held.clone()))
+    });
+
+    let following = |world: &World| {
+        (world.screen().descendants(Target::key(TILE)).into_iter())
+            .find(|n| n.name.as_deref().is_some_and(|n| n.starts_with("Take me")))
+            .map(|n| n.states)
+            .unwrap_or_default()
+    };
+    let off = following(&world);
+    press(&mut world, "o");
+    assert_ne!(following(&world), off, "o turns Follow on");
+    press(&mut world, "o");
+    assert_eq!(following(&world), off, "o turns Follow off");
+
+    press(&mut world, "u");
+    assert!(sent(&world, "seed_resume", "seed_id").is_empty());
+    press(&mut world, "j");
+    press(&mut world, "w");
+    assert!(
+        sent(&world, "seed_wait_end", "seed_id").is_empty(),
+        "a blocked wait takes no Wake now"
+    );
+    press(&mut world, "u");
+    assert_eq!(sent(&world, "seed_resume", "seed_id"), ["s-blocked"]);
+
+    press(&mut world, "down");
+    press(&mut world, "w");
+    assert_eq!(sent(&world, "seed_wait_end", "seed_id"), ["s-later"]);
+    assert_eq!(sent(&world, "seed_wait_end", "action"), ["wake_now"]);
+    press(&mut world, "c");
+    assert!(
+        (world.screen())
+            .find(
+                Target::role("dialog")
+                    .name("Cancel the wait on s-later? Nothing wakes Trellis then.")
+            )
+            .is_some(),
+        "Cancel asks nothing first:\n{}",
+        world.screen()
+    );
+    assert_eq!(sent(&world, "seed_wait_end", "action"), ["wake_now"]);
+    world.gesture(|app| app.click(Target::key("garden.wait.cancel.yes")));
+    world.settle();
+    assert_eq!(
+        sent(&world, "seed_wait_end", "action"),
+        ["wake_now", "cancel"]
+    );
+
+    press(&mut world, "j");
+    press(&mut world, "left");
+    assert!(button(&world, TILE, "Unsnooze").is_none(), "Left folds");
+    press(&mut world, "right");
+    press(&mut world, "enter");
+    assert!(button(&world, TILE, "Unsnooze").is_none(), "Enter folds");
+    press(&mut world, "enter");
+    press(&mut world, "j");
+    press(&mut world, "z");
+    assert_eq!(sent(&world, "wake_turn", "session_id"), ["nap"]);
+    click(&mut world, "agent.nap", "Unsnooze");
+    assert_eq!(sent(&world, "wake_turn", "session_id"), ["nap", "nap"]);
+
+    click(&mut world, "wait.s-blocked", "Hand over");
+    assert!(
+        (world.screen())
+            .find(Target::key("garden.handover.form"))
+            .is_some(),
+        "Hand over did not open the seed's handover:\n{}",
+        world.screen()
+    );
+}
+
+#[test]
+fn a_bots_turn_waits_in_your_turn_on_homes_sessions_screen_only_while_bots_are_off() {
+    let bot = Session {
+        bot: Some("bot-1".into()),
+        ..turn("helper", 5)
+    };
+    let mut world = opened(vec![bot], vec![]);
+    says_in_order(&world, &["YOUR TURN", "helper"]);
+    let mut settings = BTreeMap::new();
+    for key in [
+        "queue_mode_enabled",
+        "modules_enabled",
+        "surfaces_enabled",
+        "bots_enabled",
+        "chat_agents_enabled",
+    ] {
+        settings.insert(key.to_owned(), "true".to_owned());
+    }
+    world.daemon.emit(attn_protocol::SettingsUpdatedMessage {
+        settings: Some(settings),
+        ..attn_protocol::SettingsUpdatedMessage::new()
+    });
+    world.settle();
+    let shown = words(&world);
+    assert!(!shown.contains("YOUR TURN"), "a bot takes a turn: {shown}");
+}

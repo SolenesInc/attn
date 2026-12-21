@@ -35,7 +35,7 @@ type HomeBuiltIn struct {
 
 var HomeBuiltIns = []HomeBuiltIn{
 	{View: "attn", Module: "about", Screen: "attn"},
-	{View: "sessions"},
+	{View: "sessions", Module: "sessions", Screen: "home"},
 	{View: "pull-requests", Module: "pull-requests", Screen: "pull-requests"},
 }
 
@@ -44,13 +44,11 @@ func HomeModuleInPlaceOf(view string) (string, bool) {
 	if at < 0 {
 		return "", false
 	}
-	return HomeBuiltIns[at].Module, HomeBuiltIns[at].hasModule()
+	return HomeBuiltIns[at].Module, true
 }
 
-func (b HomeBuiltIn) hasModule() bool { return b.Module != "" }
-
 func (b HomeBuiltIn) tile(useModules bool) layouttree.TileLeaf {
-	if useModules && b.hasModule() {
+	if useModules {
 		return b.moduleTile()
 	}
 	return b.viewTile()
@@ -157,9 +155,6 @@ func HomeTree(useModules bool) layouttree.Node {
 func SwapHomeBuiltIns(tree layouttree.Node, activeID string, useModules bool) (layouttree.Node, string, bool) {
 	changed := false
 	for _, b := range HomeBuiltIns {
-		if !b.hasModule() {
-			continue
-		}
 		from, to := b.tile(!useModules), b.tile(useModules)
 		for _, tile := range layouttree.TileLeaves(tree) {
 			if !sameScreen(tile, from) {

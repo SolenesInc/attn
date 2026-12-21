@@ -47,9 +47,9 @@ palette moves Home back to the top with its three built-in tiles and keeps any
 other tiles you placed after them. Attn opens on the desktop you were last on,
 including Home.
 
-Each built-in tile on Home shows a view, and any agent can change those views for
-you. See [Views](views.md) for how. With **Modules** on, modules draw the brand
-line and **Pull requests** instead, and **Sessions** stays a view.
+With **Modules** off, each built-in tile on Home shows a view, and any agent can
+change those views for you. See [Views](views.md) for how. With **Modules** on,
+each shows a module's screen.
 
 When you turn **Surfaces** off, Home leaves your desktops. Any tiles you placed on
 Home move to your current desktop, or to your first desktop if you were on Home.

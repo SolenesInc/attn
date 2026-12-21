@@ -110,7 +110,7 @@ end
 
 local function harness(s, read): string
 	local known = read.value("harnesses", s.agent)
-	return if known then known.name else s.agent
+	return if known then known.name else (string.gsub(s.agent, "^%l", string.upper))
 end
 
 local function name_of(s, read): string
@@ -189,7 +189,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, offline = offline, active = active, asks = asks,
+	ROLES = ROLES, setting = setting, bot = bot, offline = offline, snoozed = snoozed, active = active, asks = asks,
 	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,

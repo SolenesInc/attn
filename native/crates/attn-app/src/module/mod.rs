@@ -378,8 +378,8 @@ pub(crate) fn tile_title(modules: &Modules, params: &str) -> String {
 pub(crate) type Modules = BTreeMap<String, Arc<attn_client::ModuleSource>>;
 
 /// What a module screen is called on its tile and its palette command: the module's title alone
-/// when the module has one screen that opens in a tile, and `<module title>: <screen title>`
-/// otherwise, where a screen's title is the one module.toml gives it, or its name.
+/// when the module has one screen that opens in a tile or the screen has the module's title, and
+/// `<module title>: <screen title>` otherwise, where a screen's title is the one module.toml gives it, or its name.
 fn titled(source: &attn_client::ModuleSource, screen: &attn_protocol::ModuleScreen) -> String {
     let in_tiles = (source.screens.iter())
         .filter(|s| s.place == TILE_PLACE || s.place == SIDEBAR_PLACE)
@@ -388,6 +388,9 @@ fn titled(source: &attn_client::ModuleSource, screen: &attn_protocol::ModuleScre
         return source.title.clone();
     }
     let own = (screen.title.clone()).unwrap_or_else(|| title_of(&screen.name));
+    if own == source.title {
+        return own;
+    }
     format!("{}: {own}", source.title)
 }
 
@@ -624,6 +627,8 @@ pub(crate) struct Feed {
     pull_requests_at: (usize, usize),
     keymap_at: usize,
     drag: Option<Option<(String, Option<String>)>>,
+    following: Option<bool>,
+    asks_from: [usize; 5],
 }
 
 /// What the app alone knows, fed beside the home's data.
@@ -632,6 +637,7 @@ pub(crate) struct Seen<'a> {
     tiles: Vec<String>,
     keymap: &'a Arc<crate::Keymap>,
     drag: Option<(String, Option<String>)>,
+    following: bool,
     chats: Option<BTreeMap<String, Data>>,
     chief: Option<(String, crate::chief::Phase)>,
 }
@@ -802,6 +808,22 @@ impl Feed {
         if self.drag.as_ref() != Some(&seen.drag) {
             self.slice("drag", app_data::drag(seen.drag.as_ref()), &mut changes);
             self.drag = Some(seen.drag);
+        }
+        if self.following != Some(seen.following) {
+            self.following = Some(seen.following);
+            self.slice("window", app_data::window(seen.following), &mut changes);
+        }
+        let asks_from = [
+            at(&facts.sessions),
+            at(&facts.asks),
+            at(&facts.garden),
+            at(&facts.harnesses),
+            at(&facts.crew),
+        ];
+        if asks_from != self.asks_from {
+            self.asks_from = asks_from;
+            self.slice("asks", app_data::asks(facts), &mut changes);
+            self.slice("waits", app_data::waits(facts), &mut changes);
         }
         if at(&facts.crew) != self.crew_at || self.chief != seen.chief {
             self.crew_at = at(&facts.crew);
@@ -1103,6 +1125,7 @@ pub(crate) fn feed(state: &mut State, vis: &crate::visibility::SurfaceVisibility
             .unwrap_or_default(),
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
+        following: state.window.follow_next_turn,
         chats,
         chief: crate::chief::member(state)
             .zip(crate::chief::view(state))

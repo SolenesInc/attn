@@ -518,7 +518,7 @@ const FIELDS: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")
 local attn_store = store.of("attn")
-local LISTS = { "placements", "desktops", "machines", "open_asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests" }
+local LISTS = { "placements", "desktops", "machines", "open_asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests", "asks", "waits" }
 local fed: { [string]: string } = {}
 local seen: { [string]: { [string]: boolean } } = {}
 local function fields(list: string, item): string
@@ -652,7 +652,12 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
     let mut bot_chat = session("c", "idle");
     bot_chat.kind = "chat".into();
     bot_chat.bot = Some("ledger".into());
-    let mut state = queue(one_desktop(vec![staked("a", "s-1"), run.clone(), bot_chat]));
+    let mut state = queue(one_desktop(vec![
+        staked("a", "s-1"),
+        run.clone(),
+        bot_chat,
+        snoozed("z", 60),
+    ]));
     if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
         for p in &mut first.panes {
             if p.session_id == "c" {
@@ -692,13 +697,10 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
             ..CrewMember::default()
         },
     ]);
-    state.asks = Some(vec![super::asks::ask(
-        "ask-1",
-        "a",
-        "Which bed?",
-        5,
-        vec![],
-    )]);
+    state.asks = Some(vec![
+        super::asks::ask("ask-1", "a", "Which bed?", 5, vec![]),
+        super::asks::ask("ask-2", "z", "Which name?", 5, vec![]),
+    ]);
     let pr = |id: &str, host: &str, number: i64| PR {
         id: id.into(),
         repo: "acme/app".into(),
@@ -721,10 +723,13 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         pr("pr-2", "ghe.example", 2),
     ]);
     let mut world = started_with(state);
-    world.daemon.emit(garden(vec![Seed {
-        pulse: Some("Writing the guide".into()),
-        ..in_bed("s-1", "b-attn")
-    }]));
+    world.daemon.emit(garden(vec![
+        Seed {
+            pulse: Some("Writing the guide".into()),
+            ..in_bed("s-1", "b-attn")
+        },
+        super::module_sessions_home::troubled("s-2", "Ship the release"),
+    ]));
     world.daemon.emit(ModuleSourceEvent {
         version: 1,
         files: BTreeMap::from([("sessions.luau".to_owned(), FIELDS.to_owned())]),
@@ -768,6 +773,8 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("runs", "Run"),
         ("phones", "Phone"),
         ("pull_requests", "PullRequest"),
+        ("asks", "Ask"),
+        ("waits", "Wait"),
     ];
     world.settle_until("the screen saw an item of every list", |world| {
         lists.iter().all(|(list, _)| !fed(world, list).is_empty())

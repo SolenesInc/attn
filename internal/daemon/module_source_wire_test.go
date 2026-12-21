@@ -476,6 +476,7 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 		}
 		want := []protocol.ModuleScreen{
 			{Name: "bar", Script: protocol.Ptr("bar.luau"), Place: protocol.ModulePlaceTitleBar, At: protocol.Ptr(protocol.ModuleAtMiddle)},
+			{Name: "home", Script: protocol.Ptr("home.luau"), Place: protocol.ModulePlaceTile},
 			{Name: "sessions", Script: protocol.Ptr("sessions.luau"), Place: protocol.ModulePlaceSidebar},
 		}
 		if !reflect.DeepEqual(builtIn.Screens, want) {
@@ -712,14 +713,15 @@ func TestHomeShowsModuleScreensWhileModulesAreOnAndViewsWhileTheyAreOff(t *testi
 		tiles := desktopTree(t, *home).tiles()
 		for _, want := range []string{
 			"tile-module-about-attn",
+			"tile-module-sessions-home",
 			"tile-module-pull-requests-pull-requests",
 		} {
 			if tiles[want].TileKind != "module" {
 				t.Fatalf("Home tile %s = %+v, want tile_kind module (all tiles: %+v)", want, tiles[want], tiles)
 			}
 		}
-		if tiles["tile-view-sessions"].TileKind != "markdown" || len(tiles) != 3 {
-			t.Fatalf("Home tiles with modules_enabled on = %+v, want Sessions to stay a view beside two module tiles", tiles)
+		if len(tiles) != 3 {
+			t.Fatalf("Home tiles with modules_enabled on = %+v, want only the three module tiles", tiles)
 		}
 
 		resetReq := "reset-home-modules"
@@ -732,8 +734,8 @@ func TestHomeShowsModuleScreensWhileModulesAreOnAndViewsWhileTheyAreOff(t *testi
 			t.Fatalf("reset Home desktop: %s", protocol.Deref(reset.Error))
 		}
 		tiles = desktopTree(t, *homeOf()).tiles()
-		if tiles["tile-module-pull-requests-pull-requests"].TileKind != "module" || tiles["tile-view-sessions"].TileKind != "markdown" || len(tiles) != 3 {
-			t.Fatalf("after ResetHomeDesktop, tiles = %+v, want two module tiles and the Sessions view", tiles)
+		if tiles["tile-module-pull-requests-pull-requests"].TileKind != "module" || tiles["tile-module-sessions-home"].TileKind != "module" || len(tiles) != 3 {
+			t.Fatalf("after ResetHomeDesktop, tiles = %+v, want the three module tiles", tiles)
 		}
 
 		setSetting(t, app, "modules_enabled", "false")
@@ -749,14 +751,10 @@ func TestHomeShowsModuleScreensWhileModulesAreOnAndViewsWhileTheyAreOff(t *testi
 		if tiles["tile-module-about-attn"].TileKind != "module" {
 			t.Fatalf("with modules_enabled on again, tiles = %+v, want built-in module tiles", tiles)
 		}
-		if _, message := refusedModule(t, cli, "view show", command.ViewShowArgs{View: "pull-requests"}); !strings.Contains(message, "modules_enabled") {
-			t.Fatalf("view show pull-requests on Home while it shows modules = %q, want a refusal naming modules_enabled", message)
-		}
-		if hidden := runModule[protocol.ViewHideResult](t, cli, "view hide", command.ViewHideArgs{View: "sessions"}); len(hidden.Removed) != 1 {
-			t.Fatalf("view hide sessions on Home = %+v, want one tile removed", hidden)
-		}
-		if shown := runModule[protocol.ViewShowResult](t, cli, "view show", command.ViewShowArgs{View: "sessions"}); !shown.Added {
-			t.Fatalf("view show sessions on Home while it shows modules = %+v, want it added", shown)
+		for _, view := range []string{"sessions", "pull-requests"} {
+			if _, message := refusedModule(t, cli, "view show", command.ViewShowArgs{View: view}); !strings.Contains(message, "modules_enabled") {
+				t.Fatalf("view show %s on Home while it shows modules = %q, want a refusal naming modules_enabled", view, message)
+			}
 		}
 
 		setSetting(t, app, "surfaces_enabled", "false")
@@ -810,7 +808,7 @@ func TestAScreenThePersonAddedToHomeKeepsItsPlaceWhenHomeTurnsToModules(t *testi
 		}
 
 		setSetting(t, app, "modules_enabled", "true")
-		want := []string{"tile-module-about-attn", pullRequests, "tile-view-sessions"}
+		want := []string{"tile-module-about-attn", pullRequests, "tile-module-sessions-home"}
 		if shown := desktopTree(t, listedHome(t, w)).leafIDs(); !slices.Equal(shown, want) {
 			t.Fatalf("Home shows %v in order, want %v", shown, want)
 		}
@@ -831,11 +829,11 @@ func TestASessionsModuleThePersonAddedToHomeStaysTheirsWhenModulesTurnOffAndOn(t
 		if !docked.Success {
 			t.Fatalf("dock the Sessions module on Home: %s", protocol.Deref(docked.Error))
 		}
-		for _, modules := range []string{"false", "true"} {
-			setSetting(t, app, "modules_enabled", modules)
+		for _, turn := range []struct{ modules, own string }{{"false", "tile-view-sessions"}, {"true", "tile-module-sessions-home"}} {
+			setSetting(t, app, "modules_enabled", turn.modules)
 			tiles := desktopTree(t, listedHome(t, w)).tiles()
-			if tiles[sessions].TileKind != "module" || tiles["tile-view-sessions"].TileKind != "markdown" || len(tiles) != 4 {
-				t.Fatalf("Home tiles with modules_enabled %s = %+v, want the person's Sessions module and Home's Sessions view", modules, tiles)
+			if tiles[sessions].TileKind != "module" || tiles[turn.own].TileID != turn.own || len(tiles) != 4 {
+				t.Fatalf("Home tiles with modules_enabled %s = %+v, want the person's Sessions sidebar screen and Home's own %s", turn.modules, tiles, turn.own)
 			}
 		}
 	})

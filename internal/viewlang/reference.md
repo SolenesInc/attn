@@ -45,7 +45,7 @@ When the user sends, attn writes the answers to `<view>.responses.json` beside t
 
 ## Views on Home
 
-attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. Home shows all three while the setting `modules_enabled` is off. While it is on, Home still shows the view `sessions`, and draws attn and Pull requests from the modules `about` and `pull-requests`, which you change with `attn module edit` (`attn module guide`). A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
+attn ships three built-in views: `attn` (brand and what's new), `sessions`, and `pull-requests`. Home shows all three while the setting `modules_enabled` is off. While it is on, Home draws them from the modules `about`, `sessions`, and `pull-requests`, which you change with `attn module edit` (`attn module guide`). A kept view is stored by attn in the profile under a name, with all its versions. Only attn writes a built-in or kept view. When the user asks you to change a view on Home, edit a copy and hand it back:
 
 1. Run `attn view export <view>` to get a copy of its latest version. Keep the export stamp on the view file's first line.
 2. Edit the copy. Run `attn open <file.md>` to show it beside your session, and check it as the start of this guide says.
@@ -652,7 +652,7 @@ Props every element takes, spelled as here:
 
 A wrong type stops the script with an error naming the prop, such as `pad must be a number, got string`. Flags take `true`, not `1`.
 
-Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `button`, `border`, `border-hover`, `border-subtle`, `focus`, `text`, `text-2`, `text-3`, `muted`, `accent`, `brand`, `primary`, `on-primary`, `success`, `warning`, `error`, and the states `working`, `waiting`, `idle`, `approval`, `scheduled`, `unknown`. They follow the theme. An unknown name draws nothing and raises no error, so check the spelling.
+Colours are attn's palette names: `bg`, `panel`, `tile`, `elevated`, `selected`, `input`, `button`, `border`, `border-hover`, `border-subtle`, `focus`, `text`, `text-2`, `text-3`, `muted`, `accent`, `brand`, `primary`, `on-primary`, `success`, `warning`, `error`, and the states `working`, `waiting`, `idle`, `approval`, `scheduled`, `unknown`. They follow the theme. An unknown name draws nothing, with no error.
 
 #### attn's elements
 

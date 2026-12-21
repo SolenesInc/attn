@@ -175,7 +175,9 @@ pub(crate) fn is_home_module(leaf: &attn_client::layout::Leaf) -> bool {
     let screen = parsed.get("screen").and_then(serde_json::Value::as_str);
     matches!(
         (module, screen),
-        (Some("about"), Some("attn")) | (Some("pull-requests"), Some("pull-requests"))
+        (Some("about"), Some("attn"))
+            | (Some("sessions"), Some("home"))
+            | (Some("pull-requests"), Some("pull-requests"))
     )
 }
 
@@ -193,7 +195,7 @@ pub(crate) fn shows_sessions(desktop: Option<&attn_client::Desktop>) -> bool {
                     return false;
                 };
                 parsed.get("module").and_then(serde_json::Value::as_str) == Some("sessions")
-                    && parsed.get("screen").and_then(serde_json::Value::as_str) == Some("sessions")
+                    && parsed.get("screen").and_then(serde_json::Value::as_str) == Some("home")
             })
     })
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/cloudlink"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -68,6 +69,32 @@ func (d phoneAttnData) field(t *testing.T, path []string, field string) any {
 	return value[field]
 }
 
+// holdsWhatTheGuideNames asserts that the item at path has every field the module guide's type
+// requires and none it does not name.
+func (d phoneAttnData) holdsWhatTheGuideNames(t *testing.T, path []string, guideType string) {
+	t.Helper()
+	_, after, found := strings.Cut(mod.Types(), "export type "+guideType+" = {\n")
+	fields, _, ended := strings.Cut(after, "\n}")
+	if !found || !ended {
+		t.Fatalf("the module guide has no type %s", guideType)
+	}
+	var item map[string]any
+	if err := json.Unmarshal(d[mod.FormatPath(path)], &item); err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(fields) {
+		name, kind, _ := strings.Cut(strings.TrimSpace(line), ": ")
+		kind, _, _ = strings.Cut(kind, ",")
+		if _, sent := item[name]; !sent && !strings.HasSuffix(kind, "?") {
+			t.Errorf("%s = %v lacks %s, which the module guide's %s requires", mod.FormatPath(path), item, name, guideType)
+		}
+		delete(item, name)
+	}
+	if len(item) != 0 {
+		t.Errorf("%s has %v, which the module guide's %s does not name", mod.FormatPath(path), item, guideType)
+	}
+}
+
 func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	requireModuleChecker(t)
 	w := newWorld(t)
@@ -89,8 +116,8 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if len(modules) != 1 || modules[0].Name != "sessions" || !strings.Contains(fmt.Sprint(modules[0].Files["sessions.luau"]), `store.of("attn")`) {
 		t.Fatalf("modules = %+v, want the built-in sessions module with its script", modules)
 	}
-	if screens := modules[0].Screens; len(screens) != 2 || screens[1].Name != "sessions" || screens[1].Place != "sidebar" {
-		t.Fatalf("sessions screens = %+v, want the title bar's bar and sessions in the sidebar", screens)
+	if screens := modules[0].Screens; len(screens) != 3 || screens[1].Name != "home" || screens[1].Place != "tile" || screens[2].Name != "sessions" || screens[2].Place != "sidebar" {
+		t.Fatalf("sessions screens = %+v, want the title bar's bar, home in a tile and sessions in the sidebar", screens)
 	}
 	if _, sent := modules[0].Files["bar.luau"]; !sent {
 		t.Fatal("the phone lacks bar.luau, the script of the title bar's screen")
@@ -127,7 +154,8 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano)
 	app.Send(protocol.SnoozeTurnMessage{Cmd: protocol.CmdSnoozeTurn, SessionID: "s1", Until: until})
 	phone.keepUntil(data, func(d phoneAttnData) bool { return d.session(t, "s1").TurnSnoozedUntil != nil })
-	if _, err := cli.AskOpen("s2", "", ":::question\nShip it?\n- [ ] Yes\n:::\n", "", w.Path("docs")); err != nil {
+	asked, err := cli.AskOpen("s2", "", ":::question\nShip it?\n- [ ] Yes\n:::\n", "", w.Path("docs"))
+	if err != nil {
 		t.Fatal(err)
 	}
 	var changed []homegateway.HomeGatewayDataChange
@@ -146,6 +174,38 @@ func TestModulesReachAPhoneWithTheAttnDataADesktopScreenReads(t *testing.T) {
 	if got := data.field(t, []string{"attn", "open_asks", "s2"}, "open"); got != float64(1) {
 		t.Fatalf(`["attn","open_asks","s2"] open = %v, want 1`, got)
 	}
+	ask := []string{"attn", "asks", asked.ID}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(ask)] != nil })
+	if data.field(t, ask, "session") != "s2" || data.field(t, ask, "subject") != asked.Subject || data.field(t, ask, "questions") != float64(1) {
+		t.Fatalf("%s = %s, want s2's ask %q with its one question", mod.FormatPath(ask), data[mod.FormatPath(ask)], asked.Subject)
+	}
+	data.holdsWhatTheGuideNames(t, ask, "Ask")
+	if err := cli.AskClose("s2", asked.ID, "settled"); err != nil {
+		t.Fatal(err)
+	}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(ask)] == nil })
+
+	asTender := cli.WithGardenProfile(profile, "s2")
+	planted, err := asTender.SeedPlant("s2", "Ship the release", "Ship it.", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asTender.SeedTransition("s2", planted.ID, "tend", "", false, client.SeedTransitionOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asTender.SeedWait(planted.ID, client.SeedWaitOptions{Note: "Land after review", In: "6h", Stay: true}); err != nil {
+		t.Fatal(err)
+	}
+	wait := []string{"attn", "waits", planted.ID}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(wait)] != nil })
+	if data.field(t, wait, "title") != "Ship the release" || data.field(t, wait, "next") != "Land after review" || data.field(t, wait, "wakes") != "open_session" {
+		t.Fatalf("%s = %s, want the wait s2 set", mod.FormatPath(wait), data[mod.FormatPath(wait)])
+	}
+	data.holdsWhatTheGuideNames(t, wait, "Wait")
+	if _, err := asTender.SeedWait(planted.ID, client.SeedWaitOptions{Clear: true}); err != nil {
+		t.Fatal(err)
+	}
+	phone.keepUntil(data, func(d phoneAttnData) bool { return d[mod.FormatPath(wait)] == nil })
 
 	runModule[protocol.ModuleResult](t, cli, "module new", command.ModuleNewArgs{Module: "board"})
 	if modules := phone.moduleSources(); len(modules) != 2 || modules[0].Name != "board" || modules[0].Version != 1 {
