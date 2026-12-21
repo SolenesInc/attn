@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A reopened session's seed stays unclaimed in the app until another garden push",
+  "at": "2026-12-21T23:35:09.914Z",
+  "severity": "p1",
+  "source": "ci",
+  "location": {
+    "path": "internal/daemon/session_lifecycle.go",
+    "line": 592
+  },
+  "culprit": "37ec6ba3f11ebaaff47804aa93c997e371f88dd2"
+}
