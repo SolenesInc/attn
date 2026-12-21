@@ -1,0 +1,1 @@
+Break the `Rc<Screen>` reference cycle in `attn-tile`'s `Surfaces::key_handlers` (and surface action callbacks) so closed surface tiles, ask-linked surfaces, and profile-switched screens are freed on `Scripts::forget` (fix for `s-qqsvb9`).
