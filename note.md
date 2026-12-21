@@ -1,0 +1,1 @@
+Fix a race in the shared chat engine where delivering input after an agent exits unexpectedly (such as zero-offset `HostGone` during recovery) and before `Chat.run` clears `c.agent` left the input wedged in `Stored` without starting a replacement agent.
