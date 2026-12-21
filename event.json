@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Home move leaves disabled_plugins behind in old machine.db instead of carrying it with plugins/",
+  "at": "2026-12-21T15:16:18.351Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/homemove/homemove.go",
+    "line": 346
+  },
+  "culprit": "0bbfba1727233641dc523e1f8c5205262e7e1e4c"
+}
