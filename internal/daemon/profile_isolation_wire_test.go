@@ -5,19 +5,24 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/client"
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/machinevitals"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
@@ -1631,5 +1636,349 @@ func TestR1RegressionFailClosedSocketAndBroadcastIsolation(t *testing.T) {
 				}
 			}
 		})
+	})
+}
+
+func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
+	t.Run("socket callerProfile binds delegate_status, senders, and model logs/costs without leaking profiles", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		appA := w.TrustedApp()
+		homeID := appA.SelectedProfile()
+		side := createProfile(appA, "Side")
+		appB := w.TrustedApp(side.ID)
+
+		dirA := w.Path("r2-home-repo")
+		dirB := w.Path("r2-side-repo")
+		if err := os.MkdirAll(dirA, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(dirB, 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		sessA := w.Spawn(appA, fakeagent.Claude, dirA)
+		w.Launched(sessA)
+		termA := protocol.TerminalID(appA.Terminal(sessA))
+
+		sessB := w.Spawn(appB, fakeagent.Claude, dirB)
+		w.Launched(sessB)
+		termB := protocol.TerminalID(appB.Terminal(sessB))
+
+		delA := sendSocketRaw(t, w.World, struct {
+			protocol.DelegateMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DelegateMessage: protocol.DelegateMessage{
+				Cmd:        protocol.CmdDelegate,
+				RequestID:  "r2-del-a",
+				Cwd:        dirA,
+				Agent:      protocol.Ptr(string(fakeagent.Claude)),
+				Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("home work")},
+			},
+			CallerID: termA,
+		})
+		if !delA.Ok || delA.DelegationOperation == nil {
+			t.Fatalf("Profile A delegate failed: %+v", delA)
+		}
+
+		delB := sendSocketRaw(t, w.World, struct {
+			protocol.DelegateMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DelegateMessage: protocol.DelegateMessage{
+				Cmd:        protocol.CmdDelegate,
+				RequestID:  "r2-del-b",
+				Cwd:        dirB,
+				Agent:      protocol.Ptr(string(fakeagent.Claude)),
+				Assignment: protocol.DelegateAssignment{Kind: protocol.DelegateAssignmentKindNew, Brief: protocol.Ptr("side work")},
+			},
+			CallerID: termB,
+		})
+		if !delB.Ok || delB.DelegationOperation == nil {
+			t.Fatalf("Profile B delegate failed: %+v", delB)
+		}
+
+		statusB := sendSocketRaw(t, w.World, struct {
+			protocol.DelegateStatusMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DelegateStatusMessage: protocol.DelegateStatusMessage{
+				Cmd: protocol.CmdDelegateStatus,
+				ID:  delB.DelegationOperation.OperationID,
+			},
+			CallerID: termB,
+		})
+		if !statusB.Ok || statusB.DelegationOperation == nil || statusB.DelegationOperation.OperationID != delB.DelegationOperation.OperationID {
+			t.Fatalf("Profile B delegate_status omitting source_session_id/profile_id = %+v; want ok for %s", statusB, delB.DelegationOperation.OperationID)
+		}
+
+		crossStatus := sendSocketRaw(t, w.World, struct {
+			protocol.DelegateStatusMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			DelegateStatusMessage: protocol.DelegateStatusMessage{
+				Cmd: protocol.CmdDelegateStatus,
+				ID:  delA.DelegationOperation.OperationID,
+			},
+			CallerID: termB,
+		})
+		if crossStatus.Ok {
+			t.Fatalf("Profile B delegate_status read Profile A operation %s: %+v", delA.DelegationOperation.OperationID, crossStatus)
+		}
+		if strings.Contains(protocol.Deref(crossStatus.Error), homeID) {
+			t.Errorf("Profile B cross-profile delegate_status error leaked home profile ID: %q", protocol.Deref(crossStatus.Error))
+		}
+
+		serverCallerB := protocol.TerminalID(harness.ServerCaller{
+			Variable:     "CODEX_THREAD_ID",
+			Scope:        side.ID,
+			Conversation: "r2-unmapped-thread",
+		}.Terminal())
+
+		pairRes := sendSocketRaw(t, w.World, struct {
+			protocol.SenderPairMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			SenderPairMessage: protocol.SenderPairMessage{Cmd: protocol.CmdSenderPair, Name: "from-server-scope"},
+			CallerID:          serverCallerB,
+		})
+		if pairRes.Ok || !strings.Contains(protocol.Deref(pairRes.Error), "attn refuses those") {
+			t.Fatalf("server-scoped sender_pair = %+v; want refusal containing 'attn refuses those'", pairRes)
+		}
+
+		senderListRes := sendSocketRaw(t, w.World, struct {
+			protocol.SenderListMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			SenderListMessage: protocol.SenderListMessage{Cmd: protocol.CmdSenderList},
+			CallerID:          serverCallerB,
+		})
+		if !senderListRes.Ok {
+			t.Fatalf("server-scoped sender_list without profile_id failed: %+v", senderListRes)
+		}
+
+		senderUnpairRes := sendSocketRaw(t, w.World, struct {
+			protocol.SenderUnpairMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			SenderUnpairMessage: protocol.SenderUnpairMessage{Cmd: protocol.CmdSenderUnpair, Sender: "no-such-sender"},
+			CallerID:            serverCallerB,
+		})
+		if senderUnpairRes.Ok || !strings.Contains(protocol.Deref(senderUnpairRes.Error), "Side") || strings.Contains(protocol.Deref(senderUnpairRes.Error), homeID) {
+			t.Fatalf("server-scoped sender_unpair without profile_id = %+v; want error scoped to Side without home profile ID", senderUnpairRes)
+		}
+
+		modelLogRes := sendSocketRaw(t, w.World, struct {
+			protocol.ModelCallLogMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			ModelCallLogMessage: protocol.ModelCallLogMessage{Cmd: protocol.CmdModelCallLog},
+			CallerID:            serverCallerB,
+		})
+		if !modelLogRes.Ok {
+			t.Fatalf("server-scoped model_call_log without profile_id failed: %+v", modelLogRes)
+		}
+
+		modelCostsRes := sendSocketRaw(t, w.World, struct {
+			protocol.ModelCostsMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			ModelCostsMessage: protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, Days: 7},
+			CallerID:          serverCallerB,
+		})
+		if !modelCostsRes.Ok || modelCostsRes.ModelCosts == nil {
+			t.Fatalf("server-scoped model_costs without profile_id failed: %+v", modelCostsRes)
+		}
+
+		crossSenderList := sendSocketRaw(t, w.World, struct {
+			protocol.SenderListMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			SenderListMessage: protocol.SenderListMessage{Cmd: protocol.CmdSenderList, ProfileID: protocol.Ptr(homeID)},
+			CallerID:          serverCallerB,
+		})
+		if crossSenderList.Ok {
+			t.Fatalf("server-scoped sender_list targeting home profile succeeded: %+v", crossSenderList)
+		}
+
+		crossModelCosts := sendSocketRaw(t, w.World, struct {
+			protocol.ModelCostsMessage
+			CallerID protocol.TerminalID `json:"caller_id"`
+		}{
+			ModelCostsMessage: protocol.ModelCostsMessage{Cmd: protocol.CmdModelCosts, Days: 7, ProfileID: protocol.Ptr(homeID)},
+			CallerID:          serverCallerB,
+		})
+		if crossModelCosts.Ok {
+			t.Fatalf("server-scoped model_costs targeting home profile succeeded: %+v", crossModelCosts)
+		}
+	})
+
+	t.Run("remote outpost machine_processes strips filter over bridge and fails closed without filter oracle", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		appA := w.TrustedApp()
+		side := createProfile(appA, "Side")
+		appB := w.TrustedApp(side.ID)
+
+		sessA := w.Spawn(appA, fakeagent.Claude, w.Path("r2-outpost-home"))
+		w.Launched(sessA)
+		sessB := w.Spawn(appB, fakeagent.Claude, w.Path("r2-outpost-side"))
+		w.Launched(sessB)
+
+		var (
+			seenMu   sync.Mutex
+			seenMsgs []protocol.MachineProcessesMessage
+		)
+		startedAt := "2026-01-01T00:00:00Z"
+		startFarOutpostWith(t, w, nil, bridge.Handlers{
+			daemon.BridgeCall: func(_ *bridge.Conn, incoming bridge.NewChannel) {
+				go bridge.Answer(incoming, func(_ context.Context, raw []byte) (any, error) {
+					var header struct {
+						Cmd string `json:"cmd"`
+					}
+					if err := json.Unmarshal(raw, &header); err != nil {
+						return nil, err
+					}
+					if header.Cmd != protocol.CmdMachineProcesses {
+						return struct{}{}, nil
+					}
+					var msg protocol.MachineProcessesMessage
+					if err := json.Unmarshal(raw, &msg); err != nil {
+						return nil, err
+					}
+					seenMu.Lock()
+					seenMsgs = append(seenMsgs, msg)
+					seenMu.Unlock()
+					return protocol.MachineProcesses{
+						CpuWindowMs: 500,
+						Total:       6,
+						Groups: []protocol.MachineProcessGroup{
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, ID: protocol.Ptr(string(sessB)), Name: "SecretSideLabel"},
+								Count:  1,
+								Memory: 4000,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2001, StartedAt: startedAt, Name: "sleep", Command: "sleep 88881", User: "u", Memory: protocol.Ptr(4000), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, ID: protocol.Ptr("sess-ghost"), Name: "GhostSessionLabel"},
+								Count:  1,
+								Memory: 3000,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2002, StartedAt: startedAt, Name: "sleep", Command: "sleep 88882", User: "u", Memory: protocol.Ptr(3000), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, Name: "EmptyIDSessionLabel"},
+								Count:  1,
+								Memory: 2000,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2003, StartedAt: startedAt, Name: "sleep", Command: "sleep 88883", User: "u", Memory: protocol.Ptr(2000), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindProgram, ID: protocol.Ptr("mod/prog"), Name: "SecretProgram"},
+								Count:  1,
+								Memory: 1500,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2004, StartedAt: startedAt, Name: "worker", Command: "prog-worker", User: "u", Memory: protocol.Ptr(1500), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, ID: protocol.Ptr(string(sessA)), Name: "HomeOwnLabel"},
+								Count:  1,
+								Memory: 1000,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2005, StartedAt: startedAt, Name: "sleep", Command: "sleep 88884", User: "u", Memory: protocol.Ptr(1000), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"},
+								Count:  1,
+								Memory: 500,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2006, StartedAt: startedAt, Name: "attn", Command: "attn daemon", User: "u", Memory: protocol.Ptr(500), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+						},
+					}, nil
+				})
+			},
+		})
+
+		setSetting(t, appA, "machines_enabled", "true")
+		appA.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
+		far := testworld.Await(appA, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
+			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+		}).Outposts[0].ID
+
+		query := func(reqID, filter string, limit int) protocol.MachineProcessesResultMessage {
+			msg := protocol.MachineProcessesMessage{
+				Cmd:       protocol.CmdMachineProcesses,
+				RequestID: protocol.Ptr(reqID),
+				Host:      far,
+				Sort:      protocol.MachineProcessSortMemory,
+				Limit:     limit,
+			}
+			if filter != "" {
+				msg.Filter = protocol.Ptr(filter)
+			}
+			return testworld.Request(appA, msg, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool {
+				return m.RequestID == reqID
+			})
+		}
+
+		for _, forbidden := range []string{"SecretSideLabel", "GhostSessionLabel", "EmptyIDSessionLabel", "SecretProgram"} {
+			res := query("oracle-"+forbidden, forbidden, 10)
+			if !res.Success || res.Processes == nil {
+				t.Fatalf("filtered query %q failed: %+v", forbidden, res)
+			}
+			if res.Processes.Total != 0 || len(res.Processes.Groups) != 0 {
+				t.Errorf("filtered query %q leaked foreign owner via filter oracle: %+v", forbidden, res.Processes)
+			}
+		}
+
+		seenMu.Lock()
+		for i, sent := range seenMsgs {
+			if sent.Filter != nil {
+				t.Errorf("bridge request %d forwarded filter %q to outpost; want stripped", i, *sent.Filter)
+			}
+			if sent.Limit != math.MaxInt32 {
+				t.Errorf("bridge request %d sent limit %d; want %d for home-side post-redaction filtering", i, sent.Limit, math.MaxInt32)
+			}
+		}
+		seenMu.Unlock()
+
+		own := query("own-label", "HomeOwnLabel", 10)
+		if !own.Success || own.Processes == nil || own.Processes.Total != 1 || len(own.Processes.Groups) != 1 || own.Processes.Groups[0].Owner == nil || protocol.Deref(own.Processes.Groups[0].Owner.ID) != string(sessA) {
+			t.Fatalf("own session label query = %+v; want sessA", own)
+		}
+
+		byCmd := query("foreign-cmd", "88881", 10)
+		if !byCmd.Success || byCmd.Processes == nil || byCmd.Processes.Total != 1 || len(byCmd.Processes.Groups) != 1 {
+			t.Fatalf("foreign command query = %+v; want 1 redacted process", byCmd)
+		}
+		if byCmd.Processes.Groups[0].Owner == nil || byCmd.Processes.Groups[0].Owner.Kind != protocol.MachineProcessOwnerKindAttn || byCmd.Processes.Groups[0].Owner.Name != "attn" {
+			t.Errorf("foreign command owner = %+v; want redacted attn owner", byCmd.Processes.Groups[0].Owner)
+		}
+
+		cappedAttn := query("attn-limit", "attn", 2)
+		if !cappedAttn.Success || cappedAttn.Processes == nil || cappedAttn.Processes.Total != 5 || len(cappedAttn.Processes.Groups) != 1 {
+			t.Fatalf("attn limited query = %+v; want total=5 in 1 attn group", cappedAttn)
+		}
+		if cappedAttn.Processes.Groups[0].Count != 5 || len(cappedAttn.Processes.Groups[0].Processes) != 2 || cappedAttn.Processes.Groups[0].Processes[0].Pid != 2001 || cappedAttn.Processes.Groups[0].Processes[1].Pid != 2002 {
+			t.Errorf("attn limited group = %+v; want count=5 and top 2 pids [2001, 2002]", cappedAttn.Processes.Groups[0])
+		}
+
+		all := query("unfiltered", "", 100)
+		if !all.Success || all.Processes == nil || len(all.Processes.Groups) != 2 {
+			t.Fatalf("unfiltered remote query = %+v; want 2 groups (merged attn + own sessA)", all)
+		}
+		if all.Processes.Groups[0].Owner == nil || all.Processes.Groups[0].Owner.Kind != protocol.MachineProcessOwnerKindAttn || all.Processes.Groups[0].Count != 5 || len(all.Processes.Groups[0].Processes) != 5 {
+			t.Errorf("merged attn group = %+v; want single attn group with 5 processes", all.Processes.Groups[0])
+		}
+		if all.Processes.Groups[1].Owner == nil || protocol.Deref(all.Processes.Groups[1].Owner.ID) != string(sessA) {
+			t.Errorf("second group = %+v; want own sessA", all.Processes.Groups[1])
+		}
 	})
 }

@@ -3122,7 +3122,7 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdDelegate:
 		d.handleDelegate(ctx, conn, msg.(*protocol.DelegateMessage), by.Actor(), callerProfile)
 	case protocol.CmdDelegateStatus:
-		d.handleDelegateStatus(conn, msg.(*protocol.DelegateStatusMessage))
+		d.handleDelegateStatus(conn, msg.(*protocol.DelegateStatusMessage), callerProfile)
 
 	case protocol.CmdDocDefine:
 		d.handleDocDefine(conn, msg.(*protocol.DocDefineMessage))
@@ -3211,17 +3211,17 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 	case protocol.CmdAttachmentPut, protocol.CmdAttachmentGet, protocol.CmdAttachmentDiscard:
 		d.handleAttachment(conn, msg, callerProfile)
 	case protocol.CmdSenderPair:
-		d.handleSenderPair(conn, msg.(*protocol.SenderPairMessage), caller)
+		d.handleSenderPair(conn, msg.(*protocol.SenderPairMessage), caller, callerProfile)
 	case protocol.CmdSenderList:
-		d.handleSenderList(conn, msg.(*protocol.SenderListMessage), caller)
+		d.handleSenderList(conn, msg.(*protocol.SenderListMessage), caller, callerProfile)
 	case protocol.CmdSenderUnpair:
-		d.handleSenderUnpair(conn, msg.(*protocol.SenderUnpairMessage), caller)
+		d.handleSenderUnpair(conn, msg.(*protocol.SenderUnpairMessage), caller, callerProfile)
 	case protocol.CmdSenderSessions:
 		d.handleSenderSessions(conn, msg.(*protocol.SenderSessionsMessage))
 	case protocol.CmdModelCallLog:
-		d.handleModelCallLog(conn, msg.(*protocol.ModelCallLogMessage), caller)
+		d.handleModelCallLog(conn, msg.(*protocol.ModelCallLogMessage), caller, callerProfile)
 	case protocol.CmdModelCosts:
-		d.handleModelCosts(conn, msg.(*protocol.ModelCostsMessage), caller)
+		d.handleModelCosts(conn, msg.(*protocol.ModelCostsMessage), caller, callerProfile)
 	case protocol.CmdSenderModelCall:
 		d.handleSenderModelCall(conn, msg.(*protocol.SenderModelCallMessage))
 	case protocol.CmdQuickCaptureGet, protocol.CmdQuickCaptureList:
@@ -3331,6 +3331,12 @@ func (d *Daemon) handleConnectionContext(ctx context.Context, conn net.Conn) {
 					if strings.TrimSpace(protocol.Deref(m.Profile)) == "" {
 						copied := *m
 						copied.Profile = protocol.Ptr(callerProfile)
+						msg = &copied
+					}
+				case *protocol.RestartSharedCodexMessage:
+					if strings.TrimSpace(m.ProfileID) == "" {
+						copied := *m
+						copied.ProfileID = callerProfile
 						msg = &copied
 					}
 				}

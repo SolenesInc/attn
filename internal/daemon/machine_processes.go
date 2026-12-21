@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -65,6 +66,11 @@ func (d *Daemon) processRoots(ctx context.Context, profileID string) map[int]*pr
 func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID, sessions map[protocol.SessionID]*protocol.MachineProcessOwner, profileID string, fallback *protocol.MachineProcessOwner) *protocol.MachineProcessOwner {
 	id := d.terminals().owner(terminal)
 	if id == "" {
+		if profileID != "" {
+			if _, ownerProfile := d.terminalIdentity(protocol.TerminalID(terminal)); ownerProfile != "" && ownerProfile != profileID {
+				return fallback
+			}
+		}
 		name := string(terminal)
 		if info, ok := d.ptyBackend.(ptybackend.SessionInfoProvider); ok {
 			if shell, err := info.SessionInfo(ctx, terminal); err == nil && shell.Title != "" {
@@ -226,35 +232,76 @@ func (d *Daemon) readProcesses(ctx context.Context, msg protocol.MachineProcesse
 	if d.machineFor(msg.Host).IsLocal() {
 		return d.processesHereForProfile(ctx, msg, profileID)
 	}
-	processes, err := callMachine[protocol.MachineProcesses](d, ctx, msg)
+	remoteMsg := msg
+	if profileID != "" && strings.TrimSpace(protocol.Deref(msg.Filter)) != "" {
+		remoteMsg.Filter = nil
+		remoteMsg.Limit = math.MaxInt32
+	}
+	processes, err := callMachine[protocol.MachineProcesses](d, ctx, remoteMsg)
 	if err != nil || profileID == "" {
 		return processes, err
 	}
-	return d.redactForeignProcessOwners(processes, profileID), nil
+	return d.redactForeignProcessOwners(processes, profileID, msg), nil
 }
 
-func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses, profileID string) protocol.MachineProcesses {
-	if profileID == "" || d.store == nil || len(processes.Groups) == 0 {
+func (d *Daemon) isForeignProcessOwner(owner *protocol.MachineProcessOwner, profileID string) bool {
+	if owner == nil {
+		return false
+	}
+	switch owner.Kind {
+	case protocol.MachineProcessOwnerKindAttn:
+		return false
+	case protocol.MachineProcessOwnerKindSession:
+		sid := protocol.SessionID(protocol.Deref(owner.ID))
+		return sid == "" || d.sessionProfileOwner(sid) != profileID
+	case protocol.MachineProcessOwnerKindTerminal:
+		if tid := protocol.TerminalID(protocol.Deref(owner.ID)); tid != "" {
+			if sid, ownerProfile := d.terminalIdentity(tid); (sid != "" || ownerProfile != "") && ownerProfile != profileID {
+				return true
+			}
+		}
+		return false
+	default:
+		return true
+	}
+}
+
+func wireProcessRank(p protocol.MachineProcess, sort protocol.MachineProcessSort) float64 {
+	if p.CpuCores == nil && p.Memory == nil {
+		return -1
+	}
+	if sort == protocol.MachineProcessSortMemory {
+		return float64(protocol.Deref(p.Memory))
+	}
+	return protocol.Deref(p.CpuCores)
+}
+
+func wireGroupRank(g protocol.MachineProcessGroup, sort protocol.MachineProcessSort) float64 {
+	if sort == protocol.MachineProcessSortMemory {
+		return float64(g.Memory)
+	}
+	return g.CpuCores
+}
+
+func firstGroupPID(g protocol.MachineProcessGroup) int {
+	if len(g.Processes) == 0 {
+		return 0
+	}
+	return g.Processes[0].Pid
+}
+
+func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses, profileID string, msg protocol.MachineProcessesMessage) protocol.MachineProcesses {
+	if profileID == "" || len(processes.Groups) == 0 {
 		return processes
 	}
-	attnOwner := protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
+	attnOwner := &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindAttn, Name: "attn"}
+	if filter := strings.ToLower(strings.TrimSpace(protocol.Deref(msg.Filter))); filter != "" {
+		return d.filterRedactedProcesses(processes, profileID, msg, filter, attnOwner)
+	}
 	groups := make([]protocol.MachineProcessGroup, 0, len(processes.Groups))
 	attnIdx := -1
 	for _, g := range processes.Groups {
-		foreign := false
-		if g.Owner != nil {
-			switch g.Owner.Kind {
-			case protocol.MachineProcessOwnerKindSession:
-				if sid := protocol.SessionID(protocol.Deref(g.Owner.ID)); sid != "" {
-					if owner := d.sessionProfileOwner(sid); owner != "" && owner != profileID {
-						foreign = true
-					}
-				}
-			case protocol.MachineProcessOwnerKindProgram:
-				foreign = true
-			}
-		}
-		if foreign {
+		if d.isForeignProcessOwner(g.Owner, profileID) {
 			if attnIdx >= 0 {
 				groups[attnIdx].Processes = append(groups[attnIdx].Processes, g.Processes...)
 				groups[attnIdx].Count += g.Count
@@ -262,18 +309,101 @@ func (d *Daemon) redactForeignProcessOwners(processes protocol.MachineProcesses,
 				groups[attnIdx].CpuCores += g.CpuCores
 			} else {
 				attnIdx = len(groups)
-				g.Owner = &attnOwner
+				g.Owner = attnOwner
 				groups = append(groups, g)
 			}
 			continue
 		}
-		if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindAttn && attnIdx < 0 {
+		if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindAttn {
+			if attnIdx >= 0 {
+				groups[attnIdx].Processes = append(groups[attnIdx].Processes, g.Processes...)
+				groups[attnIdx].Count += g.Count
+				groups[attnIdx].Memory += g.Memory
+				groups[attnIdx].CpuCores += g.CpuCores
+				continue
+			}
 			attnIdx = len(groups)
 		}
 		groups = append(groups, g)
 	}
+	if attnIdx >= 0 {
+		slices.SortFunc(groups[attnIdx].Processes, func(a, b protocol.MachineProcess) int {
+			return cmp.Or(cmp.Compare(wireProcessRank(b, msg.Sort), wireProcessRank(a, msg.Sort)), cmp.Compare(a.Pid, b.Pid))
+		})
+	}
+	slices.SortFunc(groups, func(a, b protocol.MachineProcessGroup) int {
+		return cmp.Or(cmp.Compare(wireGroupRank(b, msg.Sort), wireGroupRank(a, msg.Sort)), cmp.Compare(firstGroupPID(a), firstGroupPID(b)))
+	})
 	processes.Groups = groups
 	return processes
+}
+
+func (d *Daemon) filterRedactedProcesses(processes protocol.MachineProcesses, profileID string, msg protocol.MachineProcessesMessage, filter string, attnOwner *protocol.MachineProcessOwner) protocol.MachineProcesses {
+	type keptProcess struct {
+		process protocol.MachineProcess
+		group   *processGroup
+	}
+	var kept []keptProcess
+	var attnGroup *processGroup
+	groups := make([]*processGroup, 0, len(processes.Groups))
+	for _, g := range processes.Groups {
+		owner := g.Owner
+		isAttn := false
+		if d.isForeignProcessOwner(owner, profileID) {
+			owner = attnOwner
+			isAttn = true
+		} else if owner != nil && owner.Kind == protocol.MachineProcessOwnerKindAttn {
+			isAttn = true
+		}
+		ownerMatches := owner != nil && strings.Contains(strings.ToLower(owner.Name), filter)
+		var dst *processGroup
+		if isAttn {
+			dst = attnGroup
+		}
+		for _, p := range g.Processes {
+			if !ownerMatches && !strings.Contains(strings.ToLower(p.Name), filter) && !strings.Contains(strings.ToLower(p.Command), filter) {
+				continue
+			}
+			if dst == nil {
+				dst = &processGroup{group: protocol.MachineProcessGroup{Owner: owner, Processes: []protocol.MachineProcess{}}}
+				if isAttn {
+					attnGroup = dst
+				}
+				groups = append(groups, dst)
+			}
+			dst.group.Count++
+			if p.CpuCores != nil || p.Memory != nil {
+				dst.group.CpuCores += protocol.Deref(p.CpuCores)
+				dst.group.Memory += protocol.Deref(p.Memory)
+				dst.rank += wireProcessRank(p, msg.Sort)
+			}
+			kept = append(kept, keptProcess{process: p, group: dst})
+		}
+	}
+	slices.SortFunc(kept, func(a, b keptProcess) int {
+		return cmp.Or(cmp.Compare(wireProcessRank(b.process, msg.Sort), wireProcessRank(a.process, msg.Sort)), cmp.Compare(a.process.Pid, b.process.Pid))
+	})
+	for _, item := range kept[:min(max(msg.Limit, 0), len(kept))] {
+		item.group.group.Processes = append(item.group.group.Processes, item.process)
+	}
+	shown := make([]*processGroup, 0, len(groups))
+	for _, g := range groups {
+		if len(g.group.Processes) > 0 {
+			shown = append(shown, g)
+		}
+	}
+	slices.SortFunc(shown, func(a, b *processGroup) int {
+		return cmp.Or(cmp.Compare(b.rank, a.rank), cmp.Compare(a.group.Processes[0].Pid, b.group.Processes[0].Pid))
+	})
+	out := protocol.MachineProcesses{
+		Groups:      make([]protocol.MachineProcessGroup, len(shown)),
+		Total:       len(kept),
+		CpuWindowMs: processes.CpuWindowMs,
+	}
+	for i, g := range shown {
+		out.Groups[i] = g.group
+	}
+	return out
 }
 
 const defaultProcessLimit = 20

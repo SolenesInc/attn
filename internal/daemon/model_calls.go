@@ -399,8 +399,8 @@ type modelCallProps struct {
 	Purpose   string                      `json:"purpose,omitempty"`
 }
 
-func (d *Daemon) handleModelCallLog(conn net.Conn, msg *protocol.ModelCallLogMessage, caller protocol.SessionID) {
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
+func (d *Daemon) handleModelCallLog(conn net.Conn, msg *protocol.ModelCallLogMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	var calls []protocol.ModelCall
 	if err == nil {
 		calls, err = d.profileStore(profile.ID).ModelCalls(d.modelCallLogFilter(msg))

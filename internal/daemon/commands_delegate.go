@@ -221,7 +221,7 @@ func (d *Daemon) runDelegateStatus(ctx context.Context, c command.Caller, a comm
 	if c.Profile != "" {
 		msg.ProfileID = protocol.Ptr(c.Profile)
 	}
-	operation, err := d.delegationStatus(msg, "", ctx.Done())
+	operation, err := d.delegationStatus(msg, c.Profile, ctx.Done())
 	if errors.Is(err, errCallerGone) {
 		return nil, ctx.Err()
 	}

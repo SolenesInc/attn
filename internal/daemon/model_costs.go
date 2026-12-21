@@ -33,8 +33,8 @@ func (d *Daemon) modelCosts(profile string, days int) (*protocol.ModelCosts, err
 	return costs, nil
 }
 
-func (d *Daemon) handleModelCosts(conn net.Conn, msg *protocol.ModelCostsMessage, caller protocol.SessionID) {
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
+func (d *Daemon) handleModelCosts(conn net.Conn, msg *protocol.ModelCostsMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	var costs *protocol.ModelCosts
 	if err == nil {
 		costs, err = d.modelCosts(profile.ID, msg.Days)

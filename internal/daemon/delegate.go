@@ -781,8 +781,8 @@ func (d *Daemon) handleDelegate(ctx context.Context, conn net.Conn, msg *protoco
 	})
 }
 
-func (d *Daemon) handleDelegateStatus(conn net.Conn, msg *protocol.DelegateStatusMessage) {
-	operation, err := d.delegationStatus(msg, "", peerClosed(conn))
+func (d *Daemon) handleDelegateStatus(conn net.Conn, msg *protocol.DelegateStatusMessage, callerProfile string) {
+	operation, err := d.delegationStatus(msg, callerProfile, peerClosed(conn))
 	if errors.Is(err, errCallerGone) {
 		return
 	}

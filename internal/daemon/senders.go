@@ -70,9 +70,13 @@ func (d *Daemon) projectSenders() {
 	})
 }
 
-func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage, caller protocol.SessionID) {
+func (d *Daemon) handleSenderPair(conn net.Conn, msg *protocol.SenderPairMessage, caller protocol.SessionID, callerProfile string) {
 	if caller != "" {
 		d.sendError(conn, fmt.Sprintf("this pair request comes from the environment of attn session %s, and attn refuses those; run attn send pair from the program, outside attn", caller))
+		return
+	}
+	if callerProfile != "" {
+		d.sendError(conn, "this pair request comes from an attn session environment, and attn refuses those; run attn send pair from the program, outside attn")
 		return
 	}
 	name := strings.TrimSpace(msg.Name)
@@ -243,8 +247,8 @@ func (d *Daemon) profileLabel(id string) string {
 	return id
 }
 
-func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage, caller protocol.SessionID) {
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
+func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	var senders []protocol.PairedSender
 	if err == nil {
 		senders, err = d.profileStore(profile.ID).PairedSenders()
@@ -256,8 +260,8 @@ func (d *Daemon) handleSenderList(conn net.Conn, msg *protocol.SenderListMessage
 	_ = json.NewEncoder(conn).Encode(protocol.Response{Ok: true, PairedSenders: senders})
 }
 
-func (d *Daemon) handleSenderUnpair(conn net.Conn, msg *protocol.SenderUnpairMessage, caller protocol.SessionID) {
-	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), "")
+func (d *Daemon) handleSenderUnpair(conn net.Conn, msg *protocol.SenderUnpairMessage, caller protocol.SessionID, callerProfile string) {
+	profile, err := d.resolveGardenProfile(caller, protocol.Deref(msg.ProfileID), callerProfile)
 	if err == nil {
 		err = d.unpairSender(profile, msg.Sender)
 	}
