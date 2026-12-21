@@ -521,9 +521,7 @@ func TestFollowedFilesRefusesARegularFileReplacingAFollowedFolder(t *testing.T) 
 	if err := os.WriteFile(filepath.Join(parent, "rows.json"), []byte(`[{"name": "parent-leak"}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(folder); err != nil {
-		t.Fatal(err)
-	}
+	rename(t, folder, folder+".old")
 	if err := os.WriteFile(folder, []byte(followedViewText("SneakyFile")), 0o644); err != nil {
 		t.Fatal(err)
 	}
