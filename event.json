@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: A machine that joined a home never ends its own ask-held shells, and a restarted outpost skips the settle step",
+  "at": "2026-12-21T23:04:54.959Z",
+  "fixesBug": "11244758d352ff8bc8a76442dfef82fff0ddabf5"
+}
