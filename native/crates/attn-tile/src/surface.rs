@@ -254,7 +254,7 @@ struct StepState {
     verdicts: HashMap<String, StepVerdict>,
 }
 
-type KeyHandler = Rc<dyn Fn(&rune::KeyEvent) -> bool>;
+type KeyHandler = Rc<dyn Fn(&Rc<Screen>, &rune::KeyEvent) -> bool>;
 
 /// A tile's surfaces: each one's tree, the actions its nodes run, the person's text in its
 /// fields as last drawn, and view-only state for choices, local checks, steps, and media pictures.
@@ -707,15 +707,20 @@ impl<S: 'static> Walk<'_, S> {
         let el = match &bound_key_handler {
             Some(handler) => {
                 let handler = handler.clone();
+                let screen = Rc::downgrade(&self.place.screen);
                 kinds::keyed(
                     el,
-                    Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| handler(k)),
+                    Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| {
+                        screen.upgrade().is_some_and(|screen| handler(&screen, k))
+                    }),
                 )
             }
             None => el,
         };
         let combined_handler: Option<KeyHandler> = match (node_key_handler, bound_key_handler) {
-            (Some(inner), Some(outer)) => Some(Rc::new(move |k| inner(k) || outer(k))),
+            (Some(inner), Some(outer)) => Some(Rc::new(move |screen, k| {
+                inner(screen, k) || outer(screen, k)
+            })),
             (Some(h), None) | (None, Some(h)) => Some(h),
             (None, None) => None,
         };
@@ -776,7 +781,7 @@ impl<S: 'static> Walk<'_, S> {
     /// What the event `event` of node `id` runs: the program's action `action`, sent with the
     /// node's id and the event's fields, once, until its outcome.
     fn action(&self, id: &str, action: &str, event: &str, clears: bool) -> On<S> {
-        let screen = self.place.screen.clone();
+        let screen = Rc::downgrade(&self.place.screen);
         let doors = self.place.doors.clone();
         let surface = self.place.surface.clone();
         let from = self.place.from.to_owned();
@@ -785,6 +790,9 @@ impl<S: 'static> Walk<'_, S> {
         let (id, action, event) = (id.to_owned(), action.to_owned(), event.to_owned());
         Rc::new(
             move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
+                let Some(screen) = screen.upgrade() else {
+                    return;
+                };
                 dispatch_action(
                     &screen,
                     &doors,
@@ -825,11 +833,14 @@ impl<S: 'static> Walk<'_, S> {
     }
 
     fn local_check(&self, id: &str) -> On<S> {
-        let screen = self.place.screen.clone();
+        let screen = Rc::downgrade(&self.place.screen);
         let surface = self.place.surface.clone();
         let id = id.to_owned();
         Rc::new(
             move |_: &mut S, _: &mut Tx, fields: Vec<(&'static str, Data)>| {
+                let Some(screen) = screen.upgrade() else {
+                    return;
+                };
                 let checked = fields
                     .iter()
                     .find(|(n, _)| *n == "checked")
@@ -847,7 +858,7 @@ impl<S: 'static> Walk<'_, S> {
     }
 
     fn form_action(&self, node_id: &str, form_id: &str, action: &str, event: &str) -> On<S> {
-        let screen = self.place.screen.clone();
+        let screen = Rc::downgrade(&self.place.screen);
         let doors = self.place.doors.clone();
         let surface = self.place.surface.clone();
         let from = self.place.from.to_owned();
@@ -860,6 +871,9 @@ impl<S: 'static> Walk<'_, S> {
         );
         Rc::new(
             move |_: &mut S, _: &mut Tx, mut fields: Vec<(&'static str, Data)>| {
+                let Some(screen) = screen.upgrade() else {
+                    return;
+                };
                 let values = {
                     let store = screen.store();
                     let surfaces = screen.surfaces();
@@ -893,14 +907,13 @@ impl<S: 'static> Walk<'_, S> {
         if entries.is_empty() {
             return None;
         }
-        let screen = self.place.screen.clone();
         let doors = self.place.doors.clone();
         let surface = self.place.surface.clone();
         let from = self.place.from.clone();
         let tile = self.place.tile.clone();
         let keyed = self.place.key(id);
         let id = id.to_owned();
-        Some(Rc::new(move |k: &rune::KeyEvent| {
+        Some(Rc::new(move |screen: &Rc<Screen>, k: &rune::KeyEvent| {
             let Some(name) = crate::nodes::key_name(k) else {
                 return false;
             };
@@ -910,7 +923,7 @@ impl<S: 'static> Walk<'_, S> {
             {
                 Some((key, action)) => {
                     dispatch_action(
-                        &screen,
+                        screen,
                         &doors,
                         &surface,
                         &from,
@@ -944,17 +957,15 @@ impl<S: 'static> Walk<'_, S> {
             .get(&key)
             .cloned()
             .unwrap_or_else(|| initial.clone().into_iter().collect());
-        let screen = self.place.screen.clone();
         let doors = self.place.doors.clone();
         let surface = self.place.surface.clone();
         let from = self.place.from.clone();
         let tile = self.place.tile.clone();
         let id = id.to_owned();
-        let apply_pick: Rc<dyn Fn(String)> = Rc::new({
-            let screen = screen.clone();
+        let apply_pick = Rc::new({
             let surface = surface.clone();
             let id = id.clone();
-            move |opt: String| {
+            move |screen: &Rc<Screen>, opt: String| {
                 let next = {
                     let mut surfaces = screen.surfaces_mut();
                     let entry = surfaces
@@ -985,17 +996,22 @@ impl<S: 'static> Walk<'_, S> {
                         vec![("value", Data::from(opt))]
                     };
                     dispatch_action(
-                        &screen, &doors, &surface, &from, &tile, &id, action, "change", false,
-                        None, payload,
+                        screen, &doors, &surface, &from, &tile, &id, action, "change", false, None,
+                        payload,
                     );
                 }
             }
         });
         let on_pick: Pick<S> = {
             let apply_pick = apply_pick.clone();
-            Rc::new(move |_: &mut S, _: &mut Tx, opt: String| apply_pick(opt))
+            let screen = Rc::downgrade(&self.place.screen);
+            Rc::new(move |_: &mut S, _: &mut Tx, opt: String| {
+                if let Some(screen) = screen.upgrade() {
+                    apply_pick(&screen, opt);
+                }
+            })
         };
-        let key_action: KeyHandler = Rc::new(move |k: &rune::KeyEvent| {
+        let key_action: KeyHandler = Rc::new(move |screen: &Rc<Screen>, k: &rune::KeyEvent| {
             if screen.surfaces().busy(&surface, &id) {
                 return false;
             }
@@ -1010,14 +1026,19 @@ impl<S: 'static> Walk<'_, S> {
                 && d >= 1
                 && let Some(opt) = options.get((d - 1) as usize)
             {
-                apply_pick(opt.clone());
+                apply_pick(screen, opt.clone());
                 return true;
             }
             false
         });
         let on_key: KeyAction<S> = {
             let key_action = key_action.clone();
-            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| key_action(k))
+            let screen = Rc::downgrade(&self.place.screen);
+            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| {
+                screen
+                    .upgrade()
+                    .is_some_and(|screen| key_action(&screen, k))
+            })
         };
         (
             ChoiceParts {
@@ -1068,7 +1089,6 @@ impl<S: 'static> Walk<'_, S> {
         let total = child_ids.len();
 
         let make_submit = {
-            let screen = self.place.screen.clone();
             let doors = self.place.doors.clone();
             let surface = self.place.surface.clone();
             let from = self.place.from.to_owned();
@@ -1076,7 +1096,7 @@ impl<S: 'static> Walk<'_, S> {
             let id = id.to_owned();
             let submit_action = submit_action.clone();
             let child_ids = child_ids.clone();
-            Rc::new(move || {
+            Rc::new(move |screen: &Rc<Screen>| {
                 let (items, values) = {
                     let store = screen.store();
                     let surfaces = screen.surfaces();
@@ -1114,7 +1134,7 @@ impl<S: 'static> Walk<'_, S> {
                     (items, values)
                 };
                 dispatch_action(
-                    &screen,
+                    screen,
                     &doors,
                     &surface,
                     &from,
@@ -1130,59 +1150,71 @@ impl<S: 'static> Walk<'_, S> {
         };
 
         let on_prev: On<S> = {
-            let screen = self.place.screen.clone();
+            let screen = Rc::downgrade(&self.place.screen);
             let surface = self.place.surface.clone();
             let id = id.to_owned();
             Rc::new(move |_: &mut S, _: &mut Tx, _| {
-                step_move(&screen, &surface, &id, total, |st| {
-                    st.index = st.index.saturating_sub(1);
-                });
+                if let Some(screen) = screen.upgrade() {
+                    step_move(&screen, &surface, &id, total, |st| {
+                        st.index = st.index.saturating_sub(1);
+                    });
+                }
             })
         };
         let on_keep: On<S> = {
-            let screen = self.place.screen.clone();
+            let screen = Rc::downgrade(&self.place.screen);
             let surface = self.place.surface.clone();
             let id = id.to_owned();
             let child_ids = child_ids.clone();
             Rc::new(move |_: &mut S, _: &mut Tx, _| {
-                step_move(&screen, &surface, &id, total, |st| {
-                    if let Some(cid) = child_ids.get(st.index) {
-                        st.verdicts.insert(cid.clone(), StepVerdict::Kept);
-                        st.index = (st.index + 1).min(total);
-                    }
-                });
+                if let Some(screen) = screen.upgrade() {
+                    step_move(&screen, &surface, &id, total, |st| {
+                        if let Some(cid) = child_ids.get(st.index) {
+                            st.verdicts.insert(cid.clone(), StepVerdict::Kept);
+                            st.index = (st.index + 1).min(total);
+                        }
+                    });
+                }
             })
         };
         let on_skip: On<S> = {
-            let screen = self.place.screen.clone();
+            let screen = Rc::downgrade(&self.place.screen);
             let surface = self.place.surface.clone();
             let id = id.to_owned();
             let child_ids = child_ids.clone();
             Rc::new(move |_: &mut S, _: &mut Tx, _| {
-                step_move(&screen, &surface, &id, total, |st| {
-                    if let Some(cid) = child_ids.get(st.index) {
-                        st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
-                        st.index = (st.index + 1).min(total);
-                    }
-                });
+                if let Some(screen) = screen.upgrade() {
+                    step_move(&screen, &surface, &id, total, |st| {
+                        if let Some(cid) = child_ids.get(st.index) {
+                            st.verdicts.insert(cid.clone(), StepVerdict::Skipped);
+                            st.index = (st.index + 1).min(total);
+                        }
+                    });
+                }
             })
         };
         let on_jump: Jump<S> = {
-            let screen = self.place.screen.clone();
+            let screen = Rc::downgrade(&self.place.screen);
             let surface = self.place.surface.clone();
             let id = id.to_owned();
             Rc::new(move |_: &mut S, _: &mut Tx, target: usize| {
-                step_move(&screen, &surface, &id, total, |st| {
-                    st.index = target.min(total);
-                });
+                if let Some(screen) = screen.upgrade() {
+                    step_move(&screen, &surface, &id, total, |st| {
+                        st.index = target.min(total);
+                    });
+                }
             })
         };
         let on_submit: On<S> = {
             let submit = make_submit.clone();
-            Rc::new(move |_: &mut S, _: &mut Tx, _| submit())
+            let screen = Rc::downgrade(&self.place.screen);
+            Rc::new(move |_: &mut S, _: &mut Tx, _| {
+                if let Some(screen) = screen.upgrade() {
+                    submit(&screen);
+                }
+            })
         };
         let key_action: KeyHandler = {
-            let screen = self.place.screen.clone();
             let doors = self.place.doors.clone();
             let surface = self.place.surface.clone();
             let tile = self.place.tile.clone();
@@ -1190,15 +1222,20 @@ impl<S: 'static> Walk<'_, S> {
             let id = id.to_owned();
             let child_ids = child_ids.clone();
             let submit = make_submit;
-            Rc::new(move |k: &rune::KeyEvent| -> bool {
+            Rc::new(move |screen: &Rc<Screen>, k: &rune::KeyEvent| -> bool {
                 handle_steps_key(
-                    &screen, &doors, &surface, &tile, &from, &id, &child_ids, k, &*submit,
+                    screen, &doors, &surface, &tile, &from, &id, &child_ids, k, &*submit,
                 )
             })
         };
         let on_key: KeyAction<S> = {
             let key_action = key_action.clone();
-            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| key_action(k))
+            let screen = Rc::downgrade(&self.place.screen);
+            Rc::new(move |_: &mut S, k: &rune::KeyEvent, _: &mut Tx| {
+                screen
+                    .upgrade()
+                    .is_some_and(|screen| key_action(&screen, k))
+            })
         };
         (
             StepsParts {
@@ -1249,7 +1286,7 @@ fn handle_steps_key(
     id: &str,
     child_ids: &[String],
     k: &rune::KeyEvent,
-    submit: &dyn Fn(),
+    submit: &dyn Fn(&Rc<Screen>),
 ) -> bool {
     let Some(name) = crate::nodes::key_name(k) else {
         return false;
@@ -1275,7 +1312,7 @@ fn handle_steps_key(
                 .get(&(surface.clone(), id.to_owned()))
                 .is_some_and(|st| st.index >= total);
             if at_summary {
-                submit();
+                submit(screen);
             } else {
                 step_move(screen, surface, id, total, |st| {
                     if let Some(cid) = child_ids.get(st.index) {
@@ -1342,7 +1379,7 @@ fn handle_steps_key(
                 })
             };
             if let Some(handler) = choice_handler
-                && handler(k)
+                && handler(screen, k)
             {
                 screen.surfaces_mut().touch(surface, &[id]);
                 screen.surface_moved();
@@ -1405,7 +1442,7 @@ pub(crate) fn press_key(screen: &Rc<Screen>, _doors: &SharedDoors, ev: &rune::Ke
         }
         out
     };
-    handlers.into_iter().any(|handler| handler(ev))
+    handlers.into_iter().any(|handler| handler(screen, ev))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1470,7 +1507,7 @@ fn dispatch_action(
         .set_run(surface, id, Some(Run::Busy(held)));
     screen.surface_moved();
     let (screen, doors_done, surface, id, tile, from) = (
-        screen.clone(),
+        Rc::downgrade(screen),
         doors.clone(),
         surface.clone(),
         id.to_owned(),
@@ -1478,6 +1515,9 @@ fn dispatch_action(
         from.to_owned(),
     );
     let done = Done::Surface(Box::new(move |outcome: &str, reason: Option<String>| {
+        let Some(screen) = screen.upgrade() else {
+            return;
+        };
         let run =
             (outcome != "ok").then(|| Run::Refused(reason.unwrap_or_else(|| outcome.to_owned())));
         screen.surfaces_mut().set_run(&surface, &id, run);

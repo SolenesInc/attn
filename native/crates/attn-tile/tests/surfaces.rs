@@ -1194,3 +1194,72 @@ fn press_surface_key_runs_bound_keys_and_ignores_inactive_steps() {
     assert_eq!(runs.len(), 1, "expected 1 bound key call: {runs:?}");
     assert_eq!(runs[0].command, "act_one");
 }
+
+#[test]
+fn closing_a_surface_screen_with_key_handlers_frees_its_screen() {
+    let _turn = pointer();
+    let pictures: attn_tile::Pictures = std::rc::Rc::new(std::collections::HashMap::new());
+    let mut window = boards(&["board"]);
+    window.update(|w| {
+        w.pictures = Some(pictures.clone());
+    });
+    apply(
+        &mut window,
+        vec![
+            node(
+                "review",
+                "steps",
+                "",
+                "a",
+                map(&[("submit", Data::from("Finish"))]),
+            ),
+            node(
+                "item1",
+                "col",
+                "review",
+                "a",
+                map(&[
+                    ("head", Data::from("Step 1")),
+                    ("keys", map(&[("x", Data::from("act_one"))])),
+                ]),
+            ),
+            node(
+                "pick1",
+                "choice",
+                "item1",
+                "a",
+                map(&[
+                    ("label", Data::from("Pick")),
+                    (
+                        "options",
+                        Data::List(vec![Data::from("Keep"), Data::from("Drop")]),
+                    ),
+                ]),
+            ),
+        ],
+    );
+    assert_eq!(
+        std::rc::Rc::strong_count(&pictures),
+        3,
+        "expected test, world, and live screen to hold pictures"
+    );
+
+    window.update(|w| {
+        let ev = KeyEvent {
+            key: Key::Text("x".into()),
+            mods: Mods::default(),
+        };
+        assert!(w.scripts.press_surface_key(&"board".to_owned(), &ev));
+        w.shown.clear();
+        w.screens.clear();
+        w.pictures = None;
+        w.scripts.forget(&std::collections::HashSet::new());
+    });
+    window.frames(2);
+
+    assert_eq!(
+        std::rc::Rc::strong_count(&pictures),
+        1,
+        "closed surface screen stayed alive after forget"
+    );
+}

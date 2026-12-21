@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
 use attn_protocol::ViewPartScript;
-use attn_tile::{Asked, Called, Data, Given, Scripts, Stats};
+use attn_tile::{Asked, Called, Data, Given, Pictures, Scripts, Stats};
 use rune::{App, AppSpec, Cx, El, Env, Runtime, Tx, Waker, col, el, row};
 
 pub const CELL: (f32, f32) = (300.0, 200.0);
@@ -20,6 +20,7 @@ pub struct World {
     pub scripts: Scripts<World>,
     pub tiles: Vec<(String, ViewPartScript)>,
     pub screens: Vec<(String, String, ScreenFiles)>,
+    pub pictures: Option<Pictures>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     pub asked: Vec<Asked>,
@@ -114,7 +115,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         module,
                         SCREEN,
                         files,
-                        None,
+                        world.pictures.as_ref(),
                         Given {
                             dark: true,
                             ..Given::default()
@@ -186,6 +187,7 @@ impl Window {
             shown: tiles.iter().map(|(k, _)| k.clone()).collect(),
             tiles,
             screens: Vec::new(),
+            pictures: None,
             update_ms: 0.0,
             asked: Vec::new(),
             called: Vec::new(),
