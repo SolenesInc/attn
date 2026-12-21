@@ -180,7 +180,7 @@ func TestAnAppliedModuleReachesTheAppAndUndoRunsTheVersionBefore(t *testing.T) {
 
 		writeModuleFiles(t, folder, map[string]string{"module.toml": changed + "\n[screen.board]\nplace = \"window\"\n"})
 		code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
-		if code != "bad_manifest" || !strings.Contains(message, "screen.board: script is required") || !strings.Contains(message, "place \"window\" is not tile, sidebar or title-bar") {
+		if code != "bad_manifest" || !strings.Contains(message, "screen.board: script or surface is required") || !strings.Contains(message, "place \"window\" is not tile, sidebar or title-bar") {
 			t.Fatalf("a broken manifest was refused with %s %q, want bad_manifest naming the screen's problems", code, message)
 		}
 		if listed, _ := listedModule(t, cli, "notes"); listed.Running != 2 || len(listed.Versions) != 2 || !listed.Changed {
