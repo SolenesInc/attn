@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/protocol"
 )
 
@@ -60,7 +61,6 @@ func viewSourceStates(view *protocol.ViewDocument) map[string]string {
 }
 
 func TestAViewReachesItsTileWithTheValuesOfItsFilesAndFollowsThem(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -98,6 +98,7 @@ func TestAViewReachesItsTileWithTheValuesOfItsFilesAndFollowsThem(t *testing.T) 
 			t.Errorf("the missing team.jsonl is %q, want failed with its notice", got)
 		}
 
+		w.awaitArmed(daemon.TileDocumentPollTimer)
 		w.advance(time.Second)
 		mark := len(app.Received())
 		writeViewFolder(t, folder, map[string]string{"clips.jsonl": "{\"id\": \"clip-03\", \"file\": \"clip-03.png\"}\n"})

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fsdoc"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -40,8 +41,10 @@ func readFile(t *testing.T, path string) string {
 	return string(content)
 }
 
-func awaitStopShowing(app *testworld.Peer, document, line string) protocol.DesktopTileContentMessage {
+func awaitStopShowing(w *world, app *testworld.Peer, document, line string) protocol.DesktopTileContentMessage {
 	app.T.Helper()
+	w.awaitArmed(daemon.TileDocumentPollTimer)
+	w.clock.Fire(daemon.TileDocumentPollTimer)
 	return testworld.Await(app, protocol.EventDesktopTileContent, func(e protocol.DesktopTileContentMessage) bool {
 		if e.Path != document || e.Review == nil || len(e.Review.Stops) == 0 {
 			return false
@@ -77,7 +80,7 @@ func TestAnEditWritesTheFileTheStopShowsItAndUndoRestoresIt(t *testing.T) {
 	if info, err := os.Stat(calc); err != nil || info.Mode().Perm() != 0o755 {
 		t.Errorf("calc.go's mode after the edit is %v (%v), want 0755 kept", info.Mode().Perm(), err)
 	}
-	shown := awaitStopShowing(r.app, r.document, "\t// the sum, named")
+	shown := awaitStopShowing(r.w, r.app, r.document, "\t// the sum, named")
 	if stop := shown.Review.Stops[0]; stop.FileHash != sha(want) {
 		t.Errorf("the stop after the edit has file hash %q, want the edited file's", stop.FileHash)
 	}
@@ -89,7 +92,7 @@ func TestAnEditWritesTheFileTheStopShowsItAndUndoRestoresIt(t *testing.T) {
 	if got := readFile(t, calc); got != calcNow {
 		t.Errorf("calc.go after the undo is\n%q\nwant the file before the edit\n%q", got, calcNow)
 	}
-	awaitStopShowing(r.app, r.document, "\treturn sum")
+	awaitStopShowing(r.w, r.app, r.document, "\treturn sum")
 
 	workflow := filepath.Join(r.repo, ".github", "workflows", "ci.yml")
 	if err := os.MkdirAll(filepath.Dir(workflow), 0o755); err != nil {

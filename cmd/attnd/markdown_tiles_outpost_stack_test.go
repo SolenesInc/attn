@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -63,6 +64,7 @@ func TestAMarkdownTileFromAnOutpostShowsTheOutpostsFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outpost.DaemonDir, "notes.md"), []byte("# outpost notes, edited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	outpost.FirePending(daemon.TileDocumentPollTimer)
 	awaitOutpostTileContent(app, pair.Host, "# outpost notes, edited\n")
 
 	if err := outpost.Client().OpenSentFilesFromTerminal(protocol.TerminalID(app.Terminal(shell)), []string{"/proc/self/cwd/sent.md"}); err != nil {

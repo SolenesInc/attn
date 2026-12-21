@@ -24,6 +24,7 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/review"
 	"github.com/victorarias/attn/internal/setting"
+	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/viewlang"
 )
 
@@ -82,6 +83,7 @@ type tileDocumentWatch struct {
 	versions int
 	watched  map[string]*watchedTileDocument
 	wake     chan struct{}
+	poll     stepclock.Timer
 }
 
 func newTileDocumentWatch() tileDocumentWatch {
@@ -97,7 +99,7 @@ func (d *Daemon) unwatchTileDocuments(paths []string) {
 
 func (d *Daemon) watchTileDocuments(_ context.Context, msg protocol.TileDocumentsWatchMessage) (protocol.TileDocumentVersions, error) {
 	w := &d.tileDocuments
-	now := time.Now()
+	now := d.clock.Now()
 	kinds := d.documentKinds()
 	pausepoint.At(pausepoint.ViewStartedTaking)
 	restarted := d.viewRuns.setStarted(msg.Started)
@@ -235,12 +237,6 @@ func (d *Daemon) reportTileDocuments(changed []protocol.TileDocumentVersion) {
 	}
 }
 
-func (w *tileDocumentWatch) idle() bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return len(w.watched) == 0
-}
-
 func (w *tileDocumentWatch) version(path string) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -250,34 +246,66 @@ func (w *tileDocumentWatch) version(path string) int {
 	return 0
 }
 
+const TileDocumentPollTimer stepclock.Name = "tile-document-poll"
+
 func (d *Daemon) runTileDocumentWatcher(done <-chan struct{}) {
 	w := &d.tileDocuments
-	ticker := time.NewTicker(markdownPollInterval)
-	defer ticker.Stop()
+	idled := make(chan struct{}, 1)
+	var armPoll func() bool
+	armPoll = func() bool {
+		return w.armPoll(func() stepclock.Timer {
+			return d.life.AfterFunc(d.clock, string(TileDocumentPollTimer), markdownPollInterval, func() {
+				d.pollTileDocuments()
+				if !armPoll() {
+					idled <- struct{}{}
+				}
+			})
+		})
+	}
+	polling := false
 	for {
-		if w.idle() {
-			ticker.Stop()
-			select {
-			case <-done:
-				return
-			case <-w.wake:
-			}
-			ticker.Reset(markdownPollInterval)
-			continue
+		if !polling {
+			polling = armPoll()
 		}
 		select {
 		case <-done:
+			w.stopPoll()
 			return
 		case <-w.wake:
-			continue
-		case <-ticker.C:
+		case <-idled:
+			polling = false
 		}
-		changed := w.observe(d.documentKinds(), time.Now())
-		for _, document := range changed {
-			d.followViewRuns(document.Path)
-		}
-		d.reportTileDocuments(changed)
 	}
+}
+
+func (w *tileDocumentWatch) armPoll(start func() stepclock.Timer) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.watched) == 0 {
+		return false
+	}
+	if w.poll == nil {
+		w.poll = start()
+	} else {
+		w.poll.Reset(markdownPollInterval)
+	}
+	return true
+}
+
+func (w *tileDocumentWatch) stopPoll() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.poll != nil {
+		w.poll.Stop()
+	}
+}
+
+func (d *Daemon) pollTileDocuments() {
+	changed := d.tileDocuments.observe(d.documentKinds(), d.clock.Now())
+	for _, document := range changed {
+		d.followViewRuns(document.Path)
+	}
+	d.reportTileDocuments(changed)
 }
 
 func (d *Daemon) readTileDocument(ctx context.Context, msg protocol.TileDocumentReadMessage) (protocol.TileDocument, error) {
@@ -438,7 +466,7 @@ func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentW
 	}
 	result.Hash = protocol.Ptr(hash)
 	d.broadcastFsChanged(dir, originUI, base)
-	version, changed := d.tileDocuments.bumpWritten(clean, msg.Content, hash, d.documentKinds(), time.Now())
+	version, changed := d.tileDocuments.bumpWritten(clean, msg.Content, hash, d.documentKinds(), d.clock.Now())
 	if version > 0 {
 		result.Version = protocol.Ptr(version)
 	}
@@ -448,7 +476,7 @@ func (d *Daemon) writeTileDocument(_ context.Context, msg protocol.TileDocumentW
 
 func (d *Daemon) syncLocalWrittenTileDocument(filePath, content, hash string) {
 	clean := filepath.Clean(filePath)
-	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.documentKinds(), time.Now())
+	version, changed := d.tileDocuments.bumpWritten(clean, content, hash, d.documentKinds(), d.clock.Now())
 	if version > 0 {
 		d.recordWrittenTileDocument(tileDocument{path: clean}, content, hash, version)
 	}

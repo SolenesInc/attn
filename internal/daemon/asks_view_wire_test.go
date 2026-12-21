@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/testworld"
@@ -36,7 +37,6 @@ func referenceKinds(references []protocol.AskReference) map[string]protocol.AskR
 }
 
 func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *testing.T) {
-	inProcess(t, needsBubble)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -81,6 +81,7 @@ func TestAnAskThatLinksAViewTagsItAndTheAsksPanelGetsItAsATileGetsItsView(t *tes
 			t.Fatalf("the panel's view holds the draft %v, want Flow B", got)
 		}
 
+		w.awaitArmed(daemon.TileDocumentPollTimer)
 		w.advance(time.Second)
 		writeViewFolder(t, folder, map[string]string{"switcher.md": strings.Replace(switcherView, "Two key flows", "Three key flows", 1)})
 		w.advance(time.Second)

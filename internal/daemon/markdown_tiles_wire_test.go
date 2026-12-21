@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -76,7 +77,6 @@ func TestAMarkdownTileServesItsFileOrSaysWhyItCannot(t *testing.T) {
 }
 
 func TestEditsToAMarkdownFileReachItsTileAndStopWhenTheTileLeaves(t *testing.T) {
-	inProcess(t, needsTrace)
 	inBubble(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		placeSessions(t, w, app, cli, "s1")
@@ -84,6 +84,9 @@ func TestEditsToAMarkdownFileReachItsTileAndStopWhenTheTileLeaves(t *testing.T) 
 		for tileID, path := range map[string]string{"tile-watched": watched, "tile-other": other} {
 			markdownTileDock(t, w, app, tileID, "markdown", path)
 		}
+		awaitTileContent(app, "tile-watched", watched)
+		awaitTileContent(app, "tile-other", other)
+		w.awaitArmed(daemon.TileDocumentPollTimer)
 		w.advance(time.Second)
 
 		mark := len(app.Received())

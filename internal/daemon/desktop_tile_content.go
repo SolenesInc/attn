@@ -196,13 +196,13 @@ func (d *Daemon) annotationsChanged(key store.HostPath, generation int) {
 }
 
 func (d *Daemon) deliverDesktopTileContent() {
+	delivery := &d.home.desktopTiles
+	delivery.mu.Lock()
+	defer delivery.mu.Unlock()
 	var clients []*wsClient
 	if d.wsHub != nil {
 		d.wsHub.ForEachClient(func(client *wsClient) { clients = append(clients, client) })
 	}
-	delivery := &d.home.desktopTiles
-	delivery.mu.Lock()
-	defer delivery.mu.Unlock()
 	connected := map[*wsClient]bool{}
 	shown := map[tileDocument][]string{}
 	wanted := map[dataSetKey]bool{}
@@ -678,7 +678,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 	if watcher := d.home.desktopTiles.watching[document.host]; watcher != nil {
 		conn = watcher.conn
 	}
-	d.life.Go("readTileDocument", func() {
+	d.goHeld("readTileDocument", func() {
 		message := protocol.TileDocumentReadMessage{Cmd: protocol.CmdTileDocumentRead, Path: document.path}
 		if document.host != "" {
 			message.Host = protocol.Ptr(document.host)
@@ -705,7 +705,7 @@ func (d *Daemon) readStaleTileDocumentLocked(document tileDocument, held *heldTi
 		if err == nil {
 			d.notifyLiveDocKey(docBackingKey(document.host, document.path), answer.Content)
 		}
-		d.nudgeDesktopTileContent()
+		d.deliverDesktopTileContent()
 	})
 }
 
