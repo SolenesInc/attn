@@ -1,0 +1,8 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "fix: Chromium reopened-page typing step lost its paste",
+  "at": "2026-12-21T21:11:45.735Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50890277211",
+  "repairs": "d9f01667e"
+}
