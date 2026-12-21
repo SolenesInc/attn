@@ -5,16 +5,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use attn_client::{Chat, Live, Row, RowKind};
 use attn_ui::Tokens;
-use attn_ui::blocks::{Block, Popover, RowGap, UserRun};
-use attn_ui::system::{ListRow, Type, words};
-use rune::{El, GrowthSpec, Key, KeyEvent, ScrollPos, ScrollSource, ScrollSpec, TextEdit, Tx, col};
-use rune_kit::{Placement, ScrollBar};
+use attn_ui::blocks::{RowGap, UserRun, chat_scroll_to_end};
+use attn_ui::system::{Type, words};
+use rune::{
+    El, GrowthSpec, Key, KeyEvent, ScrollPos, ScrollSource, ScrollSpec, TextEdit, Tx, col, row,
+};
+use rune_kit::ScrollBar;
 use serde_json::Value;
 
 use crate::State;
 use crate::settings::route::{ChipSaid, ChipWords};
 
 mod approval;
+mod composer_md;
 mod minimap;
 mod rows;
 pub(crate) mod rules;
@@ -28,58 +31,12 @@ const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
 const ANCHOR_TOP_INSET: f32 = 24.0;
 const ANCHOR_MIN_VIEWPORT_H: f32 = 240.0;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum DetailPreset {
-    #[default]
-    Compact,
-    Detailed,
-    Quiet,
-    TextOnly,
-}
-
-impl DetailPreset {
-    pub(crate) const ALL: [DetailPreset; 4] = [
-        DetailPreset::Compact,
-        DetailPreset::Detailed,
-        DetailPreset::Quiet,
-        DetailPreset::TextOnly,
-    ];
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            DetailPreset::Compact => "Compact",
-            DetailPreset::Detailed => "Detailed",
-            DetailPreset::Quiet => "Quiet",
-            DetailPreset::TextOnly => "Text only",
-        }
-    }
-
-    pub(crate) fn id(self) -> &'static str {
-        match self {
-            DetailPreset::Compact => "compact",
-            DetailPreset::Detailed => "detailed",
-            DetailPreset::Quiet => "quiet",
-            DetailPreset::TextOnly => "text_only",
-        }
-    }
-
-    pub(crate) fn next(self) -> DetailPreset {
-        match self {
-            DetailPreset::Compact => DetailPreset::Detailed,
-            DetailPreset::Detailed => DetailPreset::Quiet,
-            DetailPreset::Quiet => DetailPreset::TextOnly,
-            DetailPreset::TextOnly => DetailPreset::Compact,
-        }
-    }
-}
+const AWAY_FROM_BOTTOM_THRESHOLD: f32 = 48.0;
 
 #[derive(Clone, Default)]
 struct Remembered {
     open: HashSet<String>,
-    closed: HashSet<String>,
     selected: Option<String>,
-    detail: DetailPreset,
     user_expanded: HashSet<String>,
 }
 
@@ -91,7 +48,6 @@ pub(crate) struct Tiles {
     stash: Vec<talk::StashEntry>,
     next_stash_id: u64,
     stash_menu: Option<talk::StashMenu>,
-    detail_menu: Option<(String, String)>,
     history_popover: Option<talk::HistoryPopover>,
     rules: rules::Rules,
     revision: u64,
@@ -99,7 +55,7 @@ pub(crate) struct Tiles {
 
 impl Tiles {
     pub(crate) fn has_overlay(&self) -> bool {
-        self.detail_menu.is_some() || self.history_popover.is_some()
+        self.history_popover.is_some()
     }
 
     fn remember(&mut self, session: &str, kept: Remembered) {
@@ -120,6 +76,7 @@ impl Tiles {
 
 pub(crate) type Reads<'a> = (
     u64,
+    u64,
     Option<i64>,
     bool,
     (u64, u64, Vec<ChipSaid>),
@@ -132,6 +89,7 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
     let connected = state.facts.connection == attn_client::Connection::Connected;
     (
         chats.revision,
+        state.readings.revision,
         ticking,
         connected,
         (
@@ -154,6 +112,7 @@ pub(crate) fn reads(state: &State) -> Reads<'_> {
 struct ScrollWatch {
     anchor_active: AtomicBool,
     manual_scrolled: AtomicBool,
+    away_from_bottom: AtomicBool,
 }
 
 impl ScrollWatch {
@@ -163,6 +122,13 @@ impl ScrollWatch {
         {
             self.manual_scrolled.store(true, Ordering::Relaxed);
         }
+        let away = at.max[1] > AWAY_FROM_BOTTOM_THRESHOLD
+            && (at.max[1] - at.offset[1]) > AWAY_FROM_BOTTOM_THRESHOLD;
+        self.away_from_bottom.store(away, Ordering::Relaxed);
+    }
+
+    fn away_from_bottom(&self) -> bool {
+        self.away_from_bottom.load(Ordering::Relaxed)
     }
 
     fn set_anchor_active(&self, active: bool) {
@@ -191,15 +157,14 @@ struct Tile {
     items: Vec<Item>,
     generation: u64,
     open: HashSet<String>,
-    closed: HashSet<String>,
     on: Option<String>,
-    detail: DetailPreset,
     user_tall: HashSet<String>,
     user_expanded: HashSet<String>,
     viewport: Option<(u32, u32)>,
     viewport_h: f32,
     viewport_top_y: f32,
     scroll_watch: Arc<ScrollWatch>,
+    away_from_bottom: bool,
     pending_anchor: Option<Option<String>>,
     anchor: Option<TurnAnchor>,
     minimap_hover: Option<usize>,
@@ -271,59 +236,6 @@ fn gap_between(prev: Option<RowKind>, next: Option<RowKind>) -> RowGap {
     }
 }
 
-fn is_error_call(row: &Row) -> bool {
-    row.kind() == Some(RowKind::Call)
-        && matches!(
-            row.value().get("status").and_then(Value::as_str),
-            Some("failed")
-        )
-}
-
-fn is_live_call(row: &Row) -> bool {
-    row.kind() == Some(RowKind::Call)
-        && row.value().get("status").and_then(Value::as_str) == Some("running")
-}
-
-fn is_edit_work(row: &Row) -> bool {
-    let v = row.value();
-    let edits = v
-        .get("calls")
-        .and_then(|c| c.get("edit"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let files = v.get("files").and_then(Value::as_i64).unwrap_or(0);
-    edits > 0 || files > 0
-}
-
-fn row_visible(row: &Row, detail: DetailPreset) -> bool {
-    match row.kind() {
-        Some(RowKind::User | RowKind::Assistant | RowKind::End) => true,
-        Some(RowKind::Work) => match detail {
-            DetailPreset::Compact | DetailPreset::Detailed => true,
-            DetailPreset::Quiet => is_edit_work(row),
-            DetailPreset::TextOnly => false,
-        },
-        Some(RowKind::Call) if row.waits() || row.holds_waiting() => true,
-        Some(RowKind::Call) => match detail {
-            DetailPreset::Compact | DetailPreset::Detailed => true,
-            DetailPreset::Quiet => {
-                is_error_call(row)
-                    || is_live_call(row)
-                    || row.value().get("kind").and_then(Value::as_str) == Some("edit")
-            }
-            DetailPreset::TextOnly => is_error_call(row),
-        },
-        Some(RowKind::Reasoning) => {
-            matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
-        }
-        Some(RowKind::Notice) => {
-            rows::compaction(row).is_some()
-                || matches!(detail, DetailPreset::Compact | DetailPreset::Detailed)
-        }
-        None => false,
-    }
-}
-
 fn field_str<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k).and_then(Value::as_str)
 }
@@ -357,9 +269,7 @@ impl Tile {
     fn from_remembered(kept: Remembered) -> Tile {
         Tile {
             open: kept.open,
-            closed: kept.closed,
             on: kept.selected,
-            detail: kept.detail,
             user_expanded: kept.user_expanded,
             ..Tile::default()
         }
@@ -368,32 +278,13 @@ impl Tile {
     fn snapshot(&self) -> Remembered {
         Remembered {
             open: self.open.clone(),
-            closed: self.closed.clone(),
             selected: self.row().map(str::to_owned),
-            detail: self.detail,
             user_expanded: self.user_expanded.clone(),
         }
     }
 
-    fn default_open(&self, row: &Row) -> bool {
-        if self.detail != DetailPreset::Detailed {
-            return false;
-        }
-        matches!(
-            row.kind(),
-            Some(RowKind::Work | RowKind::Call | RowKind::Reasoning)
-        ) && rows::opens(row)
-    }
-
     pub(super) fn is_open(&self, key: &str, row: &Row) -> bool {
-        if row.holds_waiting() {
-            return true;
-        }
-        if self.default_open(row) {
-            !self.closed.contains(key)
-        } else {
-            self.open.contains(key)
-        }
+        row.holds_waiting() || self.open.contains(key)
     }
 
     pub(super) fn is_anchor(&self, key: &str) -> bool {
@@ -471,7 +362,7 @@ impl Tile {
             return Vec::new();
         };
         chat.rows()
-            .filter(|row| row.holds_rows() && row_visible(row, self.detail))
+            .filter(|row| row.holds_rows())
             .filter_map(|row| {
                 let id = row.id();
                 let key = format!("chat.{session}.{id}");
@@ -496,7 +387,7 @@ impl Tile {
         let mut revisions = self.revisions;
         let mut raw: Vec<Item> = Vec::with_capacity(self.items.len().max(64));
         for row in chat.rows() {
-            if !row_visible(row, self.detail) {
+            if row.kind().is_none() {
                 continue;
             }
             let id = row.id();
@@ -635,13 +526,6 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
             chats.remember(&session, tile.snapshot());
         }
         if chats
-            .detail_menu
-            .as_ref()
-            .is_some_and(|(_, s)| s == &session)
-        {
-            chats.detail_menu = None;
-        }
-        if chats
             .stash_menu
             .as_ref()
             .is_some_and(|m| m.session == session)
@@ -726,11 +610,29 @@ pub(crate) fn follow_scroll(state: &mut State) -> bool {
         if tile.scroll_watch.take_manual_scroll() && tile.clear_anchor() {
             changed = true;
         }
+        let away = tile.scroll_watch.away_from_bottom();
+        if tile.away_from_bottom != away {
+            tile.away_from_bottom = away;
+            changed = true;
+        }
     }
     if changed {
         chats.revision += 1;
     }
     changed
+}
+
+fn scroll_to_end(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
+    let chats = &mut state.window.desk.chats;
+    if let Some(tile) = chats.tiles.get_mut(session) {
+        tile.clear_anchor();
+        tile.away_from_bottom = false;
+        tile.scroll_watch
+            .away_from_bottom
+            .store(false, Ordering::Relaxed);
+    }
+    chats.revision += 1;
+    tx.scroll_to_bottom(view_key(pane));
 }
 
 pub(super) fn arm_new_turn_anchor(state: &mut State, session: &str) {
@@ -926,9 +828,8 @@ pub(crate) fn body(
             },
         )
         .virtual_rows_version(tile.generation);
-    let lane = state_line::status_lane_label(chat, tile).map(|label| {
-        attn_ui::blocks::status_lane(format!("tile.{pane}.chat.status_lane"), label, t)
-    });
+    let live_status = state_line::inline_status(pane, chat, tile, now_ms, t);
+    let has_lane = live_status.is_some();
     let anchor_spacer = tile.anchor.as_ref().map(|_| {
         let spacer_h = tile.anchor_spacer_height();
         let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
@@ -942,7 +843,6 @@ pub(crate) fn body(
     });
     let watch = tile.scroll_watch.clone();
     let wheel_session = session.to_owned();
-    let has_lane = lane.is_some();
     let rows = col()
         .key(view_key(pane))
         .role("log")
@@ -960,7 +860,7 @@ pub(crate) fn body(
             release_anchor_on_wheel(state, &wheel_session, ev.dy, tx)
         })
         .child(list)
-        .children(lane)
+        .children(live_status)
         .children(anchor_spacer);
     let rows = match tile.row() {
         Some(item) => rows.active_descendant(item.to_owned()),
@@ -1012,6 +912,16 @@ pub(crate) fn body(
                     )
                 }))
         });
+    let scroll_pill = (tile.away_from_bottom && tile.anchor.is_none()).then(|| {
+        let (pane_s, session_s) = (pane.to_owned(), session.to_owned());
+        let pill = chat_scroll_to_end(format!("tile.{pane}.chat.scroll_to_end"), t).on_press_tx(
+            move |state: &mut State, tx: &mut Tx| scroll_to_end(state, &pane_s, &session_s, tx),
+        );
+        row()
+            .pin(Some(0.0), None, Some(0.0), Some(12.0))
+            .justify_center()
+            .child(pill)
+    });
     let stage = col()
         .key(format!("tile.{pane}.chat.stage"))
         .w_full()
@@ -1021,7 +931,10 @@ pub(crate) fn body(
             record_viewport(state, &measure_session, y, w, h, tx)
         })
         .child(empty_bot.unwrap_or(rows))
-        .children(minimap_layer);
+        .children(minimap_layer)
+        .children(scroll_pill);
+    let offline = state_line::offline_banner(pane, chat, facts, t);
+    let meter = state_line::context_meter(pane, chat, t);
     col()
         .key(format!("tile.{pane}.chat.body"))
         .w_full()
@@ -1029,18 +942,12 @@ pub(crate) fn body(
         .min_h(0.0)
         .fill(t.bg_tile)
         .child(stage)
-        .child(state_line::build(
-            (pane, session),
-            (chat, tile, tiles, facts, chip),
-            now_ms,
-            t,
-        ))
         .child(talk::dock(
             (pane, session),
             chat,
             talk,
             tiles,
-            chip,
+            (chip, offline, meter),
             bot.map(|b| b.name.as_str()),
             t,
         ))
@@ -1139,116 +1046,11 @@ pub(crate) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
     talk::compact(state, session, tx);
 }
 
-pub(crate) fn apply_detail_preset(state: &mut State, session: &str, preset: DetailPreset) {
-    let to_unfold = {
-        let chats = &mut state.window.desk.chats;
-        chats.detail_menu = None;
-        if let Some(tile) = chats.tiles.get_mut(session) {
-            if tile.detail == preset {
-                chats.revision += 1;
-                Vec::new()
-            } else {
-                tile.detail = preset;
-                tile.read(session);
-                let unfold = tile.work_rows_needing_unfold(session);
-                chats.revision += 1;
-                unfold
-            }
-        } else {
-            Vec::new()
-        }
-    };
-    for work_id in to_unfold {
-        state.daemon.unfold_work(session, &work_id);
-    }
-    let popped: Vec<(String, String)> = state
-        .facts
-        .desktops
-        .iter()
-        .flat_map(|desktop| {
-            desktop
-                .panes
-                .iter()
-                .filter(move |pane| pane.is_chat() && pane.session_id == session)
-                .map(|pane| (desktop.id.clone(), pane.pane_id.clone()))
-        })
-        .collect();
-    for (desktop, leaf) in popped {
-        let session_owned = session.to_owned();
-        state.window.desk.windows.to_window(
-            &desktop,
-            &leaf,
-            Box::new(move |s: &mut State, _: &mut Tx| {
-                apply_detail_preset(s, &session_owned, preset);
-            }),
-        );
-    }
-}
-
-pub(super) fn cycle_detail_preset(state: &mut State, session: &str) {
-    let next = state
-        .window
-        .desk
-        .chats
-        .tiles
-        .get(session)
-        .map_or(DetailPreset::Detailed, |tile| tile.detail.next());
-    apply_detail_preset(state, session, next);
-}
-
-pub(super) fn toggle_detail_menu(state: &mut State, pane: &str, session: &str) {
-    let chats = &mut state.window.desk.chats;
-    chats.history_popover = None;
-    let same = chats
-        .detail_menu
-        .as_ref()
-        .is_some_and(|(p, s)| p == pane && s == session);
-    chats.detail_menu = if same {
-        None
-    } else {
-        Some((pane.to_owned(), session.to_owned()))
-    };
-    chats.revision += 1;
-}
-
 pub(crate) fn overlays(state: &State, t: &Tokens, layers: &mut Vec<El>) {
     let chats = &state.window.desk.chats;
-    if let Some((pane, session)) = &chats.detail_menu
-        && let Some(tile) = chats.tiles.get(session)
-    {
-        layers.push(detail_menu_overlay(pane, session, tile.detail, t));
-    }
     if let Some(pop) = &chats.history_popover {
         layers.push(talk::history_popover_overlay(state, pop, t));
     }
-}
-
-fn detail_menu_overlay(pane: &str, session: &str, current: DetailPreset, t: &Tokens) -> El {
-    let anchor = format!("tile.{pane}.chat.detail");
-    let key = format!("tile.{pane}.chat.detail.popover");
-    let mut pop = Popover::new(key.clone(), "Detail");
-    for preset in DetailPreset::ALL {
-        let session = session.to_owned();
-        let row = ListRow::new(format!("{key}.{}", preset.id()), preset.label())
-            .role("option")
-            .title(preset.label())
-            .chosen(preset == current)
-            .on_press_tx(move |state: &mut State, _: &mut Tx| {
-                apply_detail_preset(state, &session, preset);
-            })
-            .build(t)
-            .focus_selected(preset == current);
-        pop = pop.push(Block::custom(format!("{key}.item.{}", preset.id()), row));
-    }
-    let surface = pop
-        .build(t)
-        .modal_tx(true, |state: &mut State, _: &mut Tx| {
-            state.window.desk.chats.detail_menu = None;
-            state.window.desk.chats.revision += 1;
-        })
-        .modal_press_through(true)
-        .focus_return(anchor.clone());
-    rune_kit::popover::anchored(attn_ui::kit(t), surface, &anchor, Placement::TopEnd, 4.0)
 }
 
 pub(crate) fn paste(state: &mut State, text: &str, tx: &mut Tx) -> bool {
@@ -1533,17 +1335,10 @@ pub(crate) fn toggle(state: &mut State, session: &str, key: &str) {
         return;
     }
     let was_open = tile.is_open(key, &item.row);
-    let default_open = tile.default_open(&item.row);
     if was_open {
         tile.open.remove(key);
-        if default_open {
-            tile.closed.insert(key.to_owned());
-        }
     } else {
-        tile.closed.remove(key);
-        if !default_open {
-            tile.open.insert(key.to_owned());
-        }
+        tile.open.insert(key.to_owned());
         if item.row.holds_rows() {
             state.daemon.unfold_work(session, item.row.id());
         }
@@ -1563,13 +1358,10 @@ pub(super) fn collapse_work(
     let Some(tile) = chats.tiles.get_mut(session) else {
         return;
     };
-    let Some(item) = tile.at(work_key).and_then(|i| tile.items.get(i)).cloned() else {
+    if tile.at(work_key).is_none() {
         return;
-    };
-    tile.open.remove(work_key);
-    if tile.default_open(&item.row) {
-        tile.closed.insert(work_key.to_owned());
     }
+    tile.open.remove(work_key);
     tile.on = Some(work_key.to_owned());
     tile.read(session);
     tx.scroll_row_into_view_in(view_key(pane), work_key.to_owned());

@@ -145,50 +145,11 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
                 "chat-compact",
                 "Compact this chat",
                 &["shorten"],
-                Action::CompactChat {
-                    session: session.clone(),
-                },
+                Action::CompactChat { session },
             )
             .describe("Summarize the conversation to free its context")
             .pin(),
         );
-        for preset in crate::chat::DetailPreset::ALL {
-            let id = format!("chat-detail-{}", preset.id());
-            let title = format!("Chat detail: {}", preset.label());
-            let desc = match preset {
-                crate::chat::DetailPreset::Compact => {
-                    "Collapsed work summaries, thoughts, and notices"
-                }
-                crate::chat::DetailPreset::Detailed => {
-                    "Unfold work and thoughts by default in this chat"
-                }
-                crate::chat::DetailPreset::Quiet => {
-                    "Hide thoughts and routine notices; keep work and errors"
-                }
-                crate::chat::DetailPreset::TextOnly => {
-                    "Show conversation and errors only in this chat"
-                }
-            };
-            commands.push(
-                Command::new(
-                    &id,
-                    &title,
-                    &[
-                        "chat",
-                        "detail",
-                        "preset",
-                        "timeline",
-                        "filter",
-                        preset.id(),
-                    ],
-                    Action::SetChatDetail {
-                        session: session.clone(),
-                        preset,
-                    },
-                )
-                .describe(desc),
-            );
-        }
     }
     commands.push(
         Command::new(

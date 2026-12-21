@@ -4,9 +4,7 @@ use attn_testkit::{Answer, Daemon, Target, World};
 use rune::Key;
 use serde_json::{Value, json};
 
-use super::chat_tile::{
-    SESSION, change, chat_session, current, emit, press, press_chord, start_as, timeline,
-};
+use super::chat_tile::{SESSION, change, chat_session, current, emit, press, start_as, timeline};
 
 const COMPOSER: &str = "tile.c.chat.composer";
 
@@ -382,45 +380,6 @@ fn a_subagent_s_waiting_call_unfolds_its_parent_row_where_tab_selects_it_and_a_s
         approvals(&world),
         [approve("c4", "refuse", Some("not from a subagent"))],
         "the held call above starts selected, Tab selects the next card and comes back"
-    );
-}
-
-#[test]
-fn a_subagent_s_waiting_call_keeps_its_card_in_the_detail_preset_that_shows_text_only() {
-    let daemon = Daemon::scripted();
-    daemon.answer_in_turn(
-        "chat_rows",
-        [Answer::Rows(json!({"rows": [asking("c4", 4, "git push")]}))],
-    );
-    let mut world = start_as(daemon, chat_session(None));
-    for _ in 0..3 {
-        press_chord(&mut world, "mod+alt+v");
-    }
-    let parent = json!({"_tag": "call", "id": "c2", "entry": 2, "kind": "agent", "name": "Agent", "status": "running",
-                        "subject": "Push the branch", "calls": {"execute": 1}, "to": 4, "waiting": 1});
-    emit(
-        &mut world,
-        1,
-        true,
-        timeline(rows_with(&[parent]), working()),
-    );
-    assert!(
-        shows(&world, &card("c4")),
-        "the parent of a waiting call stays in sight with its card:\n{}",
-        world.screen()
-    );
-}
-
-#[test]
-fn a_waiting_call_keeps_its_card_in_the_detail_preset_that_shows_text_only() {
-    let mut world = waiting_on(&[asking("c1", 2, "git push origin main")]);
-    for _ in 0..3 {
-        press_chord(&mut world, "mod+alt+v");
-    }
-    assert!(
-        shows(&world, &card("c1")),
-        "a call that waits stays in sight:\n{}",
-        world.screen()
     );
 }
 

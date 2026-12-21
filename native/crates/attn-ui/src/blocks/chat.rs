@@ -13,14 +13,17 @@ pub const USER_FOLD_HEIGHT: f32 = 176.0;
 const PERSON_SHARE: f32 = 0.8;
 const CALL_LINE: f32 = 24.0;
 const CALL_DETAIL_MAX_H: f32 = 320.0;
+const COMPOSER_MAX_H: f32 = 220.0;
 const THOUGHT_PREVIEW_MAX_H: f32 = 68.0;
 const WORK_RAIL_WIDTH: f32 = 14.0;
 const QUEUE_TRAY_MAX_H: f32 = 96.0;
 const STASH_MENU_MAX_H: f32 = 160.0;
+const COMMAND_MENU_MAX_H: f32 = 220.0;
 const MINIMAP_PREVIEW_W: f32 = 260.0;
 const MINIMAP_PREVIEW_REPLY_MAX_H: f32 = 54.0;
 const MINIMAP_TICK_H: f32 = 8.0;
 const MINIMAP_TICK_HIT_W: f32 = 32.0;
+const CIRCLE_ACTION: f32 = 28.0;
 /// The context meter's length beside its numbers, as pictures 6–8 on s-0yca5z draw it.
 const CONTEXT_METER: f32 = 44.0;
 
@@ -52,9 +55,20 @@ pub struct UserRun {
     pub below: bool,
 }
 
+/// Full-width virtual row list; individual rows apply [`chat_measure`] for prose while wide
+/// markdown tables, code blocks, and diagrams break out to the viewport width.
 pub fn chat_rows(key: impl Into<String>) -> El {
-    let rows = col().key(key.into()).w_full().max_w(CHAT_MEASURE);
+    let rows = col().key(key.into()).w_full();
     door::inset(rows, Space::S16, Space::S16)
+}
+
+/// Centers a chat row at [`CHAT_MEASURE`], aligning user bubbles, work rows, cards, and composer.
+pub fn chat_measure(inner: El) -> El {
+    col()
+        .w_full()
+        .max_w(CHAT_MEASURE)
+        .self_center()
+        .child(inner)
 }
 
 pub fn spaced_row(inner: El, gap: RowGap) -> El {
@@ -138,7 +152,7 @@ pub fn chat_meter(
         None => meter_of(CONTEXT_METER, parts),
     };
     let key = key.into();
-    door::gap(row().items_center().shrink().min_w(0.0), Space::S8)
+    door::gap(row().items_center().shrink().min_w(0.0), Space::S6)
         .key(key.clone())
         .label(said.clone())
         .child(bar.key(format!("{key}.bar")))
@@ -151,22 +165,119 @@ pub fn chat_meter(
         )
 }
 
-pub fn thought_row(open: bool, streaming: bool, lead: String, body: Option<El>, t: &Tokens) -> El {
+/// Inline status line shown beneath the timeline while working, compacting, or waiting.
+pub fn chat_live_status(
+    key: impl Into<String>,
+    said: String,
+    ink: rune::Color,
+    spinning: bool,
+    t: &Tokens,
+) -> El {
+    let key = key.into();
+    let label = words(said.clone(), Type::Small, ink)
+        .key(key)
+        .label(said)
+        .single_line()
+        .truncate();
+    let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+        .min_h(CALL_LINE)
+        .children(spinning.then(|| icon(&crate::icon::WORKING, IconSize::Small, ink)))
+        .child(label);
+    let rule = rune::el().w_full().h(1.0).fill(t.border_subtle);
+    let inner = door::gap(col().w_full(), Space::S4).child(line).child(rule);
+    door::inset(
+        col().w_full().child(chat_measure(inner)),
+        Space::S16,
+        Space::S4,
+    )
+}
+
+/// Compact offline / connection banner placed inside the composer dock only when not live.
+pub fn chat_offline_banner(key: impl Into<String>, why: String, t: &Tokens) -> El {
+    let key = key.into();
+    let line = door::gap(
+        door::inset(
+            row()
+                .w_full()
+                .items_center()
+                .min_w(0.0)
+                .fill(t.warning.alpha(0.08))
+                .border(1.0, t.warning.alpha(0.3)),
+            Space::S12,
+            Space::S6,
+        ),
+        Space::S8,
+    )
+    .child(icon(&crate::icon::NEEDS_YOU, IconSize::Small, t.warning))
+    .child(
+        words(why.clone(), Type::Small, t.warning)
+            .key(key)
+            .label(why)
+            .single_line()
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0),
+    );
+    door::corner(line, Radius::Control)
+}
+
+/// Floating pill pinned near the bottom of the timeline when scrolled away from the latest row.
+pub fn chat_scroll_to_end(key: impl Into<String>, t: &Tokens) -> El {
+    let pill = door::gap(
+        door::inset(
+            row().items_center().fill(t.bg_panel).border(1.0, t.border),
+            Space::S12,
+            Space::S4,
+        ),
+        Space::S6,
+    )
+    .child(icon(
+        &crate::icon::CHEVRON_DOWN,
+        IconSize::Small,
+        t.text_secondary,
+    ))
+    .child(words("Scroll to end", Type::Small, t.text_secondary).single_line());
+    door::raised(layers::pressable(pill, t.bg_panel, t), Radius::Round, t)
+        .key(key.into())
+        .role("button")
+        .label("Scroll to end")
+}
+
+pub fn thought_row(
+    open: bool,
+    streaming: bool,
+    lead: String,
+    preview: Option<String>,
+    body: Option<El>,
+    t: &Tokens,
+) -> El {
     let ink = if streaming {
         t.text_secondary
     } else {
         t.text_tertiary
     };
+    let head_label = match (open || streaming, preview) {
+        (false, Some(snippet)) if !snippet.is_empty() => words(snippet, Type::Small, ink)
+            .single_line()
+            .truncate()
+            .grow(1.0)
+            .min_w(0.0),
+        _ => words(lead, Type::Small, ink)
+            .single_line()
+            .grow(1.0)
+            .min_w(0.0),
+    };
     let head = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .min_h(CALL_LINE)
+        .child(icon(&crate::icon::BRAIN, IconSize::Small, t.text_dimmed))
+        .child(head_label)
         .child(
             icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
                 0.0
             } else {
                 -std::f32::consts::FRAC_PI_2
             }),
-        )
-        .child(words(lead, Type::Small, ink).single_line());
+        );
     let Some(body) = body else {
         return head;
     };
@@ -181,33 +292,11 @@ pub fn thought_row(open: bool, streaming: bool, lead: String, body: Option<El>, 
     };
     door::gap(col().w_full(), Space::S4)
         .child(head)
-        .child(door::on_rail(col().w_full().child(body), t.border_subtle))
-}
-
-pub fn status_lane(key: impl Into<String>, label: Option<String>, t: &Tokens) -> El {
-    let content = label.map(|said| {
-        door::gap(row().items_center().min_w(0.0), Space::S8)
-            .child(icon(
-                &crate::icon::WORKING,
-                IconSize::Small,
-                t.state_working,
-            ))
-            .child(
-                words(said, Type::Small, t.text_tertiary)
-                    .single_line()
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            )
-    });
-    let lane = row()
-        .key(key.into())
-        .w_full()
-        .max_w(CHAT_MEASURE)
-        .h(CALL_LINE)
-        .items_center()
-        .children(content);
-    door::inset(lane, Space::S16, Space::S0)
+        .child(door::sides(
+            col().w_full().child(body),
+            Space::S24,
+            Space::S0,
+        ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,7 +329,7 @@ impl CallLine {
             .child(words(self.verb, Type::Small, ink).single_line());
         if let Some(subject) = self.subject {
             line = line.child(
-                words(subject, Type::Mono, ink)
+                words(subject, Type::Mono, t.text_primary.alpha(0.85))
                     .single_line()
                     .truncate()
                     .shrink()
@@ -270,13 +359,15 @@ impl CallLine {
         if let Some(took) = self.took {
             line = line.child(words(took, Type::Mono, t.text_dimmed).single_line());
         }
-        let (mark, mark_ink) = match self.mark {
-            CallMark::Running => (&crate::icon::WORKING, t.state_working),
-            CallMark::Done => (&crate::icon::CHECK, t.text_tertiary),
-            CallMark::Failed => (&crate::icon::FAILED, t.error),
-            CallMark::Interrupted => (&crate::icon::UNFOCUS, t.text_dimmed),
+        let status_icon = match self.mark {
+            CallMark::Running => Some((&crate::icon::WORKING, t.state_working)),
+            CallMark::Done => None,
+            CallMark::Failed => Some((&crate::icon::FAILED, t.error)),
+            CallMark::Interrupted => Some((&crate::icon::STOP, t.text_dimmed)),
         };
-        line = line.child(icon(mark, IconSize::Small, mark_ink));
+        if let Some((mark, mark_ink)) = status_icon {
+            line = line.child(icon(mark, IconSize::Small, mark_ink));
+        }
         match self.opens {
             Some(open) => line.child(
                 icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
@@ -298,6 +389,7 @@ fn el_fill() -> El {
 pub enum DiffSign {
     Added,
     Removed,
+    Hunk,
     Kept,
 }
 
@@ -310,22 +402,229 @@ pub enum Kept {
 
 fn kept_part(body: El, kept: Kept, what: &str, t: &Tokens) -> El {
     let cut = |part: &str| {
-        chat_notice(
-            format!("Only the {part} of {what} is shown."),
-            t.text_tertiary,
+        door::inset(
+            chat_notice(
+                format!("Only the {part} of {what} is shown."),
+                t.text_tertiary,
+            ),
+            Space::S12,
+            Space::S4,
         )
     };
     match kept {
         Kept::Whole => body,
-        Kept::Start => door::gap(col().w_full(), Space::S4)
-            .child(body)
-            .child(cut("start")),
-        Kept::End => door::gap(col().w_full(), Space::S4)
-            .child(cut("end"))
-            .child(body),
+        Kept::Start => col().w_full().child(body).child(cut("start")),
+        Kept::End => col().w_full().child(cut("end")).child(body),
     }
 }
 
+fn call_card(header: El, body: El, t: &Tokens) -> El {
+    let card = col()
+        .w_full()
+        .fill(t.bg_panel)
+        .border(1.0, t.border_subtle)
+        .child(header)
+        .child(body);
+    door::above(door::corner(card, Radius::Card), Space::S4)
+}
+
+fn call_card_header(left: El, copy: Option<El>, t: &Tokens) -> El {
+    door::gap(
+        door::inset(
+            row()
+                .w_full()
+                .items_center()
+                .min_w(0.0)
+                .fill(t.bg_elevated.alpha(0.35))
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.border_subtle),
+            Space::S12,
+            Space::S6,
+        ),
+        Space::S8,
+    )
+    .child(left.grow(1.0).min_w(0.0))
+    .children(copy)
+}
+
+fn scroll_xy_pane(inner: El, t: &Tokens) -> El {
+    col()
+        .w_full()
+        .max_h(CALL_DETAIL_MAX_H)
+        .scroll_xy()
+        .child(inner)
+        .scroll_bars_xy_styled(crate::scroll_bar(t), crate::scroll_bar(t).horizontal())
+}
+
+/// Framed file-read card: path header + copy action, optional fixed line-number gutter, and
+/// non-wrapping syntax-highlighted code.
+pub fn call_read_card(
+    path: String,
+    numbers: Option<String>,
+    code: String,
+    lang: Option<&str>,
+    kept: Kept,
+    copy: Option<El>,
+    t: &Tokens,
+) -> El {
+    let left = door::gap(row().items_center().min_w(0.0), Space::S6)
+        .child(icon(&crate::icon::FILE, IconSize::Small, t.text_tertiary))
+        .child(
+            words(path, Type::Mono, t.text_secondary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        );
+    let code_el = door::code_text(code, lang, t.text_primary.alpha(0.9), t);
+    let content = match numbers {
+        Some(nums) => door::gap(row().items_start(), Space::S12)
+            .child(door::line_numbers(nums, t.text_dimmed))
+            .child(code_el),
+        None => code_el,
+    };
+    let padded = door::inset(content, Space::S12, Space::S8);
+    let body = kept_part(scroll_xy_pane(padded, t), kept, "the file", t);
+    call_card(call_card_header(left, copy, t), body, t)
+}
+
+/// Framed shell-command card matching T3 Code's `ShellCommandBlock`: `$ <command>` header strip
+/// with bash syntax highlighting, followed by a scrollable mono output region.
+pub fn call_shell_card(
+    command: String,
+    output: Option<(String, Kept)>,
+    copy: Option<El>,
+    t: &Tokens,
+) -> El {
+    let left = door::gap(row().items_center().min_w(0.0), Space::S6)
+        .child(words("$", Type::Mono, t.text_dimmed).single_line())
+        .child(
+            door::code_line(command, Some("bash"), t.text_primary, t)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        );
+    let header = call_card_header(left, copy, t);
+    let body = match output {
+        Some((text, kept)) if !text.trim().is_empty() => {
+            let printed = door::inset(
+                door::code_text(text, None, t.text_secondary, t),
+                Space::S12,
+                Space::S8,
+            );
+            kept_part(scroll_xy_pane(printed, t), kept, "the output", t)
+        }
+        _ => door::inset(
+            words("No output", Type::Small, t.text_dimmed).single_line(),
+            Space::S12,
+            Space::S8,
+        ),
+    };
+    call_card(header, body, t)
+}
+
+/// Framed edit/diff card with file path + `+N −M` header and full-width tinted diff lines.
+pub fn call_diff_card(
+    path: String,
+    (added, removed): (Option<i64>, Option<i64>),
+    lines: Vec<(DiffSign, String)>,
+    kept: Kept,
+    output: Option<(String, Kept)>,
+    copy: Option<El>,
+    t: &Tokens,
+) -> El {
+    let mut left = door::gap(row().items_center().min_w(0.0), Space::S8)
+        .child(icon(&crate::icon::PENCIL, IconSize::Small, t.text_tertiary))
+        .child(
+            words(path, Type::Mono, t.text_secondary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        );
+    if let Some(a) = added {
+        left = left.child(words(format!("+{a}"), Type::Mono, t.success).single_line());
+    }
+    if let Some(r) = removed {
+        left = left.child(words(format!("−{r}"), Type::Mono, t.error).single_line());
+    }
+    let header = call_card_header(left, copy, t);
+    let diff_rows = col()
+        .w_full()
+        .children(lines.into_iter().map(|(sign, line)| {
+            let (bg, ink) = match sign {
+                DiffSign::Added => (t.success.alpha(0.11), t.success),
+                DiffSign::Removed => (t.error.alpha(0.11), t.error),
+                DiffSign::Hunk => (t.bg_elevated.alpha(0.45), t.text_tertiary),
+                DiffSign::Kept => (rune::Color::TRANSPARENT, t.text_secondary),
+            };
+            door::inset(
+                row()
+                    .w_full()
+                    .fill(bg)
+                    .child(door::code_line(line, None, ink, t)),
+                Space::S12,
+                Space::S2,
+            )
+        }));
+    let mut body_col = col().w_full().child(kept_part(
+        scroll_xy_pane(door::rows(diff_rows, Space::S4, Space::S4), t),
+        kept,
+        "this change",
+        t,
+    ));
+    if let Some((out, out_kept)) = output
+        && !out.trim().is_empty()
+    {
+        let extra = door::rule_above(
+            kept_part(
+                scroll_xy_pane(
+                    door::inset(
+                        door::code_text(out, None, t.text_secondary, t),
+                        Space::S12,
+                        Space::S8,
+                    ),
+                    t,
+                ),
+                out_kept,
+                "the output",
+                t,
+            ),
+            t.border_subtle,
+        );
+        body_col = body_col.child(extra);
+    }
+    call_card(header, body_col, t)
+}
+
+/// Framed inspector card for MCP and generic tool calls, highlighting JSON outputs when valid.
+pub fn call_tool_card(
+    glyph: &'static rune::Icon,
+    title: String,
+    output: String,
+    lang: Option<&str>,
+    kept: Kept,
+    copy: Option<El>,
+    t: &Tokens,
+) -> El {
+    let left = door::gap(row().items_center().min_w(0.0), Space::S6)
+        .child(icon(glyph, IconSize::Small, t.text_tertiary))
+        .child(
+            words(title, Type::Mono, t.text_secondary)
+                .single_line()
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        );
+    let content = door::inset(
+        door::code_text(output, lang, t.text_secondary, t),
+        Space::S12,
+        Space::S8,
+    );
+    let body = kept_part(scroll_xy_pane(content, t), kept, "the output", t);
+    call_card(call_card_header(left, copy, t), body, t)
+}
+
+/// Compact detail box used inside approval cards and fallback callers.
 pub fn call_detail(
     change: Vec<(DiffSign, String)>,
     change_kept: Kept,
@@ -336,23 +635,38 @@ pub fn call_detail(
         let lines = col()
             .w_full()
             .children(change.into_iter().map(|(sign, line)| {
-                let ink = match sign {
-                    DiffSign::Added => t.success,
-                    DiffSign::Removed => t.error,
-                    DiffSign::Kept => t.text_secondary,
+                let (bg, ink) = match sign {
+                    DiffSign::Added => (t.success.alpha(0.11), t.success),
+                    DiffSign::Removed => (t.error.alpha(0.11), t.error),
+                    DiffSign::Hunk => (t.bg_elevated.alpha(0.45), t.text_tertiary),
+                    DiffSign::Kept => (rune::Color::TRANSPARENT, t.text_secondary),
                 };
-                words(line, Type::Mono, ink).w_full().wrap()
+                door::inset(
+                    row()
+                        .w_full()
+                        .fill(bg)
+                        .child(words(line, Type::Mono, ink).w_full().wrap()),
+                    Space::S8,
+                    Space::S2,
+                )
             }));
         kept_part(lines, change_kept, "this change", t)
     });
     let printed = output.map(|(output, kept)| {
-        let printed = words(output, Type::Mono, t.text_secondary).w_full().wrap();
+        let printed = door::inset(
+            words(output, Type::Mono, t.text_secondary).w_full().wrap(),
+            Space::S8,
+            Space::S4,
+        );
         kept_part(printed, kept, "the output", t)
     });
-    let detail = door::gap(col().w_full().fill(t.bg_input), Space::S8)
-        .children(lines)
-        .children(printed);
-    let box_el = door::inset(detail, Space::S12, Space::S8)
+    let detail = door::gap(
+        col().w_full().fill(t.bg_panel).border(1.0, t.border_subtle),
+        Space::S4,
+    )
+    .children(lines)
+    .children(printed);
+    let box_el = door::rows(detail, Space::S4, Space::S4)
         .max_h(CALL_DETAIL_MAX_H)
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
@@ -455,6 +769,7 @@ pub fn approval_kept(
         .children(revoke.map(|revoke| [dot(), revoke]).into_iter().flatten())
 }
 
+/// Quiet T3-Code-style work group header (`Worked for 5.9s ∨`) with subtle hairline below.
 pub fn work_line(
     open: bool,
     lead: String,
@@ -464,6 +779,7 @@ pub fn work_line(
 ) -> El {
     let line = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .min_h(CALL_LINE)
+        .child(words(lead, Type::Small, t.text_tertiary).single_line())
         .child(
             icon(&crate::icon::CHEVRON_DOWN, IconSize::Small, t.text_dimmed).rotate(if open {
                 0.0
@@ -471,18 +787,19 @@ pub fn work_line(
                 -std::f32::consts::FRAC_PI_2
             }),
         )
-        .child(words(lead, Type::Name, t.text_secondary).single_line())
         .child(
-            words(did, Type::Small, t.text_tertiary)
+            words(did, Type::Small, t.text_dimmed)
                 .single_line()
                 .truncate()
                 .shrink()
                 .min_w(0.0),
         );
-    match note {
+    let line = match note {
         Some((said, ink)) => line.child(words(said.to_owned(), Type::Small, ink).single_line()),
         None => line,
-    }
+    };
+    let rule = rune::el().w_full().h(1.0).fill(t.border_subtle);
+    door::gap(col().w_full(), Space::S4).child(line).child(rule)
 }
 
 pub fn work_rail(t: &Tokens) -> El {
@@ -524,35 +841,6 @@ pub fn chat_row(inner: El, selected: bool, t: &Tokens) -> El {
     )
 }
 
-pub fn chat_state_part(key: impl Into<String>, said: String, ink: rune::Color) -> El {
-    words(said.clone(), Type::Small, ink)
-        .key(key.into())
-        .label(said)
-        .single_line()
-        .truncate()
-}
-
-pub fn chat_state_aside(key: impl Into<String>, said: String, t: &Tokens) -> El {
-    words(said.clone(), Type::Mono, t.text_tertiary)
-        .key(key.into())
-        .label(said)
-        .single_line()
-        .truncate()
-}
-
-pub fn chat_state(key: impl Into<String>, said: Vec<El>, aside: Vec<El>, t: &Tokens) -> El {
-    let strip = row()
-        .key(key.into())
-        .role("status")
-        .w_full()
-        .items_center()
-        .fill(t.bg_panel)
-        .children(said)
-        .child(el_fill())
-        .children(aside);
-    door::gap(door::inset(strip, Space::S12, Space::S6), Space::S12)
-}
-
 pub fn chat_dock(key: impl Into<String>, parts: Vec<El>, t: &Tokens) -> El {
     let lane = door::gap(col().w_full().max_w(CHAT_MEASURE), Space::S8).children(parts);
     door::inset(
@@ -573,6 +861,11 @@ pub fn chat_queue_tray(key: impl Into<String>, items: Vec<(String, String)>, t: 
         let (item_key, text) = items.into_iter().next().unwrap();
         door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
             .key(item_key)
+            .child(icon(
+                &crate::icon::QUEUE_ADD,
+                IconSize::Small,
+                t.text_tertiary,
+            ))
             .child(words("Queued", Type::Tag, t.text_tertiary).single_line())
             .child(
                 words(text, Type::Small, t.text_secondary)
@@ -582,7 +875,13 @@ pub fn chat_queue_tray(key: impl Into<String>, items: Vec<(String, String)>, t: 
                     .min_w(0.0),
             )
     } else {
-        let header = words(format!("{count} queued"), Type::Tag, t.text_tertiary).single_line();
+        let header = door::gap(row().items_center(), Space::S6)
+            .child(icon(
+                &crate::icon::QUEUE_ADD,
+                IconSize::Small,
+                t.text_tertiary,
+            ))
+            .child(words(format!("{count} queued"), Type::Tag, t.text_tertiary).single_line());
         let rows = door::gap(col().w_full(), Space::S2).children(items.into_iter().map(
             |(item_key, text)| {
                 words(text, Type::Small, t.text_secondary)
@@ -699,6 +998,79 @@ pub fn chat_stash_row(
     door::corner(layers::pressable(line, ground, t), Radius::Control)
 }
 
+/// Filterable `/` slash command drawer positioned above the unified composer card.
+pub fn chat_command_drawer(key: impl Into<String>, rows: Vec<El>, t: &Tokens) -> El {
+    let list = door::gap(col().w_full(), Space::S2)
+        .children(rows)
+        .max_h(COMMAND_MENU_MAX_H)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .scroll_bar_styled(crate::scroll_bar(t));
+    let card = door::inset(
+        col()
+            .key(key.into())
+            .role("listbox")
+            .label("Slash commands")
+            .w_full()
+            .fill(t.bg_panel)
+            .border(1.0, t.border)
+            .child(list),
+        Space::S6,
+        Space::S6,
+    );
+    door::raised(card, Radius::Card, t)
+}
+
+pub fn chat_command_row(
+    key: impl Into<String>,
+    name: String,
+    hint: Option<String>,
+    description: Option<String>,
+    highlighted: bool,
+    t: &Tokens,
+) -> El {
+    let ground = if highlighted {
+        t.bg_selected
+    } else {
+        rune::Color::TRANSPARENT
+    };
+    let name_ink = if highlighted {
+        t.text_primary
+    } else {
+        t.text_secondary
+    };
+    let mut line = door::gap(
+        door::inset(
+            row()
+                .key(key.into())
+                .role("option")
+                .w_full()
+                .items_center()
+                .min_w(0.0)
+                .fill(ground),
+            Space::S8,
+            Space::S6,
+        ),
+        Space::S8,
+    )
+    .child(icon(&crate::icon::SLASH, IconSize::Small, t.text_dimmed))
+    .child(words(format!("/{name}"), Type::Mono, name_ink).single_line());
+    if let Some(hint) = hint.filter(|h| !h.is_empty()) {
+        line = line.child(words(hint, Type::Mono, t.text_dimmed).single_line());
+    }
+    if let Some(desc) = description.filter(|d| !d.is_empty()) {
+        line = line.child(
+            words(desc, Type::Small, t.text_tertiary)
+                .single_line()
+                .truncate()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    }
+    door::corner(layers::pressable(line, ground, t), Radius::Control)
+}
+
 pub fn minimap_tick(bar_width: f32, active: bool, hovered: bool, t: &Tokens) -> El {
     let ink = if hovered {
         t.text_primary
@@ -744,30 +1116,69 @@ pub fn minimap_preview(
 
 pub fn chat_field(edit: &rune::TextEdit, placeholder: impl Into<String>, t: &Tokens) -> El {
     crate::system::text_input(edit, Type::Body)
+        .rich_style(door::composer_rich_style(t))
         .w_full()
+        .max_h(COMPOSER_MAX_H)
         .color(t.text_primary)
         .placeholder(placeholder.into(), t.text_muted)
         .caret(t.text_primary, crate::kit(t).selection())
 }
 
-pub fn chat_composer(field: El, t: &Tokens) -> El {
-    door::corner(
-        door::inset(
-            col()
-                .w_full()
-                .fill(t.bg_input)
-                .border(1.0, t.border_subtle)
-                .child(field),
-            Space::S12,
-            Space::S8,
-        ),
-        Radius::Panel,
-    )
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionTone {
+    Primary,
+    Muted,
+    Danger,
 }
 
-pub fn chat_footer(model: Option<El>, acts: Vec<El>) -> El {
-    door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
+/// Circular icon-only action button placed at the bottom-right inside the unified composer card.
+pub fn chat_icon_action(
+    key: impl Into<String>,
+    glyph: &'static rune::Icon,
+    label: &'static str,
+    tone: ActionTone,
+    t: &Tokens,
+) -> El {
+    let (bg, fg) = match tone {
+        ActionTone::Primary => (t.primary, t.on_primary),
+        ActionTone::Muted => (t.bg_elevated, t.text_dimmed),
+        ActionTone::Danger => (t.error.alpha(0.18), t.error),
+    };
+    let circle = row()
+        .size(CIRCLE_ACTION, CIRCLE_ACTION)
+        .center()
+        .fill(bg)
+        .child(icon(glyph, IconSize::Small, fg));
+    door::corner(layers::pressable(circle, bg, t), Radius::Round)
+        .key(key.into())
+        .role("button")
+        .label(label)
+        .focusable(true)
+}
+
+/// Unified T3-Code-style composer card: rich multiline input on top, model trigger + context
+/// meter + circular icon action buttons on the bottom toolbar inside the same rounded frame.
+pub fn chat_composer_card(
+    field: El,
+    model: Option<El>,
+    meter: Option<El>,
+    acts: Vec<El>,
+    t: &Tokens,
+) -> El {
+    let toolbar = door::gap(row().w_full().items_center().min_w(0.0), Space::S8)
         .children(model)
         .child(el_fill())
-        .children(acts)
+        .children(meter)
+        .children(acts);
+    let card = door::gap(
+        door::inset(
+            col().w_full().fill(t.bg_input).border(1.0, t.border),
+            Space::S12,
+            Space::S12,
+        ),
+        Space::S8,
+    )
+    .child(field)
+    .child(toolbar);
+    door::corner(card, Radius::Panel)
 }

@@ -4,15 +4,17 @@ use attn_protocol::{
 };
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Popover, chat_composer, chat_dock, chat_field, chat_footer, chat_queue_tray,
-    chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
+    ActionTone, Block, Popover, chat_command_drawer, chat_command_row, chat_composer_card,
+    chat_dock, chat_field, chat_icon_action, chat_queue_tray, chat_stash_drawer, chat_stash_row,
+    chat_stash_shoulder,
 };
+use attn_ui::icon;
 use attn_ui::system::{Button, FieldState, ListRow, Look, Size, Type, keys_hint, line_box, words};
-use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col};
+use rune::{El, Key, KeyEvent, Mark, ScrollSpec, TextEdit, Tx, col};
 use rune_kit::{Placement, ScrollBar, TextInput};
 use serde_json::Value;
 
-use super::Tiles;
+use super::{Tiles, composer_md};
 use crate::State;
 use crate::requests::{Answer, Refused};
 use crate::settings::route::ChipWords;
@@ -24,6 +26,8 @@ const MAX_STASH: usize = 32;
 const MAX_HISTORY: usize = 200;
 const STASH_SNIPPET_CHARS: usize = 90;
 
+const CODE_MARK_CHORD: &str = "mod+e";
+const STRIKE_MARK_CHORD: &str = "mod+shift+x";
 #[derive(Clone)]
 pub(super) struct StashEntry {
     pub(super) id: u64,
@@ -60,6 +64,32 @@ pub(super) struct Talk {
     stop_guard_until_ms: Option<i64>,
     history: Vec<String>,
     pub(super) history_nav: Option<HistoryNav>,
+    slash_index: usize,
+    slash_dismissed: Option<String>,
+}
+
+impl Default for Talk {
+    fn default() -> Self {
+        Self {
+            draft: composer_md::new_draft(),
+            unanswered: Vec::new(),
+            stops: Vec::new(),
+            writing: false,
+            set_up_on_open: false,
+            stop_pending: false,
+            stop_guard_until_ms: None,
+            history: Vec::new(),
+            history_nav: None,
+            slash_index: 0,
+            slash_dismissed: None,
+        }
+    }
+}
+
+struct SlashCommand {
+    name: String,
+    description: Option<String>,
+    hint: Option<String>,
 }
 
 impl Default for Talk {
@@ -100,6 +130,75 @@ pub(super) fn working(chat: &Chat) -> bool {
 
 pub(super) fn idle(chat: &Chat) -> bool {
     status(chat) == Some("idle")
+}
+
+fn slash_commands(chat: &Chat) -> Vec<SlashCommand> {
+    let Some(items) = chat.state().and_then(|s| s.get("commands")?.as_array()) else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let name = item.get("name")?.as_str()?.trim().trim_start_matches('/');
+            if name.is_empty() {
+                return None;
+            }
+            let description = item
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let hint = item
+                .get("hint")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            Some(SlashCommand {
+                name: name.to_owned(),
+                description,
+                hint,
+            })
+        })
+        .collect()
+}
+
+fn active_slash_matches(chat: &Chat, talk: &Talk) -> Vec<SlashCommand> {
+    if !talk.draft.is_plain() {
+        return Vec::new();
+    }
+    let text = &talk.draft.text;
+    if !text.starts_with('/') || text.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    if talk.slash_dismissed.as_deref() == Some(text.as_str()) {
+        return Vec::new();
+    }
+    let query = text[1..].to_lowercase();
+    let mut matches: Vec<SlashCommand> = slash_commands(chat)
+        .into_iter()
+        .filter(|cmd| {
+            query.is_empty()
+                || cmd.name.to_lowercase().contains(&query)
+                || cmd
+                    .description
+                    .as_deref()
+                    .is_some_and(|d| d.to_lowercase().contains(&query))
+        })
+        .collect();
+    matches.sort_by_key(|cmd| !cmd.name.to_lowercase().starts_with(&query));
+    matches
+}
+
+fn apply_slash_command(state: &mut State, pane: &str, session: &str, name: &str, tx: &mut Tx) {
+    let talk = talk_of(state, session);
+    talk.draft.replace_text(format!("/{name} "));
+    talk.history_nav = None;
+    talk.slash_index = 0;
+    talk.slash_dismissed = None;
+    changed(state);
+    tx.focus(composer_key(pane), false);
 }
 
 fn ended_unanswered(chat: &Chat) -> bool {
@@ -171,7 +270,7 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     if set_up(state, session, tx) {
         return;
     }
-    let text = talk_of(state, session).draft.text.trim().to_owned();
+    let text = composer_md::to_markdown(&talk_of(state, session).draft);
     if text.is_empty() {
         return;
     }
@@ -179,6 +278,8 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
         let talk = talk_of(state, session);
         record_history(talk, &text);
         talk.history_nav = None;
+        talk.slash_index = 0;
+        talk.slash_dismissed = None;
         talk.draft.clear();
         changed(state);
         state.tick(tx);
@@ -190,6 +291,8 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     let talk = talk_of(state, session);
     record_history(talk, &text);
     talk.history_nav = None;
+    talk.slash_index = 0;
+    talk.slash_dismissed = None;
     talk.draft.clear();
     talk.pending_sends.enqueue(text);
     changed(state);
@@ -361,7 +464,7 @@ pub(super) fn give_back_words(state: &mut State, session: &str, words: String) {
 }
 
 fn give_back(draft: &mut TextEdit, words: impl IntoIterator<Item = String>) {
-    let typed = draft.text.trim().to_owned();
+    let typed = composer_md::to_markdown(draft);
     let words = words
         .into_iter()
         .chain((!typed.is_empty()).then_some(typed));
@@ -529,7 +632,7 @@ pub(super) fn dock(
     chat: &Chat,
     talk: &Talk,
     tiles: &Tiles,
-    chip: Option<&ChipWords>,
+    (chip, offline, meter): (Option<&ChipWords>, Option<El>, Option<El>),
     bot_name: Option<&str>,
     t: &Tokens,
 ) -> El {
@@ -538,6 +641,9 @@ pub(super) fn dock(
         .stash_menu
         .as_ref()
         .filter(|m| m.pane == pane && m.session == session);
+    let slash_matches = active_slash_matches(chat, talk);
+    let slash_drawer = (!slash_matches.is_empty())
+        .then(|| slash_drawer_view(pane, session, &slash_matches, talk.slash_index, t));
     let shoulder = (stash_count > 0 && stash_menu_open.is_none()).then(|| {
         let (pane_owned, session_owned) = (pane.to_owned(), session.to_owned());
         let label = format!("Stash · {stash_count}");
@@ -565,17 +671,66 @@ pub(super) fn dock(
             .collect();
         chat_queue_tray(format!("tile.{pane}.chat.queue_tray"), items, t)
     });
-    let parts = shoulder
+    let model = chip.map(|said| {
+        El::from(crate::settings::route::chat_chip(
+            said,
+            model_target(session),
+            "Model and effort",
+            t,
+        ))
+        .description(crate::keymap::scoped_label(
+            crate::keymap::ScopedCommand::ChatModel,
+            rune::KeyPlatform::current(),
+        ))
+    });
+    let acts = composer_actions(pane, session, chat, talk, waits, t);
+    let card = chat_composer_card(
+        field(pane, session, talk, waits, bot_name, t),
+        model,
+        meter,
+        acts,
+        t,
+    )
+    .key(format!("tile.{pane}.chat.composer.card"));
+    let parts = offline
         .into_iter()
+        .chain(slash_drawer)
+        .chain(shoulder)
         .chain(stash_drawer)
         .chain(queue_tray)
-        .chain([
-            chat_composer(field(pane, session, talk, waits, bot_name, t), t)
-                .key(format!("tile.{pane}.chat.composer.frame")),
-            footer(pane, session, chat, (chip, waits), t),
-        ])
+        .chain([card])
         .collect();
     chat_dock(format!("tile.{pane}.chat.dock"), parts, t)
+}
+
+fn slash_drawer_view(
+    pane: &str,
+    session: &str,
+    matches: &[SlashCommand],
+    highlighted: usize,
+    t: &Tokens,
+) -> El {
+    let highlighted = highlighted.min(matches.len().saturating_sub(1));
+    let rows = matches
+        .iter()
+        .enumerate()
+        .map(|(i, cmd)| {
+            let (pane_c, session_c, name_c) =
+                (pane.to_owned(), session.to_owned(), cmd.name.clone());
+            chat_command_row(
+                format!("tile.{pane}.chat.commands.item.{i}"),
+                cmd.name.clone(),
+                cmd.hint.clone(),
+                cmd.description.clone(),
+                i == highlighted,
+                t,
+            )
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                apply_slash_command(state, &pane_c, &session_c, &name_c, tx)
+            })
+        })
+        .collect();
+    chat_command_drawer(format!("tile.{pane}.chat.commands"), rows, t)
 }
 
 fn stash_menu_view(
@@ -771,7 +926,7 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     let entry = chats.stash.remove(pos);
     chats.stash_menu = None;
     let talk = chats.talks.entry(session.to_owned()).or_default();
-    let current = talk.draft.text.trim_end().to_owned();
+    let current = composer_md::to_markdown(&talk.draft);
     let next = if current.is_empty() {
         entry.text
     } else {
@@ -779,6 +934,8 @@ fn restore_stash_by_id(state: &mut State, pane: &str, session: &str, entry_id: u
     };
     talk.draft.replace_text(next);
     talk.history_nav = None;
+    talk.slash_index = 0;
+    talk.slash_dismissed = None;
     talk.writing = false;
     chats.revision += 1;
     state.window.leave_overlay(crate::focus::Overlay::ChatStash);
@@ -818,7 +975,7 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
         close_stash_menu(state, tx);
         return;
     }
-    let draft_text = talk_of(state, session).draft.text.trim_end().to_owned();
+    let draft_text = composer_md::to_markdown(&talk_of(state, session).draft);
     if !draft_text.is_empty() {
         if state.window.desk.chats.stash.len() >= MAX_STASH {
             state
@@ -902,7 +1059,13 @@ fn field(
         .return_breaks_line()
         .on_edit(move |state: &mut State| &mut talk_of(state, &edited).draft)
         .on_input_change(move |state: &mut State, _: &mut Tx| {
-            talk_of(state, &typed).history_nav = None;
+            let talk = talk_of(state, &typed);
+            talk.history_nav = None;
+            talk.slash_index = 0;
+            if talk.slash_dismissed.as_deref() != Some(talk.draft.text.as_str()) {
+                talk.slash_dismissed = None;
+            }
+            composer_md::apply_live_markdown(&mut talk.draft);
             changed(state);
         })
         .on_focus_lost(move |state: &mut State, _: &mut Tx| {
@@ -936,10 +1099,12 @@ fn field(
         })
 }
 
+fn chord(spec: &str) -> rune::Chord {
+    rune::Chord::parse(spec).expect("a chat chord parses")
+}
+
 pub(super) fn chord_label(spec: &str) -> String {
-    rune::Chord::parse(spec)
-        .expect("a chat chord parses")
-        .label_on(rune::KeyPlatform::current())
+    chord(spec).label_on(rune::KeyPlatform::current())
 }
 
 pub(super) fn run_scoped(
@@ -955,10 +1120,6 @@ pub(super) fn run_scoped(
     match command {
         crate::keymap::ScopedCommand::ChatStash => {
             smart_stash(state, pane, session, tx);
-            true
-        }
-        crate::keymap::ScopedCommand::ChatDetail => {
-            super::cycle_detail_preset(state, session);
             true
         }
         crate::keymap::ScopedCommand::ChatModel if super::state_line::names_a_model(chat) => {
@@ -987,14 +1148,6 @@ pub(super) fn run_scoped(
     }
 }
 
-fn at_top_edge(draft: &TextEdit) -> bool {
-    draft.anchor == draft.focus && !draft.text[..draft.focus.min(draft.text.len())].contains('\n')
-}
-
-fn at_bottom_edge(draft: &TextEdit) -> bool {
-    draft.anchor == draft.focus && !draft.text[draft.focus.min(draft.text.len())..].contains('\n')
-}
-
 fn step_history(state: &mut State, session: &str, up: bool) -> bool {
     let entries = all_history(
         state.facts.chats.get(session).map(std::sync::Arc::as_ref),
@@ -1015,7 +1168,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
         .as_ref()
         .is_some_and(|nav| nav.loaded == talk.draft.text);
     if up {
-        if !unmodified_nav && !at_top_edge(&talk.draft) {
+        if !unmodified_nav && !talk.draft.text.is_empty() {
             return false;
         }
         let next_nav = match &talk.history_nav {
@@ -1045,7 +1198,7 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
         let Some(nav) = talk.history_nav.clone() else {
             return false;
         };
-        if !unmodified_nav && !at_bottom_edge(&talk.draft) {
+        if !unmodified_nav {
             return false;
         }
         if nav.index + 1 < entries.len() {
@@ -1068,7 +1221,6 @@ fn step_history(state: &mut State, session: &str, up: bool) -> bool {
 
 fn open_history_popover(state: &mut State, pane: &str, session: &str, tx: &mut Tx) -> bool {
     let chats = &mut state.window.desk.chats;
-    chats.detail_menu = None;
     chats.stash_menu = None;
     chats.history_popover = Some(HistoryPopover {
         session: session.to_owned(),
@@ -1308,9 +1460,71 @@ fn composer_keys(
     {
         return true;
     }
+    if ev.mods.ctrl
+        && !ev.mods.alt
+        && !ev.mods.shift
+        && matches!(&ev.key, Key::Text(s) if s.eq_ignore_ascii_case("r"))
+    {
+        return open_history_popover(state, pane, session, tx);
+    }
+    if chord(CODE_MARK_CHORD).matches(ev) {
+        talk_of(state, session).draft.toggle_mark(Mark::Code);
+        changed(state);
+        return true;
+    }
+    if chord(STRIKE_MARK_CHORD).matches(ev) {
+        talk_of(state, session).draft.toggle_mark(Mark::Strike);
+        changed(state);
+        return true;
+    }
+    if !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.shift {
+        let slash_names: Vec<String> = state
+            .facts
+            .chats
+            .get(session)
+            .zip(state.window.desk.chats.talks.get(session))
+            .map(|(chat, talk)| {
+                active_slash_matches(chat, talk)
+                    .into_iter()
+                    .map(|cmd| cmd.name)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !slash_names.is_empty() {
+            match ev.key {
+                Key::Up => {
+                    let talk = talk_of(state, session);
+                    let len = slash_names.len();
+                    talk.slash_index = (talk.slash_index + len - 1) % len;
+                    changed(state);
+                    return true;
+                }
+                Key::Down => {
+                    let talk = talk_of(state, session);
+                    talk.slash_index = (talk.slash_index + 1) % slash_names.len();
+                    changed(state);
+                    return true;
+                }
+                Key::Tab | Key::Enter => {
+                    let idx = talk_of(state, session)
+                        .slash_index
+                        .min(slash_names.len().saturating_sub(1));
+                    let name = slash_names[idx].clone();
+                    apply_slash_command(state, pane, session, &name, tx);
+                    return true;
+                }
+                Key::Escape => {
+                    let talk = talk_of(state, session);
+                    talk.slash_dismissed = Some(talk.draft.text.clone());
+                    changed(state);
+                    return true;
+                }
+                _ => {}
+            }
+        }
+    }
     if ev.mods.shift && !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt && ev.key == Key::Up {
-        let on_top = at_top_edge(&talk_of(state, session).draft);
-        if on_top {
+        if talk_of(state, session).draft.text.is_empty() {
             return open_history_popover(state, pane, session, tx);
         }
         return false;
@@ -1321,7 +1535,16 @@ fn composer_keys(
     match ev.key {
         Key::Up => return step_history(state, session, true),
         Key::Down => return step_history(state, session, false),
-        Key::Enter => send(state, session, tx),
+        Key::Enter => {
+            if composer_md::enter_code_fence(&mut talk_of(state, session).draft) {
+                changed(state);
+                return true;
+            }
+            if talk_of(state, session).draft.active_block() == rune::Block::Code {
+                return false;
+            }
+            send(state, session, tx);
+        }
         Key::Escape => {
             let is_working = state
                 .facts
@@ -1340,73 +1563,88 @@ fn composer_keys(
     true
 }
 
-fn footer(
+fn composer_actions(
     pane: &str,
     session: &str,
     chat: &Chat,
-    (chip, waits): (Option<&ChipWords>, bool),
+    talk: &Talk,
+    waits: bool,
     t: &Tokens,
-) -> El {
-    let model = chip.map(|said| {
-        El::from(crate::settings::route::compact_chip(
-            said,
-            model_target(session),
-            "Model and effort",
-            t,
-        ))
-        .description(crate::keymap::scoped_label(
-            crate::keymap::ScopedCommand::ChatModel,
-            rune::KeyPlatform::current(),
-        ))
-    });
-    let act = |label: &'static str,
+) -> Vec<El> {
+    let has_text = !talk.draft.text.trim().is_empty();
+    let act = |glyph: &'static rune::Icon,
+               label: &'static str,
                key: &str,
                hint: String,
-               look: Look,
+               tone: ActionTone,
                run: fn(&mut State, &str, &mut Tx)| {
         let session = session.to_owned();
-        El::from(
-            Button::new(label)
-                .look(look)
-                .size(Size::Compact)
-                .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
-                .build(t),
-        )
-        .key(format!("tile.{pane}.chat.{key}"))
-        .description(hint)
+        chat_icon_action(format!("tile.{pane}.chat.{key}"), glyph, label, tone, t)
+            .description(hint)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| run(state, &session, tx))
     };
     let mut acts = Vec::new();
     if working(chat) {
+        let (glyph, label, hint, tone) = if waits {
+            (
+                &icon::ARROW_UP,
+                "Send",
+                "Return".to_owned(),
+                ActionTone::Primary,
+            )
+        } else {
+            (
+                &icon::QUEUE_ADD,
+                "Queue",
+                "Return".to_owned(),
+                if has_text {
+                    ActionTone::Primary
+                } else {
+                    ActionTone::Muted
+                },
+            )
+        };
+        acts.push(act(glyph, label, "send", hint, tone, send_click));
         acts.push(act(
-            if waits { "Send" } else { "Queue" },
-            "send",
-            "Return".to_owned(),
-            Look::Primary,
-            send_click,
+            &icon::STOP_SOLID,
+            "Stop",
+            "stop",
+            "Escape".to_owned(),
+            ActionTone::Danger,
+            stop,
         ));
-        acts.push(act("Stop", "stop", "Escape".to_owned(), Look::Plain, stop));
     } else {
         if ended_unanswered(chat) {
             acts.push(act(
+                &icon::PLAY,
                 "Continue",
                 "continue",
                 crate::keymap::scoped_label(
                     crate::keymap::ScopedCommand::ChatContinue,
                     rune::KeyPlatform::current(),
                 ),
-                Look::Plain,
+                if !has_text {
+                    ActionTone::Primary
+                } else {
+                    ActionTone::Muted
+                },
                 continue_click,
             ));
         }
         acts.push(act(
+            &icon::ARROW_UP,
             "Send",
             "send",
             "Return".to_owned(),
-            Look::Primary,
+            if has_text {
+                ActionTone::Primary
+            } else {
+                ActionTone::Muted
+            },
             send_click,
         ));
     }
-    chat_footer(model, acts)
+    acts
 }
 
 const TARGET: &str = "chat.";

@@ -100,7 +100,6 @@ macro_rules! actions {
             OpenLauncherTips,
             CreateDiagnosticReport,
             CompactChat { session: String },
-            SetChatDetail { session: String, preset: crate::chat::DetailPreset },
         }
 
         impl Action {
@@ -167,7 +166,6 @@ macro_rules! actions {
                     Action::OpenLauncherTips => "launcherTips.open",
                     Action::CreateDiagnosticReport => "diagnosticReport.create",
                     Action::CompactChat { .. } => "chat.compact",
-                    Action::SetChatDetail { .. } => "chat.detail.set",
                 }
             }
 
@@ -237,7 +235,6 @@ macro_rules! actions {
                     Action::OpenLauncherTips => "Launcher tips",
                     Action::CreateDiagnosticReport => "Create diagnostic report",
                     Action::CompactChat { .. } => "Compact this chat",
-                    Action::SetChatDetail { .. } => "Set chat detail",
                 }
             }
 

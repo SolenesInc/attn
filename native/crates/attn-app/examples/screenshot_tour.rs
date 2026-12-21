@@ -9213,13 +9213,6 @@ fn compaction_line(event: &str, text: &str, ago_ms: i64) -> Value {
            "at": attn_testkit::WALL_START_MS - ago_ms})
 }
 
-fn chat_quiet(world: &mut World) {
-    for _ in 0..2 {
-        world.gesture(|app| app.press("mod+alt+v"));
-        world.settle();
-    }
-}
-
 fn chat_compaction_claude(dark: bool) {
     let rows = json!([
         {"_tag": "user", "id": "u1", "entry": 1, "text": "Can you book the dentist for Tuesday morning? Dr Lind, same as last time."},
@@ -9233,7 +9226,6 @@ fn chat_compaction_claude(dark: bool) {
     let state = json!({"status": "idle", "model": {"harness": "claude", "model": "opus-5-5", "effort": "high"},
                        "tokens": 2_400_000, "context": 38_000, "contextWindow": 1_000_000, "compactThreshold": 967_000});
     let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
-    chat_quiet(&mut world);
     snap(&mut world, "chat-compaction-claude", dark);
 }
 
@@ -9247,7 +9239,6 @@ fn chat_compacting_codex(dark: bool) {
                        "model": {"harness": "codex", "model": "gpt-5.5", "effort": "high"},
                        "tokens": 1_100_000, "context": 212_000, "contextWindow": 258_400, "compactThreshold": 244_800});
     let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
-    chat_quiet(&mut world);
     snap(&mut world, "chat-compacting-codex", dark);
 }
 
@@ -9262,7 +9253,6 @@ fn chat_compaction_agy(dark: bool) {
     let state = json!({"status": "idle", "model": {"harness": "agy", "model": "gemini-4-neon-high"},
                        "tokens": 3_000_000, "context": 29_000, "contextWindow": 1_000_000});
     let mut world = chat_beside(dark, chat_timeline(rows, state), json!([]));
-    chat_quiet(&mut world);
     snap(&mut world, "chat-compaction-agy", dark);
 }
 

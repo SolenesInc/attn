@@ -77,12 +77,14 @@ pub use card::{Card, Standing};
 pub use cells::Cells;
 pub use chart::Chart;
 pub use chat::{
-    CHAT_MEASURE, CallLine, CallMark, DiffSign, Kept, MINIMAP_GUTTER, RowGap, USER_FOLD_HEIGHT,
-    UserRun, approval_answers, approval_card, approval_kept, approval_pattern, call_detail,
-    chat_compaction, chat_composer, chat_dock, chat_field, chat_footer, chat_meter, chat_notice,
-    chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder,
-    chat_state, chat_state_aside, chat_state_part, folded_body, minimap_preview, minimap_tick,
-    person_said, spaced_row, status_lane, thought_row, within_work, work_line, work_rail,
+    ActionTone, CHAT_MEASURE, CallLine, CallMark, DiffSign, Kept, MINIMAP_GUTTER, RowGap,
+    USER_FOLD_HEIGHT, UserRun, approval_answers, approval_card, approval_kept, approval_pattern,
+    call_detail, call_diff_card, call_read_card, call_shell_card, call_tool_card,
+    chat_command_drawer, chat_command_row, chat_compaction, chat_composer_card, chat_dock,
+    chat_field, chat_icon_action, chat_live_status, chat_measure, chat_meter, chat_notice,
+    chat_offline_banner, chat_queue_tray, chat_row, chat_rows, chat_scroll_to_end,
+    chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body, minimap_preview,
+    minimap_tick, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };
 pub use checklist::{Checklist, StepMark};
 pub use choices::{Choices, swatches};

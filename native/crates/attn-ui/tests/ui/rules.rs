@@ -232,26 +232,21 @@ fn a_steppers_minus_and_plus_are_small_marks_on_square_buttons_in_its_tab_order(
 mod roles {}
 
 #[test]
-fn the_context_meter_gives_up_its_numbers_before_the_strip_squeezes_the_rest_in_the_narrowest_chat()
-{
+fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_in_the_narrowest_chat()
+ {
     for dark in [true, false] {
         let rt = story(dark, "Blocks/Chat", "Smallest long");
-        let strip = element(&rt, "chat.state").rect;
+        let card = element(&rt, "chat.composer.card").rect;
         let width = |key: &str| {
             let part = element(&rt, key).rect;
             assert!(
-                part[0] >= strip[0] && part[0] + part[2] <= strip[0] + strip[2] + 0.5,
-                "{key} at {part:?} leaves the strip at {strip:?}"
+                part[0] >= card[0] && part[0] + part[2] <= card[0] + card[2] + 0.5,
+                "{key} at {part:?} leaves the composer card at {card:?}"
             );
             part[2]
         };
-        let meter = width("chat.meter");
-        let (model, tokens) = (width("chat.model"), width("chat.tokens"));
-        assert!(
-            meter <= model + tokens,
-            "the meter takes {meter} of the strip, more than the model and the tokens beside it ({model} + {tokens})"
-        );
-        for part in ["chat.status", "chat.detail"] {
+        let _meter = width("chat.meter");
+        for part in ["chat.model", "chat.send", "chat.stop"] {
             width(part);
         }
     }

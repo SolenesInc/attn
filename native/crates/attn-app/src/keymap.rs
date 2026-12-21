@@ -61,7 +61,6 @@ pub enum ScopedCommand {
     ChatModel,
     ChatEffort,
     ChatStash,
-    ChatDetail,
     ChatDeleteStash,
     AsksSend,
     AsksNextTab,
@@ -178,12 +177,6 @@ const SCOPED_BINDINGS: &[(CommandScope, ScopedCommand, &str, &str)] = &[
         ScopedCommand::ChatStash,
         "mod+s",
         "mod+s",
-    ),
-    (
-        CommandScope::Chat,
-        ScopedCommand::ChatDetail,
-        "mod+alt+v",
-        "mod+alt+v",
     ),
     (
         CommandScope::Chat,

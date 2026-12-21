@@ -395,3 +395,69 @@ pub(crate) fn on_rail(e: El, ink: rune::Color) -> El {
     e.pl(RAIL + Space::S12.pt())
         .border_sides([0.0, 0.0, 0.0, RAIL], ink)
 }
+
+/// Syntax-highlighted non-wrapping code block text on the document code scale, selectable.
+pub(crate) fn code_text(
+    source: String,
+    lang: Option<&str>,
+    ink: rune::Color,
+    t: &crate::Tokens,
+) -> El {
+    let spans = lang
+        .map(|l| {
+            let found = rune_kit::syntax::highlight(Some(l), &source);
+            crate::colors::syntax(t.dark).spans(&found, 0)
+        })
+        .unwrap_or_default();
+    rune::rich(source, spans)
+        .font(super::Reading::Code.style())
+        .color(ink)
+        .exact_lines()
+        .nowrap()
+        .selectable(true)
+        .selection_color(crate::kit(t).selection())
+}
+
+/// Non-wrapping syntax-highlighted mono line (e.g. a shell command or diff line).
+pub(crate) fn code_line(
+    source: String,
+    lang: Option<&str>,
+    ink: rune::Color,
+    t: &crate::Tokens,
+) -> El {
+    let spans = lang
+        .map(|l| {
+            let found = rune_kit::syntax::highlight(Some(l), &source);
+            crate::colors::syntax(t.dark).spans(&found, 0)
+        })
+        .unwrap_or_default();
+    rune::rich(source, spans)
+        .font(style(Type::Mono))
+        .color(ink)
+        .exact_lines()
+        .nowrap()
+        .selectable(true)
+        .selection_color(crate::kit(t).selection())
+}
+
+/// Right-aligned line numbers matching [`code_text`] line metrics, skipped by copy/a11y.
+pub(crate) fn line_numbers(numbers: String, ink: rune::Color) -> El {
+    rune::text(numbers)
+        .font(super::Reading::Code.style())
+        .color(ink)
+        .exact_lines()
+        .align(rune::Align::End)
+        .a11y_hidden()
+}
+
+/// Rich text input palette tuned to attn's tokens.
+pub(crate) fn composer_rich_style(t: &crate::Tokens) -> rune::edit::RichStyle {
+    rune::edit::RichStyle {
+        code_fg: Some(t.text_primary),
+        code_bg: t.bg_elevated,
+        code_block_bg: t.bg_elevated.alpha(0.6),
+        link: t.accent,
+        quote_bar: t.accent.alpha(0.5),
+        marker: Some(t.accent.alpha(0.7)),
+    }
+}

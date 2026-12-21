@@ -98,7 +98,6 @@ use rune::{AppSpec, KeyPlatform, MenuItem, Shortcut, Titlebar, Tx};
 
 pub use action::{Action, Category, Resize};
 pub use calendar::{HourCycle, use_hour_cycle};
-pub use chat::DetailPreset;
 pub use cold::LastProfile;
 pub use deep_link::open_link;
 pub use dispatch::dispatch;

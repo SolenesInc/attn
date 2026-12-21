@@ -6,12 +6,12 @@
 use rune::{Cx, El, Playground, Story, col};
 
 use crate::blocks::{
-    CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, approval_answers, approval_card,
-    call_detail, chat_compaction, chat_composer, chat_dock, chat_field, chat_footer, chat_meter,
-    chat_notice, chat_queue_tray, chat_row, chat_rows, chat_stash_drawer, chat_stash_row,
-    chat_stash_shoulder, chat_state, chat_state_aside, chat_state_part, folded_body,
-    minimap_preview, minimap_tick, person_said, spaced_row, status_lane, thought_row, within_work,
-    work_line, work_rail,
+    ActionTone, CallLine, CallMark, DiffSign, Kept, RowGap, Setup, UserRun, approval_answers,
+    approval_card, call_diff_card, chat_compaction, chat_composer_card, chat_dock, chat_field,
+    chat_icon_action, chat_live_status, chat_measure, chat_meter, chat_notice, chat_queue_tray,
+    chat_row, chat_rows, chat_stash_drawer, chat_stash_row, chat_stash_shoulder, folded_body,
+    minimap_preview, minimap_tick, person_said, spaced_row, thought_row, within_work, work_line,
+    work_rail,
 };
 use crate::colors::scheme_for;
 use crate::system::{Button, Look, Size, Type, keys_hint, words};
@@ -208,7 +208,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
         ))
         .child(spaced_row(
             chat_row(
-                thought_row(false, false, "Thought · 3s".to_owned(), None, &t),
+                thought_row(
+                    false,
+                    false,
+                    "Thought · 3s".to_owned(),
+                    Some("Checking parser bounds before editing src/parser.rs".to_owned()),
+                    None,
+                    &t,
+                ),
                 false,
                 &t,
             )
@@ -259,13 +266,16 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
                         Some(true),
                         None,
                     ))
-                    .child(call_detail(
+                    .child(call_diff_card(
+                        "src/parser.rs".to_owned(),
+                        (Some(2), Some(1)),
                         change,
                         if s.cut { Kept::Start } else { Kept::Whole },
                         Some((
                             "edited src/parser.rs".to_owned(),
                             if s.cut { Kept::End } else { Kept::Whole },
                         )),
+                        None,
                         &t,
                     )),
                 true,
@@ -364,27 +374,14 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             said("Fixed: the loop now reads to the end of the input."),
             RowGap::None,
         ));
-    let lane = status_lane("chat.status_lane", Some("Working…".to_owned()), &t).w(s.width.points());
-    let strip = chat_state(
-        "chat.state",
-        vec![chat_state_part(
-            "chat.status",
-            "Working for 16s".to_owned(),
-            t.state_working,
-        )],
-        vec![
-            button("Compact", "chat.detail", Look::Quiet),
-            chat_state_aside("chat.model", "Opus 5.5 · high".to_owned(), &t),
-            chat_meter(
-                "chat.meter",
-                (0.82, Some(0.95)),
-                "212k / 258k".to_owned(),
-                &t,
-            ),
-            chat_state_aside("chat.tokens", "48.2k tokens".to_owned(), &t),
-        ],
+    let status = chat_live_status(
+        "chat.status",
+        "Working for 16s".to_owned(),
+        t.state_working,
+        true,
         &t,
-    );
+    )
+    .w(s.width.points());
     let width = s.width.points();
     let queued = chat_queue_tray(
         "chat.queue_tray",
@@ -433,21 +430,41 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
             chat_stash_shoulder(button("Stash · 2", "chat.stash_badge", Look::Quiet)),
             stash,
             queued,
-            chat_composer(
+            chat_composer_card(
                 chat_field(&rune::TextEdit::default(), "Message the chat", &t).key("chat.composer"),
-                &t,
-            ),
-            chat_footer(
-                Some(words(
-                    "Claude › Opus 5.5 · high".to_owned(),
-                    Type::Small,
-                    t.text_secondary,
+                Some(
+                    words("Opus 5.5 · high".to_owned(), Type::Small, t.text_secondary)
+                        .key("chat.model")
+                        .single_line()
+                        .truncate()
+                        .shrink()
+                        .min_w(0.0),
+                ),
+                Some(chat_meter(
+                    "chat.meter",
+                    (0.82, Some(0.95)),
+                    "212k / 258k".to_owned(),
+                    &t,
                 )),
                 vec![
-                    button("Queue", "chat.send", Look::Primary),
-                    button("Stop", "chat.stop", Look::Plain),
+                    chat_icon_action(
+                        "chat.send",
+                        &crate::icon::QUEUE_ADD,
+                        "Queue",
+                        ActionTone::Primary,
+                        &t,
+                    ),
+                    chat_icon_action(
+                        "chat.stop",
+                        &crate::icon::STOP_SOLID,
+                        "Stop",
+                        ActionTone::Danger,
+                        &t,
+                    ),
                 ],
-            ),
+                &t,
+            )
+            .key("chat.composer.card"),
         ],
         &t,
     );
@@ -464,9 +481,8 @@ fn chat(s: &Chats, cx: &mut Cx<Chats>) -> El {
     col()
         .key("chat.stage")
         .fill(t.bg_tile)
-        .child(rows)
-        .child(lane)
-        .child(strip.w(width))
+        .child(chat_measure(rows).w(width))
+        .child(status)
         .child(writing.w(width))
         .child(minimap_sample)
 }

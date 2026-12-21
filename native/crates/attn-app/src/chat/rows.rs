@@ -1,15 +1,22 @@
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use attn_client::{Row, RowKind};
-use attn_ui::Tokens;
 use attn_ui::blocks::{
-    CallLine, CallMark, DiffSign, Kept, call_detail, chat_compaction, chat_notice, chat_row,
+    CHAT_MEASURE, CallLine, CallMark, DiffSign, Kept, call_detail, call_diff_card, call_read_card,
+    call_shell_card, call_tool_card, chat_compaction, chat_measure, chat_notice, chat_row,
     folded_body, person_said, spaced_row, thought_row, within_work, work_line, work_rail,
 };
 use attn_ui::system::{Button, Look, Size};
-use rune::{El, Tx, col, memo};
+use attn_ui::{GlyphButton, Tokens, glyph};
+use rune::{El, Tx, col, memo, row};
 use rune_kit::Markdown;
 use serde_json::Value;
 
 use crate::State;
+
+const MSG_COPY_INDEX: usize = usize::MAX;
+const CALL_COPY_INDEX: usize = usize::MAX - 1;
 
 pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Tokens) -> El {
     let Some(tile) = state.window.desk.chats.tiles.get(session) else {
@@ -45,18 +52,41 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
     let reason = (tile.reason.as_ref())
         .filter(|(key, _)| *key == item.key)
         .map(|(_, edit)| edit.clone());
+    let is_assistant = item.row.kind() == Some(RowKind::Assistant);
+    let viewport_w = tile
+        .viewport
+        .map_or(CHAT_MEASURE, |(w, _)| (w as f32 - 32.0).max(200.0));
+    let width_key = if is_assistant {
+        viewport_w.round() as u32
+    } else {
+        0
+    };
+    let view_id = format!("chat/{session}/{}", item.row.id());
+    let copied = state.readings.copied_in(&view_id);
+    let session_info = state
+        .facts
+        .sessions
+        .iter()
+        .find(|s| s.id == session)
+        .map(|s| {
+            (
+                s.directory.clone(),
+                s.host.clone().filter(|h| !h.is_empty()),
+            )
+        });
+    let ids = if is_assistant {
+        Some(state.terminals.known_ids().clone())
+    } else {
+        None
+    };
     let version = (
         item.revision,
-        open,
-        selected,
-        reading,
-        streaming_thought,
-        user_tall,
-        user_expanded,
-        is_anchor,
-        item.within.is_some(),
+        (open, selected, reading, streaming_thought),
+        (user_tall, user_expanded, is_anchor, item.within.is_some()),
         (card_selected, pick),
         made.clone(),
+        (width_key, copied),
+        ids.clone(),
         *t,
     );
     let (pane_owned, session_owned, key) = (pane.to_owned(), session.to_owned(), item.key.clone());
@@ -69,32 +99,46 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
         .strip_prefix(&format!("chat.{session_owned}."))
         .unwrap_or(&key)
         .to_owned();
+    let doc_dir = session_info
+        .as_ref()
+        .map(|(dir, _)| format!("{}/chat.md", dir.trim_end_matches('/')))
+        .unwrap_or_default();
+    let doc_host = session_info.and_then(|(_, host)| host);
+    let notebook_root = if doc_host.is_none() {
+        crate::notebook::notebook_root_for_path(&state.facts.settings, &doc_dir)
+    } else {
+        None
+    };
     let draw = || {
-        let drawn = chat_row(
-            row_of(
-                &RowCtx {
-                    pane: &pane_owned,
-                    session: &session_owned,
-                    key: &key,
-                    row: &item.row,
-                    open,
-                    reading,
-                    streaming_thought,
-                    user_tall,
-                    user_expanded,
-                    user_run,
-                    repeat,
-                    combined_ms,
-                    card_selected,
-                    pick,
-                    made: made.as_ref(),
-                    reason: reason.as_ref(),
-                },
-                t,
-            ),
-            selected,
+        let drawn = row_of(
+            &RowCtx {
+                pane: &pane_owned,
+                session: &session_owned,
+                key: &key,
+                view_id: &view_id,
+                doc_path: &doc_dir,
+                doc_host: doc_host.as_deref(),
+                notebook_root: notebook_root.as_deref(),
+                ids: ids.as_ref(),
+                row: &item.row,
+                open,
+                reading,
+                streaming_thought,
+                user_tall,
+                user_expanded,
+                user_run,
+                repeat,
+                combined_ms,
+                viewport_w,
+                copied,
+                card_selected,
+                pick,
+                made: made.as_ref(),
+                reason: reason.as_ref(),
+            },
             t,
         );
+        let drawn = chat_row(drawn, selected, t);
         let expandable = opens(&item.row);
         match within {
             Some(work_key) => {
@@ -115,7 +159,7 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                     .on_press_tx(move |s: &mut State, tx: &mut Tx| {
                         super::collapse_work(s, &pane_owned, &session_owned, &work_key, tx)
                     });
-                let wrapped = within_work(rail, drawn, gap);
+                let wrapped = chat_measure(within_work(rail, drawn, gap));
                 if expandable {
                     wrapped.expanded(open)
                 } else {
@@ -123,7 +167,12 @@ pub(super) fn build(state: &State, pane: &str, session: &str, i: usize, t: &Toke
                 }
             }
             None => {
-                let spaced = spaced_row(drawn, gap);
+                let framed = if is_assistant {
+                    drawn
+                } else {
+                    chat_measure(drawn)
+                };
+                let spaced = spaced_row(framed, gap);
                 let spaced = if expandable {
                     let (session_press, key_press) = (session_owned.clone(), key.clone());
                     spaced
@@ -179,6 +228,11 @@ struct RowCtx<'a> {
     pane: &'a str,
     session: &'a str,
     key: &'a str,
+    view_id: &'a str,
+    doc_path: &'a str,
+    doc_host: Option<&'a str>,
+    notebook_root: Option<&'a str>,
+    ids: Option<&'a crate::terminal::Known>,
     row: &'a Row,
     open: bool,
     reading: Unfolding,
@@ -188,10 +242,44 @@ struct RowCtx<'a> {
     user_run: attn_ui::blocks::UserRun,
     repeat: usize,
     combined_ms: Option<f64>,
+    viewport_w: f32,
+    copied: Option<usize>,
     card_selected: bool,
     pick: Option<usize>,
     made: Option<&'a super::approval::Made>,
     reason: Option<&'a rune::TextEdit>,
+}
+
+fn copy_icon_button(
+    source: String,
+    view_id: &str,
+    index: usize,
+    copied: Option<usize>,
+    label: &'static str,
+    hover_reveal: bool,
+    t: &Tokens,
+) -> El {
+    let done = copied == Some(index);
+    let (mark, help) = if done {
+        (glyph::CHECK, "Copied!")
+    } else {
+        (glyph::COPY, label)
+    };
+    let view = view_id.to_owned();
+    let btn = GlyphButton::new(mark, help)
+        .help(help)
+        .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+            tx.copy(source.clone());
+            state.readings.copied(&view, index, tx);
+        })
+        .build(attn_ui::kit(t));
+    if done {
+        btn.color(t.success)
+    } else if hover_reveal {
+        btn.group_opacity(0.0, 1.0)
+    } else {
+        btn
+    }
 }
 
 fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
@@ -200,7 +288,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
         Some(RowKind::User) => {
             let session_measure = ctx.session.to_owned();
             let key_measure = ctx.key.to_owned();
-            let body = markdown(text(value, "text"), false, t).on_layout_tx(
+            let body = note_markdown(text(value, "text"), false, t.text_primary, t).on_layout_tx(
                 move |s: &mut State, [_, _, _, h], tx: &mut Tx| {
                     super::record_user_height(s, &session_measure, &key_measure, h, tx)
                 },
@@ -224,8 +312,25 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             person_said(folded_body(body, folded), ctx.user_run, toggle, t)
         }
         Some(RowKind::Assistant) => {
+            let src = text(value, "text");
             let streaming = value.get("streaming").and_then(Value::as_bool) == Some(true);
-            markdown(text(value, "text"), streaming, t)
+            let body = assistant_markdown(ctx, src, streaming, t);
+            if streaming || src.trim().is_empty() {
+                body
+            } else {
+                let copy = copy_icon_button(
+                    src.to_owned(),
+                    ctx.view_id,
+                    MSG_COPY_INDEX,
+                    ctx.copied,
+                    "Copy message",
+                    true,
+                    t,
+                )
+                .key(format!("tile.{}.chat.copy.{}", ctx.pane, ctx.row.id()));
+                let bar = chat_measure(row().w_full().justify_end().child(copy));
+                col().w_full().hover_group().child(body).child(bar)
+            }
         }
         Some(RowKind::Reasoning) => reasoning(value, ctx.open, ctx.streaming_thought, t),
         Some(RowKind::Call) if ctx.row.waits() => super::approval::card(
@@ -236,6 +341,7 @@ fn row_of(ctx: &RowCtx<'_>, t: &Tokens) -> El {
             t,
         ),
         Some(RowKind::Call) => call(
+            ctx,
             value,
             opens(ctx.row).then_some(ctx.open),
             (ctx.repeat, ctx.combined_ms),
@@ -299,21 +405,197 @@ fn reasoning(value: &Value, open: bool, streaming: bool, t: &Tokens) -> El {
     } else {
         "Thought".to_owned()
     };
+    let preview = thought
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_owned);
     let show_body = (open || streaming) && !thought.is_empty();
-    let body = show_body.then(|| chat_notice(thought, t.text_tertiary));
-    thought_row(open, streaming, lead, body, t)
+    let body = show_body.then(|| note_markdown(thought, streaming, t.text_secondary, t));
+    thought_row(open, streaming, lead, preview, body, t)
 }
 
-fn markdown(source: &str, streaming: bool, t: &Tokens) -> El {
-    let style = attn_ui::system::note_style(t.text_primary, t);
+fn note_markdown(source: &str, streaming: bool, ink: rune::Color, t: &Tokens) -> El {
+    let style = attn_ui::system::note_style(ink, t);
     col().w_full().child(
         Markdown::new(source.to_owned())
             .streaming(streaming)
+            .selectable(true)
+            .smart_punctuation(true)
             .render(&style),
     )
 }
 
+fn assistant_markdown(ctx: &RowCtx<'_>, source: &str, streaming: bool, t: &Tokens) -> El {
+    let style = attn_ui::system::laid_out(
+        crate::markdown::look(t),
+        Some(CHAT_MEASURE),
+        Some(ctx.viewport_w),
+    );
+    let doc = crate::markdown::Document {
+        path: ctx.doc_path.to_owned(),
+        session: Some(ctx.session.to_owned()),
+        away: ctx.doc_host.map(|h| crate::markdown::Away {
+            host: Some(h.to_owned()),
+            name: h.to_owned(),
+        }),
+        view: ctx.view_id.to_owned(),
+        opens_seed: None,
+        seed: None,
+        part: None,
+        ids: ctx.ids.cloned().unwrap_or_default(),
+        placed: Vec::new(),
+        notebook_root: ctx.notebook_root.map(str::to_owned),
+        tile: None,
+    };
+    let bars = format!("{}.", ctx.view_id.replace('/', "."));
+    let view = ctx.view_id.to_owned();
+    let copied = ctx.copied;
+    let tok = *t;
+    let md = Markdown::new(source.to_owned())
+        .streaming(streaming)
+        .selectable(true)
+        .smart_punctuation(true)
+        .scroll_wide(true)
+        .code_frame(move |card, frame| {
+            crate::markdown::with_copy(card, frame, &view, copied, &tok)
+        });
+    let md = crate::markdown::diagrams(md, bars, t);
+    let md = crate::markdown::linked(md, doc, Rc::new(HashMap::new()), t);
+    col().w_full().child(md.style(style).build(attn_ui::kit(t)))
+}
+
+fn parse_mcp(raw: &str) -> Option<(String, String)> {
+    let rest = raw.strip_prefix("mcp__")?;
+    let (server, tool) = rest.split_once("__")?;
+    if server.is_empty() || tool.is_empty() {
+        return None;
+    }
+    Some((server.to_owned(), tool.to_owned()))
+}
+
+fn call_presentation(value: &Value, status: &str) -> (&'static rune::Icon, String, Option<String>) {
+    let kind = text(value, "kind");
+    let name = text(value, "name");
+    let raw_subject = value
+        .get("subject")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty());
+    if let Some((server, tool)) = parse_mcp(name).or_else(|| raw_subject.and_then(parse_mcp)) {
+        let held = super::approval::held_back(value);
+        return (&attn_ui::icon::PLUG, held.unwrap_or(server), Some(tool));
+    }
+    let verb_text = super::approval::held_back(value).unwrap_or_else(|| {
+        if kind == "other" && (name.is_empty() || name.eq_ignore_ascii_case("other")) {
+            "Tool".to_owned()
+        } else {
+            verb(kind, name, status)
+        }
+    });
+    (kind_icon(kind), verb_text, raw_subject.map(str::to_owned))
+}
+
+fn redundant_summary(summary: &str, verb: &str, name: &str, subject: Option<&str>) -> bool {
+    let s = summary.trim();
+    if s.is_empty() {
+        return true;
+    }
+    let Some(subj) = subject.map(str::trim).filter(|sub| !sub.is_empty()) else {
+        return s.eq_ignore_ascii_case(verb) || s.eq_ignore_ascii_case(name);
+    };
+    if s.eq_ignore_ascii_case(subj) {
+        return true;
+    }
+    let lower_s = s.to_ascii_lowercase();
+    let lower_subj = subj.to_ascii_lowercase();
+    if lower_s == format!("{} {lower_subj}", verb.to_ascii_lowercase())
+        || lower_s == format!("{} {lower_subj}", name.to_ascii_lowercase())
+    {
+        return true;
+    }
+    if let Some((first, rest)) = lower_s.split_once(' ')
+        && rest.trim() == lower_subj
+        && matches!(
+            first,
+            "read"
+                | "reading"
+                | "edit"
+                | "edited"
+                | "editing"
+                | "write"
+                | "wrote"
+                | "writing"
+                | "run"
+                | "ran"
+                | "running"
+        )
+    {
+        return true;
+    }
+    false
+}
+
+fn split_numbered_read(raw: &str) -> (Option<String>, String) {
+    let lines: Vec<&str> = raw.lines().collect();
+    if lines.is_empty() {
+        return (None, String::new());
+    }
+    let mut parsed: Vec<(String, &str)> = Vec::with_capacity(lines.len());
+    let mut matched = 0usize;
+    let mut non_empty = 0usize;
+    for line in &lines {
+        if line.is_empty() {
+            parsed.push((String::new(), ""));
+            continue;
+        }
+        non_empty += 1;
+        let trimmed = line.trim_start();
+        let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits_len > 0 {
+            let num = &trimmed[..digits_len];
+            let after = &trimmed[digits_len..];
+            if let Some(code) = after.strip_prefix('→').or_else(|| after.strip_prefix('\t')) {
+                parsed.push((num.to_owned(), code));
+                matched += 1;
+                continue;
+            }
+            if let Some(rest) = after.strip_prefix("  ") {
+                let code = rest.strip_prefix(' ').unwrap_or(rest);
+                parsed.push((num.to_owned(), code));
+                matched += 1;
+                continue;
+            }
+        }
+        parsed.push((String::new(), line));
+    }
+    if non_empty > 0 && matched * 5 >= non_empty * 4 {
+        let nums = parsed
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let code = parsed
+            .iter()
+            .map(|(_, c)| *c)
+            .collect::<Vec<_>>()
+            .join("\n");
+        (Some(nums), code)
+    } else {
+        (None, raw.to_owned())
+    }
+}
+
+fn format_json_if_valid(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+        return None;
+    }
+    let val: Value = serde_json::from_str(trimmed).ok()?;
+    serde_json::to_string_pretty(&val).ok()
+}
+
 fn call(
+    ctx: &RowCtx<'_>,
     value: &Value,
     opens: Option<bool>,
     (repeat, combined_ms): (usize, Option<f64>),
@@ -321,19 +603,21 @@ fn call(
     t: &Tokens,
 ) -> El {
     let status = text(value, "status");
+    let kind = text(value, "kind");
+    let name = text(value, "name");
     let over = status != "running";
     let diff = value.get("diff");
+    let (icon_glyph, verb_text, subject) = call_presentation(value, status);
+    let summary_text = summary(value, &verb_text, name, subject.as_deref());
+    let added = diff.and_then(|d| d.get("added")).and_then(Value::as_i64);
+    let removed = diff.and_then(|d| d.get("removed")).and_then(Value::as_i64);
     let line = CallLine {
-        kind: kind_icon(text(value, "kind")),
-        verb: super::approval::held_back(value)
-            .unwrap_or_else(|| verb(text(value, "kind"), text(value, "name"), status)),
-        subject: value
-            .get("subject")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        summary: summary(value),
-        added: diff.and_then(|d| d.get("added")).and_then(Value::as_i64),
-        removed: diff.and_then(|d| d.get("removed")).and_then(Value::as_i64),
+        kind: icon_glyph,
+        verb: verb_text.clone(),
+        subject: subject.clone(),
+        summary: summary_text,
+        added,
+        removed,
         repeat: (repeat > 1).then_some(repeat),
         took: over
             .then(|| combined_ms.or_else(|| value.get("ms").and_then(Value::as_f64)))
@@ -357,9 +641,8 @@ fn call(
     if opens != Some(true) {
         return line;
     }
-    let change = diff
-        .and_then(|d| d.get("patch"))
-        .and_then(Value::as_str)
+    let patch_text = diff.and_then(|d| d.get("patch")).and_then(Value::as_str);
+    let change: Vec<(DiffSign, String)> = patch_text
         .map(|patch| {
             patch
                 .lines()
@@ -367,7 +650,7 @@ fn call(
                 .collect()
         })
         .unwrap_or_default();
-    let output_keeps = if text(value, "kind") == "execute" {
+    let output_keeps = if kind == "execute" {
         Kept::End
     } else {
         Kept::Start
@@ -376,19 +659,92 @@ fn call(
         let printed = output.get("text").and_then(Value::as_str)?.to_owned();
         Some((printed, kept(output, output_keeps)))
     });
-    col().w_full().child(line).child(call_detail(
-        change,
-        diff.map_or(Kept::Whole, |diff| kept(diff, Kept::Start)),
-        output,
-        t,
-    ))
+    let detail = if !change.is_empty() {
+        let path = subject.clone().unwrap_or_else(|| name.to_owned());
+        let copy = patch_text.map(|p| {
+            copy_icon_button(
+                p.to_owned(),
+                ctx.view_id,
+                CALL_COPY_INDEX,
+                ctx.copied,
+                "Copy diff",
+                false,
+                t,
+            )
+        });
+        call_diff_card(
+            path,
+            (added, removed),
+            change,
+            diff.map_or(Kept::Whole, |diff| kept(diff, Kept::Start)),
+            output,
+            copy,
+            t,
+        )
+    } else if kind == "execute" {
+        let cmd = subject.clone().unwrap_or_else(|| name.to_owned());
+        let copy_src = output
+            .as_ref()
+            .map(|(o, _)| format!("{cmd}\n{o}"))
+            .unwrap_or_else(|| cmd.clone());
+        let copy = Some(copy_icon_button(
+            copy_src,
+            ctx.view_id,
+            CALL_COPY_INDEX,
+            ctx.copied,
+            "Copy command and output",
+            false,
+            t,
+        ));
+        call_shell_card(cmd, output, copy, t)
+    } else if kind == "read"
+        && let Some((printed, out_kept)) = output
+    {
+        let path = subject.clone().unwrap_or_else(|| name.to_owned());
+        let (numbers, clean_code) = split_numbered_read(&printed);
+        let lang = rune_kit::syntax::lang_for_path(&path);
+        let copy = Some(copy_icon_button(
+            clean_code.clone(),
+            ctx.view_id,
+            CALL_COPY_INDEX,
+            ctx.copied,
+            "Copy file snippet",
+            false,
+            t,
+        ));
+        call_read_card(path, numbers, clean_code, lang, out_kept, copy, t)
+    } else if let Some((printed, out_kept)) = output {
+        let title = match &subject {
+            Some(sub) => format!("{verb_text} · {sub}"),
+            None => verb_text,
+        };
+        let (shown, lang) = match format_json_if_valid(&printed) {
+            Some(pretty) => (pretty, Some("json")),
+            None => (printed, None),
+        };
+        let copy = Some(copy_icon_button(
+            shown.clone(),
+            ctx.view_id,
+            CALL_COPY_INDEX,
+            ctx.copied,
+            "Copy output",
+            false,
+            t,
+        ));
+        call_tool_card(icon_glyph, title, shown, lang, out_kept, copy, t)
+    } else {
+        call_detail(Vec::new(), Kept::Whole, None, t)
+    };
+    col().w_full().child(line).child(detail)
 }
 
-fn summary(value: &Value) -> Option<String> {
-    let parts: Vec<String> = value
+fn summary(value: &Value, verb: &str, name: &str, subject: Option<&str>) -> Option<String> {
+    let raw = value
         .get("summary")
         .and_then(Value::as_str)
-        .map(str::to_owned)
+        .filter(|s| !redundant_summary(s, verb, name, subject))
+        .map(str::to_owned);
+    let parts: Vec<String> = raw
         .into_iter()
         .chain(did(value))
         .chain(super::approval::answered(value).map(str::to_owned))
@@ -405,23 +761,27 @@ fn kept(body: &Value, cut: Kept) -> Kept {
 }
 
 pub(super) fn sign(line: &str) -> DiffSign {
-    match line.as_bytes().first() {
-        Some(b'+') => DiffSign::Added,
-        Some(b'-') => DiffSign::Removed,
-        _ => DiffSign::Kept,
+    if line.starts_with("@@") {
+        DiffSign::Hunk
+    } else if line.starts_with('+') && !line.starts_with("+++") {
+        DiffSign::Added
+    } else if line.starts_with('-') && !line.starts_with("---") {
+        DiffSign::Removed
+    } else {
+        DiffSign::Kept
     }
 }
 
 fn kind_icon(kind: &str) -> &'static rune::Icon {
     match kind {
-        "read" => &attn_ui::icon::FILE,
+        "read" => &attn_ui::icon::EYE,
         "edit" => &attn_ui::icon::PENCIL,
         "execute" => &attn_ui::icon::TERMINAL,
         "search" => &attn_ui::icon::SEARCH,
         "fetch" => &attn_ui::icon::BROWSER,
         "agent" => &attn_ui::icon::AGENT,
         "plan" => &attn_ui::icon::PLAN,
-        _ => &attn_ui::icon::COMMANDS,
+        _ => &attn_ui::icon::PLUG,
     }
 }
 

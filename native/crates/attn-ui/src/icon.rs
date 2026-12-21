@@ -271,6 +271,48 @@ outline!(
     r#"<rect x="3.5" y="3.5" width="9" height="9" rx="2"/>"#
 );
 outline!(
+    STOP_SOLID,
+    16.0,
+    "1.5",
+    r#"<rect x="4.2" y="4.2" width="7.6" height="7.6" rx="1.5" fill="currentColor" stroke="none"/>"#
+);
+outline!(
+    ARROW_UP,
+    16.0,
+    "1.8",
+    r#"<path d="M8 12.6V3.4"/><path d="M4.2 7.2 8 3.4l3.8 3.8"/>"#
+);
+outline!(
+    PLAY,
+    16.0,
+    "1.5",
+    r#"<path d="M5.2 3.2 12.8 8 5.2 12.8Z" fill="currentColor" stroke="none"/>"#
+);
+outline!(
+    QUEUE_ADD,
+    16.0,
+    "1.5",
+    r#"<path d="M2.5 4.2h8.5M2.5 8h6M2.5 11.8h6M12.2 8.2v5M9.7 10.7h5"/>"#
+);
+outline!(
+    BRAIN,
+    16.0,
+    "1.35",
+    r#"<path d="M8 3.4a2.4 2.4 0 0 0-4.4 1.3 2.4 2.4 0 0 0-.4 4.3 2.4 2.4 0 0 0 2.4 3.4h.4A2 2 0 0 0 8 10.5Z"/><path d="M8 3.4a2.4 2.4 0 0 1 4.4 1.3 2.4 2.4 0 0 1 .4 4.3 2.4 2.4 0 0 1-2.4 3.4H10A2 2 0 0 1 8 10.5Z"/>"#
+);
+outline!(
+    PLUG,
+    16.0,
+    "1.4",
+    r#"<path d="M6 2.2v3.3M10 2.2v3.3M4.4 5.5h7.2v2.3a3.6 3.6 0 0 1-7.2 0Z"/><path d="M8 11.4V14"/>"#
+);
+outline!(
+    SLASH,
+    16.0,
+    "1.4",
+    r#"<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/><path d="M9.6 5.2 6.4 10.8"/>"#
+);
+outline!(
     COPY,
     16.0,
     "1.4",
@@ -574,6 +616,13 @@ pub fn named(name: &str) -> Option<&'static Icon> {
         "main-branch" => &MAIN_BRANCH,
         "branch" => &BRANCH,
         "stop" => &STOP,
+        "stop-solid" => &STOP_SOLID,
+        "arrow-up" => &ARROW_UP,
+        "play" => &PLAY,
+        "queue-add" => &QUEUE_ADD,
+        "brain" => &BRAIN,
+        "plug" => &PLUG,
+        "slash" => &SLASH,
         "copy" => &COPY,
         "download" => &DOWNLOAD,
         "machine" => &MACHINE,

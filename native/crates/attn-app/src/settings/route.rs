@@ -1367,7 +1367,7 @@ fn trigger(
     let said = chip_words(state, &value, &rules, &target.id);
     let key = target.chip_key();
     let unset = view.effective.is_empty();
-    let content = chip_content(&said, t);
+    let content = chip_content(&said, false, t);
     let recommended = (field && view.above_tier)
         .then_some(rules.tier)
         .flatten()
@@ -1392,8 +1392,8 @@ fn trigger(
     Some((trigger, recommended))
 }
 
-pub(crate) fn compact_chip(said: &ChipWords, target: Target, label: &str, t: &Tokens) -> Control {
-    Trigger::new(target.chip_key(), label, chip_content(said, t))
+pub(crate) fn chat_chip(said: &ChipWords, target: Target, label: &str, t: &Tokens) -> Control {
+    Trigger::new(target.chip_key(), label, chip_content(said, true, t))
         .look(TriggerLook::Quiet)
         .size(system::Size::Compact)
         .value(said.said.summary())
@@ -1413,7 +1413,7 @@ fn pressed(target: Target) -> impl Fn(&mut State, &mut Tx) + 'static {
     }
 }
 
-fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
+fn chip_content(chip: &ChipWords, omit_harness_with_mark: bool, t: &Tokens) -> El {
     let said = &chip.said;
     let mut line = Inline::tight().min_w(0.0).items_center();
     if let Some(mark) = &chip.mark {
@@ -1423,7 +1423,13 @@ fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
             t.text_primary,
         ));
     }
-    line = line.child(words(said.name.clone(), Type::Body, t.text_primary));
+    let show_harness = !(omit_harness_with_mark
+        && chip.mark.is_some()
+        && said.setup.is_none()
+        && said.model.is_some());
+    if show_harness {
+        line = line.child(words(said.name.clone(), Type::Body, t.text_primary));
+    }
     if let Some(setup) = said.setup {
         return line
             .child(words("·", Type::Body, t.text_tertiary))
@@ -1431,7 +1437,10 @@ fn chip_content(chip: &ChipWords, t: &Tokens) -> El {
             .a11y_hidden();
     }
     if let Some(model) = &said.model {
-        line = line.child(words("›", Type::Body, t.text_tertiary)).child(
+        if show_harness {
+            line = line.child(words("›", Type::Body, t.text_tertiary));
+        }
+        line = line.child(
             words(
                 model.clone(),
                 Type::Body,
