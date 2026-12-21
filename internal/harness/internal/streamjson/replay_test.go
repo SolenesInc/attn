@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -337,8 +338,7 @@ func TestEveryAttnChatRecordingRunsThroughTheMapper(t *testing.T) {
 
 var (
 	agentIDs = regexp.MustCompile(string(session) + `-[0-9a-f]{8}`)
-	modelIDs = regexp.MustCompile(`model/[0-9a-f]{16}`)
-	endLines = regexp.MustCompile(`((?:end|m)/agent[0-9]+(?:/after)?)/[0-9]+`)
+	modelIDs = regexp.MustCompile(`^model/[0-9a-f]{16}$`)
 	times    = regexp.MustCompile(`"(at|started|ended)":[0-9]+`)
 )
 
@@ -347,24 +347,63 @@ var (
 func timeline(t *testing.T, entries []chatlog.Entry) []string {
 	t.Helper()
 	agents := map[string]string{}
+	maskAgent := func(s string) string {
+		return agentIDs.ReplaceAllStringFunc(s, func(id string) string {
+			if _, ok := agents[id]; !ok {
+				agents[id] = fmt.Sprint("agent", len(agents))
+			}
+			return agents[id]
+		})
+	}
 	var out []string
 	for _, e := range entries {
 		data, err := json.Marshal(e.Data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		line := fmt.Sprintf("%s %T %s", e.ID, e.Data, data)
-		line = agentIDs.ReplaceAllStringFunc(line, func(id string) string {
-			if _, ok := agents[id]; !ok {
-				agents[id] = fmt.Sprint("agent", len(agents))
-			}
-			return agents[id]
-		})
-		line = modelIDs.ReplaceAllString(line, "model/pick")
-		line = endLines.ReplaceAllString(line, "$1/line")
-		out = append(out, times.ReplaceAllString(line, `"$1":0`))
+		id := maskEntryID(maskAgent(e.ID))
+		body := times.ReplaceAllString(maskAgent(string(data)), `"$1":0`)
+		out = append(out, fmt.Sprintf("%s %T %s", id, e.Data, body))
 	}
 	return out
+}
+
+func maskEntryID(id string) string {
+	if modelIDs.MatchString(id) {
+		return "model/pick"
+	}
+	parts := strings.Split(id, "/")
+	if len(parts) < 3 || parts[0] == "c" {
+		return id
+	}
+	agentAt := slices.IndexFunc(parts[1:], isAgentPart)
+	if agentAt < 0 {
+		return id
+	}
+	for i := agentAt + 2; i < len(parts); i++ {
+		if allDigits(parts[i]) {
+			parts[i] = "line"
+			return strings.Join(parts, "/")
+		}
+	}
+	return id
+}
+
+func isAgentPart(part string) bool {
+	rest, ok := strings.CutPrefix(part, "agent")
+	return ok && allDigits(rest)
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // TestEveryAttnChatRecordingCutAtEveryLineRunsAsUncut restarts attn's chat after each line the CLI writes, from what
@@ -404,13 +443,30 @@ func requireCutRunsAsUncut(t *testing.T, e corpus.Entry, s stand) {
 	t.Helper()
 	whole := newReplay(t, e, s)
 	whole.run()
-	want := timeline(t, whole.w.entries())
+	wholeEntries := whole.w.entries()
+	want := timeline(t, wholeEntries)
+	requireNoUnmaskedJournalOffsets(t, wholeEntries, want, whole.w.offsets)
 	s.gated = true
 	cut := newReplay(t, e, s)
 	cut.run()
 	sdkparity.Compare(t, *e.Recording, cut.worldText(cut.w.played(e.Recording.Meta)), sdkparity.ChatReplay)
-	if got := timeline(t, cut.w.entries()); !slices.Equal(got, want) {
+	cutEntries := cut.w.entries()
+	got := timeline(t, cutEntries)
+	requireNoUnmaskedJournalOffsets(t, cutEntries, got, cut.w.offsets)
+	if !slices.Equal(got, want) {
 		t.Errorf("cut at every line, the timeline is\n%s\nuncut it is\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func requireNoUnmaskedJournalOffsets(t *testing.T, entries []chatlog.Entry, lines []string, offsets map[int64]bool) {
+	t.Helper()
+	for i, e := range entries {
+		id, _, _ := strings.Cut(lines[i], " ")
+		for part := range strings.SplitSeq(id, "/") {
+			if n, err := strconv.ParseInt(part, 10, 64); err == nil && offsets[n] {
+				t.Errorf("timeline left journal offset %d unmasked in %q (raw id %q)", n, id, e.ID)
+			}
+		}
 	}
 }
 

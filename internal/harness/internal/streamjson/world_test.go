@@ -277,6 +277,7 @@ type world struct {
 	gate      *os.File
 	noClaude  bool
 	reports   *reports
+	offsets   map[int64]bool
 }
 
 // stand is the claude a world runs: a scenario's CLI script, or the player of its recording, with the files the
@@ -476,6 +477,10 @@ func (w *world) read(head chatlog.Head) journalRead {
 		if l.End > head.Journal.Offset {
 			break
 		}
+		if w.offsets == nil {
+			w.offsets = map[int64]bool{}
+		}
+		w.offsets[l.End] = true
 		switch l.Kind {
 		case chat.JournalFromAgent, chat.JournalUnterminated:
 			r.written++
