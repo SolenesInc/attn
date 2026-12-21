@@ -249,7 +249,7 @@ func (d *Daemon) armAttentionStop(session protocol.SessionID, view sessionmonito
 			a.mu.Lock()
 			delete(a.stops, session)
 			a.mu.Unlock()
-			current, _ := d.committedSessionView(session)
+			current, _ := d.sessionRuntimeView(session)
 			if current.State.V.Sequence == stopped && stoppedWithNoTurn(current, d.clock.Now()) {
 				d.attentionCheckpoint(session, attention.CheckpointStop)
 			}
@@ -300,7 +300,7 @@ func (d *Daemon) armAttentionElapsed(session protocol.SessionID, agent protocol.
 	}
 	timer := d.clock.AfterFuncAt(AttentionElapsedTimer, due, func() {
 		d.life.Do("attentionElapsed", func() {
-			current, _ := d.committedSessionView(session)
+			current, _ := d.sessionRuntimeView(session)
 			if elapsedCheckpointsApply(current, signals) && elapsedSince(current).Equal(silent) {
 				d.attentionCheckpoint(session, checkpoint)
 			}
@@ -328,7 +328,7 @@ func (d *Daemon) attentionFactChanged(event bus.Event) {
 	}
 	d.life.Go("attentionFactChange", func() {
 		for _, session := range touched {
-			if view, _ := d.committedSessionView(session); stoppedWithNoTurn(view, d.clock.Now()) {
+			if view, _ := d.sessionRuntimeView(session); stoppedWithNoTurn(view, d.clock.Now()) {
 				d.attentionCheckpoint(session, attention.CheckpointFactChange)
 			}
 		}
@@ -384,7 +384,7 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 	a.mu.Unlock()
 	facts := make([]bus.Event, len(marked))
 	for i, session := range marked {
-		facts[i] = bus.Event{Name: FactSessionStateChanged, Subject: string(session)}
+		facts[i] = d.sessionStateChangedEvent(session)
 	}
 	d.publishFacts(facts)
 	if !enabled {
@@ -395,7 +395,7 @@ func (d *Daemon) attentionSupervisorSettingChanged(enabled bool) {
 		if !d.attentionWatches(d.store.Get(id)) {
 			continue
 		}
-		view, _ := d.committedSessionView(id)
+		view, _ := d.sessionRuntimeView(id)
 		if !stoppedWithNoTurn(view, now) {
 			continue
 		}
@@ -416,7 +416,7 @@ func (d *Daemon) startAttentionCheckpoints() {
 			if !d.attentionWatches(session) {
 				continue
 			}
-			view, _ := d.committedSessionView(session.ID)
+			view, _ := d.sessionRuntimeView(session.ID)
 			d.resumeWait(session.ID, view)
 			d.resumeFinished(session.ID, view)
 			d.armAttentionElapsed(session.ID, session.Agent, view)
@@ -448,7 +448,7 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 		return
 	}
 	now := d.clock.Now()
-	view, hasView := d.committedSessionView(session)
+	view, hasView := d.sessionRuntimeView(session)
 	if !checkpoint.Elapsed() && !stoppedWithNoTurn(view, now) {
 		return
 	}
@@ -468,7 +468,7 @@ func (d *Daemon) attentionCheckpoint(session protocol.SessionID, checkpoint atte
 	if ctx.Err() != nil || !d.attentionWatches(d.store.Get(session)) {
 		return
 	}
-	currentView, _ := d.committedSessionView(session)
+	currentView, _ := d.sessionRuntimeView(session)
 	if attentionViewChanged(view, currentView) {
 		return
 	}

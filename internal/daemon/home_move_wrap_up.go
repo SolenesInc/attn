@@ -60,8 +60,15 @@ func (a moveAgent) waited() bool {
 	return false
 }
 
-func automationWorking(session *protocol.Session) bool {
-	return session.State == protocol.SessionStateWorking || session.State == protocol.SessionStateLaunching
+func automationWorkingState(state protocol.SessionState) bool {
+	return state == protocol.SessionStateWorking || state == protocol.SessionStateLaunching
+}
+
+func (d *Daemon) sessionAutomationWorking(session *protocol.Session) bool {
+	if view, ok := d.sessionRuntimeView(session.ID); ok {
+		return automationWorkingState(view.State.V.State)
+	}
+	return automationWorkingState(session.State)
 }
 
 func (d *Daemon) homeAgents() []moveAgent {
@@ -83,11 +90,15 @@ func (d *Daemon) homeAgents() []moveAgent {
 	provenance, _ := d.latestAutomationProvenance()
 	for _, session := range d.store.List("") {
 		run := provenance[session.ID]
-		if run == nil || protocol.Deref(run.Superseded) || !automationWorking(session) {
+		if run == nil || protocol.Deref(run.Superseded) || !d.sessionAutomationWorking(session) {
 			continue
 		}
+		since := session.StateSince
+		if view, ok := d.sessionRuntimeView(session.ID); ok && !view.State.V.Since.IsZero() {
+			since = string(protocol.NewTimestamp(view.State.V.Since))
+		}
 		agents = append(agents, moveAgent{
-			HomeMoveAgent: protocol.HomeMoveAgent{Kind: protocol.HomeMoveAgentKindAutomation, Name: run.DefinitionName, SessionID: session.ID, State: protocol.HomeMoveAgentStateRunning, Since: protocol.Ptr(session.StateSince)},
+			HomeMoveAgent: protocol.HomeMoveAgent{Kind: protocol.HomeMoveAgentKindAutomation, Name: run.DefinitionName, SessionID: session.ID, State: protocol.HomeMoveAgentStateRunning, Since: protocol.Ptr(since)},
 			profileID:     session.ProfileID, runID: run.RunID, automated: run.DefinitionID,
 		})
 	}
@@ -102,7 +113,7 @@ func wireAgents(agents []moveAgent) []protocol.HomeMoveAgent {
 	return wire
 }
 
-func (d *Daemon) followMoveAgents(agents []moveAgent) int {
+func (d *Daemon) followMoveAgents(agents []moveAgent, finished map[protocol.SessionID]bool) int {
 	waiting := 0
 	for i := range agents {
 		agent := &agents[i]
@@ -115,7 +126,7 @@ func (d *Daemon) followMoveAgents(agents []moveAgent) int {
 			switch session := d.profileStore(agent.profileID).GetSession(agent.SessionID); {
 			case session == nil:
 				agent.State = protocol.HomeMoveAgentStateStopped
-			case !automationWorking(session):
+			case finished[agent.SessionID] || !d.sessionAutomationWorking(session):
 				agent.State = protocol.HomeMoveAgentStateFinished
 			}
 		}
@@ -137,8 +148,17 @@ func (d *Daemon) wrapUpForMove(id string, steps *moveSteps) (wrappedUp, bool) {
 	d.homeMove.mu.Lock()
 	d.homeMove.wrapUp = wrap
 	d.homeMove.mu.Unlock()
+	var finishedMu sync.Mutex
+	finished := map[protocol.SessionID]bool{}
 	changed := make(chan struct{}, 1)
-	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactSessionStateChanged, FactSessionClosed, FactSessionUnregistered, FactSessionTerminated, FactSessionPTYExited}, func(bus.Event) {
+	unsubscribe := d.eventBus.Subscribe(bus.Filter{FactSessionStateChanged, FactSessionClosed, FactSessionUnregistered, FactSessionTerminated, FactSessionPTYExited}, func(ev bus.Event) {
+		if ev.Name == FactSessionStateChanged {
+			if payload, ok := decodeSessionRuntimeFact(ev); ok && !automationWorkingState(payload.Snapshot.State) {
+				finishedMu.Lock()
+				finished[protocol.SessionID(ev.Subject)] = true
+				finishedMu.Unlock()
+			}
+		}
 		select {
 		case changed <- struct{}{}:
 		default:
@@ -162,7 +182,13 @@ func (d *Daemon) wrapUpForMove(id string, steps *moveSteps) (wrappedUp, bool) {
 		steps.begin("wrap-up")
 	}
 	for !ended && len(agents) > 0 {
-		waiting := d.followMoveAgents(agents)
+		finishedMu.Lock()
+		snapshotFinished := make(map[protocol.SessionID]bool, len(finished))
+		for k, v := range finished {
+			snapshotFinished[k] = v
+		}
+		finishedMu.Unlock()
+		waiting := d.followMoveAgents(agents, snapshotFinished)
 		d.showWrapUp(id, agents)
 		steps.wait(wireAgents(agents))
 		if waiting == 0 {

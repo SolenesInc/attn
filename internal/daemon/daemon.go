@@ -3461,7 +3461,7 @@ func (d *Daemon) stopHookReported(msg *protocol.StopMessage) {
 	}
 	msg.TranscriptPath = d.resolveStopTranscriptPath(stopSession, reportedTranscriptPath)
 	if monitor != d.sessionMonitor(sessionID) {
-		msg.TranscriptPath = monitor.Snapshot().Conversation.V.TranscriptPath
+		msg.TranscriptPath = monitor.SessionFacts().Path
 	}
 	if reportedTranscriptPath != "" && msg.TranscriptPath != reportedTranscriptPath {
 		d.logf("handleStop: ignored transcript path for session=%s: reported=%s bound=%s", sessionID, reportedTranscriptPath, msg.TranscriptPath)
@@ -3569,6 +3569,10 @@ func cloneSession(session *protocol.Session) *protocol.Session {
 }
 
 func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Session {
+	return d.sessionForBroadcastWithView(session, nil)
+}
+
+func (d *Daemon) sessionForBroadcastWithView(session *protocol.Session, viewOverride *sessionmonitor.View) *protocol.Session {
 	dispatchers := d.gardenDispatchersBySession()
 	var parties parties
 	if session != nil {
@@ -3578,6 +3582,7 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 	}
 	decorated := d.sessionForBroadcastWithChiefOfStaff(
 		session,
+		viewOverride,
 		d.profileChiefs(),
 		d.delegatedFromChiefSessionIDs(),
 		d.crewMembersBySession(),
@@ -3613,6 +3618,7 @@ func (d *Daemon) sessionForBroadcast(session *protocol.Session) *protocol.Sessio
 
 func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	session *protocol.Session,
+	viewOverride *sessionmonitor.View,
 	chiefs map[string]protocol.SessionID,
 	delegatedFromChief map[protocol.SessionID]bool,
 	crewBySession map[protocol.SessionID]crew.Member,
@@ -3629,7 +3635,11 @@ func (d *Daemon) sessionForBroadcastWithChiefOfStaff(
 	if d.store != nil {
 		clone.TerminalExit = d.sessionExit(clone.ID)
 	}
-	d.decorateSessionWithMonitorState(clone)
+	if viewOverride != nil {
+		applyCommittedViewToSession(clone, *viewOverride)
+	} else {
+		d.decorateSessionWithMonitorState(clone)
+	}
 	d.decorateSessionWithSnooze(clone)
 	d.decorateChiefOfStaff(clone, chiefs)
 	d.decorateDelegatedFromChief(clone, delegatedFromChief)
@@ -3680,7 +3690,7 @@ func (d *Daemon) sessionsForBroadcast(sessions []*protocol.Session) []protocol.S
 	pushBells, _ := d.store.LiveAllPhonesSessionBells(d.clock.Now())
 	out := make([]protocol.Session, 0, len(sessions))
 	for _, session := range sessions {
-		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, chiefs, delegatedFromChief, crewBySession, botBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
+		if decorated := d.sessionForBroadcastWithChiefOfStaff(session, nil, chiefs, delegatedFromChief, crewBySession, botBySession, seedBySession, dispatcherBySession, routings, parties); decorated != nil {
 			decorated.DelegationRole = rolesBySession[decorated.ID]
 			decorated.Automation = bySession[decorated.ID]
 			decorated.AutomationsQueue = automationsQueueField(inAutomationsQueue[dispatchRoot(decorated.ID, dispatcherBySession)])
@@ -3711,7 +3721,28 @@ func (d *Daemon) sessionDelegationRoles() map[protocol.SessionID]*protocol.Sessi
 }
 
 func (d *Daemon) broadcastSessionStateChanged(sessionID protocol.SessionID) {
-	d.publishFact(FactSessionStateChanged, string(sessionID), nil)
+	d.publishFact(FactSessionStateChanged, string(sessionID), d.sessionRuntimeFactPayload(sessionID))
+}
+
+func (d *Daemon) projectSessionStateChangedEvent(ev bus.Event) {
+	sessionID := protocol.SessionID(ev.Subject)
+	if payload, ok := decodeSessionRuntimeFact(ev); ok {
+		session := d.store.Get(sessionID)
+		if session == nil {
+			return
+		}
+		view := payload.Snapshot.toView()
+		decorated := d.sessionForBroadcastWithView(session, &view)
+		if decorated == nil {
+			return
+		}
+		d.projectSessionMessage(decorated.ProfileID, decorated.ID, &protocol.WebSocketEvent{
+			Event:   protocol.EventSessionStateChanged,
+			Session: decorated,
+		})
+		return
+	}
+	d.projectSessionStateChanged(sessionID)
 }
 
 func (d *Daemon) projectSessionStateChanged(sessionID protocol.SessionID) {

@@ -11,7 +11,7 @@ func (d *Daemon) subscribeBotTurns() {
 	d.botTurnsUnsubscribe = d.eventBus.Subscribe(bus.Filter{FactSessionStateChanged}, func(ev bus.Event) {
 		session := protocol.SessionID(ev.Subject)
 		if d.monitors().monitor(session).Policy().Bot {
-			d.life.Go("botRunEnded", func() { d.botRunEnded(session) })
+			d.life.Go("botRunEnded", func() { d.botRunEnded(session, ev) })
 		}
 	})
 }
@@ -23,8 +23,8 @@ func (d *Daemon) unsubscribeBotTurns() {
 	}
 }
 
-func (d *Daemon) botRunEnded(session protocol.SessionID) {
-	view, ok := d.committedSessionView(session)
+func (d *Daemon) botRunEnded(session protocol.SessionID, ev bus.Event) {
+	view, ok := d.sessionEventView(session, ev)
 	if !ok || !turnOwed(view) {
 		return
 	}
@@ -39,6 +39,9 @@ func (d *Daemon) botRunEnded(session protocol.SessionID) {
 	}
 	line := bot.FirstLine(d.lastAssistantMessage(d.life.Context(), session))
 	if line == "" && view.State.V.State == protocol.SessionStateIdle {
+		if live, hasLive := d.sessionRuntimeView(session); hasLive && (!turnOwed(live) || !live.Turn.V.OpenedAt.Equal(view.Turn.V.OpenedAt) || live.State.V.State != protocol.SessionStateIdle) {
+			return
+		}
 		if err := d.closeTurn(session, sessionmonitor.Settle); err != nil {
 			d.logf("bots: settle the chat of %s, which has no reply: %v", b.Name, err)
 		}
@@ -87,7 +90,7 @@ func (d *Daemon) settleSeenBotChats() {
 		if !d.monitors().monitor(session).Policy().Bot {
 			continue
 		}
-		view, ok := d.committedSessionView(session)
+		view, ok := d.sessionRuntimeView(session)
 		if !ok || view.State.V.State != protocol.SessionStateIdle || !turnOwed(view) {
 			continue
 		}

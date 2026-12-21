@@ -9,7 +9,6 @@ import (
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/sessionmonitor"
-	"github.com/victorarias/attn/internal/store"
 )
 
 const exitScreenMaxBytes = 256 * 1024
@@ -17,7 +16,7 @@ const exitScreenMaxBytes = 256 * 1024
 const exitScreenSnapshotTimeout = 3 * time.Second
 
 func (d *Daemon) sessionExit(session protocol.SessionID) *protocol.TerminalExit {
-	if view, ok := d.committedSessionView(session); ok {
+	if view, ok := d.sessionRuntimeView(session); ok {
 		if exit := view.Exit.V; exit != nil {
 			result := &protocol.TerminalExit{Code: exit.Code, At: string(protocol.NewTimestamp(exit.At))}
 			if exit.Signal != "" {
@@ -27,7 +26,7 @@ func (d *Daemon) sessionExit(session protocol.SessionID) *protocol.TerminalExit 
 		}
 		return nil
 	}
-	return d.store.GetSessionExit(session)
+	return nil
 }
 
 func (d *Daemon) holdExit(sessionID protocol.SessionID, info ptybackend.ExitInfo) sessionmonitor.Exit {
@@ -62,15 +61,6 @@ func (d *Daemon) exitOf(sessionID protocol.SessionID, info ptybackend.ExitInfo) 
 	}
 	exit.At = time.Now()
 	return exit
-}
-
-func (d *Daemon) saveExitScreen(rec store.SessionExitScreen, at time.Time) bool {
-	if err := d.store.SaveSessionExitScreen(rec, at); err != nil {
-		d.logf("exit screen not kept: session=%s err=%v", rec.SessionID, err)
-		return false
-	}
-	d.logf("exit screen kept: session=%s code=%d signal=%q text_bytes=%d", rec.SessionID, rec.ExitCode, rec.ExitSignal, len(rec.Text))
-	return true
 }
 
 func (d *Daemon) clearExitScreenBefore(session protocol.SessionID, before time.Time) {

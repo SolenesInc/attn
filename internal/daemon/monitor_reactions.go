@@ -14,18 +14,18 @@ import (
 func (d *Daemon) monitorRuntimeFacts(session protocol.SessionID, previous, view sessionmonitor.View) []store.BusEvent {
 	var facts []store.BusEvent
 	if previous.Live.V != view.Live.V {
-		facts = append(facts, busFact(FactSessionLiveChanged, string(session)))
+		facts = append(facts, sessionRuntimeFact(FactSessionLiveChanged, session, view, ""))
 	}
 	if previous.HarnessTitle.V != view.HarnessTitle.V && d.store.SessionLabels(session).UserLabel == "" {
-		facts = append(facts, busFact(FactSessionRenamed, string(session)))
+		facts = append(facts, sessionRuntimeFact(FactSessionRenamed, session, view, ""))
 	}
 	if previous.Branch.V != view.Branch.V {
-		facts = append(facts, busFact(FactSessionBranchChanged, string(session)))
+		facts = append(facts, sessionRuntimeFact(FactSessionBranchChanged, session, view, ""))
 	}
 	state, turn := view.State.V, view.Turn.V
 	stateChanged := state.Sequence != previous.State.V.Sequence
 	if view.LastModelRequestAt.V != previous.LastModelRequestAt.V && !stateChanged {
-		facts = append(facts, busFact(FactSessionModelRequestStarted, string(session)))
+		facts = append(facts, sessionRuntimeFact(FactSessionModelRequestStarted, session, view, ""))
 	}
 	broadcast := view.RunRecord.V.Path != previous.RunRecord.V.Path
 	if stateChanged && !state.Quiet {
@@ -35,9 +35,9 @@ func (d *Daemon) monitorRuntimeFacts(session protocol.SessionID, previous, view 
 		broadcast = true
 	}
 	if settler := settledBy(previous.Turn.V, turn); settler != "" {
-		facts = append(facts, busFactJSON(FactSessionStateChanged, string(session), turnSettledFact{SettledBy: settler}))
+		facts = append(facts, sessionRuntimeFact(FactSessionStateChanged, session, view, settler))
 	} else if broadcast {
-		facts = append(facts, busFact(FactSessionStateChanged, string(session)))
+		facts = append(facts, sessionRuntimeFact(FactSessionStateChanged, session, view, ""))
 	}
 	return facts
 }
@@ -55,7 +55,7 @@ func hasCommittedFact(names []string, name string) bool {
 	return false
 }
 
-func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, linked, usageChanged bool) func() {
+func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, holds []bus.HoldToken, linked, usageChanged bool) func() {
 	pausepoint.At(pausepoint.MonitorViewReacting + ":" + string(view.State.V.State))
 	if previous.Branch.V != view.Branch.V {
 		d.logf("Branch changed: session=%s branch=%s isWorktree=%v", session, view.Branch.V.Branch, view.Branch.V.IsWorktree)
@@ -97,7 +97,8 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 	}
 
 	d.coalesceSnapshots(func() {
-		if len(committed) > 0 || linked {
+		released := d.releaseMonitorHolds(holds)
+		if len(committed) > 0 || linked || released {
 			d.announceCommitted()
 		}
 		if usageChanged {
@@ -124,10 +125,6 @@ func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view ses
 			d.reactSessionExit(session, *exitToReact)
 		}
 	}
-}
-
-type turnSettledFact struct {
-	SettledBy sessionmonitor.Settler `json:"settled_by"`
 }
 
 func settledBy(previous, turn sessionmonitor.TurnStamps) sessionmonitor.Settler {

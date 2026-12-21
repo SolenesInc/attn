@@ -92,6 +92,8 @@ type Options struct {
 	Compactable  []string
 }
 
+type HoldToken uint64
+
 type Bus struct {
 	store Store
 	log   LogFunc
@@ -110,6 +112,12 @@ type Bus struct {
 	publishMu sync.Mutex
 	marked    atomic.Bool
 	announced atomic.Int64
+
+	holdMu      sync.Mutex
+	holdsClosed bool
+	nextHold    uint64
+	holds       map[uint64]int64
+	minHeld     atomic.Int64
 
 	mu        sync.Mutex
 	durables  []*durable
@@ -285,11 +293,66 @@ func (b *Bus) Announce() {
 	b.wakeDurablesFor(names, wakeAll)
 }
 
+func (b *Bus) Hold(minSeq int64) HoldToken {
+	if b == nil || minSeq <= 0 {
+		return 0
+	}
+	b.holdMu.Lock()
+	defer b.holdMu.Unlock()
+	if b.holdsClosed {
+		return 0
+	}
+	if b.holds == nil {
+		b.holds = make(map[uint64]int64)
+	}
+	b.nextHold++
+	token := b.nextHold
+	b.holds[token] = minSeq
+	b.recomputeMinHeldLocked()
+	return HoldToken(token)
+}
+
+func (b *Bus) Release(token HoldToken) bool {
+	if b == nil || token == 0 {
+		return false
+	}
+	b.holdMu.Lock()
+	_, ok := b.holds[uint64(token)]
+	if ok {
+		delete(b.holds, uint64(token))
+		b.recomputeMinHeldLocked()
+	}
+	b.holdMu.Unlock()
+	return ok
+}
+
+func (b *Bus) recomputeMinHeldLocked() {
+	var lowest int64
+	for _, seq := range b.holds {
+		if lowest == 0 || seq < lowest {
+			lowest = seq
+		}
+	}
+	b.minHeld.Store(lowest)
+}
+
+func (b *Bus) visibleCeiling(seq int64) int64 {
+	if minHeld := b.minHeld.Load(); minHeld > 0 && seq >= minHeld {
+		return minHeld - 1
+	}
+	return seq
+}
+
+func (b *Bus) isHeld(seq int64) bool {
+	minHeld := b.minHeld.Load()
+	return minHeld > 0 && seq >= minHeld
+}
+
 func (b *Bus) announcedUpTo(head int64) int64 {
 	if !b.marked.Load() {
-		return head
+		return b.visibleCeiling(head)
 	}
-	return min(head, b.announced.Load())
+	return b.visibleCeiling(min(head, b.announced.Load()))
 }
 
 func (b *Bus) advanceAnnounced(seq int64) {
@@ -310,41 +373,64 @@ func (b *Bus) markHead() bool {
 		b.log("bus: reading log bounds to place the announce mark: %v", err)
 		return false
 	}
-	b.advanceAnnounced(head)
+	b.advanceAnnounced(b.visibleCeiling(head))
 	b.marked.Store(true)
 	return true
 }
 
 func (b *Bus) announceLocked(fallback []Event) ([]string, bool) {
 	if !b.marked.Load() {
-		b.markHead()
-		for _, ev := range fallback {
-			b.fanoutEphemeral(ev)
+		if !b.markHead() {
+			for _, ev := range fallback {
+				if b.isHeld(ev.Seq) {
+					break
+				}
+				b.fanoutEphemeral(ev)
+			}
+			return nil, b.minHeld.Load() == 0
 		}
-		return nil, true
 	}
 	var names []string
 	for {
-		events, err := b.store.Since(b.announced.Load(), b.batchSize)
+		announced := b.announced.Load()
+		minHeld := b.minHeld.Load()
+		limit := b.batchSize
+		if minHeld > 0 {
+			if announced >= minHeld-1 {
+				return names, false
+			}
+			if rem := minHeld - 1 - announced; rem < int64(limit) {
+				limit = int(rem)
+			}
+		}
+		events, err := b.store.Since(announced, limit)
 		if err != nil {
-			b.log("bus: reading the log forward from seq %d to announce: %v", b.announced.Load(), err)
+			b.log("bus: reading the log forward from seq %d to announce: %v", announced, err)
 			for _, ev := range fallback {
+				if b.isHeld(ev.Seq) {
+					break
+				}
 				if ev.Seq > b.announced.Load() {
 					b.fanoutEphemeral(ev)
 					b.announced.Store(ev.Seq)
 				}
 			}
-			return nil, true
+			return nil, b.minHeld.Load() == 0
 		}
 		if len(events) == 0 {
 			return names, false
 		}
+		stoppedAtHold := false
 		for _, ev := range events {
+			if b.isHeld(ev.Seq) {
+				stoppedAtHold = true
+				break
+			}
 			b.fanoutEphemeral(ev)
 			names = appendDistinct(names, ev.Name)
 			b.announced.Store(ev.Seq)
 		}
-		if len(events) < b.batchSize {
+		if stoppedAtHold || len(events) < limit {
 			return names, false
 		}
 	}
@@ -610,11 +696,12 @@ func (b *Bus) Start() error {
 	if err != nil {
 		return fmt.Errorf("bus: reading log bounds: %w", err)
 	}
-	b.advanceAnnounced(head)
+	visibleHead := b.visibleCeiling(head)
+	b.advanceAnnounced(visibleHead)
 	b.marked.Store(true)
 
 	for _, d := range b.durables {
-		if err := b.initConsumer(d, head); err != nil {
+		if err := b.initConsumer(d, visibleHead); err != nil {
 			return err
 		}
 		b.launchLocked(d)
@@ -668,6 +755,12 @@ func (b *Bus) initConsumer(d *durable, head int64) error {
 }
 
 func (b *Bus) Stop() {
+	b.holdMu.Lock()
+	b.holdsClosed = true
+	b.holds = nil
+	b.minHeld.Store(0)
+	b.holdMu.Unlock()
+
 	b.mu.Lock()
 	b.stopped = true
 	b.mu.Unlock()
@@ -805,7 +898,13 @@ func (b *Bus) drainEnabled(d *durable) error {
 		cursor := d.position()
 		fence := int64(-1)
 		if b.marked.Load() {
-			fence = b.announced.Load()
+			fence = b.visibleCeiling(b.announced.Load())
+			if cursor >= fence {
+				d.clearFailure()
+				return nil
+			}
+		} else if minHeld := b.minHeld.Load(); minHeld > 0 {
+			fence = minHeld - 1
 			if cursor >= fence {
 				d.clearFailure()
 				return nil
@@ -822,7 +921,7 @@ func (b *Bus) drainEnabled(d *durable) error {
 		if fence >= 0 {
 			n := 0
 			for _, ev := range events {
-				if ev.Seq > fence {
+				if ev.Seq > fence || b.isHeld(ev.Seq) {
 					break
 				}
 				events[n] = ev

@@ -796,7 +796,7 @@ func (d *Daemon) confirmsFirstTurn(launch automation.EffectiveLaunch) bool {
 }
 
 func (d *Daemon) launchReported(sessionID protocol.SessionID) bool {
-	if !d.sessionMonitor(sessionID).Snapshot().FirstReportAt.V.IsZero() {
+	if view, ok := d.sessionRuntimeView(sessionID); ok && !view.FirstReportAt.V.IsZero() {
 		return true
 	}
 	conversation := strings.TrimSpace(d.store.GetResumeSessionID(sessionID))

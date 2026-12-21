@@ -19,20 +19,22 @@ type SessionExitScreen struct {
 	ExitedAt   string
 }
 
+const upsertSessionExitScreenSQL = `
+	INSERT INTO session_exit_screens
+		(session_id, text, cols, rows, exit_code, exit_signal, exited_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT(session_id) DO UPDATE SET
+		text = excluded.text, cols = excluded.cols, rows = excluded.rows,
+		exit_code = excluded.exit_code, exit_signal = excluded.exit_signal,
+		exited_at = excluded.exited_at`
+
 func (s *Store) SaveSessionExitScreen(rec SessionExitScreen, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return errors.New("store has no database")
 	}
-	_, err := s.db.Exec(`
-		INSERT INTO session_exit_screens
-			(session_id, text, cols, rows, exit_code, exit_signal, exited_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(session_id) DO UPDATE SET
-			text = excluded.text, cols = excluded.cols, rows = excluded.rows,
-			exit_code = excluded.exit_code, exit_signal = excluded.exit_signal,
-			exited_at = excluded.exited_at`,
+	_, err := s.db.Exec(upsertSessionExitScreenSQL,
 		rec.SessionID, rec.Text, rec.Cols, rec.Rows, rec.ExitCode, rec.ExitSignal, now.Format(time.RFC3339Nano))
 	return err
 }

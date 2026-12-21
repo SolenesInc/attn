@@ -164,7 +164,7 @@ func buildWireProjections() []projection {
 		{filter: bus.Filter{FactInboxRingReturned}, apply: func(d *Daemon, ev bus.Event) { d.projectReturnedRing(ev) }},
 		{
 			filter: bus.Filter{FactSessionStateChanged, FactSessionTitleChanged, FactSessionLaunchChanged},
-			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChanged(protocol.SessionID(ev.Subject)) },
+			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChangedEvent(ev) },
 		},
 		{
 			filter: bus.Filter{FactSessionRegistered},
@@ -178,7 +178,7 @@ func buildWireProjections() []projection {
 		},
 		{
 			filter: bus.Filter{FactSessionCapChanged, FactSessionModelRequestStarted},
-			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChanged(protocol.SessionID(ev.Subject)) },
+			apply:  func(d *Daemon, ev bus.Event) { d.projectSessionStateChangedEvent(ev) },
 		},
 		{
 			filter: bus.Filter{FactSessionActivityChanged},
@@ -217,6 +217,10 @@ func buildWireProjections() []projection {
 		{
 			filter: bus.Filter{FactSessionReregistered, FactSessionRenamed},
 			apply: func(d *Daemon, ev bus.Event) {
+				if ev.Name == FactSessionRenamed {
+					d.projectSessionStateChangedEvent(ev)
+					return
+				}
 				d.projectSessionEvent(protocol.EventSessionStateChanged, protocol.SessionID(ev.Subject))
 			},
 		},

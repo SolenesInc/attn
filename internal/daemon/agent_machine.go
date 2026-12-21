@@ -142,7 +142,7 @@ func (d *Daemon) seedAgentMonitor(session *protocol.Session, opts ptybackend.Spa
 	}
 	monitor := d.startSessionMonitor(session.ID)
 	if d.ownedByServer(opts.Agent, session.Kind, launch.Lifetime) && opts.ResumeSessionID != "" {
-		if monitor.Snapshot().State.V.State == protocol.SessionStateRecoverable {
+		if view, ok := d.sessionRuntimeView(session.ID); ok && view.State.V.State == protocol.SessionStateRecoverable {
 			monitor.Begin(withSeed(seed, session))
 		}
 		monitor.RecordReviewer(opts.ApprovalRoute.ReviewerInLoop())

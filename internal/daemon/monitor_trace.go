@@ -91,7 +91,7 @@ func (d *Daemon) stateExplainResult(ctx context.Context, session *protocol.Sessi
 		}
 		observations = append(observations, entry)
 	}
-	view, hasView := d.committedSessionView(session.ID)
+	view, hasView := d.sessionRuntimeView(session.ID)
 	state := session.State
 	stateSince := strings.TrimSpace(session.StateSince)
 	lastModelRequestAt := strings.TrimSpace(protocol.Deref(session.LastModelRequestAt))

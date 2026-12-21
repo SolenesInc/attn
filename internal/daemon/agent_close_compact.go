@@ -127,7 +127,7 @@ func (d *Daemon) placeCompactingClose(p *pendingCompactClose) {
 		}
 		pausepoint.At(pausepoint.CompactingClosePlacing)
 		attempt := d.placeDelivery(context.Background(), p.session, p.compact())
-		turnEnded := turnHasEnded(p.monitor)
+		turnEnded := d.turnHasEnded(p.session)
 		l.mu.Lock()
 		if l.pending[p.session] != p {
 			l.mu.Unlock()
@@ -180,9 +180,9 @@ func (d *Daemon) placeCompactingClose(p *pendingCompactClose) {
 	}
 }
 
-func turnHasEnded(monitor *sessionmonitor.Monitor) bool {
-	view := monitor.Snapshot()
-	return sessionmonitor.PromptReady(view.State.V.State, view.State.V.Reason)
+func (d *Daemon) turnHasEnded(session protocol.SessionID) bool {
+	view, ok := d.sessionRuntimeView(session)
+	return ok && sessionmonitor.PromptReady(view.State.V.State, view.State.V.Reason)
 }
 
 func (p *pendingCompactClose) waitForTurnEndLocked() {

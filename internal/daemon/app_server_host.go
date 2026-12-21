@@ -302,7 +302,7 @@ func (h hostSessions) Evidence(id harness.SessionID) (harness.SessionEvidence, b
 		TurnOpen:              evidence.TurnOpen,
 		ToolOpen:              evidence.ToolOpen,
 		Compacting:            evidence.Compacting,
-		TurnEnded:             turnHasEnded(monitor),
+		TurnEnded:             h.d.turnHasEnded(id),
 		ObservedCompletion:    monitor.ObservedServerCompletion(),
 		TerminalClaimsWorking: status != nil && status.Source == sessionstate.SourceProgramStatus && status.Claim == sessionstate.ClaimBusy,
 		FollowsServer:         status != nil && status.Source == sessionstate.SourceAppServer,

@@ -12,6 +12,6 @@ func (d *Daemon) agentTurn(sessionID protocol.SessionID, action protocol.AgentTu
 }
 
 func (d *Daemon) inNotificationRun(sessionID protocol.SessionID) bool {
-	view, ok := d.committedSessionView(sessionID)
+	view, ok := d.sessionRuntimeView(sessionID)
 	return ok && view.NotificationRun.V
 }

@@ -260,7 +260,7 @@ func agentMessageQueuedDetail(err error) string {
 const turnLapsedSuffix = "; the message waits for the turn to end)"
 
 func (d *Daemon) overtimeNote(recipient protocol.SessionID) string {
-	view, ok := d.committedSessionView(recipient)
+	view, ok := d.sessionRuntimeView(recipient)
 	if !ok || !view.Overtime.V.Began() || sessionmonitor.PromptReady(view.State.V.State, view.State.V.Reason) {
 		return ""
 	}

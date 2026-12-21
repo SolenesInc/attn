@@ -119,7 +119,11 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 	r.inputs[inputTerminal] = candidate
 	r.mu.Unlock()
 	candidate.Arm()
-	if !owner.save(view) || !owner.savePending() {
+	if !owner.save(view) {
+		return nil, false
+	}
+	if !owner.savePending() {
+		owner.releaseSave()
 		return nil, false
 	}
 	crashpoint.At(CrashConversationPending)
@@ -296,6 +300,12 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 	if !bound.save(final) {
 		return false
 	}
+	published := false
+	defer func() {
+		if !published {
+			bound.releaseSave()
+		}
+	}()
 	if !bound.savePending() {
 		return false
 	}
@@ -373,6 +383,7 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 	if head.candidate != nil && head.candidate != bound {
 		r.discardUnbound(head.candidate)
 	}
+	published = true
 	bound.publish(next)
 	return true
 }
@@ -458,6 +469,9 @@ func (m *Monitor) ObserveResumeID(nativeID string) (*ConversationReceipt, bool) 
 func (r *Registry) Monitors() []*Monitor { return r.each() }
 
 func (m *Monitor) SessionFacts() harness.SessionFacts {
+	if m == nil {
+		return harness.SessionFacts{}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.sessionFactsLocked()

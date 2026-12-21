@@ -429,10 +429,18 @@ func TestAnOvertakingAskDeliversTheCommittedPhonePush(t *testing.T) {
 				agent.Reply(tc.text + " <!-- attn:state=waiting_input -->")
 			}
 			held.Await()
-			defer held.Release()
 			if _, err := cli.AskOpen("reviewer", "", ":::question\nShip the review?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer")); err != nil {
+				held.Release()
 				t.Fatal(err)
 			}
+			select {
+			case leaked := <-phone.cloud.Pushes():
+				held.Release()
+				note, _ := phone.phone.OpenPush(leaked)
+				t.Fatalf("overtaking ask leaked push %s %q ahead of ApplyView/reactMonitorView", note.Kind, note.Text)
+			default:
+			}
+			held.Release()
 			phone.expect(tc.kind, tc.text)
 			phone.expect("ask", "Ship the review?")
 		})

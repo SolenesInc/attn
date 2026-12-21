@@ -837,8 +837,11 @@ func (d *Daemon) sessionLivenessFacts(ctx context.Context, session *protocol.Ses
 		if view.State.V.State != "" {
 			facts.State = view.State.V.State
 		}
-	} else if facts.Host != "" {
-		facts.RuntimeLive = d.store.SessionRuntimeRecords(session.ID).Live
+	} else if view, ok := d.sessionRuntimeView(session.ID); ok {
+		facts.RuntimeLive = view.Live.V
+		if view.State.V.State != "" {
+			facts.State = view.State.V.State
+		}
 	}
 	if facts.Host != "" || facts.Kind == protocol.SessionKindChat {
 		return facts

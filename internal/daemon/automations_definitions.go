@@ -186,7 +186,7 @@ func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefini
 		if json.Unmarshal([]byte(existing.SpecJSON), &before) != nil || before.RunsInAutomationsQueue() != spec.RunsInAutomationsQueue() {
 			var facts []bus.Event
 			for _, session := range d.profileStore(updated.ProfileID).ListSessions("") {
-				facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(session.ID)})
+				facts = append(facts, d.sessionStateChangedEvent(session.ID))
 			}
 			d.publishFacts(facts)
 			return nil
@@ -199,7 +199,7 @@ func (d *Daemon) redecorateSessionsOfDefinition(existing *store.AutomationDefini
 	var facts []bus.Event
 	for _, record := range records {
 		if record.DefinitionID == updated.ID {
-			facts = append(facts, bus.Event{Name: FactSessionStateChanged, Subject: string(record.SessionID)})
+			facts = append(facts, d.sessionStateChangedEvent(record.SessionID))
 		}
 	}
 	d.publishFacts(facts)

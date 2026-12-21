@@ -2,12 +2,15 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/sessioncost"
 )
 
 type SessionRuntimeState struct {
@@ -72,14 +75,288 @@ func notifyRuntimeCommit(callbacks []func()) {
 	}
 }
 
-func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state SessionRuntimeState, facts []BusEvent, now time.Time, onCommit ...func()) (bool, bool) {
+type SessionCostWrite struct {
+	Checkpoint sessioncost.Checkpoint
+	Durable    bool
+}
+
+type SessionExitWrite struct {
+	Screen SessionExitScreen
+	At     time.Time
+}
+
+type SessionRuntimeBundle struct {
+	Runtime     *SessionRuntimeState
+	Cost        *SessionCostWrite
+	ExitScreen  *SessionExitWrite
+	FileReports *string
+}
+
+const sessionRuntimeUpsertSQL = `INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
+	turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
+	agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
+	branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop)
+	SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?
+	FROM sessions
+	WHERE id = ? AND closed_at = ''
+	ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
+	turn_opened_at = excluded.turn_opened_at, turn_settled_at = excluded.turn_settled_at, turn_snoozed_until = excluded.turn_snoozed_until,
+	turn_agent_at = excluded.turn_agent_at, turn_requested_at = excluded.turn_requested_at, turn_capture_at = excluded.turn_capture_at, last_model_request_at = excluded.last_model_request_at,
+	agent_driver_plugin_name = excluded.agent_driver_plugin_name, agent_driver_run_id = excluded.agent_driver_run_id,
+	agent_driver_report_seq = excluded.agent_driver_report_seq, agent_metadata = excluded.agent_metadata, agent_driver_route = excluded.agent_driver_route,
+	agent_driver_transcript_path = excluded.agent_driver_transcript_path, branch = excluded.branch, is_worktree = excluded.is_worktree,
+	main_repo = excluded.main_repo, repository = excluded.repository, repository_origin = excluded.repository_origin, harness_title = excluded.harness_title,
+	last_seen = CASE WHEN excluded.last_seen = '' THEN session_runtime.last_seen ELSE excluded.last_seen END,
+	pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
+	conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
+	server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop`
+
+const sessionFileReportsUpsertSQL = `INSERT INTO session_runtime (session_id, file_reports)
+	SELECT ?, ?
+	FROM sessions
+	WHERE id = ? AND closed_at = ''
+	ON CONFLICT (session_id) DO UPDATE SET file_reports = excluded.file_reports`
+
+func sessionRuntimeUpsertArgs(id protocol.SessionID, state SessionRuntimeState) []any {
+	request := ""
+	if !state.LastModelRequestAt.IsZero() {
+		request = string(protocol.NewTimestamp(state.LastModelRequestAt))
+	}
+	lastSeen := ""
+	if !state.LastSeen.IsZero() {
+		lastSeen = string(protocol.NewTimestamp(state.LastSeen))
+	}
+	return []any{
+		id, string(state.State), string(protocol.NewTimestamp(state.Since)), string(protocol.NewTimestamp(state.Updated)),
+		turnStamp(state.Turn.OpenedAt), turnStamp(state.Turn.SettledAt), turnStamp(state.Turn.SnoozedUntil), turnStamp(state.Turn.AgentAt), turnStamp(state.Turn.RequestedAt), turnStamp(state.Turn.CaptureAt), request,
+		state.Driver.PluginName, state.Driver.RunID, state.Driver.Seq, state.DriverMetadata, state.DriverTranscript, state.Driver.Route,
+		state.Branch.Branch, boolToInt(state.Branch.IsWorktree), state.Branch.MainRepo, state.Branch.Repository, state.Branch.Origin, state.HarnessTitle, lastSeen, state.PullRequests, state.ConversationNativeID, state.ConversationTranscriptPath, boolToInt(state.Live), state.ServerCompletion, state.Background, boolToInt(state.NotificationStop), id,
+	}
+}
+
+func (s *Store) SaveSessionRuntimeBundle(
+	id protocol.SessionID,
+	bundle SessionRuntimeBundle,
+	facts []BusEvent,
+	now time.Time,
+	onCommit func(factSeqs []int64),
+) (bool, []int64, error) {
+	if now.IsZero() {
+		now = time.Now()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		session := s.sessions[id]
-		if session == nil {
-			return false, false
+		return s.saveSessionRuntimeBundleMemoryLocked(id, bundle, onCommit)
+	}
+	var (
+		costEntry    *sessionCostEntry
+		costLive     bool
+		writeCostNow bool
+		encodedCost  []byte
+		err          error
+	)
+	if bundle.Cost != nil {
+		costEntry, costLive, err = s.liveSessionCost(id)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, nil, fmt.Errorf("cost: %w", err)
 		}
+		err = nil
+		if costLive {
+			writeCostNow = bundle.Cost.Durable || now.Sub(costEntry.savedAt) >= sessionCostSaveInterval
+			if writeCostNow {
+				encodedCost, err = json.Marshal(bundle.Cost.Checkpoint)
+				if err != nil {
+					return false, nil, fmt.Errorf("encode session cost for %s: %w", id, err)
+				}
+			}
+		}
+	}
+
+	needRuntime := bundle.Runtime != nil
+	needFileReports := bundle.FileReports != nil
+	needCostSQL := bundle.Cost != nil && costLive && writeCostNow
+	needExit := bundle.ExitScreen != nil
+	needFacts := needRuntime && len(facts) > 0
+
+	if !needRuntime && !needFileReports && !needCostSQL && !needExit {
+		if bundle.Cost != nil && costLive {
+			s.costMu.Lock()
+			costEntry.state = bundle.Cost.Checkpoint
+			costEntry.unsaved = true
+			s.costMu.Unlock()
+		}
+		if onCommit != nil {
+			onCommit(nil)
+		}
+		return false, nil, nil
+	}
+
+	targetDB, mirrored := s.sessionReadDBLocked(id)
+	var (
+		written  bool
+		factSeqs []int64
+	)
+	if !mirrored {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return false, nil, fmt.Errorf("begin session runtime bundle: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if needRuntime {
+			result, err := tx.Exec(sessionRuntimeUpsertSQL, sessionRuntimeUpsertArgs(id, *bundle.Runtime)...)
+			if err != nil {
+				return false, nil, fmt.Errorf("runtime: %w", err)
+			}
+			rows, err := result.RowsAffected()
+			if err != nil {
+				return false, nil, fmt.Errorf("runtime rows: %w", err)
+			}
+			if rows == 0 {
+				return false, nil, nil
+			}
+			written = true
+		}
+		if needFileReports {
+			result, err := tx.Exec(sessionFileReportsUpsertSQL, id, *bundle.FileReports, id)
+			if err != nil {
+				return false, nil, fmt.Errorf("file reports: %w", err)
+			}
+			if rows, err := result.RowsAffected(); err == nil && rows > 0 {
+				written = true
+			}
+		}
+		if needCostSQL {
+			result, err := tx.Exec(upsertRuntimeCost+" AND closed_at = ''"+onRuntimeCostConflict, id, string(encodedCost), id)
+			if err != nil {
+				return false, nil, fmt.Errorf("cost: %w", err)
+			}
+			if rows, err := result.RowsAffected(); err == nil && rows > 0 {
+				written = true
+			}
+		}
+		if needExit {
+			rec := bundle.ExitScreen.Screen
+			if rec.SessionID == "" {
+				rec.SessionID = id
+			}
+			if _, err := tx.Exec(upsertSessionExitScreenSQL, rec.SessionID, rec.Text, rec.Cols, rec.Rows, rec.ExitCode, rec.ExitSignal, bundle.ExitScreen.At.Format(time.RFC3339Nano)); err != nil {
+				return false, nil, fmt.Errorf("exit screen: %w", err)
+			}
+			written = true
+		}
+		if needFacts {
+			factSeqs, err = appendBusEventsWith(tx, facts, now)
+			if err != nil {
+				return false, nil, fmt.Errorf("facts: %w", err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return false, nil, fmt.Errorf("commit session runtime bundle: %w", err)
+		}
+	} else {
+		if needRuntime || needFileReports || needCostSQL {
+			tx, err := targetDB.Begin()
+			if err != nil {
+				return false, nil, fmt.Errorf("begin mirrored session runtime bundle: %w", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if needRuntime {
+				result, err := tx.Exec(sessionRuntimeUpsertSQL, sessionRuntimeUpsertArgs(id, *bundle.Runtime)...)
+				if err != nil {
+					return false, nil, fmt.Errorf("runtime: %w", err)
+				}
+				rows, err := result.RowsAffected()
+				if err != nil {
+					return false, nil, fmt.Errorf("runtime rows: %w", err)
+				}
+				if rows == 0 {
+					return false, nil, nil
+				}
+				written = true
+			}
+			if needFileReports {
+				result, err := tx.Exec(sessionFileReportsUpsertSQL, id, *bundle.FileReports, id)
+				if err != nil {
+					return false, nil, fmt.Errorf("file reports: %w", err)
+				}
+				if rows, err := result.RowsAffected(); err == nil && rows > 0 {
+					written = true
+				}
+			}
+			if needCostSQL {
+				result, err := tx.Exec(upsertRuntimeCost+" AND closed_at = ''"+onRuntimeCostConflict, id, string(encodedCost), id)
+				if err != nil {
+					return false, nil, fmt.Errorf("cost: %w", err)
+				}
+				if rows, err := result.RowsAffected(); err == nil && rows > 0 {
+					written = true
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				return false, nil, fmt.Errorf("commit mirrored session runtime bundle: %w", err)
+			}
+			if written {
+				s.mirroredRuntimes[id] = true
+				s.hasMirror.Store(true)
+			}
+		}
+		if needExit || needFacts {
+			tx, err := s.db.Begin()
+			if err != nil {
+				return false, nil, fmt.Errorf("begin session runtime home side: %w", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if needExit {
+				rec := bundle.ExitScreen.Screen
+				if rec.SessionID == "" {
+					rec.SessionID = id
+				}
+				if _, err := tx.Exec(upsertSessionExitScreenSQL, rec.SessionID, rec.Text, rec.Cols, rec.Rows, rec.ExitCode, rec.ExitSignal, bundle.ExitScreen.At.Format(time.RFC3339Nano)); err != nil {
+					return false, nil, fmt.Errorf("exit screen: %w", err)
+				}
+				written = true
+			}
+			if needFacts {
+				factSeqs, err = appendBusEventsWith(tx, facts, now)
+				if err != nil {
+					return false, nil, fmt.Errorf("facts: %w", err)
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				return false, nil, fmt.Errorf("commit session runtime home side: %w", err)
+			}
+		}
+	}
+
+	if bundle.Cost != nil && costLive {
+		s.costMu.Lock()
+		costEntry.state = bundle.Cost.Checkpoint
+		if writeCostNow {
+			costEntry.unsaved = false
+			costEntry.savedAt = now
+		} else {
+			costEntry.unsaved = true
+		}
+		s.costMu.Unlock()
+	}
+	if onCommit != nil {
+		onCommit(factSeqs)
+	}
+	return written, factSeqs, nil
+}
+
+func (s *Store) saveSessionRuntimeBundleMemoryLocked(id protocol.SessionID, bundle SessionRuntimeBundle, onCommit func(factSeqs []int64)) (bool, []int64, error) {
+	if bundle.ExitScreen != nil {
+		return false, nil, errors.New("store has no database")
+	}
+	session := s.sessions[id]
+	if bundle.Runtime != nil && session == nil {
+		return false, nil, errors.New("session not found")
+	}
+	written := false
+	if bundle.Runtime != nil {
+		state := *bundle.Runtime
 		session.State = state.State
 		session.StateSince = string(protocol.NewTimestamp(state.Since))
 		session.StateUpdatedAt = string(protocol.NewTimestamp(state.Updated))
@@ -133,98 +410,39 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 		records.Background = state.Background
 		records.NotificationStop = state.NotificationStop
 		s.runtimeRecords[id] = records
+		written = true
+	}
+	if bundle.FileReports != nil {
+		if s.runtimeRecords == nil {
+			s.runtimeRecords = make(map[protocol.SessionID]SessionRuntimeRecords)
+		}
+		records, ok := s.runtimeRecords[id]
+		if !ok && session == nil {
+			return false, nil, errors.New("file reports were not saved")
+		}
+		records.FileReports = *bundle.FileReports
+		s.runtimeRecords[id] = records
+		written = true
+	}
+	if bundle.Cost != nil && s.sessionIsLiveLocked(id) {
+		s.sessionCosts[id] = bundle.Cost.Checkpoint
+		written = true
+	}
+	if onCommit != nil {
+		onCommit(nil)
+	}
+	return written, nil, nil
+}
+
+func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state SessionRuntimeState, facts []BusEvent, now time.Time, onCommit ...func()) (bool, bool) {
+	written, _, err := s.SaveSessionRuntimeBundle(id, SessionRuntimeBundle{Runtime: &state}, facts, now, func([]int64) {
 		notifyRuntimeCommit(onCommit)
-		return true, true
-	}
-	request := ""
-	if !state.LastModelRequestAt.IsZero() {
-		request = string(protocol.NewTimestamp(state.LastModelRequestAt))
-	}
-	lastSeen := ""
-	if !state.LastSeen.IsZero() {
-		lastSeen = string(protocol.NewTimestamp(state.LastSeen))
-	}
-	const stmt = `INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
-		turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
-		agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
-		branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?
-		FROM sessions
-		WHERE id = ? AND closed_at = ''
-		ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
-		turn_opened_at = excluded.turn_opened_at, turn_settled_at = excluded.turn_settled_at, turn_snoozed_until = excluded.turn_snoozed_until,
-		turn_agent_at = excluded.turn_agent_at, turn_requested_at = excluded.turn_requested_at, turn_capture_at = excluded.turn_capture_at, last_model_request_at = excluded.last_model_request_at,
-		agent_driver_plugin_name = excluded.agent_driver_plugin_name, agent_driver_run_id = excluded.agent_driver_run_id,
-		agent_driver_report_seq = excluded.agent_driver_report_seq, agent_metadata = excluded.agent_metadata, agent_driver_route = excluded.agent_driver_route,
-		agent_driver_transcript_path = excluded.agent_driver_transcript_path, branch = excluded.branch, is_worktree = excluded.is_worktree,
-		main_repo = excluded.main_repo, repository = excluded.repository, repository_origin = excluded.repository_origin, harness_title = excluded.harness_title,
-		last_seen = CASE WHEN excluded.last_seen = '' THEN session_runtime.last_seen ELSE excluded.last_seen END,
-		pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
-		conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
-		server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop`
-	args := []any{
-		id, string(state.State), string(protocol.NewTimestamp(state.Since)), string(protocol.NewTimestamp(state.Updated)),
-		turnStamp(state.Turn.OpenedAt), turnStamp(state.Turn.SettledAt), turnStamp(state.Turn.SnoozedUntil), turnStamp(state.Turn.AgentAt), turnStamp(state.Turn.RequestedAt), turnStamp(state.Turn.CaptureAt), request,
-		state.Driver.PluginName, state.Driver.RunID, state.Driver.Seq, state.DriverMetadata, state.DriverTranscript, state.Driver.Route,
-		state.Branch.Branch, boolToInt(state.Branch.IsWorktree), state.Branch.MainRepo, state.Branch.Repository, state.Branch.Origin, state.HarnessTitle, lastSeen, state.PullRequests, state.ConversationNativeID, state.ConversationTranscriptPath, boolToInt(state.Live), state.ServerCompletion, state.Background, boolToInt(state.NotificationStop), id,
-	}
-	targetDB, mirrored := s.sessionReadDBLocked(id)
-	if len(facts) == 0 || mirrored {
-		result, err := targetDB.Exec(stmt, args...)
-		if err != nil {
-			log.Printf("[store] save session runtime: session=%s: %v", id, err)
-			return false, false
-		}
-		rows, err := result.RowsAffected()
-		if err != nil {
-			log.Printf("[store] save session runtime: session=%s: %v", id, err)
-			return false, false
-		}
-		if rows > 0 {
-			if mirrored {
-				s.mirroredRuntimes[id] = true
-				s.hasMirror.Store(true)
-			}
-			if len(facts) > 0 {
-				if _, err := appendBusEventsWith(s.db, facts, now); err != nil {
-					log.Printf("[store] save session runtime facts: session=%s: %v", id, err)
-					return false, false
-				}
-			}
-			notifyRuntimeCommit(onCommit)
-		}
-		return rows > 0, true
-	}
-	tx, err := s.db.Begin()
+	})
 	if err != nil {
 		log.Printf("[store] save session runtime: session=%s: %v", id, err)
 		return false, false
 	}
-	defer func() { _ = tx.Rollback() }()
-	result, err := tx.Exec(stmt, args...)
-	if err != nil {
-		log.Printf("[store] save session runtime: session=%s: %v", id, err)
-		return false, false
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		log.Printf("[store] save session runtime: session=%s: %v", id, err)
-		return false, false
-	}
-	if rows > 0 {
-		if _, err := appendBusEventsWith(tx, facts, now); err != nil {
-			log.Printf("[store] save session runtime facts: session=%s: %v", id, err)
-			return false, false
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		log.Printf("[store] commit session runtime: session=%s: %v", id, err)
-		return false, false
-	}
-	if rows > 0 {
-		notifyRuntimeCommit(onCommit)
-	}
-	return rows > 0, true
+	return written, true
 }
 
 func (s *Store) SaveSessionFileReports(id protocol.SessionID, reports string) bool {

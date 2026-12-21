@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -12,8 +13,10 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/attndoc"
+	"github.com/victorarias/attn/internal/bot"
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/bridge/memnet"
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/fakeagent"
@@ -29,6 +32,7 @@ import (
 	"github.com/victorarias/attn/internal/pty"
 	"github.com/victorarias/attn/internal/ptybackend"
 	"github.com/victorarias/attn/internal/sessionmonitor"
+	"github.com/victorarias/attn/internal/sessionstate"
 	"github.com/victorarias/attn/internal/stepclock"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/testworld"
@@ -946,5 +950,470 @@ func VerifyHomeHoldAndResumeLifecycle(t testing.TB, dir string) {
 		}
 	case <-time.After(fakeagent.HangGuard):
 		t.Fatal("Home.Resume did not recover deferred ChatAdapter")
+	}
+}
+
+func VerifyMonitorRuntimeFactsAndLegacyDecode(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "facts.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+
+	id := protocol.SessionID("snap-session")
+	st.Add(&protocol.Session{
+		ID:        id,
+		Label:     "",
+		Directory: dir,
+		Agent:     "claude",
+		State:     protocol.SessionStateWorking,
+		Kind:      protocol.SessionKindTerminal,
+	}, "")
+
+	t0 := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	t1 := t0.Add(30 * time.Second)
+	t2 := t1.Add(10 * time.Second)
+
+	prev := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "ep-1"},
+		Revision: sessionmonitor.Value[uint64]{V: 1},
+		Live:     sessionmonitor.Value[bool]{V: false},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: t0, Updated: t0, Sequence: 1}},
+		Turn:     sessionmonitor.Value[sessionmonitor.TurnStamps]{V: sessionmonitor.TurnStamps{OpenedAt: t0}},
+	}
+	next := sessionmonitor.View{
+		Epoch:              sessionmonitor.Value[string]{V: "ep-1"},
+		Revision:           sessionmonitor.Value[uint64]{V: 2},
+		Live:               sessionmonitor.Value[bool]{V: true},
+		State:              sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWaitingInput, Since: t1, Updated: t1, Sequence: 2, Reason: "run_failed", Broadcast: true}},
+		AutoSettle:         sessionmonitor.Value[sessionmonitor.AutoSettleView]{V: sessionmonitor.AutoSettleView{FiresAt: t2, DismissArmed: true}},
+		UserRun:            sessionmonitor.Value[bool]{V: true},
+		LastUserRunAt:      sessionmonitor.Value[time.Time]{V: t0},
+		UserStop:           sessionmonitor.Value[bool]{V: true},
+		NotificationStop:   sessionmonitor.Value[bool]{V: false},
+		Turn:               sessionmonitor.Value[sessionmonitor.TurnStamps]{V: sessionmonitor.TurnStamps{OpenedAt: t0, SettledAt: t1, SettledBy: sessionmonitor.SettledByUser}},
+		HarnessTitle:       sessionmonitor.Value[string]{V: "Fix bug"},
+		Branch:             sessionmonitor.Value[git.BranchInfo]{V: git.BranchInfo{Branch: "feat/snap", IsWorktree: true, MainRepo: "/repo"}},
+		LastModelRequestAt: sessionmonitor.Value[time.Time]{V: t1},
+		RunRecord:          sessionmonitor.Value[sessionmonitor.RunRecord]{V: sessionmonitor.RunRecord{ID: "run-9", Path: "/tmp/transcript.jsonl"}},
+	}
+
+	facts := d.monitorRuntimeFacts(id, prev, next)
+	wantNames := map[string]bool{
+		FactSessionLiveChanged:   false,
+		FactSessionRenamed:       false,
+		FactSessionBranchChanged: false,
+		FactSessionStateChanged:  false,
+	}
+	for _, fact := range facts {
+		if _, ok := wantNames[fact.Name]; ok {
+			wantNames[fact.Name] = true
+		}
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(fact.Payload), &raw); err != nil {
+			t.Fatalf("fact %s payload is not valid JSON: %v", fact.Name, err)
+		}
+		if _, hasSnapKey := raw["snapshot"]; !hasSnapKey {
+			t.Fatalf("fact %s payload missing snapshot key: %s", fact.Name, fact.Payload)
+		}
+		if fact.Name == FactSessionStateChanged {
+			if got := string(raw["settled_by"]); got != `"user"` {
+				t.Fatalf("state changed settled_by raw = %s, want %q", got, `"user"`)
+			}
+		}
+		decoded, ok := decodeSessionRuntimeFact(bus.Event{Name: fact.Name, Subject: fact.Subject, Payload: json.RawMessage(fact.Payload)})
+		if !ok || decoded.Snapshot == nil {
+			t.Fatalf("decodeSessionRuntimeFact(%s) = (%+v, %t), want snapshot", fact.Name, decoded, ok)
+		}
+		view := decoded.Snapshot.toView()
+		if view.Epoch.V != "ep-1" || view.Revision.V != 2 || !view.Live.V || view.State.V.State != protocol.SessionStateWaitingInput || view.State.V.Reason != "run_failed" {
+			t.Fatalf("round-tripped view mismatch: %+v", view)
+		}
+		if view.HarnessTitle.V != "Fix bug" || view.Branch.V.Branch != "feat/snap" || !view.Branch.V.IsWorktree || view.RunRecord.V.ID != "run-9" || view.RunRecord.V.Path != "/tmp/transcript.jsonl" {
+			t.Fatalf("round-tripped metadata mismatch: %+v", view)
+		}
+		if !view.AutoSettle.V.DismissArmed || !view.AutoSettle.V.FiresAt.Equal(t2) || !view.UserRun.V || !view.UserStop.V || view.Turn.V.SettledBy != sessionmonitor.SettledByUser {
+			t.Fatalf("round-tripped turn/autosettle mismatch: %+v", view)
+		}
+	}
+	for name, seen := range wantNames {
+		if !seen {
+			t.Fatalf("monitorRuntimeFacts omitted %s", name)
+		}
+	}
+
+	modelReqPrev := next
+	modelReqNext := next
+	modelReqNext.LastModelRequestAt.V = t2
+	modelReqNext.Turn.V = sessionmonitor.TurnStamps{OpenedAt: t2}
+	modelReqFacts := d.monitorRuntimeFacts(id, modelReqPrev, modelReqNext)
+	foundModelReq := false
+	for _, fact := range modelReqFacts {
+		if fact.Name == FactSessionModelRequestStarted {
+			foundModelReq = true
+			decoded, ok := decodeSessionRuntimeFact(bus.Event{Name: fact.Name, Subject: fact.Subject, Payload: json.RawMessage(fact.Payload)})
+			if !ok || !decoded.Snapshot.LastModelRequestAt.Equal(t2) {
+				t.Fatalf("model_request.started snapshot = (%+v, %t), want last_model_request_at=%s", decoded, ok, t2)
+			}
+		}
+	}
+	if !foundModelReq {
+		t.Fatal("monitorRuntimeFacts omitted session.model_request.started")
+	}
+
+	legacySettled, hasSnap := decodeSessionRuntimeFact(bus.Event{Name: FactSessionStateChanged, Subject: string(id), Payload: json.RawMessage(`{"settled_by":"agent"}`)})
+	if hasSnap || legacySettled.SettledBy != sessionmonitor.SettledByAgent {
+		t.Fatalf("legacy settled_by decode = (%+v, %t), want hasSnap=false settled_by=agent", legacySettled, hasSnap)
+	}
+	legacyEmpty, hasSnap := decodeSessionRuntimeFact(bus.Event{Name: FactSessionStateChanged, Subject: string(id)})
+	if hasSnap || legacyEmpty.SettledBy != "" || legacyEmpty.Snapshot != nil {
+		t.Fatalf("legacy empty decode = (%+v, %t), want zero/false", legacyEmpty, hasSnap)
+	}
+}
+
+func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "consumers.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	now := d.clock.Now()
+
+	id := protocol.SessionID("push-snap-session")
+	st.Add(&protocol.Session{
+		ID:        id,
+		Label:     "push-snap",
+		Directory: dir,
+		Agent:     "claude",
+		State:     protocol.SessionStateIdle,
+		Kind:      protocol.SessionKindTerminal,
+	}, "")
+
+	waitingAt := now.Add(-5 * time.Second)
+	waitingView := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "ep-1"},
+		Revision: sessionmonitor.Value[uint64]{V: 3},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWaitingInput, Since: waitingAt, Updated: waitingAt, Sequence: 3, Reason: string(sessionstate.ReasonStopFailed)}},
+		Turn:     sessionmonitor.Value[sessionmonitor.TurnStamps]{V: sessionmonitor.TurnStamps{OpenedAt: waitingAt}},
+		UserStop: sessionmonitor.Value[bool]{V: true},
+	}
+	evFact := sessionRuntimeFact(FactSessionStateChanged, id, waitingView, "")
+	ev := bus.Event{Name: evFact.Name, Subject: evFact.Subject, Payload: json.RawMessage(evFact.Payload)}
+
+	mutatedLiveView := waitingView
+	mutatedLiveView.Revision.V = 4
+	mutatedLiveView.State.V = sessionmonitor.StateView{State: protocol.SessionStateIdle, Since: now, Updated: now, Sequence: 4}
+	mutatedLiveView.NotificationStop.V = true
+	d.monitors().setSnapshot(id, mutatedLiveView)
+
+	pushes := newPhonePushes(d, nil)
+	note, ok := d.waitingNote(context.Background(), pushes, ev, false)
+	if !ok || note.Kind != phonePushRunFailed {
+		t.Fatalf("waitingNote with carried snapshot after live state mutated to idle = (%+v, %t), want kind=%q", note, ok, phonePushRunFailed)
+	}
+
+	settledLiveView := mutatedLiveView
+	settledLiveView.Revision.V = 5
+	settledLiveView.Turn.V = sessionmonitor.TurnStamps{OpenedAt: waitingAt, SettledAt: now, SettledBy: sessionmonitor.SettledByUser}
+	d.monitors().setSnapshot(id, settledLiveView)
+	if staleNote, ok := d.waitingNote(context.Background(), pushes, ev, false); ok {
+		t.Fatalf("waitingNote after user settled live turn = %+v, want suppressed", staleNote)
+	}
+
+	d.monitors().setSnapshot(id, waitingView)
+	legacyEv := bus.Event{Name: FactSessionStateChanged, Subject: string(id)}
+	if legacyNote, ok := d.waitingNote(context.Background(), pushes, legacyEv, false); !ok || legacyNote.Kind != phonePushRunFailed {
+		t.Fatalf("waitingNote for legacy pre-snapshot event = (%+v, %t), want fallback to canonical view with kind=%q", legacyNote, ok, phonePushRunFailed)
+	}
+
+	st.Remove(id)
+	if deletedNote, ok := d.waitingNote(context.Background(), pushes, ev, false); ok {
+		t.Fatalf("waitingNote for deleted session = %+v, want suppressed", deletedNote)
+	}
+
+	profile, _, err := st.CreateProfile("Work")
+	if err != nil {
+		t.Fatalf("CreateProfile: %v", err)
+	}
+	botSessionID := protocol.SessionID("bot-snap-session")
+	transcriptPath := filepath.Join(dir, "bot.jsonl")
+	if err := os.WriteFile(transcriptPath, []byte(`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Snapshot reply first line\nsecond line"}]}}`+"\n"), 0o600); err != nil {
+		t.Fatalf("write transcript: %v", err)
+	}
+	if err := st.AddBotChat(&protocol.Session{
+		ID:        botSessionID,
+		Label:     "SnapBot",
+		Directory: dir,
+		Agent:     "claude",
+		ProfileID: profile.ID,
+		State:     protocol.SessionStateWorking,
+		Kind:      protocol.SessionKindTerminal,
+	}, bot.Bot{
+		ID:        "bot-snap-1",
+		ProfileID: profile.ID,
+		Name:      "SnapBot",
+		Folder:    dir,
+		SessionID: string(botSessionID),
+	}); err != nil {
+		t.Fatalf("AddBotChat: %v", err)
+	}
+	if _, err := st.TransitionSessionConversation(botSessionID, "conv-bot", transcriptPath); err != nil {
+		t.Fatalf("TransitionSessionConversation: %v", err)
+	}
+	botIdleView := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "ep-bot"},
+		Revision: sessionmonitor.Value[uint64]{V: 2},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateIdle, Since: waitingAt, Updated: waitingAt, Sequence: 2}},
+		Turn:     sessionmonitor.Value[sessionmonitor.TurnStamps]{V: sessionmonitor.TurnStamps{OpenedAt: waitingAt}},
+	}
+	botWorkingLive := botIdleView
+	botWorkingLive.Revision.V = 3
+	botWorkingLive.State.V = sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: now, Updated: now, Sequence: 3}
+	botWorkingLive.Turn.V = sessionmonitor.TurnStamps{OpenedAt: waitingAt, SettledAt: now, SettledBy: sessionmonitor.SettledByUser}
+	d.monitors().setSnapshot(botSessionID, botWorkingLive)
+
+	botFact := sessionRuntimeFact(FactSessionStateChanged, botSessionID, botIdleView, "")
+	d.botRunEnded(botSessionID, bus.Event{Name: botFact.Name, Subject: botFact.Subject, Payload: json.RawMessage(botFact.Payload)})
+	gotBot, found, err := st.BotOfSession(botSessionID)
+	if err != nil || !found || gotBot.LastLine != "Snapshot reply first line" {
+		t.Fatalf("bot after botRunEnded with carried snapshot = (%+v, found=%t, err=%v), want LastLine=%q", gotBot, found, err, "Snapshot reply first line")
+	}
+}
+
+func VerifyBusHoldBlocksUnappliedMonitorFactsAndReleasesOnApplyAndForget(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "hold.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	if err := d.eventBus.Start(); err != nil {
+		t.Fatalf("eventBus.Start: %v", err)
+	}
+	t.Cleanup(d.stopEventBus)
+
+	ephemeral := make(chan bus.Event, 16)
+	unsub := d.eventBus.Subscribe(bus.All, func(ev bus.Event) { ephemeral <- ev })
+	defer unsub()
+
+	durableSeen := make(chan bus.Event, 16)
+	if err := d.eventBus.Register("hold-probe", bus.All, func(_ context.Context, ev bus.Event) error {
+		durableSeen <- ev
+		return nil
+	}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	id := protocol.SessionID("held-session")
+	st.Add(&protocol.Session{
+		ID:        id,
+		Label:     "held",
+		Directory: dir,
+		Agent:     "claude",
+		State:     protocol.SessionStateWorking,
+		Kind:      protocol.SessionKindTerminal,
+	}, "")
+	t0 := time.Date(2026, 12, 21, 11, 0, 0, 0, time.UTC)
+	initial := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "ep-hold"},
+		Revision: sessionmonitor.Value[uint64]{V: 1},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: t0, Updated: t0, Sequence: 1}},
+	}
+	r := d.monitors()
+	r.mu.Lock()
+	r.bindLocked(id, nil, initial, false)
+	r.mu.Unlock()
+
+	t1 := t0.Add(time.Second)
+	next := initial
+	next.Revision.V = 2
+	next.State.V = sessionmonitor.StateView{State: protocol.SessionStateWaitingInput, Since: t1, Updated: t1, Sequence: 2, Broadcast: true}
+	next.Turn.V = sessionmonitor.TurnStamps{OpenedAt: t1}
+
+	if err := (storeSaver{daemon: d}).SaveRuntime(id, initial, next, nil); err != nil {
+		t.Fatalf("SaveRuntime: %v", err)
+	}
+	if _, err := st.AppendBusEvent(store.BusEvent{Name: FactAskOpened, Subject: "ask-after-save"}, t1); err != nil {
+		t.Fatalf("AppendBusEvent: %v", err)
+	}
+
+	d.announceCommitted()
+	d.eventBus.Wake("hold-probe")
+
+	select {
+	case ev := <-ephemeral:
+		t.Fatalf("ephemeral subscriber leaked %s (seq %d) ahead of ApplyView", ev.Name, ev.Seq)
+	default:
+	}
+	select {
+	case ev := <-durableSeen:
+		t.Fatalf("durable consumer leaked %s (seq %d) ahead of ApplyView", ev.Name, ev.Seq)
+	default:
+	}
+
+	h := &monitorHome{daemon: d}
+	h.session.Store(id)
+	applied, after := h.ApplyView(next)
+	if !applied {
+		t.Fatal("ApplyView returned false")
+	}
+	if after != nil {
+		after()
+	}
+
+	for _, wantName := range []string{FactSessionStateChanged, FactAskOpened} {
+		select {
+		case ev := <-ephemeral:
+			if ev.Name != wantName {
+				t.Fatalf("ephemeral got %s, want %s", ev.Name, wantName)
+			}
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("ephemeral did not receive %s after ApplyView", wantName)
+		}
+		select {
+		case ev := <-durableSeen:
+			if ev.Name != wantName {
+				t.Fatalf("durable got %s, want %s", ev.Name, wantName)
+			}
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("durable did not receive %s after ApplyView", wantName)
+		}
+	}
+
+	t2 := t1.Add(time.Second)
+	aborted := next
+	aborted.Revision.V = 3
+	aborted.State.V = sessionmonitor.StateView{State: protocol.SessionStateIdle, Since: t2, Updated: t2, Sequence: 3, Broadcast: true}
+	if err := (storeSaver{daemon: d}).SaveRuntime(id, next, aborted, nil); err != nil {
+		t.Fatalf("second SaveRuntime: %v", err)
+	}
+	if _, err := st.AppendBusEvent(store.BusEvent{Name: FactAskOpened, Subject: "ask-after-forget"}, t2); err != nil {
+		t.Fatalf("second AppendBusEvent: %v", err)
+	}
+	d.announceCommitted()
+	select {
+	case ev := <-ephemeral:
+		t.Fatalf("ephemeral leaked %s before forgetMonitor", ev.Name)
+	default:
+	}
+
+	d.forgetMonitor(id)
+	for _, wantName := range []string{FactSessionStateChanged, FactAskOpened} {
+		select {
+		case ev := <-ephemeral:
+			if ev.Name != wantName {
+				t.Fatalf("ephemeral after forgetMonitor got %s, want %s", ev.Name, wantName)
+			}
+		case <-time.After(fakeagent.HangGuard):
+			t.Fatalf("ephemeral did not receive %s after forgetMonitor", wantName)
+		}
+	}
+}
+
+func VerifyCanonicalRuntimeViewAcrossSources(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, "canonical.db"))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+
+	if _, ok := d.sessionRuntimeView("missing-session"); ok {
+		t.Fatal("sessionRuntimeView(missing) returned ok=true, want false")
+	}
+
+	t0 := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	unboundID := protocol.SessionID("unbound-stored")
+	st.Add(&protocol.Session{
+		ID:        unboundID,
+		Label:     "unbound",
+		Directory: dir,
+		Agent:     "claude",
+		State:     protocol.SessionStateLaunching,
+		Kind:      protocol.SessionKindTerminal,
+	}, "")
+	if _, _, err := st.SaveSessionRuntimeBundle(unboundID, store.SessionRuntimeBundle{
+		Runtime: &store.SessionRuntimeState{
+			Live:             true,
+			State:            protocol.SessionStateWaitingInput,
+			Since:            t0,
+			Updated:          t0,
+			Turn:             store.TurnStamps{OpenedAt: t0},
+			Branch:           git.BranchInfo{Branch: "stored-branch"},
+			HarnessTitle:     "Stored Title",
+			NotificationStop: true,
+		},
+		ExitScreen: &store.SessionExitWrite{
+			Screen: store.SessionExitScreen{SessionID: unboundID, Text: "exit-msg", Cols: 80, Rows: 24, ExitCode: 7},
+			At:     t0,
+		},
+	}, nil, t0, nil); err != nil {
+		t.Fatalf("SaveSessionRuntimeBundle(unbound): %v", err)
+	}
+
+	unboundView, ok := d.sessionRuntimeView(unboundID)
+	if !ok {
+		t.Fatal("sessionRuntimeView(unbound) returned ok=false, want true")
+	}
+	if !unboundView.Live.V || unboundView.State.V.State != protocol.SessionStateWaitingInput || unboundView.Branch.V.Branch != "stored-branch" || unboundView.HarnessTitle.V != "Stored Title" || !unboundView.NotificationStop.V || unboundView.Exit.V == nil || unboundView.Exit.V.Code != 7 {
+		t.Fatalf("unbound stored view = %+v, want stored fields preserved", unboundView)
+	}
+
+	remoteID := protocol.SessionID("remote-session")
+	st.Add(&protocol.Session{
+		ID:        remoteID,
+		Label:     "remote",
+		Directory: dir,
+		Agent:     "claude",
+		State:     protocol.SessionStateLaunching,
+		Kind:      protocol.SessionKindTerminal,
+		Host:      protocol.Ptr("outpost-1"),
+	}, "")
+	t1 := t0.Add(time.Minute)
+	remoteView := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "outpost-ep"},
+		Revision: sessionmonitor.Value[uint64]{V: 2},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: t1, Updated: t1, Sequence: 2}},
+	}
+	if !d.applyHomeView(remoteID, remoteView, "outpost-1", nil) {
+		t.Fatal("applyHomeView returned false")
+	}
+	gotRemote, ok := d.sessionRuntimeView(remoteID)
+	if !ok || !gotRemote.Live.V || gotRemote.State.V.State != protocol.SessionStateWorking || gotRemote.Revision.V != 2 {
+		t.Fatalf("remote sessionRuntimeView = (%+v, %t), want working rev=2 live=true", gotRemote, ok)
+	}
+
+	copiedID := protocol.SessionID("copied-outpost")
+	copiedInit := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "copied-ep"},
+		Revision: sessionmonitor.Value[uint64]{V: 1},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: t0, Updated: t0, Sequence: 1}},
+	}
+	r := d.monitors()
+	r.mu.Lock()
+	r.bindLocked(copiedID, nil, copiedInit, true)
+	r.mu.Unlock()
+	copiedNext := copiedInit
+	copiedNext.Revision.V = 2
+	copiedNext.State.V = sessionmonitor.StateView{State: protocol.SessionStateIdle, Since: t1, Updated: t1, Sequence: 2}
+	h := &monitorHome{daemon: d}
+	h.session.Store(copiedID)
+	if applied, _ := h.ApplyView(copiedNext); !applied {
+		t.Fatal("copied ApplyView returned false")
+	}
+	gotCopied, ok := d.sessionRuntimeView(copiedID)
+	if !ok || gotCopied.State.V.State != protocol.SessionStateIdle || gotCopied.Revision.V != 2 {
+		t.Fatalf("copied outpost sessionRuntimeView = (%+v, %t), want idle rev=2 in lockstep with binding.applied", gotCopied, ok)
 	}
 }

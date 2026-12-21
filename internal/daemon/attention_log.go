@@ -131,14 +131,14 @@ func (d *Daemon) loadAttentionLog() {
 	var stateFacts []bus.Event
 	for _, entry := range surfaced {
 		d.attention.surface(entry)
-		stateFacts = append(stateFacts, bus.Event{Name: FactSessionStateChanged, Subject: string(entry.Session)})
+		stateFacts = append(stateFacts, d.sessionStateChangedEvent(entry.Session))
 	}
 	for _, notice := range dispatcherNotices {
 		d.awaitDispatcher(notice)
 	}
 	for session, agent := range finished {
 		if agent.mark != nil {
-			stateFacts = append(stateFacts, bus.Event{Name: FactSessionStateChanged, Subject: string(session)})
+			stateFacts = append(stateFacts, d.sessionStateChangedEvent(session))
 		}
 	}
 	d.publishFacts(stateFacts)

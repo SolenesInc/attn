@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
-	"github.com/victorarias/attn/internal/pausepoint"
-
+	"github.com/victorarias/attn/internal/bus"
 	"github.com/victorarias/attn/internal/crashpoint"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/sessionmonitor"
@@ -71,20 +72,33 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 	}
 	session, binding := r.bindingOf(h)
 	if session == "" {
+		if unbound := h.sessionID(); unbound != "" {
+			if d.releaseMonitorHolds(r.releaseSessionHolds(unbound)) {
+				d.announceCommitted()
+			}
+		}
 		return true, nil
 	}
 	binding.lockCommit()
 	if currentSession, currentBinding := r.bindingOf(h); currentSession != session || currentBinding != binding {
 		binding.unlockCommit()
+		if d.releaseMonitorHolds(r.releaseSessionHolds(session)) {
+			d.announceCommitted()
+		}
 		return true, nil
 	}
 	previous := binding.applied
 	if binding.copied {
 		if previous.Epoch.V != view.Epoch.V || previous.Revision.V < view.Revision.V {
 			binding.applied = view
+			r.commitSnapshot(session, view)
 			r.notifyViewsChanged()
 		}
+		_, holds := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
 		binding.unlockCommit()
+		if d.releaseMonitorHolds(holds) {
+			d.announceCommitted()
+		}
 		if returnedInputMayPlace(previous, view) {
 			d.placeReturned(session)
 		}
@@ -94,7 +108,11 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 		return true, nil
 	}
 	if previous.Epoch.V == view.Epoch.V && previous.Revision.V >= view.Revision.V {
+		_, holds := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
 		binding.unlockCommit()
+		if d.releaseMonitorHolds(holds) {
+			d.announceCommitted()
+		}
 		return true, nil
 	}
 	if save {
@@ -115,58 +133,89 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 	linked, err := h.recordPullRequests(session, previous, view)
 	if err != nil {
 		h.catchUp(session, binding, err)
+		holds := r.releaseSessionHolds(session)
 		binding.unlockCommit()
+		if d.releaseMonitorHolds(holds) {
+			d.announceCommitted()
+		}
 		return false, nil
 	}
 	binding.applied = view
+	r.commitSnapshot(session, view)
 	d.syncSessionMonitorLiveness(session, view.State.V.State == protocol.SessionStateRecoverable || !view.Live.V)
 	h.catchUp(session, binding, nil)
-	committed := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
+	committed, holds := r.takeCommittedFacts(session, view.Epoch.V, view.Revision.V)
 	_, _, usageChanged := sessionmonitor.CostChange(previous, view)
-	after := d.reactMonitorView(session, previous, view, committed, linked, usageChanged)
+	after := d.reactMonitorView(session, previous, view, committed, holds, linked, usageChanged)
 	binding.unlockCommit()
 	return true, after
 }
 
 type storeSaver struct{ daemon *Daemon }
 
+func (s storeSaver) ReleaseSave(session protocol.SessionID) {
+	d := s.daemon
+	if d == nil || session == "" {
+		return
+	}
+	if d.releaseMonitorHolds(d.monitors().releaseSessionHolds(session)) {
+		d.announceCommitted()
+	}
+}
+
 func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionmonitor.View, cost *sessionmonitor.CostSave) error {
 	pausepoint.At(pausepoint.MonitorRuntimeSaving + ":" + string(view.State.V.State))
 	d := s.daemon
-	runtime := runtimeStateOf(view)
 	if d.store.Get(session) == nil {
 		return nil
 	}
 	_, copied, _ := d.store.SessionHost(session)
+	runtime := runtimeStateOf(view)
+	var bundle store.SessionRuntimeBundle
 	if cost != nil {
-		if err := d.store.ApplySessionCostSnapshot(session, cost.Checkpoint, cost.Durable); err != nil {
-			return fmt.Errorf("cost: %w", err)
-		}
+		bundle.Cost = &store.SessionCostWrite{Checkpoint: cost.Checkpoint, Durable: cost.Durable}
 	}
+	var exitWrite *store.SessionExitWrite
 	if exit := view.Exit.V; exit != nil && !sameExitScreen(exit, saved.Exit.V) {
-		if !d.saveExitScreen(store.SessionExitScreen{SessionID: session, Text: exit.Text, Cols: exit.Cols, Rows: exit.Rows,
-			ExitCode: exit.Code, ExitSignal: exit.Signal}, exit.At) {
-			return fmt.Errorf("exit screen was not saved")
+		exitWrite = &store.SessionExitWrite{
+			Screen: store.SessionExitScreen{
+				SessionID: session, Text: exit.Text, Cols: exit.Cols, Rows: exit.Rows,
+				ExitCode: exit.Code, ExitSignal: exit.Signal,
+			},
+			At: exit.At,
 		}
+		bundle.ExitScreen = exitWrite
 	}
-	if !sameFileReports(saved, view) && !d.store.SaveSessionFileReports(session, encodeFileReports(view)) {
-		return fmt.Errorf("file reports were not saved")
+	if !sameFileReports(saved, view) {
+		encoded := encodeFileReports(view)
+		bundle.FileReports = &encoded
 	}
-	onCommit := func() { d.monitors().commitSnapshot(session, view) }
+	var facts []store.BusEvent
 	if runtime != runtimeStateOf(saved) {
-		var facts []store.BusEvent
+		bundle.Runtime = &runtime
 		if !copied {
 			facts = d.monitorRuntimeFacts(session, saved, view)
 		}
-		written, ok := d.store.SaveSessionRuntimeWithFacts(session, runtime, facts, time.Now(), onCommit)
-		if !ok {
-			return fmt.Errorf("runtime state was not saved")
+	}
+	onCommit := func(factSeqs []int64) {
+		d.monitors().commitSnapshot(session, view)
+		if len(factSeqs) > 0 {
+			var token bus.HoldToken
+			if d.eventBus != nil {
+				token = d.eventBus.Hold(slices.Min(factSeqs))
+			}
+			d.monitors().noteCommittedFacts(session, view.Epoch.V, view.Revision.V, facts, token)
 		}
-		if written && len(facts) > 0 {
-			d.monitors().noteCommittedFacts(session, view.Epoch.V, view.Revision.V, facts)
+	}
+	_, _, err := d.store.SaveSessionRuntimeBundle(session, bundle, facts, time.Now(), onCommit)
+	if err != nil {
+		if exitWrite != nil {
+			d.logf("exit screen not kept: session=%s err=%v", session, err)
 		}
-	} else {
-		onCommit()
+		return err
+	}
+	if exitWrite != nil {
+		d.logf("exit screen kept: session=%s code=%d signal=%q text_bytes=%d", session, exitWrite.Screen.ExitCode, exitWrite.Screen.ExitSignal, len(exitWrite.Screen.Text))
 	}
 	return nil
 }

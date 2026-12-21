@@ -396,7 +396,7 @@ func (d *Daemon) openFailedLaunchTurn(id protocol.SessionID) {
 		return
 	}
 	if stamps := d.store.TurnStamps(id); !stamps.OpenedAt.After(stamps.SettledAt) && d.store.SetTurn(id, now, stamps.SettledAt) {
-		d.publishFact(FactSessionStateChanged, string(id), nil)
+		d.publishFact(FactSessionStateChanged, string(id), d.sessionRuntimeFactPayload(id))
 	}
 }
 
@@ -407,7 +407,7 @@ func (d *Daemon) settleFailedLaunchTurn(id protocol.SessionID) {
 		return
 	}
 	if stamps := d.store.TurnStamps(id); stamps.OpenedAt.After(stamps.SettledAt) && d.store.SetTurn(id, stamps.OpenedAt, now) {
-		d.publishFact(FactSessionStateChanged, string(id), nil)
+		d.publishFact(FactSessionStateChanged, string(id), d.sessionRuntimeFactPayload(id))
 	}
 }
 

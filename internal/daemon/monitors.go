@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/victorarias/attn/internal/bus"
 	attngit "github.com/victorarias/attn/internal/git"
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/pausepoint"
@@ -84,6 +85,7 @@ type committedMonitorFacts struct {
 	epoch    string
 	revision uint64
 	names    []string
+	hold     bus.HoldToken
 }
 
 type monitorIndex struct {
@@ -91,6 +93,7 @@ type monitorIndex struct {
 	outpostApplyMu sync.RWMutex
 	mu             sync.Mutex
 	sessions       map[protocol.SessionID]*monitorBinding
+	factsMu        sync.Mutex
 	committedFacts map[protocol.SessionID][]committedMonitorFacts
 	snapMu         sync.RWMutex
 	committed      map[protocol.SessionID]sessionmonitor.View
@@ -133,15 +136,15 @@ func (r *monitorIndex) deleteSnapshot(id protocol.SessionID) {
 	r.snapMu.Unlock()
 }
 
-func (r *monitorIndex) noteCommittedFacts(id protocol.SessionID, epoch string, revision uint64, facts []store.BusEvent) {
-	if len(facts) == 0 {
+func (r *monitorIndex) noteCommittedFacts(id protocol.SessionID, epoch string, revision uint64, facts []store.BusEvent, hold bus.HoldToken) {
+	if len(facts) == 0 && hold == 0 {
 		return
 	}
 	names := make([]string, len(facts))
 	for i, fact := range facts {
 		names[i] = fact.Name
 	}
-	r.mu.Lock()
+	r.factsMu.Lock()
 	if r.committedFacts == nil {
 		r.committedFacts = make(map[protocol.SessionID][]committedMonitorFacts)
 	}
@@ -149,22 +152,27 @@ func (r *monitorIndex) noteCommittedFacts(id protocol.SessionID, epoch string, r
 		epoch:    epoch,
 		revision: revision,
 		names:    names,
+		hold:     hold,
 	})
-	r.mu.Unlock()
+	r.factsMu.Unlock()
 }
 
-func (r *monitorIndex) takeCommittedFacts(id protocol.SessionID, epoch string, revision uint64) []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (r *monitorIndex) takeCommittedFacts(id protocol.SessionID, epoch string, revision uint64) ([]string, []bus.HoldToken) {
+	r.factsMu.Lock()
+	defer r.factsMu.Unlock()
 	entries := r.committedFacts[id]
 	if len(entries) == 0 {
-		return nil
+		return nil, nil
 	}
 	var taken []string
+	var holds []bus.HoldToken
 	kept := entries[:0]
 	for _, entry := range entries {
 		if entry.epoch != epoch || entry.revision <= revision {
 			taken = append(taken, entry.names...)
+			if entry.hold != 0 {
+				holds = append(holds, entry.hold)
+			}
 			continue
 		}
 		kept = append(kept, entry)
@@ -174,7 +182,58 @@ func (r *monitorIndex) takeCommittedFacts(id protocol.SessionID, epoch string, r
 	} else {
 		r.committedFacts[id] = kept
 	}
-	return taken
+	return taken, holds
+}
+
+func (r *monitorIndex) takeAllCommittedHolds(id protocol.SessionID) []bus.HoldToken {
+	r.factsMu.Lock()
+	entries := r.committedFacts[id]
+	delete(r.committedFacts, id)
+	r.factsMu.Unlock()
+	var holds []bus.HoldToken
+	for _, entry := range entries {
+		if entry.hold != 0 {
+			holds = append(holds, entry.hold)
+		}
+	}
+	return holds
+}
+
+func (r *monitorIndex) releaseSessionHolds(id protocol.SessionID) []bus.HoldToken {
+	r.factsMu.Lock()
+	entries := r.committedFacts[id]
+	var holds []bus.HoldToken
+	for i := range entries {
+		if entries[i].hold != 0 {
+			holds = append(holds, entries[i].hold)
+			entries[i].hold = 0
+		}
+	}
+	r.factsMu.Unlock()
+	return holds
+}
+
+func (d *Daemon) releaseMonitorHolds(holds []bus.HoldToken) bool {
+	if d == nil || d.eventBus == nil || len(holds) == 0 {
+		return false
+	}
+	released := false
+	for _, tok := range holds {
+		if d.eventBus.Release(tok) {
+			released = true
+		}
+	}
+	return released
+}
+
+func (d *Daemon) bindMonitorInitial(id protocol.SessionID, monitor *sessionmonitor.Monitor) {
+	initial := monitor.Snapshot()
+	initial.PullRequests.Entries = d.recordedLinks(id)
+	copied := d.copiedSession(id)
+	r := d.monitors()
+	r.mu.Lock()
+	r.bindLocked(id, monitor, initial, copied)
+	r.mu.Unlock()
 }
 
 func (d *Daemon) monitors() *monitorIndex {
@@ -284,6 +343,7 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 		if candidate != nil {
 			pausepoint.At(pausepoint.ConversationCandidateStart)
 		}
+		var releasedHolds []bus.HoldToken
 		r.mu.Lock()
 		applied := monitor.Snapshot()
 		if candidate != nil {
@@ -296,10 +356,14 @@ func (d *Daemon) startSessionMonitorFrom(sessionID, previousID protocol.SessionI
 				old.stopCatchUp()
 				delete(r.sessions, previousID)
 				r.deleteSnapshot(previousID)
+				releasedHolds = r.takeAllCommittedHolds(previousID)
 			}
 		}
 		r.mu.Unlock()
 		r.policyMu.Unlock()
+		if d.releaseMonitorHolds(releasedHolds) {
+			d.announceCommitted()
+		}
 	}
 	monitor.SetTerminals(string(sessionID), d.terminals().Of(sessionID))
 	d.reportTerminalTitle(sessionID)
@@ -331,9 +395,14 @@ func withSeed(launch sessionmonitor.Launch, seed *protocol.Session) sessionmonit
 }
 
 func (d *Daemon) monitorLaunch(sessionID protocol.SessionID) sessionmonitor.Launch {
+	launch, _ := d.monitorLaunchWithRecords(sessionID)
+	return launch
+}
+
+func (d *Daemon) monitorLaunchWithRecords(sessionID protocol.SessionID) (sessionmonitor.Launch, store.SessionRuntimeRecords) {
 	session := d.store.Get(sessionID)
 	if session == nil {
-		return sessionmonitor.Launch{}
+		return sessionmonitor.Launch{}, store.SessionRuntimeRecords{}
 	}
 	conversation := d.store.GetSessionConversation(sessionID)
 	stamps := d.store.TurnStamps(sessionID)
@@ -373,7 +442,7 @@ func (d *Daemon) monitorLaunch(sessionID protocol.SessionID) sessionmonitor.Laun
 		launch.Exit = &sessionmonitor.Exit{Text: saved.Text, Cols: saved.Cols, Rows: saved.Rows, Code: saved.ExitCode,
 			Signal: saved.ExitSignal, At: protocol.Timestamp(saved.ExitedAt).Time()}
 	}
-	return launch
+	return launch, records
 }
 
 func branchFromSession(session *protocol.Session) attngit.BranchInfo {
@@ -401,10 +470,13 @@ func (d *Daemon) forgetMonitor(sessionID protocol.SessionID) {
 		binding.stopCatchUp()
 		delete(r.sessions, sessionID)
 	}
-	delete(r.committedFacts, sessionID)
+	holds := r.takeAllCommittedHolds(sessionID)
 	r.mu.Unlock()
 	r.deleteSnapshot(sessionID)
 	r.policyMu.Unlock()
+	if d.releaseMonitorHolds(holds) {
+		d.announceCommitted()
+	}
 	if binding != nil && binding.monitor != monitor {
 		binding.monitor.Forget()
 	}

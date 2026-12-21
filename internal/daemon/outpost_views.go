@@ -143,22 +143,39 @@ func (d *Daemon) applyOutpostConversation(monitor *sessionmonitor.Monitor, reply
 }
 
 func (d *Daemon) storedMonitorView(id protocol.SessionID) sessionmonitor.View {
-	launch := d.monitorLaunch(id)
+	view, _ := d.storedMonitorViewIfKnown(id)
+	return view
+}
+
+func (d *Daemon) storedMonitorViewIfKnown(id protocol.SessionID) (sessionmonitor.View, bool) {
+	if d.store == nil {
+		return sessionmonitor.View{}, false
+	}
+	launch, records := d.monitorLaunchWithRecords(id)
+	if !launch.Known {
+		return sessionmonitor.View{}, false
+	}
 	return sessionmonitor.View{
-		Live:               sessionmonitor.Value[bool]{V: d.store.SessionRuntimeRecords(id).Live},
+		Live:               sessionmonitor.Value[bool]{V: records.Live},
 		State:              sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: launch.State, Since: launch.StateSince, Updated: launch.StateUpdated}},
 		Turn:               sessionmonitor.Value[sessionmonitor.TurnStamps]{V: launch.Turn},
 		Branch:             sessionmonitor.Value[attngit.BranchInfo]{V: launch.Branch},
 		LastSeen:           sessionmonitor.Value[time.Time]{V: launch.LastSeen},
 		LastModelRequestAt: sessionmonitor.Value[time.Time]{V: launch.LastModelRequestAt},
 		HarnessTitle:       sessionmonitor.Value[string]{V: launch.HarnessTitle},
+		RunRecord:          sessionmonitor.Value[sessionmonitor.RunRecord]{V: launch.RunRecord},
+		Conversation:       sessionmonitor.Value[sessionmonitor.Conversation]{V: sessionmonitor.Conversation{ConversationObservation: launch.Conversation}},
 		PullRequests:       sessionmonitor.KeyedSet[string, sessionmonitor.PullRequest]{Entries: d.recordedLinks(id)},
 		SentFiles:          sessionmonitor.KeyedSet[string, sessionmonitor.FileReport]{Entries: launch.SentFiles},
 		EditedFiles:        sessionmonitor.KeyedSet[string, sessionmonitor.FileReport]{Entries: launch.EditedFiles},
 		CostInitialized:    sessionmonitor.Value[bool]{V: launch.Cost.Initialized},
 		Cost:               sessionmonitor.KeyedSet[string, sessioncost.SourceTotals]{Entries: launch.Cost.SourceTotals()},
 		Exit:               sessionmonitor.Value[*sessionmonitor.Exit]{V: launch.Exit},
-	}
+		ServerCompletion:   sessionmonitor.Value[int64]{V: launch.ServerCompletion},
+		BackgroundReported: sessionmonitor.Value[bool]{V: launch.Background.Reported},
+		BackgroundTasks:    sessionmonitor.Value[[]sessionmonitor.BackgroundTask]{V: launch.Background.Tasks},
+		NotificationStop:   sessionmonitor.Value[bool]{V: launch.NotificationStop},
+	}, true
 }
 
 func (d *Daemon) applyHomeView(id protocol.SessionID, view sessionmonitor.View, host string, session *bridgeSession) bool {
@@ -193,10 +210,7 @@ func (d *Daemon) recoverSessionState(id protocol.SessionID) {
 		d.markSessionRecoverable(id)
 		return
 	}
-	view, ok := d.committedSessionView(id)
-	if !ok {
-		view = d.storedMonitorView(id)
-	}
+	view, _ := d.sessionRuntimeView(id)
 	now := time.Now()
 	view.State.V = sessionmonitor.StateView{State: protocol.SessionStateRecoverable, Since: now, Updated: now, Sequence: view.State.V.Sequence + 1, Broadcast: true, Cause: "startup_recovery"}
 	view.Live.V = false

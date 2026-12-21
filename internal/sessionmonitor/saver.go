@@ -18,7 +18,17 @@ type CostSave struct {
 
 type Saver interface {
 	SaveRuntime(session protocol.SessionID, saved, view View, cost *CostSave) error
+	ReleaseSave(session protocol.SessionID)
 	MovePending(from, to protocol.SessionID, remaining, moved []Conversation) error
+}
+
+func (m *Monitor) releaseSave() {
+	if m == nil || m.registry.saver == nil {
+		return
+	}
+	if session := m.Session(); session != "" {
+		m.registry.saver.ReleaseSave(session)
+	}
 }
 
 type savedView struct {
@@ -107,10 +117,12 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.mu.Unlock()
 	if alreadyApplied {
 		m.unlockCommit()
+		m.releaseSave()
 		return true, nil
 	}
 	if !m.savePending() {
 		m.unlockCommit()
+		m.releaseSave()
 		return false, nil
 	}
 	m.mu.Lock()
@@ -144,6 +156,7 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	m.conversationApplying = nil
 	m.mu.Unlock()
 	close(apply.done)
+	m.releaseSave()
 	return false, nil
 }
 

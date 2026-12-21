@@ -104,7 +104,7 @@ func (d *Daemon) liveStateWithReason(session *protocol.Session) (protocol.Sessio
 			return view.State.V.State, view.State.V.Reason
 		}
 	}
-	if view, ok := d.committedSessionView(session.ID); ok {
+	if view, ok := d.sessionRuntimeView(session.ID); ok {
 		return view.State.V.State, view.State.V.Reason
 	}
 	return session.State, ""
@@ -152,6 +152,13 @@ func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
 
 func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonitor.View, bool) {
 	return d.monitors().snapshot(session)
+}
+
+func (d *Daemon) sessionRuntimeView(session protocol.SessionID) (sessionmonitor.View, bool) {
+	if view, ok := d.committedSessionView(session); ok {
+		return view, true
+	}
+	return d.storedMonitorViewIfKnown(session)
 }
 
 func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, profile string, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {

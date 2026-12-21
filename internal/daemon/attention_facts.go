@@ -266,7 +266,7 @@ func (d *Daemon) attentionDelegates(ctx context.Context, session protocol.Sessio
 		if dispatcher != session || record == nil {
 			continue
 		}
-		view, hasView := d.committedSessionView(delegate)
+		view, hasView := d.sessionRuntimeView(delegate)
 		state := record.State
 		owesTurn := record.TurnOpenedAt != nil
 		if hasView {
