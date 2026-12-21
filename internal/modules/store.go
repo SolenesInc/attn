@@ -157,6 +157,7 @@ type Store struct {
 	mu            sync.Mutex
 	surfaces      bool
 	pluginModules map[string]PluginModule
+	gates         map[string]func() error
 }
 
 func NewStore(root string) *Store { return &Store{root: root} }
@@ -165,6 +166,39 @@ func (s *Store) SetSurfacesEnabled(on bool) {
 	s.mu.Lock()
 	s.surfaces = on
 	s.mu.Unlock()
+}
+
+func (s *Store) SetBuiltInGate(name string, refuse func() error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gates == nil {
+		s.gates = map[string]func() error{}
+	}
+	s.gates[name] = refuse
+}
+
+func (s *Store) BuiltInRefusal(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.builtInRefusal(name)
+}
+
+func (s *Store) builtInRefusal(name string) error {
+	if !BuiltIn(name) || s.gates == nil {
+		return nil
+	}
+	gate := s.gates[name]
+	if gate == nil {
+		return nil
+	}
+	return gate()
+}
+
+func (s *Store) access(name string) error {
+	if err := knownName(name); err != nil {
+		return err
+	}
+	return s.builtInRefusal(name)
 }
 
 func (s *Store) SetPluginModules(provided map[string]PluginModule) {
@@ -193,13 +227,16 @@ func (s *Store) builtInsLocked() []string {
 		if surfaceBuiltIns[name] && !s.surfaces {
 			continue
 		}
+		if s.builtInRefusal(name) != nil {
+			continue
+		}
 		names = append(names, name)
 	}
 	return names
 }
 
 func (s *Store) isBuiltInLocked(name string) bool {
-	return BuiltIn(name) && (!surfaceBuiltIns[name] || s.surfaces)
+	return BuiltIn(name) && (!surfaceBuiltIns[name] || s.surfaces) && s.builtInRefusal(name) == nil
 }
 
 func (s *Store) pluginModuleLocked(name string) (PluginModule, bool) {
@@ -295,6 +332,9 @@ func (s *Store) List(profile string) ([]Module, error) {
 	sort.Strings(names)
 	modules := make([]Module, 0, len(names))
 	for _, name := range names {
+		if s.builtInRefusal(name) != nil {
+			continue
+		}
 		module, err := s.module(profile, name)
 		if refusal, ok := AsRefusal(err); ok && refusal.Code == CodeNotFound {
 			continue
@@ -308,11 +348,11 @@ func (s *Store) List(profile string) ([]Module, error) {
 }
 
 func (s *Store) Get(profile, name string) (Module, error) {
-	if err := knownName(name); err != nil {
-		return Module{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Module{}, err
+	}
 	return s.module(profile, name)
 }
 
@@ -356,11 +396,11 @@ func notFound(name string) *Refusal {
 
 // Running is the version of the module that runs, with its files.
 func (s *Store) Running(profile, name string) (Source, error) {
-	if err := knownName(name); err != nil {
-		return Source{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Source{}, err
+	}
 	return s.running(profile, name)
 }
 
@@ -427,11 +467,11 @@ func (s *Store) runningFiles(profile, name string, running int) (Files, error) {
 // applied version makes no version: that version runs, and applied says whether it ran before.
 // The checker runs only over a folder that holds scripts.
 func (s *Store) Apply(profile, name string, check Check, now time.Time) (module Module, applied bool, err error) {
-	if err := knownName(name); err != nil {
-		return Module{}, false, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Module{}, false, err
+	}
 	folder := s.Folder(profile, name)
 	if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 		if s.isShippedLocked(name) {
@@ -522,11 +562,11 @@ func (s *Store) Apply(profile, name string, check Check, now time.Time) (module 
 // Undo makes the version that ran before the running one run again, the built-in itself before a
 // built-in module's first version. The folder keeps its files.
 func (s *Store) Undo(profile, name string) (Module, error) {
-	if err := knownName(name); err != nil {
-		return Module{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Module{}, err
+	}
 	h, err := s.history(profile, name)
 	if err != nil {
 		return Module{}, err
@@ -554,11 +594,11 @@ func (s *Store) Undo(profile, name string) (Module, error) {
 // Restore removes the profile's copy of a built-in module, its folder and its versions, so the
 // built-in runs.
 func (s *Store) Restore(profile, name string) (Module, error) {
-	if err := knownName(name); err != nil {
-		return Module{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Module{}, err
+	}
 	if !s.isShippedLocked(name) {
 		if _, err := s.module(profile, name); err != nil {
 			return Module{}, err
@@ -576,11 +616,11 @@ func (s *Store) Restore(profile, name string) (Module, error) {
 
 // Remove deletes one of the profile's own modules, its folder and its versions.
 func (s *Store) Remove(profile, name string) error {
-	if err := knownName(name); err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return err
+	}
 	if s.isBuiltInLocked(name) {
 		return refused(CodeBuiltIn, "%s is a built-in module: restore it to drop this profile's copy", name)
 	}
@@ -608,6 +648,9 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.builtInRefusal(name); err != nil {
+		return Module{}, err
+	}
 	if s.isBuiltInLocked(name) {
 		return Module{}, refused(CodeExists, "%s is a built-in module: edit it to change it", name)
 	}
@@ -626,11 +669,11 @@ func (s *Store) New(profile, name string, files Files) (Module, error) {
 // Edit gives the folder to edit: a built-in module's shipped files the first time, or the
 // running version's files when the folder is gone.
 func (s *Store) Edit(profile, name string) (Module, error) {
-	if err := knownName(name); err != nil {
-		return Module{}, err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.access(name); err != nil {
+		return Module{}, err
+	}
 	module, err := s.module(profile, name)
 	if err != nil || module.Folder != "" {
 		return module, err

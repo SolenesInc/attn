@@ -305,19 +305,24 @@ func (d *Daemon) botsFor(profile string) []protocol.Bot {
 	return d.botsWire(bots)
 }
 
+func (d *Daemon) botsSnapshot(profile string) protocol.BotsUpdatedMessage {
+	bots := d.botsFor(profile)
+	if bots == nil {
+		bots = []protocol.Bot{}
+	}
+	return protocol.BotsUpdatedMessage{Event: protocol.EventBotsUpdated, ProfileID: profile, Bots: bots}
+}
+
 func (d *Daemon) projectBots() {
-	sent := map[string][]protocol.Bot{}
+	sent := map[string]protocol.BotsUpdatedMessage{}
 	d.wsHub.ForEachClient(func(client *wsClient) {
 		profile := client.selectedProfile()
-		bots, read := sent[profile]
+		msg, read := sent[profile]
 		if !read {
-			bots = d.botsFor(profile)
-			if bots == nil {
-				bots = []protocol.Bot{}
-			}
-			sent[profile] = bots
+			msg = d.botsSnapshot(profile)
+			sent[profile] = msg
 		}
-		d.sendToClient(client, protocol.BotsUpdatedMessage{Event: protocol.EventBotsUpdated, ProfileID: profile, Bots: bots})
+		d.sendToClient(client, msg)
 	})
 }
 

@@ -293,3 +293,26 @@ func TestOnlyABotsClaudeChatAsksClaudeToRenderItsSystemPromptFreshOnEveryRequest
 	}
 	bot.Answer("hi")
 }
+
+func TestSwitchingProfilesSendsThatProfilesBots(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	original := app.SelectedProfile()
+
+	ledger := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+		return m.ProfileID == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
+	})
+
+	side := createProfile(app, "Side")
+	selectProfile(app, side.ID)
+	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+		return m.ProfileID == side.ID && len(m.Bots) == 0
+	})
+
+	selectProfile(app, original)
+	testworld.Await(app, protocol.EventBotsUpdated, func(m protocol.BotsUpdatedMessage) bool {
+		return m.ProfileID == original && len(m.Bots) == 1 && m.Bots[0].ID == ledger.ID
+	})
+}

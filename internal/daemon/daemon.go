@@ -586,6 +586,7 @@ func New(socketPath string) *Daemon {
 		jobQueueRoleChanged: make(chan chan struct{}, 1),
 		pluginDir:           pluginDirForSocket(socketPath),
 	}
+	d.modules.SetBuiltInGate("bots", d.botsRefusal)
 	d.wireGitExecution(productionGitExecutorConfig)
 	d.delegationWaitsForFirstTurn = true
 	d.sessionTitleExec = d.execSessionTitle

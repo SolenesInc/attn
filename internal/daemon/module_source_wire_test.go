@@ -623,3 +623,66 @@ func TestHomeDesktopUsesBuiltInModulesWhenViewsAreOffAndSurfacesAreOn(t *testing
 		}
 	})
 }
+
+func TestAGatedBuiltInModuleShowsOnlyWhileItsFeatureIsOn(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+
+		if _, ok := listedModule(t, cli, "bots"); ok {
+			t.Fatal("module ls lists bots while bots_enabled is off")
+		}
+		for _, check := range []struct {
+			cmd  string
+			args any
+		}{
+			{"module show", command.ModuleShowArgs{Module: "bots"}},
+			{"module edit", command.ModuleEditArgs{Module: "bots"}},
+			{"module new", command.ModuleNewArgs{Module: "bots"}},
+		} {
+			if _, message := refusedModule(t, cli, check.cmd, check.args); !strings.Contains(message, "bots_enabled") {
+				t.Fatalf("%s bots while bots_enabled is off = %q, want refusal naming bots_enabled", check.cmd, message)
+			}
+		}
+
+		setSetting(t, app, "bots_enabled", "true")
+		if _, ok := listedModule(t, cli, "bots"); ok {
+			t.Fatal("module ls lists bots while chat_agents_enabled is still off")
+		}
+		if _, message := refusedModule(t, cli, "module show", command.ModuleShowArgs{Module: "bots"}); !strings.Contains(message, "chat_agents_enabled") {
+			t.Fatalf("module show bots while chat_agents_enabled is off = %q, want refusal naming chat_agents_enabled", message)
+		}
+
+		mark := len(app.Log())
+		setSetting(t, app, "chat_agents_enabled", "true")
+		awaitModuleSource(app, mark, "bots", 0)
+		if _, ok := listedModule(t, cli, "bots"); !ok {
+			t.Fatal("module ls lacks bots after bots_enabled and chat_agents_enabled turned on")
+		}
+		edited := runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "bots"})
+		folder := protocol.Deref(edited.Module.Folder)
+		if folder == "" {
+			t.Fatal("module edit bots returned no folder")
+		}
+
+		mark = len(app.Log())
+		setSetting(t, app, "bots_enabled", "false")
+		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
+			return m.Module == "bots"
+		})
+		if _, ok := listedModule(t, cli, "bots"); ok {
+			t.Fatal("module ls still lists bots after bots_enabled turned off")
+		}
+		if _, err := os.Stat(folder); err != nil {
+			t.Fatalf("turning bots_enabled off removed the profile's bots folder: %v", err)
+		}
+
+		mark = len(app.Log())
+		setSetting(t, app, "bots_enabled", "true")
+		awaitModuleSource(app, mark, "bots", 0)
+		if listed, ok := listedModule(t, cli, "bots"); !ok || protocol.Deref(listed.Folder) != folder {
+			t.Fatalf("after turning bots_enabled back on, module ls shows %+v, want folder %q kept", listed, folder)
+		}
+	})
+}

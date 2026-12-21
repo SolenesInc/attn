@@ -1,0 +1,522 @@
+--!strict
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+local attn = require("@attn/attn")
+
+local MARK_COLORS = {
+	"#72a7f0",
+	"#e6a95e",
+	"#7ac48a",
+	"#c485e6",
+	"#e68585",
+	"#6ec6c6",
+}
+
+local function trim(s: string): string
+	return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
+end
+
+local function mark_color(name: string): any
+	local lower = string.lower(trim(name))
+	local h = 0
+	for i = 1, #lower do
+		h = (h * 31 + string.byte(lower, i)) % 1000003
+	end
+	return ui.hex(MARK_COLORS[(h % #MARK_COLORS) + 1])
+end
+
+local function mark_initial(name: string): string
+	local t = trim(name)
+	if #t == 0 then
+		return "?"
+	end
+	return string.upper(string.sub(t, 1, 1))
+end
+
+local function bot_mark(name: string)
+	return ui.row({
+		w = 44,
+		h = 44,
+		radius = 13,
+		fill = mark_color(name),
+		center = true,
+	}, {
+		ui.text(mark_initial(name), {
+			size = 19,
+			weight = "bold",
+			color = ui.hex("#0e0e10"),
+		}),
+	})
+end
+
+local function subject_bot_id(): string?
+	local subject = attn.subject()
+	if type(subject) == "table" and type(subject.bot) == "string" and #subject.bot > 0 then
+		return subject.bot
+	end
+	return nil
+end
+
+local bot_id: string? = subject_bot_id()
+local tab: string = "profile"
+local initialized = false
+local sync_pending = false
+local synced_name = ""
+local synced_desc = ""
+local synced_instr = ""
+
+local saving_profile = false
+local profile_saved = false
+local profile_error: string? = nil
+
+local saving_instr = false
+local instr_saved = false
+local instr_error: string? = nil
+
+local function sync_from_bot(bot: any, initial: boolean)
+	local b_name = bot.name or ""
+	local b_desc = bot.description or ""
+	local b_instr = bot.instructions or ""
+	if initial then
+		synced_name = b_name
+		synced_desc = b_desc
+		synced_instr = b_instr
+		attn.setText("name", b_name)
+		attn.setText("description", b_desc)
+		attn.setText("instructions", b_instr)
+		if trim(b_instr) == "" then
+			tab = "instructions"
+			attn.focus("instructions")
+		else
+			tab = "profile"
+		end
+		initialized = true
+		return
+	end
+	if b_name ~= synced_name then
+		if attn.text("name") == synced_name then
+			attn.setText("name", b_name)
+		end
+		synced_name = b_name
+	end
+	if b_desc ~= synced_desc then
+		if attn.text("description") == synced_desc then
+			attn.setText("description", b_desc)
+		end
+		synced_desc = b_desc
+	end
+	if b_instr ~= synced_instr then
+		if attn.text("instructions") == synced_instr then
+			attn.setText("instructions", b_instr)
+		end
+		synced_instr = b_instr
+	end
+end
+
+if bot_id then
+	local initial_bot = kept.read.item("attn.bots", bot_id)
+	if initial_bot then
+		sync_from_bot(initial_bot, true)
+	end
+end
+
+local function schedule_sync(id: string)
+	if sync_pending then
+		return
+	end
+	sync_pending = true
+	task.delay(0, function()
+		sync_pending = false
+		local current = kept.read.item("attn.bots", id)
+		if current then
+			sync_from_bot(current, not initialized)
+		end
+	end)
+end
+
+local function save_profile()
+	if not bot_id or saving_profile then
+		return
+	end
+	local current = kept.read.item("attn.bots", bot_id)
+	if not current then
+		return
+	end
+	local next_name = trim(attn.text("name"))
+	local next_desc = trim(attn.text("description"))
+	local args: { [string]: any } = { bot = bot_id }
+	local changed = false
+	if next_name ~= (current.name or "") then
+		args.name = next_name
+		changed = true
+	end
+	if next_desc ~= (current.description or "") then
+		args.description = next_desc
+		changed = true
+	end
+	if not changed then
+		profile_error = nil
+		profile_saved = true
+		return
+	end
+	saving_profile = true
+	profile_error = nil
+	profile_saved = false
+	local result = attn.run("bot.set", args)
+	saving_profile = false
+	if result.outcome == "ok" then
+		synced_name = next_name
+		synced_desc = next_desc
+		profile_saved = true
+		profile_error = nil
+	else
+		profile_saved = false
+		profile_error = result.reason or "Could not save changes."
+	end
+end
+
+local function save_instructions(submitted_text: string?)
+	if not bot_id or saving_instr then
+		return
+	end
+	local text = if submitted_text ~= nil then submitted_text else attn.text("instructions")
+	saving_instr = true
+	instr_error = nil
+	instr_saved = false
+	local result = attn.run("bot.set", {
+		bot = bot_id,
+		instructions = text,
+	})
+	saving_instr = false
+	if result.outcome == "ok" then
+		synced_instr = text
+		instr_saved = true
+		instr_error = nil
+	else
+		instr_saved = false
+		instr_error = result.reason or "Could not save instructions."
+	end
+end
+
+local function switch_tab(next_tab: string)
+	tab = next_tab
+	if next_tab == "instructions" then
+		attn.focus("instructions")
+	end
+end
+
+local function tab_button(id: string, label: string, active: boolean)
+	return ui.col({
+		key = "tab." .. id,
+		role = "tab",
+		label = label,
+		px = 4,
+		pt = 10,
+		gap = 8,
+		onPress = function()
+			switch_tab(id)
+		end,
+	}, {
+		ui.text(label, {
+			size = 13,
+			weight = if active then "semibold" else nil,
+			color = if active then "text" else "text-2",
+		}),
+		ui.box({
+			h = 2,
+			fill = if active then "accent" else nil,
+			radius = 1,
+		}),
+	})
+end
+
+local function field_label(text: string)
+	return ui.text(text, { size = 12, color = "text-2" })
+end
+
+local function chat_model_label(session_id: string): string
+	local chat = kept.read.item("attn.chats", session_id)
+	if chat then
+		if type(chat.label) == "string" and #chat.label > 0 then
+			return chat.label
+		end
+		if type(chat.model) == "string" and #chat.model > 0 then
+			return chat.model
+		end
+		if type(chat.harness) == "string" and #chat.harness > 0 then
+			local harness = kept.read.item("attn.harnesses", chat.harness)
+			if harness and type(harness.name) == "string" and #harness.name > 0 then
+				return harness.name
+			end
+			return chat.harness
+		end
+	end
+	local session = kept.read.item("attn.sessions", session_id)
+	if session and type(session.agent) == "string" and #session.agent > 0 then
+		local harness = kept.read.item("attn.harnesses", session.agent)
+		if harness and type(harness.name) == "string" and #harness.name > 0 then
+			return harness.name
+		end
+		return session.agent
+	end
+	return "Default"
+end
+
+local function render_profile(bot: any)
+	local desc = bot.description or ""
+	local dirty = trim(attn.text("name")) ~= (bot.name or "") or trim(attn.text("description")) ~= desc
+	local model_text = chat_model_label(bot.session_id)
+	local children: { any } = {
+		ui.row({ key = "profile.head", gap = 12, align = "center" }, {
+			bot_mark(bot.name or ""),
+			ui.col({ grow = 1, minW = 0, gap = 2 }, {
+				ui.text(bot.name or "", {
+					key = "profile.head.name",
+					size = 16,
+					weight = "semibold",
+					color = "text",
+					truncate = true,
+				}),
+				if #desc > 0
+					then ui.text(desc, {
+						key = "profile.head.description",
+						size = 12,
+						color = "text-2",
+						truncate = true,
+					})
+					else nil,
+			}),
+		}),
+		ui.col({ key = "profile.name", gap = 6 }, {
+			field_label("Name"),
+			ui.field({
+				key = "name",
+				label = "Name",
+				placeholder = "Bot name",
+				onChange = function()
+					profile_saved = false
+					profile_error = nil
+				end,
+				onSubmit = function()
+					save_profile()
+				end,
+			}),
+		}),
+		ui.col({ key = "profile.description", gap = 6 }, {
+			field_label("Description"),
+			ui.field({
+				key = "description",
+				label = "Description",
+				placeholder = "What this bot is for",
+				onChange = function()
+					profile_saved = false
+					profile_error = nil
+				end,
+				onSubmit = function()
+					save_profile()
+				end,
+			}),
+		}),
+	}
+
+	if dirty or profile_saved or profile_error then
+		local actions: { any } = {}
+		if dirty or saving_profile then
+			table.insert(actions, ui.button({
+				key = "save-profile",
+				label = "Save",
+				look = "primary",
+				disabled = saving_profile,
+				onPress = save_profile,
+			}))
+		end
+		if profile_saved then
+			table.insert(actions, ui.text("✓ Saved", {
+				key = "profile.saved",
+				size = 12,
+				color = "success",
+			}))
+		end
+		if profile_error then
+			table.insert(actions, ui.text(profile_error, {
+				key = "profile.error",
+				size = 12,
+				color = "error",
+			}))
+		end
+		table.insert(children, ui.row({ key = "profile.actions", gap = 10, align = "center" }, actions))
+	end
+
+	table.insert(children, ui.box({ key = "profile.divider.1", h = 1, fill = "border-subtle" }))
+	table.insert(children, ui.col({ key = "profile.model", gap = 6 }, {
+		field_label("Chat model"),
+		ui.row({
+			key = "chat-model",
+			role = "button",
+			label = "Chat model: " .. model_text,
+			px = 10,
+			py = 7,
+			radius = 6,
+			fill = "input",
+			border = "border",
+			hover = "elevated",
+			align = "center",
+			onPress = function()
+				local result = attn.run("chat.model", { id = bot.session_id })
+				if result.outcome ~= "ok" then
+					profile_error = result.reason or "Could not open the model picker."
+				else
+					profile_error = nil
+				end
+			end,
+		}, {
+			ui.text(model_text, {
+				key = "chat-model.value",
+				size = 13,
+				color = "text",
+				grow = 1,
+				truncate = true,
+			}),
+			ui.text("▾", {
+				size = 12,
+				color = "text-3",
+			}),
+		}),
+	}))
+	table.insert(children, ui.col({ key = "profile.folder", gap = 6 }, {
+		field_label("Folder"),
+		ui.row({
+			key = "folder.box",
+			px = 10,
+			py = 7,
+			radius = 6,
+			fill = "input",
+			border = "border-subtle",
+			align = "center",
+		}, {
+			ui.text(bot.folder or "", {
+				key = "folder.value",
+				size = 12,
+				mono = true,
+				color = "text-2",
+				grow = 1,
+				truncate = true,
+			}),
+		}),
+	}))
+	table.insert(children, ui.box({ key = "profile.divider.2", h = 1, fill = "border-subtle" }))
+	table.insert(children, ui.row({ key = "profile.remove", align = "center" }, {
+		ui.button({
+			key = "remove-bot",
+			label = "Remove bot",
+			look = "danger",
+			onPress = function()
+				attn.run("bot.remove", { bot = bot.id })
+			end,
+		}),
+	}))
+
+	return ui.col({ key = "profile.body", px = 16, py = 16, gap = 14, scrollY = true, grow = 1, minH = 0 }, children)
+end
+
+local function render_instructions(bot: any)
+	local row_items: { any } = {
+		ui.button({
+			key = "save-instructions",
+			label = "Save",
+			look = "primary",
+			disabled = saving_instr,
+			onPress = function()
+				save_instructions(nil)
+			end,
+		}),
+	}
+	if instr_saved then
+		table.insert(row_items, ui.text("✓ Saved", {
+			key = "instructions.saved",
+			size = 12,
+			color = "success",
+		}))
+	end
+	local children: { any } = {
+		ui.field({
+			key = "instructions",
+			label = "Instructions",
+			placeholder = "Write what " .. (bot.name or "this bot") .. " should do and avoid.",
+			lines = 12,
+			onChange = function()
+				instr_saved = false
+				instr_error = nil
+			end,
+			onSubmit = function(e)
+				save_instructions(e.text)
+			end,
+		}),
+		ui.row({ key = "instructions.actions", gap = 10, align = "center" }, row_items),
+	}
+	if instr_error then
+		table.insert(children, ui.text(instr_error, {
+			key = "instructions.error",
+			size = 12,
+			color = "error",
+		}))
+	end
+	return ui.col({ key = "instructions.body", px = 16, py = 16, gap = 12, scrollY = true, grow = 1, minH = 0 }, children)
+end
+
+return {
+	render = function()
+		if not bot_id then
+			return ui.col({ key = "page.empty", px = 16, py = 16, grow = 1, minH = 0, center = true }, {
+				ui.text("Open a bot's page from its chat.", { size = 13, color = "text-2" }),
+			})
+		end
+		local bot = kept.read.item("attn.bots", bot_id)
+		if not bot then
+			return ui.col({ key = "page.missing", px = 16, py = 16, grow = 1, minH = 0, center = true }, {
+				ui.text("This bot is no longer in this profile.", { size = 13, color = "text-2" }),
+			})
+		end
+		if
+			not initialized
+			or (bot.name or "") ~= synced_name
+			or (bot.description or "") ~= synced_desc
+			or (bot.instructions or "") ~= synced_instr
+		then
+			schedule_sync(bot_id)
+		end
+
+		local tab_bar = ui.keys({
+			key = "page.tabs.keys",
+			keys = {
+				{ "Left", "Profile tab" },
+				{ "Right", "Instructions tab" },
+			},
+			onKey = function(e)
+				if e.name == "Left" then
+					switch_tab("profile")
+				elseif e.name == "Right" then
+					switch_tab("instructions")
+				end
+			end,
+		}, {
+			ui.row({
+				key = "page.tabs",
+				role = "tablist",
+				px = 16,
+				gap = 14,
+			}, {
+				tab_button("profile", "Profile", tab == "profile"),
+				tab_button("instructions", "Instructions", tab == "instructions"),
+			}),
+		})
+
+		local body = if tab == "instructions" then render_instructions(bot) else render_profile(bot)
+
+		return ui.col({ key = "page", grow = 1, minH = 0, fill = "tile" }, {
+			tab_bar,
+			ui.box({ key = "page.tabs.rule", h = 1, fill = "border-subtle" }),
+			body,
+		})
+	end,
+}

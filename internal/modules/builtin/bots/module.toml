@@ -1,0 +1,6 @@
+name  = "bots"
+title = "Bot"
+
+[screen.page]
+script = "page.luau"
+place  = "tile"

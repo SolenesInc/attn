@@ -354,6 +354,38 @@ func (d *Daemon) initBuiltInModules() {
 	d.modules.SetSurfacesEnabled(d.on(setting.SurfacesEnabled))
 }
 
+func (d *Daemon) builtInModuleChanged(name string) {
+	if !d.on(setting.ModulesEnabled) {
+		return
+	}
+	on := d.modules.BuiltInRefusal(name) == nil
+	if !on {
+		d.stopModulePrograms(name)
+	}
+	d.wsHub.ForEachClient(func(client *wsClient) {
+		profile := client.selectedProfile()
+		if profile == "" {
+			return
+		}
+		if !on {
+			d.sendToClient(client, protocol.ModuleRemovedEvent{Event: protocol.EventModuleRemoved, ProfileID: profile, Module: name})
+			return
+		}
+		source, err := d.modules.Running(profile, name)
+		if err != nil {
+			d.logf("module %s: reading the version that runs: %v", name, err)
+			return
+		}
+		d.sendToClient(client, moduleSourceEvent(profile, source))
+		d.sendModuleData(client, profile, source.Manifest)
+		d.sendToClient(client, d.moduleProgramsEvent(profile, source))
+	})
+	if on {
+		d.startModulePrograms()
+	}
+	d.homeGateway.nudgeModules()
+}
+
 func (d *Daemon) modulesTurnedOn() {
 	d.wsHub.ForEachClient(d.sendModuleSources)
 	d.startModulePrograms()

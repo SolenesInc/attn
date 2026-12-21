@@ -174,7 +174,7 @@ var (
 	})
 	BotsEnabled = feature("bots_enabled", "Let you make bots: permanent agents you message at any time, each with its own chat, instructions and folder, made and changed with attn bot. Needs chat_agents_enabled and modules_enabled: true or false. Experimental and in progress; off by default.", Info{
 		Name:    "Bots",
-		Summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, with attn bot. In progress: the home keeps bots and their chats; the app does not show them yet. Needs Chat agents and Modules.",
+		Summary: "Make bots, permanent agents you message at any time, each with one chat, its instructions and a folder in the Notebook, from the sidebar or with attn bot. In progress: the desktop app shows bots in the sidebar with their chat and page. Needs Chat agents and Modules.",
 		Group:   Interface,
 		Applies: Now,
 		Stage:   Experimental,

@@ -189,6 +189,9 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 		d.surfacesSettingChanged(on)
 		d.homeDesktopsListingChanged()
 	}
+	if key == setting.BotsEnabled.Key || key == setting.ChatAgentsEnabled.Key {
+		d.builtInModuleChanged("bots")
+	}
 	if spec, ok := setting.Lookup(key); ok && spec.Stage != setting.NotAFeature && spec.Group == setting.Agents {
 		d.ensurePluginSkills()
 	}
