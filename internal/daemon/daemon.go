@@ -794,9 +794,7 @@ func (d *Daemon) Start() error {
 		}
 		d.settleLeftoverSaves(leftovers)
 		d.performStartupPTYRecovery(previousRunSessions, recoveryStartedAt)
-		if startupHomeActive() {
-			d.settleAskTerminals()
-		}
+		d.settleAskTerminals()
 		if startupHomeActive() {
 			if err := d.store.EndRunningAskCommandRuns(recoveryStartedAt, "attn restarted while it ran"); err != nil {
 				d.logf("ask commands: ending the runs no daemon watches: %v", err)
@@ -805,9 +803,7 @@ func (d *Daemon) Start() error {
 				d.logf("module commands: ending the runs no daemon watches: %v", err)
 			}
 		}
-		if startupHomeActive() {
-			d.settleStartupMoveCheckTerminals()
-		}
+		d.settleStartupMoveCheckTerminals()
 		d.recoverHarnesses(context.Background(), harness.RecoverMonitors)
 		d.reconcileOutpostCommandTerminals()
 		if d.stopping() {

@@ -75,6 +75,28 @@ func TestAnAskHeldShellOutlivesARestartAndEndsWhenItsAskClosedWhileTheDaemonWasD
 	}
 }
 
+func TestAShellHeldByAMachinesOwnAskEndsWithTheAskAfterTheMachineJoinsAHome(t *testing.T) {
+	home := testworld.NewStack(t)
+	outpost := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
+	outpost.Start()
+	app := outpost.App()
+	setSetting(t, app, "asks_enabled", "true")
+	asker := outpost.Spawn(app, fakeagent.Claude, outpost.Path("shop"))
+	run := outpost.Launched(asker)
+	asked, err := outpost.Client().AskOpen(protocol.SessionID(asker), "", cacheAsk, "", outpost.Path("shop"))
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	shell := spawnInAsk(outpost, app, outpost.Path("shell"), asked.ID)
+	awaitAskHolds(app, asked.ID, shell)
+
+	pair := testworld.PrepareOutpostPair(t, home, outpost)
+	home.Start()
+	pair.Connect()
+	run.Exit(0)
+	awaitClosed(app, string(shell))
+}
+
 func TestAnOutpostKeepsItsAskHeldShellsThroughItsRestartAndTheHomeEndsEachOnceItsAskIsAnswered(t *testing.T) {
 	home := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	outpost := testworld.NewStack(t)
