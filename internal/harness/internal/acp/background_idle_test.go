@@ -16,6 +16,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/harness/internal/chatdef"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/procreap"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/ptyhost"
@@ -292,19 +293,53 @@ done
 	}
 }
 
+type pauseOnceRoute struct {
+	point   string
+	mu      sync.Mutex
+	hit     bool
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (r *pauseOnceRoute) Hold(name string, _ error) {
+	if name != r.point {
+		return
+	}
+	r.mu.Lock()
+	if r.hit {
+		r.mu.Unlock()
+		return
+	}
+	r.hit = true
+	r.mu.Unlock()
+	close(r.reached)
+	<-r.release
+}
+
+func (r *pauseOnceRoute) Armed() []string { return []string{r.point} }
+
 func TestACPZeroOffsetHostGoneDoesNotWedgeSubsequentTurn(t *testing.T) {
 	bin := os.Getenv("ATTN_TEST_PTY_HOST")
 	if bin == "" {
 		t.Fatal("ATTN_TEST_PTY_HOST is unset: run this test through scripts/test-go.sh")
 	}
-	dir, err := os.MkdirTemp("/tmp", "acp-gone")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	for _, tc := range []struct {
+		name                 string
+		pausePoint           string
+		releaseBeforeDeliver bool
+	}{
+		{name: "after-cleanup", pausePoint: pausepoint.ChatAgentEndHandled, releaseBeforeDeliver: true},
+		{name: "before-agent-cleanup", pausePoint: pausepoint.ChatBatchCommitted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, err := os.MkdirTemp("/tmp", "acp-gone")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	script := filepath.Join(dir, "fake-recover-acp.sh")
-	body := `#!/bin/sh
+			script := filepath.Join(dir, "fake-recover-acp.sh")
+			body := `#!/bin/sh
 while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*)
@@ -323,134 +358,161 @@ while IFS= read -r line; do
   esac
 done
 `
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { log.Close() })
-
-	dataRoot := filepath.Join(dir, "data")
-	hosts := harnesshost.New(harnesshost.Config{
-		DataRoot:         dataRoot,
-		DaemonInstanceID: "test-gone",
-		Artifact:         ptyhost.Artifact{ID: "test", Path: bin},
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
-	life := &bgTestLife{ctx: ctx}
-	t.Cleanup(func() {
-		cancel()
-		life.wg.Wait()
-		hosts.Close()
-		for _, r := range harnesshost.ReapDataDir(dataRoot) {
-			if r.Outcome != procreap.ReapTerminated && r.Outcome != procreap.ReapAlreadyGone {
-				t.Errorf("harness host %s (pid %d) %s: %v", r.ID, r.PID, r.Outcome, r.Err)
+			if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
 
-	const sessionID harness.SessionID = "s-gone"
-	deadHost, err := hosts.Find("dead-incarnation")
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadAgent := chat.Agent{Host: deadHost, ID: "a-dead"}
-	if err := os.MkdirAll(deadHost.AgentDir(deadAgent.ID), 0o700); err != nil {
-		t.Fatal(err)
-	}
+			log, err := chatlog.Open(filepath.Join(dir, "chatlog.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { log.Close() })
 
-	cl := log.Chat(string(sessionID))
-	if _, held, err := cl.Hold(ctx, "test-acp"); err != nil || !held {
-		t.Fatalf("Hold = (%v, %v), want held", held, err)
-	}
-	if _, err := cl.Commit(ctx, chatlog.Batch{
-		Journal: &chatlog.Mark{Host: deadAgent.Journal(), Offset: 0},
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	def := chatdef.Definition{
-		Protocol: chatdef.ACP,
-		Harness:  harness.Harness{ID: "test-acp", DisplayName: "Test ACP"},
-	}
-	h := newHarness(def, nil, bgTestHost{
-		t:     t,
-		clock: stepclock.New(),
-		life:  life,
-		sessions: bgTestSessions{
-			dir:  dir,
-			list: []*protocol.Session{{ID: sessionID, Directory: dir, Agent: "test-acp", Kind: harness.Chat}},
-		},
-		exe: script,
-	}, chat.Deps{
-		Hosts: func() (*harnesshost.Hosts, error) { return hosts, nil },
-		Log:   func() (*chatlog.Log, error) { return log, nil },
-	})
-
-	h.Recover(ctx, harness.RecoverProcesses)
-	for {
-		head, err := cl.Head(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if head.JournalEnded == deadAgent.Journal() {
-			break
-		}
-		if _, err := cl.Wait(ctx, head.Position); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	waiting, err := cl.Waiting(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(waiting) != 0 {
-		t.Fatalf("zero-offset HostGone committed stale waiting rows: %+v", waiting)
-	}
-	outbox, err := cl.Outbox(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(outbox) != 0 {
-		t.Fatalf("zero-offset HostGone committed stale outbox rows: %+v", outbox)
-	}
-
-	if custody := h.Conversation(harness.SessionFacts{Session: sessionID}).Deliver(ctx, harness.Input{
-		ID:    "in-after-gone",
-		Voice: harness.VoiceUser,
-		Text:  "still alive?",
-	}); custody.Outcome != harness.Taken {
-		t.Fatalf("Deliver after zero-offset HostGone = %+v, want Taken", custody)
-	}
-
-	for {
-		page, err := cl.Page(ctx, 0, 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var answered, sawReply bool
-		for _, e := range page.Entries {
-			switch d := e.Data.(type) {
-			case chatlog.Assistant:
-				if d.Text == "recovered after host gone" {
-					sawReply = true
+			dataRoot := filepath.Join(dir, "data")
+			hosts := harnesshost.New(harnesshost.Config{
+				DataRoot:         dataRoot,
+				DaemonInstanceID: "test-gone",
+				Artifact:         ptyhost.Artifact{ID: "test", Path: bin},
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), fakeagent.HangGuard)
+			life := &bgTestLife{ctx: ctx}
+			t.Cleanup(func() {
+				cancel()
+				life.wg.Wait()
+				hosts.Close()
+				for _, r := range harnesshost.ReapDataDir(dataRoot) {
+					if r.Outcome != procreap.ReapTerminated && r.Outcome != procreap.ReapAlreadyGone {
+						t.Errorf("harness host %s (pid %d) %s: %v", r.ID, r.PID, r.Outcome, r.Err)
+					}
 				}
-			case chatlog.End:
-				if d.Outcome == chatlog.Answered {
-					answered = true
+			})
+
+			route := &pauseOnceRoute{
+				point:   tc.pausePoint,
+				reached: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			restore, err := pausepoint.InProcess(route)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var releaseOnce sync.Once
+			release := func() { releaseOnce.Do(func() { close(route.release) }) }
+			t.Cleanup(func() {
+				release()
+				restore()
+			})
+
+			const sessionID harness.SessionID = "s-gone"
+			deadHost, err := hosts.Find("dead-incarnation")
+			if err != nil {
+				t.Fatal(err)
+			}
+			deadAgent := chat.Agent{Host: deadHost, ID: "a-dead"}
+			if err := os.MkdirAll(deadHost.AgentDir(deadAgent.ID), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			cl := log.Chat(string(sessionID))
+			if _, held, err := cl.Hold(ctx, "test-acp"); err != nil || !held {
+				t.Fatalf("Hold = (%v, %v), want held", held, err)
+			}
+			if _, err := cl.Commit(ctx, chatlog.Batch{
+				Journal: &chatlog.Mark{Host: deadAgent.Journal(), Offset: 0},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			def := chatdef.Definition{
+				Protocol: chatdef.ACP,
+				Harness:  harness.Harness{ID: "test-acp", DisplayName: "Test ACP"},
+			}
+			h := newHarness(def, nil, bgTestHost{
+				t:     t,
+				clock: stepclock.New(),
+				life:  life,
+				sessions: bgTestSessions{
+					dir:  dir,
+					list: []*protocol.Session{{ID: sessionID, Directory: dir, Agent: "test-acp", Kind: harness.Chat}},
+				},
+				exe: script,
+			}, chat.Deps{
+				Hosts: func() (*harnesshost.Hosts, error) { return hosts, nil },
+				Log:   func() (*chatlog.Log, error) { return log, nil },
+			})
+
+			h.Recover(ctx, harness.RecoverProcesses)
+			select {
+			case <-route.reached:
+			case <-ctx.Done():
+				t.Fatalf("timed out waiting for %s: %v", route.point, ctx.Err())
+			}
+			if tc.releaseBeforeDeliver {
+				release()
+			}
+			for {
+				head, err := cl.Head(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if head.JournalEnded == deadAgent.Journal() {
+					break
+				}
+				if _, err := cl.Wait(ctx, head.Position); err != nil {
+					t.Fatal(err)
 				}
 			}
-		}
-		if answered && sawReply {
-			break
-		}
-		if _, err := cl.Wait(ctx, page.Position); err != nil {
-			t.Fatal(err)
-		}
+
+			waiting, err := cl.Waiting(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(waiting) != 0 {
+				t.Fatalf("zero-offset HostGone committed stale waiting rows: %+v", waiting)
+			}
+			outbox, err := cl.Outbox(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(outbox) != 0 {
+				t.Fatalf("zero-offset HostGone committed stale outbox rows: %+v", outbox)
+			}
+
+			if custody := h.Conversation(harness.SessionFacts{Session: sessionID}).Deliver(ctx, harness.Input{
+				ID:    "in-after-gone",
+				Voice: harness.VoiceUser,
+				Text:  "still alive?",
+			}); custody.Outcome != harness.Taken {
+				t.Fatalf("Deliver after zero-offset HostGone = %+v, want Taken", custody)
+			}
+			release()
+
+			for {
+				page, err := cl.Page(ctx, 0, 100)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var answered, sawReply bool
+				for _, e := range page.Entries {
+					switch d := e.Data.(type) {
+					case chatlog.Assistant:
+						if d.Text == "recovered after host gone" {
+							sawReply = true
+						}
+					case chatlog.End:
+						if d.Outcome == chatlog.Answered {
+							answered = true
+						}
+					}
+				}
+				if answered && sawReply {
+					break
+				}
+				if _, err := cl.Wait(ctx, page.Position); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	}
 }
 

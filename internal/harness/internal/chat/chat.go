@@ -48,6 +48,7 @@ type Chat struct {
 	agent        *Agent
 	ending       bool
 	again        bool
+	serveStored  bool
 	closing      bool
 	idle         bool
 	stops        map[string]bool
@@ -88,17 +89,19 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 	}
 	if c.agent != nil {
 		c.wake()
-		c.again = c.again || c.ending
-		if len(extra.Inputs) == 0 && !extra.CancelHolds && extra.StoppedAt == nil {
-			return nil
-		}
-		if len(extra.Inputs) > 0 {
-			if _, err := c.syncDesired(ctx); err != nil {
+		if len(extra.Inputs) > 0 || extra.CancelHolds || extra.StoppedAt != nil {
+			if len(extra.Inputs) > 0 {
+				if _, err := c.syncDesired(ctx); err != nil {
+					return err
+				}
+			}
+			if _, err := c.log.Commit(ctx, extra); err != nil {
 				return err
 			}
 		}
-		_, err := c.log.Commit(ctx, extra)
-		return err
+		c.again = c.again || c.ending
+		c.serveStored = true
+		return nil
 	}
 	head, err := c.log.Head(ctx)
 	if err != nil {
@@ -198,8 +201,8 @@ func (c *Chat) run(agent Agent) {
 		c.idle = false
 		c.wake()
 	}
-	again, ending, closing := c.again, c.ending, c.closing
-	c.ending, c.again = false, false
+	again, ending, serveStored, closing := c.again, c.ending, c.serveStored, c.closing
+	c.ending, c.again, c.serveStored = false, false, false
 	c.mu.Unlock()
 	pausepoint.At(pausepoint.ChatAgentEnded)
 	defer pausepoint.At(pausepoint.ChatAgentEndHandled)
@@ -220,7 +223,7 @@ func (c *Chat) run(agent Agent) {
 		if head.TakenFrom(c.h.def.ID()) {
 			return
 		}
-		if ending {
+		if ending || serveStored {
 			if stored, err := c.log.Stored(ctx); err == nil && len(stored) > 0 {
 				_ = c.serve(ctx)
 				return
