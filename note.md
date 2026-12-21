@@ -1,0 +1,1 @@
+Fixed tall chat approval cards (`d79c6ba`) so keyboard approval (`Return` / `Alt+Return`) requires both the command and the answer buttons/pattern line to be visible in the viewport instead of approving a peeking card on the first keypress, and scrolls a viewport-spanning tall card into view directly rather than hitting Rune's no-op reveal path.
