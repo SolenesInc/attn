@@ -1,0 +1,10 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "TestAnOutpostKeepsItsAskHeldShellsThroughItsRestartAndTheHomeEndsEachOnceItsAskIsAnswered never reaches ask-terminals-settled",
+  "at": "2026-12-21T23:07:05.056Z",
+  "url": "https://github.com/SolenesInc/attn/actions/runs/50910049553",
+  "severity": "p1",
+  "source": "ci",
+  "culprit": "d382f9e4af01108a2c65cc121dde340e1e858751"
+}
