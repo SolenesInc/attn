@@ -207,6 +207,7 @@ impl Scene {
                     }),
                     away,
                 }),
+                ready: Box::new(|| Ok(())),
                 start: Box::new({
                     let chromium = chromium.clone();
                     move || Ok(scripted_host(&chromium))

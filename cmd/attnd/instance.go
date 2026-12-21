@@ -24,6 +24,7 @@ import (
 	"github.com/victorarias/attn/internal/daemonctl"
 	"github.com/victorarias/attn/internal/desktopentry"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/keychain"
 	"github.com/victorarias/attn/internal/notebook"
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/plugins"
@@ -270,6 +271,9 @@ func stopAndRemoveInstance(w io.Writer, r instanceResolved, removeApp func(io.Wr
 		return err
 	}
 	fmt.Fprintf(w, "  app data %s\n", localData)
+	if err := keychain.ForgetInstanceBrowser(r.Instance); err != nil {
+		fmt.Fprintf(w, "  keychain ! the browser's key was left behind: %v\n", err)
+	}
 
 	codexSockets := codexshared.SocketDir(r.DataDir)
 	if fileExists(codexSockets) {

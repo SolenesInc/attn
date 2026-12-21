@@ -69,6 +69,7 @@ mod wire {
     mod chat_tile;
     mod chief;
     mod chrome_import;
+    mod chromium_key;
     mod connection;
     mod covered;
     mod crew;

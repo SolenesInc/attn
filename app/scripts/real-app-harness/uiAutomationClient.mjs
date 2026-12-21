@@ -55,7 +55,7 @@ export class UiAutomationClient {
 
   async launchApp() {
     const alwaysOnTop = process.env.ATTN_HARNESS_ALWAYS_ON_TOP !== '0';
-    const harnessDaemonEnv = { ...agentTripwireLaunchEnv(), ...mockGitHubLaunchEnv() };
+    const harnessDaemonEnv = { ATTN_TEST_KEYCHAIN: 'none', ...agentTripwireLaunchEnv(), ...mockGitHubLaunchEnv() };
     // Park the attn window off-screen by default so scenarios don't cover the
     // caller's work. Opt out with ATTN_HARNESS_PARK_VISIBLE_PX=0.
     const HARNESS_PARK_VISIBLE_PX_DEFAULT = '20';

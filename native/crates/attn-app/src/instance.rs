@@ -21,6 +21,9 @@ pub const ROUTING_PATH_OVERRIDES: [&str; 6] = [
     "ATTN_DAEMON_BINARY",
 ];
 
+const TEST_KEYCHAIN: &str = "ATTN_TEST_KEYCHAIN";
+const NO_KEYCHAIN: &str = "none";
+
 // Tripwire past a whole `attn instance clean` (measured 0.44 s, 2026-08-30, macOS): a launch
 // that close to one waits it out instead of refusing to start.
 const APP_LOCK_WAIT: Duration = Duration::from_secs(3);
@@ -87,6 +90,16 @@ impl Instance {
             folder: home.join("Library/Application Support/Google/Chrome"),
             keychain_service: "Chrome Safe Storage".into(),
         })
+    }
+
+    /// The Keychain entry that holds the key of this instance's Chromium cookies. None for a named
+    /// instance whose test keeps off the machine's Keychain; the default instance always has one.
+    pub fn chromium_keychain_service(&self) -> Option<String> {
+        if self.name.is_empty() {
+            return Some("attn Safe Storage".into());
+        }
+        let off = env::var_os(TEST_KEYCHAIN).is_some_and(|keychain| keychain == NO_KEYCHAIN);
+        (!off).then(|| format!("attn-{} Safe Storage", self.name))
     }
 
     pub fn label(&self) -> &str {

@@ -33,6 +33,7 @@ struct Engines {
     chromium: Engine,
     started: Rc<Cell<u32>>,
     refusal: Rc<RefCell<Option<String>>>,
+    unready: Rc<RefCell<Option<String>>>,
     guard: PathBuf,
     _folder: tempfile::TempDir,
     _profiles: tempfile::TempDir,
@@ -87,6 +88,7 @@ fn start_in(
     let guard = profiles.path().join("starting");
     let (webkit, chromium, started) = (Engine::default(), Engine::default(), Rc::default());
     let refusal: Rc<RefCell<Option<String>>> = Rc::default();
+    let unready: Rc<RefCell<Option<String>>> = Rc::default();
     browser::use_hosts(
         scripted_host(&webkit),
         Some(Chromium {
@@ -94,6 +96,16 @@ fn start_in(
             profiles: profiles.path().to_path_buf(),
             guard: guard.clone(),
             chrome: None,
+            ready: Box::new({
+                let (unready, guard) = (Rc::clone(&unready), guard.clone());
+                move || {
+                    assert!(
+                        !exists(&guard),
+                        "attn may end here without blaming Chromium"
+                    );
+                    unready.borrow().clone().map_or(Ok(()), Err)
+                }
+            }),
             start: Box::new({
                 let (chromium, started, refusal): (Engine, Rc<Cell<u32>>, _) =
                     (chromium.clone(), Rc::clone(&started), Rc::clone(&refusal));
@@ -128,6 +140,7 @@ fn start_in(
         chromium,
         started,
         refusal,
+        unready,
         guard,
         _folder: folder,
         _profiles: profiles,
@@ -364,6 +377,26 @@ fn a_chromium_that_cannot_start_for_the_first_browser_tile_leaves_it_on_webkit_a
     assert_eq!(
         engine_notice(&mut world).as_deref(),
         Some("Chromium did not start: the sandbox refused. Browser tiles run on WebKit.")
+    );
+}
+
+#[test]
+fn chromium_never_starts_when_the_keychain_refuses_its_key() {
+    let (mut world, engines) = start_in(
+        &[ON],
+        frameworks_folder(true),
+        tempfile::tempdir().expect("a temporary folder"),
+        row(vec![artifact_tile()]),
+    );
+    engines.unready.replace(Some("no key".into()));
+
+    lay_out(&mut world, both_tiles(), 2);
+    world.settle();
+    assert_all_on_webkit(&engines);
+    assert!(!exists(&engines.guard));
+    assert_eq!(
+        engine_notice(&mut world).as_deref(),
+        Some("Chromium did not start: no key. Browser tiles run on WebKit.")
     );
 }
 

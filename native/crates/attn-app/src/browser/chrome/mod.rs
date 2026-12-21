@@ -4,12 +4,12 @@
 #[cfg(target_os = "macos")]
 mod copy;
 #[cfg(target_os = "macos")]
-mod keychain;
-#[cfg(target_os = "macos")]
 mod reader;
 
 #[cfg(target_os = "macos")]
 pub use copy::{import, profiles, read_sites};
+#[cfg(target_os = "macos")]
+pub(super) use reader::store as cookie_store;
 
 use std::path::PathBuf;
 use std::sync::Arc;

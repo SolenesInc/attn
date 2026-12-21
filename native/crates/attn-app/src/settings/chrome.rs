@@ -135,9 +135,7 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
             format!("{KEY}.about"),
             format!(
                 "Copy the logins of sites you pick from Google Chrome into {into}'s browser \
-                 tiles, once. Agents that use this browser can act as you on those sites. attn's \
-                 copy is not protected by your Keychain, as Chrome's is: any program you run can \
-                 read it."
+                 tiles, once. Agents that use this browser can act as you on those sites."
             ),
         )
         .build(t),

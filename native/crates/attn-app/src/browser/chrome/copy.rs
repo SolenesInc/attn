@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use super::super::host::{self, Heard, with_host};
-use super::{Chrome, ChromeProfile, NO_CHROME, Source, keychain, reader};
+use super::super::keychain::{self, Refusal};
+use super::{Chrome, ChromeProfile, NO_CHROME, Source, reader};
 
+const ACCOUNT: &str = "Chrome";
 const NOT_STARTED: &str = "Chromium did not start, so nothing was imported.";
 
 impl Chrome {
@@ -10,7 +12,7 @@ impl Chrome {
         let service = source.keychain_service;
         Chrome {
             folder: source.folder,
-            key: Arc::new(move || keychain::password(&service)),
+            key: Arc::new(move || keychain::password(&service, ACCOUNT).map_err(refused)),
             away: Arc::new(|work| {
                 std::thread::spawn(move || {
                     let then = work();
@@ -20,6 +22,24 @@ impl Chrome {
                     });
                 });
             }),
+        }
+    }
+}
+
+fn refused(refusal: Refusal) -> String {
+    match refusal {
+        Refusal::Denied => {
+            "macOS did not let attn use Chrome's Keychain entry, so nothing was imported.".into()
+        }
+        Refusal::NoEntry => {
+            "The Keychain has no entry for Chrome, so its cookies cannot be read.".into()
+        }
+        Refusal::NoPrompt => {
+            "macOS could not ask you about Chrome's Keychain entry. Unlock this Mac and try again."
+                .into()
+        }
+        Refusal::Failed(status) => {
+            format!("The Keychain did not give attn Chrome's entry (error {status}).")
         }
     }
 }

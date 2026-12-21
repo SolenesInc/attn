@@ -217,13 +217,15 @@ struct Acting {
 /// The Chromium engine browser tiles can run on. The app chooses it as it starts, and it starts
 /// with the first browser tile's page or the first change to a profile's extensions. `guard`
 /// names the file that stands from then until its host clears it, so finding it at launch means
-/// Chromium stopped attn the last time. `chrome` is the Google Chrome a person can import
+/// Chromium stopped attn the last time. `ready` runs before the guard stands, because it may wait
+/// on a prompt a person can leave by ending attn. `chrome` is the Google Chrome a person can import
 /// logins from, where this app may read one.
 pub struct Chromium {
     pub framework: PathBuf,
     pub profiles: PathBuf,
     pub guard: PathBuf,
     pub chrome: Option<Chrome>,
+    pub ready: Box<dyn FnOnce() -> Result<(), String>>,
     pub start: Box<dyn FnOnce() -> Result<Box<dyn BrowserHost>, String>>,
 }
 
@@ -277,6 +279,10 @@ impl Hosts {
         let Some(chromium) = self.chosen.take() else {
             return false;
         };
+        if let Err(why) = (chromium.ready)() {
+            hear(Heard::TileEngineFailed { why });
+            return false;
+        }
         if let Err(why) = stand(&chromium.guard) {
             let why = format!("cannot write {}: {why}", chromium.guard.display());
             hear(Heard::TileEngineFailed { why });

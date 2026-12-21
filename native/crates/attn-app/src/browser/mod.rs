@@ -7,7 +7,13 @@ mod view;
 #[cfg(target_os = "macos")]
 pub mod cef;
 #[cfg(target_os = "macos")]
+mod cookie_key;
+#[cfg(target_os = "macos")]
+mod keychain;
+#[cfg(target_os = "macos")]
 pub mod mac;
+#[cfg(target_os = "macos")]
+pub mod safe_storage;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

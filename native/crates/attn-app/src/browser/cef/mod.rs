@@ -22,7 +22,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
 use super::chrome::{Chrome, Source};
-use super::{BrowserHost, Chromium, engine};
+use super::{BrowserHost, Chromium, engine, safe_storage};
 
 const LOG: &str = "chromium.log";
 const GUARD: &str = "starting";
@@ -35,16 +35,20 @@ const DISABLED_FEATURES: &str = "AsyncDns,MediaRouter,EnableHangWatcher,Preconne
 /// The stack profiler samples attn's main thread for Chromium's metrics, which attn does not
 /// collect. In a window macOS hides, Chromium drew 0 frames in 3 s and an agent's verb failed;
 /// with occluded windows kept in the foreground, 186–190 frames, and the verb took 0.05–0.26 s.
-const SWITCHES: [&str; 3] = [
-    "use-mock-keychain",
+const SWITCHES: [&str; 2] = [
     "disable-stack-profiler",
     "disable-backgrounding-occluded-windows",
 ];
 
+const MOCK_KEYCHAIN: &str = "use-mock-keychain";
+
+/// Where Chromium finds its engine and keeps its data. `keychain_service` names the Keychain entry
+/// that holds its cookies' key; without one the cookies sit under a key every Chromium knows.
 pub struct Dirs {
     pub frameworks: PathBuf,
     pub profiles: PathBuf,
     pub chrome: Option<Source>,
+    pub keychain_service: Option<String>,
 }
 
 pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
@@ -53,6 +57,10 @@ pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
         profiles: dirs.profiles.clone(),
         guard: dirs.profiles.join(GUARD),
         chrome: dirs.chrome.clone().map(Chrome::at),
+        ready: Box::new({
+            let (service, profiles) = (dirs.keychain_service.clone(), dirs.profiles.clone());
+            move || service.map_or(Ok(()), |service| safe_storage::ready(&service, &profiles))
+        }),
         start: Box::new(move || start(content, dirs)),
     }
 }
@@ -75,14 +83,20 @@ fn start(content: Retained<NSView>, dirs: Dirs) -> Result<Box<dyn BrowserHost>, 
         framework_dir_path: text(&framework),
         root_cache_path: text(&dirs.profiles),
         persist_session_cookies: 1,
+        command_line_args_disabled: 1,
         log_file: text(&dirs.profiles.join(LOG)),
         log_severity: LogSeverity::WARNING,
+        keychain_service_name: CefString::from(
+            dirs.keychain_service.as_deref().unwrap_or_default(),
+        ),
+        keychain_account_name: CefString::from(safe_storage::ACCOUNT),
         ..Default::default()
     };
     let host = pages::ChromiumHost::new(content, mtm, dirs.profiles.clone());
+    let mock_keychain = dirs.keychain_service.is_none();
     let initialize = move || {
         let args = cef::args::Args::new();
-        let mut app = AttnApp::new();
+        let mut app = AttnApp::new(mock_keychain);
         let started = cef::initialize(
             Some(args.as_main_args()),
             Some(&settings),
@@ -121,7 +135,9 @@ fn switch(line: &CommandLine, name: &str) -> String {
 }
 
 wrap_app! {
-    struct AttnApp;
+    struct AttnApp {
+        mock_keychain: bool,
+    }
 
     impl App {
         fn on_before_command_line_processing(
@@ -133,7 +149,8 @@ wrap_app! {
             let Some(line) = command_line.filter(|_| browser) else {
                 return;
             };
-            for name in SWITCHES {
+            let mock = self.mock_keychain.then_some(MOCK_KEYCHAIN);
+            for name in SWITCHES.into_iter().chain(mock) {
                 line.append_switch(Some(&CefString::from(name)));
             }
             let held = switch(line, "disable-features");

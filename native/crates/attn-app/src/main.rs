@@ -75,6 +75,7 @@ fn main() -> ExitCode {
             .and_then(|exe| attn_app::browser::engine::frameworks(&exe));
         let profiles = attn_app::instance::chromium_profiles(&launch.instance.bundle_id);
         let chrome = launch.instance.chrome(automation);
+        let keychain_service = launch.instance.chromium_keychain_service();
         move |window| {
             let pages = pages.clone();
             let chromium =
@@ -85,6 +86,7 @@ fn main() -> ExitCode {
                         frameworks,
                         profiles,
                         chrome: chrome.clone(),
+                        keychain_service: keychain_service.clone(),
                     });
             attn_app::browser::mac::install(
                 window,
