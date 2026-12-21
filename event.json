@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "A second daemon that starts before the first writes its PID waits on the live daemon's lock",
+  "at": "2026-12-21T23:10:22.058Z",
+  "severity": "p2",
+  "source": "ci",
+  "location": {
+    "path": "internal/daemon/daemon.go",
+    "line": 3006
+  },
+  "culprit": "578bcdac8796985a5dbe636ade85d2d16758cf3f"
+}
