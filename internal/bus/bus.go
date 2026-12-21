@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/pausepoint"
+	"github.com/victorarias/attn/internal/stepclock"
 )
 
 const (
@@ -21,6 +22,11 @@ const (
 	DefaultPollInterval = 5 * time.Second
 	DefaultRetryBase    = time.Second
 	DefaultRetryCap     = 2 * time.Minute
+)
+
+const (
+	deliverTimer stepclock.Name = "bus-deliver"
+	trimTimer    stepclock.Name = "bus-trim"
 )
 
 type LogFunc func(format string, args ...interface{})
@@ -86,6 +92,7 @@ type Options struct {
 	TrimInterval time.Duration
 	BatchSize    int
 	PollInterval time.Duration
+	Clock        *stepclock.Clock
 	RetryBase    time.Duration
 	RetryCap     time.Duration
 	PinAlarmAge  time.Duration
@@ -103,6 +110,7 @@ type Bus struct {
 	trimInterval time.Duration
 	batchSize    int
 	pollInterval time.Duration
+	clock        *stepclock.Clock
 	retryBase    time.Duration
 	retryCap     time.Duration
 	pinAlarmAge  time.Duration
@@ -151,6 +159,7 @@ type durable struct {
 	stalled  string
 	failures int
 	retired  bool
+	busy     func()
 }
 
 type ephemeralSub struct {
@@ -167,6 +176,7 @@ func New(opts Options) *Bus {
 		trimInterval: nonZeroDuration(opts.TrimInterval, DefaultTrimInterval),
 		batchSize:    nonZeroInt(opts.BatchSize, DefaultBatchSize),
 		pollInterval: nonZeroDuration(opts.PollInterval, DefaultPollInterval),
+		clock:        opts.Clock,
 		retryBase:    nonZeroDuration(opts.RetryBase, DefaultRetryBase),
 		retryCap:     nonZeroDuration(opts.RetryCap, DefaultRetryCap),
 		pinAlarmAge:  pinAlarmAgeOrDefault(opts.PinAlarmAge),
@@ -472,10 +482,7 @@ func (b *Bus) wakeDurablesFor(names []string, wakeAll bool) {
 		if !wakeAll && !d.matchesAny(names) {
 			continue
 		}
-		select {
-		case d.wake <- struct{}{}:
-		default:
-		}
+		b.signal(d)
 	}
 }
 
@@ -492,10 +499,7 @@ func (b *Bus) Wake(name string) {
 	if found == nil {
 		return
 	}
-	select {
-	case found.wake <- struct{}{}:
-	default:
-	}
+	b.signal(found)
 }
 
 func (b *Bus) Register(name string, filter Filter, h Handler) error {
@@ -746,10 +750,7 @@ func (b *Bus) initConsumer(d *durable, head int64) error {
 	}
 	d.setPosition(existing.Cursor, existing.Enabled)
 	if existing.Enabled && existing.Cursor < head {
-		select {
-		case d.wake <- struct{}{}:
-		default:
-		}
+		b.signal(d)
 	}
 	return nil
 }
@@ -770,40 +771,62 @@ func (b *Bus) Stop() {
 }
 
 func (b *Bus) deliver(d *durable) {
-	ticker := time.NewTicker(b.pollInterval)
-	defer ticker.Stop()
+	timer := b.clock.NewTimer(deliverTimer, b.pollInterval)
+	defer timer.Stop()
+	defer func() { d.takeBusy()() }()
 
-	retry := time.Duration(0)
+	retrying := false
 	for {
-		if retry > 0 {
-			timer := time.NewTimer(retry)
-			select {
-			case <-d.ctx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
+		select {
+		case <-d.ctx.Done():
+			return
+		case <-d.wake:
+			if retrying {
+				d.takeBusy()()
+				continue
 			}
-			retry = 0
-		} else {
-			select {
-			case <-d.ctx.Done():
-				return
-			case <-d.wake:
-			case <-ticker.C:
-			}
+		case <-timer.C():
 		}
 
+		release := d.takeBusy()
 		failures := d.drainFailures()
+		wait := b.pollInterval
+		retrying = false
 		if err := b.drain(d); err != nil {
 			if d.ctx.Err() != nil {
+				release()
 				return
 			}
-			retry = backoff(b.retryBase, b.retryCap, failures+1)
+			wait, retrying = backoff(b.retryBase, b.retryCap, failures+1), true
 			d.recordFailure(err.Error(), failures+1)
 			b.log("bus: consumer %s stalled at seq %d (attempt %d, retry in %s): %v",
-				d.name, d.position()+1, failures+1, retry, err)
+				d.name, d.position()+1, failures+1, wait, err)
 		}
+		timer.Reset(wait)
+		release()
 	}
+}
+
+func (b *Bus) signal(d *durable) {
+	d.mu.Lock()
+	if d.busy == nil && d.ctx.Err() == nil {
+		d.busy = b.clock.Hold()
+	}
+	d.mu.Unlock()
+	select {
+	case d.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (d *durable) takeBusy() (release func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	release, d.busy = d.busy, nil
+	if release == nil {
+		return func() {}
+	}
+	return release
 }
 
 func (b *Bus) drain(d *durable) error {
@@ -1005,15 +1028,16 @@ func (b *Bus) advance(d *durable, seq int64) error {
 }
 
 func (b *Bus) retain() {
-	ticker := time.NewTicker(b.trimInterval)
-	defer ticker.Stop()
+	timer := b.clock.NewTimer(trimTimer, b.trimInterval)
+	defer timer.Stop()
 	for {
 		select {
 		case <-b.ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C():
 			_, _ = b.Trim()
 			b.ReportLoudProducers()
+			timer.Reset(b.trimInterval)
 		}
 	}
 }

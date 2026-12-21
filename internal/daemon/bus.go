@@ -451,6 +451,7 @@ func (d *Daemon) ensureEventBus() {
 		Compactable: CompactableFacts,
 		Retention:   bus.RetentionFromEnv(d.logf),
 		PinAlarmAge: d.busPinAlarmAge(),
+		Clock:       d.clock,
 	})
 	d.busUnsubscribe = d.eventBus.Subscribe(bus.All, d.projectToClients)
 	d.subscribeHomeGatewayFacts()

@@ -156,7 +156,7 @@ func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
 		seed := plantSeedAs(t, cli, "sender", "drain after restart")
 		writeCrewCharter(t, w, "trellis")
 		w.restart()
-		w.App()
+		before := w.App()
 		cli = w.Client()
 		giveImportedMemberAHarness(t, cli, "trellis")
 		w.advance(0)
@@ -168,17 +168,17 @@ func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
 			tendDone <- err
 		}()
 		announce.Await()
-		restore := w.RefuseDatabaseCommits()
+		w.RefuseDatabaseCommits()
 		announce.Release()
 		if err := <-tendDone; err != nil {
 			t.Fatal(err)
 		}
 		w.advance(0)
-		restore()
 		if got := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession); got != "" {
 			t.Fatalf("trellis bound while commits were refused: %q", got)
 		}
 
+		lagged := busStatus(t, before).Head
 		w.stop()
 		spawned := make(chan *testworld.Terminal, 1)
 		w.terms.OnNextSpawn(func(terminal *testworld.Terminal) { spawned <- terminal })
@@ -186,6 +186,10 @@ func TestALaggingDurableConsumerDrainsImmediatelyOnRestart(t *testing.T) {
 		announce.Await()
 		announce.Release()
 		app := w.App()
+		w.settle()
+		if bells := consumer(t, busStatus(t, app), "garden-seed-bells"); bells.Cursor < lagged {
+			t.Fatalf("after the restart %s reads at %d, short of the head %d it lagged before the restart, without a poll", bells.Name, bells.Cursor, lagged)
+		}
 		w.advance(0)
 		cli = w.Client()
 		dayID := protocol.Deref(crewRosterMember(t, cli, "trellis").BindingSession)
