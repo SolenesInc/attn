@@ -245,9 +245,16 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 		recovered := w.PassesOf(pausepoint.OutpostRecoveryApplied)
 		app.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		testworld.Await(app, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
-			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
+			if len(m.Outposts) != 1 {
+				return false
+			}
+			o := m.Outposts[0]
+			return o.State == protocol.OutpostStateConnected &&
+				o.Update != nil && o.Update.Phase == protocol.OutpostUpdatePhaseDone &&
+				o.Notebook != nil && o.Notebook.State == protocol.OutpostNotebookStateError
 		})
 		<-recovered
+		app.Sync()
 
 		mark := len(app.Log())
 		far.resetEachLink()
@@ -258,15 +265,22 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 			t.Fatalf("after 3s silence: %s", describeOutposts(got))
 		}
 		w.advance(56 * time.Second)
-		if got := updatesAfterConnected(app, mark); len(got) != 1 {
+		if got := outpostUpdates(app, mark); len(got) != 1 {
 			t.Fatalf("changed reach before 60s: %s", describeOutposts(got))
 		}
+		armings := w.clock.Armings()
 		w.advance(time.Second)
 		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool { return o.State == protocol.OutpostStateLost })
 		if len(got) < 2 || got[1].State != protocol.OutpostStateLost || got[1].Reach != protocol.OutpostReachUnreachable {
 			t.Fatalf("after 60s silence: %s", describeOutposts(got))
 		}
-		w.advance(time.Minute)
+		w.awaitArmedSince(bridge.RetryTimer, armings)
+		for _, delay := range []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second} {
+			armings = w.clock.Armings()
+			w.advance(delay)
+			w.awaitArmedSince(bridge.RetryTimer, armings)
+		}
+		w.advance(30 * time.Second)
 		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool {
 			return strings.Contains(protocol.Deref(o.LastError), failing[len(failing)-1])
 		})
@@ -285,7 +299,10 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 
 		mark = len(app.Log())
 		far.refuse()
-		w.advance(time.Minute)
+		armings = w.clock.Armings()
+		w.advance(2 * time.Second)
+		w.awaitArmedSince(bridge.RetryTimer, armings)
+		app.Sync()
 		got = awaitOutpostUpdate(app, mark, func(o protocol.OutpostInfo) bool {
 			return strings.Contains(protocol.Deref(o.LastError), "Connection refused")
 		})
@@ -295,27 +312,19 @@ func TestAnUnreachableOutpostPublishesOnlyWhenItsFailureChanges(t *testing.T) {
 	})
 }
 
-// awaitOutpostUpdate waits for an update of the app's one outpost since mark that matches, and answers the updates of it
-// since mark that follow the ones still connected.
+// awaitOutpostUpdate waits for an update of the app's one outpost since mark that matches, and answers every update of
+// it since mark.
 func awaitOutpostUpdate(app *testworld.Peer, mark int, match func(protocol.OutpostInfo) bool) []protocol.OutpostInfo {
 	testworld.AwaitSince(app, mark, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 		return len(m.Outposts) == 1 && match(m.Outposts[0])
 	})
-	return updatesAfterConnected(app, mark)
-}
-
-func updatesAfterConnected(app *testworld.Peer, mark int) []protocol.OutpostInfo {
-	got := outpostUpdates(app, mark)
-	for len(got) > 0 && got[0].State == protocol.OutpostStateConnected {
-		got = got[1:]
-	}
-	return got
+	return outpostUpdates(app, mark)
 }
 
 func describeOutposts(rows []protocol.OutpostInfo) string {
 	var lines []string
 	for _, row := range rows {
-		lines = append(lines, string(row.State)+" "+protocol.Deref(row.LastError))
+		lines = append(lines, string(row.State)+"/"+string(row.Reach)+" "+protocol.Deref(row.LastError))
 	}
 	return strings.Join(lines, "\n")
 }
