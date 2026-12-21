@@ -1,0 +1,1 @@
+Adds the Claude Agent SDK release automation tooling (`sdk-parity bump`, `guard`, and `oldest-sdk`) and `.agents/skills/sdk-parity-sync/SKILL.md` so maintainers can move the Agent SDK pin on a weekly schedule or on demand, along with compare-time `<date>` normalization and a 30 s parity run tripwire floor.
