@@ -14,10 +14,12 @@ using TypeSpec.JsonSchema;
 // as part frames: 0x05 | last u8 (1 on the message's last part, else 0) |
 // a slice of the message's bytes. The phone joins the slices and decodes them
 // as one message at the last part. Other frames may come between two parts.
+// Since api 30, module screens on the phone gain attn.appendText, ui.menu
+// width and glyph, ui.icon role-* marks, and ui.keys child-key preservation.
 @jsonSchema
 namespace HomeGateway;
 
-const HOME_GATEWAY_API_VERSION = 29;
+const HOME_GATEWAY_API_VERSION = 30;
 
 // The home refuses a hello below it, with a message the phone shows.
 const HOME_GATEWAY_OLDEST_API_VERSION = 10;

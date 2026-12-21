@@ -12,10 +12,9 @@ const svg = (view: string, width: string, body: string) =>
   `${body.replaceAll('currentColor', '#000')}</g></svg>`
 
 export const macRoleIconSources = (): Record<string, string> => {
-  const roles = Fs.readFileSync(Path.join(native, 'attn-app/src/desktop/role_icon.rs'), 'utf8')
   const icons = Fs.readFileSync(Path.join(native, 'attn-ui/src/icon.rs'), 'utf8')
   const sources: Record<string, string> = {}
-  for (const [, name, body] of roles.matchAll(/stroked!\(\s*"role-([a-z]+)",\s*r#"(.*?)"#\s*\)/gs)) {
+  for (const [, name, body] of icons.matchAll(/stroked!\(\s*"role-([a-z]+)",\s*r#"(.*?)"#\s*\)/gs)) {
     if (name !== 'chain') sources[name!] = svg('16', '1.5', body!)
   }
   const crew = /CREW_SUN,\s*([\d.]+),\s*"([\d.]+)",\s*r#"(.*?)"#/s.exec(icons)

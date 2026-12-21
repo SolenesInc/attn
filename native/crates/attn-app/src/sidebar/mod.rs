@@ -58,17 +58,19 @@ pub(crate) fn view(state: &State, t: &Tokens) -> Option<El> {
         (false, false) => desktop_sidebar(state, t),
         (false, true) => return Some(chips::rail(state, t)),
     };
-    Some(
-        row()
-            .key("sidebar.frame")
-            .paint_order(UNDER_THE_TILES)
-            .transition(comes_and_goes())
-            .motion_intent(rune::MotionIntent::OVERSHOOT | rune::MotionIntent::IMPULSE)
-            .h_full()
-            .child(sidebar)
-            .child(width::handle(t))
-            .children(width::label_view(state, t)),
-    )
+    Some(frame(state, t, sidebar))
+}
+
+pub(crate) fn frame(state: &State, t: &Tokens, sidebar: El) -> El {
+    row()
+        .key("sidebar.frame")
+        .paint_order(UNDER_THE_TILES)
+        .transition(comes_and_goes())
+        .motion_intent(rune::MotionIntent::OVERSHOOT | rune::MotionIntent::IMPULSE)
+        .h_full()
+        .child(sidebar)
+        .child(width::handle(t))
+        .children(width::label_view(state, t))
 }
 
 fn comes_and_goes() -> rune::Transition {
@@ -1716,6 +1718,6 @@ pub(crate) fn open_desktop(state: &mut State, desktop: &str, tx: &mut Tx) {
     crate::dispatch(state, action, tx);
 }
 
-pub(super) fn line_against_tiles(islands: bool) -> f32 {
+pub(crate) fn line_against_tiles(islands: bool) -> f32 {
     if islands { 0.0 } else { 1.0 }
 }

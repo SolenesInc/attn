@@ -122,7 +122,8 @@ pub(crate) fn nodes<S: 'static>(
 }
 
 fn glyph_named(name: &str) -> Result<&'static rune::Icon, String> {
-    attn_ui::icon::named(name).ok_or_else(|| {
+    let role = name.strip_prefix("role-").and_then(attn_ui::icon::role);
+    attn_ui::icon::named(name).or(role).ok_or_else(|| {
         format!("no icon \"{name}\": name one of attn's icons, such as \"garden\" or \"bell\"")
     })
 }
@@ -336,7 +337,7 @@ fn popover<S: 'static>(doors: SharedDoors) -> HostNode {
 
 /// A script's `ui.menu({ key = "menu", anchor = "row.actions", open = shown, items = { ... },
 /// onPick = f, onDismiss = g })`: while `open`, attn's row menu beside the element keyed
-/// `anchor`, holding the keyboard on its first item as attn's own menus do. Each item is `{ key, label, detail, icon }`,
+/// `anchor`, at least `width` points wide (190 by default), holding the keyboard on its first item as attn's own menus do. Each item is `{ key, label, detail, icon }`,
 /// or `{ separator = true }` for a line between groups. Return or a press on an item runs
 /// `onPick` with the item's `key`; Escape or a press outside runs `onDismiss`. In place it
 /// draws nothing.
@@ -363,7 +364,7 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
         let mut built = attn_ui::system::row_menu(part(&key))
             .anchor(part(&anchor))
             .placement(placement)
-            .min_width(190.0)
+            .min_width(args.number("width").map_or(190.0, |w| w as f32))
             .open(true);
         if let Some(label) = args.string("label") {
             built = built.label(label.to_owned());
@@ -407,6 +408,8 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
                     IconSize::Regular,
                     t.text_secondary,
                 ));
+            } else if let Some(mark) = field("glyph") {
+                entry = entry.lead(attn_ui::system::glyph(mark, IconSize::Regular, t.text_secondary));
             }
             if let Some(p) = pick.clone() {
                 entry = entry.on_select_tx(move |s: &mut S, tx: &mut Tx| {
@@ -431,8 +434,8 @@ fn menu<S: 'static>(doors: SharedDoors) -> HostNode {
     .props(|n| {
         matches!(
             n,
-            "key" | "anchor" | "open" | "align" | "label" | "title" | "items" | "note" | "onPick"
-                | "onDismiss"
+            "key" | "anchor" | "open" | "align" | "width" | "label" | "title" | "items" | "note"
+                | "onPick" | "onDismiss"
         )
     })
 }
@@ -520,6 +523,10 @@ fn field<S: 'static>(
                 handles_escape: keys.press.is_some() && keys.binds("escape"),
                 escape_when_empty: empty_only.iter().any(|name| name == "escape"),
             });
+            doors
+                .borrow_mut()
+                .key_owners
+                .insert(shown_as.clone(), false);
             if keys.press.is_some() {
                 let (name, key) = (name.clone(), key.clone());
                 input = each!(input, e => e.on_key(move |s: &mut S, k: &KeyEvent, tx: &mut Tx| {
@@ -624,6 +631,7 @@ fn list<S: 'static>(screen: Rc<Screen>, doors: SharedDoors) -> HostNode {
             folded: section_names(args, "folded")?.unwrap_or_default(),
         };
         let scroll = !matches!(args.data("scrollY"), Some(Data::Bool(false)));
+        doors.borrow_mut().key_owners.insert(key.clone(), scroll);
         Ok(screen.list_el::<S>(id, key, height, args.press_later("onOpen"), shows, scroll))
     })
     .props(|name| {
@@ -840,7 +848,27 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         let autofocus = args.flag("autofocus");
         let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
         let held = keys.bound.clone();
-        let el = children(args);
+        let mut children = std::mem::take(&mut args.children);
+        let child_owner = if children.len() == 1 {
+            children[0]
+                .key_ref()
+                .and_then(|key| doors.borrow().key_owners.get(key).copied())
+        } else {
+            None
+        };
+        if !at.is_empty() {
+            doors.borrow_mut().key_owners.insert(at.clone(), false);
+        }
+        let el = match (children.len(), child_owner) {
+            (1, None) => children.remove(0),
+            (1, Some(true)) => col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(children.remove(0)),
+            (1, Some(false)) => col().w_full().min_h(0.0).child(children.remove(0)),
+            _ => children.into_iter().fold(col(), El::child),
+        };
         let el = match at.is_empty() {
             true => el,
             false => el.key(at),

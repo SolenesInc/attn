@@ -900,10 +900,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
         for tile in &tiles {
             let texts = std::mem::take(&mut tile.doors.borrow_mut().texts);
-            for (key, text) in texts {
+            for (key, mut edit) in texts {
                 let held = self.fields.edit(&tile.name.borrow(), &key);
-                let mut edit = rune::TextEdit::new(text);
-                edit.anchor = 0;
                 edit.focused = held.focused;
                 *held = edit;
                 follow.changed = true;
@@ -915,6 +913,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 (doors.focus.take(), doors.root.clone())
             };
             if let Some((key, ring)) = asked {
+                tile.screen.cursor_into(&key);
                 let name = tile.name.borrow();
                 tx.focus(
                     if root == Some(key.clone()) {
@@ -1440,6 +1439,7 @@ fn surface<S: 'static, K>(
             let mut doors = tile.doors.borrow_mut();
             doors.keys.clear();
             doors.field_keys.clear();
+            doors.key_owners.clear();
             doors.popovers.clear();
             doors.menus_were = std::mem::take(&mut doors.menus);
             doors.fields = typed;
