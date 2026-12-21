@@ -165,6 +165,7 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             crate::garden::open_tile_beside(state, &seed, Some(session), tx)
         }
         Action::CapContextWindow { session } => crate::context_cap::open(state, &session, tx),
+        Action::CompactChat { session } => crate::chat::compact(state, &session, tx),
         Action::SetChatDetail { session, preset } => {
             crate::chat::apply_detail_preset(state, &session, preset)
         }

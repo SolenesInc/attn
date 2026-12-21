@@ -1,6 +1,7 @@
 package streamjson
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -72,7 +73,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		m.lost(st, err)
 		return nil
 	}
-	m.view.open = m.view.open || s.Core.RunOpen()
+	m.view.open = m.view.open || s.Core.RunOpen() || s.Compact != ""
 	fx := &effects{m: m, st: st, s: s, stored: stored}
 	for _, got := range st.Got {
 		fx.got = got
@@ -189,21 +190,30 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 	if interrupt := chat.FirstInterrupt(stored); interrupt != nil {
 		in = *interrupt
 	}
+	if m.view.open && in.Compact != "" {
+		return nil
+	}
 	priority := ""
 	if m.view.open {
 		priority = priorityLater
 	}
-	text, composed := in.Text, in.Author.ID == attnAuthor
-	if owed := st.Head.Owed; owed != nil {
-		_, offered := m.h.host.ChatTools(m.c.ID())
-		told, err := chat.CatchUp(ctx, m.c.Log(), *owed, offered)
-		if err != nil {
-			return err
+	var text string
+	var composed bool
+	if in.Compact != "" {
+		text = chat.CompactCommand
+	} else {
+		text, composed = in.Text, in.Author.ID == attnAuthor
+		if owed := st.Head.Owed; owed != nil {
+			_, offered := m.h.host.ChatTools(m.c.ID())
+			told, err := chat.CatchUp(ctx, m.c.Log(), *owed, offered)
+			if err != nil {
+				return err
+			}
+			if told != "" {
+				text, composed = told+"\n\n"+text, true
+			}
+			st.SetCaughtUp()
 		}
-		if told != "" {
-			text, composed = told+"\n\n"+text, true
-		}
-		st.SetCaughtUp()
 	}
 	line, err := userLine(text, composed, priority)
 	if err != nil {
@@ -212,9 +222,15 @@ func (m *mapper) pump(ctx context.Context, fx *effects) error {
 	st.Input(chatlog.Move{ID: in.ID, To: chatlog.InputSent})
 	m.open(st, in)
 	fx.feed(claudesdk.Send{At: m.now(), Message: claudesdk.UserMessage{Raw: line}})
-	fx.s.Sent, fx.s.Replied, fx.dirty = fx.sent, false, true
+	compactInput := ""
+	if in.Compact != "" {
+		compactInput = in.ID
+	}
+	fx.s.Sent, fx.s.Replied, fx.s.Compact, fx.s.CompactInput, fx.dirty = fx.sent, false, in.Compact, compactInput, true
 	fx.stored = slices.DeleteFunc(slices.Clone(stored), func(s chatlog.Input) bool { return s.ID == in.ID })
-	m.h.host.Events().Prompt(harness.FromSession(m.c.ID()), m.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
+	if in.Compact == "" {
+		m.h.host.Events().Prompt(harness.FromSession(m.c.ID()), m.h.host.Clock().Now(), harness.Prompt{Text: in.Text, Live: true, Titles: true})
+	}
 	return nil
 }
 
@@ -236,11 +252,13 @@ func userLine(text string, composed bool, priority string) ([]byte, error) {
 }
 
 func (m *mapper) open(st *chat.Step, in chatlog.Input) {
-	st.Change(chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: m.nowMS()}})
+	if in.Compact == "" {
+		st.Change(chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: m.nowMS()}})
+	}
 	if !m.view.open {
 		m.view.open, m.view.stopped = true, false
 	}
-	m.view.compactAsked = chat.IsCompactCommand(in.Text)
+	m.view.compactAsked = in.Compact != "" || chat.IsCompactCommand(in.Text)
 	m.turned = true
 }
 
@@ -273,7 +291,7 @@ func (m *mapper) Working(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	s, err := decodeSaved(raw)
-	return err == nil && s.Core.RunOpen(), nil
+	return err == nil && (s.Core.RunOpen() || s.Compact != ""), nil
 }
 
 func (m *mapper) InstructionsInSystem() bool { return true }
@@ -440,6 +458,11 @@ func (fx *effects) exited(exit chat.Exit) {
 	fx.exit = &exit
 	fx.feed(claudesdk.Exited{At: fx.got.At * int64(time.Millisecond), Code: claudesdk.Value(exit.Code), Stderr: exit.Stderr})
 	fx.closeCompaction()
+	if fx.s.CompactInput != "" {
+		fx.st.Compacted(fx.s.CompactInput, "agent exited during compaction")
+		fx.s.CompactInput, fx.dirty = "", true
+	}
+	fx.s.Compact = ""
 	if fx.m.view.open {
 		fx.m.end(fx.st, fx.id(), fx.exitEnd(), fx.at())
 	}
@@ -718,9 +741,15 @@ func (fx *effects) refuse(err error) {
 	}
 	fx.m.logf("the agent cannot run this chat: %v", err)
 	fx.refused = true
-	inputs, entries := chat.Unsent(fx.stored, "attn could not start the agent: "+err.Error(), fx.at())
+	message := "attn could not start the agent: " + err.Error()
+	inputs, entries := chat.Unsent(fx.stored, message, fx.at())
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
+	for _, in := range fx.stored {
+		if in.Compact != "" {
+			fx.st.Compacted(in.ID, message)
+		}
+	}
 	fx.stored = nil
 	if fx.exit == nil && !fx.st.Ending() {
 		fx.st.Stop()
@@ -735,9 +764,13 @@ func (fx *effects) RunOpened(claudesdk.RunOpened) {
 
 func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 	lastCall, held := fx.s.Tokens, fx.s.Limit
-	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Tokens, fx.s.Limit, fx.dirty = 0, false, false, tokens{}, nil, true
+	compactInput := fx.s.CompactInput
+	fx.s.Sent, fx.s.Replied, fx.s.Interrupted, fx.s.Compact, fx.s.CompactInput, fx.s.Tokens, fx.s.Limit, fx.dirty = 0, false, false, "", "", tokens{}, nil, true
 	fx.closeCompaction()
 	if !fx.m.view.open {
+		if compactInput != "" {
+			fx.st.Compacted(compactInput, "compaction did not run")
+		}
 		return
 	}
 	var end chatlog.End
@@ -749,6 +782,16 @@ func (fx *effects) RunEnded(e claudesdk.RunEnded) {
 		held.reason(&end)
 	default:
 		end = chatlog.End{Outcome: chatlog.Failed, StopReason: string(e.By), Message: "Claude Code ended the run without a result"}
+	}
+	if compactInput != "" {
+		failed := ""
+		switch {
+		case fx.m.view.compaction != nil && fx.m.view.compaction.Event() == chatlog.NoticeCompactionFailed:
+			failed = cmp.Or(fx.m.view.compaction.Of().Message, "compaction failed")
+		case end.Outcome != chatlog.Answered:
+			failed = cmp.Or(end.Message, "compaction failed")
+		}
+		fx.st.Compacted(compactInput, failed)
 	}
 	fx.m.end(fx.st, fx.id(), end, fx.at())
 }
@@ -771,9 +814,15 @@ func (fx *effects) Ended(e claudesdk.Ended) {
 
 func (fx *effects) lostSession() {
 	at := fx.at()
-	inputs, entries := chat.Unsent(fx.stored, "Claude Code had no conversation to resume", at)
+	message := "Claude Code had no conversation to resume"
+	inputs, entries := chat.Unsent(fx.stored, message, at)
 	fx.st.Input(inputs...)
 	fx.st.Change(entries...)
+	for _, in := range fx.stored {
+		if in.Compact != "" {
+			fx.st.Compacted(in.ID, message)
+		}
+	}
 	fx.st.Change(chatlog.Add{ID: "reset/" + fx.m.agent.ID, Data: chatlog.Notice{Event: chatlog.NoticeReset, Text: "Claude Code could not resume its conversation, so the next prompt starts a new one", At: at}})
 	fx.st.ForgetAgentSession()
 	fx.refused, fx.stored = true, nil

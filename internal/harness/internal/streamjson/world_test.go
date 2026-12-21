@@ -123,6 +123,8 @@ func (r *reports) compactingAfter(t *testing.T, n int) []string {
 	}
 }
 
+func (events) Compaction(harness.SessionID, harness.Compaction) {}
+
 func (e events) Compacting(_ harness.Reporter, active bool, trigger string) {
 	e.reports.mu.Lock()
 	defer e.reports.mu.Unlock()

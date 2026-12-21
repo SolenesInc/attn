@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -288,4 +289,334 @@ func TestEachChatShowsItsContextWindowAndWhereItsAgentCompacts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func countRows(rows []chatRow, tag string) int {
+	n := 0
+	for _, r := range rows {
+		if r.Tag == tag {
+			n++
+		}
+	}
+	return n
+}
+
+func requireNoCompactUserRow(t *testing.T, rows []chatRow) {
+	t.Helper()
+	for _, r := range rows {
+		if r.Tag == "user" && (strings.TrimSpace(r.Text) == "/compact" || strings.TrimSpace(r.Text) == "") {
+			t.Fatalf("compaction on request wrote a user row: %+v", r)
+		}
+	}
+}
+
+func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *testing.T) {
+	t.Run("claude", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		session := claudeChatFake().idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+
+		mark := sendToChat(t, app, session, "words-1", "fill the context")
+		w.HeadlessTask().AnswerWithContext("filled", 400_000)
+		turnEnded(app, session, mark)
+
+		mark = sendToChat(t, app, session, "compact-1", "  /compact  ")
+		task := w.HeadlessTask()
+		if task.Prompt != "/compact" || task.Composed {
+			t.Fatalf("Claude received %q (composed=%v), want \"/compact\" uncomposed", task.Prompt, task.Composed)
+		}
+		task.StartCompacting()
+		compacting := testworld.AwaitSessionSince(app, mark, session, compactingSession)
+		sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+		w.HeadlessTask().Compacted(400_000, 30_000)
+		w.HeadlessTask().Answer("")
+		testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+		requireNoCompactUserRow(t, rows)
+		if got, want := compactionLines(rows), []string{"Compacted on request · 400k → 30k tokens"}; !slices.Equal(got, want) {
+			t.Fatalf("Claude compaction lines are %q, want %q", got, want)
+		}
+		screen.awaitState(func(s protocol.ChatState) bool {
+			return s.Status == protocol.ChatStatusIdle && protocol.Deref(s.Context) == 30_000
+		})
+
+		nextMark := sendToChat(t, app, session, "words-2", "still open")
+		nextTask := w.HeadlessTask()
+		if nextTask.Prompt != "still open" {
+			t.Fatalf("next turn after /compact got %q, want \"still open\"", nextTask.Prompt)
+		}
+		nextTask.Answer("yes")
+		turnEnded(app, session, nextMark)
+	})
+
+	for _, tc := range []struct {
+		name        string
+		agent       fakeagent.Harness
+		signIn      string
+		firstPrompt string
+		nextPrompt  string
+		wantLine    string
+		wantAfter   *int
+		wantInstr   string
+	}{
+		{"codex", fakeagent.Codex, "", "context 200000 258400", "after", "Compacted on request · 200k → 31k tokens", protocol.Ptr(31_000), ""},
+		{"opencode", fakeagent.OpenCode, "", "context 412000 1000000", "after", "Compacted on request · from 412k tokens", nil, "attn_record"},
+		{"agy", fakeagent.Agy, "", "Reply with exactly one word: hello", "List the files in this folder.", "Compacted on request · from 10k tokens", nil, ""},
+		{"pi", fakeagent.Pi, fakeagent.PiACPAgentName, "context 120000 272000", "after", "Compacted on request · from 120k tokens", nil, "attn seed show"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t, tc.agent)
+			if tc.signIn != "" {
+				w.SignInToACP(tc.signIn)
+			}
+			app := w.App()
+			session := acpChat(t, w, app, tc.agent, tc.firstPrompt)
+			w.AwaitACPRead(acpPrompt)
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.next()
+			screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle && s.Context != nil })
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			assistantsBefore := countRows(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows, "assistant")
+
+			release := w.HoldACPCompact()
+			mark := sendToChat(t, app, session, "compact-1", "/compact")
+			prompt := w.AwaitACPRead(acpPrompt)
+			if !slices.Equal(prompt.Blocks, []string{"/compact"}) {
+				t.Fatalf("%s received session/prompt blocks %q, want only [\"/compact\"]", tc.name, prompt.Blocks)
+			}
+			compacting := testworld.AwaitSessionSince(app, mark, session, compactingSession)
+			sinceStaysAtTheStart(t, w, screen, "Compacting on request…")
+			release()
+			testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+			rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+			requireNoCompactUserRow(t, rows)
+			if got := countRows(rows, "assistant"); got != assistantsBefore {
+				t.Fatalf("%s /compact added an assistant row (%d -> %d): %q", tc.name, assistantsBefore, got, rowTexts(rows))
+			}
+			if got, want := compactionLines(rows), []string{tc.wantLine}; !slices.Equal(got, want) {
+				t.Fatalf("%s compaction lines are %q, want %q", tc.name, got, want)
+			}
+			if tc.wantAfter == nil {
+				state := screen.awaitState(statusIs(protocol.ChatStatusIdle))
+				if state.Context != nil {
+					t.Fatalf("after %s /compact the meter shows %d, want no context until a later run reports one", tc.name, *state.Context)
+				}
+			} else {
+				screen.awaitState(func(s protocol.ChatState) bool {
+					return s.Status == protocol.ChatStatusIdle && protocol.Deref(s.Context) == *tc.wantAfter
+				})
+			}
+
+			nextMark := sendToChat(t, app, session, "words-next", tc.nextPrompt)
+			nextPrompt := w.AwaitACPRead(acpPrompt)
+			if tc.wantInstr != "" && !strings.Contains(nextPrompt.Text, tc.wantInstr) {
+				t.Fatalf("after %s /compact the next prompt is %q, want attn's instructions (%q) again", tc.name, nextPrompt.Text, tc.wantInstr)
+			}
+			if tc.wantInstr == "" && strings.Contains(nextPrompt.Text, "attn_record") {
+				t.Fatalf("after %s /compact the next prompt unexpectedly carried instructions: %q", tc.name, nextPrompt.Text)
+			}
+			turnEnded(app, session, nextMark)
+			if tc.wantAfter == nil {
+				afterNext := screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle && s.Context != nil })
+				if afterNext.Context == nil || *afterNext.Context <= 0 {
+					t.Fatalf("after %s's later run the meter still shows %v", tc.name, afterNext.Context)
+				}
+			}
+		})
+	}
+}
+
+func TestSlashCompactFailureOnPiShowsPisMessageWithoutUserOrEndRow(t *testing.T) {
+	w := newWorld(t, fakeagent.Pi)
+	w.SignInToACP(fakeagent.PiACPAgentName)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Pi, "")
+
+	mark := sendToChat(t, app, session, "compact-1", "/compact")
+	prompt := w.AwaitACPRead(acpPrompt)
+	if !slices.Equal(prompt.Blocks, []string{"/compact"}) {
+		t.Fatalf("Pi received session/prompt blocks %q, want only [\"/compact\"]", prompt.Blocks)
+	}
+	turnEnded(app, session, mark)
+
+	rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+	requireNoCompactUserRow(t, rows)
+	if got, want := compactionLines(rows), []string{"Compaction failed: Nothing to compact (session too small)"}; !slices.Equal(got, want) {
+		t.Fatalf("Pi failed compaction lines are %q, want %q", got, want)
+	}
+	for _, r := range rows {
+		if r.Tag == "end" {
+			t.Fatalf("failed /compact on Pi wrote an extra end row %+v", r)
+		}
+	}
+}
+
+func TestSlashCompactSentWhileARunWorksWaitsForItsEndInsteadOfSteeringIntoIt(t *testing.T) {
+	t.Run("claude", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		session := claudeChatFake().idle(t, w, app)
+
+		mark := sendToChat(t, app, session, "words-1", "long task")
+		first := w.HeadlessTask()
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+		requireTalked(t, "compact while working", talkToChat(app, "compact-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "compact-1", SessionID: protocol.SessionID(session), Text: "/compact"}))
+		first.AnswerWithContext("finished task", 300_000)
+
+		compact := w.HeadlessTask()
+		if compact.Prompt != "/compact" || compact.Composed || compact.Steered || compact.Priority != "" {
+			t.Fatalf("after the first run ended Claude got %q (composed=%v steered=%v priority=%q), want plain \"/compact\" after the run", compact.Prompt, compact.Composed, compact.Steered, compact.Priority)
+		}
+		compactMark := len(app.Log())
+		compact.StartCompacting()
+		compacting := testworld.AwaitSessionSince(app, compactMark, session, compactingSession)
+		w.HeadlessTask().Compacted(300_000, 20_000)
+		w.HeadlessTask().Answer("")
+		testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+		requireNoCompactUserRow(t, rows)
+		if !slices.Contains(rowTexts(rows), "assistant: finished task") || countRows(rows, "end") != 0 {
+			t.Fatalf("the in-flight Claude turn did not finish uninterrupted: %q", rowTexts(rows))
+		}
+		if got, want := compactionLines(rows), []string{"Compacted on request · 300k → 20k tokens"}; !slices.Equal(got, want) {
+			t.Fatalf("Claude compaction lines are %q, want %q", got, want)
+		}
+	})
+
+	t.Run("acp", func(t *testing.T) {
+		w := newWorld(t, fakeagent.OpenCode)
+		app := w.App()
+		session := acpChatFake(fakeagent.OpenCode).idle(t, w, app)
+		held, release := acpChatFake(fakeagent.OpenCode).held(t)
+
+		mark := sendToChat(t, app, session, "words-1", held)
+		w.AwaitACPRead(acpPrompt)
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+		releaseCompact := w.HoldACPCompact()
+		compactMark := len(app.Log())
+		requireTalked(t, "compact while working", talkToChat(app, "compact-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "compact-1", SessionID: protocol.SessionID(session), Text: "/compact"}))
+		release()
+
+		compact := w.AwaitACPRead(acpPrompt)
+		if !slices.Equal(compact.Blocks, []string{"/compact"}) {
+			t.Fatalf("after the first run ended OpenCode got blocks %q, want [\"/compact\"]", compact.Blocks)
+		}
+		compacting := testworld.AwaitSessionSince(app, compactMark, session, compactingSession)
+		releaseCompact()
+		testworld.AwaitStateAfter(app, compacting, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+		rows := readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows
+		requireNoCompactUserRow(t, rows)
+		if !slices.Contains(rowTexts(rows), "assistant: after the gate") || countRows(rows, "end") != 0 {
+			t.Fatalf("the in-flight OpenCode turn did not finish uninterrupted: %q", rowTexts(rows))
+		}
+		if got, want := compactionLines(rows), []string{"Compacted on request · from 100 tokens"}; !slices.Equal(got, want) {
+			t.Fatalf("OpenCode compaction lines are %q, want %q", got, want)
+		}
+	})
+}
+
+func TestACompactingCloseOnAChatCompactsAndClosesCleanly(t *testing.T) {
+	t.Run("claude", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app, cli := w.App(), w.Client()
+		session := claudeChatFake().idle(t, w, app)
+
+		mark := sendToChat(t, app, session, "words-1", "do the work")
+		first := w.HeadlessTask()
+		testworld.AwaitSessionSince(app, mark, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
+
+		closeCompacting(t, cli, session)
+		stillOpen(t, cli, session, "during the turn that ran the close")
+
+		first.AnswerWithContext("done", 200_000)
+		compact := w.HeadlessTask()
+		if compact.Prompt != "/compact" {
+			t.Fatalf("compacting close sent %q to Claude, want \"/compact\"", compact.Prompt)
+		}
+		compact.StartCompacting()
+		w.HeadlessTask().Compacted(200_000, 18_000)
+		w.HeadlessTask().Answer("")
+
+		closed := awaitClosed(app, session)
+		if protocol.Deref(closed.CloseReason) != compactReason {
+			t.Fatalf("ledger entry = %+v, want it closed for %q", closed, compactReason)
+		}
+	})
+
+	t.Run("pi", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Pi)
+		w.SignInToACP(fakeagent.PiACPAgentName)
+		app, cli := w.App(), w.Client()
+		session := acpChat(t, w, app, fakeagent.Pi, "context 120000 272000")
+		w.AwaitACPRead(acpPrompt)
+		testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+		closeCompacting(t, cli, session)
+		compact := w.AwaitACPRead(acpPrompt)
+		if !slices.Equal(compact.Blocks, []string{"/compact"}) {
+			t.Fatalf("compacting close sent blocks %q to Pi, want [\"/compact\"]", compact.Blocks)
+		}
+		closed := awaitClosed(app, session)
+		if protocol.Deref(closed.CloseReason) != compactReason {
+			t.Fatalf("ledger entry = %+v, want it closed for %q", closed, compactReason)
+		}
+	})
+}
+
+func TestStoppingAChatDuringSlashCompactCancelsIt(t *testing.T) {
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.OpenCode, "context 120000 1000000")
+	w.AwaitACPRead(acpPrompt)
+	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+
+	release := w.HoldACPCompact()
+	defer release()
+	mark := sendToChat(t, app, session, "compact-1", "/compact")
+	w.AwaitACPRead(acpPrompt)
+	testworld.AwaitSessionSince(app, mark, session, compactingSession)
+
+	requireTalked(t, "stop during compact", talkToChat(app, "stop-1", protocol.ChatStopMessage{Cmd: protocol.CmdChatStop, RequestID: "stop-1", SessionID: protocol.SessionID(session)}))
+	if got := w.AwaitACPRead("session/cancel").Method; got != "session/cancel" {
+		t.Fatalf("stopping during /compact sent %q, want session/cancel", got)
+	}
+}
+
+func TestSlashCompactOnClaudeWhileCatchUpIsOwedLeavesCatchUpForTheNextMessage(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+	app := w.App()
+	session := acpChat(t, w, app, fakeagent.Claude, "first on claude")
+	w.HeadlessTask().AnswerWithContext("answered on claude", 250_000)
+	idleRows(t, app, session, 0)
+
+	switchTo(t, app, session, "switch-1", fakeagent.Codex, "gpt-6.2-astra")
+	mark := sendToChat(t, app, session, "words-codex", "work on codex")
+	w.AwaitACPRead(acpPrompt)
+	turnEnded(app, session, mark)
+
+	switchTo(t, app, session, "switch-2", fakeagent.Claude, "claude-opus-fake")
+	mark = sendToChat(t, app, session, "compact-1", "/compact")
+	compact := w.HeadlessTask()
+	if compact.Prompt != "/compact" || compact.Composed {
+		t.Fatalf("Claude got %q (composed=%v) while catch-up was owed, want plain \"/compact\"", compact.Prompt, compact.Composed)
+	}
+	compact.StartCompacting()
+	w.HeadlessTask().Compacted(250_000, 15_000)
+	w.HeadlessTask().Answer("")
+	turnEnded(app, session, mark)
+
+	nextMark := sendToChat(t, app, session, "words-after", "after compact")
+	next := w.HeadlessTask()
+	if !next.Composed || !strings.Contains(next.Prompt, "work on codex") || !strings.HasSuffix(next.Prompt, "after compact") {
+		t.Fatalf("the next prompt after /compact got %q (composed=%v), want the owed catch-up from Codex", next.Prompt, next.Composed)
+	}
+	next.Answer("got it")
+	turnEnded(app, session, nextMark)
 }

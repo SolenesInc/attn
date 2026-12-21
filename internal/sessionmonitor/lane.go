@@ -103,6 +103,13 @@ func CompactInput(key string) Delivery {
 	return delivery
 }
 
+func ChatCompactInput(key string) Delivery {
+	delivery := UserConversationInput(key, "", AtTurnBoundary)
+	delivery.ID = NewAttemptID("chat-compact", key)
+	delivery.Compact = true
+	return delivery
+}
+
 func UserConversationInput(key string, text string, placement Placement) Delivery {
 	return Delivery{
 		ID:        NewAttemptID("user-conversation", key),
@@ -408,7 +415,7 @@ func (m *Monitor) placeLocked(ctx context.Context, delivery Delivery) (Attempt, 
 		l.placed = make(map[string]Attempt)
 	}
 	l.placed[delivery.ID.String()] = attempt
-	if delivery.Compact {
+	if delivery.Compact && delivery.origin.source == CompactingClose {
 		l.closing = true
 	}
 	if delivery.origin.kind == originUserConversation {

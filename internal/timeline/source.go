@@ -223,6 +223,9 @@ func (v *view) state(inputs []chatlog.Input) protocol.ChatState {
 	}
 	state.ContextWindow, state.CompactThreshold = nonzero(v.size), nonzero(v.compactsAt)
 	for _, in := range inputs {
+		if in.Compact != "" {
+			continue
+		}
 		state.Inbox = append(state.Inbox, protocol.ChatQueuedInput{Input: optional(in.ID), Author: author(&in.Author), Text: in.Text, Steer: in.Turn == harness.Steer})
 	}
 	return state

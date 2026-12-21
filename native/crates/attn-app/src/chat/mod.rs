@@ -1083,6 +1083,10 @@ pub(crate) fn active_chat_session(state: &State) -> Option<String> {
     pane.is_chat().then(|| pane.session_id.clone())
 }
 
+pub(crate) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
+    talk::compact(state, session, tx);
+}
+
 pub(crate) fn apply_detail_preset(state: &mut State, session: &str, preset: DetailPreset) {
     let to_unfold = {
         let chats = &mut state.window.desk.chats;

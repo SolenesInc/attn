@@ -160,6 +160,29 @@ func (k *Kit) SignOutOfClaude() {
 	}
 }
 
+// HoldACPCompact holds the next /compact prompt on any fake ACP agent until the returned opener is called, so a test
+// can observe the running compaction before it completes.
+func (k *Kit) HoldACPCompact() func() {
+	k.t.Helper()
+	path := filepath.Join(k.cfg.Bin, acpCompactGate)
+	_ = os.Remove(path)
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		k.t.Fatal(err)
+	}
+	k.t.Cleanup(func() { _ = os.Remove(path) })
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f, err := os.OpenFile(path, os.O_WRONLY, 0)
+			if err != nil {
+				k.t.Fatal(err)
+			}
+			f.Close()
+			_ = os.Remove(path)
+		})
+	}
+}
+
 // AwaitACPRead is the next prompt or cancel, by its method, that a scripted ACP agent of the world read.
 func (k *Kit) AwaitACPRead(method string) ACPRead {
 	k.t.Helper()

@@ -381,11 +381,18 @@ func (c *Chat) resumeInput() {
 	c.stoppedAt = time.Time{}
 }
 
+func (c *Chat) runWorking(ctx context.Context) (bool, error) {
+	if open, err := runOpen(ctx, c.log); err != nil || open {
+		return open, err
+	}
+	return c.h.mapper(c).Working(ctx)
+}
+
 func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUse, error) {
 	if turn != harness.Interrupt {
 		return harness.Queue, nil
 	}
-	running, err := runOpen(ctx, c.log)
+	running, err := c.runWorking(ctx)
 	if err != nil {
 		return harness.Queue, err
 	}
@@ -402,33 +409,51 @@ func (c *Chat) tookAs(ctx context.Context, turn harness.TurnUse) (harness.TurnUs
 func (c *Chat) interrupt(ctx context.Context, request string) error {
 	c.mu.Lock()
 	done := c.stops[request]
+	prevStoppedAt := c.stoppedAt
+	var setStoppedAt time.Time
 	if !done {
-		c.stoppedAt = c.h.host.Clock().Now()
+		setStoppedAt = c.h.host.Clock().Now()
+		c.stoppedAt = setStoppedAt
 	}
 	c.mu.Unlock()
 	if done {
 		return nil
 	}
+	restoreStoppedAt := func() {
+		c.mu.Lock()
+		if c.stoppedAt.Equal(setStoppedAt) {
+			c.stoppedAt = prevStoppedAt
+		}
+		c.mu.Unlock()
+	}
 	for {
 		inputs, err := c.log.Stored(ctx)
 		if err != nil {
+			restoreStoppedAt()
 			return err
 		}
-		running, err := runOpen(ctx, c.log)
+		running, err := c.runWorking(ctx)
 		if err != nil {
+			restoreStoppedAt()
 			return err
 		}
 		notice := chatlog.Notice{Event: chatlog.NoticeInterrupted, Author: ptr(author(harness.VoiceUser)), RequestID: request, At: c.Now()}
 		var moved []chatlog.InputChange
 		var rings []chatlog.Input
+		var compacts []string
 		for _, in := range inputs {
 			moved = append(moved, chatlog.Move{ID: in.ID, To: chatlog.InputWithdrawn})
-			notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
+			if in.Compact != "" {
+				compacts = append(compacts, in.ID)
+			} else {
+				notice.Withdrawn = append(notice.Withdrawn, chatlog.Withdrawn{Input: in.ID, Author: in.Author, Text: in.Text})
+			}
 			if in.Ring != nil {
 				rings = append(rings, in)
 			}
 		}
 		if !running && len(moved) == 0 {
+			restoreStoppedAt()
 			return nil
 		}
 		c.mu.Lock()
@@ -447,6 +472,9 @@ func (c *Chat) interrupt(ctx context.Context, request string) error {
 		c.mu.Unlock()
 		for _, in := range rings {
 			c.h.host.Events().Settled(in.ID, *in.Ring, false, nil, nil)
+		}
+		for _, id := range compacts {
+			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: id, Result: harness.CompactionFailed, Reason: "stopped"})
 		}
 		return nil
 	}
@@ -467,13 +495,19 @@ func (c *Chat) startFailed(ctx context.Context, reason error) {
 		return
 	}
 	var b chatlog.Batch
-	b.Inputs, b.Entries = Unsent(stored, "attn could not start the agent: "+reason.Error(), c.Now())
+	message := "attn could not start the agent: " + reason.Error()
+	b.Inputs, b.Entries = Unsent(stored, message, c.Now())
 	head, err := c.log.Commit(ctx, b)
 	if err != nil {
 		c.h.host.Logf("%s: chat %s: show that its agent could not start: %v", c.h.def.ID(), c.id, err)
 		return
 	}
 	c.report(head.Position, false, true, false)
+	for _, in := range stored {
+		if in.Compact != "" {
+			c.h.host.Events().Compaction(c.id, harness.Compaction{Input: in.ID, Result: harness.CompactionFailed, Reason: message})
+		}
+	}
 }
 
 func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputChange, []chatlog.Change) {
@@ -481,6 +515,10 @@ func Unsent(stored []chatlog.Input, message string, at int64) ([]chatlog.InputCh
 	var entries []chatlog.Change
 	for _, in := range stored {
 		inputs = append(inputs, chatlog.Move{ID: in.ID, To: chatlog.InputSent})
+		if in.Compact != "" {
+			entries = append(entries, chatlog.Add{ID: "n/unsent/c/" + in.ID, Data: chatlog.Notice{Event: chatlog.NoticeCompactionFailed, Compaction: &chatlog.Compaction{Trigger: in.Compact, Message: message}, At: at}})
+			continue
+		}
 		entries = append(entries,
 			chatlog.Add{ID: "u/" + in.ID, Data: chatlog.User{Input: in.ID, Author: in.Author, Text: in.Text, At: at}},
 			chatlog.Add{ID: "end/" + in.ID, Data: chatlog.End{Outcome: chatlog.Failed, StopReason: StopUnsent, Message: message, At: at}})

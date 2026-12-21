@@ -64,7 +64,7 @@ func (c *Chat) stopIfBehind(ctx context.Context) {
 	if given, err := instructionsInSystem(ctx, c.log); err != nil || given >= want {
 		return
 	}
-	if running, err := runOpen(ctx, c.log); err != nil || running {
+	if running, err := c.runWorking(ctx); err != nil || running {
 		return
 	}
 	c.mu.Lock()

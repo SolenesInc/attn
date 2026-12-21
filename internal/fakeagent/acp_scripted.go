@@ -132,13 +132,32 @@ const FakeACPDefaultRuns = "opus"
 // ACPRead is a call a scripted ACP agent read: initialize, whose Text is its clientCapabilities, session/new,
 // resume, load, prompt, cancel, or set_config_option, whose Text is "<config id>=<value>". A session call
 // carries its MCP servers, the instructions of its system prompt, and the session session/new made or resume and load
-// take back.
+// take back. A session/prompt also carries each block's text in Blocks.
 type ACPRead struct {
 	Method       string      `json:"method"`
 	Text         string      `json:"text,omitempty"`
+	Blocks       []string    `json:"blocks,omitempty"`
 	Servers      []ACPServer `json:"servers,omitempty"`
 	Instructions string      `json:"instructions,omitempty"`
 	Session      string      `json:"session,omitempty"`
+}
+
+const acpCompactGate = "acp-compact-gate"
+
+func acpCompactGatePath() string {
+	path := filepath.Join(programDir(), acpCompactGate)
+	if _, err := os.Stat(path); err == nil {
+		return path
+	}
+	return ""
+}
+
+func waitACPCompactGate() {
+	if gate := acpCompactGatePath(); gate != "" {
+		if f, err := os.Open(gate); err == nil {
+			f.Close()
+		}
+	}
 }
 
 // ACPServer is an MCP server a session call named.
@@ -208,6 +227,7 @@ type scriptedACP struct {
 	recorded map[string]acpExchange
 	model    string
 	effort   string
+	turns    int
 	startup  [][]byte
 	efforts  sweep
 }
@@ -460,7 +480,7 @@ func (a *scriptedACP) handle(l acpLine) {
 		for _, block := range p.Prompt {
 			words = append(words, block.Text)
 		}
-		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, "")})
+		a.tell(ACPRead{Method: l.Method, Text: strings.Join(words, ""), Blocks: words})
 		a.sendStartup()
 		go a.turn(l.ID, p.SessionID, words[len(words)-1])
 	case l.ID != nil:
@@ -531,6 +551,13 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 	}
 	command, arg, _ := strings.Cut(words, " ")
+	if words == "/compact" {
+		a.compactCommand(id, session)
+		return
+	}
+	a.mu.Lock()
+	a.turns++
+	a.mu.Unlock()
 	if ex, ok := a.recorded["session/prompt"]; ok && words == RecordedPrompt {
 		a.replay(id, ex, session)
 		return
@@ -675,6 +702,33 @@ func (a *scriptedACP) turn(id json.RawMessage, session, words string) {
 	default:
 		a.say(session, "you said: "+words)
 		ended("end_turn")
+	}
+}
+
+func (a *scriptedACP) compactCommand(id json.RawMessage, session string) {
+	gate := acpCompactGatePath()
+	switch a.name {
+	case CodexACPAgentName:
+		a.compact(session, "31000", gate)
+		a.reply(id, map[string]any{"stopReason": "end_turn"})
+	case PiACPAgentName:
+		if gate != "" {
+			if f, err := os.Open(gate); err == nil {
+				f.Close()
+			}
+		}
+		a.mu.Lock()
+		turns := a.turns
+		a.mu.Unlock()
+		if turns == 0 {
+			a.send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32603, "message": "Internal error: pi compact failed: Nothing to compact (session too small)"}})
+			return
+		}
+		a.update(session, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "Compaction completed.\nTokens before: 120000\nSummary of conversation."}})
+		a.reply(id, map[string]any{"stopReason": "end_turn"})
+	default:
+		a.compact(session, "-", gate)
+		a.reply(id, map[string]any{"stopReason": "end_turn"})
 	}
 }
 

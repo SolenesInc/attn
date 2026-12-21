@@ -63,6 +63,9 @@ func (w *World) SignOutOfClaude() { w.kit.SignOutOfClaude() }
 // SignInToACP signs the world's scripted ACP agent in, as a run of its own sign-in does.
 func (w *World) SignInToACP(agent string) { w.kit.SignInToACP(agent) }
 
+// HoldACPCompact holds the next /compact prompt on any fake ACP agent until the returned opener is called.
+func (w *World) HoldACPCompact() func() { return w.kit.HoldACPCompact() }
+
 func (w *World) SetClaudeFolderTrust(dir string) {
 	w.kit.SetClaudeFolderTrust(dir)
 }

@@ -183,7 +183,9 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
         return;
     }
     let request = state.next_request_id();
-    super::arm_new_turn_anchor(state, session);
+    if text != "/compact" {
+        super::arm_new_turn_anchor(state, session);
+    }
     let talk = talk_of(state, session);
     record_history(talk, &text);
     talk.history_nav = None;
@@ -391,6 +393,24 @@ pub(super) fn set_up_new_chat(state: &mut State, session: &str, tx: &mut Tx) {
     }
     talk_of(state, session).set_up_on_open = true;
     set_up(state, session, tx);
+}
+
+pub(super) fn compact(state: &mut State, session: &str, tx: &mut Tx) {
+    if set_up(state, session, tx) {
+        return;
+    }
+    let session = session.to_owned();
+    state.act(
+        |request_id| ChatSendMessage {
+            request_id,
+            session_id: session,
+            text: "/compact".into(),
+            ..ChatSendMessage::new()
+        },
+        Refused::Prefixed("Could not compact the chat"),
+        |_, _, _| {},
+        tx,
+    );
 }
 
 fn continue_run(state: &mut State, session: &str, tx: &mut Tx) {

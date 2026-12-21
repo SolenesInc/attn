@@ -89,6 +89,7 @@ type Step struct {
 	stopping   uint64
 	activity   *Activity
 	compacting *bool
+	compacted  []harness.Compaction
 }
 
 func (s *Step) SetState(state []byte) { s.batch.State = append([]byte{}, state...) }
@@ -102,6 +103,17 @@ func (s *Step) Report(a Activity) { s.activity = &a }
 func (s *Step) Compacting(c *Compaction) {
 	open := c.Open()
 	s.compacting = &open
+}
+
+func (s *Step) Compacted(input, failed string) {
+	if input == "" {
+		return
+	}
+	ev := harness.Compaction{Input: input, Result: harness.Compacted}
+	if failed != "" {
+		ev.Result, ev.Reason = harness.CompactionFailed, failed
+	}
+	s.compacted = append(s.compacted, ev)
 }
 
 func (s *Step) Idle(idle bool) { s.chat.rest(s.Agent, idle) }
@@ -346,11 +358,19 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	}
 	pausepoint.At(committed)
 	crashpoint.At(committed)
-	if step.compacting != nil {
-		c.chat.compaction(*step.compacting)
+	if step.compacting != nil && !*step.compacting {
+		c.chat.compaction(false)
 	}
 	if step.activity != nil {
 		c.chat.report(head.Position, step.activity.Working, step.activity.Turned, step.waiting())
+	}
+	if step.compacting != nil && *step.compacting {
+		c.chat.compaction(true)
+	}
+	if c.chat != nil {
+		for _, ev := range step.compacted {
+			c.chat.h.host.Events().Compaction(c.chat.id, ev)
+		}
 	}
 	c.wake = step.wake
 	if step.stopping != 0 {

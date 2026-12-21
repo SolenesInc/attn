@@ -21,6 +21,9 @@ type headlessTask struct {
 	Harness      Harness `json:"harness"`
 	Chat         bool    `json:"chat,omitempty"`
 	Prompt       string  `json:"prompt"`
+	Composed     bool    `json:"composed,omitempty"`
+	Priority     string  `json:"priority,omitempty"`
+	Steered      bool    `json:"steered,omitempty"`
 	Model        string  `json:"model,omitempty"`
 	Effort       string  `json:"effort,omitempty"`
 	Refusal      string  `json:"refusal,omitempty"`
@@ -80,6 +83,9 @@ const PermissionPrompt = "permission: "
 type HeadlessTask struct {
 	Harness      Harness
 	Prompt       string
+	Composed     bool
+	Priority     string
+	Steered      bool
 	Instructions string
 	// Snapshot is the systemPromptSnapshot a stand-in claude chat's initialize asked for: nil when it asked for none.
 	Snapshot *bool
@@ -162,7 +168,7 @@ func (k *Kit) receiveHeadlessTask(f *fake, params json.RawMessage) (headlessAnsw
 	if asked.Chat && lastLine(asked.Prompt) == ModelPrompt {
 		return headlessAnswer{Text: "on " + cmp.Or(asked.Model, "default") + " at " + cmp.Or(asked.Effort, "default")}, nil
 	}
-	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Instructions: asked.Instructions, Snapshot: asked.Snapshot, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
+	task := &HeadlessTask{Harness: asked.Harness, Prompt: asked.Prompt, Composed: asked.Composed, Priority: asked.Priority, Steered: asked.Steered, Instructions: asked.Instructions, Snapshot: asked.Snapshot, Session: asked.Session, Model: asked.Model, Effort: asked.Effort,
 		Argv: asked.Argv, Env: asked.Env, Dir: asked.Dir, answer: make(chan headlessAnswer, 1), exited: f.peer.done, t: k.t}
 	if answerer := k.headlessAnswerer(); answerer != nil {
 		answerer(task)

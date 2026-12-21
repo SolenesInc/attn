@@ -401,10 +401,11 @@ func drawBatch(t *rapid.T, label string, m model) chatlog.Batch {
 		l := fmt.Sprintf("%si%d", label, i)
 		if len(stored) == 0 || rapid.Bool().Draw(t, l) {
 			in := chatlog.Input{
-				ID:     rapid.SampledFrom([]string{"i0", "i1", "i2", "i3"}).Draw(t, l+"id"),
-				Author: chatlog.Author{ID: "person:p-1", Name: rapid.SampledFrom([]string{"Ana", "Bo"}).Draw(t, l+"author")},
-				Text:   rapid.StringMatching("[a-z]{0,5}").Draw(t, l+"text"),
-				Turn:   rapid.SampledFrom([]harness.TurnUse{harness.Queue, harness.Steer, harness.Interrupt}).Draw(t, l+"turn"),
+				ID:      rapid.SampledFrom([]string{"i0", "i1", "i2", "i3"}).Draw(t, l+"id"),
+				Author:  chatlog.Author{ID: "person:p-1", Name: rapid.SampledFrom([]string{"Ana", "Bo"}).Draw(t, l+"author")},
+				Text:    rapid.StringMatching("[a-z]{0,5}").Draw(t, l+"text"),
+				Turn:    rapid.SampledFrom([]harness.TurnUse{harness.Queue, harness.Steer, harness.Interrupt}).Draw(t, l+"turn"),
+				Compact: rapid.SampledFrom([]chatlog.CompactTrigger{"", chatlog.CompactRequest, chatlog.CompactIdle, chatlog.CompactReturn}).Draw(t, l+"compact"),
 			}
 			b.Inputs = append(b.Inputs, chatlog.Take{Input: in})
 			continue

@@ -1,34 +1,89 @@
 package acp
 
 import (
+	"cmp"
+	"strings"
+
 	acpconn "github.com/victorarias/attn/internal/acp"
 	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 )
 
+const piCompactErrorPrefix = "pi compact failed: "
+
 func clientCapabilities() acpconn.ClientCapabilities {
 	return acpconn.ClientCapabilities{Session: &acpconn.ClientSessionCapabilities{Compaction: &struct{}{}}}
 }
 
+func (h *handler) beforeTokens() int64 {
+	if h.usage != nil && h.usage.Used > 0 {
+		return h.usage.Used
+	}
+	return h.lastUsed
+}
+
 func (h *handler) compactionUpdate(s *step, u *acpconn.CompactionUpdate, got received) {
+	if h.run != nil {
+		h.run.reportedCompaction = true
+	}
 	if !h.compaction.Open() {
-		of := chatlog.Compaction{Trigger: chat.CompactTrigger(h.run != nil, h.run != nil && h.run.compact)}
-		if h.usage != nil {
-			of.Before = h.usage.Used
+		var trigger chatlog.CompactTrigger
+		if h.run != nil && h.run.compact != "" {
+			trigger = h.run.compact
+		} else {
+			trigger = chat.CompactTrigger(h.run != nil, false)
 		}
+		of := chatlog.Compaction{Trigger: trigger, Before: h.beforeTokens()}
 		h.compaction = s.StartCompaction(h.agent.ID, got.End, got.At, chatlog.NoticeCompacting, of)
 	}
 	switch u.Status {
 	case acpconn.CompactionCompleted:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
-		h.awaitingSize, h.given, h.usage = true, chat.NoInstructions, nil
+		h.awaitingSize, h.given, h.usage, h.lastUsed = true, chat.NoInstructions, nil, 0
 	case acpconn.CompactionFailed, acpconn.CompactionCancelled:
 		h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, u.Error)
 	}
 }
 
+func (h *handler) finishCompactRun(s *step, end *chatlog.End) {
+	if h.compaction.Open() {
+		if end.Outcome == chatlog.Answered {
+			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompacted, "")
+			h.given, h.usage, h.lastUsed = chat.NoInstructions, nil, 0
+			end.Context = nil
+		} else {
+			h.compaction = s.EndCompaction(h.compaction, chatlog.NoticeCompactionFailed, compactFailureMessage(end.Message))
+		}
+	}
+	if h.run != nil && h.run.compactInput != "" {
+		failed := ""
+		switch {
+		case h.compaction != nil && h.compaction.Event() == chatlog.NoticeCompactionFailed:
+			failed = cmp.Or(h.compaction.Of().Message, "compaction failed")
+		case end.Outcome != chatlog.Answered:
+			failed = cmp.Or(compactFailureMessage(end.Message), "compaction failed")
+		}
+		s.Compacted(h.run.compactInput, failed)
+	}
+	if end.Outcome != chatlog.Answered && end.Reason == "" {
+		end.Outcome, end.Message = chatlog.Answered, ""
+	}
+}
+
+func compactFailureMessage(msg string) string {
+	if _, after, ok := strings.Cut(msg, piCompactErrorPrefix); ok {
+		return strings.TrimSpace(after)
+	}
+	if rest, ok := strings.CutPrefix(msg, "acp: error "); ok {
+		if _, after, ok := strings.Cut(rest, ": "); ok {
+			return strings.TrimSpace(after)
+		}
+	}
+	return strings.TrimSpace(msg)
+}
+
 func (h *handler) compactedTo(s *step, used int64) {
-	if !h.awaitingSize {
+	if !h.awaitingSize || h.compaction == nil || h.compaction.Open() {
 		return
 	}
 	of := h.compaction.Of()

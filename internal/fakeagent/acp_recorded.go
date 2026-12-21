@@ -48,11 +48,36 @@ func runRecordedACP(journal string) int {
 		return 1
 	}
 	a := &scriptedACP{control: control.start()}
-	return playACP(os.Stdin, os.Stdout, io.Discard, script, func(line acpLine) {
+	heard := func(line acpLine) {
 		if read, ok := sessionRead(line); ok {
 			a.tell(read)
 		}
-	}, sweepOf(strings.TrimSuffix(journal, ".journal")).switcher(script))
+	}
+	switcher := sweepOf(strings.TrimSuffix(journal, ".journal")).switcher(script)
+	return playACP(os.Stdin, os.Stdout, io.Discard, script, heard, func(l acpLine, matchesNext bool) ([]any, bool) {
+		if l.Method == "session/prompt" {
+			var p struct {
+				SessionID string `json:"sessionId"`
+				Prompt    []struct {
+					Text string `json:"text"`
+				} `json:"prompt"`
+			}
+			if json.Unmarshal(l.Params, &p) == nil && len(p.Prompt) == 1 && p.Prompt[0].Text == "/compact" {
+				heard(l)
+				waitACPCompactGate()
+				return []any{
+					map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "usage_update", "used": int64(15317), "size": int64(1048576)}}},
+					map[string]any{"jsonrpc": "2.0", "id": l.ID, "result": map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 3127, "outputTokens": 479, "cachedReadTokens": 11711, "cachedWriteTokens": 0, "thoughtTokens": 51, "totalTokens": 15317}}},
+				}, true
+			}
+		}
+		if !matchesNext && switcher != nil {
+			if answer, ok := switcher(l); ok {
+				return []any{answer}, true
+			}
+		}
+		return nil, false
+	})
 }
 
 // sweep is each model's thought_level option as a real agent answered a switch to that model, nil for a model it
@@ -186,7 +211,7 @@ func sessionRead(l acpLine) (ACPRead, bool) {
 		for _, block := range p.Prompt {
 			words = append(words, block.Text)
 		}
-		return ACPRead{Method: l.Method, Text: strings.Join(words, "")}, true
+		return ACPRead{Method: l.Method, Text: strings.Join(words, ""), Blocks: words}, true
 	case "session/cancel":
 		return ACPRead{Method: l.Method}, true
 	}

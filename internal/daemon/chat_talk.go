@@ -23,7 +23,11 @@ func (d *Daemon) registerChatParts(parts map[string]machinePart) {
 
 func (d *Daemon) handleChatSend(client *wsClient, msg *protocol.ChatSendMessage) {
 	d.inChatProfile(client, msg.SessionID, msg.RequestID, func(ctx context.Context) (chatAnswer, error) {
-		attempt := d.placeDelivery(ctx, msg.SessionID, sessionmonitor.ComposedInput(msg.RequestID, msg.Text))
+		delivery := sessionmonitor.ComposedInput(msg.RequestID, msg.Text)
+		if strings.TrimSpace(msg.Text) == "/compact" {
+			delivery = sessionmonitor.ChatCompactInput(msg.RequestID)
+		}
+		attempt := d.placeDelivery(ctx, msg.SessionID, delivery)
 		if attempt.Stage != sessionmonitor.Placed {
 			return chatAnswer{}, attempt.Err
 		}

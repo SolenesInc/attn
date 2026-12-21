@@ -2345,3 +2345,135 @@ fn the_strip_shows_how_full_the_context_is_beside_the_tokens_spent_and_counts_a_
         "the strip stops counting once the compaction ends"
     );
 }
+
+#[test]
+fn the_palette_shows_compact_this_chat_only_while_a_chat_tile_is_active_and_sends_slash_compact() {
+    let daemon = Daemon::scripted();
+    daemon.on("get_command_usage", |r| {
+        message(attn_protocol::GetCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            profile_id: r["profile_id"].as_str().unwrap().into(),
+            success: true,
+            entries: Vec::new(),
+            ..attn_protocol::GetCommandUsageResultMessage::new()
+        })
+    });
+    daemon.on("record_command_usage", |r| {
+        message(attn_protocol::RecordCommandUsageResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..attn_protocol::RecordCommandUsageResultMessage::new()
+        })
+    });
+    daemon.on("chat_send", |r| {
+        message(attn_protocol::ChatResultMessage {
+            request_id: r["request_id"].as_str().unwrap().into(),
+            success: true,
+            ..attn_protocol::ChatResultMessage::new()
+        })
+    });
+    let terminal_session = Session {
+        id: "sess-term".into(),
+        label: "Terminal".into(),
+        directory: "/work/a".into(),
+        profile_id: "work".into(),
+        agent: "claude".into(),
+        ..Session::default()
+    };
+    let two_panes = Desktop {
+        id: DESKTOP.into(),
+        profile_id: "work".into(),
+        name: "Desktop 1".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: split(vec![pane("c"), pane("t")]).to_string(),
+        active_pane_id: "c".into(),
+        panes: vec![
+            DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: "c".into(),
+                session_id: SESSION.into(),
+                kind: "chat".into(),
+                ..DesktopPane::default()
+            },
+            DesktopPane {
+                desktop_id: DESKTOP.into(),
+                pane_id: "t".into(),
+                session_id: "sess-term".into(),
+                kind: "terminal".into(),
+                ..DesktopPane::default()
+            },
+        ],
+        revision: 1,
+        ..Desktop::default()
+    };
+    let mut world = start_with(daemon, chat_session(None), |mut state| {
+        state.sessions.as_mut().unwrap().push(terminal_session);
+        state.desktops = Some(vec![two_panes.clone()]);
+        state
+    });
+    world.open_desktop();
+    emit(&mut world, 1, true, timeline(rows(), idle()));
+
+    world.gesture(|app| app.key(super::palette::chord(attn_app::Action::UiCommandPalette)));
+    world.settle();
+    world.gesture(|app| app.type_text("shorten"));
+    world.settle();
+    let row = world
+        .screen()
+        .find(Target::key("palette.row.command:chat-compact"))
+        .expect("the palette lists Compact this chat while a chat tile is active");
+    assert!(
+        row.name
+            .as_deref()
+            .is_some_and(|n| n.contains("Compact this chat")),
+        "unexpected palette row name: {:?}",
+        row.name
+    );
+    press(&mut world, Key::Enter);
+    let sent = world.daemon.sent_of("chat_send");
+    assert_eq!(sent.len(), 1, "sent chat_send messages: {sent:?}");
+    assert_eq!(sent[0]["session_id"], SESSION);
+    assert_eq!(sent[0]["text"], "/compact");
+
+    let mut terminal_active = two_panes;
+    terminal_active.active_pane_id = "t".into();
+    terminal_active.revision = 2;
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: DESKTOP.into(),
+            ..Profile::default()
+        },
+        desktops: vec![terminal_active],
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    world.gesture(|app| app.key(super::palette::chord(attn_app::Action::UiCommandPalette)));
+    world.settle();
+    world.gesture(|app| app.type_text("Compact this chat"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("palette.row.command:chat-compact"))
+            .is_none(),
+        "the palette must not show Compact this chat while a terminal tile is active"
+    );
+    press(&mut world, Key::Escape);
+
+    world.gesture(|app| app.click(Target::key("sidebar.home")));
+    world.settle();
+    world.gesture(|app| app.key(super::palette::chord(attn_app::Action::UiCommandPalette)));
+    world.settle();
+    world.gesture(|app| app.type_text("Compact this chat"));
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("palette.row.command:chat-compact"))
+            .is_none(),
+        "the palette must not show Compact this chat on Home"
+    );
+}

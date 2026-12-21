@@ -18,8 +18,11 @@ func unsized(c *chat.Compaction) bool {
 	return c != nil && c.Event() == chatlog.NoticeCompacted && c.Of().Before == 0
 }
 
-func (m *mapper) trigger() chatlog.CompactTrigger {
-	return chat.CompactTrigger(m.view.open, m.view.compactAsked)
+func (fx *effects) trigger() chatlog.CompactTrigger {
+	if fx.s.Compact != "" {
+		return fx.s.Compact
+	}
+	return chat.CompactTrigger(fx.m.view.open, fx.m.view.compactAsked)
 }
 
 func (fx *effects) compactionStatus(raw json.RawMessage) {
@@ -34,14 +37,14 @@ func (fx *effects) compactionStatus(raw json.RawMessage) {
 	switch {
 	case s.Status != nil && *s.Status == statusCompacting:
 		if !fx.m.view.compaction.Open() {
-			fx.startCompaction(chatlog.NoticeCompacting, chatlog.Compaction{Trigger: fx.m.trigger()})
+			fx.startCompaction(chatlog.NoticeCompacting, chatlog.Compaction{Trigger: fx.trigger()})
 		}
 	case s.Result == compactSucceeded:
 		fx.endCompaction(chatlog.NoticeCompacted, "")
 	case s.Result == compactFailed && fx.m.view.compaction.Open():
 		fx.endCompaction(chatlog.NoticeCompactionFailed, s.Error)
 	case s.Result == compactFailed:
-		fx.startCompaction(chatlog.NoticeCompactionFailed, chatlog.Compaction{Trigger: fx.m.trigger(), Message: s.Error})
+		fx.startCompaction(chatlog.NoticeCompactionFailed, chatlog.Compaction{Trigger: fx.trigger(), Message: s.Error})
 	}
 }
 
@@ -56,7 +59,7 @@ func (fx *effects) compactBoundary(raw json.RawMessage) {
 	_ = json.Unmarshal(raw, &b)
 	sized := func(c chatlog.Compaction) chatlog.Compaction {
 		c.Before, c.After = b.Metadata.Before, b.Metadata.After
-		if b.Metadata.Trigger == compactTriggerUser {
+		if b.Metadata.Trigger == compactTriggerUser && (c.Trigger == "" || c.Trigger == chatlog.CompactFull) {
 			c.Trigger = chatlog.CompactRequest
 		}
 		return c
@@ -65,7 +68,7 @@ func (fx *effects) compactBoundary(raw json.RawMessage) {
 		fx.m.view.compaction = fx.st.SetCompaction(c, chatlog.NoticeCompacted, sized(c.Of()))
 		return
 	}
-	fx.startCompaction(chatlog.NoticeCompacted, sized(chatlog.Compaction{Trigger: fx.m.trigger()}))
+	fx.startCompaction(chatlog.NoticeCompacted, sized(chatlog.Compaction{Trigger: fx.trigger()}))
 }
 
 func (fx *effects) endCompaction(event chatlog.NoticeEvent, message string) {

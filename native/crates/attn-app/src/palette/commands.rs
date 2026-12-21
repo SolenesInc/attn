@@ -140,6 +140,18 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
         );
     }
     if let Some(session) = crate::chat::active_chat_session(state) {
+        commands.push(
+            Command::new(
+                "chat-compact",
+                "Compact this chat",
+                &["shorten"],
+                Action::CompactChat {
+                    session: session.clone(),
+                },
+            )
+            .describe("Summarize the conversation to free its context")
+            .pin(),
+        );
         for preset in crate::chat::DetailPreset::ALL {
             let id = format!("chat-detail-{}", preset.id());
             let title = format!("Chat detail: {}", preset.label());

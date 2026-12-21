@@ -5,21 +5,24 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/victorarias/attn/internal/chatlog"
 	"github.com/victorarias/attn/internal/claudesdk"
 )
 
 const stateSchema = 1
 
 type saved struct {
-	Core        claudesdk.State
-	Sent        int64
-	Replied     bool
-	Interrupted bool
-	Model       model
-	Switching   *model
-	Stream      stream
-	Tokens      tokens
-	Limit       *limit
+	Core         claudesdk.State
+	Sent         int64
+	Replied      bool
+	Interrupted  bool
+	Compact      chatlog.CompactTrigger
+	CompactInput string
+	Model        model
+	Switching    *model
+	Stream       stream
+	Tokens       tokens
+	Limit        *limit
 }
 
 type model struct {
@@ -28,20 +31,22 @@ type model struct {
 }
 
 type savedJSON struct {
-	Schema      int             `json:"schema"`
-	Core        json.RawMessage `json:"core"`
-	Sent        int64           `json:"sent,omitzero"`
-	Replied     bool            `json:"replied,omitzero"`
-	Interrupted bool            `json:"interrupted,omitzero"`
-	Model       model           `json:"model,omitzero"`
-	Switching   *model          `json:"switching,omitzero"`
-	Stream      stream          `json:"stream,omitzero"`
-	Tokens      tokens          `json:"tokens,omitzero"`
-	Limit       *limit          `json:"limit,omitzero"`
+	Schema       int                    `json:"schema"`
+	Core         json.RawMessage        `json:"core"`
+	Sent         int64                  `json:"sent,omitzero"`
+	Replied      bool                   `json:"replied,omitzero"`
+	Interrupted  bool                   `json:"interrupted,omitzero"`
+	Compact      chatlog.CompactTrigger `json:"compact,omitzero"`
+	CompactInput string                 `json:"compact_input,omitzero"`
+	Model        model                  `json:"model,omitzero"`
+	Switching    *model                 `json:"switching,omitzero"`
+	Stream       stream                 `json:"stream,omitzero"`
+	Tokens       tokens                 `json:"tokens,omitzero"`
+	Limit        *limit                 `json:"limit,omitzero"`
 }
 
 func (s saved) encode() ([]byte, error) {
-	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
+	return json.Marshal(savedJSON{Schema: stateSchema, Core: s.Core.Encode(), Sent: s.Sent, Replied: s.Replied, Interrupted: s.Interrupted, Compact: s.Compact, CompactInput: s.CompactInput, Model: s.Model, Switching: s.Switching, Stream: s.Stream, Tokens: s.Tokens, Limit: s.Limit})
 }
 
 func decodeSaved(b []byte) (saved, error) {
@@ -58,5 +63,5 @@ func decodeSaved(b []byte) (saved, error) {
 	if err != nil {
 		return saved{}, err
 	}
-	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
+	return saved{Core: core, Sent: j.Sent, Replied: j.Replied, Interrupted: j.Interrupted, Compact: j.Compact, CompactInput: j.CompactInput, Model: j.Model, Switching: j.Switching, Stream: j.Stream, Tokens: j.Tokens, Limit: j.Limit}, nil
 }

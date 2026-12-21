@@ -232,12 +232,13 @@ const (
 )
 
 type Input struct {
-	ID     string
-	Author Author
-	Text   string
-	Turn   harness.TurnUse
-	State  InputState
-	Ring   *protocol.InboxRingRecord
+	ID      string
+	Author  Author
+	Text    string
+	Turn    harness.TurnUse
+	State   InputState
+	Ring    *protocol.InboxRingRecord
+	Compact CompactTrigger
 }
 
 type Wait struct {
@@ -564,10 +565,10 @@ func (w *writer) input(ch InputChange) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring)
-			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
+		res, err := w.tx.ExecContext(w.ctx, `INSERT INTO input (chat, id, seq, author_id, author_name, text, turn, state, ring, compact)
+			SELECT ?, ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ?, ?, ?, ?, ? FROM input WHERE chat = ?
 			ON CONFLICT DO NOTHING`,
-			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, w.chat)
+			w.chat, in.ID, in.Author.ID, in.Author.Name, in.Text, turn, string(InputStored), ring, string(in.Compact), w.chat)
 		if err != nil {
 			return false, err
 		}
@@ -906,7 +907,7 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 }
 
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state, ring FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	rows, err := c.log.read.QueryContext(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 	if err != nil {
 		return nil, err
 	}
@@ -914,8 +915,8 @@ func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
 	var inputs []Input
 	for rows.Next() {
 		var in Input
-		var turn, state, ring string
-		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &turn, &state, &ring); err != nil {
+		var turn, state, ring, compact string
+		if err := rows.Scan(&in.ID, &in.Author.ID, &in.Author.Name, &in.Text, &turn, &state, &ring, &compact); err != nil {
 			return nil, err
 		}
 		if in.Turn, err = turnUse(turn); err != nil {
@@ -925,6 +926,7 @@ func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
 			return nil, err
 		}
 		in.State = InputState(state)
+		in.Compact = CompactTrigger(compact)
 		inputs = append(inputs, in)
 	}
 	return inputs, rows.Err()

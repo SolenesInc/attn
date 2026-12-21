@@ -359,6 +359,34 @@ func TestAnOpenCodeChatThatCompactedGivesAttnsInstructionsToItsNextPromptAcrossA
 	}
 }
 
+func TestAPiChatThatCompactedOnRequestGivesAttnsInstructionsToItsNextPromptAcrossADaemonRestart(t *testing.T) {
+	t.Parallel()
+	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Pi))
+	s.SignInToACP(fakeagent.PiACPAgentName)
+	s.Start()
+	app := s.App()
+	setSetting(t, app, "chat_agents_enabled", "true")
+	session := s.Spawn(app, fakeagent.Pi, s.Path("shop"), inChat)
+	testworld.AwaitSession(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+
+	talkUntilIdle(t, app, session, "words-1", "hello")
+	s.AwaitACPRead(acpPrompt)
+	talkUntilIdle(t, app, session, "compact-1", "/compact")
+	if compact := s.AwaitACPRead(acpPrompt); !slices.Equal(compact.Blocks, []string{"/compact"}) {
+		t.Fatalf("Pi got %q for /compact, want only [\"/compact\"]", compact.Blocks)
+	}
+
+	s.Signal(syscall.SIGKILL)
+	s.AwaitCrash()
+	s.Start()
+	app = s.App()
+	testworld.AwaitSessionFromConnect(app, session, func(x protocol.Session) bool { return x.State == protocol.SessionStateIdle })
+	talkUntilIdle(t, app, session, "words-2", "after")
+	if next := s.AwaitACPRead(acpPrompt).Text; !strings.Contains(next, "attn seed show") || !strings.HasSuffix(next, "after") {
+		t.Fatalf("after /compact and a daemon restart Pi's prompt is %q, want attn's instructions in front of the words", next)
+	}
+}
+
 func TestAChatKeepsItsModelWhenItsAgentStartsAgainAfterItsHarnessHostDied(t *testing.T) {
 	t.Parallel()
 	s, app, session := acpChatStack(t, fakeagent.Codex)

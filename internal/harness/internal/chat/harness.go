@@ -133,11 +133,32 @@ func (cv conversation) Deliver(ctx context.Context, in harness.Input) harness.Cu
 	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: took}
 }
 
-func (cv conversation) Compact(context.Context, harness.Input) harness.Custody {
-	return harness.Custody{Outcome: harness.Rejected, Reason: cv.CanCompact().Error()}
+func (cv conversation) Compact(ctx context.Context, in harness.Input) harness.Custody {
+	c, err := cv.h.heldChat(cv.session)
+	if err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	thePersons := in.Voice == harness.VoiceUser && in.Ring == nil
+	if stoppedAt, holds := c.holding(thePersons); holds {
+		return harness.Custody{Outcome: harness.Stopped, At: stoppedAt}
+	}
+	taken := chatlog.Take{Input: chatlog.Input{ID: in.ID, Author: author(harness.VoiceAttn), Turn: harness.Queue, Compact: chatlog.CompactRequest}}
+	if _, err := c.log.Commit(ctx, chatlog.Batch{Inputs: []chatlog.InputChange{taken}}); err != nil {
+		return harness.Custody{Outcome: harness.Deferred, Reason: err.Error()}
+	}
+	_ = c.serve(ctx)
+	return harness.Custody{Outcome: harness.Taken, At: cv.h.host.Clock().Now(), TookAs: harness.Queue}
 }
 
-func (cv conversation) CanCompact() error { return harness.NoCompaction(cv.h.def.ID()) }
+func (cv conversation) CanCompact() error {
+	if cv.session == "" {
+		return harness.NoChat(cv.session)
+	}
+	if !cv.h.Enabled() {
+		return ErrOff
+	}
+	return nil
+}
 
 func (h *Harness) End(ctx context.Context, e harness.Ending) {
 	c, err := h.chat(e.Session)

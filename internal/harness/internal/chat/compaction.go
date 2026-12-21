@@ -14,9 +14,11 @@ type Compaction struct {
 	notice chatlog.Notice
 }
 
+const CompactCommand = "/compact"
+
 func compactionPrefix(agent string) string { return "n/" + agent + "/c/" }
 
-func IsCompactCommand(text string) bool { return strings.TrimSpace(text) == "/compact" }
+func IsCompactCommand(text string) bool { return strings.TrimSpace(text) == CompactCommand }
 
 // CompactTrigger is what made a compaction that starts now: idle with no run open, request in a run of /compact, and
 // full in any other run.
@@ -45,9 +47,22 @@ func (c *Compaction) Event() chatlog.NoticeEvent { return c.notice.Event }
 
 func (c *Compaction) Of() chatlog.Compaction { return *c.notice.Compaction }
 
+func (c *Compaction) InputID() string {
+	if c == nil {
+		return ""
+	}
+	_, id, _ := strings.Cut(c.id, "/c/in/")
+	return id
+}
+
 // StartCompaction logs a compaction notice for the journal line at end of agent.
 func (s *Step) StartCompaction(agent string, end, at int64, event chatlog.NoticeEvent, of chatlog.Compaction) *Compaction {
-	c := &Compaction{id: compactionPrefix(agent) + strconv.FormatInt(end, 10), notice: chatlog.Notice{Event: event, Compaction: &of, At: at}}
+	return s.StartCompactionFor(agent, strconv.FormatInt(end, 10), at, event, of)
+}
+
+// StartCompactionFor logs a compaction notice keyed by key under agent.
+func (s *Step) StartCompactionFor(agent, key string, at int64, event chatlog.NoticeEvent, of chatlog.Compaction) *Compaction {
+	c := &Compaction{id: compactionPrefix(agent) + key, notice: chatlog.Notice{Event: event, Compaction: &of, At: at}}
 	s.Change(chatlog.Add{ID: c.id, Data: c.notice})
 	return c
 }

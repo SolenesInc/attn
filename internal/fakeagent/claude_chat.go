@@ -48,6 +48,8 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			Message struct {
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
+			Priority       string `json:"priority"`
+			ClientComposed bool   `json:"client_composed"`
 		}
 		if err := json.Unmarshal(line, &message); err != nil {
 			fmt.Fprintf(os.Stderr, "fake claude: %q is not JSON\n", line)
@@ -78,7 +80,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 		case "control_response":
 			c.answeredAsk(line)
 		case "user":
-			c.queue(claudeText(message.Message.Content))
+			c.queue(claudeText(message.Message.Content), message.ClientComposed, message.Priority)
 		}
 		line = nil
 	}
@@ -93,10 +95,17 @@ type chatClaude struct {
 	model        string
 	effort       string
 	open         *chatTurn
-	queued       []string
+	queued       []queuedUser
 	n            int
 	asks         map[string]chan json.RawMessage
 	asked        int
+}
+
+type queuedUser struct {
+	prompt   string
+	composed bool
+	priority string
+	steered  bool
 }
 
 type chatTurn struct {
@@ -117,15 +126,15 @@ func (c *chatClaude) write(lines ...any) {
 
 // queue takes a user message as the CLI does: the next turn when none is open, else one more message for the turn
 // after the open one, which takes every message queued by then (attn-chat/two-runs-one-batch).
-func (c *chatClaude) queue(prompt string) {
+func (c *chatClaude) queue(prompt string, composed bool, priority string) {
 	c.mu.Lock()
 	if c.open != nil {
-		c.queued = append(c.queued, prompt)
+		c.queued = append(c.queued, queuedUser{prompt: prompt, composed: composed, priority: priority, steered: true})
 		c.mu.Unlock()
 		return
 	}
 	c.mu.Unlock()
-	c.turn(prompt)
+	c.turn(prompt, composed, priority, false)
 }
 
 func (c *chatClaude) next() {
@@ -134,11 +143,23 @@ func (c *chatClaude) next() {
 	c.queued = nil
 	c.mu.Unlock()
 	if len(queued) > 0 {
-		c.turn(strings.Join(queued, "\n"))
+		prompts := make([]string, len(queued))
+		composed := false
+		priority := ""
+		steered := false
+		for i, q := range queued {
+			prompts[i] = q.prompt
+			composed = composed || q.composed
+			if priority == "" {
+				priority = q.priority
+			}
+			steered = steered || q.steered
+		}
+		c.turn(strings.Join(prompts, "\n"), composed, priority, steered)
 	}
 }
 
-func (c *chatClaude) turn(prompt string) {
+func (c *chatClaude) turn(prompt string, composed bool, priority string, steered bool) {
 	c.mu.Lock()
 	c.n++
 	turn := &chatTurn{n: c.n}
@@ -155,7 +176,7 @@ func (c *chatClaude) turn(prompt string) {
 		}
 		defer control.close()
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Instructions: c.instructions, Snapshot: c.snapshot, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Composed: composed, Priority: priority, Steered: steered, Instructions: c.instructions, Snapshot: c.snapshot, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(control.start(), asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)

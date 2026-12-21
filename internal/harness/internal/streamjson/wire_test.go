@@ -929,3 +929,148 @@ func TestAClaudeCompactionThatFailsOrNeverEndsIsNotedAsFailed(t *testing.T) {
 		})
 	}
 }
+
+// TestACompactInputReachesClaudeAloneWithoutClientComposedAndLeavesCatchUpOwed checks invariant I2 on Claude's stream:
+// a compact input goes to Claude as a user message "/compact" with no client_composed even when a catch-up is owed,
+// leaves the catch-up owed for the next input, writes no user row, and shows one compaction line.
+func TestACompactInputReachesClaudeAloneWithoutClientComposedAndLeavesCatchUpOwed(t *testing.T) {
+	ctx := context.Background()
+	compaction := recorded(t, "attn-chat/compaction")
+	second := -1
+	for i, f := range compaction {
+		if f["subtype"] == "session_state_changed" && f["state"] == "running" && i > 0 {
+			second = i
+			break
+		}
+	}
+	if second < 0 {
+		t.Fatal("attn-chat/compaction holds no second turn")
+	}
+	compactFrames := compaction[second:]
+	steps := append([]step{expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user")}, emitted(compactFrames...)...)
+	steps = append(append(steps, expect("user")), answered("caught up", 0.02)...)
+	w := scripted(t, steps...)
+
+	if _, err := w.chat().Commit(ctx, chatlog.Batch{Leaving: &harness.Choice{Harness: "codex"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.chat().Park(ctx, claudeChat.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := w.chat().Hold(ctx, "codex"); err != nil || !held {
+		t.Fatalf("hold codex: held=%v err=%v", held, err)
+	}
+	if _, err := w.chat().Commit(ctx, chatlog.Batch{
+		Entries: []chatlog.Change{
+			chatlog.Add{ID: "u/other", Data: chatlog.User{Input: "other", Author: chatlog.Author{ID: "u", Name: "u"}, Text: "from codex", At: 1}},
+			chatlog.Add{ID: "a/other", Data: chatlog.Assistant{Text: "codex answered", At: 2}},
+			chatlog.Add{ID: "end/other", Data: chatlog.End{Outcome: chatlog.Answered, At: 3}},
+		},
+		Leaving: &harness.Choice{Harness: claudeChat.ID()},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.chat().Park(ctx, "codex"); err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := w.chat().Hold(ctx, claudeChat.ID()); err != nil || !held {
+		t.Fatalf("hold claude: held=%v err=%v", held, err)
+	}
+	if w.head().Owed == nil {
+		t.Fatal("expected a catch-up to be owed before /compact")
+	}
+
+	custody := w.h.Conversation(harness.SessionFacts{Session: session}).Compact(ctx, harness.Input{ID: "compact-1", Voice: harness.VoiceUser})
+	if custody.Outcome != harness.Taken {
+		t.Fatalf("compact: %+v", custody)
+	}
+	w.release(1 + len(compactFrames))
+	w.until("the compaction run ends", "", func(j journalRead) bool { return j.written >= 1+len(compactFrames) })
+
+	if w.head().Owed == nil {
+		t.Fatal("the compact input consumed the owed catch-up; it must stay owed for the next input")
+	}
+	for _, u := range dataOf[chatlog.User](w.entries()) {
+		if u.Input == "compact-1" || u.Text == "/compact" || u.Text == "" {
+			t.Fatalf("compact input wrote a user row %+v, want none", u)
+		}
+	}
+	if got, want := noticeLines(t, w.entries()), []string{"Compacted on request · 1.2k → 2.8k tokens"}; !slices.Equal(got, want) {
+		t.Fatalf("the timeline's notices read %q, want %q", got, want)
+	}
+
+	w.deliver("next", "carry on", harness.VoiceUser)
+	w.release(5)
+	w.until("the next turn ends", "", func(j journalRead) bool { return j.written >= 6+len(compactFrames) })
+	if w.head().Owed != nil {
+		t.Fatalf("the next normal input left catch-up owed at %v", *w.head().Owed)
+	}
+
+	var users []userLine
+	for _, line := range w.stdin() {
+		if sdkparity.FrameKind(line) != "user" {
+			continue
+		}
+		var u userLine
+		if err := json.Unmarshal(line, &u); err != nil {
+			t.Fatal(err)
+		}
+		users = append(users, u)
+	}
+	if len(users) != 2 {
+		t.Fatalf("Claude read %d user messages, want 2: %+v", len(users), users)
+	}
+	if users[0].Message.Content != "/compact" || users[0].ClientComposed {
+		t.Fatalf("Claude read the compact input as %+v, want \"/compact\" without client_composed", users[0])
+	}
+	if !users[1].ClientComposed || !strings.Contains(users[1].Message.Content, "from codex") || !strings.HasSuffix(users[1].Message.Content, "carry on") {
+		t.Fatalf("Claude read the next input as %+v, want the owed catch-up with client_composed", users[1])
+	}
+}
+
+// TestACompactInputWaitsForBackgroundWorkInsteadOfSteeringIntoIt ensures a compact input does not go at priority later
+// into an open run that has background work, and runs once that run ends.
+func TestACompactInputWaitsForBackgroundWorkInsteadOfSteeringIntoIt(t *testing.T) {
+	ctx := context.Background()
+	w := scripted(t,
+		expect("control_request/initialize"), initialized(claudesdk.Pinned.CLI), expect("user"),
+		state("running"), systemInit(), assistant("started a subagent"), backgroundTasks("agent-1"), result("started a subagent", 0.01),
+		backgroundTasks(), state("idle"),
+		expect("user"),
+		state("running"), compactionStatus(map[string]any{"status": "compacting"}),
+		compactionStatus(map[string]any{"compact_result": "success"}),
+		emit(map[string]any{"type": "system", "subtype": "compact_boundary", "compact_metadata": map[string]any{"trigger": "manual", "pre_tokens": 200000, "post_tokens": 12000}}),
+		result("", 0.01), state("idle"),
+	)
+	w.deliver("first", "look around", harness.VoiceUser)
+	w.release(6)
+	w.until("the first turn replied with background work", "", func(j journalRead) bool { return j.written >= 6 })
+
+	custody := w.h.Conversation(harness.SessionFacts{Session: session}).Compact(ctx, harness.Input{ID: "compact-bg", Voice: harness.VoiceUser})
+	if custody.Outcome != harness.Taken {
+		t.Fatalf("compact: %+v", custody)
+	}
+	if got := stdinKinds(w); !slices.Equal(got, []string{"control_request/initialize", "user"}) {
+		t.Fatalf("while background work still runs Claude read %v, want /compact to wait for the run's end", got)
+	}
+
+	w.release(8)
+	w.until("the compaction run ends", "", func(j journalRead) bool { return j.written >= 14 })
+	lines := w.stdin()
+	var sent struct {
+		Priority       string `json:"priority"`
+		ClientComposed bool   `json:"client_composed"`
+		Message        struct {
+			Content string `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(lines[len(lines)-1], &sent); err != nil {
+		t.Fatal(err)
+	}
+	if sent.Message.Content != "/compact" || sent.Priority != "" || sent.ClientComposed {
+		t.Fatalf("Claude read /compact as %s, want plain \"/compact\" with no priority or client_composed", lines[len(lines)-1])
+	}
+	if got, want := noticeLines(t, w.entries()), []string{"Compacted on request · 200k → 12k tokens"}; !slices.Equal(got, want) {
+		t.Fatalf("the timeline's notices read %q, want %q", got, want)
+	}
+}

@@ -137,11 +137,11 @@ func acpShapeOf(line []byte) (acpShape, error) {
 }
 
 // playACP answers each line attn sends with the lines the recording has after it, and hands each line it reads to
-// heard when there is one. A line the recording does not have next goes to offscript when there is one, which
-// answers it or leaves it a mismatch.
-func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, heard func(acpLine), offscript func(acpLine) (any, bool)) int {
+// heard when there is one. A line offscript handles is answered with its frames without advancing the recording.
+func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, heard func(acpLine), offscript func(acpLine, bool) ([]any, bool)) int {
 	reader := bufio.NewReaderSize(in, 1<<20)
 	next := 0
+	ids := map[string]json.RawMessage{}
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) == 0 && err != nil {
@@ -152,16 +152,19 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 			return 1
 		}
 		got, err := acpShapeOf(line)
-		if offscript != nil && err == nil && (next >= len(script) || got.Method != script[next].expect.Method) {
+		if offscript != nil && err == nil {
 			var l acpLine
 			_ = json.Unmarshal(line, &l)
-			if answer, ok := offscript(l); ok {
-				reply, err := json.Marshal(answer)
-				if err != nil {
-					return 1
-				}
-				if _, err := out.Write(append(reply, '\n')); err != nil {
-					return 1
+			matchesNext := next < len(script) && got.Method == script[next].expect.Method
+			if answers, ok := offscript(l, matchesNext); ok {
+				for _, answer := range answers {
+					reply, err := json.Marshal(answer)
+					if err != nil {
+						return 1
+					}
+					if _, err := out.Write(append(reply, '\n')); err != nil {
+						return 1
+					}
 				}
 				continue
 			}
@@ -174,13 +177,16 @@ func playACP(in io.Reader, out io.Writer, log io.Writer, script []acpExchange, h
 			fmt.Fprintf(os.Stderr, "%s: line %d is %s, the recording has %s next\n", ACPAgentName, next+1, line, script[next].expect.Method)
 			return 3
 		}
+		if script[next].expect.Method != "" && len(script[next].expect.ID) > 0 && len(got.ID) > 0 {
+			ids[string(script[next].expect.ID)] = got.ID
+		}
 		if heard != nil {
 			var l acpLine
 			_ = json.Unmarshal(line, &l)
 			heard(l)
 		}
 		for _, reply := range script[next].reply {
-			reply = withRequestID(reply, script[next].expect.ID, got.ID)
+			reply = rewriteRequestID(reply, ids)
 			if _, err := out.Write(append(reply, '\n')); err != nil {
 				return 1
 			}
@@ -193,11 +199,22 @@ func withRequestID(reply []byte, recorded, sent json.RawMessage) []byte {
 	if len(recorded) == 0 || len(sent) == 0 {
 		return reply
 	}
+	return rewriteRequestID(reply, map[string]json.RawMessage{string(recorded): sent})
+}
+
+func rewriteRequestID(reply []byte, ids map[string]json.RawMessage) []byte {
+	if len(ids) == 0 {
+		return reply
+	}
 	var message map[string]json.RawMessage
 	if json.Unmarshal(reply, &message) != nil {
 		return reply
 	}
-	if _, isRequest := message["method"]; isRequest || !bytes.Equal(message["id"], recorded) {
+	if _, isRequest := message["method"]; isRequest {
+		return reply
+	}
+	sent, ok := ids[string(message["id"])]
+	if !ok {
 		return reply
 	}
 	message["id"] = sent
