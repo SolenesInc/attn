@@ -1112,27 +1112,44 @@ func VerifyConsumersEvaluateCarriedSnapshotAfterLiveMutation(t testing.TB, dir s
 	d.monitors().setSnapshot(id, mutatedLiveView)
 
 	pushes := newPhonePushes(d, nil)
-	note, ok := d.waitingNote(context.Background(), pushes, ev, false)
+	note, ok := d.waitingNote(context.Background(), pushes, ev)
 	if !ok || note.Kind != phonePushRunFailed {
 		t.Fatalf("waitingNote with carried snapshot after live state mutated to idle = (%+v, %t), want kind=%q", note, ok, phonePushRunFailed)
+	}
+
+	approvalView := sessionmonitor.View{
+		Epoch:    sessionmonitor.Value[string]{V: "ep-1"},
+		Revision: sessionmonitor.Value[uint64]{V: 6},
+		Live:     sessionmonitor.Value[bool]{V: true},
+		State:    sessionmonitor.Value[sessionmonitor.StateView]{V: sessionmonitor.StateView{State: protocol.SessionStatePendingApproval, Since: waitingAt, Updated: waitingAt, Sequence: 6}},
+		Turn:     sessionmonitor.Value[sessionmonitor.TurnStamps]{V: sessionmonitor.TurnStamps{OpenedAt: waitingAt}},
+	}
+	approvalFact := sessionRuntimeFact(FactSessionStateChanged, id, approvalView, "")
+	approvalEv := bus.Event{Name: approvalFact.Name, Subject: approvalFact.Subject, Payload: json.RawMessage(approvalFact.Payload)}
+	workingAfterApproval := approvalView
+	workingAfterApproval.Revision.V = 7
+	workingAfterApproval.State.V = sessionmonitor.StateView{State: protocol.SessionStateWorking, Since: now, Updated: now, Sequence: 7}
+	d.monitors().setSnapshot(id, workingAfterApproval)
+	if staleApproval, ok := d.waitingNote(context.Background(), pushes, approvalEv); ok {
+		t.Fatalf("waitingNote for PendingApproval after live state returned to working = %+v, want suppressed", staleApproval)
 	}
 
 	settledLiveView := mutatedLiveView
 	settledLiveView.Revision.V = 5
 	settledLiveView.Turn.V = sessionmonitor.TurnStamps{OpenedAt: waitingAt, SettledAt: now, SettledBy: sessionmonitor.SettledByUser}
 	d.monitors().setSnapshot(id, settledLiveView)
-	if staleNote, ok := d.waitingNote(context.Background(), pushes, ev, false); ok {
+	if staleNote, ok := d.waitingNote(context.Background(), pushes, ev); ok {
 		t.Fatalf("waitingNote after user settled live turn = %+v, want suppressed", staleNote)
 	}
 
 	d.monitors().setSnapshot(id, waitingView)
 	legacyEv := bus.Event{Name: FactSessionStateChanged, Subject: string(id)}
-	if legacyNote, ok := d.waitingNote(context.Background(), pushes, legacyEv, false); !ok || legacyNote.Kind != phonePushRunFailed {
+	if legacyNote, ok := d.waitingNote(context.Background(), pushes, legacyEv); !ok || legacyNote.Kind != phonePushRunFailed {
 		t.Fatalf("waitingNote for legacy pre-snapshot event = (%+v, %t), want fallback to canonical view with kind=%q", legacyNote, ok, phonePushRunFailed)
 	}
 
 	st.Remove(id)
-	if deletedNote, ok := d.waitingNote(context.Background(), pushes, ev, false); ok {
+	if deletedNote, ok := d.waitingNote(context.Background(), pushes, ev); ok {
 		t.Fatalf("waitingNote for deleted session = %+v, want suppressed", deletedNote)
 	}
 
@@ -1366,6 +1383,12 @@ func VerifyCanonicalRuntimeViewAcrossSources(t testing.TB, dir string) {
 	}
 	if !unboundView.Live.V || unboundView.State.V.State != protocol.SessionStateWaitingInput || unboundView.Branch.V.Branch != "stored-branch" || unboundView.HarnessTitle.V != "Stored Title" || !unboundView.NotificationStop.V || unboundView.Exit.V == nil || unboundView.Exit.V.Code != 7 {
 		t.Fatalf("unbound stored view = %+v, want stored fields preserved", unboundView)
+	}
+	if _, err := st.CloseSession(unboundID, store.SessionClose{By: who.User()}, t0.Add(time.Second)); err != nil {
+		t.Fatalf("CloseSession(unbound): %v", err)
+	}
+	if exit := d.sessionExit(unboundID); exit == nil || exit.Code != 7 {
+		t.Fatalf("sessionExit after closing unbound session = %+v, want exit code 7", exit)
 	}
 
 	remoteID := protocol.SessionID("remote-session")

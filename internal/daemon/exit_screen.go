@@ -26,7 +26,10 @@ func (d *Daemon) sessionExit(session protocol.SessionID) *protocol.TerminalExit 
 		}
 		return nil
 	}
-	return nil
+	if d.store == nil {
+		return nil
+	}
+	return d.store.GetSessionExit(session)
 }
 
 func (d *Daemon) holdExit(sessionID protocol.SessionID, info ptybackend.ExitInfo) sessionmonitor.Exit {

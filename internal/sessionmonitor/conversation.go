@@ -120,14 +120,19 @@ func (m *Monitor) ProposeConversation(observation ConversationObservation, propo
 	r.mu.Unlock()
 	candidate.Arm()
 	if !owner.save(view) {
+		owner.releaseSaveIfIdle(view)
 		return nil, false
 	}
 	if !owner.savePending() {
-		owner.releaseSave()
+		owner.releaseSaveIfIdle(view)
 		return nil, false
 	}
 	crashpoint.At(CrashConversationPending)
-	return receipt, owner.publish(view)
+	if !owner.publish(view) {
+		owner.releaseSaveIfIdle(view)
+		return receipt, false
+	}
+	return receipt, true
 }
 
 func (r *Registry) receiptLocked(terminal harness.TerminalID, native string) *ConversationReceipt {
@@ -298,12 +303,14 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 	final := bound.viewLocked()
 	bound.mu.Unlock()
 	if !bound.save(final) {
+		bound.releaseSaveIfIdle(final)
 		return false
 	}
+	releaseTarget := final
 	published := false
 	defer func() {
 		if !published {
-			bound.releaseSave()
+			bound.releaseSaveIfIdle(releaseTarget)
 		}
 	}()
 	if !bound.savePending() {
@@ -372,6 +379,7 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 		}
 	}
 	next := bound.viewLocked()
+	releaseTarget = next
 	if bound != m {
 		bound.mu.Unlock()
 	}
@@ -383,8 +391,7 @@ func (m *Monitor) SettleConversation(nativeID string, bound *Monitor, reason str
 	if head.candidate != nil && head.candidate != bound {
 		r.discardUnbound(head.candidate)
 	}
-	published = true
-	bound.publish(next)
+	published = bound.publish(next)
 	return true
 }
 

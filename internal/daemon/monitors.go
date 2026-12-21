@@ -200,11 +200,15 @@ func (r *monitorIndex) takeAllCommittedHolds(id protocol.SessionID) []bus.HoldTo
 }
 
 func (r *monitorIndex) releaseSessionHolds(id protocol.SessionID) []bus.HoldToken {
+	return r.releaseSessionHoldsUpTo(id, "", 0)
+}
+
+func (r *monitorIndex) releaseSessionHoldsUpTo(id protocol.SessionID, epoch string, revision uint64) []bus.HoldToken {
 	r.factsMu.Lock()
 	entries := r.committedFacts[id]
 	var holds []bus.HoldToken
 	for i := range entries {
-		if entries[i].hold != 0 {
+		if entries[i].hold != 0 && (epoch == "" || entries[i].epoch != epoch || entries[i].revision <= revision) {
 			holds = append(holds, entries[i].hold)
 			entries[i].hold = 0
 		}

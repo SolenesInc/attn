@@ -435,7 +435,7 @@ func (p *phonePushes) push(ctx context.Context, ev bus.Event) error {
 	waited := false
 	for {
 		nextConnect := p.link.NextConnect()
-		note, ok := d.phoneNote(ctx, p, ev, waited)
+		note, ok := d.phoneNote(ctx, p, ev)
 		if !ok {
 			if waited {
 				d.logf("phone push: dropped %s %s after waiting for the link: it no longer needs a push", ev.Name, ev.Subject)
@@ -576,12 +576,12 @@ func (d *Daemon) awaitConnect(ctx context.Context, nextConnect <-chan struct{}, 
 	}
 }
 
-func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Event, afterWait bool) (phonePushNote, bool) {
+func (d *Daemon) phoneNote(ctx context.Context, pushes *phonePushes, ev bus.Event) (phonePushNote, bool) {
 	var note phonePushNote
 	var ok bool
 	switch ev.Name {
 	case FactSessionStateChanged:
-		note, ok = d.waitingNote(ctx, pushes, ev, afterWait)
+		note, ok = d.waitingNote(ctx, pushes, ev)
 	case FactAskOpened:
 		note, ok = d.askNote(ev.Subject)
 	}
@@ -773,7 +773,7 @@ func (d *Daemon) phonePushSessionForEvent(id protocol.SessionID, ev bus.Event) (
 	return session, view, ok
 }
 
-func phonePushTurnSuperseded(evView, liveView sessionmonitor.View, now time.Time, afterWait bool) bool {
+func phonePushTurnSuperseded(evView, liveView sessionmonitor.View, now time.Time) bool {
 	evTurn, liveTurn := evView.Turn.V, liveView.Turn.V
 	if liveTurn.SnoozedUntil.After(now) {
 		return true
@@ -787,7 +787,7 @@ func phonePushTurnSuperseded(evView, liveView sessionmonitor.View, now time.Time
 	if liveTurn.SettledAt.After(evTurn.SettledAt) && !liveTurn.OpenedAt.After(liveTurn.SettledAt) && liveTurn.SettledBy != sessionmonitor.SettledByAttn {
 		return true
 	}
-	if afterWait && evView.State.V.State == protocol.SessionStatePendingApproval && liveView.State.V.State != protocol.SessionStatePendingApproval {
+	if evView.State.V.State == protocol.SessionStatePendingApproval && liveView.State.V.State != protocol.SessionStatePendingApproval {
 		return true
 	}
 	return false
@@ -802,7 +802,7 @@ func (d *Daemon) inAutomationsQueue(id protocol.SessionID) bool {
 	return inQueue
 }
 
-func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Event, afterWait bool) (phonePushNote, bool) {
+func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Event) (phonePushNote, bool) {
 	sessionID := protocol.SessionID(ev.Subject)
 	session, view, _ := d.phonePushSessionForEvent(sessionID, ev)
 	if session == nil || !protocol.Deref(session.TurnOwed) || turnSnoozedAt(session, d.clock.Now()) {
@@ -811,7 +811,7 @@ func (d *Daemon) waitingNote(ctx context.Context, pushes *phonePushes, ev bus.Ev
 		return phonePushNote{}, false
 	}
 	if _, hasSnap := decodeSessionRuntimeFact(ev); hasSnap {
-		if liveView, ok := d.sessionRuntimeView(sessionID); ok && phonePushTurnSuperseded(view, liveView, d.clock.Now(), afterWait) {
+		if liveView, ok := d.sessionRuntimeView(sessionID); ok && phonePushTurnSuperseded(view, liveView, d.clock.Now()) {
 			return phonePushNote{}, false
 		}
 	}

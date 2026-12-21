@@ -437,7 +437,7 @@ func (m *Monitor) Stop() {
 	m.stopSaveRetryLocked()
 	m.mu.Unlock()
 	m.unlockCommit()
-	m.releaseSave()
+	m.releaseSave(View{})
 }
 
 func (r *Registry) rearm() {
@@ -466,7 +466,7 @@ func (r *Registry) Close() {
 		lane.mu.Unlock()
 	}
 	for _, m := range monitors {
-		m.releaseSave()
+		m.releaseSave(View{})
 	}
 }
 

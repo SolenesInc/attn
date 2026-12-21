@@ -18,16 +18,36 @@ type CostSave struct {
 
 type Saver interface {
 	SaveRuntime(session protocol.SessionID, saved, view View, cost *CostSave) error
-	ReleaseSave(session protocol.SessionID)
+	ReleaseSave(session protocol.SessionID, epoch string, revision uint64)
 	MovePending(from, to protocol.SessionID, remaining, moved []Conversation) error
 }
 
-func (m *Monitor) releaseSave() {
+func releaseView(view, saved View) View {
+	if saved.Epoch.V == view.Epoch.V && saved.Revision.V > view.Revision.V {
+		return saved
+	}
+	return view
+}
+
+func (m *Monitor) releaseSave(view View) {
 	if m == nil || m.registry.saver == nil {
 		return
 	}
 	if session := m.Session(); session != "" {
-		m.registry.saver.ReleaseSave(session)
+		m.registry.saver.ReleaseSave(session, view.Epoch.V, view.Revision.V)
+	}
+}
+
+func (m *Monitor) releaseSaveIfIdle(view View) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	applying := m.conversationApplying != nil
+	saved := m.saved.view
+	m.mu.Unlock()
+	if !applying {
+		m.releaseSave(releaseView(view, saved))
 	}
 }
 
@@ -98,7 +118,14 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	stopped := m.stopped
 	m.mu.Unlock()
 	if stopped || !m.saveLocked(view) {
+		m.mu.Lock()
+		applying := m.conversationApplying != nil
+		saved := m.saved.view
+		m.mu.Unlock()
 		m.unlockCommit()
+		if !applying {
+			m.releaseSave(releaseView(view, saved))
+		}
 		return false, nil
 	}
 	if m.Session() == "" {
@@ -114,21 +141,35 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 		view = m.saved.view
 	}
 	alreadyApplied := m.appliedRevision >= view.Revision.V && !m.saved.force && view.PendingConversation.V.NativeID == ""
+	applying := m.conversationApplying != nil
 	m.mu.Unlock()
 	if alreadyApplied {
 		m.unlockCommit()
-		m.releaseSave()
+		if !applying {
+			m.releaseSave(view)
+		}
 		return true, nil
 	}
 	if !m.savePending() {
+		m.mu.Lock()
+		applying := m.conversationApplying != nil
+		saved := m.saved.view
+		m.mu.Unlock()
 		m.unlockCommit()
-		m.releaseSave()
+		if !applying {
+			m.releaseSave(releaseView(view, saved))
+		}
 		return false, nil
 	}
 	m.mu.Lock()
 	if view.PendingConversation.V != m.pendingHeadLocked() {
+		applying := m.conversationApplying != nil
+		saved := m.saved.view
 		m.mu.Unlock()
 		m.unlockCommit()
+		if !applying {
+			m.releaseSave(releaseView(view, saved))
+		}
 		return true, headMoved
 	}
 	if applying := m.conversationApplying; applying != nil {
@@ -143,6 +184,9 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 		if after != nil {
 			after()
 		}
+		if !applied {
+			m.releaseSave(view)
+		}
 		return applied, nil
 	}
 	apply := &conversationApply{revision: view.Revision.V, done: make(chan struct{})}
@@ -154,9 +198,10 @@ func (m *Monitor) publishOrQueue(view View) (bool, *conversationApply) {
 	}
 	m.mu.Lock()
 	m.conversationApplying = nil
+	saved := m.saved.view
 	m.mu.Unlock()
 	close(apply.done)
-	m.releaseSave()
+	m.releaseSave(releaseView(view, saved))
 	return false, nil
 }
 
@@ -194,6 +239,7 @@ func (m *Monitor) applyConversation(view View, apply *conversationApply) {
 	m.conversationApplying = nil
 	next := m.pendingHeadLocked()
 	newer := m.revision > view.Revision.V
+	releaseTarget := releaseView(view, m.saved.view)
 	if !applied {
 		m.retrySaveLocked()
 	}
@@ -201,8 +247,12 @@ func (m *Monitor) applyConversation(view View, apply *conversationApply) {
 	apply.applied = applied
 	close(apply.done)
 	if applied && (newer || next != view.PendingConversation.V) {
-		m.Refresh()
+		if !m.Refresh() {
+			m.releaseSaveIfIdle(releaseTarget)
+		}
+		return
 	}
+	m.releaseSaveIfIdle(releaseTarget)
 }
 
 func (m *Monitor) save(view View) bool {

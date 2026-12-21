@@ -153,12 +153,12 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 
 type storeSaver struct{ daemon *Daemon }
 
-func (s storeSaver) ReleaseSave(session protocol.SessionID) {
+func (s storeSaver) ReleaseSave(session protocol.SessionID, epoch string, revision uint64) {
 	d := s.daemon
 	if d == nil || session == "" {
 		return
 	}
-	if d.releaseMonitorHolds(d.monitors().releaseSessionHolds(session)) {
+	if d.releaseMonitorHolds(d.monitors().releaseSessionHoldsUpTo(session, epoch, revision)) {
 		d.announceCommitted()
 	}
 }
