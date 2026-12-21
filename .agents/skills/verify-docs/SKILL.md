@@ -1,6 +1,6 @@
 ---
 name: verify-docs
-description: Use before landing or opening a pull request whose changes edit docs, agent guidance, skills, product prompts or CLI help.
+description: Use before landing or opening a pull request whose changes edit repository docs (`docs/**`, `README.md`, `scripts/**/README.md`), maintainer agent guidance (`**/AGENTS.md`, `.agents/skills/**`, `cmd/prompt-editor/authoring.md`), or the glossary. (Use `verify-prompts` for product prompts, catalog YAML, embedded agent guides, and bundled skills.)
 ---
 
 # Verify docs
@@ -12,26 +12,24 @@ findings. Do not edit.
 
 This skill covers:
 
-- Markdown anywhere in the repository, except changelogs
-- product prompts in `internal/prompts/**` and the Go definitions that compose
-  them
-- CLI help
+- Repository Markdown anywhere outside product-prompt surfaces (`docs/**`,
+  `**/AGENTS.md`, `.agents/skills/**`, `cmd/prompt-editor/authoring.md`,
+  `README.md` files), except changelogs
+
+Product prompts (`internal/prompts/**`), tool/CLI/MCP catalog text
+(`internal/catalog/content/*.yaml`), embedded agent guides
+(`internal/modules/`, `internal/surface/`, `internal/viewlang/`), and bundled
+skills are verified by `verify-prompts`.
 
 ## Read
 
 1. List the changed text: `git diff --stat "$(git merge-base HEAD origin/main)"`
    and the new files in `git ls-files --others --exclude-standard`.
 2. Read each changed file whole as it is now, and as it was on the base.
-3. Find the other places that cover the same subject. Search docs, every
-   `AGENTS.md`, `.agents/skills` and `internal/prompts/content` for the terms
-   the change uses, and read those passages.
-4. For product prompts, read what each recipient receives:
-   `go run ./cmd/prompt-editor compare --base origin/main --json`, then
-   `context` with the same base for each affected event. Apply the
-   after-editing check in `cmd/prompt-editor/authoring.md`.
-5. For CLI help, read the whole help of the changed command and the help of
-   its sibling commands.
-6. For the glossary, also apply the rules of the glossary skill.
+3. Find the other places that cover the same subject. Search `docs/`, every
+   `AGENTS.md`, and `.agents/skills` for the terms the change uses, and read
+   those passages.
+4. For the glossary, also apply the rules of the glossary skill.
 
 ## Judge each change
 
@@ -51,9 +49,8 @@ This skill covers:
 - Does anything now refer to a renamed or removed thing, or give an example
   that is no longer true?
 - Does the change use glossary terms, and no legacy names?
-- Text that agents load in every session, like `AGENTS.md`, the glossary and
-  priming prompts, costs context everywhere. Does each added line earn that
-  cost?
+- Text that agents load in every session, like `AGENTS.md` and the glossary,
+  costs context everywhere. Does each added line earn that cost?
 
 ## Report
 

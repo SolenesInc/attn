@@ -55,9 +55,9 @@ The first line of an exported file is a stamp naming the seed and its body hash
 (which you can also pass via `--stamp` on `--old`/`--new` or `seed patch`). If
 another edit changed the body, export again and reapply your change. Pass
 `--dry-run` to preview without saving. attn refuses an empty body and refuses
-deleting rich blocks (tables, columns, callouts, toggles, diagrams, images,
-raw_md) unless you pass `--allow-delete`. Each edit saves an undoable body
-version and one log entry, and `--note` adds your explanation to that entry.
+deleting rich blocks unless you pass `--allow-delete`. Each edit saves an
+undoable body version and one log entry, and `--note` adds your explanation to
+that entry.
 Read the entries with `attn seed notes s-7k3f9m`. To restore the previous
 version, run `attn seed rollback s-7k3f9m`. To restore a named version, run
 `attn seed rollback s-7k3f9m 2`. Rollback saves a new version too and restores

@@ -14,16 +14,33 @@ import (
 //go:embed guide.md
 var guide string
 
+//go:embed luau.md
+var luauGuide string
+
+//go:embed programs.md
+var programsGuide string
+
+//go:embed surface.md
+var surfaceGuide string
+
 //go:embed attn.d.luau
 var keptTypes string
 
-// Guide is what an agent reads to write or change a module, with the @rune/ui part of the view
-// guide's script page, which module screens share with tile scripts, after how a screen draws.
-func Guide() string {
+// Guide is the default module guide overview, workflow, and module.toml reference.
+func Guide() string { return guide }
+
+// LuauGuide teaches writing Luau module screens, with the shared @rune/ui reference spliced in.
+func LuauGuide() string {
 	ui := strings.Replace(catalog.ScriptSection("@rune/ui"), "#### @rune/ui", "## Draw with @rune/ui", 1)
-	draws, rest, _ := strings.Cut(guide, "## attn's elements in a screen")
+	draws, rest, _ := strings.Cut(luauGuide, "## attn's elements in a screen")
 	return draws + strings.TrimRight(ui, "\n") + "\n\n## attn's elements in a screen" + rest
 }
+
+// ProgramsGuide teaches writing module programs, their stdio JSON protocol, and module data.
+func ProgramsGuide() string { return programsGuide }
+
+// SurfaceGuide teaches writing program-driven module surface screens and their frame/action protocol.
+func SurfaceGuide() string { return surfaceGuide }
 
 // Types is the Luau types of the data a module screen reads: attn.d.luau, then Session and the
 // types it uses as the protocol defines them.

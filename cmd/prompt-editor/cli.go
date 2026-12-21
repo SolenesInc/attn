@@ -198,6 +198,9 @@ func runCLI(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 
 func printResult(w io.Writer, q operationRequest, result any) {
 	switch value := result.(type) {
+	case surfacesReport:
+		printSurfacesReport(w, value)
+		return
 	case map[string]any:
 		if q.Op == "authoring" {
 			fmt.Fprint(w, value["workflow"])
@@ -345,6 +348,7 @@ Start prompt changes with context. Read its workflow and complete instructions b
   uses FRAGMENT_OR_PATH                  direct and producer usages
   check [--scenario ID]                   validate catalog, saved scenarios and situations
   compare --base REF [--scenario ID]      affected events and scenario diffs
+  surfaces [--base REF]                   sizes and changed files across all agent-facing prompt surfaces
   refresh                                regenerate and reload Go declarations
   scenarios                              list repository scenarios
   situations                             list repository situations

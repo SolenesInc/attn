@@ -201,10 +201,10 @@ run_checks() {
     fi
     go_checks=(check-go "GO_PACKAGES=$packages")
   fi
-  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|viewgen)/|^internal/catalog/|^internal/viewlang/|^cli/|^scripts/(generate-rust-protocol\.mjs|harnessdoc/)|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^docs/guide/reference/harnesses\.md$|^go\.mod$' && targets+=(check-types)
+  touches '^internal/protocol/(schema/|constants\.go|binaryframe\.go)|^internal/(setting|garden|prompts|ask|automation|config|crew|inbox|harness|livedoc|sessioncost|statemarker)/|^cmd/(settingsgen|cligen|viewgen|surfacegen)/|^internal/catalog/|^internal/surface/|^internal/viewlang/|^cli/|^scripts/(generate-rust-protocol\.mjs|harnessdoc/)|^mobile/core/src/goValues\.generated\.ts$|^app/scripts/real-app-harness/goValues\.generated\.mjs$|^docs/guide/reference/harnesses\.md$|^go\.mod$' && targets+=(check-types)
   touches '^internal/protocol/(schema/home_gateway\.tsp|homegateway/)' && targets+=(check-home-gateway-compat "HOME_GATEWAY_COMPAT_BASE=$base")
   touches '^internal/store/|^internal/db/|^cmd/db-migrations/' && targets+=(check-migrations "MIGRATION_BASE=$base" check-schema)
-  touches '^internal/prompts/|^cmd/promptgen/' && targets+=(check-prompts)
+  touches '^internal/prompts/|^cmd/promptgen/|^internal/catalog/content/|^internal/modules/(guide|luau|programs)\.md$|^internal/modules/attn\.d\.luau$|^internal/surface/(guide\.md|catalog/)|^internal/viewlang/(reference\.md|catalog/)' && targets+=(check-prompts)
   touches '^internal/claudesdk/|^internal/sdkparity/corpus/gaps\.txt$|^scripts/sdk-parity/' && targets+=(check-sdk-gaps)
   touches '^scripts/harnesslint/' && targets+=(lint-harness)
   touches '^(pty-host|native|cli|mobile)/' && targets+=(lint-harness-apps)

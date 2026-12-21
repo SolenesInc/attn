@@ -100,7 +100,7 @@ groups:
         commands: [seed wait]
       - title: Bodies and authorization
         text: |
-          To change a passage in place, run `attn seed edit <id> --old "<text>" --new "<text>"`. To edit block structure or layout directly, read block IDs with `attn seed show <id> --blocks` and apply operations with `attn seed patch <id> --ops <json>`. For a whole-body rewrite, export the body with `attn seed export <id>`, edit the file while keeping its first stamp line, and submit it with `attn seed edit <id> -m - < <file>`. All three paths preserve untouched rich blocks and refuse deleting them unless you pass `--allow-delete`. EDITING A BODY in `attn seed guide` gives the full steps and explains how to roll back an edit.
+          Use `attn seed edit --old/--new` for a passage edit, `attn seed patch` for block-ID operations (IDs from `attn seed show --blocks`), or `attn seed export` + `attn seed edit -m -` for a full rewrite. EDITING A BODY in `attn seed guide` gives the steps and rollback commands.
         commands: [seed export, seed edit, seed patch, seed rollback, seed authorization]
       - title: Seed files and linked documents
         text: |
@@ -665,14 +665,14 @@ commands:
     effect: act
     upfront: true
     doc: |
-      Replaces one exact passage (`old` and `new`) in the seed body without re-serializing untouched attn doc blocks, or saves a whole exported body (`body`) with its first stamp line. With `old`, verifies `stamp` when passed (obtain a stamp from `seed_export` or a prior `seed_edit` or `seed_patch` receipt); with `body`, verifies the stamp line at the top of `body`. Previews without saving when `dry_run` is set, and refuses silent deletion of rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md) unless `allow_delete` is set. Empty bodies are refused. Each committed edit saves a numbered version and a log entry; `note` adds what changed to that entry.
+      Replaces one exact passage (`old` and `new`) in the seed body without disturbing untouched blocks, or saves a whole exported body (`body`) with its first stamp line. With `old`, verifies `stamp` when passed (from `seed_export` or a prior edit/patch receipt); with `body`, verifies the stamp line at the top of `body`. Previews without saving when `dry_run` is set, refuses deleting rich blocks unless `allow_delete` is set, and refuses empty bodies. Each edit saves a numbered version and a log entry; `note` adds what changed to that entry.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
       - {name: body, type: markdown, cli: "-m", stdin: true, placeholder: "-", doc: "the exported text, edited, with its first stamp line"}
       - {name: old, type: text, cli: "--old", doc: "exact passage to replace in the seed body"}
       - {name: new, type: typed_text, cli: "--new", doc: "replacement text for `old`; empty or omitted deletes the passage"}
       - {name: stamp, type: text, cli: "--stamp", doc: "with `old`, expected body SHA-256 stamp from `seed_export` or a prior edit receipt"}
-      - {name: allow_delete, type: bool, cli: "--allow-delete", doc: "allow deleting rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md)"}
+      - {name: allow_delete, type: bool, cli: "--allow-delete", doc: "allow deleting rich blocks"}
       - {name: dry_run, type: bool, cli: "--dry-run", doc: "preview the planned edit without saving"}
       - {name: note, type: text, cli: "--note", placeholder: '"<what changed>"', doc: "what changed, saved on the edit entry"}
     result: SeedEditResult
@@ -693,12 +693,11 @@ commands:
     runs: home
     grant: full
     effect: act
-    upfront: true
     doc: |
-      Applies a JSON array of targeted block operations directly to a seed's attn doc body, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed (from `seed_export` or a prior edit receipt), and previews without writing when `dry_run` is set.
+      Applies a JSON array of block operations to a seed's attn doc body without modifying untouched blocks. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed (from `seed_export` or a prior edit receipt), and previews without writing when `dry_run` is set.
     args:
       - {name: seed, type: seed, required: true, cli: pos}
-      - {name: ops, type: text, required: true, cli: "--ops", doc: "JSON array of patch operations"}
+      - {name: ops, type: patch_ops, required: true, cli: "--ops", doc: "JSON array of patch operations"}
       - {name: stamp, type: text, cli: "--stamp", doc: "expected body SHA-256 stamp from `seed_export` or a prior edit receipt"}
       - {name: allow_delete, type: bool, cli: "--allow-delete", doc: "allow deleting rich blocks"}
       - {name: dry_run, type: bool, cli: "--dry-run", doc: "preview the planned patch without saving"}

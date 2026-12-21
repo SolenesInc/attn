@@ -668,6 +668,8 @@ generate-prompts:
 
 check-prompts:
 	GOOS=$$(go env GOHOSTOS) GOARCH=$$(go env GOHOSTARCH) CGO_ENABLED=0 go run ./cmd/promptgen --check
+	go test ./internal/prompts ./internal/catalog
+	go test -run 'TestModuleGuides|TestSurfaceGuide' ./internal/modules ./internal/surface
 
 check-sdk-gaps:
 	go run ./scripts/sdk-parity mutate --branches --out "$$(mktemp -d)"

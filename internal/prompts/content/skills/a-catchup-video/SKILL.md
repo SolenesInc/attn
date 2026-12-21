@@ -6,49 +6,43 @@ disable-model-invocation: true
 
 # Catch up video
 
-Follow [Catch up](../a-catchup/SKILL.md), but show what changed in a short subtitled video instead of its summary and static visuals. Start the window at the last message the user wrote before this command, not before any earlier catchup. Beyond Catch up's allowed outputs, this turn may only write the video and its HTML wrapper outside the repository's tracked tree and open the `.mp4` locally when falling back from an artifact.
+Follow [Catch up](../a-catchup/SKILL.md), replacing its text summary and static visuals with a short subtitled `.mp4` slide video. Start the window at the user's last message before this command (not before an earlier catchup). Beyond Catch up's allowed outputs, you may also write the video and its HTML wrapper outside the tracked tree and open the `.mp4` locally when falling back from an artifact.
 
-When the video shows a call's options, give each option in the ask or reply the exact name the video gives it. If rendering fails, say so in one line and still deliver the waiting calls as Catch up describes.
+Match option names in the ask or reply exactly to the names shown in the video. If rendering fails, say so in one line and still deliver the waiting calls as Catch up describes.
 
 ## Slides
 
-Start from the screenshots, recordings, diffs, seed files, and data the work produced, not the conversation's prose about them. Before you draw, write the one sentence the user should leave with and one line per slide. Drop every slide that does not change what the user knows. Use at most 10 slides, and prefer fewer. Keep both planning notes out of the ask and reply.
+Start from real artifacts (screenshots, recordings, diffs, seed files, data), not conversation prose. Plan the takeaway sentence and one line per slide first, dropping any slide that adds nothing new (keep those notes out of the ask/reply; use at most 10 slides, fewer when possible).
 
-Give each slide one point. Build the slides on one picture and evolve that picture from slide to slide instead of cutting to an unrelated image. Use each color and shape to mean the same thing on every slide. Show the work in pictures, such as how a system works, a pull request stack or seed dependency chain with each item's state, a before and after of a fix, or options side by side. Point at what changed with arrows, highlights, and motion. Never make a slide a bullet list, a status list, a table, or disconnected boxes.
+Give each slide one point, evolving one visual with consistent colors and shapes instead of cutting between unrelated images. Point at changes with arrows, highlights, and motion. Avoid bullet lists, status lists, tables, and disconnected boxes. Place minimal plain-spoken labels directly on elements rather than repeating them in captions, across slides, or in the ask below.
 
-Keep text to the minimum. Place each label directly on the thing it names, in plain spoken words instead of tags like "Tests: pass". Never caption what a picture already shows, and never repeat a fact across slides or in the ask and reply below.
-
-Show what came of each thing the user asked for, and whether it is done, still running, failed, or not checked. When the staleness check found obsolete work or branch drift, show that clearly. Never show something as done while it still waits on the user. Show any bug found and fixed along the way. If a visible change has no screenshot, say "No screenshot yet" on its slide and name what changed on screen. Draw only from verified facts. Never invent a number, and never draw or generate a picture of a screen you did not capture.
+Cover each item the user asked for (done, running, failed, unchecked — never "done" while waiting on the user), any staleness or drift found, and bugs fixed along the way. For a visible change without a screenshot, write "No screenshot yet" on its slide and describe what changed.
 
 ## Subtitles
 
-Give each slide one short subtitle line, about ten words, that states the slide's point the way you would tell the user, based only on what that slide shows. Say what the picture means instead of reading out its labels. Place the subtitle in a fixed-height strip below the slide that stays empty except for the subtitle, so it never covers the slide. Size the text so it stays readable at tile width and on a phone screen.
+Give each slide one short subtitle (~10 words) stating what the slide means rather than reading out labels. Place it in a dedicated fixed-height strip below the slide so it covers nothing, sized to stay readable at tile and phone widths.
 
 ## Render and verify
 
-Render one silent landscape `.mp4` video with motion between slides, outside the repository's tracked tree (such as a temporary folder or the seed folder). Make every frame the slide itself, edge to edge, above its subtitle strip. Render frames directly from the slides instead of recording a screen, and burn each subtitle into its slide's frames for the slide's whole hold.
+Render one silent landscape `.mp4` with transitions between slides outside the tracked tree (temp folder or seed folder). Render frames directly from the slides rather than screen-recording, burning each subtitle into its slide's full hold.
 
-The hold is the time a slide stays fully on screen, excluding the motion into or out of it. Hold each slide long enough to read the words it adds, at least one second for every three words. A slide adds its subtitle and every word that was not on the slide before it, including any label it changes. The first slide adds all of its words. Words inside a screenshot do not count.
+Hold each slide (excluding transitions) at least 1 second per 3 added words — counting the subtitle plus any new or changed label (all words on slide 1; excluding text inside screenshots).
 
-Before you publish or share the video, inspect the rendered file:
+Before sharing:
 
-1. Check one frame from each slide at tile and phone size to confirm that the subtitle is readable and covers nothing.
-2. Measure each slide's hold by matching the video's frames directly to the slide image, not with a still-frame detector, which counts the faint ends of a fade as still.
-3. Compare each slide's added word count against its measured hold. Fix any slide that cannot be read in that time, render again, and check again.
+1. Inspect one frame per slide at tile and phone widths to confirm subtitles are readable and cover nothing.
+2. Measure each slide's hold by matching frames directly against the slide image (not a still-frame detector, which miscounts fades as still).
+3. Verify each slide's added word count fits its measured hold; fix and re-render any slide that is too fast.
 
-## Deliver the video and calls
+## Deliver the video
 
-Terminal conversations and chat tiles do not play `.mp4` files inline. Deliver the video through an attn artifact when possible:
+Because terminal and chat tiles do not play `.mp4` inline:
 
-1. Check `attn settings get artifacts_enabled` and read Artifacts (`attn skill --reference artifacts`). Publishing inlines relative media as base64, which expands the `.mp4` by about a third, so compress the `.mp4` to leave headroom under the snapshot limit in Artifacts (and under its phone warning size when visual clarity allows).
-2. When `artifacts_enabled` is on and the inlined snapshot will fit under that limit, write a minimal self-contained HTML page beside the video with a responsive `<video controls autoplay muted playsinline loop>` player and publish it with `attn artifact publish <file.html> --name catchup-video`.
-3. When `artifacts_enabled` is off, you run outside attn, or `attn artifact publish` refuses the snapshot for size, keep the `.mp4` outside the tracked tree, give its file path in the reply (and in any ask), and open it locally (`open` on macOS, `xdg-open` on Linux) only when you share the user's machine and display.
+1. Check `artifacts_enabled` and read Artifacts (`attn skill --reference artifacts`). Base64 inlining expands `.mp4` by ~33%, so compress the `.mp4` to fit under the snapshot size limit (and phone warning size when clarity allows).
+2. When `artifacts_enabled` is on and it fits, write a minimal self-contained HTML page beside the `.mp4` with a responsive `<video controls autoplay muted playsinline loop>` player and publish it with `attn artifact publish <file.html> --name catchup-video` (or `artifact_publish({path, name: "catchup-video"})`).
+3. Otherwise keep the `.mp4` outside the tracked tree, share its path in the reply/ask, and open it locally (`open` on macOS, `xdg-open` on Linux) only when you share the user's machine and display.
 
-Then deliver the video link and calls as Catch up describes:
-
-- **When new calls wait on the user and your launch guidance has a section on asking the user:** open one `attn ask` that links the video artifact (such as `[Watch catchup video](attn://artifact/<id>)`) or gives the local video path when no artifact was published, names any already-open asks from `attn ask list`, lists any remaining work you can do yourself in one line, and presents each new waiting call as structured question blocks. In the conversation reply, write Catch up's opening sentence, the `attn://artifact/<id>` address (or local video path), one line naming any remaining work you can do yourself, and a short pointer to the ask.
-- **When no new calls wait on the user and you published an artifact:** a bare `attn://artifact/<id>` link in a conversation reply cannot be opened in a chat tile or on the phone. When your launch guidance has a section on asking the user, open an informational `attn ask` (with no question blocks) linking `[Watch catchup video](attn://artifact/<id>)` so the video opens in the app and on the phone. When asks are off inside attn, write a short markdown file outside the tracked tree linking `[Watch catchup video](attn://artifact/<id>)` and open it with `attn open <file.md>`. In the conversation reply, write Catch up's opening sentence, the `attn://artifact/<id>` address, one line naming any remaining work you can do yourself, and a pointer to the ask or any already-open asks from `attn ask list`.
-- **When asks are off, you run outside attn, or no artifact was published and no new calls wait:** write Catch up's opening sentence, the `attn://artifact/<id>` address (or local video path, with `attn open <file.md>` linking any published artifact inside attn), one line naming any remaining work you can do yourself, and any waiting calls or pointers to already-open asks under it.
+Deliver the resulting `[Watch catchup video](attn://artifact/<id>)` link (or local path) and waiting calls using Catch up's delivery rules (`ask`, informational `ask`, or `attn open`).
 
 Adapted from
 [ketchup-video](https://github.com/cursor/plugins/blob/main/pstack/skills/ketchup-video/SKILL.md)

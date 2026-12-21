@@ -26,6 +26,10 @@ const (
 
 	// Claude Code 2.1.340 cuts MCP server instructions at 4,096 characters; a 3,958-character tool description arrives whole.
 	MaxUpfrontChars = 4096
+
+	// Measured max group doc across 32 catalog groups after trimming module.yaml: 1,245 chars (vent, 2026-12-21).
+	// 1,300 catches multi-paragraph group essays without cramping focused overviews.
+	MaxGroupDocChars = 1300
 )
 
 type Runs string
@@ -76,6 +80,7 @@ type Type struct {
 	Doc         string         `yaml:"doc"`
 	Placeholder string         `yaml:"placeholder"`
 	Clears      bool           `yaml:"clears"`
+	NeedsDoc    bool           `yaml:"needs_doc"`
 }
 
 type Group struct {
@@ -528,6 +533,8 @@ func (c *Catalog) check() []string {
 			args[a.Name] = true
 			if _, ok := c.Types[a.Type]; !ok {
 				add("%s: type %q is not in %s", argWhere, a.Type, TypesFile)
+			} else if cmd.Upfront && c.Types[a.Type].NeedsDoc {
+				add("%s: upfront lists commands callers can invoke from their signature alone, but arg %q uses type %q which needs its doc read first", where, a.Name, a.Type)
 			}
 			if a.CLI == "" {
 				add("%s: cli is missing; name the mapping: pos, rest, words, a flag, --a|--b, -m+, internal or none", argWhere)
@@ -578,6 +585,9 @@ func (c *Catalog) check() []string {
 		}
 		if g.Usage != "" && strings.Contains(g.Name, " ") {
 			add("%s: group %q: usage is for a top-level group", g.File, g.Name)
+		}
+		if n := utf8.RuneCountInString(strings.TrimSpace(g.Doc)); n > MaxGroupDocChars {
+			add("%s: group %q: doc is %d characters, over the limit of %d; keep group docs concise and point to a guide or reference", g.File, g.Name, n, MaxGroupDocChars)
 		}
 		listed := map[string]bool{}
 		for _, section := range g.Sections {

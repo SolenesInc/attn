@@ -222,7 +222,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Gives a kept view the name `name`. It keeps its versions, the folder it follows, the commands the user started, and its answers, and each tile showing it stays where it is and shows it under the new name. Views that read its store as `"view/set"` must be changed to the new name, so a view with a store of its own is refused. Built-in views and edits of a plugin's view cannot be renamed; fork them with `view_fork` instead.
+      Renames kept view `view` to `name`. Refuses views that own a store (other views read stores by `"view/set"`) and built-in or plugin views; fork those with `view_fork` instead.
     args:
       - {name: view, type: name, required: true, cli: pos}
       - {name: name, type: name, required: true, cli: pos, placeholder: "<new-name>", doc: "the view's new name"}
@@ -241,7 +241,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Makes a kept view follow the folder at `path`, on the home's machine: whenever the view file or a file it names there changes, attn saves the folder as the view's next version, after the same checks `view_keep` makes, and every tile showing it updates. A folder with problems is not saved: the view keeps its last good version, and its tile shows a notice naming each problem until the folder is fixed. The view file's first line may be an export's stamp, which is ignored. Each profile keeps its own view, so every profile whose view follows the same folder updates. Follows run its commands on the home's machine. A followed view refuses `view_edit` and `view_restore`. With `stop`, the view keeps its newest version and stops following.
+      Makes a kept view follow the folder at `path`, on the home's machine: whenever the view file or a file it names changes, attn validates it as `view_keep` does and saves it as the view's next version. A folder with problems keeps the last good version and shows a notice naming each problem on the tile. A first-line export stamp is ignored. Commands run on the home's machine. A followed view refuses `view_edit` and `view_restore`. With `stop`, the view keeps its newest version and stops following.
     args:
       - {name: view, type: name, required: true, cli: pos}
       - {name: path, type: path, cli: pos, one_of: target, placeholder: "<view.md|dir>", doc: "the folder to follow, or its view.md"}
@@ -262,7 +262,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Reads the folder a kept view follows and saves it as the view's next version when it changed, as attn does by itself when a file there changes. Use it after changing a file the view names but attn did not see change, such as one replaced on another machine's disk. A folder with problems is refused, listing each problem and its line, and the view keeps its last good version.
+      Reads the folder a kept view follows and saves it as the next version if it changed. Use it when attn missed a change, such as a file replaced on another machine's disk. A folder with problems is refused with each line, keeping the last good version.
     args:
       - {name: view, type: name, required: true, cli: pos}
     result: ViewReloadResult

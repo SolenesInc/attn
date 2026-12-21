@@ -27,6 +27,65 @@ func TestEverySourceIsRegistered(t *testing.T) {
 	}
 }
 
+// Exhaustive 2^N stays under a few milliseconds up to 10 variables; past that (such as
+// session/launch with 17 condition fields), pairwise plus nested AST path coverage exercises
+// every condition, branch, ancestor chain, and pair without timing out under -race.
+const exhaustiveConditionLimit = 10
+
+func conditionMasks(body Node, variables []Field) []int {
+	n := len(variables)
+	if n <= exhaustiveConditionLimit {
+		masks := make([]int, 1<<n)
+		for i := range masks {
+			masks[i] = i
+		}
+		return masks
+	}
+	index := make(map[string]int, n)
+	for i, f := range variables {
+		index[f.Name] = i
+	}
+	all := (1 << n) - 1
+	seen := map[int]bool{}
+	var masks []int
+	add := func(mask int) {
+		if !seen[mask] {
+			seen[mask] = true
+			masks = append(masks, mask)
+		}
+	}
+	add(0)
+	add(all)
+	for i := range n {
+		add(1 << i)
+		add(all ^ (1 << i))
+		for j := i + 1; j < n; j++ {
+			add((1 << i) | (1 << j))
+			add(all ^ ((1 << i) | (1 << j)))
+		}
+	}
+	var walk func(Node, int)
+	walk = func(node Node, ancestors int) {
+		next := ancestors
+		if node.Condition != nil {
+			if bit, ok := index[node.Condition.Field.Name]; ok {
+				add(ancestors &^ (1 << bit))
+				add(ancestors | (1 << bit))
+				add((all ^ (1 << bit)) | ancestors)
+				next = ancestors | (1 << bit)
+			}
+		}
+		for _, child := range node.Children {
+			walk(child, next)
+		}
+		for _, binding := range node.Bindings {
+			walk(binding.Node, next)
+		}
+	}
+	walk(body, 0)
+	return masks
+}
+
 func TestEveryEventRendersAcrossItsConditions(t *testing.T) {
 	catalog := Builtin()
 	data, err := json.Marshal(catalog.Manifest())
@@ -70,7 +129,7 @@ func TestEveryEventRendersAcrossItsConditions(t *testing.T) {
 						variables = append(variables, f)
 					}
 				}
-				for mask := 0; mask < 1<<len(variables); mask++ {
+				for _, mask := range conditionMasks(event.Body, variables) {
 					values := Values{}
 					for k, v := range base {
 						values[k] = v

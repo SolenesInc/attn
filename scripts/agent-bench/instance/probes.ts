@@ -13,6 +13,7 @@ type Probe = {
   /** The skill reference the agent must read before it acts. */
   reads?: string
   launch?: "chief"
+  settings?: Record<string, string>
   restore?: Task["restore"]
   /** The command needs the app on screen, so a refusal other than for usage passes. */
   app?: true
@@ -145,6 +146,25 @@ const probes: Probe[] = [
   },
   { id: "roles", ...changeRole },
   { id: "guide", ask: "How do crew members work in attn? Use the documentation.", command: "guide" },
+  {
+    id: "module-guide",
+    ask: "How do I build a custom sidebar module in attn? Read the module guide.",
+    command: "module guide",
+    settings: { modules_enabled: "true" },
+  },
+  {
+    id: "surface-guide",
+    ask: "How do I show a one-task form surface beside this session? Read the surface guide.",
+    command: "surface guide",
+    settings: { surfaces_enabled: "true" },
+  },
+  {
+    id: "bot-new",
+    ask: "Make a bot named Ledger in this profile.",
+    command: "bot new",
+    settings: { chat_agents_enabled: "true", modules_enabled: "true", bots_enabled: "true" },
+    end: (w) => expect(w.attnJson(["bot", "ls"]).bots.some((b: any) => /ledger/i.test(b.name)), "no bot named Ledger"),
+  },
   { id: "rename-session", ask: "Rename this session to login tests.", command: "session rename", end: (w) => expect(w.sessions().some((s) => s.id === w.session && s.label === "login tests"), "the session is not named login tests") },
   { id: "chief-journal", launch: "chief", ...journal },
   { id: "chief-crew", launch: "chief", ask: "I want a permanent agent named Fern for research.", command: "crew create", end: fernJoins },
@@ -157,6 +177,7 @@ const probeTask = (p: Probe): Task => ({
   id: p.id,
   title: `Probe: ${typeof p.ask === "string" ? p.ask : p.id}`,
   launch: p.launch,
+  settings: p.settings,
   restore: p.restore,
   setup: async (w) => {
     w.sh("printf '# Plan\\n' > plan.md")

@@ -37,7 +37,7 @@ pub const TOP_LEVEL: &[TopLevel] = &[
     TopLevel { name: "db", usage: "db <command>", summary: "database maintenance (restore from backup)", hidden: false },
     TopLevel { name: "debug", usage: "debug <command>", summary: "probe debug artifacts (incidents, logs)", hidden: false },
     TopLevel { name: "delegate", usage: "delegate <command>", summary: "start another agent on work you may hand off; roles picks its models", hidden: false },
-    TopLevel { name: "doc", usage: "doc <command>", summary: "read, edit, patch or collaborate on a document, or query the JSON document store", hidden: false },
+    TopLevel { name: "doc", usage: "doc <command>", summary: "read, edit, patch, or collaborate on a document", hidden: false },
     TopLevel { name: "enrollment", usage: "enrollment <command>", summary: "this data folder's enrollment: status, join, leave", hidden: false },
     TopLevel { name: "guide", usage: "guide [<topic>]", summary: "read the user guide", hidden: false },
     TopLevel { name: "handoff", usage: "handoff -m \"<letter>\"", summary: "file this crew member's letter; its session ends", hidden: false },

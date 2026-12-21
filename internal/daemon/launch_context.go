@@ -23,6 +23,10 @@ func (d *Daemon) prepareLaunchContext(sessionID protocol.SessionID, selfReportPu
 		Artifacts:              d.on(setting.ArtifactsEnabled),
 		SelfReportPullRequests: selfReportPullRequests,
 	}
+	if d.store != nil {
+		_, kind, _ := d.store.SessionLifetime(sessionID)
+		launch.Chat = kind == protocol.SessionKindChat
+	}
 	if gardenV2 && d.store != nil {
 		if profileID, err := d.store.SessionProfileID(sessionID); err == nil && profileID != "" {
 			if beds, _, _, err := d.bedsInProfile(profileID); err == nil && len(beds) > 0 {

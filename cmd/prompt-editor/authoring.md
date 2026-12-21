@@ -1,34 +1,63 @@
-Treat each prompt edit as a revision of the instructions an agent receives.
+Treat every edit to an agent-facing prompt, MCP server instruction, tool or CLI
+description (`internal/catalog/content/*.yaml`), embedded agent guide
+(`internal/modules/`, `internal/surface/`, `internal/viewlang/`), or bundled
+skill as a revision of the instructions an agent receives.
 
 Before editing:
 
-1. Read the complete relevant sources and composed prompts. Follow their uses
-   across roles, conditions and input producers. Include related skills and
-   references; check when agents actually load them. Resolve gaps in the
-   context report that matter to the intended behavior.
-2. Assess the existing instructions holistically. Identify what already covers the behavior,
-   what is missing or conflicting, and where the change belongs. Decide what
-   to keep, rewrite, consolidate, move or remove before adding instructions.
+1. Read the complete relevant sources and composed prompts across every surface
+   the same recipient loads (`session/launch`, MCP `instructions`,
+   `attn_record` and `attn_do`, sibling command docs, embedded guides and
+   types, and referenced skills). Run
+   `go run ./cmd/prompt-editor surfaces --base origin/main` for the inventory
+   and budgets, and `go run ./cmd/prompt-editor context` for events under
+   `internal/prompts/`.
+2. Assess the existing instructions holistically. Identify what already covers
+   the behavior, what is missing or conflicting, and where the change belongs.
+   Decide what to keep, rewrite, consolidate, move or remove before adding instructions.
 
-After editing, reread the complete affected prompts. Check their order,
-priorities, terminology, examples and cross-references together. Remove stale
-or redundant instructions. Check the wording against
+Apply the four-question Cut Test to every added or changed passage:
+
+1. **Actionability and directness:** Describe attn's behavior only when it gives
+   the agent an affordance to use or a constraint to respect. Lead with that
+   affordance or constraint directly, keeping the *why* brief; cut internal
+   mechanics and UI narration that change no decision the agent makes (for
+   example, "A card does not take the keyboard when it is drawn" or "attn places
+   items a few milliseconds at a time").
+2. **Goes without saying:** Cut instructions a competent model already follows,
+   obvious tautologies ("Fix it and apply again", "Never invent a number"), and
+   upfront lists of error cases that a runtime refusal or type check already
+   reports when hit.
+3. **Single home and placement:** Never repeat the same rule across surfaces the
+   same agent loads (such as `guide.md` and `attn.d.luau`, or a skill and
+   `session/launch`). Place each instruction at the latest moment the agent
+   needs it:
+   - **On demand:** `attn <command> --help`, `attn skill --reference <name>`,
+     `attn module guide [part]`, `attn surface guide`, `attn view guide`, and
+     `attn guide`. Default home for everything; launch or output must point to
+     it.
+   - **Output:** command results, refusals, invitations, and notifications. Use
+     this when attn can see the moment, because the agent cannot skip it.
+   - **Launch:** `session/launch`, MCP `instructions`, and `upfront: true`
+     descriptions. Use only when the agent would otherwise fail even to look.
+     Mark a command `upfront: true` only when callers can use its arguments
+     from the signature alone (complex DSL argument types set `needs_doc: true`).
+     Launch text costs every session on every launch.
+4. **Behavior steering needs an eval:** Separate factual reference and contract
+   (APIs, flags, schemas, non-obvious invariants) from behavior steering
+   (preferring X over Y, formatting rules, workflow or skill heuristics, word
+   budgets). Every behavior-steering addition requires a before/after eval
+   receipt (`scripts/agent-bench` or `scripts/workflow-eval`) proving the
+   failure without it and improvement with it, unless the user explicitly waives
+   it.
+
+After editing, reread the complete affected prompts together. Check order,
+priorities, terminology (`docs/internal/glossary.md`, no legacy names),
+examples, and cross-references. Verify that every instruction holds across every
+recipient that receives it (terminal and chat, MCP tools and CLI, Mac, Linux,
+and phone). Remove stale or redundant instructions. Check the wording against
 `internal/prompts/content/skills/attn-workflow/references/technical-writing.md`.
 Judge whether each recipient can understand and act on the result with the
 context available in that situation.
-
-Place each instruction by when the agent needs it. An agent knows only what is
-in its context:
-
-- Launch: how the agent should behave, and the map of what attn can do. Use this
-  when the agent would otherwise fail even to look. Launch text costs every
-  session on every launch.
-- Output: command results, errors and notifications. Use this when attn can see
-  the moment, because the agent can't skip it.
-- On demand: `attn <command> --help`, `attn skill --reference <name>` and
-  `attn guide`. Everything else goes here, and launch or output must name it,
-  because an agent never finds text nothing points to. Adding a reference or a
-  top-level command means adding it to `content/session/attn-map.md` or the
-  command list in `attn --help`.
 
 Do not make quick additions when the more appropriate change is a rewrite.

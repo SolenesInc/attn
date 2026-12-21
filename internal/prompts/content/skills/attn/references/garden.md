@@ -106,11 +106,11 @@ The note is the first thing the resumed session reads, so write down anything th
 
 ## Bodies and authorization
 
-To change a passage in place, run `attn seed edit <id> --old "<text>" --new "<text>"`. To edit block structure or layout directly, read block IDs with `attn seed show <id> --blocks` and apply operations with `attn seed patch <id> --ops <json>`. For a whole-body rewrite, export the body with `attn seed export <id>`, edit the file while keeping its first stamp line, and submit it with `attn seed edit <id> -m - < <file>`. All three paths preserve untouched rich blocks and refuse deleting them unless you pass `--allow-delete`. EDITING A BODY in `attn seed guide` gives the full steps and explains how to roll back an edit.
+Use `attn seed edit --old/--new` for a passage edit, `attn seed patch` for block-ID operations (IDs from `attn seed show --blocks`), or `attn seed export` + `attn seed edit -m -` for a full rewrite. EDITING A BODY in `attn seed guide` gives the steps and rollback commands.
 
 - `attn seed export <id> [--out <path>] [--json]`: write the raw body to a file for editing
 - `attn seed edit <id> [-m -] [--old <text>] [--new <text>] [--stamp <text>] [--allow-delete] [--dry-run] [--note "<what changed>"] [--json]`: save an edited body or replace an exact passage
-- `attn seed patch <id> --ops <text> [--stamp <text>] [--allow-delete] [--dry-run] [--note "<what changed>"] [--json]`: apply targeted block-ID ops to a seed body
+- `attn seed patch <id> --ops <json> [--stamp <text>] [--allow-delete] [--dry-run] [--note "<what changed>"] [--json]`: apply targeted block-ID ops to a seed body
 - `attn seed rollback <id> [<version>] [--json]`: restore an earlier body
 - `attn seed authorization <id> ["<words>" | --clear] [--json]`: set, clear or print the task's authorization
 

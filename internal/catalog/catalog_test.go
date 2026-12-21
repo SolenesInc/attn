@@ -242,6 +242,19 @@ func TestLoadRefusesWhatWouldBreakAHarnessOrAnUnmarkedCommand(t *testing.T) {
 			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "grant: own", "grant: own\n    hidden: true", 1)},
 			want:  []string{"seed.yaml: seed show", "hidden is for a command that is not offered"},
 		},
+		{
+			name: "an upfront command whose arg type needs its doc read first",
+			files: map[string]string{
+				TypesFile:   goodTypes + "  patch_ops:\n    json: {type: string, minLength: 1}\n    needs_doc: true\n",
+				"seed.yaml": strings.Replace(strings.Replace(goodFamily, "effect: read", "effect: read\n    upfront: true", 1), "type: seed", "type: patch_ops", 1),
+			},
+			want: []string{"seed.yaml: seed show", `arg "seed" uses type "patch_ops" which needs its doc read first`},
+		},
+		{
+			name:  "a group doc over the concise tripwire",
+			files: map[string]string{"seed.yaml": strings.Replace(goodFamily, "    summary: track work\n", "    summary: track work\n    doc: "+strings.Repeat("x", MaxGroupDocChars+1)+"\n", 1)},
+			want:  []string{"seed.yaml", `group "seed": doc is 1301 characters, over the limit of 1300`},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Load(catalogFS(tc.files))

@@ -44,7 +44,7 @@ Scale the pre-landing review to the slice's risk:
 | Slice | Review |
 |---|---|
 | A trivial one-liner, or a clean revert | none |
-| Docs, agent guidance, prompts or CLI help only | the matching `verify-*` skills |
+| Docs, agent guidance, product prompts, catalog YAML, or agent guides only | the matching `verify-*` skills (`verify-docs`, `verify-prompts`) |
 | Any other change | the matching `verify-*` skills and one adversarial reader |
 | Risky: PTY, harness integration, migration, wire protocol, daemon lifecycle | the matching `verify-*` skills and up to three adversarial readers |
 
@@ -73,6 +73,8 @@ Give every reviewer:
   plot
 - which slice of the plan this is
 - what later slices will use from this slice
+- for any behavior-steering prompt change, the before/after eval receipt (or
+  explicit user waiver)
 
 ### Settle the findings
 

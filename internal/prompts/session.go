@@ -27,6 +27,7 @@ var (
 	botFolder              = Trimmed(TextField("bot_folder", "That bot's bot folder."))
 	botInstructions        = Trimmed(TextField("bot_instructions", "That bot's instructions, as the user wrote them."))
 	botInstructionsCleared = FlagField("bot_instructions_cleared", "The user cleared that bot's instructions after setting some.")
+	chatSession            = FlagField("chat_session", "The session runs in a chat tile rather than a terminal.")
 	crewPriming            = ProducedBy(Trimmed(TextField("crew_priming", "Rendered crew identity and predecessor letter, supplied by internal/crew.")), "crew/priming")
 )
 
@@ -149,7 +150,7 @@ var (
 		cliTeaching(Use("session.agent-reach", "content/agent-reach.md"), "agent", "session"),
 		When(Enabled(claudeCodePeerTools), Use("session.claude-code-peer-tools", "content/claude-code-peer-tools.md")),
 		Use("session.agent-trust", "content/agent-trust.md"),
-		Use("session.file-paths", "content/session/file-paths.md"),
+		Choose(Enabled(chatSession), Compose(), Use("session.file-paths", "content/session/file-paths.md")),
 		delegationBoundary)
 	quickCaptureGuidance = Use("session.quick-capture-guidance", "content/session/quick-capture.md")
 	crewCleared          = toolsOr(Use("crew.cleared-tools", "content/crew/cleared-tools.md"), Use("crew.cleared", "content/crew/cleared.md"))
@@ -238,6 +239,7 @@ type Launch struct {
 	Modules                bool
 	Surfaces               bool
 	Artifacts              bool
+	Chat                   bool
 	Crew                   string
 	Bot                    LaunchBot
 	AgentTools             bool
@@ -264,6 +266,7 @@ func (l Launch) Values() Values {
 		modulesEnabled.Name:         strconv.FormatBool(l.Modules),
 		surfacesEnabled.Name:        strconv.FormatBool(l.Surfaces),
 		artifactsEnabled.Name:       strconv.FormatBool(l.Artifacts),
+		chatSession.Name:            strconv.FormatBool(l.Chat),
 		crewPriming.Name:            l.Crew,
 		botName.Name:                l.Bot.Name,
 		botFolder.Name:              l.Bot.Folder,

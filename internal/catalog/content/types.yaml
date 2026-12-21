@@ -213,8 +213,14 @@ types:
     placeholder: "<definition-id>"
   automation_yaml:
     json: {type: string, minLength: 1}
+    needs_doc: true
     doc: "An automation definition in YAML, starting with api_version: attn.dev/automations/v1alpha1."
     placeholder: "<file>"
+  patch_ops:
+    json: {type: string, minLength: 1}
+    needs_doc: true
+    doc: "JSON array of block patch operations."
+    placeholder: "<json>"
   occurrence_input:
     json: {type: object}
     doc: "The occurrence's structured input, as JSON; empty by default."

@@ -91,8 +91,8 @@ Create a file under the right PARA directory, such as
 Any markdown document — in the Notebook, a local repository, or an outpost —
 supports explicit Collab sessions started by the user with the `+ Collab`
 control. `attn doc read` works on any `.md` or `.attndoc` file, and
-`attn doc edit` / `attn doc patch` work directly on `.attndoc` files to preserve
-untouched blocks and layout safely. For `.md` files, `doc edit`, `doc comment`,
+`attn doc edit` and `attn doc patch` edit `.attndoc` files directly without
+disturbing untouched blocks. For `.md` files, `doc edit`, `doc comment`,
 `doc reply`, and `doc threads` refuse with `not_collaborator` until your session
 is invited to an active Collab session on that file; use your normal file tools
 outside Collab.

@@ -1,10 +1,17 @@
 # Edit product prompts
 
-Follow `cmd/prompt-editor/authoring.md` for every prompt edit, run
-`go run ./cmd/prompt-editor help` for subcommands (`context`, `list`, `inspect`,
-`uses`, `situations`, `compare`, `show`), and inspect `internal/prompts/model.go`
-for the Go composition DSL.
+Follow `cmd/prompt-editor/authoring.md` (including its four-question Cut Test)
+for every edit to an agent-facing prompt surface: `internal/prompts/**`,
+`internal/catalog/content/*.yaml`, `internal/modules/*.md`,
+`internal/modules/attn.d.luau`, `internal/surface/{guide.md,reference.md,catalog/}`,
+and `internal/viewlang/{reference.md,catalog/}`.
 
+Run `go run ./cmd/prompt-editor help` for subcommands (`surfaces`, `context`,
+`list`, `inspect`, `uses`, `situations`, `compare`, `show`), and inspect
+`internal/prompts/model.go` for the Go composition DSL.
+
+- Use `go run ./cmd/prompt-editor surfaces --base origin/main` to see sizes,
+  budgets, and changed files across all prompt surfaces in one view.
 - Keep branching in Go (`internal/prompts/`) and `{{name}}` substitutions in
   Markdown (`internal/prompts/content/`). Add scenarios in
   `internal/prompts/scenarios/` and multi-event sequences in
@@ -13,10 +20,25 @@ for the Go composition DSL.
   persistent terminal if none is running, open the changed event or situation
   with `go run ./cmd/prompt-editor show --situation <id> --open`, and share the
   URL while keeping the server running.
-- Verify with `make check-prompts` and `make test-prompt-editor`.
+- Verify with `make check-prompts`, `make check-types`, `make test-prompt-editor`,
+  and the `verify-prompts` skill before landing.
 - **Capability discovery probes** (spends tokens; not in CI):
-  `bun scripts/agent-bench/instance/bench.ts --instance <name> --tasks probes`
-  (`scripts/agent-bench/README.md`). Add a probe when adding a capability to
-  the attn map.
+  `bun scripts/agent-bench/instance/bench.ts --instance <name> --tasks probes --harness claude,codex,opencode@opencode/deepseek-v4.1-flash-free`
+  (`scripts/agent-bench/README.md`). Every new mapped capability family requires
+  a probe in `scripts/agent-bench/instance/probes.ts` (enforced by
+  `TestEveryMappedFamilyHasABenchProbe`).
+- **Behavior-steering evals** (spends tokens; not in CI): run
+  `scripts/agent-bench` (product prompts) or `scripts/workflow-eval` (workflow
+  skills) before landing a behavior-steering change and cite the before/after
+  receipt.
 - **Workflow scorecard** (no model calls): driven by
   `.agents/skills/improve-workflow/SKILL.md` (`node scripts/workflow-scorecard.mjs --help`).
+
+## Corrected classes
+
+Classes fixed with `attn-workflow`'s Correction process. If a class recurs, the
+guard below did not hold; move it to a higher level in the same change.
+
+| Class | Instance | What prevents it |
+|---|---|---|
+| Unactionable narration, obvious prose, cross-surface duplication, or un-evaled behavior steering in product prompts, tool docs, or guides | `shape-crew-v3-member-you-message` (`"A card does not take the keyboard when it is drawn"`); `internal/modules/guide.md` (35 KB); `internal/prompts/content/session/file-paths.md` (`5a9246264c`); `doc_patch`/`seed_patch` `upfront: true` (`9284568e85`) | Unified `prompt-editor surfaces` inventory + split module guides + single-home API types (`attn.d.luau`) + no `plain form:` in `cmd/surfacegen` (L1); `needs_doc: true` on DSL arg types blocking `upfront: true` in `catalog.go` (L2); `MaxGroupDocChars`, `TestEveryMappedFamilyHasABenchProbe`, `internal/prompts/budget_test.go`, `internal/modules/guide_test.go`, and widened `check-prompts`/`check-types` in `scripts/land-gate.sh` (L3); before/after eval receipts for steering (L4); four-question Cut Test in `cmd/prompt-editor/authoring.md` enforced by `.agents/skills/verify-prompts/SKILL.md` and `review-main/finding.md` (L5) |

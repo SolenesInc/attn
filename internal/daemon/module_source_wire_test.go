@@ -99,9 +99,21 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 		placeSessions(t, w, app, cli, "s1")
 		setSetting(t, app, "modules_enabled", "true")
 		guide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{})
-		for _, want := range []string{"attn module apply", "kept.list(path, { order, row })", "## Draw with @rune/ui\n", "attn module guide types", "## When it goes wrong"} {
+		for _, want := range []string{"attn module apply", "attn module guide luau", "attn module guide programs", "attn module guide types", "attn module guide surface", "## module.toml"} {
 			if !strings.Contains(guide, want) {
 				t.Errorf("the module guide lacks %q", want)
+			}
+		}
+		luau := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "luau"})
+		for _, want := range []string{"kept.list(path, { order, row?, head? })", "## Draw with @rune/ui\n", "## When it goes wrong"} {
+			if !strings.Contains(luau, want) {
+				t.Errorf("the module luau guide lacks %q", want)
+			}
+		}
+		programs := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "programs"})
+		for _, want := range []string{"ATTN_MODULE_FILES", `{"put":`, `{"done":`} {
+			if !strings.Contains(programs, want) {
+				t.Errorf("the module programs guide lacks %q", want)
 			}
 		}
 		types := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "types"})
@@ -110,10 +122,14 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 				t.Errorf("the module guide's types lack %q", want)
 			}
 		}
-		toAgents := toolWords(t, guide)
-		for _, unwanted := range []string{"attn module", "module_start("} {
-			if strings.Contains(toAgents, unwanted) {
-				t.Errorf("the module guide an agent reads through its tools holds %q", unwanted)
+		setSetting(t, app, "surfaces_enabled", "true")
+		surfaceGuide := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "surface"})
+		for name, text := range map[string]string{"overview": guide, "luau": luau, "programs": programs, "surface": surfaceGuide} {
+			toAgents := toolWords(t, text)
+			for _, unwanted := range []string{"attn module", "module_start("} {
+				if strings.Contains(toAgents, unwanted) {
+					t.Errorf("the module %s guide an agent reads through its tools holds %q", name, unwanted)
+				}
 			}
 		}
 		if code, _ := refusedModule(t, cli, "module guide", command.ModuleGuideArgs{Part: "colors"}); code != "not_found" {

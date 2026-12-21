@@ -2,7 +2,7 @@
 
 # Surface kinds
 
-A node of a surface names its kind in `k` and its props in `p`. attn draws each kind in its own look, in both themes. Where nothing can draw a surface, each kind has a plain form: the text it prints as, listed under the kind. Every kind also takes these props:
+A node names its kind in `k` and its props in `p`. Every kind also takes these common props:
 
 - `drag`: the person may drag the node onto a node that takes a drop. attn draws the drag.
 - `drop`: the action a drop on the node runs.
@@ -10,7 +10,7 @@ A node of a surface names its kind in `k` and its props in `p`. attn draws each 
 
 A drop's action hears `dragged`, the dropped node's id, and `before`, the id of the child it landed before, absent at the end. A key's action hears `key`, the key's name as `keys` gives it.
 
-A kind's events each run the action named for it in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action to the program with the node's id and the event's fields. Until the program answers, the node shows that it is busy and ignores another press. If the program refuses, or its outcome is unknown, attn puts back what the person did and shows the reason at the node.
+Bind node events in `actions`, such as `"actions": {"submit": "add"}`. attn sends the action with the node's `id` and the event's fields, marks the node busy until the call answers, and reverts the change showing `reason` on `refused` or `unknown`.
 
 Tones: `normal`, `muted`, `accent`, `success`, `warning`, `error`.
 
@@ -19,7 +19,6 @@ Tones: `normal`, `muted`, `accent`, `success`, `warning`, `error`.
 Its children side by side, along their tops. It holds children.
 
 - `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
-- plain form: its children on one line, two spaces apart.
 
 ## col
 
@@ -30,14 +29,12 @@ Its children one below the other, under an optional heading. It holds children.
 - `list`: its children are a long list: attn draws only those near the view.
 - `well`: draws its heading and children in attn's tonal well, as a board's lane.
 - `grow`: takes an equal share of the width its row has left, as each lane of a board does.
-- plain form: its heading, then each child on its own line.
 
 ## card
 
 Its children on attn's raised card. It holds children.
 
 - event `press`: the person pressed the card.
-- plain form: its children, indented under a line of dashes.
 
 ## text
 
@@ -45,14 +42,12 @@ Text that wraps.
 
 - `text`, required: the text.
 - `tone`: what the text means, which sets its colour in both themes.
-- plain form: the text.
 
 ## md
 
 Markdown: prose, lists, links and code. Keep it short: a long text that grows, such as a log, goes in a col of text nodes, one a line, which attn draws as fast at any length.
 
 - `text`, required: the markdown.
-- plain form: the markdown as written.
 
 ## badge
 
@@ -60,7 +55,6 @@ A short label in a pill, such as a tag.
 
 - `text`, required: the label.
 - `tone`: what the text means, which sets its colour in both themes.
-- plain form: the label in brackets.
 
 ## date
 
@@ -68,7 +62,6 @@ A day, drawn short, such as Mar 1.
 
 - `value`, required: the day, as YYYY-MM-DD.
 - `tone`: what the text means, which sets its colour in both themes.
-- plain form: the day as YYYY-MM-DD.
 
 ## check
 
@@ -77,7 +70,6 @@ A mark the person checks and unchecks.
 - `checked`: the mark is checked.
 - `label`: the text beside the mark.
 - event `change`: the person checked or unchecked it. It hears checked: the mark the person set.
-- plain form: [x] or [ ], then its label.
 
 ## field
 
@@ -88,7 +80,6 @@ One line the person types in.
 - `value`: its text, while the person is not in the field and has not typed in it.
 - `clears`: a submit empties it once the action's outcome is ok.
 - event `submit`: the person pressed Return. It hears text: what the person typed.
-- plain form: its label, then > and its text or placeholder.
 
 ## button
 
@@ -97,7 +88,6 @@ A labelled button.
 - `label`, required: the button's text.
 - `look`: how strongly it draws: one of `plain`, `primary`, `quiet`, `danger`.
 - event `press`: the person pressed it.
-- plain form: the label in parentheses.
 
 ## form
 
@@ -106,7 +96,6 @@ Groups fields, checks and choices into one submit. It holds children.
 - `gap`: the room between its children: one of `none`, `small`, `normal`, `large`.
 - `submit`: the label of the form's submit button; leave out when a button inside submits the form.
 - event `submit`: the person submitted the form. It hears values: each input node's value under the form, by its id.
-- plain form: its children, each on its own line.
 
 ## choice
 
@@ -118,7 +107,6 @@ A question where the person picks one choice, or several with multiple.
 - `value`: the choice picked at first.
 - `recommended`: the choice marked as recommended.
 - event `change`: the person changed their pick. It hears value: the picked choice, or values when multiple is true.
-- plain form: its label, then numbered choices with (*) or [x] on picked ones.
 
 ## steps
 
@@ -126,14 +114,12 @@ Shows its children one item at a time, with progress, Keep/Skip keys (Enter, s, 
 
 - `submit`: the label of the send button on the summary step (Send answers by default).
 - event `submit`: the person sent their answers from the summary step. It hears items: each child's verdict (kept, skipped or unseen) and answers by child id; values: all input values by node id.
-- plain form: each child under a numbered 1/N..N/N header.
 
 ## facts
 
 Label and value pairs, aligned in two columns.
 
 - `rows`, required: pairs of [label, value] text.
-- plain form: each label: value on its own line.
 
 ## table
 
@@ -142,7 +128,6 @@ Rows of cells under column headings.
 - `caption`: an optional heading above the table.
 - `head`, required: the column headings.
 - `rows`, required: the rows, each a list of cell strings.
-- plain form: an aligned table of its headings and rows.
 
 ## media
 
@@ -151,4 +136,3 @@ A picture or an audio clip from a file path.
 - `src`, required: the path to a picture (PNG, JPEG, GIF, WebP, BMP, TIFF, SVG) or audio clip (MP3, WAV, OGG, FLAC, M4A, AAC).
 - `alt`: what the media shows, drawn when the file cannot be shown and in the plain form.
 - `caption`: a caption below the media.
-- plain form: [media: alt or src] and its caption.

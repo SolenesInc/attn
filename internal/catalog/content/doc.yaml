@@ -3,12 +3,12 @@
 groups:
   - name: doc
     usage: "<command>"
-    summary: "read, edit, patch or collaborate on a document, or query the JSON document store"
+    summary: "read, edit, patch, or collaborate on a document"
     map:
       rows:
-        - {need: "Read or edit docs", tools: [doc_read, doc_edit, doc_patch, doc_comment, doc_reply, doc_threads], references: [notebook]}
+        - {need: "Read or edit docs", tools: [doc_read, doc_edit, doc_comment], references: [notebook]}
     doc: |
-      Read, edit, patch, and discuss markdown or `.attndoc` documents — Notebook, local repository, or outpost. `read` works on both `.md` and `.attndoc` files; on `.attndoc`, `edit` and `patch` preserve untouched blocks and layout safely without hand-editing JSON. On `.md` files, `edit`, `comment`, `reply`, and `threads` require an active Collab invitation. The CLI group also serves the JSON document store subcommands (`define`, `put`, `get`, `query`, `count`, `watch`).
+      Read, edit, patch, and discuss `.md` or `.attndoc` documents. `doc_read` works on both; `doc_edit` and `doc_patch` edit `.attndoc` files directly without disturbing untouched blocks. On `.md` files, `doc_edit`, `doc_comment`, `doc_reply`, and `doc_threads` require an active Collab invitation.
     flags:
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
     sections:
@@ -17,13 +17,13 @@ groups:
 
 commands:
   - name: doc read
-    summary: read a markdown or attn doc as clean Markdown or block-annotated view
+    summary: read a markdown or attn doc as Markdown or with block IDs
     runs: home
     grant: full
     effect: read
     upfront: true
     doc: |
-      Reads an `.attndoc` or `.md` file and returns clean GitHub Flavored Markdown by default along with its canonical `stamp` for safe concurrent edits. Pass `blocks` to include block IDs and `<attn-block>` layout tags, or `section` to slice an `.attndoc` to a single heading section or block ID.
+      Reads an `.attndoc` or `.md` file as GitHub Flavored Markdown and returns its `stamp` for concurrent edits. Pass `blocks` to include block IDs and layout tags, or `section` to slice an `.attndoc` to one heading or block ID.
     args:
       - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the document path"}
       - {name: blocks, type: bool, required: false, cli: "--blocks", doc: "annotate .attndoc output with block IDs and layout tags"}
@@ -41,15 +41,15 @@ commands:
     effect: act
     upfront: true
     doc: |
-      Replaces the one place `old` appears in an `.attndoc` file or an invited Collab `.md` file. Verifies `stamp` when passed and previews without writing when `dry_run` is set. On `.attndoc`, the daemon maps the span to the minimal affected block(s), leaves untouched blocks byte-identical, and refuses silent deletion of rich blocks unless `allow_delete` is set. On invited Collab `.md`, `mode` and `note` control suggestion review cards under the Collab edit policy.
+      Replaces the one place `old` appears in an `.attndoc` file or an invited Collab `.md` file. Verifies `stamp` when passed and previews without writing when `dry_run` is set. On `.attndoc`, untouched blocks stay unchanged and deleting rich blocks is refused unless `allow_delete` is set. On invited Collab `.md`, `mode` and `note` control suggestion cards under the Collab edit policy.
     args:
       - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the document path"}
       - {name: old, type: text, required: true, cli: "--old", doc: "the passage to replace, exactly as the document holds it"}
       - {name: new, type: typed_text, required: true, cli: "--new", doc: "the replacement text; empty deletes the passage"}
       - {name: note, type: text, required: false, cli: "--note", doc: "short explanation of why (shown on Collab .md suggestion cards and .attndoc attribution)"}
       - {name: mode, type: text, required: false, cli: "--mode", doc: "Collab .md only: policy (default) or suggest to force a review card even under apply_all"}
-      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected canonical document stamp from `doc_read`"}
-      - {name: allow_delete, type: bool, required: false, cli: "--allow-delete", doc: ".attndoc only: allow deleting rich blocks (tables, columns, callouts, toggles, diagrams, images, raw_md)"}
+      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected document stamp from `doc_read`"}
+      - {name: allow_delete, type: bool, required: false, cli: "--allow-delete", doc: ".attndoc only: allow deleting rich blocks"}
       - {name: dry_run, type: bool, required: false, cli: "--dry-run", doc: "preview the planned edit without modifying the file"}
     result: DocEditResult
     receipt: [path, outcome, stamp, suggestion]
@@ -67,13 +67,12 @@ commands:
     runs: home
     grant: full
     effect: act
-    upfront: true
     doc: |
-      Applies a JSON array of targeted block operations directly to an `.attndoc` file, preserving untouched blocks byte-identically. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed, and previews without writing when `dry_run` is set.
+      Applies a JSON array of block operations to an `.attndoc` file without modifying untouched blocks. Supported `op` values: `replace` (`id`, `block` or `markdown`), `insert` (`parent`, `index`, `block` or `markdown`), `insert_after` (`after`, `block` or `markdown`), `delete` (`id`), `move` (`id`, `parent`, `index`), `set_attr` (`id`, `key`, `value`), `splice` (`id`, `at`, `del`, `ins`), `format` (`id`, `start`, `end`, `mark`, `mode` `add` or `remove`), `split` (`id`, `at`, `new_id`), and `join` (`target_id`, `source_id`). Refuses unknown keys and deleting rich blocks unless `allow_delete` is set, verifies `stamp` when passed, and previews without writing when `dry_run` is set.
     args:
       - {name: path, type: path, required: true, cli: pos, placeholder: "<file>", doc: "the .attndoc path"}
-      - {name: ops, type: text, required: true, cli: "--ops", doc: "JSON array of patch operations"}
-      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected canonical document stamp from `doc_read`"}
+      - {name: ops, type: patch_ops, required: true, cli: "--ops", doc: "JSON array of patch operations"}
+      - {name: stamp, type: text, required: false, cli: "--stamp", doc: "expected document stamp from `doc_read`"}
       - {name: allow_delete, type: bool, required: false, cli: "--allow-delete", doc: "allow deleting rich blocks"}
       - {name: dry_run, type: bool, required: false, cli: "--dry-run", doc: "preview the planned patch without modifying the file"}
     result: DocPatchResult
@@ -90,7 +89,6 @@ commands:
     runs: home
     grant: full
     effect: record
-    upfront: true
     doc: |
       Opens a two-way comment or question thread in the document's margin rail without writing any markup into the markdown file. Omit `quote` to attach an overall document note; otherwise `quote` must appear once in the document.
     args:
@@ -112,7 +110,6 @@ commands:
     runs: home
     grant: full
     effect: record
-    upfront: true
     doc: |
       Appends a reply to an existing discussion thread in a markdown document during an active Collab session. Pass `resolve` to mark the thread resolved alongside your reply.
     args:
@@ -133,7 +130,6 @@ commands:
     runs: home
     grant: full
     effect: read
-    upfront: true
     doc: |
       Returns the document's active collaboration policy, invited collaborators, and published discussion threads. Excludes resolved threads unless `include_resolved` is true, and never exposes the user's unsent draft messages.
     args:

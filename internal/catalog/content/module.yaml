@@ -6,9 +6,9 @@ groups:
     map:
       setting: modules_enabled
       rows:
-        - {need: "Change the sidebar or another module", tools: [module_guide]}
+        - {need: "Build or change a module (sidebar, title bar, tile)", tools: [module_guide]}
     doc: |
-      A module is a folder in your profile, declared by its `module.toml`, that adds screens, data, commands and programs to attn. `module_guide` says how to write or change one. A program runs at the home only once the person starts it with `module_start`. A version that changes only screens, data or commands leaves it running; one that changes its `[program.<name>]` entry or any file but `module.toml` and the screens' scripts stops it until the person starts it again. `module_run` hands one of the module's commands to its program and returns how the run ended: ok, refused with the program's reason, or unknown, with the program's reason or because the program ended before it answered. A module's data lives at the home, every Mac app showing the profile receives each change, and its screens read it as `<module>.<name>`. Edit the files in the module's folder, then `module_apply` checks the folder and makes it the version that runs, and every app showing the profile receives it. A refused apply names the reason, and the running version stays. attn keeps a numbered copy of each applied version, so `module_undo` makes the version before run again. Built-in modules, such as `sessions`, ship inside attn: `module_edit` copies one into your profile to change it, and `module_restore` drops the copy. Requires the experimental setting `modules_enabled`.
+      A module is a folder in your profile, declared by `module.toml`, that adds screens, data, commands, and programs to attn. Start with `module_guide`. Edit files in the module's folder, apply with `module_apply`, and revert with `module_undo` or `module_restore`. Requires the experimental setting `modules_enabled`.
     flags:
       - {name: profile, placeholder: "<name|id>", doc: "the modules of this profile; required outside attn when several profiles exist"}
       - {name: session, placeholder: "<id>", doc: "the session asking (defaults to the current session)"}
@@ -24,16 +24,16 @@ groups:
 
 commands:
   - name: module guide
-    summary: read how to write or change a module, and the types of what its screens read
+    summary: read how to write or change a module, its Luau screens, programs, types, or surfaces
     runs: here
     grant: any
     effect: read
     doc: |
-      Returns the module guide: how to change a module and go back, how a screen keeps a list in its own order and draws its rows, `module.toml`, a module's own data, and the `@rune/ui` elements a screen draws with. With `types`, returns the Luau types of the data a screen reads, such as a session, a desktop, a seed and a bed, and of the functions a screen calls. With `surface`, returns each kind of node a program's surface draws, with its props and events; it needs the experimental setting `surfaces_enabled`. Requires the experimental setting `modules_enabled`.
+      Returns the module guide overview, workflow, and `module.toml` reference. Pass `part` for a focused guide: `luau` (Luau screens and `@rune/ui`), `programs` (programs, JSON stdio protocol, and module data), `types` (Luau types and `attn.run` actions), or `surface` (program-driven surfaces and node kinds; requires `surfaces_enabled`). Requires the experimental setting `modules_enabled`.
     args:
-      - {name: part, type: name, cli: pos, placeholder: "types|surface", doc: "types, for the types of what a screen reads; surface, for the kinds of node a surface draws"}
+      - {name: part, type: name, cli: pos, placeholder: "luau|programs|types|surface", doc: "focused guide part: luau, programs, types, or surface"}
     errors:
-      - {code: not_found, fix: "Name the part types or surface, or leave the part out."}
+      - {code: not_found, fix: "Name luau, programs, types, or surface, or leave the part out."}
 
   - name: module ls
     summary: list this profile's modules and the version each runs
@@ -150,7 +150,7 @@ commands:
     effect: read
     anyone: true
     doc: |
-      Lists every program the running versions of this profile's modules declare: whether it runs, its process id, its restarts, when it starts next, how its last process ended, and the file that holds its standard error. A program the person never started is `stopped`; one whose `[program.<name>]` entry, or any file but `module.toml` and the screens' scripts, differs in the running version from the one it was started on is `changed` and stays stopped until the person starts it again; one that crashed too often is `parked`; one that starts on a call is `waiting` while no call is open.
+      Lists every program declared by the running versions of this profile's modules: its state (`stopped`, `changed` after a non-screen edit, `parked` after repeated crashes, `waiting` for an on-call program with no open call, or `running`), pid, restarts, next run time, last exit, and stderr log path.
     args:
       - {name: module, type: name, cli: pos, placeholder: "<module>", doc: "only this module's programs"}
     result: ModuleProgramsResult
@@ -164,7 +164,7 @@ commands:
     effect: act
     anyone: true
     doc: |
-      Starts a program the running version of the module declares, or every program it declares when no program is named, for the person: only a caller outside an agent session may start one. A program with `start = "always"` is kept running and restarted when it crashes, one with `start = "on-call"` runs a process only while a call for one of its commands is open, and one with `every` runs that often. It runs in a fresh copy of the applied version's files, so it keeps what it writes in its module's own folder, named in `ATTN_MODULE_FILES`. It runs again when the home restarts, until the person stops it or applies a version that changes what it runs from: its `[program.<name>]` entry, or any file but `module.toml` and the screens' Luau files, which are the `.luau` and `.luaurc` files no program's `run` names. A version that changes only screens, data or commands leaves it running. Returns each program it started, as `module_programs` lists them.
+      Starts one declared program of the running version, or all of them when `program` is omitted. Only a caller outside an agent session may start a program. `start = "always"` stays running and restarts on crash, `start = "on-call"` spawns per command call, and `every` runs periodically. Programs run in a fresh copy of the applied version and store durable files in `ATTN_MODULE_FILES`. Applying a version that changes only screens, data, or commands leaves running programs running; changing `[program.<name>]` or any non-screen file stops them until started again. Returns the started programs.
     args:
       - {name: module, type: name, required: true, cli: pos, placeholder: "<module>"}
       - {name: program, type: name, cli: pos, placeholder: "<program>", doc: "only this program; every program of the module by default"}

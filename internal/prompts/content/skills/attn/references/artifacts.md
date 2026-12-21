@@ -12,7 +12,7 @@ Do not start a local web server: the phone has no HTTP route to your machine, an
 attn artifact publish checkout.html --name checkout-flow --states cart,paid
 ```
 
-The command prints the artifact's address, such as `attn://artifact/art-7k3f9m`, and an address on your machine, `http://<id>.localhost:<port>/`. Open that address in a browser on your machine, or fetch it with `curl`, to look at what the user will see. An artifact's name is unique within its owner: the seed you tend, or your session when you tend none. In the Mac app, the user can ⌘-click the `attn://artifact/` address in your conversation to open the artifact in a tile beside it.
+The command prints the artifact's address, such as `attn://artifact/art-7k3f9m`, and an address on your machine, `http://<id>.localhost:<port>/`. Open that address in a browser on your machine, or fetch it with `curl`, to look at what the user will see. An artifact's name is unique within its owner: the seed you tend, or your session when you tend none. Link `attn://artifact/<id>` in an ask so it opens on Mac, Linux, and phone; in a Mac terminal reply, the bare address is also clickable and opens in a tile beside the conversation.
 
 An artifact opens on a phone screen (such as 390 px wide) as well as on a computer screen, so make it work well at both widths with readable text. Give every keyboard action a button or control in the artifact so the user can tap it on a phone. Pass `--width <px>` only for an artifact that cannot reflow to 390 px: the phone then shrinks the whole page to fit, shrinking body text with it.
 

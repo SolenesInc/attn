@@ -38,8 +38,8 @@ commands:
       Adds a member to your profile. Its home is crew/<name>/ in the profile's Notebook (crew/<name>-2/ when that folder is taken) and starts with an empty CHARTER.md, which the member writes with you in its first session.
     args:
       - {name: name, type: name, required: true, cli: pos, doc: "the new member's name, unique in its profile"}
-      - {name: agent, type: name, required: true, cli: "--agent", doc: "the harness the member's days run on, in a terminal unless --chat"}
-      - {name: chat, type: bool, cli: "--chat", doc: "the member's days run in a chat"}
+      - {name: agent, type: name, required: true, cli: "--agent", doc: "the harness the member's sessions run on, in a terminal unless --chat"}
+      - {name: chat, type: bool, cli: "--chat", doc: "the member's sessions run in a chat"}
     result: CrewMember
     receipt: [id, name, home_dir, charter_path, revision, resolved_agent, resolved_model, resolved_effort]
     examples:
@@ -51,7 +51,7 @@ commands:
     grant: full
     effect: act
     doc: |
-      Starts a session using the member's saved launch settings, on its chosen desktop in the member's profile, without moving your focus. Asked from an agent of another profile, it refuses. The session's opening includes its charter location, latest handoff, home instructions, held seeds with handoff notes, and ready counts for their plots. `agent` overrides the harness for this session. If the member is in session, it returns that session.
+      Starts a session using the member's saved launch settings, on its chosen desktop in the member's profile, without moving your focus. Asked from an agent of another profile, it refuses. The session's opening includes its charter location, latest letter, home instructions, claimed seeds with handoff notes, and ready counts for their plots. `agent` overrides the harness for this session. If the member is in session, it returns that session.
     args:
       - {name: member, type: member, required: true, cli: pos}
       - {name: agent, type: name, cli: "--agent", doc: "the harness for this session only, in a terminal unless --chat"}
@@ -59,12 +59,12 @@ commands:
     result: CrewStartResult
 
   - name: crew close
-    summary: ask a member to write a handoff and close
+    summary: ask a member to file a letter and close
     runs: home
     grant: full
     effect: act
     doc: |
-      Asks the member to write a handoff and close with `handoff`. The member closes its own session. Does nothing if it is between sessions.
+      Asks the member to file a letter and close with `handoff`. The member closes its own session. Does nothing if it is between sessions.
     args:
       - {name: member, type: member, required: true, cli: pos}
     result: CrewCloseResult
@@ -75,7 +75,7 @@ commands:
     grant: full
     effect: read
     doc: |
-      Prints the orientation your crew session started with, read fresh: identity, charter, latest letter and held seeds. Run it when your conversation starts empty, as after /clear or /new. A session that is not a crew member's gets no member and no guidance.
+      Prints the orientation your crew session started with, read fresh: identity, charter, latest letter and claimed seeds. Run it when your conversation starts empty, as after /clear or /new. A session that is not a crew member's gets no member and no guidance.
     result: CrewPrimeResult
 
   - name: crew apply
@@ -103,8 +103,8 @@ commands:
     args:
       - {name: member, type: member, required: true, cli: pos}
       - {name: cwd, type: clearable, cli: "--cwd", placeholder: "<dir>", doc: "the working directory; empty returns the member to its home"}
-      - {name: agent, type: clearable, cli: "--agent", placeholder: "<name>", doc: "the harness the member's days run on, in a terminal unless --chat; a member always has one, so empty is refused"}
-      - {name: chat, type: bool, cli: "--chat", doc: "the member's days run in a chat"}
+      - {name: agent, type: clearable, cli: "--agent", placeholder: "<name>", doc: "the harness the member's sessions run on, in a terminal unless --chat; a member always has one, so empty is refused"}
+      - {name: chat, type: bool, cli: "--chat", doc: "the member's sessions run in a chat"}
       - {name: model, type: clearable, cli: "--model", placeholder: "<name>", doc: "the model; empty restores the default"}
       - {name: effort, type: clearable, cli: "--effort", placeholder: "<level>", doc: "the effort; empty restores the harness default"}
       - {name: launch_desktop, type: desktop, cli: "--launch-desktop"}

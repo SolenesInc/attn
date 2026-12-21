@@ -905,9 +905,25 @@
                     "source": "content/agent-trust.md"
                   },
                   {
-                    "kind": "text",
-                    "id": "session.file-paths",
-                    "source": "content/session/file-paths.md"
+                    "kind": "choose",
+                    "condition": {
+                      "field": {
+                        "name": "chat_session",
+                        "kind": "flag",
+                        "description": "The session runs in a chat tile rather than a terminal."
+                      },
+                      "test": "enabled"
+                    },
+                    "children": [
+                      {
+                        "kind": "compose"
+                      },
+                      {
+                        "kind": "text",
+                        "id": "session.file-paths",
+                        "source": "content/session/file-paths.md"
+                      }
+                    ]
                   },
                   {
                     "kind": "text",
@@ -12775,5 +12791,5 @@
       ]
     }
   ],
-  "definitions_hash": "7ed2181f2377ccf602b4eebcd4e993ba7c78a5c8694352cfa55166c412205662"
+  "definitions_hash": "93c12eefa7629807edab64063ca03d2f4e0a0dd68a281316ace9830f5a473d62"
 }

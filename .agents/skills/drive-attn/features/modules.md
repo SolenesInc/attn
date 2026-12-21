@@ -14,7 +14,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 - `module-commands`: `attn module ls|show|new|edit|apply|undo|restore|remove`, each script checked by `attn-module-check` before the app receives it.
 - `app-data`: on the desktop, `attn.shown`, `attn.crew`, `attn.bots`, `attn.chats` (each chat's harness, model, effort and display label), `attn.harnesses`, `attn.runs`, `attn.keys`, `attn.notifications`, `attn.phones` and `attn.programs` (`module_screen_programs_wire_test.go`).
-- `module-guide`: `attn module guide` teaches agents to write or change a module. `attn module guide types` gives the Luau types of what a screen reads: `internal/modules/attn.d.luau`, which also lists every list attn feeds a screen, and `Session` reflected from `protocol.Session`.
+- `module-guide`: `attn module guide` returns the module overview, workflow, and `module.toml` reference; `luau`, `programs`, `types`, and `surface` return focused parts (`types` combines `internal/modules/attn.d.luau` with `Session` reflected from `protocol.Session`).
 - `sidebar-place`: the per-profile setting `sidebar.screen` (`<module>/<screen>`, empty for attn's own) puts a `sidebar` screen in place of the attention queue flow's sidebar; the desktop flow keeps attn's own sidebar and offers no palette switch, and the screen keeps its state there. Test: `modules.rs` `the_sidebar_screen_replaces_the_queue_flows_sidebar_alone…`.
 - `title-bar-place`: a `title-bar` screen draws in the title bar `at` `start` (after attn's own tools), `end` (before attn's own panels, the default) or `middle`. A `middle` screen stands in for attn's attention queue bar only while its module fills the sidebar place, in the queue flow, with the sidebar hidden; otherwise attn's own bar shows.
 - `tile-place`: a `module` tile (params `{"module","screen","subject"?}`) shows a `tile` or `sidebar` screen on a desktop. `attn.subject()` reads the subject the tile was opened for, kept for the tile's life; `attn.run("module.showScreen", {screen, module?, subject?})` goes to the tile of that screen and subject or docks one, so each subject has a tile of its own. Test: `module_subjects.rs`.
@@ -63,7 +63,7 @@ the daemon sends the app no module, the app shows attn's own sidebar, and a
 
 ### Agents
 
-- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Change the sidebar or another module" (MCP instructions and the CLI launch map, both behind `modules_enabled`) points to `module guide`.
+- `attn module ...` (`internal/catalog/content/module.yaml`; MCP tools `module_*`). The attn map's row "Build or change a module (sidebar, title bar, tile)" in MCP instructions and "Build or change an attn module (sidebar, title bar, or tile app)" in the CLI launch map (both behind `modules_enabled`) point to `module guide`.
 - `attn surface ...` (`internal/catalog/content/surface.yaml`; MCP tools `surface_*`). The attn map's row "Show a one-task surface" in MCP instructions and "Show the user a surface for one task (forms, items one by one, tables, facts, media, or a live script), inspect it, or read answers" in the CLI launch map (both behind `surfaces_enabled`) point to `surface guide`.
 
 ### Triggers

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "chat-session",
+  "description": "Chat session with attn tools, omitting terminal-only file path guidance.",
+  "recipient": "session",
+  "event": "launch",
+  "values": {
+    "agent_tools": "true",
+    "asks_enabled": "true",
+    "chat_session": "true",
+    "garden_available": "true"
+  }
+}

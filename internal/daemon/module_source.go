@@ -71,15 +71,19 @@ func (d *Daemon) runModuleGuide(_ context.Context, _ command.Caller, a command.M
 	switch a.Part {
 	case "":
 		return command.Teaching(modules.Guide()), nil
+	case "luau":
+		return command.Teaching(modules.LuauGuide()), nil
+	case "programs":
+		return command.Teaching(modules.ProgramsGuide()), nil
 	case "types":
 		return command.Teaching(modules.Types()), nil
 	case "surface":
 		if !d.on(setting.SurfacesEnabled) {
 			return nil, setting.SurfacesEnabled.Refusal()
 		}
-		return command.Teaching(surface.Reference()), nil
+		return command.Teaching(modules.SurfaceGuide() + "\n" + surface.Reference()), nil
 	default:
-		return nil, command.Refuse(modules.CodeNotFound, "the module guide has no part %s, only types and surface", a.Part)
+		return nil, command.Refuse(modules.CodeNotFound, "the module guide has no part %s, only luau, programs, types and surface", a.Part)
 	}
 }
 

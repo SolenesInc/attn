@@ -29,8 +29,11 @@ Report a finding only when all of these hold:
     security hole, or blocks a release.
   - P1: a real bug on a path users or agents take; a new layer, option,
     fallback, cache or copy of state that no current requirement needs,
-    including code that nothing uses and nothing explains; weakening a test to
-    silence a flake (widening assertions to accept a broken state, adding
+    including code that nothing uses and nothing explains; unactionable prose,
+    duplicated instructions, or behavior steering without an eval receipt or
+    explicit user waiver added to product prompts, tool descriptions, or
+    embedded agent guides (`cmd/prompt-editor/authoring.md`); weakening a test
+    to silence a flake (widening assertions to accept a broken state, adding
     retries, or raising timeouts); or a slice that moves away from its plan or
     that a later slice will have to undo.
 

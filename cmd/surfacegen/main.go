@@ -206,11 +206,11 @@ func luauTypes() string {
 
 func reference() string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "<!-- %s -->\n\n# Surface kinds\n\nA node of a surface names its kind in `k` and its props in `p`. attn draws each kind in its own look, in both themes. Where nothing can draw a surface, each kind has a plain form: the text it prints as, listed under the kind. Every kind also takes these props:\n\n", header)
+	fmt.Fprintf(&out, "<!-- %s -->\n\n# Surface kinds\n\nA node names its kind in `k` and its props in `p`. Every kind also takes these common props:\n\n", header)
 	for _, prop := range catalog.Common {
 		fmt.Fprintf(&out, "- `%s`: %s.\n", prop.Name, prop.Doc)
 	}
-	fmt.Fprintf(&out, "\nA drop's action hears %s. A key's action hears %s.\n\nA kind's events each run the action named for it in `actions`, such as `\"actions\": {\"submit\": \"add\"}`. attn sends the action to the program with the node's id and the event's fields. Until the program answers, the node shows that it is busy and ignores another press. If the program refuses, or its outcome is unknown, attn puts back what the person did and shows the reason at the node.\n\nTones: %s.\n", catalog.DropFields, catalog.KeyFields, "`"+strings.Join(catalog.Tones, "`, `")+"`")
+	fmt.Fprintf(&out, "\nA drop's action hears %s. A key's action hears %s.\n\nBind node events in `actions`, such as `\"actions\": {\"submit\": \"add\"}`. attn sends the action with the node's `id` and the event's fields, marks the node busy until the call answers, and reverts the change showing `reason` on `refused` or `unknown`.\n\nTones: %s.\n", catalog.DropFields, catalog.KeyFields, "`"+strings.Join(catalog.Tones, "`, `")+"`")
 	for _, kind := range catalog.Kinds {
 		fmt.Fprintf(&out, "\n## %s\n\n%s", kind.Name, kind.Summary)
 		if kind.Children {
@@ -235,7 +235,6 @@ func reference() string {
 			}
 			fmt.Fprintf(&out, "- event `%s`: %s.%s\n", event.Name, event.Doc, fields)
 		}
-		fmt.Fprintf(&out, "- plain form: %s.\n", kind.Plain)
 	}
 	return out.String()
 }

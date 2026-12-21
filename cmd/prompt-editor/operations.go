@@ -71,6 +71,8 @@ func (e *editor) operation(ctx context.Context, q operationRequest) (any, error)
 	switch q.Op {
 	case "authoring":
 		return map[string]any{"guide": "docs/internal/prompt-authoring.md", "workflow": authoringWorkflow}, nil
+	case "surfaces":
+		return e.surfacesReport(ctx, q.Base)
 	case "refresh":
 		return e.refresh(ctx)
 	case "scenarios":
