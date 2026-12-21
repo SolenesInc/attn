@@ -1,0 +1,1 @@
+Agents and scripts outside a module can now open one-task surfaces beside a session (`attn surface open|read|shot|press|ls|close|guide`), step through items one at a time (`steps`), submit forms to the session's inbox, link surfaces beside asks (`attn://surface/<id>`), and print the plain form outside attn — all behind `surfaces_enabled` (off by default).
