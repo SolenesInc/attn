@@ -11,7 +11,7 @@ import (
 )
 
 func TestBuiltinIconsAreTheIconsTheMacAppDrawsByName(t *testing.T) {
-	source, err := os.ReadFile("../../native/crates/attn-app/src/desktop/role_icon.rs")
+	source, err := os.ReadFile("../../native/crates/attn-ui/src/icon.rs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestBuiltinIconsAreTheIconsTheMacAppDrawsByName(t *testing.T) {
 		drawn = append(drawn, string(match[1]))
 	}
 	if !slices.Equal(drawn, BuiltinIcons) {
-		t.Errorf("role_icon.rs draws %q, BuiltinIcons names %q", drawn, BuiltinIcons)
+		t.Errorf("attn-ui/src/icon.rs draws %q, BuiltinIcons names %q", drawn, BuiltinIcons)
 	}
 }
 

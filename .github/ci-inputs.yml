@@ -54,6 +54,7 @@ generated:
 daemon:
   - 'native/**'
   - '!native/crates/attn-app/prompts/**'
+  - '!native/crates/attn-ui/src/icon.rs'
   - 'mobile/**'
   - 'app/**'
   - 'lint/**'
@@ -70,7 +71,6 @@ mobile:
   - 'internal/**'
   - 'testhistory/**'
   - '!internal/cloudlink/testdata/**'
-  - '!native/crates/attn-app/src/desktop/role_icon.rs'
   - '!native/crates/attn-ui/src/icon.rs'
   - 'cli/**'
   - 'pty-host/**'
