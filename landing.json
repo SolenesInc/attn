@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0270155a75a58363a2627e4aecfcc56e10e6902e",
+  "head": "247f87c8a05ecd284d312a0e6d97d440da44bf29",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 384.448,
+    "ranOn": "90a19f51ad6378d2f1b7947fc8cb4bd21b42017c"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestReloadingOneSharedTerminalKeepsTheOthersPendingConversation",
+    "owner": "s-mdwgan"
+  },
+  "noMediaReason": "tests and daemon timers; nothing visible changes",
+  "recordings": []
+}
