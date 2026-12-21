@@ -1,0 +1,1 @@
+Point `TestBuiltinIconsAreTheIconsTheMacAppDrawsByName` at `native/crates/attn-ui/src/icon.rs` where `c4660dafa` moved the shared `ROLES` icon table, and keep that file in CI's `daemon` inputs (dropping the stale `role_icon.rs` entry from `mobile`) so CI re-runs the test whenever the role icons change.
