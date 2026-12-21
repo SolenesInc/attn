@@ -1,0 +1,1 @@
+Add the Experimental `codex_chat_background_compaction_enabled` flag: when on, Codex chats start `codex-acp` with `CODEX_CONFIG` enabling `async_compaction` at 85% and `suppress_unstable_features_warning`, and show the context meter's auto-compact tick at 85% of the resolved window instead of 90%.
