@@ -203,8 +203,11 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 		c.answered(turn, model, answer)
 		if answer.Idle {
 			asked.Prompt = IdlePrompt
-			if _, err := c.headless(asked); err != nil {
+			idleAnswer, err := c.headless(asked)
+			if err != nil {
 				fmt.Fprintln(os.Stderr, "fake claude:", err)
+			} else if idleAnswer.BackgroundTasks != nil {
+				c.write(c.backgroundTasks(*idleAnswer.BackgroundTasks))
 			}
 		}
 	}()
@@ -298,7 +301,12 @@ func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswe
 		"message": map[string]any{"id": id, "role": "assistant", "type": "message", "model": model, "content": []any{map[string]any{"type": "text", "text": answer.Text}}}}
 	result := c.result(false, answer.Text)
 	if answer.Used == 0 {
-		c.write(assistant, result, claudeIdle())
+		lines := []any{assistant}
+		if answer.BackgroundTasks != nil {
+			lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
+		}
+		lines = append(lines, result, claudeIdle())
+		c.write(lines...)
 		return
 	}
 	usage := map[string]any{"input_tokens": answer.Used}
@@ -323,7 +331,20 @@ func (c *chatClaude) answered(turn *chatTurn, model string, answer headlessAnswe
 	started := map[string]any{"type": "stream_event", "session_id": c.session, "parent_tool_use_id": nil,
 		"event": map[string]any{"type": "message_start", "message": map[string]any{"id": id, "usage": usage}}}
 	result["modelUsage"] = map[string]any{cmp.Or(model, ClaudeDefaultModel): map[string]any{"contextWindow": ClaudeContextWindow}}
-	c.write(started, assistant, result, claudeIdle())
+	lines := []any{started, assistant}
+	if answer.BackgroundTasks != nil {
+		lines = append(lines, c.backgroundTasks(*answer.BackgroundTasks))
+	}
+	lines = append(lines, result, claudeIdle())
+	c.write(lines...)
+}
+
+func (c *chatClaude) backgroundTasks(ids []string) map[string]any {
+	tasks := make([]any, 0, len(ids))
+	for _, id := range ids {
+		tasks = append(tasks, map[string]any{"task_id": id, "task_type": "local_agent", "description": "background task"})
+	}
+	return map[string]any{"type": "system", "subtype": "background_tasks_changed", "session_id": c.session, "tasks": tasks}
 }
 
 func (c *chatClaude) interrupt() {

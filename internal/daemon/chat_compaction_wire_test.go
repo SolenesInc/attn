@@ -961,3 +961,139 @@ func TestAnACPChatAndAChatSwitchedFromClaudeToACPStayUncompacted(t *testing.T) {
 		t.Fatalf("switched chat wrote compaction lines %q, want none", lines)
 	}
 }
+
+func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCompacting(t *testing.T) {
+	t.Run("stored_input", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		setSetting(t, app, "chat_idle_compaction_enabled", "true")
+		session := claudeChatFake().idle(t, w, app)
+
+		mark := sendToChat(t, app, session, "fill-1", "fill context")
+		w.HeadlessTask().AnswerWithCache("filled", 250_000, 5*time.Minute)
+		turnEnded(app, session, mark)
+		w.awaitArmed(harness.ChatCompactTimer)
+
+		committing := w.PauseAt(pausepoint.StreamJSONBatchCommitting)
+		mark = sendToChat(t, app, session, "stored-1", "waiting message")
+		committing.Await()
+
+		setSetting(t, app, "chat_idle_compaction", "never")
+		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		w.advance(3*time.Minute + 30*time.Second)
+		committing.Release()
+
+		next := w.HeadlessTask()
+		if next.Prompt != "waiting message" {
+			t.Fatalf("with a stored input past the due time Claude got %q, want \"waiting message\"", next.Prompt)
+		}
+		next.Answer("got stored")
+		turnEnded(app, session, mark)
+
+		mark = sendToChat(t, app, session, "after-stored", "after stored")
+		after := w.HeadlessTask()
+		if after.Prompt != "after stored" {
+			t.Fatalf("after the stored input ran Claude got %q, want \"after stored\" without an idle /compact", after.Prompt)
+		}
+		after.Answer("done")
+		turnEnded(app, session, mark)
+
+		if lines := compactionLines(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows); len(lines) != 0 {
+			t.Fatalf("chat with a stored input wrote compaction lines %q, want none", lines)
+		}
+	})
+
+	t.Run("waiting_approval", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		setSetting(t, app, "chat_idle_compaction_enabled", "true")
+		session := claudeChatFake().idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+
+		mark := sendToChat(t, app, session, "fill-1", "fill context")
+		w.HeadlessTask().AnswerWithCache("filled", 250_000, 5*time.Minute)
+		turnEnded(app, session, mark)
+		w.awaitArmed(harness.ChatCompactTimer)
+
+		asking := sendToChat(t, app, session, "ask-1", "run rm -rf build")
+		w.HeadlessTask().AskToUse(fakeagent.ToolAsk{Name: "Bash", Input: map[string]any{"command": "rm -rf build"}, Reason: autoModeReason})
+		call := screen.awaitRow(func(r chatRow) bool {
+			return r.Tag == "call" && r.Approval != nil && r.Approval.State == "waiting"
+		})
+		testworld.AwaitSessionSince(app, asking, session, func(s protocol.Session) bool { return s.State == protocol.SessionStatePendingApproval })
+
+		setSetting(t, app, "chat_idle_compaction", "never")
+		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		w.advance(3*time.Minute + 30*time.Second)
+
+		requireTalked(t, "approve", approve(t, app, session, call.ID, "approve-1", "now", ""))
+		perm := w.HeadlessTask()
+		if !strings.HasPrefix(perm.Prompt, fakeagent.PermissionPrompt) {
+			t.Fatalf("while approval waited Claude got %q, want %q", perm.Prompt, fakeagent.PermissionPrompt)
+		}
+		perm.Answer("cleaned")
+		turnEnded(app, session, asking)
+
+		mark = sendToChat(t, app, session, "after-approval", "continue")
+		follow := w.HeadlessTask()
+		if follow.Prompt != "continue" {
+			t.Fatalf("after approval Claude got %q, want \"continue\" without idle /compact", follow.Prompt)
+		}
+		follow.Answer("done")
+		turnEnded(app, session, mark)
+
+		if lines := compactionLines(readChatRows(t, app, protocol.ChatRowsMessage{SessionID: protocol.SessionID(session)}).Rows); len(lines) != 0 {
+			t.Fatalf("chat with a waiting approval wrote compaction lines %q, want none", lines)
+		}
+	})
+
+	t.Run("running_background_task", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude)
+		app := w.App()
+		setSetting(t, app, "chat_idle_compaction_enabled", "true")
+		session := claudeChatFake().idle(t, w, app)
+		screen := watchChat(t, app, session, "screen-1", nil)
+		screen.next()
+
+		mark := sendToChat(t, app, session, "fill-1", "start background work")
+		w.HeadlessTask().AnswerWithCacheThenIdle("started bg", 250_000, 5*time.Minute, "bg-1")
+		turnEnded(app, session, mark)
+
+		idleTask := w.HeadlessTask()
+		if idleTask.Prompt != fakeagent.IdlePrompt {
+			t.Fatalf("expected fake Claude idle task %q, got %q", fakeagent.IdlePrompt, idleTask.Prompt)
+		}
+
+		setSetting(t, app, "chat_idle_compaction", "never")
+		setSetting(t, app, "chat_idle_compaction", "before_cache_expires")
+		w.advance(3*time.Minute + 30*time.Second)
+
+		idleTask.SetBackgroundTasks("bg-1")
+		mark = sendToChat(t, app, session, "check-bg", "check while bg runs")
+		check := w.HeadlessTask()
+		if check.Prompt != "check while bg runs" {
+			t.Fatalf("while a background task ran past the due time Claude got %q, want \"check while bg runs\" without idle /compact", check.Prompt)
+		}
+		check.AnswerWithCacheThenIdle("still running bg", 250_000, 5*time.Minute, "bg-1")
+		turnEnded(app, session, mark)
+
+		idleTask2 := w.HeadlessTask()
+		if idleTask2.Prompt != fakeagent.IdlePrompt {
+			t.Fatalf("expected second fake Claude idle task %q, got %q", fakeagent.IdlePrompt, idleTask2.Prompt)
+		}
+		w.advance(3*time.Minute + 30*time.Second)
+
+		idleTask2.SetBackgroundTasks()
+		compact := w.HeadlessTask()
+		if compact.Prompt != "/compact" || compact.Composed {
+			t.Fatalf("once the background task finished Claude got %q (composed=%v), want uncomposed \"/compact\"", compact.Prompt, compact.Composed)
+		}
+		compact.StartCompacting()
+		w.HeadlessTask().Compacted(250_000, 15_000)
+		w.HeadlessTask().Answer("")
+		screen.awaitRow(func(r chatRow) bool {
+			return r.Tag == "notice" && r.Text == "Compacted while idle · 250k → 15k tokens"
+		})
+	})
+}

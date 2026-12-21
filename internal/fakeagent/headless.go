@@ -46,10 +46,11 @@ type headlessAnswer struct {
 	Tool    json.RawMessage `json:"tool,omitempty"`
 	Ask     *ToolAsk        `json:"ask,omitempty"`
 	// Used is the tokens the turn's last call holds of ClaudeContextWindow.
-	Used       int64             `json:"used,omitempty"`
-	CacheTTL   time.Duration     `json:"cache_ttl,omitempty"`
-	Compaction *claudeCompaction `json:"compaction,omitempty"`
-	Idle       bool              `json:"idle,omitempty"`
+	Used            int64             `json:"used,omitempty"`
+	CacheTTL        time.Duration     `json:"cache_ttl,omitempty"`
+	Compaction      *claudeCompaction `json:"compaction,omitempty"`
+	BackgroundTasks *[]string         `json:"background_tasks,omitempty"`
+	Idle            bool              `json:"idle,omitempty"`
 }
 
 type claudeCompaction struct {
@@ -123,6 +124,24 @@ func (task *HeadlessTask) AnswerWithContext(text string, used int64) {
 // cache of ttl (time.Hour for 1h, 5*time.Minute for 5m), as Claude Code reports cache_creation in message_start.
 func (task *HeadlessTask) AnswerWithCache(text string, used int64, ttl time.Duration) {
 	task.answer <- headlessAnswer{Text: text, Used: used, CacheTTL: ttl}
+}
+
+// AnswerWithCacheThenIdle answers with used tokens and a cache of ttl, optionally reporting running background tasks
+// before the result, and then runs one IdlePrompt task with no turn open.
+func (task *HeadlessTask) AnswerWithCacheThenIdle(text string, used int64, ttl time.Duration, backgroundTasks ...string) {
+	ans := headlessAnswer{Text: text, Used: used, CacheTTL: ttl, Idle: true}
+	if len(backgroundTasks) > 0 {
+		ids := append([]string(nil), backgroundTasks...)
+		ans.BackgroundTasks = &ids
+	}
+	task.answer <- ans
+}
+
+// SetBackgroundTasks writes Claude Code's system/background_tasks_changed frame with ids (empty to clear all running
+// background tasks) and ends an IdlePrompt task.
+func (task *HeadlessTask) SetBackgroundTasks(ids ...string) {
+	list := append([]string{}, ids...)
+	task.answer <- headlessAnswer{BackgroundTasks: &list}
 }
 
 // AnswerThenIdle answers, and once the turn has ended runs one more headless task, IdlePrompt, with no turn open.
