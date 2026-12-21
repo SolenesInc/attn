@@ -1,0 +1,1 @@
+Close Stage 1 Tier 1 P0/P1 defects across daemon monitors, headless bot/plugin reconciliation, ACP/chat lifecycle, home-move fencing and split-DB migrations, checkout lease coverage, and live-doc/attndoc OT durability and typing preservation.
