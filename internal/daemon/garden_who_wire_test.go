@@ -7,6 +7,7 @@ import (
 
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
 )
@@ -95,6 +96,7 @@ func TestTendingForAnUnknownNameIsRefused(t *testing.T) {
 
 func TestSessionCloseAndReopenRefreshItsGardenClaim(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
+	respawned := w.PauseAt(pausepoint.SessionRespawned)
 	app, cli := w.App(), w.Client()
 	id := w.Spawn(app, fakeagent.Codex, w.Path("worker"))
 	run := w.Launched(id)
@@ -117,11 +119,18 @@ func TestSessionCloseAndReopenRefreshItsGardenClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitClaim(false)
-	if _, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id), Action: string(protocol.SessionReopenActionReopen)}); err != nil {
+	reopened := make(chan error, 1)
+	go func() {
+		_, err := cli.SessionReopen(client.SessionReopenOptions{SessionID: protocol.SessionID(id), Action: string(protocol.SessionReopenActionReopen)})
+		reopened <- err
+	}()
+	respawned.Await()
+	awaitClaim(true)
+	respawned.Release()
+	if err := <-reopened; err != nil {
 		t.Fatal(err)
 	}
 	w.Launched(id)
-	awaitClaim(true)
 }
 
 func TestAnExitedTenderKeepsSeedBellsUntilItsAgentResumes(t *testing.T) {

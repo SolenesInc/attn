@@ -589,7 +589,7 @@ func (c *sessionLifecycleCoordinator) launchingSet() map[protocol.SessionID]bool
 	defer c.mu.Unlock()
 	var out map[protocol.SessionID]bool
 	for id, entry := range c.entries {
-		if entry.phase == sessionPhaseLaunching || (entry.launch != nil && !entry.launch.attached) {
+		if entry.phase == sessionPhaseLaunching {
 			if out == nil {
 				out = make(map[protocol.SessionID]bool)
 			}

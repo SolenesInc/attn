@@ -793,6 +793,7 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	}
 	if req.existingSession != nil && plan.spawnOpts.ID != "" {
 		d.publishFact(FactSessionRespawned, string(session.ID), ptyRespawn{Terminal: string(plan.spawnOpts.ID)})
+		pausepoint.At(pausepoint.SessionRespawned)
 	}
 	d.recordRecentLocation(session.ProfileID, protocol.Deref(msg.Host), req.cwd)
 	return &spawnOutcome{}

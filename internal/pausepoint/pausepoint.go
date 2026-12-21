@@ -99,6 +99,7 @@ const (
 	SessionCloseReleased           = "session-close-released"
 	SessionExitObserved            = "session-process-exit-observed"
 	AgentTerminalStarted           = "agent-terminal-started"
+	SessionRespawned               = "session-respawned"
 	ServerFeedBaselined            = "server-feed-baselined"
 	ServerSubagentFeedBaselined    = "server-subagent-feed-baselined"
 	TerminalStarting               = "terminal-starting"
