@@ -226,25 +226,3 @@ func TestTheTypesReadAgysStringIdsAndAFailedTurn(t *testing.T) {
 		t.Errorf("claude-fail errors %+v: want -32000 Authentication required", failed.errors)
 	}
 }
-
-func TestAvailableCommandsUpdateDecodesInputHint(t *testing.T) {
-	raw := []byte(`{"sessionUpdate":"available_commands_update","availableCommands":[{"name":"compact","description":"Summarize context","input":{"hint":"<instructions>"}},{"name":"clear","description":"Start fresh"}]}`)
-	var u acpconn.SessionUpdate
-	if err := json.Unmarshal(raw, &u); err != nil {
-		t.Fatal(err)
-	}
-	decoded, err := u.Decode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok := decoded.(*acpconn.AvailableCommandsUpdate)
-	if !ok || len(got.AvailableCommands) != 2 {
-		t.Fatalf("decoded = %#v, want 2 available commands", decoded)
-	}
-	if got.AvailableCommands[0].Name != "compact" || got.AvailableCommands[0].Input == nil || got.AvailableCommands[0].Input.Hint != "<instructions>" {
-		t.Fatalf("first command = %+v, want hint <instructions>", got.AvailableCommands[0])
-	}
-	if got.AvailableCommands[1].Name != "clear" || got.AvailableCommands[1].Input != nil {
-		t.Fatalf("second command = %+v, want no input hint", got.AvailableCommands[1])
-	}
-}

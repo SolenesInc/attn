@@ -1107,13 +1107,15 @@ func mergeCall(c *chatlog.Call, u *acpconn.ToolCall, at int64) {
 			c.Status = chatlog.CallRunning
 		}
 	}
+	firstLine := c.Output.FirstLine
+	if c.Tool == chatlog.ToolRead && len(u.Locations) > 0 && u.Locations[0].Line != nil && *u.Locations[0].Line > 0 {
+		firstLine = *u.Locations[0].Line
+	}
 	text, diff := contentOf(u.Content)
 	if text != "" {
 		c.Output = chat.Bound(text, c.Tool == chatlog.ToolExecute)
-		if c.Tool == chatlog.ToolRead && len(u.Locations) > 0 && u.Locations[0].Line != nil && *u.Locations[0].Line > 0 {
-			c.Output.FirstLine = *u.Locations[0].Line
-		}
 	}
+	c.Output.FirstLine = firstLine
 	if diff != nil {
 		c.Diff = diff
 	}

@@ -1460,11 +1460,7 @@ fn composer_keys(
     {
         return true;
     }
-    if ev.mods.ctrl
-        && !ev.mods.alt
-        && !ev.mods.shift
-        && matches!(&ev.key, Key::Text(s) if s.eq_ignore_ascii_case("r"))
-    {
+    if chord("ctrl+r").matches(ev) {
         return open_history_popover(state, pane, session, tx);
     }
     if chord(CODE_MARK_CHORD).matches(ev) {
@@ -1496,13 +1492,17 @@ fn composer_keys(
                     let talk = talk_of(state, session);
                     let len = slash_names.len();
                     talk.slash_index = (talk.slash_index + len - 1) % len;
+                    let idx = talk.slash_index;
                     changed(state);
+                    tx.scroll_into_view(format!("tile.{pane}.chat.commands.item.{idx}"));
                     return true;
                 }
                 Key::Down => {
                     let talk = talk_of(state, session);
                     talk.slash_index = (talk.slash_index + 1) % slash_names.len();
+                    let idx = talk.slash_index;
                     changed(state);
+                    tx.scroll_into_view(format!("tile.{pane}.chat.commands.item.{idx}"));
                     return true;
                 }
                 Key::Tab | Key::Enter => {

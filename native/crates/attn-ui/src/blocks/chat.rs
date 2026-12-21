@@ -152,7 +152,7 @@ pub fn chat_meter(
         None => meter_of(CONTEXT_METER, parts),
     };
     let key = key.into();
-    door::gap(row().items_center().shrink().min_w(0.0), Space::S6)
+    door::gap(row().items_center().shrink_first().min_w(0.0), Space::S6)
         .key(key.clone())
         .label(said.clone())
         .child(bar.key(format!("{key}.bar")))
@@ -567,7 +567,7 @@ pub fn call_diff_card(
             )
         }));
     let mut body_col = col().w_full().child(kept_part(
-        scroll_xy_pane(door::rows(diff_rows, Space::S4, Space::S4), t),
+        scroll_xy_pane(door::rows(diff_rows, Space::S4, Space::S4), t).key("diff"),
         kept,
         "this change",
         t,
@@ -584,7 +584,8 @@ pub fn call_diff_card(
                         Space::S8,
                     ),
                     t,
-                ),
+                )
+                .key("output"),
                 out_kept,
                 "the output",
                 t,

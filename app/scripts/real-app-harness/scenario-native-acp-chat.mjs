@@ -33,6 +33,18 @@ function focusedKey(tree) {
   return nodes(tree).find((node) => node.states?.includes('focused'))?.key;
 }
 
+async function waitForChip(driver, key, suffix, timeoutMs = 10_000) {
+  await driver.waitFor({ key });
+  const deadline = Date.now() + timeoutMs;
+  let last = '';
+  while (Date.now() < deadline) {
+    last = nodes(await driver.tree()).find((node) => node.key === key)?.value ?? '';
+    if (last.endsWith(suffix)) return last;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`Timed out waiting for ${key} to end with ${JSON.stringify(suffix)}; got ${JSON.stringify(last)}`);
+}
+
 const options = parseCommonArgs(process.argv.slice(2));
 const runner = createScenarioRunner(options, {
   scenarioId: 'NATIVE-ACP-CHAT', tier: 'tier2-local-mock-agent', prefix: 'native-acp-chat',
@@ -87,8 +99,10 @@ try {
     runner.assert(session.agent === HARNESS && session.kind === 'chat', 'the chat opens on the new chat default, Claude Code, in a chat session', session);
     const log = await driver.waitFor({ role: 'log', name: 'Chat' });
     pane = (part) => `${log.key}.${part}`;
-    await driver.waitFor({ key: pane('status'), name: 'Ready' });
-    await driver.waitFor({ key: pane('model'), name: 'Opus 5.5' });
+    await driver.waitFor({ key: pane('composer') });
+    await observer.waitFor(() => observer.getSession(id)?.state === 'idle', 'the chat is idle');
+    await driver.waitFor({ key: pane('status') }, { gone: true });
+    await waitForChip(driver, `settings.route.chat.${id}`, 'Opus 5.5');
     runner.assert(launched === HARNESS && observer.getSetting(LAUNCHED) === HARNESS, 'a chat leaves the launcher\'s last harness alone', { before: launched, after: observer.getSetting(LAUNCHED) });
     await driver.click({ key: pane('composer') });
   });
@@ -106,7 +120,7 @@ try {
     await driver.screenshot(path.join(runner.runDir, 'native-acp-chat-picker.png'));
     await driver.typeInto(null, 'haiku');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: 'Haiku 5.5' });
+    await waitForChip(driver, `settings.route.chat.${id}`, 'Haiku 5.5');
     await driver.waitFor({ key: FILTER }, { gone: true });
     await driver.pressKey('mod+shift+m');
     await driver.waitFor({ key: FILTER });
@@ -119,7 +133,7 @@ try {
     await driver.pressKey('Down');
     await driver.pressKey('Down');
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('model'), name: 'Haiku 5.5 · high' });
+    await waitForChip(driver, `settings.route.chat.${id}`, 'Haiku 5.5 · high');
     await driver.waitFor({ key: FILTER }, { gone: true });
   });
 
@@ -158,7 +172,8 @@ try {
     await driver.pressKey('Enter');
     await driver.waitFor({ key: FILTER }, { gone: true });
     await observer.waitFor(() => observer.getSession(id)?.agent === HARNESS, 'the chat runs on Claude again');
-    await driver.waitFor({ key: pane('status'), name: 'Ready' });
+    await observer.waitFor(() => observer.getSession(id)?.state === 'idle', 'the chat is idle again');
+    await driver.waitFor({ key: pane('status') }, { gone: true });
   });
 
   await runner.step('words_sent_while_it_works_steer_it', async () => {
@@ -168,7 +183,8 @@ try {
     runner.assert(said(await driver.tree(), pane('status')).startsWith('Working'), 'the chat works on the words', said(await driver.tree(), pane('status')));
     await type(STEER);
     await driver.pressKey('Enter');
-    await driver.waitFor({ key: pane('inbox'), name: '1 message queued' });
+    await driver.waitFor({ key: pane('queue_tray') });
+    runner.assert(said(await driver.tree(), pane('queue_tray')).includes(STEER), 'the queued words show in the queue tray', said(await driver.tree(), pane('queue_tray')));
   });
 
   await runner.step('escape_stops_the_run_and_the_continue_chord_runs_it_again', async () => {
@@ -178,7 +194,8 @@ try {
     runner.assert(composed === STEER, 'the stop gives the waiting words back to the composer', composed);
     await driver.pressKey('mod+Enter');
     await driver.waitFor({ key: pane('continue') }, { gone: true });
-    await driver.waitFor({ key: pane('status'), name: 'Ready' });
+    await observer.waitFor(() => observer.getSession(id)?.state === 'idle', 'the chat finishes after continue');
+    await driver.waitFor({ key: pane('status') }, { gone: true });
     await driver.atRest();
   });
 

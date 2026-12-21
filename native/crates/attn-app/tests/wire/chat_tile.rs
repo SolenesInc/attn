@@ -1698,16 +1698,7 @@ fn prompt_history_cycles_when_empty_preserves_draft_on_arrows_and_ctrl_r_searche
     );
     assert_eq!(composed(&world), draft);
 
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Text("r".into()),
-            mods: Mods {
-                ctrl: true,
-                ..Mods::default()
-            },
-        })
-    });
-    world.settle();
+    press_chord(&mut world, "ctrl+r");
     assert!(
         world
             .screen()
@@ -1736,16 +1727,7 @@ fn prompt_history_cycles_when_empty_preserves_draft_on_arrows_and_ctrl_r_searche
     assert_eq!(composed(&world), draft);
     assert_eq!(focused(&world).as_deref(), Some(COMPOSER));
 
-    world.gesture(|app| {
-        app.key(KeyEvent {
-            key: Key::Text("r".into()),
-            mods: Mods {
-                ctrl: true,
-                ..Mods::default()
-            },
-        })
-    });
-    world.settle();
+    press_chord(&mut world, "ctrl+r");
     world.gesture(|app| app.type_text("beta"));
     world.settle();
     press(&mut world, Key::Enter);

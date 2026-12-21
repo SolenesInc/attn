@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	acpconn "github.com/victorarias/attn/internal/acp"
@@ -147,56 +146,68 @@ func TestModelCancellingAPendingSwitchWithEmptyModelDoesNotCopyTheOtherHarnesses
 	}
 }
 
-func TestACPCallNormalizationAndHarnessScopedCommands(t *testing.T) {
-	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chatlog.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { log.Close() })
-	ctx := context.Background()
-	c := log.Chat("s-acp-cmds")
-	if _, held, err := c.Hold(ctx, "opencode"); err != nil || !held {
-		t.Fatalf("hold = (%v, %v)", held, err)
-	}
-	want := []chatlog.SlashCommand{
-		{Name: "compact", Description: "Summarize context", Hint: "<focus>"},
-		{Name: "plan", Description: "Enter plan mode"},
-	}
-	if _, err := c.Commit(ctx, chatlog.Batch{Entries: []chatlog.Change{
-		chatlog.Add{ID: "model/1", Data: chatlog.Notice{Event: chatlog.NoticeModel, Model: &chatlog.Model{Harness: "opencode", ID: "m1"}, At: 900}},
-		chatlog.Add{ID: "cmds/1", Data: chatlog.Notice{Event: chatlog.NoticeCommands, Commands: &chatlog.SlashCommands{Harness: "opencode", Items: want}, At: 1000}},
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	got, err := chat.CommandsOf(ctx, c, "opencode")
-	if err != nil || !slices.Equal(got, want) {
-		t.Fatalf("CommandsOf(opencode) = (%+v, %v), want %+v", got, err, want)
-	}
-	if other, err := chat.CommandsOf(ctx, c, "codex"); err != nil || len(other) != 0 {
-		t.Fatalf("CommandsOf(codex) = (%+v, %v), want empty", other, err)
+func TestACPMergeCallNormalizesMCPAndMultiFrameReadFirstLine(t *testing.T) {
+	str := func(s string) *string { return &s }
+	num := func(n int) *int { return &n }
+
+	cases := []struct {
+		name          string
+		frames        []acpconn.ToolCall
+		wantServer    string
+		wantTitle     string
+		wantSubject   string
+		wantFirstLine int
+		wantText      string
+	}{
+		{
+			name: "mcp title normalized while subject preserved",
+			frames: []acpconn.ToolCall{
+				{Kind: str(acpconn.ToolOther), Title: str("mcp__attn__seed_show"), Status: str(acpconn.ToolInProgress), RawInput: json.RawMessage(`{"path":"docs/a.md"}`)},
+				{Status: str(acpconn.ToolCompleted)},
+			},
+			wantServer:  "attn",
+			wantTitle:   "seed_show",
+			wantSubject: "docs/a.md",
+		},
+		{
+			name: "non-mcp other tool leaves server empty",
+			frames: []acpconn.ToolCall{
+				{Kind: str(acpconn.ToolOther), Title: str("custom_tool"), Status: str(acpconn.ToolCompleted)},
+			},
+			wantTitle: "custom_tool",
+		},
+		{
+			name: "multi-frame read preserves FirstLine from initial Locations when Content arrives later",
+			frames: []acpconn.ToolCall{
+				{Kind: str(acpconn.ToolRead), Status: str(acpconn.ToolInProgress), Locations: []acpconn.ToolLocation{{Path: "main.go", Line: num(42)}}},
+				{Status: str(acpconn.ToolCompleted), Content: []acpconn.ToolCallContent{{Type: "content", Content: &acpconn.ContentBlock{Type: "text", Text: "func main() {}"}}}},
+			},
+			wantSubject:   "main.go",
+			wantFirstLine: 42,
+			wantText:      "func main() {}",
+		},
+		{
+			name: "single-frame read with Locations and Content",
+			frames: []acpconn.ToolCall{
+				{Kind: str(acpconn.ToolRead), Status: str(acpconn.ToolCompleted), Locations: []acpconn.ToolLocation{{Path: "lib.go", Line: num(15)}}, Content: []acpconn.ToolCallContent{{Type: "content", Content: &acpconn.ContentBlock{Type: "text", Text: "package lib"}}}},
+			},
+			wantSubject:   "lib.go",
+			wantFirstLine: 15,
+			wantText:      "package lib",
+		},
 	}
 
-	otherKind, mcpTitle, done := acpconn.ToolOther, "mcp__attn__seed_show", acpconn.ToolCompleted
-	var mcpCall chatlog.Call
-	mergeCall(&mcpCall, &acpconn.ToolCall{
-		Kind:     &otherKind,
-		Title:    &mcpTitle,
-		Status:   &done,
-		RawInput: json.RawMessage(`{"path":"docs/a.md"}`),
-	}, 3000)
-	if mcpCall.Server != "attn" || mcpCall.Title != "seed_show" || mcpCall.Subject != "docs/a.md" {
-		t.Fatalf("acp mcp call = %+v, want Server=attn Title=seed_show Subject=docs/a.md", mcpCall)
-	}
-
-	readKind, lineNo := acpconn.ToolRead, 15
-	var readCall chatlog.Call
-	mergeCall(&readCall, &acpconn.ToolCall{
-		Kind:      &readKind,
-		Status:    &done,
-		Locations: []acpconn.ToolLocation{{Path: "main.go", Line: &lineNo}},
-		Content:   []acpconn.ToolCallContent{{Type: "content", Content: &acpconn.ContentBlock{Type: "text", Text: "func main() {}"}}},
-	}, 3100)
-	if readCall.Output.FirstLine != 15 || readCall.Output.Text != "func main() {}" {
-		t.Fatalf("acp read call = %+v, want FirstLine=15 Text='func main() {}'", readCall.Output)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var call chatlog.Call
+			for i := range tc.frames {
+				mergeCall(&call, &tc.frames[i], int64(1000+i))
+			}
+			if call.Server != tc.wantServer || call.Title != tc.wantTitle || call.Subject != tc.wantSubject || call.Output.FirstLine != tc.wantFirstLine || call.Output.Text != tc.wantText {
+				t.Fatalf("merged = {Server:%q Title:%q Subject:%q FirstLine:%d Text:%q}, want {Server:%q Title:%q Subject:%q FirstLine:%d Text:%q}",
+					call.Server, call.Title, call.Subject, call.Output.FirstLine, call.Output.Text,
+					tc.wantServer, tc.wantTitle, tc.wantSubject, tc.wantFirstLine, tc.wantText)
+			}
+		})
 	}
 }

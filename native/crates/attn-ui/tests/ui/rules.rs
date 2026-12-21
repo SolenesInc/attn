@@ -245,10 +245,15 @@ fn the_context_meter_gives_up_its_numbers_before_the_composer_squeezes_the_rest_
             );
             part[2]
         };
-        let _meter = width("chat.meter");
-        for part in ["chat.model", "chat.send", "chat.stop"] {
+        let meter = width("chat.meter");
+        let model = width("chat.model");
+        for part in ["chat.send", "chat.stop"] {
             width(part);
         }
+        assert!(
+            model >= 60.0 && meter <= model + 1.0,
+            "dark={dark}: context meter ({meter:.1}) squeezed the model chip ({model:.1}) inside {card:?}"
+        );
     }
 }
 

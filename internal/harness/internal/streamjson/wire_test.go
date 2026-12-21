@@ -1113,18 +1113,27 @@ func TestSlashCommandsFromInitializeAndCommandsChangedAreNotedQuietly(t *testing
 	if lines := noticeLines(t, w.entries()); len(lines) != 0 {
 		t.Fatalf("commands notices must stay quiet, got visible notices %q", lines)
 	}
-	var got *chatlog.SlashCommands
+	var noticed []*chatlog.SlashCommands
 	for _, n := range dataOf[chatlog.Notice](w.entries()) {
 		if n.Event == chatlog.NoticeCommands {
-			got = n.Commands
+			noticed = append(noticed, n.Commands)
 		}
 	}
-	want := []chatlog.SlashCommand{
+	wantInit := []chatlog.SlashCommand{
+		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
+	}
+	wantChanged := []chatlog.SlashCommand{
 		{Name: "compact", Description: "Compact context", Hint: "[instructions]"},
 		{Name: "review", Description: "Review diff", Hint: "[branch]"},
 	}
-	if got == nil || got.Harness != "claude" || !slices.Equal(got.Items, want) {
-		t.Fatalf("commands = %+v, want harness claude items %+v", got, want)
+	if len(noticed) != 2 {
+		t.Fatalf("commands notices = %d (%+v), want 2 (initialize + commands_changed)", len(noticed), noticed)
+	}
+	if noticed[0] == nil || noticed[0].Harness != "claude" || !slices.Equal(noticed[0].Items, wantInit) {
+		t.Fatalf("initialize commands = %+v, want harness claude items %+v", noticed[0], wantInit)
+	}
+	if noticed[1] == nil || noticed[1].Harness != "claude" || !slices.Equal(noticed[1].Items, wantChanged) {
+		t.Fatalf("commands_changed = %+v, want harness claude items %+v", noticed[1], wantChanged)
 	}
 }
 
