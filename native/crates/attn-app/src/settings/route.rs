@@ -1635,13 +1635,17 @@ fn refresh_catalogs(state: &mut State, tx: &mut Tx) {
     };
     for h in &rules.harnesses {
         if h.discovery {
+            let refresh = !rules.model_required
+                || catalogs::at(state, &rules.host, rules.machine, &h.id, h.kind(), true)
+                    .catalog
+                    .is_some();
             catalogs::discover_at(
                 state,
                 &rules.host,
                 rules.machine,
                 &h.id,
                 h.kind(),
-                !rules.model_required,
+                refresh,
                 tx,
             );
         }

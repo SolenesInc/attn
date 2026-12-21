@@ -109,7 +109,12 @@ func (r *runtime) binary(configured string) (string, error) {
 	return r.host.Executable(ID, harness.Terminal, Facts().Executable, configured)
 }
 
-func (a adapter) Models(ctx context.Context, profile string) (harness.Models, error) {
+func (a adapter) Models(ctx context.Context, profile string, refresh bool) (harness.Models, error) {
+	if refresh {
+		if err := a.r.reloadModels(ctx, profile); err != nil {
+			return harness.Models{}, err
+		}
+	}
 	if profile == "" {
 		profile = machineScope
 	}

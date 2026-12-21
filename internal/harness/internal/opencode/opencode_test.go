@@ -306,6 +306,7 @@ func (h *testHost) Logf(format string, args ...any) {
 	h.logs = append(h.logs, fmt.Sprintf(format, args...))
 	h.mu.Unlock()
 }
+func (h *testHost) InvalidateModels(harness.ID, harness.Kind, string) {}
 
 func attachTestServer(t *testing.T, h *testHost, a adapter, profile string, srv *httptest.Server, binary string) *serverEntry {
 	t.Helper()
@@ -861,7 +862,7 @@ func TestEnsureHeldReplacesStaleServerWithoutSelfBlockingAndIgnoresRemoteSession
 		return nil
 	}
 
-	models, err := a.Models(context.Background(), "prof1")
+	models, err := a.Models(context.Background(), "prof1", false)
 	if err != nil {
 		t.Fatalf("Models error: %v", err)
 	}
@@ -1399,7 +1400,7 @@ func TestHistoryStartsColdServerAndOnlyModelsWarmsEachGeneration(t *testing.T) {
 	}
 	list := func() {
 		t.Helper()
-		models, err := a.Models(t.Context(), s.profile)
+		models, err := a.Models(t.Context(), s.profile, false)
 		if err != nil || len(models.List) != 1 {
 			t.Fatalf("Models = %+v, %v", models, err)
 		}

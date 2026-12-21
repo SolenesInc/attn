@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
@@ -503,4 +504,82 @@ func TestResumingAnOpenCodeConversationSucceedsWhileTheServersLastSessionCloses(
 		t.Fatalf("resume %s while the profile's last OpenCode session closed: %s", conversation, protocol.Deref(result.Error))
 	}
 	resumer.AwaitTerminalScreen(resumer.Terminal(string(result.ID)), "opencode session "+conversation)
+}
+
+func TestOpenCodeConfigChangesReloadLiveServerAndInvalidateCachedCatalogs(t *testing.T) {
+	configRoot := t.TempDir()
+	dotfiles := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(configRoot, "opencode"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	realConfig := filepath.Join(dotfiles, "opencode.json")
+	writeConfig := func(models ...string) {
+		t.Helper()
+		entries := map[string]any{}
+		for _, m := range models {
+			entries[m] = map[string]any{"name": strings.ToUpper(m)}
+		}
+		raw, err := json.Marshal(map[string]any{
+			"provider": map[string]any{
+				"acme": map[string]any{"models": entries},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmp := realConfig + ".tmp"
+		if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, realConfig); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig("m1")
+	if err := os.Symlink(realConfig, filepath.Join(configRoot, "opencode", "opencode.json")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", configRoot)
+
+	w := newWorld(t, fakeagent.OpenCode)
+	app := w.App()
+	side := w.AppOn(createProfile(app, "Side").ID)
+	setSetting(t, app, "opencode_terminal_enabled", "true")
+
+	session := spawnOpenCode(w, app, w.Path("shop"))
+	terminal := app.Terminal(session)
+	app.AwaitTerminalScreen(terminal, "opencode follows the server")
+	profileDBPath, _ := onlyOpenCodeDBAt(t, w)
+
+	hasModel := func(res protocol.HarnessModelsResultMessage, id string) bool {
+		return res.Success && slices.ContainsFunc(res.Models, func(m protocol.HarnessModel) bool { return m.ID == id })
+	}
+
+	if initial := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, false); !hasModel(initial, "acme/m1") {
+		t.Fatalf("initial catalog missing acme/m1: %+v", initial)
+	}
+
+	writeConfig("m1", "m2")
+	if refreshed := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, true); !hasModel(refreshed, "acme/m2") {
+		t.Fatalf("profile refresh missed acme/m2: %+v", refreshed)
+	}
+	db, err := fakeagent.ReadOpenCodeDB(profileDBPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(db.Boots) != 1 || db.Reloads != 1 {
+		t.Fatalf("profile refresh server boots=%d reloads=%d, want 1 boot and 1 reload", len(db.Boots), db.Reloads)
+	}
+
+	writeConfig("m1", "m2", "m3")
+	appMark, sideMark := len(app.Log()), len(side.Log())
+	typeInto(app, terminal, "reload\r")
+	isOpenCodeChanged := func(m protocol.HarnessModelsChangedMessage) bool {
+		return m.Harness == "opencode" && m.Kind == protocol.SessionKindTerminal
+	}
+	testworld.AwaitSince(app, appMark, protocol.EventHarnessModelsChanged, isOpenCodeChanged)
+	testworld.AwaitSince(side, sideMark, protocol.EventHarnessModelsChanged, isOpenCodeChanged)
+	if afterEvent := harnessCatalog(app, "opencode", protocol.SessionKindTerminal, false); !hasModel(afterEvent, "acme/m3") {
+		t.Fatalf("profile catalog stayed stale after server model.updated event: %+v", afterEvent)
+	}
 }

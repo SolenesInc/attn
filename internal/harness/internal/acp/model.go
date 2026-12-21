@@ -58,7 +58,7 @@ func (h *Harness) model(c config) chatlog.Model {
 	return chatlog.Model{Harness: h.def.ID(), ID: c.current(acpconn.CategoryModel), Effort: c.current(acpconn.CategoryThoughtLevel)}
 }
 
-func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) {
+func (h *Harness) Models(ctx context.Context, _ string, _ bool) (harness.Models, error) {
 	p, err := h.probe(ctx)
 	if err == nil && p.signIn.state == signedOut && p.config == nil {
 		err = errSignIn

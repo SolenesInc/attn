@@ -28,6 +28,7 @@ type Host interface {
 	ChatTools(s SessionID) (AgentTools, bool)
 	PluginMCPServers() []MCPServer
 	ExecutableHealth(id ID, kind Kind, exe Executable, offered bool) Health
+	InvalidateModels(id ID, kind Kind, profile string)
 	Sessions() HostSessions
 	Files() FileConversations
 	Terminals() HostTerminals

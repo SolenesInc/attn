@@ -468,3 +468,76 @@ fn a_harness_s_chat_models_have_their_own_heading_and_tiers_only_while_chats_are
     assert!(!kinds_discovered(&world, "claude").contains(&"chat".to_owned()));
     rest(&mut world);
 }
+
+#[test]
+fn a_models_changed_push_rediscovers_only_that_harness_and_refresh_clears_profile_scope() {
+    let (mut world, stored) = on_models(&[], harnesses());
+    let count = |world: &World, id: &str| discovered(world).into_iter().filter(|h| h == id).count();
+    let codex_before = count(&world, "codex");
+    let claude_before = count(&world, "claude");
+
+    world.daemon.on("harness_models", move |r| {
+        let harness = r["harness"].as_str().unwrap_or_default().to_owned();
+        let next = if harness == "codex" {
+            vec![model(
+                "codex",
+                "pushed-luna",
+                "Pushed Luna",
+                Some("light"),
+                &[],
+            )]
+        } else {
+            super::harness_catalogs::catalog(&harness)
+        };
+        message(reported(&harness, &stored, next))
+    });
+
+    world
+        .daemon
+        .emit(attn_protocol::HarnessModelsChangedMessage {
+            harness: "codex".into(),
+            kind: "terminal".into(),
+            ..attn_protocol::HarnessModelsChangedMessage::new()
+        });
+    world.settle();
+
+    assert_eq!(
+        count(&world, "codex"),
+        codex_before + 1,
+        "codex models rediscovered after harness_models_changed"
+    );
+    assert_eq!(
+        count(&world, "claude"),
+        claude_before,
+        "unrelated harnesses are not rediscovered"
+    );
+    assert_eq!(light_default(&world), "Light default Pushed Luna");
+    rest(&mut world);
+
+    click(&mut world, "settings.nav.agents");
+    world.settle();
+    let profile_reads = |world: &World| {
+        world
+            .daemon
+            .sent_of("harness_models")
+            .into_iter()
+            .filter(|r| r["harness"] == "codex" && r.get("machine_models").is_none())
+            .count()
+    };
+    let profile_before = profile_reads(&world);
+    assert!(profile_before >= 1);
+
+    click(&mut world, "settings.nav.models");
+    world.settle();
+    click(&mut world, "settings.models.codex.refresh");
+    world.settle();
+
+    click(&mut world, "settings.nav.agents");
+    world.settle();
+    assert_eq!(
+        profile_reads(&world),
+        profile_before + 1,
+        "refreshing machine models clears the profile-scoped catalog cache too"
+    );
+    rest(&mut world);
+}

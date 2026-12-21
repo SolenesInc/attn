@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use attn_protocol::{
     AgentCatalogMessage, AgentCatalogResultMessage, HarnessModel, HarnessModelsMessage,
@@ -45,6 +46,7 @@ pub(crate) struct Catalogs {
     pub(crate) revision: u64,
     overrides: Option<String>,
     profile: String,
+    models_changed: Arc<BTreeMap<(String, String), u64>>,
     epoch: u64,
 }
 
@@ -116,11 +118,43 @@ pub(super) fn follow(state: &mut State) {
         catalogs.revision += 1;
         state.window.settings.stale = true;
     }
+    if catalogs.models_changed != state.facts.harness_models_changed {
+        let mut removed = false;
+        for ((harness, kind), count) in state.facts.harness_models_changed.iter() {
+            if catalogs
+                .models_changed
+                .get(&(harness.clone(), kind.clone()))
+                != Some(count)
+            {
+                let before = catalogs.entries.len();
+                catalogs.entries.retain(|(host, h, k, _), entry| {
+                    !(host.is_empty() && h == harness && *k == kind.as_str() && !entry.loading)
+                });
+                if catalogs.entries.len() != before {
+                    removed = true;
+                }
+            }
+        }
+        catalogs.models_changed = state.facts.harness_models_changed.clone();
+        if removed {
+            catalogs.revision += 1;
+            state.window.settings.stale = true;
+        }
+    }
 }
 
 pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
     state.window.settings.catalogs.revision += 1;
+}
+
+pub(super) fn disconnected(state: &mut State) {
+    let catalogs = &mut state.window.settings.catalogs;
+    if !catalogs.entries.is_empty() {
+        catalogs.entries.clear();
+        catalogs.revision += 1;
+        state.window.settings.stale = true;
+    }
 }
 
 pub(crate) fn discover(
@@ -161,6 +195,11 @@ pub(crate) fn discover_at(
     let kept = existing
         .filter(|entry| entry.executable == exec)
         .and_then(|entry| entry.catalog.clone());
+    if refresh {
+        catalogs
+            .entries
+            .remove(&(host.to_owned(), harness.to_owned(), kind, !machine));
+    }
     catalogs.epoch += 1;
     let epoch = catalogs.epoch;
     catalogs.entries.insert(

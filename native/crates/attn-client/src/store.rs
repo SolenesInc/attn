@@ -221,6 +221,8 @@ pub struct Facts {
     pub tasks_changed: u64,
     /// Rises each time the daemon says the delegation preferences changed.
     pub delegation_changed: u64,
+    /// Rises per `(harness, kind)` each time the daemon says a harness's model catalog changed.
+    pub harness_models_changed: Arc<BTreeMap<(String, String), u64>>,
     /// Rises each time the daemon says automation definitions or their runs changed.
     pub automations_changed: u64,
     pub github: Arc<GitHub>,
@@ -1484,6 +1486,15 @@ impl Store {
         self.change(|facts| {
             facts.delegation_changed += 1;
             Slices::DELEGATION
+        });
+    }
+
+    pub(crate) fn harness_models_changed(&self, harness: String, kind: String) {
+        self.change(|facts| {
+            *Arc::make_mut(&mut facts.harness_models_changed)
+                .entry((harness, kind))
+                .or_default() += 1;
+            Slices::HARNESSES
         });
     }
 

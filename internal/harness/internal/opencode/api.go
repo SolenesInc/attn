@@ -374,3 +374,7 @@ func (e endpoint) models(ctx context.Context) ([]serverModel, error) {
 	err := e.call(ctx, http.MethodGet, "/api/model", nil, nil, &out)
 	return out.Data, err
 }
+
+func (e endpoint) reload(ctx context.Context) error {
+	return e.call(ctx, http.MethodPost, "/api/location/reload", nil, nil, nil)
+}

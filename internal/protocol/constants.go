@@ -718,6 +718,7 @@ const (
 	EventDelegationPreferencesResult  = "delegation_preferences_result"
 	EventDelegationPreferencesChanged = "delegation_preferences_changed"
 	EventHarnessModelsResult          = "harness_models_result"
+	EventHarnessModelsChanged         = "harness_models_changed"
 	EventHarnessLogoResult            = "harness_logo_result"
 	EventHarnessCatalog               = "harness_catalog"
 	EventMachinesReadResult           = "machines_read_result"

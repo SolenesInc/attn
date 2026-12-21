@@ -53,7 +53,7 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refres
 	a := d.adapterOf(scope.harness, scope.kind)
 	key := modelCatalogKey{modelScope: scope, executable: d.setting(executableSetting(scope.harness, scope.kind))}
 	if refresh {
-		d.harnessModelCatalogs.Delete(key)
+		d.invalidateHarnessModelsFor(scope.harness, scope.kind, scope.profile, false)
 		d.harnessModelQueries.Forget(key.String())
 	}
 	health := a.Health(d.life.Context())
@@ -68,7 +68,11 @@ func (d *Daemon) loadHarnessModels(ctx context.Context, scope modelScope, refres
 				entry = stored
 				return
 			}
-			entry.Catalog, entry.Err = d.queryHarnessModels(scope, a)
+			entry.Catalog, entry.Err = d.queryHarnessModels(scope, a, refresh)
+			if binary == "" {
+				health = a.Health(d.life.Context())
+				binary = harnessapi.ExecutableStamp(health.Executable)
+			}
 			entry.Binary = binary
 			if health.Installation != harnessapi.Missing && health.Offered {
 				d.harnessModelCatalogs.Store(key, entry)
@@ -100,11 +104,11 @@ func (d *Daemon) storedHarnessModels(key modelCatalogKey, binary string) (harnes
 	return entry, !updated
 }
 
-func (d *Daemon) queryHarnessModels(scope modelScope, a harnessapi.Adapter) (harnessModelCatalog, error) {
+func (d *Daemon) queryHarnessModels(scope modelScope, a harnessapi.Adapter, refresh bool) (harnessModelCatalog, error) {
 	id := scope.harness
 	ctx, cancel := context.WithTimeout(d.life.Context(), harnessModelDiscoveryTimeout)
 	defer cancel()
-	models, err := a.Models(ctx, scope.profile)
+	models, err := a.Models(ctx, scope.profile, refresh)
 	if err != nil {
 		return harnessModelCatalog{}, err
 	}
@@ -144,11 +148,52 @@ func (d *Daemon) queryHarnessModels(scope modelScope, a harnessapi.Adapter) (har
 }
 
 func (d *Daemon) invalidateHarnessModels(harness string) {
-	d.harnessModelCatalogs.Range(func(key, value any) bool {
-		if key.(modelCatalogKey).harness == harness {
-			d.harnessModelCatalogs.Delete(key)
+	d.invalidateHarnessModelsFor(harness, "", "", false)
+}
+
+func (d *Daemon) invalidateHarnessModelsFor(harness string, kind harnessapi.Kind, profile string, notify bool) {
+	type changedKey struct {
+		harness string
+		kind    harnessapi.Kind
+	}
+	changed := map[changedKey]bool{}
+	d.harnessModelCatalogs.Range(func(rawKey, _ any) bool {
+		k := rawKey.(modelCatalogKey)
+		if k.harness != harness {
+			return true
 		}
+		if kind != "" && k.kind != kind {
+			return true
+		}
+		if profile != "" && k.profile != profile && k.profile != "" {
+			return true
+		}
+		d.harnessModelCatalogs.Delete(k)
+		d.harnessModelQueries.Forget(k.String())
+		changed[changedKey{harness: k.harness, kind: k.kind}] = true
 		return true
+	})
+	if !notify || d.wsHub == nil {
+		return
+	}
+	if kind != "" {
+		changed[changedKey{harness: harness, kind: kind}] = true
+	}
+	for item := range changed {
+		d.projectHarnessModelsChanged(item.harness, item.kind)
+	}
+}
+
+func (d *Daemon) projectHarnessModelsChanged(harness string, kind harnessapi.Kind) {
+	msg := protocol.HarnessModelsChangedMessage{
+		Event:   protocol.EventHarnessModelsChanged,
+		Harness: harness,
+		Kind:    kind,
+	}
+	d.projectSnapshot(protocol.EventHarnessModelsChanged+":"+harness+":"+string(kind), func() {
+		d.wsHub.PublishPerProfile(func(string) (any, bool) {
+			return msg, true
+		})
 	})
 }
 

@@ -414,6 +414,7 @@ fn go_to(state: &mut State, to: Leave, tx: &mut Tx) {
 
 pub(crate) fn disconnected(state: &mut State) {
     hygiene::forget(state);
+    catalogs::disconnected(state);
 }
 
 pub(crate) fn follow(state: &mut State, changed: Slices, home_closed: bool, tx: &mut Tx) {
@@ -454,6 +455,10 @@ pub(crate) fn poll(state: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut shown = false;
     if is_open(state) && std::mem::take(&mut state.window.settings.stale) {
         shown |= refresh(state, tx);
+    } else if state.window.settings.route_picker.is_some()
+        && std::mem::take(&mut state.window.settings.stale)
+    {
+        shown |= route::discover_wanted(state, false, Vec::new(), tx);
     }
     bus::poll(state, now, tx);
     let plugin_marks_went = plugins::poll(state, now);

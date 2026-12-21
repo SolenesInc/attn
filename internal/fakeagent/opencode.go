@@ -58,6 +58,8 @@ type OpenCodeDB struct {
 	Config string `json:"config"`
 	// Accounts are the providers signed in through this server, as a TUI signs in; only this database holds them.
 	Accounts []string `json:"accounts,omitempty"`
+	// Reloads counts POST /api/location/reload calls this server answered.
+	Reloads int `json:"reloads,omitempty"`
 	// Generated is each generate call the server answered or was asked, in order.
 	Generated []OpenCodeGenerate `json:"generated,omitempty"`
 }
@@ -129,12 +131,13 @@ func runOpenCode(args []string) int {
 }
 
 type openCodeServer struct {
-	path     string
-	password string
-	mu       sync.Mutex
-	booted   bool
-	db       OpenCodeDB
-	live     openCodeLive
+	path        string
+	password    string
+	mu          sync.Mutex
+	booted      bool
+	db          OpenCodeDB
+	extraModels []OpenCodeModel
+	live        openCodeLive
 }
 
 func runOpenCodeServer() int {
@@ -164,6 +167,7 @@ func runOpenCodeServer() int {
 	}
 	defer lock.Close()
 	s.db = db
+	s.extraModels = readOpenCodeConfigModels()
 	if err := s.save(); err != nil {
 		fmt.Fprintf(os.Stderr, "fake opencode serve: %v\n", err)
 		return 1
@@ -220,6 +224,15 @@ func (s *openCodeServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		writeData(w, len(s.db.Boots))
 	case req.Method == http.MethodGet && path == "model":
 		s.models(w)
+	case req.Method == http.MethodPost && path == "location/reload":
+		s.extraModels = readOpenCodeConfigModels()
+		s.db.Reloads++
+		if err := s.save(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		s.publish("model.updated", map[string]any{})
+		w.WriteHeader(http.StatusNoContent)
 	case req.Method == http.MethodGet && path == "session":
 		query := req.URL.Query()
 		list := make([]*OpenCodeSession, 0, len(s.db.Sessions))
@@ -288,10 +301,11 @@ func writeData(w http.ResponseWriter, data any) {
 }
 
 func (s *openCodeServer) models(w http.ResponseWriter) {
-	listed := OpenCodeModels
+	listed := slices.Clone(OpenCodeModels)
 	if slices.Contains(s.db.Accounts, OpenCodeAccountModel.Provider) {
-		listed = append(slices.Clone(listed), OpenCodeAccountModel)
+		listed = append(listed, OpenCodeAccountModel)
 	}
+	listed = append(listed, s.extraModels...)
 	list := make([]map[string]any, 0, len(listed))
 	for _, m := range listed {
 		variants := make([]map[string]string, 0, len(m.Variants))
@@ -427,6 +441,10 @@ func runOpenCodeTUI(args []string) int {
 		case "interrupt":
 			if err := t.call(http.MethodPost, "/api/session/"+t.current()+"/interrupt", map[string]any{}); err != nil {
 				fmt.Printf("fake opencode: interrupt: %v\r\n", err)
+			}
+		case "reload":
+			if err := t.call(http.MethodPost, "/api/location/reload", map[string]any{}); err != nil {
+				fmt.Printf("fake opencode: reload: %v\r\n", err)
 			}
 		case "home":
 			t.show("")
@@ -765,4 +783,54 @@ func (s *openCodeServer) generate(w http.ResponseWriter, req *http.Request, id s
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"_tag":"ServiceUnavailableError","message":"Unauthorized","service":"session generation"}`))
 	}
+}
+
+func readOpenCodeConfigModels() []OpenCodeModel {
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if configHome == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(configHome, "opencode", "opencode.json"))
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		Provider map[string]struct {
+			Models map[string]struct {
+				Name     string         `json:"name"`
+				Variants map[string]any `json:"variants"`
+			} `json:"models"`
+		} `json:"provider"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return nil
+	}
+	var providers []string
+	for id := range cfg.Provider {
+		providers = append(providers, id)
+	}
+	slices.Sort(providers)
+	var models []OpenCodeModel
+	for _, providerID := range providers {
+		p := cfg.Provider[providerID]
+		var ids []string
+		for id := range p.Models {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			m := p.Models[id]
+			name := m.Name
+			if name == "" {
+				name = id
+			}
+			var variants []string
+			for v := range m.Variants {
+				variants = append(variants, v)
+			}
+			slices.Sort(variants)
+			models = append(models, OpenCodeModel{Provider: providerID, ID: id, Name: name, Family: id, Variants: variants})
+		}
+	}
+	return models
 }

@@ -16,7 +16,7 @@ func (h claudeHarness) Run(ctx context.Context, req harness.OneShotRequest) (har
 	return headless.RunOneShot(ctx, claudeCLI{}, executable, harness.UserEnv(h.host), req)
 }
 
-func (h claudeHarness) Models(ctx context.Context, _ string) (harness.Models, error) {
+func (h claudeHarness) Models(ctx context.Context, _ string, _ bool) (harness.Models, error) {
 	executable, err := h.host.Executable(claudeID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return harness.Models{}, err

@@ -66,6 +66,10 @@ func (h adapterHost) ApprovalRules() harness.HostApprovalRules {
 func (h adapterHost) DataDir() string      { return h.d.dataRoot }
 func (h adapterHost) DaemonSocket() string { return h.d.socketPath }
 
+func (h adapterHost) InvalidateModels(id harness.ID, kind harness.Kind, profile string) {
+	h.d.invalidateHarnessModelsFor(id, kind, profile, true)
+}
+
 func (h adapterHost) ListenAgentSocket(path string) (net.Listener, error) {
 	return h.d.listenAgentSocket(path)
 }

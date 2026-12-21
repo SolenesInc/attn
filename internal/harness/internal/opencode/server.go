@@ -207,6 +207,49 @@ func (r *runtime) ensureHeld(ctx context.Context, profile, configured string, us
 	return r.ensureLocked(ctx, profile, configured, user, true)
 }
 
+func (r *runtime) reloadServer(ctx context.Context, s *serverEntry) error {
+	s.inst.EnsureMu.Lock()
+	at, up, err := r.live(ctx, s)
+	if err != nil || !up {
+		s.inst.EnsureMu.Unlock()
+		return err
+	}
+	release := r.acquireHold(s)
+	s.inst.EnsureMu.Unlock()
+	defer release()
+	reloadCtx, cancel := context.WithTimeout(ctx, serverCallLimit)
+	defer cancel()
+	if err := at.reload(reloadCtx); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.at == at {
+		s.warmed = nil
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+func (r *runtime) reloadModels(ctx context.Context, profile string) error {
+	if profile != "" {
+		return r.reloadServer(ctx, r.server(profile))
+	}
+	r.mu.Lock()
+	servers := make([]*serverEntry, 0, len(r.servers))
+	for p, s := range r.servers {
+		if p != machineScope {
+			servers = append(servers, s)
+		}
+	}
+	r.mu.Unlock()
+	for _, s := range servers {
+		if err := r.reloadServer(ctx, s); err != nil {
+			r.host.Logf("opencode: reload configuration of profile %s's server: %v", profileLabel(s.profile), err)
+		}
+	}
+	return nil
+}
+
 func (r *runtime) reachHeld(ctx context.Context, profile string) (endpoint, func(), error) {
 	if profile == "" {
 		return endpoint{}, func() {}, errNoProfile
@@ -565,8 +608,9 @@ func (r *runtime) warm(ctx context.Context, s *serverEntry, at endpoint) {
 		}
 		return
 	}
-	s.warmed = make(chan struct{})
-	defer close(s.warmed)
+	warmed := make(chan struct{})
+	s.warmed = warmed
+	defer close(warmed)
 	s.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(ctx, serverWarmLimit)

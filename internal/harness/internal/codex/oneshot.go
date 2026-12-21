@@ -63,7 +63,7 @@ func sharedServerTakes(req harness.OneShotRequest) bool {
 	return req.Schema == nil && req.Bound == (harness.Bound{})
 }
 
-func (h codexHarness) Models(ctx context.Context, _ string) (harness.Models, error) {
+func (h codexHarness) Models(ctx context.Context, _ string, _ bool) (harness.Models, error) {
 	executable, err := h.host.Executable(codexID, harness.Terminal, h.Facts().Executable, "")
 	if err != nil {
 		return harness.Models{}, err

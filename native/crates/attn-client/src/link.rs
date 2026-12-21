@@ -8,18 +8,19 @@ use attn_protocol::{
     BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage, CourierEndedEvent,
     CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
     GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
-    GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage,
-    HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
-    KittyImageResultMessage, KittyPlacementsMessage, ModuleDataChangedEvent, ModuleProgramsEvent,
-    ModuleRemovedEvent, ModuleSourceEvent, NotificationListResultMessage,
-    NotificationsUpdatedMessage, OutpostsUpdatedMessage, PROTOCOL_VERSION, PRsUpdatedMessage,
-    PluginsUpdatedMessage, ProfileArrangementChangedMessage, ProfilesChangedMessage,
-    PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage, QuickCaptureUnreadMessage,
-    RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage, SessionClosedMessage,
-    SessionExitedMessage, SessionMessagesChangedMessage, SessionRegisteredMessage,
-    SessionUnregisteredMessage, SessionsUpdatedMessage, SettingsUpdatedMessage,
-    SharedCodexChangedMessage, TerminalBindingsUpdatedMessage, UpdateChangedMessage,
-    VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent, go_values,
+    GitOperationStartedMessage, HarnessCatalogMessage, HarnessModelsChangedMessage,
+    HomePathsResult, HomePathsResultMessage, HomeUnreachableMessage, InitialStateMessage,
+    InstallCodexUpdateResultMessage, KittyImageResultMessage, KittyPlacementsMessage,
+    ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent, ModuleSourceEvent,
+    NotificationListResultMessage, NotificationsUpdatedMessage, OutpostsUpdatedMessage,
+    PROTOCOL_VERSION, PRsUpdatedMessage, PluginsUpdatedMessage, ProfileArrangementChangedMessage,
+    ProfilesChangedMessage, PtyDesyncMessage, PtyResizedMessage, QuickCaptureReadMessage,
+    QuickCaptureUnreadMessage, RateLimitedMessage, ReposUpdatedMessage, RuntimeRespawnedMessage,
+    SessionClosedMessage, SessionExitedMessage, SessionMessagesChangedMessage,
+    SessionRegisteredMessage, SessionUnregisteredMessage, SessionsUpdatedMessage,
+    SettingsUpdatedMessage, SharedCodexChangedMessage, TerminalBindingsUpdatedMessage,
+    UpdateChangedMessage, VentsUpdatedMessage, WorktreeStateChangedEvent, WorktreeSweptEvent,
+    go_values,
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -1088,6 +1089,12 @@ impl Task {
             "harness_catalog" => {
                 let message: HarnessCatalogMessage = parse(&header.event, text)?;
                 self.store.set_harnesses(message.harnesses);
+                None
+            }
+            "harness_models_changed" => {
+                let message: HarnessModelsChangedMessage = parse(&header.event, text)?;
+                self.store
+                    .harness_models_changed(message.harness, message.kind);
                 None
             }
             "outposts_updated" => {

@@ -8874,6 +8874,17 @@ type HarnessModel struct {
 	TierSource ModelTierSource `json:"tier_source"`
 }
 
+type HarnessModelsChangedMessage struct {
+	// Event corresponds to the JSON schema field "event".
+	Event string `json:"event"`
+
+	// Harness corresponds to the JSON schema field "harness".
+	Harness string `json:"harness"`
+
+	// Kind corresponds to the JSON schema field "kind".
+	Kind SessionKind `json:"kind"`
+}
+
 type HarnessModelsMessage struct {
 	// Cmd corresponds to the JSON schema field "cmd".
 	Cmd string `json:"cmd"`

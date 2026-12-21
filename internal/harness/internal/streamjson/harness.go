@@ -39,7 +39,7 @@ func (h *Harness) Health(ctx context.Context) harness.Health {
 	return health
 }
 
-func (h *Harness) Models(ctx context.Context, _ string) (harness.Models, error) {
+func (h *Harness) Models(ctx context.Context, _ string, _ bool) (harness.Models, error) {
 	executable, err := h.executable()
 	if err != nil {
 		return harness.Models{}, err

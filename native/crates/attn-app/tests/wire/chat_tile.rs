@@ -876,6 +876,41 @@ fn a_chat_on_a_model_its_catalog_does_not_list_names_its_harness_and_picks_that_
                 .any(|(name, _, _)| name.starts_with("OpenCode default")),
         "the picker shows the model the chat runs on as its pick, and offers no harness default: {models:?}"
     );
+
+    world.daemon.on("harness_models", |request| {
+        let mut models = vec![attn_protocol::HarnessModel {
+            provider: "openai".into(),
+            family: Some("gpt-5.5".into()),
+            ..model(
+                "opencode",
+                "openai/gpt-5.5",
+                "GPT-5.5",
+                None,
+                &["low", "high"],
+            )
+        }];
+        if request["refresh"] == true {
+            models.push(attn_protocol::HarnessModel {
+                provider: "acme".into(),
+                family: Some("m2".into()),
+                ..model("opencode", "acme/m2", "Acme M2", None, &[])
+            });
+        }
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    press(&mut world, Key::Escape);
+    press_chord(&mut world, "mod+shift+m");
+    let refreshed = options(&world, "models");
+    assert!(
+        refreshed
+            .iter()
+            .any(|(name, _, _)| name.starts_with("Acme M2")),
+        "reopening a chat's model picker refreshes cached models: {refreshed:?}"
+    );
 }
 
 #[test]
@@ -1404,12 +1439,13 @@ fn the_picker_of_a_chat_on_an_outpost_lists_the_outpost_s_models_and_never_asks_
     );
     super::settings::harness_catalogs::pick_model(&mut world, "Studio GPT-5.5");
 
-    assert!(
-        sent(&world, "agent_catalog").iter().all(|asked| *asked
-            == json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat"}))
-            && !sent(&world, "agent_catalog").is_empty(),
-        "the chat's models are asked of its outpost: {:?}",
-        sent(&world, "agent_catalog")
+    assert_eq!(
+        sent(&world, "agent_catalog"),
+        [
+            json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat"}),
+            json!({"cmd": "agent_catalog", "host": "studio", "models_for": "opencode", "models_kind": "chat", "refresh_models": true}),
+        ],
+        "the chat's models are asked of its outpost"
     );
     assert_eq!(sent(&world, "harness_models"), Vec::<Value>::new());
     assert_eq!(

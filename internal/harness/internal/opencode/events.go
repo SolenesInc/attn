@@ -159,6 +159,10 @@ func (f *follower) handle(ctx context.Context, e serverEvent) {
 		f.reconcile(ctx)
 		return
 	}
+	if e.Type == "model.updated" {
+		f.r.host.InvalidateModels(ID, harness.Terminal, f.s.profile)
+		return
+	}
 	var d eventData
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		f.r.host.Logf("opencode: event %s of profile %s's server does not parse: %v", e.Type, profileLabel(f.s.profile), err)

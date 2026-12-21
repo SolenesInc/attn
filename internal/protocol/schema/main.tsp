@@ -1625,6 +1625,12 @@ model HarnessModelsMessage {
   machine_models?: boolean;            // list the machine's own models, not the selected profile's, for a setting every profile shares
 }
 
+model HarnessModelsChangedMessage {
+  event: "harness_models_changed";
+  harness: string;
+  kind: SessionKind;
+}
+
 // Reads every machine of the home, while machines_enabled is on.
 model MachinesReadMessage {
   cmd: "machines_read";
@@ -12692,6 +12698,7 @@ alias DaemonEvent =
   | DelegationPreferencesResultMessage
   | DelegationPreferencesChangedMessage
   | HarnessModelsResultMessage
+  | HarnessModelsChangedMessage
   | MachinesReadResultMessage
   | RepositoryResolveResultMessage
   | RepositoriesReadResultMessage

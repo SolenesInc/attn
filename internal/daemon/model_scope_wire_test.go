@@ -148,3 +148,87 @@ func TestASettingEveryProfileSharesPicksFromTheCatalogItsSaveChecks(t *testing.T
 		}
 	})
 }
+
+func TestModelRefreshInvalidatesAcrossMachineAndProfileScopesForBuiltInAndPluginHarnesses(t *testing.T) {
+	t.Setenv(fakeagent.PlugCapabilitiesEnv, "model_discovery")
+	t.Setenv(fakeagent.PlugModelsEnv, `{"models":[{"harness":"plug","id":"plug-fast","name":"Plug Fast","effort_support":"unsupported","access":"supported"}],"detail":"Plug models"}`)
+	w := newWorld(t, fakeagent.Claude, fakeagent.Codex, fakeagent.Plug)
+	first := w.App()
+	second := w.AppOn(createProfile(first, "Second").ID)
+	awaitAgentAvailable(first, string(fakeagent.Plug))
+
+	machine := func(app *testworld.Peer, harness string, refresh bool) protocol.HarnessModelsResultMessage {
+		id := uuid.NewString()
+		return testworld.Request(app, protocol.HarnessModelsMessage{
+			Cmd:           protocol.CmdHarnessModels,
+			Harness:       harness,
+			Kind:          protocol.SessionKindTerminal,
+			RequestID:     id,
+			Refresh:       protocol.Ptr(refresh),
+			MachineModels: protocol.Ptr(true),
+		}, protocol.EventHarnessModelsResult, func(r protocol.HarnessModelsResultMessage) bool { return r.RequestID == id })
+	}
+	discovered := func(step string, want int, read func()) {
+		t.Helper()
+		before := w.ModelDiscoveries()
+		read()
+		if got := w.ModelDiscoveries() - before; got != want {
+			t.Fatalf("%s discovered models %d times, want %d", step, got, want)
+		}
+	}
+
+	discovered("claude initial profile 1, profile 2, and machine reads", 3, func() {
+		if r := harnessCatalog(first, "claude", protocol.SessionKindTerminal, false); !r.Success || len(r.Models) == 0 {
+			t.Fatalf("claude profile 1 catalog = %+v", r)
+		}
+		if r := harnessCatalog(second, "claude", protocol.SessionKindTerminal, false); !r.Success || len(r.Models) == 0 {
+			t.Fatalf("claude profile 2 catalog = %+v", r)
+		}
+		if r := machine(first, "claude", false); !r.Success || len(r.Models) == 0 {
+			t.Fatalf("claude machine catalog = %+v", r)
+		}
+	})
+	discovered("claude profile 1 refresh", 1, func() {
+		if r := harnessCatalog(first, "claude", protocol.SessionKindTerminal, true); !r.Success {
+			t.Fatalf("claude profile 1 refresh = %+v", r)
+		}
+	})
+	discovered("claude profile 2 stays cached after profile 1 refresh", 0, func() {
+		harnessCatalog(second, "claude", protocol.SessionKindTerminal, false)
+	})
+	discovered("claude machine scope re-discovers after profile 1 refresh", 1, func() {
+		machine(first, "claude", false)
+	})
+	discovered("claude machine refresh", 1, func() {
+		if r := machine(first, "claude", true); !r.Success {
+			t.Fatalf("claude machine refresh = %+v", r)
+		}
+	})
+	discovered("claude profile 1 and profile 2 both re-discover after machine refresh", 2, func() {
+		harnessCatalog(first, "claude", protocol.SessionKindTerminal, false)
+		harnessCatalog(second, "claude", protocol.SessionKindTerminal, false)
+	})
+
+	if r := harnessCatalog(first, "codex", protocol.SessionKindTerminal, false); !r.Success || len(r.Models) == 0 {
+		t.Fatalf("codex initial profile catalog = %+v", r)
+	}
+	if r := harnessCatalog(first, "codex", protocol.SessionKindTerminal, true); !r.Success || len(r.Models) == 0 {
+		t.Fatalf("codex refreshed profile catalog = %+v", r)
+	}
+	if r := machine(first, "codex", true); !r.Success || len(r.Models) == 0 {
+		t.Fatalf("codex refreshed machine catalog = %+v", r)
+	}
+
+	if r := harnessCatalog(first, string(fakeagent.Plug), protocol.SessionKindTerminal, false); !r.Success || len(r.Models) != 1 || r.Models[0].ID != "plug-fast" {
+		t.Fatalf("plugin initial profile catalog = %+v", r)
+	}
+	if r := machine(first, string(fakeagent.Plug), false); !r.Success || len(r.Models) != 1 || r.Models[0].ID != "plug-fast" {
+		t.Fatalf("plugin initial machine catalog = %+v", r)
+	}
+	if r := harnessCatalog(first, string(fakeagent.Plug), protocol.SessionKindTerminal, true); !r.Success || len(r.Models) != 1 || r.Models[0].ID != "plug-fast" {
+		t.Fatalf("plugin refreshed profile catalog = %+v", r)
+	}
+	if r := machine(first, string(fakeagent.Plug), true); !r.Success || len(r.Models) != 1 || r.Models[0].ID != "plug-fast" {
+		t.Fatalf("plugin refreshed machine catalog = %+v", r)
+	}
+}

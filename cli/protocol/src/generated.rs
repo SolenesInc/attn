@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "c3d664ea4152";
+pub const PROTOCOL_VERSION: &str = "781a57070d09";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -10618,6 +10618,29 @@ pub struct HarnessModel {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<ModelTier>,
     pub tier_source: ModelTierSource,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HarnessModelsChangedMessage {
+    pub event: String,
+    pub harness: String,
+    pub kind: SessionKind,
+}
+
+impl Default for HarnessModelsChangedMessage {
+    fn default() -> Self {
+        Self {
+            event: "harness_models_changed".to_string(),
+            harness: Default::default(),
+            kind: Default::default(),
+        }
+    }
+}
+
+impl HarnessModelsChangedMessage {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HarnessModelsMessage {

@@ -21,7 +21,7 @@ func TestDiscoveryListsTheCatalogOfTheHeadlessDiscoveryRecording(t *testing.T) {
 	cli := newStandIn(t)
 	cli.play(t, discoveryAnsweringGetSettings(t))
 	h := newClaudeHarness(cli.host("CLAUDECODE=1", "CLAUDE_CODE_ENTRYPOINT=cli", "CLAUDE_CODE_SESSION_ID=parent-session"))
-	models, err := h.Models(context.Background(), "")
+	models, err := h.Models(context.Background(), "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestHealthShowsACLIBelowTheFloorUntilClaudeUpdates(t *testing.T) {
 		{"answer": {"type": "control_response", "response": {"subtype": "success", "request_id": "", "response": {"applied": {"model": "claude-opus-5-5", "effort": "medium"}}}}}
 	]`)
 	h := newClaudeHarness(cli.host())
-	_, err := h.Models(context.Background(), "")
+	_, err := h.Models(context.Background(), "", false)
 	var old *claudesdk.TooOldError
 	if !errors.As(err, &old) || old.Found != "1.0.0" || old.Floor != claudesdk.Floor {
 		t.Fatalf("discovery on Claude Code 1.0.0 failed with %v, want a TooOldError against the floor %s", err, claudesdk.Floor)
@@ -105,7 +105,7 @@ func TestHealthShowsACLIBelowTheFloorUntilClaudeUpdates(t *testing.T) {
 		t.Errorf("Health after claude update = %+v, want installed with no reason until discovery reads the new CLI", health)
 	}
 	cli.play(t, discoveryAnsweringGetSettings(t))
-	if _, err := h.Models(context.Background(), ""); err != nil {
+	if _, err := h.Models(context.Background(), "", false); err != nil {
 		t.Fatal(err)
 	}
 	if reason, want := h.Health(context.Background()).Reason, cli.verified(claudesdk.Pinned.CLI); reason != want {

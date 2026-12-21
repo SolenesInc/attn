@@ -36,6 +36,11 @@ behind `opencode_terminal_enabled`. Rules for adding claims:
   a profile. `[2.5.1]`
 - A new server lists no models until its providers load, within 0.8 s of its
   address in three probes. `[2.5.1]`
+- A running server watches `$XDG_CONFIG_HOME/opencode/` directly and misses
+  edits to symlinked config targets; `POST /api/location/reload` returns 204,
+  keeps open sessions intact, briefly lists no models while providers reload,
+  and emits `provider.updated` followed by `model.updated` on `/api/event`.
+  `[2.5.1]`
 - `POST /api/session` with an `id` is idempotent: it answers the existing
   conversation. `GET /api/session/{id}` gives `parentID` for a subagent's
   conversation and `fork.sessionID` for a fork. The `synthetic` and `prompt`
