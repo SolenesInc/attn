@@ -103,15 +103,22 @@ impl<S> Requests<S> {
         if reply.event == "command_error" && reply.body["terminal_id"].is_string() {
             return None;
         }
-        let id = if reply.event == "command_error" {
-            oldest_waiting(self, reply.body["cmd"].as_str().unwrap_or_default())
-        } else {
-            Some(reply.request_id.clone())
-        }?;
-        let queue = self.waiting.get_mut(&id)?;
-        let waiting = queue.pop_front()?;
+        if reply.event == "command_error" {
+            let cmd = reply.body["cmd"].as_str().unwrap_or_default();
+            let (id, index) = oldest_waiting(self, cmd)?;
+            return self.take_at(&id, index);
+        }
+        let id = &reply.request_id;
+        let queue = self.waiting.get(id)?;
+        let index = match_in_queue(queue, reply)?;
+        self.take_at(id, index)
+    }
+
+    fn take_at(&mut self, id: &str, index: usize) -> Option<Then<S>> {
+        let queue = self.waiting.get_mut(id)?;
+        let waiting = queue.remove(index)?;
         if queue.is_empty() {
-            self.waiting.remove(&id);
+            self.waiting.remove(id);
         }
         Some(waiting.then)
     }
@@ -313,16 +320,78 @@ pub(crate) fn drain(state: &mut State, tx: &mut Tx) -> bool {
     answered
 }
 
-fn oldest_waiting<S>(requests: &Requests<S>, cmd: &str) -> Option<String> {
+fn command_for_event(event: &str) -> Option<&'static str> {
+    match event {
+        "spawn_result" => Some("spawn_session"),
+        "rename_result" => Some("rename_session"),
+        "reload_session_result" => Some("reload_session"),
+        "session_context_window_cap_result" => Some("set_session_context_window_cap"),
+        "refresh_prs_result" => Some("refresh_prs"),
+        "fetch_pr_details_result" => Some("fetch_pr_details"),
+        "plugins_updated" => Some("list_plugins"),
+        _ => None,
+    }
+}
+
+fn matches_command<S>(waiting: &Waiting<S>, reply: &Reply) -> bool {
+    let cmd = waiting.command["cmd"].as_str();
+    if let Some(expected) = command_for_event(&reply.event) {
+        return cmd == Some(expected);
+    }
+    if reply.event == "pr_action_result" {
+        return match reply.body["action"].as_str() {
+            Some("approve") => cmd == Some("approve_pr"),
+            Some("merge") => cmd == Some("merge_pr"),
+            _ => true,
+        };
+    }
+    true
+}
+
+fn match_in_queue<S>(queue: &VecDeque<Waiting<S>>, reply: &Reply) -> Option<usize> {
+    if reply.event == "fetch_pr_details_result"
+        && let Some(prs) = reply.body["prs"].as_array()
+    {
+        if let Some(index) = queue.iter().position(|w| {
+            matches_command(w, reply)
+                && w.command["id"].as_str().is_some_and(|id| {
+                    prs.iter().any(|pr| {
+                        pr["id"].as_str() == Some(id)
+                            && pr["head_branch"]
+                                .as_str()
+                                .is_some_and(|branch| !branch.is_empty())
+                    })
+                })
+        }) {
+            return Some(index);
+        }
+        if let Some(index) = queue.iter().position(|w| {
+            matches_command(w, reply)
+                && w.command["id"]
+                    .as_str()
+                    .is_some_and(|id| prs.iter().any(|pr| pr["id"].as_str() == Some(id)))
+        }) {
+            return Some(index);
+        }
+    }
+    queue.iter().position(|w| matches_command(w, reply))
+}
+
+fn oldest_waiting<S>(requests: &Requests<S>, cmd: &str) -> Option<(String, usize)> {
+    if cmd.is_empty() {
+        return None;
+    }
     requests
         .waiting
         .iter()
-        .filter_map(|(id, q)| {
-            let front = q.front()?;
-            (!cmd.is_empty() && front.command["cmd"] == cmd).then_some((id, front.sent))
+        .flat_map(|(id, q)| {
+            q.iter()
+                .enumerate()
+                .filter(|(_, w)| w.command["cmd"] == cmd)
+                .map(move |(index, w)| (id, index, w.sent))
         })
-        .min_by_key(|(_, sent)| *sent)
-        .map(|(id, _)| id.clone())
+        .min_by_key(|(_, _, sent)| *sent)
+        .map(|(id, index, _)| (id.clone(), index))
 }
 
 fn unasked_refusal(reply: &Reply) -> Option<String> {

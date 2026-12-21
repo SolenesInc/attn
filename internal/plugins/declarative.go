@@ -89,14 +89,6 @@ func (m Manifest) ViewFiles(name string) (views.Files, error) {
 	return nil, fmt.Errorf("plugin %q declares no view %q", m.Name, name)
 }
 
-func (m Manifest) ModuleFiles(name string) (modules.Files, error) {
-	source, err := m.ModuleSource(name)
-	if err != nil {
-		return nil, err
-	}
-	return source.Files, nil
-}
-
 func (m Manifest) ModuleSource(name string) (modules.PluginModule, error) {
 	for _, decl := range m.Modules {
 		if decl.Name == name {

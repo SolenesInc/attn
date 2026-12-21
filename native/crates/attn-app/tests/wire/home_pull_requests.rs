@@ -631,6 +631,74 @@ fn a_new_worktree_session_that_cannot_start_says_why_and_can_be_tried_again() {
     assert!(world.runtime_is_at_rest());
 }
 
+#[test]
+fn two_pr_worktree_fetches_answered_out_of_order_each_launch_their_own_branch() {
+    let alpha = PR {
+        repo: "acme/alpha".into(),
+        ..pr("r1", 10, "reviewer", "alpha change")
+    };
+    let beta = PR {
+        repo: "acme/beta".into(),
+        ..pr("r2", 20, "reviewer", "beta change")
+    };
+    let mut world = start(
+        with_projects(one_desktop(vec![])),
+        vec![alpha.clone(), beta.clone()],
+    );
+    world.daemon.on("fetch_pr_details", |_| ());
+    world.daemon.on("spawn_session", |r| {
+        message(SpawnResultMessage {
+            id: r["id"].as_str().unwrap().into(),
+            success: true,
+            ..SpawnResultMessage::new()
+        })
+    });
+
+    click(&mut world, "home.pr.r1.new");
+    click(&mut world, "home.pr.r2.new");
+    assert_eq!(world.daemon.sent_of("fetch_pr_details").len(), 2);
+
+    let beta_ready = PR {
+        head_branch: Some("beta-fix".into()),
+        ..beta.clone()
+    };
+    world.daemon.emit(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![alpha.clone(), beta_ready.clone()]),
+        ..FetchPRDetailsResultMessage::new()
+    });
+    world.settle();
+    assert!(
+        !has(&world, "notice.text"),
+        "out-of-order fetch for beta must not fail alpha: {:?}",
+        name(&world, "notice.text")
+    );
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 1);
+    assert_eq!(spawned[0]["cwd"], "/home/me/projects/beta");
+    assert_eq!(spawned[0]["worktree"]["branch"], "origin/beta-fix");
+
+    let alpha_ready = PR {
+        head_branch: Some("alpha-fix".into()),
+        ..alpha
+    };
+    world.daemon.emit(FetchPRDetailsResultMessage {
+        success: true,
+        prs: Some(vec![alpha_ready, beta_ready]),
+        ..FetchPRDetailsResultMessage::new()
+    });
+    world.settle();
+    assert!(
+        !has(&world, "notice.text"),
+        "second fetch for alpha must not fail: {:?}",
+        name(&world, "notice.text")
+    );
+    let spawned = world.daemon.sent_of("spawn_session");
+    assert_eq!(spawned.len(), 2);
+    assert_eq!(spawned[1]["cwd"], "/home/me/projects/alpha");
+    assert_eq!(spawned[1]["worktree"]["branch"], "origin/alpha-fix");
+}
+
 fn tour_prs() -> Vec<PR> {
     let at = |id: &str, number, role, author: &str, repo: &str, host: &str, title: &str| PR {
         author: author.into(),

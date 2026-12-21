@@ -1245,6 +1245,61 @@ fn a_close_or_reload_the_daemon_refuses_shows_its_reason_in_the_notice() {
 }
 
 #[test]
+fn renaming_an_agent_while_a_reload_is_in_flight_delivers_each_result_to_its_own_waiter() {
+    let mut world = World::start(
+        Daemon::scripted().state(queue(one_desktop(vec![turn("a", 30), turn("b", 20)]))),
+    );
+    world.daemon.on("reload_session", |_| ());
+    world.daemon.on("rename_session", |_| ());
+    let notice = |world: &World| {
+        world
+            .screen()
+            .find(Target::key("notice.text"))
+            .and_then(|n| n.name)
+    };
+
+    actions_for(&mut world, "queue-turn.b");
+    world.gesture(|app| app.click(Target::key("session.menu.reload")));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("reload_session").len(), 1);
+
+    actions_for(&mut world, "queue-turn.b");
+    world.gesture(|app| app.click(Target::key("session.menu.rename")));
+    world.settle();
+    world.gesture(|app| app.type_text("Renamed"));
+    world.gesture(|app| app.click(Target::key("session.rename.save")));
+    world.settle();
+    assert_eq!(world.daemon.sent_of("rename_session").len(), 1);
+
+    world.daemon.emit(attn_protocol::RenameResultMessage {
+        id: "b".into(),
+        success: true,
+        ..attn_protocol::RenameResultMessage::new()
+    });
+    world.settle();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("session.rename.field"))
+            .is_none(),
+        "rename_result must close the rename popover rather than going to the reload waiter"
+    );
+
+    world.daemon.emit(serde_json::json!({
+        "event": "reload_session_result",
+        "id": "b",
+        "success": false,
+        "error": "the harness is not installed",
+    }));
+    world.settle();
+    assert_eq!(
+        notice(&world).as_deref(),
+        Some("Failed to reload session: the harness is not installed"),
+        "failed reload_session_result must still reach the reload waiter after rename_result"
+    );
+}
+
+#[test]
 fn the_close_key_on_the_agent_on_screen_opens_the_next_turn_and_gives_it_the_keyboard() {
     let (a, b, c) = (turn("a", 30), turn("b", 20), session("c", "working"));
     let mut world = World::start(Daemon::scripted().state(queue(one_desktop(vec![

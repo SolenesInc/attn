@@ -457,12 +457,12 @@ func TestLoadManifestValidatesDeclaredModules(t *testing.T) {
 	if got := manifest.DeclaredSurfaces(); len(got) != 1 || got[0] != "modules" {
 		t.Fatalf("DeclaredSurfaces = %v, want [modules]", got)
 	}
-	files, err := manifest.ModuleFiles("acme-status")
+	source, err := manifest.ModuleSource("acme-status")
 	if err != nil {
-		t.Fatalf("ModuleFiles: %v", err)
+		t.Fatalf("ModuleSource: %v", err)
 	}
-	if !files.Has("module.toml") || !files.Has("status.luau") {
-		t.Fatalf("ModuleFiles = %v, want module.toml and status.luau", files)
+	if source.Plugin != "acme-kit" || !source.Files.Has("module.toml") || !source.Files.Has("status.luau") {
+		t.Fatalf("ModuleSource = %+v, want plugin acme-kit with module.toml and status.luau", source)
 	}
 
 	if err := os.WriteFile(manifestPath, []byte("name = \"acme-kit\"\nversion = \"0.1.0\"\nattn_api_version = 7\n\n[[modules]]\nname = \"attn\"\npath = \"modules/acme-status\"\n"), 0o644); err != nil {
