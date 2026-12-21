@@ -1,0 +1,1 @@
+Adds the built-in `about` module (titled `attn`) behind `surfaces_enabled` as the first slice moving attn's own views onto modules. Module screens can now read pictures bundled in their module folder, read `attn.app`, and run `ui.openSettings`, `whatsNew.open`, and `whatsNew.dismiss`.
