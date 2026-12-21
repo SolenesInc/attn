@@ -1,0 +1,1 @@
+`r` typed into a surface's field in a module tile now goes into the field instead of starting the module's programs, and Escape in a surface field lets go of it as in a `ui.field`. Both now ask Rune whether a text field has focus.
