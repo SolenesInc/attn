@@ -421,6 +421,9 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 			if tc.wantInstr == "" && strings.Contains(nextPrompt.Text, "attn_record") {
 				t.Fatalf("after %s /compact the next prompt unexpectedly carried instructions: %q", tc.name, nextPrompt.Text)
 			}
+			if tc.agent == fakeagent.Agy {
+				allowTheWaitingCall(t, app, screen, session)
+			}
 			turnEnded(app, session, nextMark)
 			if tc.wantAfter == nil {
 				afterNext := screen.awaitState(func(s protocol.ChatState) bool { return s.Status == protocol.ChatStatusIdle && s.Context != nil })
