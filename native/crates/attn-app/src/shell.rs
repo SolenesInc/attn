@@ -96,6 +96,7 @@ pub struct Window {
     pub(crate) accounts: crate::accounts::Accounts,
     pub(crate) crew: crate::crew::Panel,
     pub(crate) crew_rows: crate::sidebar::crew::Rows,
+    pub(crate) bots: crate::sidebar::bots::Bots,
     pub(crate) chief: crate::chief::Chief,
     pub(crate) launch_desktop: crate::launch_desktop::Picker,
     pub(crate) shortcut_editor: crate::shortcut_editor::Editor,
@@ -139,6 +140,7 @@ pub enum Layer {
     Notifications,
     ProfileSwitcher,
     CloseDesktop,
+    RemoveBot,
     WhatsNew,
     DiagnosticReport,
     Notebook,
@@ -988,6 +990,7 @@ pub(crate) fn covered(state: &State) -> Covered {
         | Some(Layer::Notebook) => true,
         Some(Layer::NewSession) => window.launching.dialog.is_some(),
         Some(Layer::CloseDesktop) => window.closing_desktop.is_some(),
+        Some(Layer::RemoveBot) => window.bots.removing.is_some(),
         Some(Layer::Crew) => {
             window.settings.route_picker.is_some() || crate::launch_desktop::has_overlay(state)
         }
@@ -1041,6 +1044,9 @@ fn over_tiles(state: &State, t: &Tokens, (scale, reduced): (f32, bool)) -> Vec<E
         }
         Some(Layer::Notifications) => layers.push(crate::notifications::panel(state, t)),
         Some(Layer::CloseDesktop) => layers.extend(crate::desktop::close_confirmation(state, t)),
+        Some(Layer::RemoveBot) => {
+            layers.extend(crate::sidebar::bots::remove_confirmation(state, t))
+        }
         Some(Layer::Settings) => crate::settings::dialog(state, t, scale, &mut layers),
         Some(Layer::Shortcuts) => shortcuts(state, t, &mut layers),
         Some(Layer::ShortcutEditor) => crate::shortcut_editor::view(state, t, &mut layers),

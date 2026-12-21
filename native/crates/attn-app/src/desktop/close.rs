@@ -30,10 +30,8 @@ pub(crate) fn request(state: &mut State, desktop_id: &str, tx: &mut Tx) {
                 .sessions
                 .iter()
                 .find(|s| s.id == pane.session_id)?;
-            session
-                .crew_member
-                .as_deref()
-                .is_some_and(|m| !m.is_empty())
+            crate::sidebar::session_menu::protected(session)
+                .is_some()
                 .then(|| model::display_name(session, &state.facts.harnesses))
         })
         .collect();

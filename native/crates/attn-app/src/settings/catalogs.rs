@@ -42,6 +42,7 @@ pub(crate) struct Entry {
 pub(crate) struct Catalogs {
     entries: HashMap<(String, String, &'static str, bool), Entry>,
     generation: u64,
+    pub(crate) revision: u64,
     overrides: Option<String>,
     profile: String,
     epoch: u64,
@@ -107,16 +108,19 @@ pub(super) fn follow(state: &mut State) {
     if catalogs.overrides != overrides {
         catalogs.overrides = overrides;
         catalogs.generation += 1;
+        catalogs.revision += 1;
     }
     if catalogs.profile != *profile {
         catalogs.profile.clone_from(profile);
         catalogs.entries.clear();
+        catalogs.revision += 1;
         state.window.settings.stale = true;
     }
 }
 
 pub(super) fn rediscover(state: &mut State) {
     state.window.settings.catalogs.generation += 1;
+    state.window.settings.catalogs.revision += 1;
 }
 
 pub(crate) fn discover(
@@ -190,6 +194,7 @@ pub(crate) fn discover_at(
                 entry.error = Some(why);
             }
         }
+        catalogs.revision += 1;
     };
     let id = harness.to_owned();
     if host.is_empty() {

@@ -407,6 +407,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.garden) as usize,
             std::sync::Arc::as_ptr(&facts.outposts) as usize,
             std::sync::Arc::as_ptr(&facts.crew) as usize,
+            std::sync::Arc::as_ptr(&facts.bots) as usize,
+            super::bots::enabled(facts),
+            window.bots.reads(),
             std::sync::Arc::as_ptr(&facts.harnesses) as usize,
             std::sync::Arc::as_ptr(&state.keymap) as usize,
             logos_on,
@@ -438,6 +441,9 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
     );
     let islands = crate::desktop::shows_islands(state);
     memo("sidebar", (reads, islands), || {
+        let active_session = state.window.on_screen(facts);
+        let bots_section = super::bots::section(state, active_session.as_deref(), t);
+        let has_bots = bots_section.is_some();
         let crew_entries = super::crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let bands = queue::bands(facts, window.now_ms);
@@ -598,6 +604,8 @@ pub(crate) fn view(state: &State, t: &Tokens) -> El {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
+                    .children(bots_section)
+                    .children(has_bots.then(|| gap("sidebar.rule.bots.gap")))
                     .children(has_crew.then(|| {
                         col()
                             .key("sidebar.crew.section")

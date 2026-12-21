@@ -99,6 +99,13 @@ pub(crate) fn rows(state: &State, query: &str) -> Vec<Row> {
 }
 
 fn anchored(state: &State, bands: &Bands<'_>, list: &mut List<'_>) {
+    if crate::sidebar::bots::enabled(&state.facts) {
+        for bot in state.facts.bots.iter() {
+            if let Some(session) = state.facts.sessions.iter().find(|s| s.id == bot.session_id) {
+                list.agent(session);
+            }
+        }
+    }
     let chief = crate::chief::view(state);
     if let Some(row) = &bands.chief {
         list.agent(row.session);

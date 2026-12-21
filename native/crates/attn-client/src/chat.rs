@@ -142,6 +142,7 @@ pub struct Chat {
     courier: Courier,
     live: Live,
     window: Option<Window>,
+    state_revision: u64,
     behind: Behind,
     asked: Option<Asked>,
     reads: u64,
@@ -253,6 +254,7 @@ impl Chat {
             courier: Courier::new(courier),
             live: Live::Closed,
             window: None,
+            state_revision: 0,
             behind: Behind::default(),
             asked: None,
             reads: 0,
@@ -280,6 +282,10 @@ impl Chat {
 
     pub fn conversation(&self) -> Option<&str> {
         self.window.as_ref().map(|w| w.conversation.as_str())
+    }
+
+    pub fn state_revision(&self) -> u64 {
+        self.state_revision
     }
 
     /// The rows the screen holds, oldest first, without the kinds this build does not know.
@@ -555,10 +561,12 @@ impl Chat {
         let mut window = self.window.clone();
         let mut behind = self.behind.clone();
         let mut restarted = false;
+        let mut state_changed = false;
         for mut item in items {
             match item.get("_tag").and_then(Value::as_str) {
                 Some("timeline") => {
                     let next = Window::parse(item["timeline"].take())?;
+                    state_changed |= window.as_ref().is_none_or(|held| held.state != next.state);
                     match (window.take(), next.before) {
                         (Some(held), Some(start)) if held.leads_to(&next) => {
                             restarted |= behind.replace(&held, start);
@@ -575,7 +583,7 @@ impl Chat {
                     let held = window.as_mut().ok_or(Unapplied)?;
                     let rows = ops.iter().any(moves_the_start).then(|| held.rows.clone());
                     for op in ops {
-                        held.apply(op)?;
+                        state_changed |= held.apply(op)?;
                     }
                     if let (Some(rows), Some(before)) = (rows, held.before) {
                         restarted |= behind.let_go(&rows, before);
@@ -592,6 +600,9 @@ impl Chat {
             };
         }
         self.window = Some(window);
+        if state_changed {
+            self.state_revision += 1;
+        }
         self.behind = behind;
         if restarted {
             self.forget_read();
@@ -747,7 +758,7 @@ impl Window {
             }
     }
 
-    fn apply(&mut self, op: Value) -> Result<(), Unapplied> {
+    fn apply(&mut self, op: Value) -> Result<bool, Unapplied> {
         let Value::Array(mut parts) = op else {
             return Err(Unapplied);
         };
@@ -763,24 +774,30 @@ impl Window {
             return Err(Unapplied);
         };
         match top.as_str() {
-            "rows" => self.edit_rows(rest, edit),
-            "state" => edit.apply(&mut self.state, rest),
+            "rows" => {
+                self.edit_rows(rest, edit)?;
+                Ok(false)
+            }
+            "state" => {
+                edit.apply(&mut self.state, rest)?;
+                Ok(true)
+            }
             "before" if rest.is_empty() => {
                 self.before = match edit {
                     Edit::Set(value) => Some(value.as_i64().ok_or(Unapplied)?),
                     Edit::Delete => None,
                     _ => return Err(Unapplied),
                 };
-                Ok(())
+                Ok(false)
             }
             "conversation" if rest.is_empty() => match edit {
                 Edit::Set(Value::String(conversation)) => {
                     self.conversation = conversation;
-                    Ok(())
+                    Ok(false)
                 }
                 _ => Err(Unapplied),
             },
-            _ => Ok(()),
+            _ => Ok(false),
         }
     }
 

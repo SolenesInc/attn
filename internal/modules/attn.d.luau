@@ -14,6 +14,8 @@
 -- On the desktop only, not on the phone:
 --   attn.shown       key: session id    Shown: each agent in a tile on screen, and the one the person acts on
 --   attn.crew        key: member id     Crew: each crew member of the profile
+--   attn.bots        key: bot id        Bot: each bot of the profile, while bots_enabled and chat_agents_enabled are on
+--   attn.chats       key: session id    Chat: each chat session's current harness, model, effort and composer display label
 --   attn.harnesses   key: harness id    Harness: each harness a session's agent names
 --   attn.runs        key: session id    Run: each agent an automation started, itself or through
 --                                       the agents that delegated to it
@@ -52,6 +54,25 @@ export type Crew = {
 	name: string,
 	chief: boolean, -- true for the profile's Chief
 	session: string?, -- the member's session while it is in session
+}
+
+export type Bot = {
+	id: string,
+	profile_id: string,
+	name: string,
+	description: string?,
+	instructions: string,
+	instructions_version: number,
+	folder: string,
+	session_id: string,
+	last_line: string?, -- the first line of the bot's last reply as plain text
+}
+
+export type Chat = {
+	harness: string, -- the chat's current harness id
+	model: string?, -- the chat's chosen model id, when known
+	effort: string?, -- the chat's chosen effort, when set
+	label: string?, -- the model and effort label the chat's composer shows
 }
 
 export type Harness = {
@@ -181,6 +202,7 @@ declare attn: {
 	-- Runs a command, only from the person's own press or key, and returns how it ended.
 	-- attn's own commands are its actions, by action id. On the agent id names:
 	--   agent.open               { id }           shows the agent
+	--   chat.model               { id, harness?, model?, effort? }  changes a chat's harness, model or effort; without them, opens attn's model picker
 	--   session.settle           { id }           settles the agent's owed turn
 	--   session.snooze           { id, until? }   until: RFC 3339, or 30m, 1h, 2h, 4h, 8h, tomorrow,
 	--                                              saturday, monday; without until, opens attn's snooze menu
@@ -214,6 +236,11 @@ declare attn: {
 	--   pr.mute                  { id }             mutes the pull request
 	--   pr.muteAuthor            { author }         mutes all pull requests by author
 	--   pr.muteRepo              { repo }           mutes all pull requests from repo
+	-- On bots, while bots_enabled and chat_agents_enabled are on (bot is the bot's id or name):
+	--   bot.new                  { name? }        makes a bot and opens its chat; without name, opens the sidebar name box
+	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
+	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
+	--   bot.page                 { bot }          opens or focuses the bot's page tile on the current desktop
 	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,

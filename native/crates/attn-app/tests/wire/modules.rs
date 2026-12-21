@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 
 use attn_app::{Action, Keymap};
 use attn_protocol::{
-    AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
-    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR,
-    PhonePairing, PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
+    AutomationProvenance, Bot, CrewMember, GardenBed, GardenSeedsUpdatedMessage,
+    HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent,
+    NotificationsUpdatedMessage, PR, PhonePairing, PhonesUpdatedMessage, Seed, Session,
+    SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
 use serde_json::json;
@@ -501,7 +502,7 @@ const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
 const FIELDS: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
-local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs", "phones", "pull_requests" }
+local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "bots", "chats", "harnesses", "runs", "phones", "pull_requests" }
 local fed: { [string]: string } = {}
 local function fields(item): string
 	local names = {}
@@ -627,7 +628,33 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         }),
         ..session("r", "idle")
     };
-    let mut state = queue(one_desktop(vec![staked("a", "s-1"), run.clone()]));
+    let mut bot_chat = session("c", "idle");
+    bot_chat.kind = "chat".into();
+    bot_chat.bot = Some("ledger".into());
+    let mut state = queue(one_desktop(vec![staked("a", "s-1"), run.clone(), bot_chat]));
+    if let Some(first) = state.desktops.as_mut().and_then(|d| d.first_mut()) {
+        for p in &mut first.panes {
+            if p.session_id == "c" {
+                p.kind = "chat".into();
+            }
+        }
+    }
+    {
+        let settings = state.settings.get_or_insert_with(BTreeMap::new);
+        settings.insert("chat_agents_enabled".into(), "true".into());
+        settings.insert("bots_enabled".into(), "true".into());
+    }
+    state.bots = Some(vec![Bot {
+        id: "ledger".into(),
+        profile_id: "work".into(),
+        name: "Ledger".into(),
+        description: Some("Tracks expenses".into()),
+        instructions: "Keep it brief.".into(),
+        instructions_version: 1,
+        folder: "/notebook/bots/ledger".into(),
+        session_id: "c".into(),
+        last_line: Some("Ready.".into()),
+    }]);
     state.crew = Some(vec![CrewMember {
         id: "scout".into(),
         name: "Scout".into(),
@@ -688,6 +715,14 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ..PhonesUpdatedMessage::new()
     });
     world.gesture(|app| app.key(chord(Action::DesktopSelect1)));
+    let chat_timeline = json!([{"_tag": "timeline", "timeline": {
+        "conversation": "c1",
+        "rows": [],
+        "state": {"model": {"harness": "claude", "model": "claude-sonnet-4-6", "effort": "medium"}}
+    }}]);
+    world
+        .daemon
+        .deliver("wire-client/c", 1, true, &chat_timeline);
     let lists = [
         ("placements", "Placement"),
         ("desktops", "Desktop"),
@@ -697,6 +732,8 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("beds", "Bed"),
         ("shown", "Shown"),
         ("crew", "Crew"),
+        ("bots", "Bot"),
+        ("chats", "Chat"),
         ("harnesses", "Harness"),
         ("runs", "Run"),
         ("phones", "Phone"),

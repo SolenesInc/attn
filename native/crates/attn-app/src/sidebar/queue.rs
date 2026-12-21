@@ -125,6 +125,7 @@ pub fn in_automations_queue(session: &Session) -> bool {
 
 pub fn participates(session: &Session, crew_in_queue: bool) -> bool {
     session.command_terminal != Some(true)
+        && session.bot.as_deref().unwrap_or("").is_empty()
         && !in_automations_queue(session)
         && (session.crew_member.as_deref().unwrap_or("").is_empty() || crew_in_queue)
 }
@@ -254,6 +255,7 @@ fn bands_of(facts: &Facts, now_ms: i64, automations_queue: bool) -> Bands<'_> {
     for (desktop, title, sessions) in &places {
         for &session in sessions {
             if session.command_terminal == Some(true)
+                || session.bot.as_deref().is_some_and(|b| !b.is_empty())
                 || in_automations_queue(session) != automations_queue
             {
                 continue;

@@ -59,6 +59,7 @@ mod wire {
     mod audio;
     mod automation;
     mod automations;
+    mod bots;
     mod browser;
     mod browser_engine;
     mod callouts;

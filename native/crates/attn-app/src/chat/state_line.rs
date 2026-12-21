@@ -111,7 +111,7 @@ pub(super) fn names_a_model(chat: &Chat) -> bool {
     chat.state().and_then(model_id).is_some()
 }
 
-fn model_id(state: &Value) -> Option<String> {
+pub(crate) fn model_id(state: &Value) -> Option<String> {
     let model = state.get("model")?;
     let harness = model.get("harness").and_then(Value::as_str)?;
     let named = model

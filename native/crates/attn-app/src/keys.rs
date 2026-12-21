@@ -596,7 +596,7 @@ fn modal(state: &State) -> bool {
         || crate::garden::modal_open(state)
         || matches!(
             state.window.layer,
-            Some(Layer::NewSession | Layer::CloseDesktop | Layer::SharedCodex)
+            Some(Layer::NewSession | Layer::CloseDesktop | Layer::RemoveBot | Layer::SharedCodex)
         )
 }
 

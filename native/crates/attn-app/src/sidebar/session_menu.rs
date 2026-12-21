@@ -147,8 +147,19 @@ pub(crate) fn reload_session(state: &mut State, session: &str, tx: &mut Tx) {
     );
 }
 
-/// Why the user cannot close `session`: a crew member closes itself.
+/// Why the user cannot close `session`: a bot's chat closes only when the bot is removed, and
+/// a crew member closes itself.
 pub(crate) fn protected(session: &Session) -> Option<String> {
+    if let Some(bot_id) = session.bot.as_deref().filter(|b| !b.is_empty()) {
+        let name = if !session.label.is_empty() {
+            session.label.as_str()
+        } else {
+            bot_id
+        };
+        return Some(format!(
+            "{name}'s chat closes only when the bot is removed: attn bot remove {bot_id}"
+        ));
+    }
     let member = session.crew_member.as_deref().filter(|m| !m.is_empty())?;
     let name = session.crew_member_name.as_deref().unwrap_or(member);
     Some(format!(
@@ -383,6 +394,7 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
     }
     let priority = session.is_some_and(|s| s.priority == Some(true));
     let chief = session.is_some_and(|s| s.chief_of_staff == Some(true));
+    let is_bot = session.is_some_and(|s| s.bot.as_deref().is_some_and(|b| !b.is_empty()));
     let item = |id: &str, glyph: attn_ui::Glyph, label: &str| {
         MenuItem::new(label)
             .key(format!("{MENU}.{id}"))
@@ -527,8 +539,11 @@ fn actions(state: &State, menu: &Menu, t: &Tokens) -> Vec<El> {
                 }),
             );
         }
-        kit_menu = kit_menu
-            .item(item("close", attn_ui::glyph::TIMES.into(), "Close session").on_select_tx(close));
+        if !is_bot {
+            kit_menu = kit_menu.item(
+                item("close", attn_ui::glyph::TIMES.into(), "Close session").on_select_tx(close),
+            );
+        }
     }
     let mut layer = Vec::new();
     kit_menu.build(attn_ui::kit(t), &mut layer);

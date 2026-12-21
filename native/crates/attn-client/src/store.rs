@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::chat::Chat;
 use crate::layout::{Leaf, Node};
 use attn_protocol::{
-    Ask, AuthorState, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
+    Ask, AuthorState, Bot, CrewMember, DaemonWarning, DesktopTileContentMessage, GardenBed,
     GardenClosedCounts, GitOperation, Harness, HomePathsResult, InitialStateMessage,
     ModuleDataChangedEvent, ModuleProgramsEvent, ModuleScreen, ModuleSourceEvent, OutpostInfo, PR,
     PairedSender, PhonesUpdatedMessage, PluginInfo, PluginIssue, Profile, RepoState, Seed,
@@ -191,6 +191,8 @@ pub struct Facts {
     pub sender_pairing: Arc<Option<SenderPairingRequest>>,
     /// Every crew member of every profile, in session or not.
     pub crew: Arc<Vec<CrewMember>>,
+    /// The selected profile's bots, as the daemon last sent them.
+    pub bots: Arc<Vec<Bot>>,
     /// When the daemon last said an agent retrieved a quick capture from its inbox, by capture
     /// id; `None` once it said the capture is unread again.
     pub capture_reads: Arc<BTreeMap<String, Option<String>>>,
@@ -803,6 +805,7 @@ impl Slices {
     pub const HOME_PATHS: Slices = Slices(1 << 30);
     pub const CHATS: Slices = Slices(1 << 31);
     pub const MODULES: Slices = Slices(1 << 32);
+    pub const BOTS: Slices = Slices(1 << 33);
     pub const ALL: Slices = Slices(u64::MAX);
 
     pub const fn union(self, other: Slices) -> Slices {
@@ -1052,6 +1055,7 @@ impl Store {
             facts.home_groups = state.home_groups.unwrap_or_default();
             facts.home_build = state.home_build.unwrap_or_default();
             facts.crew = Arc::new(state.crew.unwrap_or_default());
+            facts.bots = Arc::new(state.bots.unwrap_or_default());
             let seeds: Vec<Arc<Seed>> = state
                 .seeds
                 .unwrap_or_default()
@@ -1440,6 +1444,21 @@ impl Store {
         });
     }
 
+    pub(crate) fn set_bots(&self, profile: &str, bots: Vec<Bot>) {
+        self.change(|facts| {
+            if profile != facts.profiles.selected {
+                return Slices::NONE;
+            }
+            if facts.bots.len() == bots.len()
+                && facts.bots.iter().zip(&bots).all(|(a, b)| same_bot(a, b))
+            {
+                return Slices::NONE;
+            }
+            facts.bots = Arc::new(bots);
+            Slices::BOTS
+        });
+    }
+
     pub(crate) fn set_capture_read(&self, capture: String, read_at: Option<String>) {
         self.change(|facts| {
             Arc::make_mut(&mut facts.capture_reads).insert(capture, read_at);
@@ -1605,11 +1624,13 @@ impl Store {
                 facts.modules = Arc::default();
                 facts.module_data = Arc::default();
                 facts.module_programs = Arc::default();
+                facts.bots = Arc::default();
                 changed |= Slices::SETTINGS
                     | Slices::ASKS
                     | Slices::VENTS
                     | Slices::HOME_PATHS
-                    | Slices::MODULES;
+                    | Slices::MODULES
+                    | Slices::BOTS;
                 if facts
                     .tile_contents
                     .tiles
@@ -1774,4 +1795,16 @@ fn held_in_place_of_panes(bindings: Vec<TerminalBinding>) -> Vec<TerminalBinding
         .into_iter()
         .filter(|b| b.ask_id.is_some() || b.move_check.is_some() || b.chat_sign_in.is_some())
         .collect()
+}
+
+fn same_bot(a: &Bot, b: &Bot) -> bool {
+    a.id == b.id
+        && a.profile_id == b.profile_id
+        && a.name == b.name
+        && a.description == b.description
+        && a.instructions == b.instructions
+        && a.instructions_version == b.instructions_version
+        && a.folder == b.folder
+        && a.session_id == b.session_id
+        && a.last_line == b.last_line
 }

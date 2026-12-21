@@ -4,7 +4,7 @@ use attn_client::{Facts, Notifications};
 use attn_protocol::{PR, Session};
 use attn_tile::Data;
 
-use crate::{Action, Keymap};
+use crate::{Action, Keymap, State};
 
 fn map<const N: usize>(fields: [(&str, Data); N]) -> Data {
     Data::Map(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
@@ -225,6 +225,122 @@ pub(super) fn crew(facts: &Facts) -> BTreeMap<String, Data> {
             }
             (m.id.clone(), Data::Map(fields))
         })
+        .collect()
+}
+
+pub(super) fn bots(facts: &Facts) -> BTreeMap<String, Data> {
+    if !crate::sidebar::bots::enabled(facts) {
+        return BTreeMap::new();
+    }
+    (facts.bots.iter())
+        .filter(|b| super::in_profile(facts, &b.profile_id))
+        .map(|b| {
+            let mut fields = BTreeMap::from([
+                ("id".to_owned(), Data::from(b.id.as_str())),
+                ("profile_id".to_owned(), Data::from(b.profile_id.as_str())),
+                ("name".to_owned(), Data::from(b.name.as_str())),
+                (
+                    "instructions".to_owned(),
+                    Data::from(b.instructions.as_str()),
+                ),
+                (
+                    "instructions_version".to_owned(),
+                    Data::Integer(b.instructions_version),
+                ),
+                ("folder".to_owned(), Data::from(b.folder.as_str())),
+                ("session_id".to_owned(), Data::from(b.session_id.as_str())),
+            ]);
+            if let Some(description) = b.description.as_deref().filter(|d| !d.is_empty()) {
+                fields.insert("description".to_owned(), Data::from(description));
+            }
+            if let Some(last_line) = b.last_line.as_deref().filter(|l| !l.is_empty()) {
+                fields.insert("last_line".to_owned(), Data::from(last_line));
+            }
+            (b.id.clone(), Data::Map(fields))
+        })
+        .collect()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ChatInput {
+    pub(super) agent: String,
+    pub(super) host: String,
+    pub(super) on_desktop: bool,
+    pub(super) state_revision: u64,
+}
+
+pub(super) fn chat_inputs(facts: &Facts) -> BTreeMap<String, ChatInput> {
+    let placed: std::collections::HashSet<&str> = (facts.desktops.iter())
+        .filter(|d| super::in_profile(facts, &d.profile_id))
+        .flat_map(|d| d.panes.iter())
+        .filter(|p| p.is_chat())
+        .map(|p| p.session_id.as_str())
+        .collect();
+    (facts.sessions.iter())
+        .filter(|s| {
+            super::in_profile(facts, &s.profile_id)
+                && (s.kind == "chat" || facts.chats.contains_key(&s.id))
+        })
+        .map(|s| {
+            let state_revision = facts
+                .chats
+                .get(&s.id)
+                .map_or(0, |chat| chat.state_revision());
+            (
+                s.id.clone(),
+                ChatInput {
+                    agent: s.agent.clone(),
+                    host: s.host.clone().unwrap_or_default(),
+                    on_desktop: placed.contains(s.id.as_str()),
+                    state_revision,
+                },
+            )
+        })
+        .collect()
+}
+
+pub(super) fn chat_entry(state: &State, s: &Session) -> Data {
+    let chat_state = state.facts.chats.get(&s.id).and_then(|chat| chat.state());
+    let model = chat_state.and_then(|st| st.get("model"));
+    let harness = model
+        .and_then(|m| m.get("harness"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(&s.agent);
+    let mut fields = BTreeMap::from([("harness".to_owned(), Data::from(harness))]);
+    if let Some(named) = model
+        .and_then(|m| m.get("model"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|v| !v.is_empty())
+    {
+        fields.insert("model".to_owned(), Data::from(named));
+    }
+    if let Some(effort) = model
+        .and_then(|m| m.get("effort"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|v| !v.is_empty())
+    {
+        fields.insert("effort".to_owned(), Data::from(effort));
+    }
+    let chip = crate::settings::route::chip_words_of(state, &crate::chat::model_target(&s.id));
+    let label = chip
+        .and_then(|c| c.said().model_and_effort())
+        .or_else(|| chat_state.and_then(crate::chat::model_id));
+    if let Some(label) = label.filter(|l| !l.is_empty()) {
+        fields.insert("label".to_owned(), Data::from(label.as_str()));
+    }
+    Data::Map(fields)
+}
+
+/// Each chat session's current harness, model, effort and composer display label, from the same
+/// source the chat's own composer reads.
+pub(super) fn chats(state: &State) -> BTreeMap<String, Data> {
+    let facts = &state.facts;
+    (facts.sessions.iter())
+        .filter(|s| {
+            super::in_profile(facts, &s.profile_id)
+                && (s.kind == "chat" || facts.chats.contains_key(&s.id))
+        })
+        .map(|s| (s.id.clone(), chat_entry(state, s)))
         .collect()
 }
 

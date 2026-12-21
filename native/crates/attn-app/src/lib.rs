@@ -381,6 +381,7 @@ pub fn bind(
             markdown::ids::follow(state);
             markdown::keys::follow(state);
             chat::follow(state, tx);
+            sidebar::bots::follow(state, tx);
             crew::follow(state, tx);
             automations::follow(state, tx);
             follow_terminals(state, tx);

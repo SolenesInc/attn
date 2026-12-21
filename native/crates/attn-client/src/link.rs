@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use attn_protocol::{
     AppPerformanceResultMessage, AsksUpdatedMessage, AttachResultMessage, AuthorsUpdatedMessage,
-    ClientHelloMessage, CommandErrorMessage, CourierEndedEvent, CrewUpdatedMessage,
-    FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
+    BotsUpdatedMessage, ClientHelloMessage, CommandErrorMessage, CourierEndedEvent,
+    CrewUpdatedMessage, FsChangedMessage, GardenBedsUpdatedMessage, GardenSeedsChangedMessage,
     GardenSeedsUpdatedMessage, GetScreenSnapshotResultMessage, GitHubHostsUpdatedMessage,
     GitOperationStartedMessage, HarnessCatalogMessage, HomePathsResult, HomePathsResultMessage,
     HomeUnreachableMessage, InitialStateMessage, InstallCodexUpdateResultMessage,
@@ -1139,6 +1139,11 @@ impl Task {
             "crew_updated" => {
                 let message: CrewUpdatedMessage = parse(&header.event, text)?;
                 self.store.set_crew(message.members);
+                None
+            }
+            "bots_updated" => {
+                let message: BotsUpdatedMessage = parse(&header.event, text)?;
+                self.store.set_bots(&message.profile_id, message.bots);
                 None
             }
             "home_paths_result" => {

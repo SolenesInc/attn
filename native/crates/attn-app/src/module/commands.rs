@@ -1,10 +1,10 @@
 use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
-    ApprovePRMessage, CancelCountdownMessage, CommandOutcomeEvent, CrewCloseMessage,
-    CrewStartMessage, RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, Session,
-    SessionPushBellClearMessage, SessionPushBellSetMessage, SetSessionPriorityMessage,
-    SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage,
-    WakeTurnMessage,
+    ApprovePRMessage, BotNewMessage, BotSetMessage, CancelCountdownMessage, ChatModelMessage,
+    CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, RefreshPRsMessage,
+    ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
+    SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
+    SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use rune::Tx;
@@ -22,8 +22,9 @@ pub(super) fn is_attns(command: &str) -> bool {
 }
 
 /// The actions a screen runs on one agent, named by `args.id`.
-const ON_AN_AGENT: [&str; 12] = [
+const ON_AN_AGENT: [&str; 13] = [
     "agent.open",
+    "chat.model",
     "session.settle",
     "session.snooze",
     "session.unsnooze",
@@ -39,6 +40,9 @@ const ON_AN_AGENT: [&str; 12] = [
 
 /// The actions a screen runs on one crew member, named by `args.member`.
 const ON_A_MEMBER: [&str; 3] = ["crew.start", "crew.close", "crew.details"];
+
+/// The actions a screen runs on bots.
+const ON_BOTS: [&str; 4] = ["bot.new", "bot.set", "bot.remove", "bot.page"];
 
 const DESKTOP_GO_TO: &str = "desktop.goTo";
 
@@ -147,6 +151,10 @@ pub(super) fn run(
         let ran = on_member(state, command, &member, tx);
         return ask_home(state, ran, outcome, tx);
     }
+    if ON_BOTS.contains(&command) {
+        let ran = on_bot(state, command, &args, tx);
+        return ask_home(state, ran, outcome, tx);
+    }
     match (AS_KEYS.iter()).find(|action| action.id() == command) {
         Some(action) if crate::dispatch(state, action.clone(), tx) => outcome.ok(),
         Some(_) => outcome.refused(format!("attn cannot run {command} here")),
@@ -179,6 +187,7 @@ enum Ran {
         request_id: String,
         message: Value,
         opens: bool,
+        opens_bot: Option<String>,
     },
 }
 
@@ -187,6 +196,7 @@ fn at_home(request_id: String, message: impl Serialize) -> Result<Ran, String> {
         request_id,
         message: serde_json::to_value(message).unwrap_or_default(),
         opens: false,
+        opens_bot: None,
     })
 }
 
@@ -315,6 +325,71 @@ fn on_pull_request(
     }
 }
 
+fn on_bot(state: &mut State, command: &str, args: &Args, tx: &mut Tx) -> Result<Ran, String> {
+    if !crate::sidebar::bots::enabled(&state.facts) {
+        return Err(
+            "Bots is off. Turn it on in Settings → Experimental → Bots (bots_enabled)".into(),
+        );
+    }
+    let request_id = state.next_request_id();
+    match command {
+        "bot.new" => match args.text("name") {
+            None => {
+                crate::sidebar::bots::open_make(state, tx);
+                Ok(Ran::Here)
+            }
+            Some(name) => Ok(Ran::AtHome {
+                request_id: request_id.clone(),
+                message: serde_json::to_value(BotNewMessage {
+                    name: name.clone(),
+                    request_id,
+                    ..BotNewMessage::new()
+                })
+                .unwrap_or_default(),
+                opens: false,
+                opens_bot: Some(name),
+            }),
+        },
+        "bot.set" => {
+            let Some(bot) = args.text("bot") else {
+                return Err("attn.run(\"bot.set\") needs bot, the bot's id or name".into());
+            };
+            let name = args.text("name");
+            let description = args.text("description");
+            let instructions = args.text("instructions");
+            if name.is_none() && description.is_none() && instructions.is_none() {
+                return Err("pass at least one of name, description or instructions".into());
+            }
+            at_home(
+                request_id.clone(),
+                BotSetMessage {
+                    bot,
+                    name,
+                    description,
+                    instructions,
+                    request_id,
+                    ..BotSetMessage::new()
+                },
+            )
+        }
+        "bot.remove" => {
+            let Some(bot) = args.text("bot") else {
+                return Err("attn.run(\"bot.remove\") needs bot, the bot's id or name".into());
+            };
+            crate::sidebar::bots::request_remove(state, &bot, tx)?;
+            Ok(Ran::Here)
+        }
+        "bot.page" => {
+            let Some(bot) = args.text("bot") else {
+                return Err("attn.run(\"bot.page\") needs bot, the bot's id or name".into());
+            };
+            crate::sidebar::bots::open_page(state, &bot, tx)?;
+            Ok(Ran::Here)
+        }
+        _ => Err(format!("a screen cannot run {command}")),
+    }
+}
+
 fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {
     let chief = crate::chief::view(state).filter(|c| c.key == member);
     let known = chief.is_some() || crate::crew::members(state).iter().any(|m| m.id == member);
@@ -334,6 +409,7 @@ fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Res
             })
             .unwrap_or_default(),
             opens: true,
+            opens_bot: None,
         }),
         "crew.close" => at_home(
             request_id,
@@ -412,6 +488,38 @@ fn on_agent(
         "agent.open" => {
             crate::sidebar::open_agent(state, &id, tx);
             Ok(Ran::Here)
+        }
+        "chat.model" => {
+            if session.kind != "chat" {
+                return Err(format!("{name} is not a chat"));
+            }
+            let harness = args.text("harness").filter(|v| !v.is_empty());
+            let model = args.text("model").filter(|v| !v.is_empty());
+            let effort = args.text("effort").filter(|v| !v.is_empty());
+            if harness.is_none() && model.is_none() && effort.is_none() {
+                let target = crate::chat::model_target(&id);
+                if (target.read)(state, &target.id).is_none() {
+                    return Err(format!("open {name}'s chat before changing its model"));
+                }
+                crate::settings::open_route_picker(
+                    state,
+                    target,
+                    format!("module.chat.model.{id}"),
+                    tx,
+                );
+                return Ok(Ran::Here);
+            }
+            at_home(
+                request_id.clone(),
+                ChatModelMessage {
+                    request_id,
+                    session_id: id,
+                    harness,
+                    model: model.unwrap_or_default(),
+                    effort,
+                    ..ChatModelMessage::new()
+                },
+            )
         }
         "session.settle" if !can.settle => Err(format!("{name} owes no turn to settle")),
         "session.settle" => at_home(
@@ -582,6 +690,7 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
             request_id,
             message,
             opens,
+            opens_bot,
         }) => {
             state.ask_as(
                 request_id,
@@ -593,9 +702,16 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
                         }
                         _ => None,
                     };
-                    answered(answer, outcome);
+                    let ok = outcome_of(answer);
+                    let open_bot = ok.is_ok().then_some(opens_bot).flatten();
+                    match ok {
+                        Ok(()) => outcome.ok(),
+                        Err(why) => outcome.refused(why),
+                    }
                     if let Some(session) = started {
                         crate::dispatch(state, Action::OpenAgent { session }, tx);
+                    } else if let Some(bot_name) = open_bot {
+                        crate::sidebar::bots::expect_open(state, &bot_name, tx);
                     }
                 },
                 tx,
@@ -610,12 +726,5 @@ fn outcome_of(answer: Answer) -> Result<(), String> {
         Some(said) if said.outcome == "ok" => Ok(()),
         Some(said) => Err(said.reason.unwrap_or_default()),
         None => answer.outcome().map(|_| ()),
-    }
-}
-
-fn answered(answer: Answer, outcome: Outcome) {
-    match outcome_of(answer) {
-        Ok(()) => outcome.ok(),
-        Err(why) => outcome.refused(why),
     }
 }

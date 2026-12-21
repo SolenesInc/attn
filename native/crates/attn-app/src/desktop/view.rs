@@ -145,6 +145,8 @@ pub(crate) fn area(state: &State, t: &Tokens, scale: f32, reduced: bool) -> El {
         (
             facts.tile_contents.revision,
             std::sync::Arc::as_ptr(&facts.modules) as usize,
+            std::sync::Arc::as_ptr(&facts.bots) as usize,
+            crate::sidebar::bots::enabled(facts),
             crate::module::notices_read(state),
         ),
         (
@@ -1600,6 +1602,11 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         .map(|(_, s)| s);
     let pane = pane_of(cx.desktop, &leaf.id);
     let session = pane.and_then(|p| cx.sessions.iter().find(|s| s.id == p.session_id));
+    if let Some(session) = session
+        && let Some(bot) = crate::sidebar::bots::bot_for_session(cx.facts, session)
+    {
+        return bot_header(leaf, session, bot, look, cx);
+    }
     let focused = cx.focused == Some(leaf.id.as_str());
     let popped = leaf.window.is_some();
     let sub = cx
@@ -1744,6 +1751,89 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
         }
         _ => header,
     };
+    look.header(header.build(), t)
+}
+
+fn bot_header(
+    leaf: &Leaf,
+    session: &Session,
+    bot: &attn_protocol::Bot,
+    look: &super::tile_look::Look,
+    cx: &TileCx,
+) -> El {
+    let t = cx.t;
+    let key = format!("tile.{}", leaf.id);
+    let dot = crate::sidebar::state_mark(
+        &key,
+        &crate::sidebar::AgentRow::of(session, cx.facts, false),
+        attn_ui::system::DotSize::Small,
+        t,
+    );
+    let description = bot.description.as_deref().filter(|d| !d.is_empty());
+    let page_open = cx.desktop.leaves().into_iter().any(|l| {
+        let Some((kind, params)) = l.tile() else {
+            return false;
+        };
+        if kind != crate::module::KIND {
+            return false;
+        }
+        serde_json::from_str::<serde_json::Value>(params).is_ok_and(|v| {
+            v.get("module").and_then(serde_json::Value::as_str) == Some("bots")
+                && v.get("screen").and_then(serde_json::Value::as_str) == Some("page")
+                && v.get("subject")
+                    .and_then(|s| s.get("bot"))
+                    .and_then(serde_json::Value::as_str)
+                    == Some(bot.id.as_str())
+        })
+    });
+    let bot_id = bot.id.clone();
+    let page_btn = El::from(
+        attn_ui::system::Button::new("Page")
+            .look(if page_open {
+                attn_ui::system::Look::Quiet
+            } else {
+                attn_ui::system::Look::Plain
+            })
+            .size(attn_ui::system::Size::Compact)
+            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                if let Err(why) = crate::sidebar::bots::open_page(state, &bot_id, tx) {
+                    state.window.notify(why, tx);
+                }
+            })
+            .build(t)
+            .key(format!("{key}.bot.page")),
+    )
+    .label(format!("Open {}'s page", bot.name));
+    let name_line = attn_ui::blocks::Inline::joined()
+        .child(
+            attn_ui::system::words(bot.name.clone(), attn_ui::system::Type::Name, look.title(t))
+                .single_line()
+                .truncate()
+                .shrink(),
+        )
+        .child(dot);
+    let title = match description {
+        Some(desc) => col().min_w(0.0).child(name_line).child(
+            attn_ui::system::words(
+                desc.to_owned(),
+                attn_ui::system::Type::Small,
+                t.text_secondary,
+            )
+            .single_line()
+            .truncate()
+            .shrink(),
+        ),
+        None => name_line,
+    };
+    let header = TileHeader::tile(&key)
+        .leading(cx.chrome_leading)
+        .mark(crate::sidebar::bots::mark(
+            &bot.name,
+            crate::sidebar::bots::MarkSize::Regular,
+            t,
+        ))
+        .title_control(title)
+        .push(page_btn);
     look.header(header.build(), t)
 }
 

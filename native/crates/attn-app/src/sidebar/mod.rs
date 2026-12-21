@@ -1,5 +1,6 @@
 pub(crate) mod actions;
 pub(crate) mod bar_peek;
+pub(crate) mod bots;
 mod chips;
 pub(crate) mod crew;
 pub(crate) mod crowding;
@@ -291,6 +292,9 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             std::sync::Arc::as_ptr(&facts.desktops) as usize,
             std::sync::Arc::as_ptr(&facts.profiles) as usize,
             std::sync::Arc::as_ptr(&facts.crew) as usize,
+            std::sync::Arc::as_ptr(&facts.bots) as usize,
+            bots::enabled(facts),
+            state.window.bots.reads(),
             facts.tile_contents.revision,
         ),
         (
@@ -310,7 +314,7 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
             state.window.automations_finished_open,
             snoozed_automations,
         ),
-        (on_screen.clone(), active_session),
+        (on_screen.clone(), active_session.clone()),
         width::of(state).to_bits(),
         (
             state.window.reorder.clone(),
@@ -335,6 +339,8 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
     let edit_titles = state.notebook.tile_document_titles_hash();
     let artifacts = crate::artifact::tile::reads(state);
     memo("sidebar", (reads, islands, edit_titles, artifacts), || {
+        let bots_section = bots::section(state, active_session.as_deref(), t);
+        let has_bots = bots_section.is_some();
         let crew_entries = crew::desktop_entries(state);
         let has_crew = !crew_entries.is_empty();
         let lines = model::desktop_lines(
@@ -375,6 +381,14 @@ fn desktop_sidebar(state: &State, t: &Tokens) -> El {
                     .scroll(ScrollSpec {
                         stick_bottom: false,
                     })
+                    .children(bots_section)
+                    .children(has_bots.then(|| {
+                        rune::el()
+                            .key("sidebar.rule.bots.gap")
+                            .w_full()
+                            .h(ListRow::section_gap())
+                            .a11y_hidden()
+                    }))
                     .children(has_crew.then(|| {
                         col()
                             .key("sidebar.crew.section")

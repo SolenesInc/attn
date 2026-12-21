@@ -784,6 +784,12 @@ pub fn desktop_lines(
                     else {
                         continue;
                     };
+                    if super::bots::enabled(facts)
+                        && session.bot.as_deref().is_some_and(|b| !b.is_empty())
+                    {
+                        placed.insert(session.id.as_str());
+                        continue;
+                    }
                     if crew_own_desktop && crew_sessions.contains(session.id.as_str()) {
                         suppressed_crew = true;
                         placed.insert(session.id.as_str());
@@ -808,6 +814,11 @@ pub fn desktop_lines(
                 && let Some(pane) = desktop.panes.iter().find(|p| p.session_id == session.id)
                 && placed.insert(session.id.as_str())
             {
+                if super::bots::enabled(facts)
+                    && session.bot.as_deref().is_some_and(|b| !b.is_empty())
+                {
+                    continue;
+                }
                 if crew_own_desktop && crew_sessions.contains(session.id.as_str()) {
                     suppressed_crew = true;
                     continue;

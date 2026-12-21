@@ -138,6 +138,10 @@ pub(crate) fn rediscover_models(state: &mut State, harness: &str, tx: &mut Tx) {
     catalogs::discover(state, false, harness, true, tx);
 }
 
+pub(crate) fn catalogs_revision(state: &State) -> u64 {
+    state.window.settings.catalogs.revision
+}
+
 /// The text fields the dialog shows, each the daemon setting it edits, and whether its value
 /// goes to the daemon trimmed.
 const TEXT_FIELDS: &[(&str, bool)] = &[

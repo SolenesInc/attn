@@ -536,6 +536,7 @@ pub(super) fn dock(
     talk: &Talk,
     tiles: &Tiles,
     chip: Option<&ChipWords>,
+    bot_name: Option<&str>,
     t: &Tokens,
 ) -> El {
     let stash_count = tiles.stash.len();
@@ -575,7 +576,7 @@ pub(super) fn dock(
         .chain(stash_drawer)
         .chain(queue_tray)
         .chain([
-            chat_composer(field(pane, session, talk, waits, t), t)
+            chat_composer(field(pane, session, talk, waits, bot_name, t), t)
                 .key(format!("tile.{pane}.chat.composer.frame")),
             footer(pane, session, chat, (chip, waits), t),
         ])
@@ -846,7 +847,14 @@ fn smart_stash(state: &mut State, pane: &str, session: &str, tx: &mut Tx) {
     }
 }
 
-fn field(pane: &str, session: &str, talk: &Talk, waits: bool, t: &Tokens) -> El {
+fn field(
+    pane: &str,
+    session: &str,
+    talk: &Talk,
+    waits: bool,
+    bot_name: Option<&str>,
+    t: &Tokens,
+) -> El {
     let (edited, typed, left, focused_s, keyed) = (
         session.to_owned(),
         session.to_owned(),
@@ -856,11 +864,14 @@ fn field(pane: &str, session: &str, talk: &Talk, waits: bool, t: &Tokens) -> El 
     );
     let pane_focus = pane.to_owned();
     let pane = pane.to_owned();
-    let placeholder = match waits {
-        true => super::approval::PLACEHOLDER,
-        false => "Message the chat",
+    let placeholder = if waits {
+        super::approval::PLACEHOLDER.to_owned()
+    } else if let Some(name) = bot_name {
+        format!("Message {name}")
+    } else {
+        "Message the chat".to_owned()
     };
-    chat_field(&talk.draft, placeholder, t)
+    chat_field(&talk.draft, placeholder.clone(), t)
         .key(composer_key(&pane))
         .label("Message")
         .description(placeholder)
@@ -1364,7 +1375,7 @@ pub(crate) fn session_of_target(id: &str) -> Option<&str> {
     id.strip_prefix(TARGET)
 }
 
-pub(super) fn model_target(session: &str) -> RouteTarget {
+pub(crate) fn model_target(session: &str) -> RouteTarget {
     RouteTarget {
         id: format!("{TARGET}{session}"),
         read: |state, id| {

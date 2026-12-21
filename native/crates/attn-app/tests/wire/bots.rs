@@ -1,0 +1,794 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use attn_app::{Action, Binding, Keymap};
+use attn_protocol::{
+    Bot, BotsUpdatedMessage, Desktop, DesktopPane, HarnessCatalogMessage, InitialStateMessage,
+    ModuleScreen, ModuleSourceEvent, Profile, ProfileArrangementChangedMessage, Session,
+    SessionRegisteredMessage, SettingsUpdatedMessage,
+};
+use attn_testkit::tree::{pane, row};
+use attn_testkit::{Daemon, Target, World, key_event, message};
+use rune::{Key, KeyEvent, Mods};
+use serde_json::{Value, json};
+
+use super::queue::{one_desktop, turn};
+use super::settings::harness_catalogs::{model as catalog_model, options, picker_open};
+use super::sidebar::session;
+
+const PAGE: &str = include_str!("../../../../../internal/modules/builtin/bots/page.luau");
+
+fn the_bots_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "bots".into(),
+        title: "Bot".into(),
+        profile_id: "work".into(),
+        version: 1,
+        files: BTreeMap::from([("page.luau".to_owned(), PAGE.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "page".into(),
+            place: "tile".into(),
+            title: Some("Bot".into()),
+            script: Some("page.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn with_bots(mut state: InitialStateMessage, bots_on: bool) -> InitialStateMessage {
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("chat_agents_enabled".into(), "true".into());
+    settings.insert("bots_enabled".into(), bots_on.to_string());
+    state
+}
+
+fn bot(id: &str, name: &str, session_id: &str) -> Bot {
+    Bot {
+        id: id.into(),
+        profile_id: "work".into(),
+        name: name.into(),
+        description: None,
+        instructions: String::new(),
+        instructions_version: 0,
+        folder: format!("/notebook/bots/{id}"),
+        session_id: session_id.into(),
+        last_line: None,
+    }
+}
+
+fn bot_session(id: &str, bot_id: &str, name: &str, state: &str) -> Session {
+    Session {
+        id: id.into(),
+        label: name.into(),
+        agent: "claude".into(),
+        kind: "chat".into(),
+        bot: Some(bot_id.into()),
+        directory: format!("/notebook/bots/{bot_id}"),
+        profile_id: "work".into(),
+        state: state.into(),
+        ..Session::default()
+    }
+}
+
+fn bot_desktop(session_id: &str, name: &str, leaves: &[Value], revision: i64) -> Desktop {
+    let mut parts = vec![pane("p-bot")];
+    parts.extend(leaves.iter().cloned());
+    let active_pane_id = leaves
+        .last()
+        .and_then(|leaf| leaf["tile_id"].as_str())
+        .unwrap_or("p-bot")
+        .to_owned();
+    Desktop {
+        id: "work/desktop_1".into(),
+        profile_id: "work".into(),
+        name: "Work".into(),
+        shortcut_slot: Some(1),
+        order_key: "1".into(),
+        tree_json: if parts.len() == 1 {
+            pane("p-bot").to_string()
+        } else {
+            row(parts).to_string()
+        },
+        active_pane_id,
+        panes: vec![DesktopPane {
+            desktop_id: "work/desktop_1".into(),
+            pane_id: "p-bot".into(),
+            session_id: session_id.into(),
+            title: name.into(),
+            kind: "chat".into(),
+            ..DesktopPane::default()
+        }],
+        revision,
+        ..Desktop::default()
+    }
+}
+
+fn arrangement(desktop: Desktop) -> Value {
+    message(ProfileArrangementChangedMessage {
+        profile: Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: desktop.id.clone(),
+            ..Profile::default()
+        },
+        desktops: vec![desktop],
+        ..ProfileArrangementChangedMessage::new()
+    })
+}
+
+fn deliver_empty_chat(world: &mut World, session_id: &str) {
+    let payload =
+        json!([{"_tag": "timeline", "timeline": {"conversation": "c1", "rows": [], "state": {}}}]);
+    world
+        .daemon
+        .deliver(&format!("wire-client/{session_id}"), 1, true, &payload);
+    world.settle();
+}
+
+fn press_key(world: &mut World, key: Key, mods: Mods) {
+    world.gesture(|app| app.key(KeyEvent { key, mods }));
+    world.settle();
+}
+
+fn submit_mods() -> Mods {
+    if super::mac() {
+        Mods {
+            cmd: true,
+            ..Mods::default()
+        }
+    } else {
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        }
+    }
+}
+
+fn close_key() -> KeyEvent {
+    match Keymap::from_setting(None, attn_testkit::platform()).binding(&Action::SessionClose) {
+        Some(Binding::Chord(chord)) => key_event(&chord),
+        other => panic!("close has no single chord: {other:?}"),
+    }
+}
+
+#[test]
+fn bots_section_shows_only_while_bots_enabled_is_on() {
+    let mut initial = with_bots(
+        one_desktop(vec![
+            session("a1", "idle"),
+            bot_session("s-ledger", "ledger", "Ledger", "idle"),
+        ]),
+        false,
+    );
+    initial.bots = Some(vec![bot("ledger", "Ledger", "s-ledger")]);
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.open_desktop();
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.section"))
+            .is_none(),
+        "BOTS section stays hidden while bots_enabled is off"
+    );
+
+    world.daemon.emit(SettingsUpdatedMessage {
+        settings: Some(BTreeMap::from([
+            ("modules_enabled".into(), "true".into()),
+            ("chat_agents_enabled".into(), "true".into()),
+            ("bots_enabled".into(), "true".into()),
+        ])),
+        ..SettingsUpdatedMessage::new()
+    });
+    world.settle_until("BOTS section shows once bots_enabled turns on", |world| {
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.section"))
+            .is_some()
+    });
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.add"))
+            .is_some(),
+        "the + button shows beside BOTS"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bot.ledger"))
+            .is_some(),
+        "Ledger shows under BOTS"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.session.s-ledger"))
+            .is_none(),
+        "a bot's chat is listed under BOTS, not as a regular session row"
+    );
+}
+
+#[test]
+fn making_a_bot_from_sidebar_plus_validates_opens_empty_chat_and_refuses_duplicates() {
+    let initial = with_bots(one_desktop(vec![session("a1", "idle")]), true);
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
+    world.open_desktop();
+
+    let created = Arc::new(Mutex::new(false));
+    let created_flag = created.clone();
+    world.daemon.on("bot_new", move |request| {
+        let mut made = created_flag.lock().unwrap();
+        if *made {
+            return vec![json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "refused",
+                "reason": "A bot named Ledger already exists."
+            })];
+        }
+        *made = true;
+        let ledger = bot("ledger", "Ledger", "s-ledger");
+        let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
+        vec![
+            json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "ok"
+            }),
+            message(SessionRegisteredMessage {
+                session: ledger_session,
+                ..SessionRegisteredMessage::new()
+            }),
+            message(BotsUpdatedMessage {
+                profile_id: "work".into(),
+                bots: vec![ledger],
+                ..BotsUpdatedMessage::new()
+            }),
+        ]
+    });
+    world.daemon.on("desktop_show_session", |request| {
+        if request["session_id"] == "s-ledger" {
+            vec![arrangement(bot_desktop("s-ledger", "Ledger", &[], 2))]
+        } else {
+            vec![]
+        }
+    });
+
+    world.gesture(|app| app.click(Target::key("sidebar.bots.add")));
+    world.settle_until("inline make box opens", |world| {
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.name"))
+            .is_some()
+    });
+
+    // Empty name is refused locally without sending bot_new.
+    press_key(&mut world, Key::Enter, Mods::default());
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.make.error"))
+            .is_some(),
+        "submitting an empty name shows a refusal"
+    );
+    assert!(
+        world.daemon.sent_of("bot_new").is_empty(),
+        "empty name sends no bot_new request"
+    );
+
+    // Type Ledger and submit with Enter.
+    world.gesture(|app| app.type_text("Ledger"));
+    press_key(&mut world, Key::Enter, Mods::default());
+    world.settle_until("Ledger row appears", |world| {
+        world
+            .screen()
+            .find(Target::key("sidebar.bot.ledger"))
+            .is_some()
+    });
+    deliver_empty_chat(&mut world, "s-ledger");
+    world.settle_until("empty bot chat renders", |world| {
+        world
+            .screen()
+            .find(Target::key("tile.p-bot.bot.write_instructions"))
+            .is_some()
+    });
+    assert_eq!(world.daemon.sent_of("bot_new").len(), 1);
+    assert_eq!(world.daemon.sent_of("bot_new")[0]["name"], "Ledger");
+    assert!(
+        world
+            .daemon
+            .sent_of("desktop_show_session")
+            .iter()
+            .any(|m| m["session_id"] == "s-ledger"),
+        "making a bot asks the daemon to show the new bot's chat"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.name"))
+            .is_none(),
+        "make box closes once the bot is made"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.p-bot.bot.page"))
+            .is_some(),
+        "bot chat header shows the Page button"
+    );
+    let empty_words = super::drawn_words(&world, "tile.p-bot.bot.empty").unwrap_or_default();
+    assert!(
+        empty_words.contains("Ledger") && empty_words.contains("No instructions yet."),
+        "empty bot chat shows Ledger and No instructions yet., got {empty_words:?}"
+    );
+
+    // Second Ledger is refused and keeps the typed text in the box.
+    world.gesture(|app| app.click(Target::key("sidebar.bots.add")));
+    world.settle();
+    world.gesture(|app| app.type_text("Ledger"));
+    press_key(&mut world, Key::Enter, Mods::default());
+    world.settle_until("duplicate refusal shows in make box", |world| {
+        world
+            .screen()
+            .find(Target::key("sidebar.bots.make.error"))
+            .is_some()
+    });
+    let err_words = super::drawn_words(&world, "sidebar.bots.make.error").unwrap_or_default();
+    assert!(
+        err_words.contains("already exists"),
+        "duplicate refusal names why: {err_words:?}"
+    );
+    let field = world
+        .screen()
+        .find(Target::key("sidebar.bots.name"))
+        .expect("make box stays open after refusal");
+    assert_eq!(field.value.as_deref(), Some("Ledger"));
+}
+
+#[test]
+fn bot_rows_show_state_dots_unread_bold_and_block_normal_session_close() {
+    let mut b_work = bot("inbox", "Inbox", "s-inbox");
+    b_work.last_line = Some("Sorting 12 messages".into());
+    let mut b_unread = bot("ledger", "Ledger", "s-ledger");
+    b_unread.last_line = Some("March expenses totaled 412 EUR".into());
+    let mut b_idle = bot("notes", "Notes", "s-notes");
+    b_idle.description = Some("Meeting notes and recaps".into());
+
+    let s_work = bot_session("s-inbox", "inbox", "Inbox", "working");
+    let mut s_unread = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    s_unread.turn_owed = Some(true);
+    let mut s_idle = bot_session("s-notes", "notes", "Notes", "idle");
+    s_idle.turn_owed = Some(false);
+    let waiting = turn("a1", 5);
+
+    let mut desktop = bot_desktop("s-notes", "Notes", &[], 1);
+    desktop.tree_json = row(vec![pane("p-bot"), pane("p-ledger"), pane("p-a1")]).to_string();
+    desktop.panes.push(DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "p-ledger".into(),
+        session_id: "s-ledger".into(),
+        title: "Ledger".into(),
+        kind: "chat".into(),
+        ..DesktopPane::default()
+    });
+    desktop.panes.push(DesktopPane {
+        desktop_id: "work/desktop_1".into(),
+        pane_id: "p-a1".into(),
+        session_id: "a1".into(),
+        title: "a1".into(),
+        ..DesktopPane::default()
+    });
+
+    let mut initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![desktop]),
+            sessions: Some(vec![s_work, s_unread, s_idle, waiting]),
+            bots: Some(vec![b_work, b_unread, b_idle]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+    initial
+        .settings
+        .as_mut()
+        .unwrap()
+        .insert("queue_mode_enabled".into(), "true".into());
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1400.0, 900.0));
+    assert!(
+        world.screen().find(Target::key("queue-turn.a1")).is_some(),
+        "a regular waiting session appears in the queue waiting well"
+    );
+    assert!(
+        world
+            .screen()
+            .find(Target::key("queue-turn.s-ledger"))
+            .is_none(),
+        "bot sessions do not appear in the queue waiting well"
+    );
+
+    world.gesture(|app| app.click(Target::key("queue.desktop.1")));
+    world.settle();
+
+    let inbox = world
+        .screen()
+        .find(Target::key("sidebar.bot.inbox"))
+        .expect("Inbox row");
+    assert_eq!(inbox.value.as_deref(), Some("working"));
+    let ledger = world
+        .screen()
+        .find(Target::key("sidebar.bot.ledger"))
+        .expect("Ledger row");
+    assert_eq!(ledger.value.as_deref(), Some("unread, idle"));
+    let notes = world
+        .screen()
+        .find(Target::key("sidebar.bot.notes"))
+        .expect("Notes row");
+    assert_eq!(notes.value.as_deref(), Some("selected, idle"));
+
+    for id in ["inbox", "ledger", "notes"] {
+        assert!(
+            world
+                .screen()
+                .find(Target::key(format!("sidebar.bot.{id}.state")))
+                .is_some(),
+            "bot {id} shows a state dot"
+        );
+    }
+
+    // Trying to close the active bot chat via SessionClose is refused naming attn bot remove.
+    world.gesture(|app| app.key(close_key()));
+    world.settle();
+    assert!(
+        world.daemon.sent_of("unregister").is_empty(),
+        "SessionClose never unregisters a bot chat"
+    );
+    let notice = world
+        .screen()
+        .find(Target::key("notice.text"))
+        .and_then(|n| n.name)
+        .unwrap_or_default();
+    assert!(
+        notice.contains("attn bot remove notes"),
+        "refusal names attn bot remove <id>, got {notice:?}"
+    );
+}
+
+#[test]
+fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusal() {
+    let ledger = bot("ledger", "Ledger", "s-ledger");
+    let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            sessions: Some(vec![ledger_session]),
+            bots: Some(vec![ledger.clone()]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+
+    let mut world = World::start_sized(Daemon::scripted().state(initial), (1600.0, 900.0));
+    world.daemon.emit(the_bots_module());
+    world.open_desktop();
+    deliver_empty_chat(&mut world, "s-ledger");
+
+    let leaves: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = leaves.clone();
+    world.daemon.on("desktop_dock_tile", move |request| {
+        let mut leaves = docked.lock().unwrap();
+        leaves.push(json!({
+            "type": "tile",
+            "tile_id": request["tile_id"],
+            "tile_kind": request["tile_kind"],
+            "tile_params": request["tile_params"],
+        }));
+        arrangement(bot_desktop(
+            "s-ledger",
+            "Ledger",
+            &leaves,
+            leaves.len() as i64 + 1,
+        ))
+    });
+
+    let refuse_next = Arc::new(Mutex::new(false));
+    let refuse_flag = refuse_next.clone();
+    let saved_bot = Arc::new(Mutex::new(ledger));
+    let saved_bot_ref = saved_bot.clone();
+    world.daemon.on("bot_set", move |request| {
+        if *refuse_flag.lock().unwrap() {
+            return vec![json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "refused",
+                "reason": "disk full"
+            })];
+        }
+        let mut b = saved_bot_ref.lock().unwrap();
+        if let Some(instr) = request["instructions"].as_str() {
+            b.instructions = instr.to_owned();
+            b.instructions_version += 1;
+        }
+        vec![
+            json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "ok"
+            }),
+            message(BotsUpdatedMessage {
+                profile_id: "work".into(),
+                bots: vec![b.clone()],
+                ..BotsUpdatedMessage::new()
+            }),
+        ]
+    });
+
+    // Open the page via Write instructions -> opens on Instructions tab with field focused.
+    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.write_instructions")));
+    world.settle_until("bot page opens on Instructions", |world| {
+        world
+            .screen()
+            .find(Target::role("multiline-text-input").name("Instructions"))
+            .is_some()
+    });
+
+    // Keys only: type two lines separated by Enter, then submit with Cmd/Ctrl+Enter.
+    world.gesture(|app| app.type_text("Answer in one sentence."));
+    press_key(&mut world, Key::Enter, Mods::default());
+    world.gesture(|app| app.type_text("Start with OK:"));
+    press_key(&mut world, Key::Enter, submit_mods());
+
+    world.settle_until("bot_set succeeds and shows Saved", |world| {
+        world.daemon.sent_of("bot_set").len() == 1
+            && world
+                .screen()
+                .all(Target::role("label"))
+                .iter()
+                .any(|n| n.name.as_deref() == Some("✓ Saved"))
+    });
+    assert_eq!(
+        world.daemon.sent_of("bot_set")[0]["instructions"],
+        "Answer in one sentence.\nStart with OK:"
+    );
+
+    // Pressing Page again reuses the same tile rather than docking a second one.
+    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("desktop_dock_tile").len(),
+        1,
+        "Page reuses the existing bot page tile"
+    );
+
+    // Refused save leaves the text in the field and shows the home's reason.
+    *refuse_next.lock().unwrap() = true;
+    world.gesture(|app| {
+        app.click(Target::role("multiline-text-input").name("Instructions"));
+    });
+    world.settle();
+    press_key(&mut world, Key::Enter, Mods::default());
+    world.gesture(|app| app.type_text("Keep this line."));
+    press_key(&mut world, Key::Enter, submit_mods());
+
+    world.settle_until("refusal reason shows on page", |world| {
+        world
+            .screen()
+            .all(Target::role("label"))
+            .iter()
+            .any(|n| n.name.as_deref() == Some("disk full"))
+    });
+    let field = world
+        .screen()
+        .find(Target::role("multiline-text-input").name("Instructions"))
+        .expect("instructions field still present");
+    assert!(
+        field
+            .value
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Keep this line."),
+        "refused save keeps the edited text in the field: {:?}",
+        field.value
+    );
+}
+
+#[test]
+fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
+    let mut ledger = bot("ledger", "Ledger", "s-ledger");
+    ledger.description = Some("Tracks expenses".into());
+    ledger.instructions = "Keep totals concise.".into();
+    ledger.instructions_version = 1;
+    let ledger_session = bot_session("s-ledger", "ledger", "Ledger", "idle");
+    let initial = with_bots(
+        InitialStateMessage {
+            selected_profile_id: Some("work".into()),
+            profiles: Some(vec![Profile {
+                id: "work".into(),
+                name: "Work".into(),
+                current_desktop_id: "work/desktop_1".into(),
+                ..Profile::default()
+            }]),
+            desktops: Some(vec![bot_desktop("s-ledger", "Ledger", &[], 1)]),
+            sessions: Some(vec![ledger_session]),
+            bots: Some(vec![ledger]),
+            ..InitialStateMessage::new()
+        },
+        true,
+    );
+
+    let daemon = Daemon::scripted().state(initial);
+    daemon.on("harness_models", |request| {
+        let models = match request["harness"].as_str() {
+            Some("claude") => vec![catalog_model(
+                "claude",
+                "claude-sonnet-4-6",
+                "Sonnet 4.6",
+                None,
+                &["medium", "high"],
+            )],
+            _ => vec![],
+        };
+        message(attn_protocol::HarnessModelsResultMessage {
+            success: true,
+            models,
+            ..attn_protocol::HarnessModelsResultMessage::new()
+        })
+    });
+    daemon.on("chat_providers", |request| {
+        let agent = request["agent"].as_str().unwrap_or_default().to_owned();
+        message(attn_protocol::ChatProvidersResultMessage {
+            host: String::new(),
+            agent: agent.clone(),
+            provider: Some(attn_protocol::ChatProvider {
+                id: agent.clone(),
+                name: agent.clone(),
+                kind: agent,
+                status: "ready".into(),
+                ..attn_protocol::ChatProvider::default()
+            }),
+            success: true,
+            ..attn_protocol::ChatProvidersResultMessage::new()
+        })
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.daemon.emit(HarnessCatalogMessage {
+        harnesses: attn_testkit::built_in_harnesses(),
+        ..HarnessCatalogMessage::new()
+    });
+    world.daemon.emit(the_bots_module());
+    world.open_desktop();
+    world.daemon.deliver(
+        "wire-client/s-ledger",
+        1,
+        true,
+        &json!([{
+            "_tag": "timeline",
+            "timeline": {
+                "conversation": "c1",
+                "rows": [],
+                "state": {
+                    "status": "idle",
+                    "model": {"harness": "claude", "model": "claude-sonnet-4-6"}
+                }
+            }
+        }]),
+    );
+    world.settle();
+
+    let leaves: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let docked = leaves.clone();
+    world.daemon.on("desktop_dock_tile", move |request| {
+        let mut leaves = docked.lock().unwrap();
+        leaves.push(json!({
+            "type": "tile",
+            "tile_id": request["tile_id"],
+            "tile_kind": request["tile_kind"],
+            "tile_params": request["tile_params"],
+        }));
+        arrangement(bot_desktop(
+            "s-ledger",
+            "Ledger",
+            &leaves,
+            leaves.len() as i64 + 1,
+        ))
+    });
+    world.daemon.on("bot_remove", |request| {
+        vec![
+            json!({
+                "event": "command_outcome",
+                "request_id": request["request_id"],
+                "outcome": "ok"
+            }),
+            message(BotsUpdatedMessage {
+                profile_id: "work".into(),
+                bots: vec![],
+                ..BotsUpdatedMessage::new()
+            }),
+        ]
+    });
+
+    // Bot with instructions opens on the Profile tab.
+    world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
+    world.settle_until("bot page opens on Profile", |world| {
+        world
+            .screen()
+            .find(Target::role("button").name("Remove bot"))
+            .is_some()
+    });
+    assert!(
+        world
+            .screen()
+            .all(Target::role("label"))
+            .iter()
+            .any(|n| n.name.as_deref() == Some("/notebook/bots/ledger")),
+        "Profile shows the bot's folder"
+    );
+
+    let model_button = world
+        .screen()
+        .all(Target::role("button"))
+        .into_iter()
+        .find(|n| {
+            n.name
+                .as_deref()
+                .is_some_and(|label| label.contains("Sonnet 4.6"))
+        })
+        .expect("Profile shows the chat's current model button");
+    world.gesture(|app| app.click(Target::role("button").name(model_button.name.unwrap())));
+    world.settle_until("chat.model opens the model picker", picker_open);
+    let listed: Vec<String> = options(&world, "models")
+        .into_iter()
+        .map(|(name, ..)| name)
+        .collect();
+    assert!(
+        listed.iter().any(|name| name == "Sonnet 4.6"),
+        "model picker lists the bot chat's model, got {listed:?}"
+    );
+    press_key(&mut world, Key::Escape, Mods::default());
+
+    // Clicking Remove bot opens confirmation naming what goes and what stays.
+    world.gesture(|app| app.click(Target::role("button").name("Remove bot")));
+    world.settle_until("remove confirmation opens", |world| {
+        world
+            .screen()
+            .find(Target::key("remove_bot.confirm"))
+            .is_some()
+    });
+    let dialog_words = world
+        .screen()
+        .descendants(Target::role("dialog").name("Remove Ledger?"))
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        dialog_words.contains("chat") && dialog_words.contains("/notebook/bots/ledger"),
+        "confirmation names what goes and what stays: {dialog_words:?}"
+    );
+
+    world.gesture(|app| app.click(Target::key("remove_bot.confirm")));
+    world.settle_until("bot_remove sends and bot leaves sidebar", |world| {
+        world.daemon.sent_of("bot_remove").len() == 1
+            && world
+                .screen()
+                .find(Target::key("sidebar.bot.ledger"))
+                .is_none()
+    });
+    assert_eq!(world.daemon.sent_of("bot_remove")[0]["bot"], "ledger");
+}

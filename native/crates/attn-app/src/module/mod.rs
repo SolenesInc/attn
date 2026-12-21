@@ -529,6 +529,10 @@ pub(crate) struct Feed {
     shown: (Option<String>, Vec<String>),
     notifications: Option<attn_client::Notifications>,
     crew_at: usize,
+    bots_at: usize,
+    bots_enabled: bool,
+    chats_global_at: (usize, usize, u64, u64),
+    chats_inputs: BTreeMap<String, app_data::ChatInput>,
     harnesses_at: usize,
     phones_at: usize,
     phones_asked: bool,
@@ -544,6 +548,7 @@ pub(crate) struct Seen<'a> {
     tiles: Vec<String>,
     keymap: &'a Arc<crate::Keymap>,
     drag: Option<(String, Option<String>)>,
+    chats: Option<BTreeMap<String, Data>>,
 }
 
 fn at<T>(arc: &Arc<T>) -> usize {
@@ -717,6 +722,15 @@ impl Feed {
         if at(&facts.crew) != self.crew_at {
             self.crew_at = at(&facts.crew);
             self.slice("crew", app_data::crew(facts), &mut changes);
+        }
+        let bots_on = crate::sidebar::bots::enabled(facts);
+        if at(&facts.bots) != self.bots_at || bots_on != self.bots_enabled {
+            self.bots_at = at(&facts.bots);
+            self.bots_enabled = bots_on;
+            self.slice("bots", app_data::bots(facts), &mut changes);
+        }
+        if let Some(chats) = seen.chats {
+            self.slice("chats", chats, &mut changes);
         }
         if at(&facts.harnesses) != self.harnesses_at {
             self.harnesses_at = at(&facts.harnesses);
@@ -936,6 +950,36 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
         }
         return;
     }
+    let chats_global_key = (
+        at(&state.facts.harnesses),
+        at(&state.facts.settings),
+        state.window.accounts.revision,
+        crate::settings::catalogs_revision(state),
+    );
+    let next_inputs = app_data::chat_inputs(&state.facts);
+    let profile_changed =
+        state.modules.profile.as_deref() != Some(state.facts.profiles.selected.as_str());
+    let chats = if profile_changed || chats_global_key != state.modules.chats_global_at {
+        Some(app_data::chats(state))
+    } else if next_inputs != state.modules.chats_inputs {
+        let mut next = state
+            .modules
+            .slices
+            .get("chats")
+            .cloned()
+            .unwrap_or_default();
+        next.retain(|id, _| next_inputs.contains_key(id));
+        for (id, input) in &next_inputs {
+            if state.modules.chats_inputs.get(id) != Some(input)
+                && let Some(session) = state.facts.sessions.iter().find(|s| s.id == *id)
+            {
+                next.insert(id.clone(), app_data::chat_entry(state, session));
+            }
+        }
+        Some(next)
+    } else {
+        None
+    };
     let seen = Seen {
         on_screen: state.window.on_screen(&state.facts),
         tiles: (crate::desktop::bodies_on_screen(state, tx))
@@ -948,8 +992,11 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
             .unwrap_or_default(),
         keymap: &state.keymap,
         drag: (state.window.desk.drag.as_ref()).and_then(|d| d.desktop_marks()),
+        chats,
     };
     let changes = state.modules.feed(&state.facts, seen);
+    state.modules.chats_global_at = chats_global_key;
+    state.modules.chats_inputs = next_inputs;
     state
         .module_starts
         .forget_moved(&state.facts.module_programs);

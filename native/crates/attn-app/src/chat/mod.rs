@@ -21,8 +21,8 @@ pub(crate) mod rules;
 mod state_line;
 mod talk;
 
-pub(crate) use state_line::next_change;
-pub(crate) use talk::session_of_target;
+pub(crate) use state_line::{model_id, next_change};
+pub(crate) use talk::{model_target, session_of_target};
 
 const REMEMBERED_CAP: usize = 64;
 const TYPICAL_LINE: f32 = 15.0;
@@ -942,6 +942,7 @@ pub(crate) fn body(
     });
     let watch = tile.scroll_watch.clone();
     let wheel_session = session.to_owned();
+    let has_lane = lane.is_some();
     let rows = col()
         .key(view_key(pane))
         .role("log")
@@ -968,6 +969,49 @@ pub(crate) fn body(
     .scroll_bar_styled(attn_ui::document_scroll_bar(t));
     let measure_session = session.to_owned();
     let minimap_layer = minimap::build(pane, session, tile, t);
+    let bot = facts
+        .sessions
+        .iter()
+        .find(|s| s.id == session)
+        .and_then(|s| crate::sidebar::bots::bot_for_session(facts, s));
+    let empty_bot = (tile.items.is_empty() && !has_lane)
+        .then_some(bot)
+        .flatten()
+        .map(|bot| {
+            let bot_id = bot.id.clone();
+            let no_instructions = bot.instructions.trim().is_empty();
+            attn_ui::blocks::Stack::apart()
+                .key(format!("tile.{pane}.bot.empty"))
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .center()
+                .child(crate::sidebar::bots::mark(
+                    &bot.name,
+                    crate::sidebar::bots::MarkSize::Large,
+                    t,
+                ))
+                .child(words(bot.name.clone(), Type::PageTitle, t.text_primary).single_line())
+                .children(no_instructions.then(|| {
+                    words("No instructions yet.", Type::Body, t.text_secondary).single_line()
+                }))
+                .children(no_instructions.then(|| {
+                    El::from(
+                        attn_ui::system::Button::new("Write instructions")
+                            .look(attn_ui::system::Look::Primary)
+                            .size(attn_ui::system::Size::Regular)
+                            .on_press_tx(move |state: &mut State, tx: &mut Tx| {
+                                if let Err(why) =
+                                    crate::sidebar::bots::open_page(state, &bot_id, tx)
+                                {
+                                    state.window.notify(why, tx);
+                                }
+                            })
+                            .build(t)
+                            .key(format!("tile.{pane}.bot.write_instructions")),
+                    )
+                }))
+        });
     let stage = col()
         .key(format!("tile.{pane}.chat.stage"))
         .w_full()
@@ -976,7 +1020,7 @@ pub(crate) fn body(
         .on_layout_tx(move |state: &mut State, [_, y, w, h], tx: &mut Tx| {
             record_viewport(state, &measure_session, y, w, h, tx)
         })
-        .child(rows)
+        .child(empty_bot.unwrap_or(rows))
         .children(minimap_layer);
     col()
         .key(format!("tile.{pane}.chat.body"))
@@ -991,7 +1035,15 @@ pub(crate) fn body(
             now_ms,
             t,
         ))
-        .child(talk::dock((pane, session), chat, talk, tiles, chip, t))
+        .child(talk::dock(
+            (pane, session),
+            chat,
+            talk,
+            tiles,
+            chip,
+            bot.map(|b| b.name.as_str()),
+            t,
+        ))
 }
 
 pub(crate) type Chip = (String, ChipWords);

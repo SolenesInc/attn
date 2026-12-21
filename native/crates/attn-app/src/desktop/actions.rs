@@ -999,6 +999,15 @@ fn close(state: &mut State, tx: &mut Tx) {
             ) => {}
         LeafKind::Tile { .. } => remove_tile(state, desktop_id, leaf_id, tx),
         LeafKind::Pane => {
+            if let Some(reason) = session
+                .as_deref()
+                .and_then(|id| state.facts.sessions.iter().find(|s| s.id == id))
+                .filter(|s| s.bot.as_deref().is_some_and(|b| !b.is_empty()))
+                .and_then(crate::sidebar::session_menu::protected)
+            {
+                state.window.notify(reason, tx);
+                return;
+            }
             if session
                 .as_deref()
                 .is_some_and(|s| crate::outpost::refuse_unless_recoverable(state, s, tx))
