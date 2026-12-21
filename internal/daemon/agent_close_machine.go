@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/victorarias/attn/internal/harness"
@@ -84,7 +85,13 @@ func (d *Daemon) closeAgentMachine(_ context.Context, msg protocol.AgentLaunchCl
 
 func (d *Daemon) agentCloseCall(msg protocol.AgentLaunchCloseMessage) (protocol.AgentLaunchCloseResult, error) {
 	msg.Cmd = protocol.CmdAgentLaunchClose
-	return Call[protocol.AgentLaunchCloseResult](context.Background(), d.router(), msg)
+	result, err := Call[protocol.AgentLaunchCloseResult](context.Background(), d.router(), msg)
+	if err != nil && d.sessionHost(msg.SessionID) != "" && !bridgeAnswered(err) {
+		if _, unreachable := errors.AsType[*outpostUnreachableError](err); !unreachable {
+			return result, &outpostUnreachableError{message: err.Error()}
+		}
+	}
+	return result, err
 }
 
 func (d *Daemon) drainAgentBeforeClose(sessionID protocol.SessionID) error {

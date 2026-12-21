@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"syscall"
 
 	"github.com/victorarias/attn/internal/bridge"
 	"github.com/victorarias/attn/internal/config"
 	"github.com/victorarias/attn/internal/outpostssh"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/store"
 	"github.com/victorarias/attn/internal/who"
@@ -62,24 +62,19 @@ func (d *Daemon) changeOutpost(action, id, name, address string) error {
 	}
 	if action == "remove" {
 		d.closeOutpostCommand(id)
-		_, _, reachable := d.outpostConn(id)
 		for _, session := range d.store.List("") {
 			if protocol.Deref(session.Host) != id {
 				continue
 			}
+			pausepoint.At(pausepoint.OutpostRemoveClosingSession)
 			closed := store.SessionClose{By: who.Attn(), Reason: "outpost removed"}
-			if reachable == nil {
-				closing, err := d.beginSessionClose(session.ID, closed, nil)
-				if err != nil {
-					return err
-				}
-				if closing.teardown != nil {
-					<-d.terminateSessionAsync(session.ID, syscall.SIGTERM, closing.teardown)
-				}
-			} else {
-				if _, err := d.closeSessionRecord(session.ID, closed); err != nil {
-					return err
-				}
+			closing, err := d.beginSessionCloseOrAbandon(session.ID, closed)
+			if err != nil {
+				return err
+			}
+			if done := d.finishSessionClose(session.ID, closing); done != nil {
+				<-done
+				d.store.ClearSessionIntentionalClose(session.ID)
 			}
 		}
 	}

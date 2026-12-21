@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"syscall"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -48,6 +49,18 @@ func (d *Daemon) commitSessionClose(
 		d.publishFact(FactSessionTerminated, string(teardown.session.ID), nil)
 	}
 	return sessionCloseInFlight{teardown: teardown}, nil
+}
+
+func (d *Daemon) beginSessionCloseOrAbandon(sessionID protocol.SessionID, closed store.SessionClose) (sessionCloseInFlight, error) {
+	closing, err := d.beginSessionClose(sessionID, closed, nil)
+	if err == nil {
+		return closing, nil
+	}
+	if _, unreachable := errors.AsType[*outpostUnreachableError](err); !unreachable {
+		return sessionCloseInFlight{}, err
+	}
+	_, err = d.closeSessionRecord(sessionID, closed)
+	return sessionCloseInFlight{}, err
 }
 
 func (d *Daemon) finishSessionClose(sessionID protocol.SessionID, closing sessionCloseInFlight) <-chan struct{} {

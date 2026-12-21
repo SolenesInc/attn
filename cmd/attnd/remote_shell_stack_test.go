@@ -301,10 +301,22 @@ func TestATerminalOpenedWhileItsOutpostRecoversOpensOnceRecoveryEnds(t *testing.
 
 func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 	t.Parallel()
-	for _, online := range []bool{true, false} {
-		t.Run(fmt.Sprintf("online=%v", online), func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		online bool
+		drop   bool
+	}{
+		{name: "online", online: true},
+		{name: "offline", online: false},
+		{name: "drops_while_closing", online: false, drop: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			a := testworld.NewSSH(t)
 			remote, home := testworld.NewStack(t), testworld.NewStack(t)
+			var closing *testworld.Pause
+			if tc.drop {
+				closing = home.PauseAt(pausepoint.OutpostRemoveClosingSession)
+			}
 			for _, s := range []*testworld.Stack{remote, home} {
 				a.Use(s.World)
 				s.Vars = append(s.Vars, "SHELL=/bin/bash")
@@ -319,15 +331,23 @@ func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 			terminal := protocol.TerminalID(app.Terminal(id))
 			app.TypeLine(id, "echo remove-$((1+1))")
 			app.AwaitScreen(id, "remove-2")
-			if !online {
+			dropOutpost := func() {
 				mark := app.EventCount()
 				remote.Stop()
 				a.Fail(address, "ssh: connect to host machine port 22: No route to host")
 				a.ExitMaster(home, host)
 				outpostStateSince(app, "outpost", protocol.OutpostStateLost, mark)
 			}
+			if !tc.online && !tc.drop {
+				dropOutpost()
+			}
 			app.Send(protocol.RemoveOutpostMessage{Cmd: protocol.CmdRemoveOutpost, ID: host})
-			if !online {
+			if tc.drop {
+				closing.Await()
+				dropOutpost()
+				closing.Release()
+			}
+			if !tc.online {
 				warning := testworld.Await(app, protocol.EventCommandError, func(e protocol.CommandErrorMessage) bool { return protocol.Deref(e.Cmd) == protocol.CmdRemoveOutpost })
 				if !strings.Contains(warning.Error, "removed outpost from this home") || !strings.Contains(warning.Error, "enrollment leave") {
 					t.Fatalf("removing an unreachable outpost must say how to finish on it: %s", warning.Error)
@@ -343,7 +363,7 @@ func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 					t.Fatalf("removed outpost still has a live row: %+v", s)
 				}
 			}
-			if online {
+			if tc.online {
 				remote.AwaitStopped()
 			} else {
 				requireStdout(t, remote.Attn("enrollment", "leave"), "no longer enrolled")
@@ -354,7 +374,7 @@ func TestRemovingAnOutpostClosesItsTerminals(t *testing.T) {
 			if result.Success && protocol.Deref(result.Running) {
 				t.Fatalf("removed terminal still runs: %+v", result)
 			}
-			t.Logf("online=%v: home has no live host rows; outpost terminal no longer runs", online)
+			t.Logf("%s: home has no live host rows; outpost terminal no longer runs", tc.name)
 		})
 	}
 }

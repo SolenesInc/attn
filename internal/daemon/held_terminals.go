@@ -63,14 +63,15 @@ func (d *Daemon) endHeldShell(binding store.TerminalBinding, reason string) erro
 }
 
 func (d *Daemon) abandonHeldShell(binding store.TerminalBinding, reason string) error {
-	if d.unreachableSessionHost(binding.SessionID) == "" {
-		return d.endHeldShell(binding, reason)
-	}
 	if !d.closeTerminal(binding.SessionID, binding.TerminalID) {
 		return nil
 	}
-	_, err := d.closeSessionRecord(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason})
-	return err
+	closing, err := d.beginSessionCloseOrAbandon(binding.SessionID, store.SessionClose{By: who.Attn(), Reason: reason})
+	if err != nil {
+		return err
+	}
+	d.finishSessionClose(binding.SessionID, closing)
+	return nil
 }
 
 type terminalHolder struct {
