@@ -46,7 +46,7 @@ func (t *Tail) ensureCalls() {
 func (t *Tail) Sync(ctx context.Context, c *Chat, agentID string, position int64, turn *Turn, opts TailOptions) error {
 	t.ensureCalls()
 	if !t.loaded {
-		t.loaded, t.seen = true, position
+		t.loaded, t.seen = true, 0
 		if err := t.load(ctx, c, agentID, turn, opts); err != nil {
 			t.loaded = false
 			return err
@@ -105,7 +105,9 @@ func (t *Tail) load(ctx context.Context, c *Chat, agentID string, turn *Turn, op
 		if err != nil {
 			return err
 		}
-		t.seen = max(t.seen, page.Position)
+		if before == 0 {
+			t.seen = page.Position
+		}
 		for i := len(page.Entries) - 1; i >= 0; i-- {
 			e := page.Entries[i]
 			if ended {

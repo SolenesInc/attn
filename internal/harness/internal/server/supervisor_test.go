@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -736,5 +737,55 @@ func TestRunSubprocessSetpgidPollAndGracefulStop(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("RunSubprocess = %v, want nil", err)
+	}
+}
+
+func TestPollReadyReturnsProbeErrorWhenReadyIsTrue(t *testing.T) {
+	ctx := context.Background()
+	sup := NewSupervisor(SupervisorConfig[struct{}]{
+		Name:      "test",
+		Host:      stubHost{life: stubLife{ctx: ctx}},
+		Terminals: &fakeTerminals{},
+	})
+	inst := sup.Instance("p1")
+	want := errors.New("server stopping")
+	got := sup.PollReady(
+		ctx,
+		inst,
+		time.Second,
+		func() (bool, error) { return true, want },
+		func(err error) error { return fmt.Errorf("unexpected exit: %w", err) },
+		func(err error) error { return fmt.Errorf("unexpected timeout: %w", err) },
+	)
+	if !errors.Is(got, want) {
+		t.Fatalf("PollReady = %v, want %v", got, want)
+	}
+}
+
+func TestRunSubprocessOnTimeoutReceivesDeadlineExceededWhenPollReturnsNilErr(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	cmd := exec.Command("/bin/sh", "-c", "exec sleep 60")
+	var gotLastErr error
+	err := RunSubprocess(ctx, cmd, SubprocessConfig{
+		Host:         stubHost{life: stubLife{ctx: ctx}},
+		WaitName:     "testSubprocTimeout",
+		StartTimeout: 25 * time.Millisecond,
+		StopGrace:    time.Second,
+		PollInterval: 5 * time.Millisecond,
+		Poll: func(context.Context) (bool, error) {
+			return false, nil
+		},
+		OnTimeout: func(lastErr error) error {
+			gotLastErr = lastErr
+			return fmt.Errorf("timed out: %w", lastErr)
+		},
+	})
+	if !errors.Is(gotLastErr, context.DeadlineExceeded) {
+		t.Fatalf("OnTimeout received %v, want context.DeadlineExceeded", gotLastErr)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("RunSubprocess = %v, want wrapped context.DeadlineExceeded", err)
 	}
 }

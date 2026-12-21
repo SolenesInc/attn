@@ -531,7 +531,7 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", waitErr, server.LastLine(refusal.String()))
 		},
 		OnTimeout: func(lastErr error) error {
-			return fmt.Errorf("OpenCode did not open its database within %s: %w", serverStartLimit, cmp.Or(lastErr, ctx.Err()))
+			return fmt.Errorf("OpenCode did not open its database within %s: %w", serverStartLimit, lastErr)
 		},
 		OnStopFail: func(waitErr error) error {
 			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", waitErr, server.LastLine(refusal.String()))

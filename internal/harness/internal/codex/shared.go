@@ -407,6 +407,12 @@ func (r *codexShared) connectOnce(ctx context.Context, s *codexServer) (bool, er
 	r.lose(s, gone)
 	r.versionsChanged(s.profile)
 	if !r.host.Life().Go("codexServerControl", func() { r.watchControl(s, client) }) {
+		s.mu.Lock()
+		if s.control == client {
+			s.control = nil
+		}
+		s.mu.Unlock()
+		s.inst.Clear(errCodexStopping)
 		client.Close()
 		return true, errCodexStopping
 	}

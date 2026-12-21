@@ -91,7 +91,22 @@ func (d *Daemon) instructionsVersion(sessionID protocol.SessionID) int {
 		writeField("crew.id", member.ID)
 		writeField("crew.name", member.Name)
 		writeField("crew.home", member.Home)
+		writeField("crew.cwd", strings.TrimSpace(member.CWD))
+		for i, dir := range member.AwarenessDirs {
+			writeField("crew.awareness."+strconv.Itoa(i), dir)
+		}
 		writeField("crew.chief", strconv.FormatBool(member.Chief))
+		if member.Chief {
+			if root, err := d.notebookRoot(member.ProfileID); err == nil {
+				writeField("crew.notebook_root", root)
+			}
+			if member.FirstDay != nil {
+				writeField("crew.previous_chief", string(member.FirstDay.PreviousChief))
+			}
+			if onboarding, ok := member.PendingOnboarding(); ok {
+				writeField("crew.onboarding", string(onboarding))
+			}
+		}
 		writeField("crew.charter", d.crewCharterText(member))
 	}
 	if b, ok := d.botOfSession(sessionID); ok {
@@ -119,7 +134,8 @@ func instructionSettingKey(key string) bool {
 		setting.ArtifactsEnabled.Key,
 		setting.AsksEnabled.Key,
 		setting.AnalyticsEnabled.Key,
-		setting.AnalyticsToolVents.Key:
+		setting.AnalyticsToolVents.Key,
+		setting.NotebookRoot.Key:
 		return true
 	}
 	return false

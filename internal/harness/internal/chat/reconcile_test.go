@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -283,5 +284,86 @@ func TestTailSyncAndTurnPumpOrchestration(t *testing.T) {
 	}
 	if !turn.Open || len(host.prompts) != 1 || host.prompts[0].Text != "urgent" {
 		t.Fatalf("post-pump state: open=%v prompts=%+v", turn.Open, host.prompts)
+	}
+}
+
+func TestTailLoadMultiPageDoesNotSkipConcurrentCommit(t *testing.T) {
+	log, err := chatlog.Open(filepath.Join(t.TempDir(), "chat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	clock := stepclock.New()
+	base := &stubHost{clock: clock, life: stubLife{ctx: ctx}, events: &stubEvents{}}
+	host := &reconcileTestHost{stubHost: base, settings: map[string]string{}}
+	def := chatdef.Definition{Protocol: chatdef.ACP, Harness: harness.Harness{ID: "test-acp", DisplayName: "Test ACP"}}
+	h := New(def, host, Deps{Log: func() (*chatlog.Log, error) { return log, nil }}, func(*Chat) Mapper { return &stubMapper{} })
+	c, err := h.chat("s-tail-multipage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, held, err := c.Log().Hold(ctx, def.ID()); err != nil || !held {
+		t.Fatalf("Hold = (%v, %v), want held", held, err)
+	}
+
+	entries := make([]chatlog.Change, 0, PageSize+6)
+	for i := 0; i < PageSize+2; i++ {
+		entries = append(entries, chatlog.Add{
+			ID:   "m-" + strconv.Itoa(i),
+			Data: chatlog.Assistant{Text: "chunk"},
+		})
+	}
+	entries = append(entries, chatlog.Add{
+		ID:   "u-1",
+		Data: chatlog.User{Input: "1", Author: Person(), Text: "start", At: 1},
+	})
+	headBefore, err := c.Log().Commit(ctx, chatlog.Batch{Entries: entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var tail Tail
+	var turn Turn
+	committedConcurrent := false
+	var headAfterConcurrent chatlog.Head
+	opts := TailOptions{
+		LoadContinue: func(chatlog.Entry) bool {
+			if !committedConcurrent {
+				committedConcurrent = true
+				var commitErr error
+				headAfterConcurrent, commitErr = c.Log().Commit(ctx, chatlog.Batch{
+					Entries: []chatlog.Change{chatlog.Add{
+						ID:   "notice-concurrent",
+						Data: chatlog.Notice{Event: chatlog.NoticeInterrupted},
+					}},
+				})
+				if commitErr != nil {
+					t.Errorf("concurrent commit failed: %v", commitErr)
+				}
+			}
+			return true
+		},
+	}
+	if err := tail.Sync(ctx, c, "agent-1", headBefore.Position, &turn, opts); err != nil {
+		t.Fatal(err)
+	}
+	if !committedConcurrent {
+		t.Fatal("expected LoadContinue to trigger multi-page scan and concurrent commit")
+	}
+	if tail.seen != headBefore.Position {
+		t.Fatalf("tail.seen = %d after multi-page load, want first-page position %d (concurrent head=%d)", tail.seen, headBefore.Position, headAfterConcurrent.Position)
+	}
+	if turn.Stopped {
+		t.Fatal("turn.Stopped already true before second Sync")
+	}
+	if err := tail.Sync(ctx, c, "agent-1", headAfterConcurrent.Position, &turn, TailOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !turn.Stopped {
+		t.Fatalf("second Sync skipped concurrent NoticeInterrupted committed between Page 1 and Page 2 (def=%s)", def.ID())
 	}
 }

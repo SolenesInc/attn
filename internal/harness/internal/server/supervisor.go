@@ -586,7 +586,7 @@ func (s *Supervisor[T]) PollReady(
 	for {
 		ready, err := probe()
 		if ready {
-			return nil
+			return err
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()

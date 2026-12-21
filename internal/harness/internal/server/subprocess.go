@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -94,7 +95,7 @@ func RunSubprocess(ctx context.Context, cmd *exec.Cmd, cfg SubprocessConfig) err
 			_ = syscall.Kill(-pid, syscall.SIGKILL)
 			<-exited
 			if cfg.OnTimeout != nil {
-				return cfg.OnTimeout(lastErr)
+				return cfg.OnTimeout(cmp.Or(lastErr, startCtx.Err()))
 			}
 			return fmt.Errorf("process did not answer within %s: %w", cfg.StartTimeout, startCtx.Err())
 		case <-timer.C:

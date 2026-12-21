@@ -1850,3 +1850,106 @@ func VerifyCanonicalRuntimeViewAcrossSources(t testing.TB, dir string) {
 		t.Fatalf("copied outpost sessionRuntimeView = (%+v, %t), want idle rev=2 in lockstep with binding.applied", gotCopied, ok)
 	}
 }
+
+func VerifyInstructionsVersionTracksCrewPrimingAndNotebookRoot(t testing.TB, dir string) {
+	t.Helper()
+	st, err := store.NewWithDB(filepath.Join(dir, store.HomeDBFileName))
+	if err != nil {
+		t.Fatalf("store.NewWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	d := newForTestingOn(t, filepath.Join(dir, "attn.sock"), st)
+	d.outpost.mu.Lock()
+	d.installEnrollmentLocked(enrollment.Status{Role: enrollment.RoleHome})
+	d.outpost.mu.Unlock()
+	d.home.Start(d)
+	d.ensureCrewCollections()
+	d.ensureChiefs()
+
+	profs, err := st.ListProfiles(false)
+	if err != nil || len(profs) == 0 {
+		t.Fatalf("ListProfiles: %v (len=%d)", err, len(profs))
+	}
+	profileID := profs[0].ID
+
+	schema, err := d.crewCollection()
+	if err != nil {
+		t.Fatalf("crewCollection: %v", err)
+	}
+	members, docs, err := d.readCrewMembers()
+	if err != nil || len(members) == 0 {
+		t.Fatalf("readCrewMembers: %v (len=%d)", err, len(members))
+	}
+	var member crew.Member
+	var rev int64
+	for _, m := range members {
+		if m.Chief && m.ProfileID == profileID {
+			member = m
+			rev = docs[m.ID].Rev
+			break
+		}
+	}
+	if member.ID == "" {
+		t.Fatal("expected Chief member for default profile")
+	}
+
+	sessionID := protocol.SessionID("crew-chief-version-check")
+	st.Add(&protocol.Session{
+		ID:        sessionID,
+		Label:     "Chief",
+		Directory: dir,
+		Agent:     "claude",
+		ProfileID: profileID,
+		Kind:      protocol.SessionKindChat,
+	}, "")
+
+	saveMember := func(m crew.Member) {
+		t.Helper()
+		nextRev, err := d.writeCrewMember(*schema, m, rev)
+		if err != nil {
+			t.Fatalf("writeCrewMember: %v", err)
+		}
+		rev = nextRev
+	}
+
+	member.BindingSession = sessionID
+	member.CWD = filepath.Join(dir, "cwd-a")
+	member.AwarenessDirs = []string{filepath.Join(dir, "aware-a")}
+	member.FirstDay = &crew.FirstDay{Onboarding: protocol.OnboardingPathTour}
+	saveMember(member)
+
+	base := d.instructionsVersion(sessionID)
+
+	member.CWD = filepath.Join(dir, "cwd-b")
+	saveMember(member)
+	afterCWD := d.instructionsVersion(sessionID)
+	if afterCWD == base {
+		t.Fatalf("instructionsVersion did not change when crew CWD changed (%d)", base)
+	}
+
+	member.AwarenessDirs = []string{filepath.Join(dir, "aware-a"), filepath.Join(dir, "aware-b")}
+	saveMember(member)
+	afterAwareness := d.instructionsVersion(sessionID)
+	if afterAwareness == afterCWD {
+		t.Fatalf("instructionsVersion did not change when crew AwarenessDirs changed (%d)", afterCWD)
+	}
+
+	member.FirstDay = nil
+	saveMember(member)
+	afterOnboarding := d.instructionsVersion(sessionID)
+	if afterOnboarding == afterAwareness {
+		t.Fatalf("instructionsVersion did not change when Chief PendingOnboarding cleared (%d)", afterAwareness)
+	}
+
+	if err := d.profileStore(profileID).SetSetting(setting.NotebookRoot.Key, filepath.Join(dir, "notebook-b")); err != nil {
+		t.Fatalf("SetSetting(NotebookRoot): %v", err)
+	}
+	afterNotebook := d.instructionsVersion(sessionID)
+	if afterNotebook == afterOnboarding {
+		t.Fatalf("instructionsVersion did not change when Chief NotebookRoot changed (%d)", afterOnboarding)
+	}
+	if !instructionSettingKey(setting.NotebookRoot.Key) {
+		t.Fatal("instructionSettingKey(NotebookRoot) = false, want true")
+	}
+}
