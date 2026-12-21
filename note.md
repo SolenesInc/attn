@@ -1,0 +1,1 @@
+A shell that an ask holds now ends with its ask even after its machine joins another home. Since d382f9e4a only an active home settled held shells, so a machine paired as an outpost kept its own ask-held shells open for good. The same change made a restarted outpost skip the settle step, which turned main's "Daemon (4)" job red.
