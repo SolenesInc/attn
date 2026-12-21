@@ -112,8 +112,8 @@ local function approve_pr(pr)
 	busy[k] = nil
 end
 
-local function merge_pr(pr, anchor: string)
-	report(attn.run("pr.merge", { id = pr.id, anchor = anchor }))
+local function merge_pr(pr)
+	report(attn.run("pr.merge", { id = pr.id }))
 end
 
 local function mute_pr(pr)
@@ -172,7 +172,7 @@ local function build_pr_row(pr, indented: boolean, selected: boolean)
 			end
 		),
 		control_button(merge_key, "Merge", "Merge  M", MERGE, function()
-			merge_pr(pr, "prs.keys")
+			merge_pr(pr)
 		end),
 		control_button(mute_key, "Mute this PR", "Mute this PR  U", BELL_SLASH, function()
 			mute_pr(pr)
@@ -348,7 +348,7 @@ return {
 		local header_parts = {
 			ui.row({ key = "prs.head.spacer", grow = 1 }, {}),
 		}
-		if rate_limited and rate_limited ~= "" then
+		if rate_limited and rate_limited ~= "" and not from_attn.read.passed(rate_limited) then
 			table.insert(header_parts, ui.row({
 				key = "prs.rate-limit",
 				px = 8,
@@ -545,7 +545,7 @@ return {
 					elseif e.name == "a" then
 						approve_pr(pr)
 					elseif e.name == "m" then
-						merge_pr(pr, "prs.keys")
+						merge_pr(pr)
 					elseif e.name == "u" then
 						mute_pr(pr)
 					elseif e.name == "t" then

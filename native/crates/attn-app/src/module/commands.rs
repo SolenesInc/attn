@@ -722,9 +722,14 @@ fn ask_home(state: &mut State, ran: Result<Ran, String>, outcome: Outcome, tx: &
 }
 
 fn outcome_of(answer: Answer) -> Result<(), String> {
-    match answer.parse::<CommandOutcomeEvent>() {
-        Some(said) if said.outcome == "ok" => Ok(()),
-        Some(said) => Err(said.reason.unwrap_or_default()),
-        None => answer.outcome().map(|_| ()),
+    if matches!(&answer, Answer::Reply(reply) if reply.event == "command_outcome")
+        && let Some(said) = answer.parse::<CommandOutcomeEvent>()
+    {
+        return if said.outcome == "ok" {
+            Ok(())
+        } else {
+            Err(said.reason.unwrap_or_default())
+        };
     }
+    answer.outcome().map(|_| ())
 }

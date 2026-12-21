@@ -103,7 +103,9 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
         .iter()
         .filter(|(key, _)| world.shown.contains(key))
         .collect();
-    let mut grid = col().key("root");
+    let mut grid = col()
+        .key("root")
+        .on_window_focus(|world: &mut World, focused, _| world.scripts.window_focused(focused));
     for (key, module, files) in &world.screens {
         if world.shown.contains(key) {
             grid = grid.child(

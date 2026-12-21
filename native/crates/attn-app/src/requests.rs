@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use attn_client::{Reply, ReplySink};
@@ -60,7 +60,7 @@ pub fn reply_sink(shared: Arc<AppStore>) -> ReplySink {
 
 pub struct Requests<S = State> {
     pub(crate) inbox: Vec<Reply>,
-    waiting: HashMap<String, Waiting<S>>,
+    waiting: HashMap<String, VecDeque<Waiting<S>>>,
     sent: u64,
 }
 
@@ -96,7 +96,7 @@ impl<S> Requests<S> {
             on,
             then,
         };
-        self.waiting.insert(id, waiting);
+        self.waiting.entry(id).or_default().push_back(waiting);
     }
 
     pub(crate) fn answered_by(&mut self, reply: &Reply) -> Option<Then<S>> {
@@ -107,21 +107,30 @@ impl<S> Requests<S> {
             oldest_waiting(self, reply.body["cmd"].as_str().unwrap_or_default())
         } else {
             Some(reply.request_id.clone())
-        };
-        id.and_then(|id| self.waiting.remove(&id)).map(|w| w.then)
+        }?;
+        let queue = self.waiting.get_mut(&id)?;
+        let waiting = queue.pop_front()?;
+        if queue.is_empty() {
+            self.waiting.remove(&id);
+        }
+        Some(waiting.then)
     }
 
     pub(crate) fn unanswerable(&mut self, on: attn_client::Reach) -> Vec<Then<S>> {
-        let ids: Vec<String> = self
-            .waiting
-            .iter()
-            .filter(|(_, waiting)| waiting.on == on)
-            .map(|(id, _)| id.clone())
-            .collect();
-        ids.into_iter()
-            .filter_map(|id| self.waiting.remove(&id))
-            .map(|waiting| waiting.then)
-            .collect()
+        let mut dropped = Vec::new();
+        self.waiting.retain(|_, queue| {
+            let mut kept = VecDeque::new();
+            while let Some(waiting) = queue.pop_front() {
+                if waiting.on == on {
+                    dropped.push(waiting.then);
+                } else {
+                    kept.push_back(waiting);
+                }
+            }
+            *queue = kept;
+            !queue.is_empty()
+        });
+        dropped
     }
 }
 
@@ -256,7 +265,10 @@ impl State {
 
 impl<S> Requests<S> {
     pub(crate) fn waits_for(&self, asks: impl Fn(&serde_json::Value) -> bool) -> bool {
-        self.waiting.values().any(|w| asks(&w.command))
+        self.waiting
+            .values()
+            .flat_map(|q| q.iter())
+            .any(|w| asks(&w.command))
     }
 }
 
@@ -305,8 +317,11 @@ fn oldest_waiting<S>(requests: &Requests<S>, cmd: &str) -> Option<String> {
     requests
         .waiting
         .iter()
-        .filter(|(_, w)| !cmd.is_empty() && w.command["cmd"] == cmd)
-        .min_by_key(|(_, w)| w.sent)
+        .filter_map(|(id, q)| {
+            let front = q.front()?;
+            (!cmd.is_empty() && front.command["cmd"] == cmd).then_some((id, front.sent))
+        })
+        .min_by_key(|(_, sent)| *sent)
         .map(|(id, _)| id.clone())
 }
 

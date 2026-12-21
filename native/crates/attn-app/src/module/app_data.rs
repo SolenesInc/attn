@@ -135,22 +135,7 @@ pub(super) fn pull_requests(facts: &Facts) -> BTreeMap<String, Data> {
 }
 
 pub(super) fn pull_requests_meta(facts: &Facts) -> BTreeMap<String, Data> {
-    let active = active_prs(facts);
-    let needing = active
-        .iter()
-        .filter(|p| !p.approved_by_me || p.has_new_changes)
-        .count();
-    let yours_count = active.iter().filter(|p| p.role == "author").count();
-    let review_count = active.len() - yours_count;
-    let mut fed = BTreeMap::from([
-        ("needing".to_owned(), Data::Integer(needing as i64)),
-        ("yours_count".to_owned(), Data::Integer(yours_count as i64)),
-        (
-            "review_count".to_owned(),
-            Data::Integer(review_count as i64),
-        ),
-        ("total".to_owned(), Data::Integer(active.len() as i64)),
-    ]);
+    let mut fed = BTreeMap::new();
     if let Some(reason) = facts
         .github
         .polling_off_reason
@@ -163,9 +148,13 @@ pub(super) fn pull_requests_meta(facts: &Facts) -> BTreeMap<String, Data> {
         .pull_requests
         .rate_limited_until
         .as_deref()
-        .filter(|s| !s.is_empty())
+        .and_then(crate::sidebar::queue::epoch_ms)
     {
-        fed.insert("rate_limited_until".to_owned(), Data::from(until));
+        let normalized = crate::calendar::iso(until);
+        fed.insert(
+            "rate_limited_until".to_owned(),
+            Data::from(normalized.as_str()),
+        );
     }
     fed
 }

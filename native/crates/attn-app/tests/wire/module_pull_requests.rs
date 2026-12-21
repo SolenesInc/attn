@@ -346,3 +346,116 @@ fn home_desktop_shows_built_in_module_tiles_with_views_off_and_surfaces_on() {
         );
     }
 }
+
+#[test]
+fn the_pull_requests_module_rate_limit_chip_hides_past_times_and_clears_on_its_own() {
+    let mut world = open_prs(vec![pr(
+        "pr-1",
+        "acme/web",
+        1,
+        "Rate limit test",
+        "me",
+        "author",
+    )]);
+
+    world.daemon.emit(attn_protocol::RateLimitedMessage {
+        rate_limit_reset_at: "2026-11-12T08:59:00Z".into(),
+        ..attn_protocol::RateLimitedMessage::new()
+    });
+    world.settle();
+    let past_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !past_words.contains("GitHub rate limited"),
+        "past rate_limited_until must not show the chip: {past_words}"
+    );
+
+    world.daemon.emit(attn_protocol::RateLimitedMessage {
+        rate_limit_reset_at: "2026-11-12T09:00:10Z".into(),
+        ..attn_protocol::RateLimitedMessage::new()
+    });
+    world.settle();
+    let active_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        active_words.contains("GitHub rate limited"),
+        "future rate_limited_until must show the chip: {active_words}"
+    );
+
+    world.advance(std::time::Duration::from_secs(11));
+    let cleared_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !cleared_words.contains("GitHub rate limited"),
+        "rate limit chip must clear on its own once time passes without polling: {cleared_words}"
+    );
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn concurrent_pr_refresh_from_shortcut_and_module_tile_delivers_every_outcome() {
+    let mut world = open_prs(vec![pr(
+        "pr-1",
+        "acme/web",
+        1,
+        "Refresh test",
+        "me",
+        "author",
+    )]);
+    world.daemon.on("refresh_prs", |_| ());
+
+    super::keys::press(&mut world, &attn_app::Action::SessionRefreshPrs);
+    world.settle();
+    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 1);
+
+    press_key(&mut world, "r");
+    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 2);
+
+    world.daemon.emit(attn_protocol::RefreshPRsResultMessage {
+        success: true,
+        ..attn_protocol::RefreshPRsResultMessage::new()
+    });
+    world.daemon.emit(attn_protocol::RefreshPRsResultMessage {
+        success: true,
+        ..attn_protocol::RefreshPRsResultMessage::new()
+    });
+    world.settle();
+    let words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !words.contains("attn did not answer"),
+        "overlapping shortcut and tile refresh must not drop outcomes: {words}"
+    );
+
+    super::keys::press(&mut world, &attn_app::Action::SessionRefreshPrs);
+    world.settle();
+    assert_eq!(
+        world.daemon.sent_of("refresh_prs").len(),
+        3,
+        "shortcut refresh must not stay stuck in Refresh::Running after overlapping tile refresh"
+    );
+    world.daemon.emit(attn_protocol::RefreshPRsResultMessage {
+        success: true,
+        ..attn_protocol::RefreshPRsResultMessage::new()
+    });
+    world.settle();
+
+    press_key(&mut world, "r");
+    press_key(&mut world, "r");
+    assert_eq!(world.daemon.sent_of("refresh_prs").len(), 5);
+    let while_double_in_flight = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !while_double_in_flight.contains("attn did not answer"),
+        "pressing r a second time while refresh is in flight must not fail the first request: {while_double_in_flight}"
+    );
+    world.daemon.emit(attn_protocol::RefreshPRsResultMessage {
+        success: true,
+        ..attn_protocol::RefreshPRsResultMessage::new()
+    });
+    world.daemon.emit(attn_protocol::RefreshPRsResultMessage {
+        success: true,
+        ..attn_protocol::RefreshPRsResultMessage::new()
+    });
+    world.settle();
+    let after_double = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !after_double.contains("attn did not answer"),
+        "pressing r twice before GitHub answers must deliver both outcomes: {after_double}"
+    );
+}

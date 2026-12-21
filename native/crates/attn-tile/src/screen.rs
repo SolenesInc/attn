@@ -500,6 +500,7 @@ pub(crate) struct Screen {
     read_box: Cell<bool>,
     render_read_box: Cell<bool>,
     wake_at: RefCell<Option<String>>,
+    render_wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
     building: RefCell<Option<(usize, String, bool)>>,
     heading: RefCell<Option<(usize, String)>>,
@@ -554,6 +555,7 @@ impl Screen {
             read_box: Cell::new(false),
             render_read_box: Cell::new(false),
             wake_at: RefCell::default(),
+            render_wake_at: RefCell::default(),
             read_clock: Cell::new(false),
             building: RefCell::default(),
             heading: RefCell::default(),
@@ -600,6 +602,8 @@ impl Screen {
         *self.module.borrow_mut() = module;
         *self.before.borrow_mut() = std::mem::take(&mut *self.lists.borrow_mut());
         *self.script.borrow_mut() = Weak::new();
+        *self.wake_at.borrow_mut() = None;
+        *self.render_wake_at.borrow_mut() = None;
         self.moved();
         self.shared.drew_others();
     }
@@ -734,25 +738,54 @@ impl Screen {
     }
 
     /// Makes the items whose order asked about a time that has now passed wait to be placed, and
-    /// draws again the rows that show a time relative to now once the minute turns.
-    pub(crate) fn due(&self) {
+    /// draws again when a time `render` asked about has passed or when the minute turns for rows
+    /// that show a time relative to now.
+    pub(crate) fn due(&self) -> bool {
         let now = self.shared.now();
+        let mut moved = false;
         for list in self.lists.borrow_mut().iter_mut() {
             list.waiting.extend(list.ordered.due(&now));
         }
+        if self
+            .render_wake_at
+            .borrow()
+            .as_deref()
+            .is_some_and(|at| at <= now.as_str())
+        {
+            *self.render_wake_at.borrow_mut() = None;
+            moved = true;
+        }
         let minute = self.shared.now_s().div_euclid(60);
         if self.minute.replace(minute) != minute && self.clocked() {
+            moved = true;
+        }
+        if moved {
             self.moved();
         }
+        moved
     }
 
-    /// The earliest time an order asked about that has not come, in seconds from now.
+    /// The earliest time an order or render asked about that has not come, in seconds from now.
     pub(crate) fn next_wake_s(&self) -> Option<i64> {
         let now = self.shared.now();
-        (self.lists.borrow().iter())
+        let list_min = (self.lists.borrow().iter())
             .filter_map(|list| list.ordered.next_wake(&now).map(epoch))
-            .min()
-            .map(|at| at - self.shared.now_s())
+            .min();
+        let render_min = self
+            .render_wake_at
+            .borrow()
+            .as_deref()
+            .filter(|at| *at > now.as_str())
+            .map(epoch);
+        match (list_min, render_min) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+        .map(|at| at - self.shared.now_s())
+    }
+
+    pub(crate) fn render_wake_at(&self) -> Option<String> {
+        self.render_wake_at.borrow().clone()
     }
 
     /// Whether a row of a list the last render drew shows a time relative to now.
@@ -820,6 +853,7 @@ impl Screen {
             list.drawn.clear();
         }
         self.reads.borrow_mut().clear();
+        *self.wake_at.borrow_mut() = None;
         self.read_box.set(false);
         *self.drew_before.borrow_mut() = std::mem::take(&mut *self.drew.borrow_mut());
     }
@@ -828,6 +862,7 @@ impl Screen {
     /// tells the window when the render came to show other pictures.
     pub(crate) fn rendered(&self) {
         *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
+        *self.render_wake_at.borrow_mut() = self.wake_at.borrow_mut().take();
         self.render_read_box.set(self.read_box.take());
         if *self.drew.borrow() != *self.drew_before.borrow() {
             self.shared.drew_others();

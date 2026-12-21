@@ -126,12 +126,14 @@ type Module struct {
 func (m Module) Runs() bool { return m.Running > 0 || m.BuiltIn || m.Plugin != "" }
 
 type PluginModule struct {
-	Plugin string
-	Files  Files
+	Plugin      string
+	Files       Files
+	Executables map[string]bool
 }
 
 type Source struct {
 	Name     string
+	Plugin   string
 	Version  int
 	Manifest Manifest
 	Files    Files
@@ -199,7 +201,11 @@ func (s *Store) SetPluginModules(provided map[string]PluginModule) {
 		for k, v := range entry.Files {
 			files[k] = slices.Clone(v)
 		}
-		cloned[name] = PluginModule{Plugin: entry.Plugin, Files: files}
+		cloned[name] = PluginModule{
+			Plugin:      entry.Plugin,
+			Files:       files,
+			Executables: maps.Clone(entry.Executables),
+		}
 	}
 	s.mu.Lock()
 	s.pluginModules = cloned
@@ -282,7 +288,17 @@ func (s *Store) RunFolder(profile, name, program string, version int, files File
 	if err != nil {
 		return "", err
 	}
-	return dir, copyExecutable(s.VersionFolder(profile, name, version), dir, files)
+	if version > 0 {
+		return dir, copyExecutable(s.VersionFolder(profile, name, version), dir, files)
+	}
+	s.mu.Lock()
+	pm, ok := s.pluginModuleLocked(name)
+	executables := maps.Clone(pm.Executables)
+	s.mu.Unlock()
+	if ok {
+		return dir, applyExecutables(dir, executables)
+	}
+	return dir, nil
 }
 
 func (s *Store) runFolders(profile, name string) string {
@@ -408,7 +424,13 @@ func (s *Store) running(profile, name string) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
-	return Source{Name: name, Version: h.Running, Manifest: manifest, Files: files}, nil
+	plugin := ""
+	if h.Running == 0 {
+		if pm, ok := s.pluginModuleLocked(name); ok {
+			plugin = pm.Plugin
+		}
+	}
+	return Source{Name: name, Plugin: plugin, Version: h.Running, Manifest: manifest, Files: files}, nil
 }
 
 // Sources is every module of the profile that can run, as it runs; a module whose running
@@ -688,6 +710,10 @@ func (s *Store) Edit(profile, name string) (Module, error) {
 		if err := copyExecutable(s.VersionFolder(profile, name, module.Running), s.Folder(profile, name), files); err != nil {
 			return Module{}, err
 		}
+	} else if pm, ok := s.pluginModuleLocked(name); ok {
+		if err := applyExecutables(s.Folder(profile, name), pm.Executables); err != nil {
+			return Module{}, err
+		}
 	}
 	return s.module(profile, name)
 }
@@ -733,6 +759,18 @@ func copyExecutable(from, to string, files Files) error {
 			if err := os.Chmod(filepath.Join(to, filepath.FromSlash(name)), 0o755); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func applyExecutables(dir string, executables map[string]bool) error {
+	for name, exec := range executables {
+		if !exec {
+			continue
+		}
+		if err := os.Chmod(filepath.Join(dir, filepath.FromSlash(name)), 0o755); err != nil {
+			return err
 		}
 	}
 	return nil

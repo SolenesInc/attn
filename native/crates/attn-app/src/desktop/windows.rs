@@ -499,7 +499,10 @@ pub(crate) fn view(state: &State, cx: &mut rune::Cx<State>) -> El {
         .w_full()
         .h_full()
         .fill(t.bg_app)
-        .on_window_focus(crate::terminal::window_focused)
+        .on_window_focus(|state: &mut State, focused, tx| {
+            crate::terminal::window_focused(state, focused, tx);
+            state.views.scripts.window_focused(focused);
+        })
         .on_paste_content(crate::keys::on_paste)
         .on_layout(|state: &mut State, [_, _, w, _]: [f32; 4]| {
             if state.notebook.window_w != w {

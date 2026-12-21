@@ -90,12 +90,28 @@ func (m Manifest) ViewFiles(name string) (views.Files, error) {
 }
 
 func (m Manifest) ModuleFiles(name string) (modules.Files, error) {
+	source, err := m.ModuleSource(name)
+	if err != nil {
+		return nil, err
+	}
+	return source.Files, nil
+}
+
+func (m Manifest) ModuleSource(name string) (modules.PluginModule, error) {
 	for _, decl := range m.Modules {
 		if decl.Name == name {
-			return readDeclaredModuleFiles(m.Dir, decl)
+			files, executables, err := readDeclaredModuleFiles(m.Dir, decl)
+			if err != nil {
+				return modules.PluginModule{}, err
+			}
+			return modules.PluginModule{
+				Plugin:      m.Name,
+				Files:       files,
+				Executables: executables,
+			}, nil
 		}
 	}
-	return nil, fmt.Errorf("plugin %q declares no module %q", m.Name, name)
+	return modules.PluginModule{}, fmt.Errorf("plugin %q declares no module %q", m.Name, name)
 }
 
 func (m Manifest) BundledSkills() ([]BundledSkill, error) {
@@ -142,38 +158,39 @@ func validateDeclaredModules(manifest *Manifest) error {
 		if m.Path == "" {
 			return fmt.Errorf("modules[%d].path is required", i)
 		}
-		if _, err := readDeclaredModuleFiles(manifest.Dir, *m); err != nil {
+		if _, _, err := readDeclaredModuleFiles(manifest.Dir, *m); err != nil {
 			return fmt.Errorf("modules[%d] (%s): %w", i, m.Name, err)
 		}
 	}
 	return nil
 }
 
-func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.Files, error) {
+func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.Files, map[string]bool, error) {
 	target, rootReal, err := resolveWithinPluginDir(pluginDir, decl.Path)
 	if err != nil {
-		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
+		return nil, nil, fmt.Errorf("path %q: %w", decl.Path, err)
 	}
 	info, err := os.Stat(target)
 	if err != nil {
-		return nil, fmt.Errorf("path %q: %w", decl.Path, err)
+		return nil, nil, fmt.Errorf("path %q: %w", decl.Path, err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("path %q must be a directory containing %s", decl.Path, modules.ManifestName)
+		return nil, nil, fmt.Errorf("path %q must be a directory containing %s", decl.Path, modules.ManifestName)
 	}
 	manifestFile := filepath.Join(target, modules.ManifestName)
 	manifestReal, err := ensureResolvedWithin(rootReal, manifestFile)
 	if err != nil {
-		return nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
+		return nil, nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
 	}
 	manifestInfo, err := os.Stat(manifestReal)
 	if err != nil {
-		return nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
+		return nil, nil, fmt.Errorf("path %q: %s: %w", decl.Path, modules.ManifestName, err)
 	}
 	if !manifestInfo.Mode().IsRegular() {
-		return nil, fmt.Errorf("path %q: %s must be a regular file", decl.Path, modules.ManifestName)
+		return nil, nil, fmt.Errorf("path %q: %s must be a regular file", decl.Path, modules.ManifestName)
 	}
 	files := modules.Files{}
+	executables := map[string]bool{}
 	totalBytes := 0
 	err = filepath.WalkDir(target, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -223,16 +240,20 @@ func readDeclaredModuleFiles(pluginDir string, decl ModuleDeclaration) (modules.
 		if totalBytes > views.MaxBytes {
 			return fmt.Errorf("module files exceed %d bytes", views.MaxBytes)
 		}
-		files[filepath.ToSlash(rel)] = data
+		slash := filepath.ToSlash(rel)
+		files[slash] = data
+		if stat.Mode().Perm()&0o111 != 0 {
+			executables[slash] = true
+		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := modules.ParseManifest(decl.Name, files); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return files, nil
+	return files, executables, nil
 }
 
 func validateDeclaredViews(manifest *Manifest) error {

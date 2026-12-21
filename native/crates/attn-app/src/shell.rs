@@ -986,6 +986,7 @@ pub(crate) fn app_focused(state: &mut State, focused: bool, _: &mut Tx) {
 
 fn window_focused(state: &mut State, focused: bool, tx: &mut Tx) {
     crate::terminal::window_focused(state, focused, tx);
+    state.views.scripts.window_focused(focused);
     if !focused {
         crate::desktop::arrange::end(&mut state.window);
     }

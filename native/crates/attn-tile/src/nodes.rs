@@ -846,7 +846,8 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
         };
         doors.borrow_mut().keys.push(keys.clone());
         let autofocus = args.flag("autofocus");
-        let (down, up, lost) = (doors.clone(), doors.clone(), doors.clone());
+        let (down, up, lost, left_within) =
+            (doors.clone(), doors.clone(), doors.clone(), doors.clone());
         let held = keys.bound.clone();
         let mut children = std::mem::take(&mut args.children);
         let child_owner = if children.len() == 1 {
@@ -889,7 +890,12 @@ fn keys<S: 'static>(doors: SharedDoors) -> HostNode {
             tx.live_only();
             held.contains(&name) && up.borrow_mut().held.remove(&name)
         })
-        .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear());
+        .on_focus_lost(move |_: &mut S, _: &mut Tx| lost.borrow_mut().held.clear())
+        .on_focus_within_change_any(move |within, _| {
+            if !within {
+                left_within.borrow_mut().held.clear();
+            }
+        });
         Ok(if autofocus { el.autofocus() } else { el })
     })
     .props(|n| matches!(n, "keys" | "onKey" | "onText" | "onPaste" | "autofocus"))

@@ -25,9 +25,7 @@
 --   app                                name: string, tagline: string, whats_new_release: string,
 --                                      whats_new_banner: string, whats_new_dismissed: boolean
 --   pull_requests key: PR id           PullRequest: each unmuted pull request attn follows
---   pull_requests_meta                 polling_off: string?, rate_limited_until: string?,
---                                      needing: number, yours_count: number, review_count: number,
---                                      total: number
+--   pull_requests_meta                 polling_off: string?, rate_limited_until: string?
 --   phones        key: device id       Phone: each phone paired with the profile
 --   programs      key: module/program  Program: each program of the profile's modules
 --   drag                               from: string and to: string, the desktops of a tile dragged now
@@ -266,7 +264,7 @@ declare attn: {
 	--   pr.newSession            { id, anchor? }    starts a new worktree session for the PR
 	--   pr.chooseHarness         { id, anchor? }    opens the harness picker for a new worktree session
 	--   pr.approve               { id }             approves the pull request
-	--   pr.merge                 { id, anchor? }    asks the person to confirm merging the pull request
+	--   pr.merge                 { id }             asks the person to confirm merging the pull request
 	--   pr.mute                  { id }             mutes the pull request
 	--   pr.muteAuthor            { author }         mutes all pull requests by author
 	--   pr.muteRepo              { repo }           mutes all pull requests from repo

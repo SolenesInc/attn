@@ -624,7 +624,7 @@ func (d *Daemon) syncModulePrograms(profile, module string) {
 		}
 		for _, program := range source.Manifest.Programs {
 			key := programKey{profile, module, program.Name}
-			if starts[program.Name] == source.ProgramHash(program) && source.Version > 0 {
+			if starts[program.Name] == source.ProgramHash(program) && (source.Version > 0 || source.Plugin != "") {
 				wanted[key] = true
 				d.runProgram(key, source, program, false)
 			}
@@ -961,7 +961,7 @@ func (d *Daemon) runModuleStart(_ context.Context, c command.Caller, a command.M
 	if callerKind(c) != modules.CallerPerson {
 		return nil, command.Refuse("person_only", "only the person starts a program; an agent session asked to start %s", programsLabel(a.Module, a.Program))
 	}
-	if source.Version == 0 {
+	if source.Version == 0 && source.Plugin == "" {
 		return nil, command.Refuse(modules.CodeNotApplied, "%s runs as attn ships it, with no applied folder for a program to run in", a.Module)
 	}
 	result := protocol.ModuleProgramsResult{Programs: []protocol.ModuleProgramListing{}}

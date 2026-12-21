@@ -513,6 +513,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         tile.screen.give_pictures(pictures);
         let (dark, reduced_motion) = (tile.doors.borrow().dark, tile.reduced_motion.get());
         tile.script.borrow().set_reduced_motion(reduced_motion);
+        let was_animating = tile.doors.borrow().animate;
+        let wake_before = tile.screen.render_wake_at();
         let body = match tile.life.borrow().clone() {
             Life::Stopped(why) => {
                 card::<S, K>(&tile, "attn stopped this tile", &why, "Restart", dark)
@@ -525,7 +527,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 surface::<S, K>(&tile, typed, dark, reduced_motion)
             }
         };
-        if (*tile.reported.borrow() != Some(tile.told()) || tile.doors.borrow().focus.is_some())
+        let started_animating = !was_animating && tile.doors.borrow().animate;
+        let wake_after = tile.screen.render_wake_at();
+        let new_deadline = wake_after.is_some() && wake_after != wake_before;
+        if (*tile.reported.borrow() != Some(tile.told())
+            || tile.doors.borrow().focus.is_some()
+            || started_animating
+            || new_deadline)
             && let Some(waker) = self.waker.borrow().clone()
         {
             waker();
@@ -680,6 +688,14 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
+    pub fn window_focused(&self, focused: bool) {
+        if !focused {
+            for tile in self.tiles.borrow().values() {
+                tile.doors.borrow_mut().held.clear();
+            }
+        }
+    }
+
     /// The window's waker, for script deadlines set outside a frame. A tile that already
     /// started a loop is woken once, so a host that draws only on demand gives it its frames.
     pub fn set_waker(&self, waker: Waker) {
@@ -756,7 +772,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
                 .total_cmp(&b.account.borrow().last_cost_ms)
         });
         for tile in &tiles {
-            tile.screen.due();
+            follow.changed |= tile.screen.due();
         }
         let mut waiting = false;
         let mut planned_ms = 0.0;

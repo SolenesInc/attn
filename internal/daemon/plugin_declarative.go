@@ -225,12 +225,12 @@ func (d *Daemon) syncPluginModuleStore(activeModules []string) {
 
 	provided := make(map[string]modules.PluginModule, len(entries))
 	for _, entry := range entries {
-		files, err := entry.manifest.ModuleFiles(entry.name)
+		source, err := entry.manifest.ModuleSource(entry.name)
 		if err != nil {
 			d.logf("plugin %s module %s: %v", entry.plugin, entry.name, err)
 			continue
 		}
-		provided[entry.name] = modules.PluginModule{Plugin: entry.plugin, Files: files}
+		provided[entry.name] = source
 	}
 	d.home.modules.SetPluginModules(provided)
 }
@@ -255,11 +255,13 @@ func (d *Daemon) reconcilePluginModules(removedModules, activeModules []string) 
 					if _, err := d.home.modules.Running(profile.ID, name); err != nil {
 						d.forgetModuleData(profile.ID, name)
 					}
+					d.syncModulePrograms(profile.ID, name)
 				}
 				for _, name := range activeModules {
 					if source, err := d.home.modules.Running(profile.ID, name); err == nil {
 						d.reconcileModuleData(profile.ID, source.Manifest)
 					}
+					d.syncModulePrograms(profile.ID, name)
 				}
 			}
 		}

@@ -449,6 +449,17 @@ func (d *Daemon) syncSurfaceModules(on bool) {
 		d.home.homeGateway.nudgeModules()
 		return
 	}
+	if d.store != nil {
+		if allProfiles, err := d.store.ListProfiles(true); err != nil {
+			d.logf("list profiles to sync surface modules: %v", err)
+		} else {
+			for _, profile := range allProfiles {
+				for _, name := range pluginNames {
+					d.syncModulePrograms(profile.ID, name)
+				}
+			}
+		}
+	}
 	d.wsHub.ForEachClient(func(client *wsClient) {
 		profile := client.selectedProfile()
 		if profile == "" {

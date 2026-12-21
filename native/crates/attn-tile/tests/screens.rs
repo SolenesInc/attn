@@ -2062,6 +2062,172 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
 }
 
 #[test]
+fn module_screen_key_held_clears_when_focus_leaves_child_or_window_deactivates() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local heldAtFrame = "none"
+attn.everyFrame(true)
+return {
+	frame = function(_dt)
+		local now = if attn.keyHeld("Right") then "right" else "none"
+		if now ~= heldAtFrame then
+			heldAtFrame = now
+			return true
+		end
+		return false
+	end,
+	render = function()
+		return ui.col({ grow = 1 }, {
+			ui.keys({
+				key = "k",
+				keys = { { "Right", "steer" } },
+			}, {
+				ui.col({}, {
+					ui.text(`held={heldAtFrame}`, {}),
+					ui.button({ key = "inside", label = "Inside", onPress = function() end }),
+				}),
+			}),
+			ui.button({ key = "outside", label = "Outside", onPress = function() end }),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("child-keys", SOURCE);
+    window.frames(3);
+
+    press(&mut window, "child-keys", "inside");
+    window.rt.key(key_event(rune::Key::Right, false));
+    window.frames(2);
+    assert!(
+        said(&window).contains("held=right"),
+        "holding Right while child button has focus must register in keyHeld: {}",
+        said(&window)
+    );
+
+    press(&mut window, "child-keys", "outside");
+    window.frames(2);
+    assert!(
+        said(&window).contains("held=none"),
+        "moving focus from a child of ui.keys to an outside button must clear keyHeld: {}",
+        said(&window)
+    );
+
+    press(&mut window, "child-keys", "inside");
+    window.rt.key(key_event(rune::Key::Right, false));
+    window.frames(2);
+    assert!(
+        said(&window).contains("held=right"),
+        "holding Right again must register in keyHeld: {}",
+        said(&window)
+    );
+
+    window.rt.window_focus(false);
+    window.frames(2);
+    window.rt.window_focus(true);
+    window.frames(2);
+    assert!(
+        said(&window).contains("held=none"),
+        "window deactivation while a child of ui.keys has focus must clear keyHeld: {}",
+        said(&window)
+    );
+}
+
+#[test]
+fn module_screen_every_frame_called_from_render_wakes_on_demand_host() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local from_t = store.of("t")
+local attn = require("@attn/attn")
+local frames = 0
+return {
+	frame = function(_dt)
+		frames += 1
+		if frames >= 2 then
+			attn.everyFrame(false)
+			return true
+		end
+		return false
+	end,
+	render = function()
+		if from_t.read.value("go") == true and frames < 2 then
+			attn.everyFrame(true)
+		end
+		return ui.text(`frames={frames}`, {})
+	end,
+}
+"#;
+    let mut window = Window::screen("render-loop", SOURCE);
+    window.frames(3);
+    window.world_mut().scripts.reports();
+    let woken = |w: &Window| w.world().wakes.load(std::sync::atomic::Ordering::SeqCst);
+    let before = woken(&window);
+    window.update(|world| {
+        world
+            .scripts
+            .apply(vec![Change::put(path(&["t", "go"]), Data::Bool(true))]);
+    });
+    window.frames(1);
+    assert!(
+        woken(&window) > before,
+        "attn.everyFrame(true) called during render must wake an on-demand host"
+    );
+    window.frames(3);
+    assert!(
+        said(&window).contains("frames=2"),
+        "frame loop started from render must run frames: {}",
+        said(&window)
+    );
+}
+
+#[test]
+fn a_screen_calling_read_passed_in_render_draws_again_when_that_time_passes() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local from_t = store.of("t")
+return {
+	render = function()
+		local limit = from_t.read.value("until")
+		local active = limit ~= nil and limit ~= "" and not from_t.read.passed(limit)
+		return ui.text(if active then "limited" else "clear", {})
+	end,
+}
+"#;
+    let mut window = Window::screen("deadline", SOURCE);
+    window.update(|world| {
+        world.scripts.set_now("2026-12-19T10:00:00Z");
+        world.scripts.apply(vec![Change::put(
+            path(&["t", "until"]),
+            Data::from("2026-12-19T10:00:30Z"),
+        )]);
+    });
+    window.frames(3);
+    assert!(
+        said(&window).contains("limited"),
+        "future deadline must read as not passed: {}",
+        said(&window)
+    );
+
+    window.update(|world| world.scripts.set_now("2026-12-19T10:00:29Z"));
+    window.frames(2);
+    assert!(
+        said(&window).contains("limited"),
+        "one second before deadline must stay limited: {}",
+        said(&window)
+    );
+
+    window.update(|world| world.scripts.set_now("2026-12-19T10:00:30Z"));
+    window.frames(2);
+    assert!(
+        said(&window).contains("clear"),
+        "once deadline passes, render must re-run on its own and clear: {}",
+        said(&window)
+    );
+}
+
+#[test]
 fn store_reads_own_module_and_other_modules_in_parts_including_dots_and_slashes() {
     const SOURCE: &str = r#"
 local ui = require("@rune/ui")
