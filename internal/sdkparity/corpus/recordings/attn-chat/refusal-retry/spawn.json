@@ -9,7 +9,7 @@
       "--effort=high",
       "--model=opus",
       "--permission-prompt-tool=stdio",
-      "--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask",
+      "--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell",
       "--disallowedTools=AskUserQuestion",
       "--permission-mode=auto",
       "--include-partial-messages",

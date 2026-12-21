@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/tool-call",
-  "scenario_sha256": "00c080b5eb1a3b86574f3bc338cb04a7b3a94b46f6d7f34c2e4525b4b9e58e78",
+  "scenario_sha256": "9317eb72ce846b88bcdf6481779824f8165ff7eeaf8ebb43f7cff473897c03c4",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 849,
+  "duration_ms": 260,
   "identical_runs": 10
 }

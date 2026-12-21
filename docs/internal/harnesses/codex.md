@@ -392,12 +392,13 @@ on spike seed `s-0f85xz`, and
 - **attn's MCP server goes in `CODEX_CONFIG`:** codex-acp keeps only the URL and
   headers of a server that `session/new` names, so an approval sent there is
   lost (`prepareMcpServer`). attn puts its server in `CODEX_CONFIG` with
-  `approval_mode="approve"` for `attn_record`, `skill` and `ask`, beside the
-  background compaction settings, and leaves it out of `session/new`
-  (`AttnServerInEnv`). Those three then run with no card in Accept edits and no
+  `approval_mode="approve"` for `attn_record`, `skill`, `ask` and `tell`, beside
+  the background compaction settings, and leaves it out of `session/new`
+  (`AttnServerInEnv`). Those four then run with no card in Accept edits and no
   Guardian review in Auto. `attn_do` gets the card or the review. Plugins' servers
   still go in `session/new`: codex-acp runs both sets, and the plugin's tools
-  keep asking. Live turns on 2026-12-22 `[2.13.0]`.
+  keep asking. Live turns on 2026-12-22, which called all of them but `tell`
+  `[2.13.0]`.
 - **The credential stays out of `CODEX_CONFIG`:** codex-acp logs its config when
   it starts, so the config names the variable (`bearer_token_env_var`) and the
   agent's environment holds the value. Codex writes its whole environment, that

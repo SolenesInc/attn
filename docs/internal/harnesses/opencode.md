@@ -167,9 +167,10 @@ refusals only, on a free model (no test account sign-in).
 - **attn's tools in Accept edits:** the model calls an MCP tool inside OpenCode's
   `execute` tool, and OpenCode checks the rule of the inner tool, named
   `<server>_<tool>`. Both agents attn adds allow `attn_attn_record`,
-  `attn_skill` and `attn_ask`. `attn_do` asks, on a request that names only
+  `attn_skill`, `attn_ask` and `attn_tell`. `attn_do` asks, on a request that names only
   `execute`. attn never allows `execute` itself, which would allow every MCP
-  tool. Run on 2026-12-22 with a scripted model `[2.4.5]`.
+  tool. Run on 2026-12-22 with a scripted model that called all of them but
+  `attn_tell` `[2.4.5]`.
 - **Compaction:** attn declares `clientCapabilities.session.compaction`.
   OpenCode then sends `compaction_update` `in_progress`, a stream of
   `compaction_summary_chunk`, and `completed` with the summary. No

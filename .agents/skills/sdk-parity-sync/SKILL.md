@@ -121,7 +121,7 @@ none is open.
    |---|---|
    | Every check passes, `identity:` reports 0 differences, and there is no new `planned` row, `ported` row with a changed hash, or CHANGELOG entry left `planned` | Land the bump with `land`, as `.agents/skills/land-on-main/SKILL.md` says: `pin.json`, `internal/claudesdk/version.go`, `internal/fakeagent/journals/claude.accounts.json`, the manifest, the classification, the recordings, the fixtures, the sweep and the probes. Name the release in the commit, and the floor's move when `verify.txt` reports one. Note the landed commit on your stake. |
    | Every check passes and `identity:` reports 0 differences, but there are new `planned` rows, `ported` rows with a changed hash, or CHANGELOG entries that need a scenario | Land the bump as above. Plant or update the drift seed with those items. |
-   | A recording, `sweep`, or a check failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also open an ask with the `identity:` lines, since attn names itself by those rules (plan s-q7pqgq, D5). |
+   | A recording, `sweep`, or a check failed, or `identity:` reports env differences beyond the SDK version | Land nothing so the pin stays. Plant or update the drift seed with each failure. For an identity change, also send the user the `identity:` lines with `attn tell`, since attn names itself by those rules (plan s-q7pqgq, D5). |
 
    A failed `oldest-sdk` means the new CLI no longer serves the pin. Put
    that on the drift seed first.

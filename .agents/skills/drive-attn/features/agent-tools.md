@@ -1,7 +1,7 @@
 # Agent tools
 
-The agents attn runs call attn through four MCP tools instead of the `attn` CLI:
-`attn_record` and `attn_do` run a JavaScript script, and `ask` and `skill` are
+The agents attn runs call attn through five MCP tools instead of the `attn` CLI:
+`attn_record` and `attn_do` run a JavaScript script, and `ask`, `tell` and `skill` are
 the commands themselves. A script calls each `attn` command as a function (such
 as `seed_note({seed, text})` for `attn seed note`) acting as the calling
 session. Claude Code, Codex, and plugin harnesses each receive the tools in
@@ -11,11 +11,11 @@ command's own behavior belongs to its feature's file, such as
 
 ## Sub-features
 
-- `tools-claude`: Claude Code receives the four attn tools over HTTP MCP, auto-allowing `attn_record`, `skill`, and `ask` while leaving `attn_do` to normal approval, scoped to the terminal's active session.
+- `tools-claude`: Claude Code receives the five attn tools over HTTP MCP, auto-allowing `attn_record`, `skill`, `ask`, and `tell` while leaving `attn_do` to normal approval, scoped to the terminal's active session.
 - `tools-pictures`: `view_shot` returns captured screenshots as image content on Claude Code and as file paths on Codex and plugin harnesses.
 - `tools-script`: `attn_do` runs any attn script command, while `attn_record` runs only reads and records and refuses action commands, returning output plus a `changed:` summary.
 - `tools-help`: `skill()` lists attn capabilities and `skill({command})` prints a command's or family's signature and rules, guiding agents away from retired per-command tool names.
-- `tools-codex`: shared Codex conversations get attn's MCP tools automatically, auto-approving `attn_record`, `skill`, and `ask` while routing `attn_do` through Codex approval and tracking conversation switches.
+- `tools-codex`: shared Codex conversations get attn's MCP tools automatically, auto-approving `attn_record`, `skill`, `ask`, and `tell` while routing `attn_do` through Codex approval and tracking conversation switches.
 - `tools-plugin-driver`: a plugin adapter that declares `agent_tools` receives attn's MCP endpoint on spawn and resume ([harnesses.md](harnesses.md) `plugin-driver`).
 - `tools-outposts`: a session on an outpost calls that outpost's own `/mcp`, which runs home commands at the home as that session ([outposts.md](outposts.md) `remote-tools`).
 - `tools-chat`: chat sessions (`chat_agents_enabled`) on supported harnesses receive attn's HTTP MCP server and launch instructions scoped to that chat session.
@@ -32,7 +32,7 @@ command's own behavior belongs to its feature's file, such as
 
 ### Agents
 
-- MCP tools: `attn_record`, `attn_do`, `ask`, and `skill` (`skill()`, `skill({command})`), served over HTTP at `/mcp` on the daemon's port (`internal/daemon/agent_tools.go`, `internal/mcpserver`; named `mcp__attn__<tool>` in Claude Code). Script functions expose offered commands from `internal/catalog/content/*.yaml` as `<family>_<verb>` (`internal/daemon/agent_script.go`, `internal/script`).
+- MCP tools: `attn_record`, `attn_do`, `ask`, `tell`, and `skill` (`skill()`, `skill({command})`), served over HTTP at `/mcp` on the daemon's port (`internal/daemon/agent_tools.go`, `internal/mcpserver`; named `mcp__attn__<tool>` in Claude Code). Script functions expose offered commands from `internal/catalog/content/*.yaml` as `<family>_<verb>` (`internal/daemon/agent_script.go`, `internal/script`).
 - Harness launch wiring: Claude Code (`internal/harness/internal/claude/cli.go`), shared Codex (`internal/harness/internal/codex/shared.go`), plugin adapters (`internal/harness/internal/plugin/plugin.go`), and chats (`chat_agents_enabled`).
 - Prompts & instructions: server intent map (`internal/catalog/content/server.yaml`), tool descriptions (`attn_record`, `attn_do`, `skill`), `-tools.md` notification texts (`internal/prompts/content/delegation/seed-tools.md`, `seed-checks-tools.md`, `session/garden-update-tools.md`, `garden-update-whole-tools.md`, `inbox-notification-tools.md`, `peer-reply-tools.md`, `tender-resume-tools.md`), and `skill()`'s map (`session/attn-map/tools.md`).
 - CLI fallback: every command remains available as `attn <family> <verb>` for harnesses that do not receive MCP tools.
@@ -75,7 +75,7 @@ Steps:
 - **Linux**: `/mcp` is served on the daemon's own port on every machine.
 - **Outposts**: a session on an outpost calls that outpost's `/mcp`. Home commands run at the home as that session (refused with `home_unreachable` while the bridge is down); local commands run on the outpost even when disconnected.
 - **Profiles**: calls act strictly within the calling session's profile and refuse or hide items in other profiles.
-- **Harnesses**: Claude Code and Codex use terminal/profile credentials so calls follow the active session (including after `/clear`, `/agents`, `/resume`, and `/side`); Claude Code subagents act as their parent session. Chats use per-chat credentials (`claude`, `codex`, `agy`, `opencode`; `pi` uses CLI instructions without MCP). In Accept edits and Auto, a chat runs `attn_record`, `skill` and `ask` with no card and no reviewer, and leaves `attn_do` to the harness's own approval.
+- **Harnesses**: Claude Code and Codex use terminal/profile credentials so calls follow the active session (including after `/clear`, `/agents`, `/resume`, and `/side`); Claude Code subagents act as their parent session. Chats use per-chat credentials (`claude`, `codex`, `agy`, `opencode`; `pi` uses CLI instructions without MCP). In Accept edits and Auto, a chat runs `attn_record`, `skill`, `ask` and `tell` with no card and no reviewer, and leaves `attn_do` to the harness's own approval.
 - **Compatibility across versions**: sessions launched before the four-tool consolidation receive guidance naming `attn_record`/`attn_do` if they call a retired per-command tool name. Sessions launched without MCP tools continue receiving CLI-worded notifications across daemon restarts until relaunched. Plugin adapters built on SDKs before 0.6.0 do not declare `agent_tools` and use the CLI.
 
 ## Tests

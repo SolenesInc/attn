@@ -107,6 +107,12 @@ The phone notifies you when an agent stops after your prompt or a
 agent that opened its turn with `attn turn open` stops, and when an agent sends
 you an ask.
 
+When an agent only tells you something, the button under it in the app is
+**Dismiss** until you write a note, and then **Send**. If the text is a few
+short paragraphs with no headings, lists, code, pictures or links, and follows up
+no earlier ask, the notification shows all of it, with **Dismiss** to close it
+without opening the app.
+
 A stop that one of attn's own notifications started, such as a delegate's
 message or a pull request update, sends nothing to the phone in any flow. In
 queue flow with quiet notifications off, the agent still goes into your queue,

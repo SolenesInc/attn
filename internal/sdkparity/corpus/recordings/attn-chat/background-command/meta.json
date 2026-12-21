@@ -1,9 +1,9 @@
 {
   "scenario": "attn-chat/background-command",
-  "scenario_sha256": "10bacb32d0873f11553055751ae287e6a2d6be60a0afabfc772b167bd5560b2d",
+  "scenario_sha256": "b12488e9b17a47fd1cf8065eebd3102cd01ce4ecccc6253bd606339a3df900b6",
   "sdk": "0.3.353",
   "cli": "2.1.353",
   "platform": "linux-amd64",
-  "duration_ms": 974,
+  "duration_ms": 304,
   "identical_runs": 10
 }

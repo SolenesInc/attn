@@ -25,7 +25,7 @@ func TestAChatsHarnessStartsWithAttnsApprovedToolsAllowedAndNoOther(t *testing.T
 				allowed = append(allowed, arg)
 			}
 		}
-		if want := []string{"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask"}; !slices.Equal(allowed, want) {
+		if want := []string{"--allowedTools=mcp__attn__attn_record,mcp__attn__skill,mcp__attn__ask,mcp__attn__tell"}; !slices.Equal(allowed, want) {
 			t.Fatalf("claude started with %q, want %q", allowed, want)
 		}
 	})
@@ -47,7 +47,7 @@ func TestAChatsHarnessStartsWithAttnsApprovedToolsAllowedAndNoOther(t *testing.T
 				t.Errorf("Codex runs attn's server with a credential of %d characters and CODEX_CONFIG=%s, want one, named there by its variable alone", len(bearerOf(server)), config)
 			}
 		}
-		want := map[string][]string{"attn": {"ask", "attn_record", "skill"}, "acme-api": nil, "acme-local": nil}
+		want := map[string][]string{"attn": {"ask", "attn_record", "skill", "tell"}, "acme-api": nil, "acme-local": nil}
 		if !maps.EqualFunc(approved, want, slices.Equal[[]string]) {
 			t.Fatalf("Codex's session approves %v, want %v", approved, want)
 		}
@@ -74,7 +74,7 @@ func TestAChatsHarnessStartsWithAttnsApprovedToolsAllowedAndNoOther(t *testing.T
 					ofServers[pattern] = rule
 				}
 			}
-			want := map[string]any{"*": "ask", "attn_attn_record": "allow", "attn_skill": "allow", "attn_ask": "allow"}
+			want := map[string]any{"*": "ask", "attn_attn_record": "allow", "attn_skill": "allow", "attn_ask": "allow", "attn_tell": "allow"}
 			if !maps.Equal(ofServers, want) || rules["execute"] != nil {
 				t.Errorf("OpenCode's %s has the rules %v, want %v for MCP tools and none for execute", agent, rules, want)
 			}

@@ -282,7 +282,7 @@ func TestALaunchedClaudeCallsTheToolsAsItsSessionWithACredentialOnlyItsEnvironme
 	var parsed struct {
 		Permissions struct{ Allow []string } `json:"permissions"`
 	}
-	want := []string{"mcp__attn__attn_record", "mcp__attn__skill", "mcp__attn__ask"}
+	want := []string{"mcp__attn__attn_record", "mcp__attn__skill", "mcp__attn__ask", "mcp__attn__tell"}
 	if err := json.Unmarshal([]byte(settings), &parsed); err != nil || !slices.Equal(parsed.Permissions.Allow, want) {
 		t.Errorf("claude launched with --settings allowing %v (%v), want %v", parsed.Permissions.Allow, err, want)
 	}
@@ -504,7 +504,7 @@ func TestAClientWhoseLaunchCarriesTheMapGetsTheSameToolsWithoutASecondCopyOfIt(t
 	}
 }
 
-func TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest(t *testing.T) {
+func TestTheServerOffersExactlyFiveToolsEachWholeInTheFirstRequest(t *testing.T) {
 	w := newWorld(t, fakeagent.Claude)
 	app := w.App()
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, app.Terminal(w.Spawn(app, fakeagent.Claude, w.Path("shop"))))}
@@ -520,7 +520,7 @@ func TestTheServerOffersExactlyFourToolsEachWholeInTheFirstRequest(t *testing.T)
 	if kept := len([]rune(session.InitializeResult().Instructions)); kept == 0 || kept > claudeCodeKeeps {
 		t.Errorf("the server's instructions are %d characters; Claude Code keeps %d", kept, claudeCodeKeeps)
 	}
-	onlyReads := map[string]bool{"attn_do": false, "attn_record": false, "ask": false, "skill": true}
+	onlyReads := map[string]bool{"attn_do": false, "attn_record": false, "ask": false, "tell": false, "skill": true}
 	var names []string
 	for _, tool := range listed.Tools {
 		names = append(names, tool.Name)

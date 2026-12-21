@@ -158,7 +158,8 @@ Builder: the plan stays in the seed, and the new agent reads it from there.
 
 ### Asks
 
-Agents send you questions with `attn ask` instead of stopping to wait for you.
+Agents send you questions with `attn ask` instead of stopping to wait for you,
+and tell you things that need no answer with `attn tell`. Both are listed in Asks.
 Asks are on by default. Turn them off in **Settings → Agents and models → Asks**
 (`asks_enabled`); agents keep the setting they launched with.
 
@@ -231,8 +232,19 @@ button motion** turns the reminders or all motion off
 Attn types your answer into the agent's conversation as your message. When the ask is about a seed, the answer
 goes to whoever tends that seed when you answer, and Attn adds the answer to the
 seed as a note. The seed stays open until you answer, because Attn refuses an
-agent's harvest while the seed's ask waits for you. When you harvest the seed
-yourself, or anyone withers it, its open asks close.
+agent's harvest while a question about the seed waits for you. When you harvest
+the seed yourself, its asks with questions close. When anyone withers it, all its
+open asks close.
+
+When an agent only tells you something, its ask has no questions, and the button
+reads **Dismiss** instead of **Send**. Press it, or Cmd+Enter (Ctrl+Enter on
+Linux), to close the ask without writing anything. The agent gets no message and
+does no work, and nothing you were told counts as approved. When you write a note
+or attach a file, the button turns back into **Send** and the agent gets your
+words like any answer. An agent can finish its seed while you have yet to read
+what it told you, and the ask stays in your list until you dismiss it. For a day
+after you dismiss one, it is listed with the asks you replied to (`r`), where you
+can still send a follow-up.
 
 Your answer can carry files. Paste a screenshot or a copied file with Cmd+V
 (Ctrl+V on Linux) wherever the keyboard is in the sheet, drop files on the
@@ -509,7 +521,8 @@ closed, and its mail waits for the next tender.
 An agent that waits on you asks with `attn ask` and ends its turn, and its
 session stays open, so you can find it, talk to it and run commands in its
 terminal. Attn refuses a wait that would close a session while the session has
-an open ask, whichever seed it is about. When you tell such an agent to close
+an open ask with a question, whichever seed it is about, or any open ask about no
+seed. When you tell such an agent to close
 and its ask is about the seed, it sets the wait with `--stay` and then closes
 itself, and your answer resumes it. Attn refuses the agent's close of itself
 when your answer would then reach no agent: the ask is about no seed, or the

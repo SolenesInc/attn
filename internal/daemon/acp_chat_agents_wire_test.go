@@ -21,7 +21,7 @@ const agyToolsPrompt = "Call these MCP tools once each, in this order: attn_reco
 
 // The fake plays agy.journal, attn's own journal of live agy chats. 1.5.24: a reply, a call agy asks permission for
 // with a string id, a background command stopped while agy holds the turn open, and the words sent after the stop.
-// 1.5.25: a turn in which agy asks permission for each MCP call, attn's three approved tools first.
+// 1.5.25: a turn in which agy asks permission for each MCP call, three of attn's approved tools first.
 func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWordsAndAsksAboutNoApprovedAttnTool(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy)
 	app := w.App()

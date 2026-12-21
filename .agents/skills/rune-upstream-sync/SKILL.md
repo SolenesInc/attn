@@ -34,7 +34,7 @@ on the same file it waits forever. Mind the other
    again.
 2. Read the first line of `docs/internal/rune-syncs.md`. On
    `Phase: Following`, go on. On `Phase: On our own`, merge nothing: this
-   skill has no phase 2 run yet, so tell the user that in an ask and stop. On
+   skill has no phase 2 run yet, so tell the user that with `attn tell` and stop. On
    anything else, stop and tell the user that the phase cannot be read.
 3. Run `attn ask list`. If an open ask is waiting for recovery direction
    after the fork's `main` moved, stop and leave the ask open. Otherwise close
@@ -279,11 +279,11 @@ move with
 
 ## Tell the user
 
-Tell the user once per sync, with an ask about your stake. When the pin
-landed, the ask holds no question:
+Tell the user once per sync, about your stake. When the pin landed, use
+`attn tell`:
 
 ```sh
-attn ask --seed <stake> --subject "Rune synced to upstream <dev commit>" <<'ASK'
+attn tell --seed <stake> --subject "Rune synced to upstream <dev commit>" <<'NEWS'
 attn now pins Rune `<fork main>`: upstream's `dev` through `<dev commit>`,
 <n> commits. The digest by area is [digest.txt](<path on the stake>).
 
@@ -292,10 +292,10 @@ attn now pins Rune `<fork main>`: upstream's `dev` through `<dev commit>`,
 - Upstream's failing tests listed and removed: <test, platform>
 
 <the header and the last four rows of Pinned syncs in docs/internal/rune-syncs.md>
-ASK
+NEWS
 ```
 
-Add a question to the same ask in two cases:
+In two cases, send the same text with `attn ask` instead, and add a question:
 
 - Pinned syncs has three rows or more and the Limits section of
   `docs/internal/rune-syncs.md` sets none: propose a limit for each column,

@@ -6,6 +6,18 @@ Format: `[YYYY-MM-DD]` entries with categories: Added, Changed, Fixed, Removed.
 
 ---
 
+## [2026-12-22]
+
+### Added
+- **Dismiss an ask that asks you nothing.** An ask with no questions now shows
+  Dismiss in place of Send, on the computer and the phone. Press it, or
+  Cmd+Enter (Ctrl+Enter on Linux), to close the ask without writing anything:
+  the agent gets no message and does no work. Write a note and the button sends
+  it instead. A phone notification that shows the whole text has Dismiss too.
+- **`attn tell`.** Agents tell you what needs no answer with `attn tell`, and
+  `attn ask` now needs at least one question. An agent can finish its seed while
+  something it told you is still open.
+
 ## [2026-12-18]
 
 ### Added

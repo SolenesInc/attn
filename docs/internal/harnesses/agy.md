@@ -38,8 +38,9 @@ Runs `agy acp` over stdio (versions are agy's; attn-side config lives in
 - **MCP calls ask in every mode:** in `auto` as in `accept-edits`, agy sends a
   request for each MCP call, with `toolCall.name` as `mcp_<server>_<tool>`, such
   as `mcp_attn_attn_record`. attn answers yes at once when that name is in the
-  definition's `ApprovedTools`: `attn_record`, `skill` and `ask`. `attn_do` and
-  other servers' tools get a card. Live turns on 2026-12-22 `[1.5.25]`; the last
+  definition's `ApprovedTools`: `attn_record`, `skill`, `ask` and `tell`.
+  `attn_do` and other servers' tools get a card. Live turns on 2026-12-22, which
+  called all of them but `tell` `[1.5.25]`; the last
   one is in `internal/fakeagent/journals/agy.journal`.
 - **Model and sign-in:** `session/new` offers config options of category
   `model` and `thought_level` (`low`, `medium`, `high`, `xhigh`), so a chat

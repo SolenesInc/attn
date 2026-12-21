@@ -1,30 +1,30 @@
-{"seq":1,"t":6.138,"dir":"in","line":{"request":{"appendSystemPrompt":"You run inside attn, which keeps this chat. Use the attn tools to reach other agents.","mcpServers":{"attn":{"headers":{"Authorization":"Bearer ${ATTN_AGENT_CREDENTIAL}"},"type":"http","url":"http://127.0.0.1:\u003cport\u003e/mcp/attn"}},"subtype":"initialize"},"request_id":"cns6mwev8qb","type":"control_request"}}
-{"seq":2,"t":56.335,"dir":"out","line":{"type":"keep_alive","startup_mark":"init_after_graceful_shutdown"}}
-{"seq":3,"t":67.127,"dir":"out","line":{"type":"keep_alive","startup_mark":"init_network_configured"}}
-{"seq":4,"t":68.238,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_init"}}
-{"seq":5,"t":82.111,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_migrations"}}
-{"seq":6,"t":82.365,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_remote_settings"}}
-{"seq":7,"t":87.122,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_handler_start"}}
-{"seq":8,"t":89.092,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_mcp_policy_wait"}}
-{"seq":9,"t":93.042,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_permission_context"}}
-{"seq":10,"t":95.972,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_input_prompt"}}
-{"seq":11,"t":96.069,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_setup"}}
-{"seq":12,"t":105.036,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_setup"}}
-{"seq":13,"t":113.206,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_commands_loaded"}}
-{"seq":14,"t":114.958,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_mcp_configs_loaded"}}
-{"seq":15,"t":116.521,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_listed_mods"}}
-{"seq":16,"t":116.97,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_plugins_init"}}
-{"seq":17,"t":117.597,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_validateForceLoginOrg"}}
-{"seq":18,"t":118.22,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_connectMcp"}}
-{"seq":19,"t":118.531,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_connectMcp_claudeai"}}
-{"seq":20,"t":118.799,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_print_import"}}
-{"seq":21,"t":121.071,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_print_import"}}
-{"seq":22,"t":121.528,"dir":"out","line":{"type":"keep_alive","startup_mark":"runHeadless_entry"}}
-{"seq":23,"t":121.691,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_grove_check"}}
-{"seq":24,"t":122.168,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_loadInitialMessages"}}
-{"seq":25,"t":122.247,"dir":"out","line":{"type":"keep_alive","startup_mark":"resume_load_entry"}}
-{"seq":26,"t":155.16,"dir":"out","line":{"type":"keep_alive","startup_mark":"resume_conversation_loaded"}}
-{"seq":27,"t":155.465,"dir":"stderr","raw":"No conversation found with session ID: 5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a"}
-{"seq":28,"t":155.792,"dir":"out","line":{"type":"result","subtype":"error_during_execution","duration_ms":0,"duration_api_ms":0,"is_error":true,"num_turns":0,"stop_reason":null,"session_id":"5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a","total_cost_usd":0,"usage":{"output_tokens_details":{"thinking_tokens":0},"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":"","iterations":[],"speed":"standard","fallback_credit":null},"modelUsage":{},"permission_denials":[],"uuid":"c04ece7a-5343-4cab-bfba-e3fefd2bf0fa","errors":["No conversation found with session ID: 5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a"],"startup_failure_reason":"resume_target_not_found","result_index":0}}
-{"seq":29,"t":156.032,"dir":"out","line":{"type":"keep_alive","startup_mark":"loadInitialMessages_returned"}}
-{"seq":30,"t":195.974,"dir":"exit","code":1}
+{"seq":1,"t":1.463,"dir":"in","line":{"request":{"appendSystemPrompt":"You run inside attn, which keeps this chat. Use the attn tools to reach other agents.","mcpServers":{"attn":{"headers":{"Authorization":"Bearer ${ATTN_AGENT_CREDENTIAL}"},"type":"http","url":"http://127.0.0.1:\u003cport\u003e/mcp/attn"}},"subtype":"initialize"},"request_id":"zdq6pffkaw","type":"control_request"}}
+{"seq":2,"t":25.272,"dir":"out","line":{"type":"keep_alive","startup_mark":"init_after_graceful_shutdown"}}
+{"seq":3,"t":30.427,"dir":"out","line":{"type":"keep_alive","startup_mark":"init_network_configured"}}
+{"seq":4,"t":30.726,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_init"}}
+{"seq":5,"t":37.437,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_migrations"}}
+{"seq":6,"t":37.9,"dir":"out","line":{"type":"keep_alive","startup_mark":"preAction_after_remote_settings"}}
+{"seq":7,"t":39.599,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_handler_start"}}
+{"seq":8,"t":40.021,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_mcp_policy_wait"}}
+{"seq":9,"t":40.466,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_permission_context"}}
+{"seq":10,"t":41.473,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_input_prompt"}}
+{"seq":11,"t":41.477,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_setup"}}
+{"seq":12,"t":44.341,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_setup"}}
+{"seq":13,"t":46.836,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_commands_loaded"}}
+{"seq":14,"t":47.329,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_mcp_configs_loaded"}}
+{"seq":15,"t":47.636,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_before_listed_mods"}}
+{"seq":16,"t":47.723,"dir":"out","line":{"type":"keep_alive","startup_mark":"action_after_plugins_init"}}
+{"seq":17,"t":47.892,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_validateForceLoginOrg"}}
+{"seq":18,"t":48.04,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_connectMcp"}}
+{"seq":19,"t":48.109,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_connectMcp_claudeai"}}
+{"seq":20,"t":48.165,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_print_import"}}
+{"seq":21,"t":48.904,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_print_import"}}
+{"seq":22,"t":48.961,"dir":"out","line":{"type":"keep_alive","startup_mark":"runHeadless_entry"}}
+{"seq":23,"t":48.983,"dir":"out","line":{"type":"keep_alive","startup_mark":"after_grove_check"}}
+{"seq":24,"t":49.117,"dir":"out","line":{"type":"keep_alive","startup_mark":"before_loadInitialMessages"}}
+{"seq":25,"t":49.13,"dir":"out","line":{"type":"keep_alive","startup_mark":"resume_load_entry"}}
+{"seq":26,"t":55.239,"dir":"out","line":{"type":"keep_alive","startup_mark":"resume_conversation_loaded"}}
+{"seq":27,"t":55.262,"dir":"stderr","raw":"No conversation found with session ID: 5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a"}
+{"seq":28,"t":55.354,"dir":"out","line":{"type":"result","subtype":"error_during_execution","duration_ms":0,"duration_api_ms":0,"is_error":true,"num_turns":0,"stop_reason":null,"session_id":"5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a","total_cost_usd":0,"usage":{"output_tokens_details":{"thinking_tokens":0},"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0,"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":"","iterations":[],"speed":"standard","fallback_credit":null},"modelUsage":{},"permission_denials":[],"uuid":"40506ad1-ca60-4baa-8d44-d8f25ec3cc3b","errors":["No conversation found with session ID: 5f0c6a1e-0b7d-4c1e-9a55-7b9e2f1d4c3a"],"startup_failure_reason":"resume_target_not_found","result_index":0}}
+{"seq":29,"t":55.381,"dir":"out","line":{"type":"keep_alive","startup_mark":"loadInitialMessages_returned"}}
+{"seq":30,"t":71.264,"dir":"exit","code":1}

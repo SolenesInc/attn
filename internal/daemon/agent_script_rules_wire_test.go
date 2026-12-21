@@ -220,13 +220,14 @@ func TestATerminalThatShowsNoSessionCanListTheToolsAndCallNone(t *testing.T) {
 	agent := agentToolsCaller{w: w, bearer: terminalCredential(t, w, string(nobodys.Terminal()))}
 	if session, err := agent.connect(t); err != nil {
 		t.Fatal(err)
-	} else if listed, err := session.ListTools(context.Background(), nil); err != nil || len(listed.Tools) != 4 {
-		t.Fatalf("a terminal that shows no session lists %+v, %v; want the four tools", listed, err)
+	} else if listed, err := session.ListTools(context.Background(), nil); err != nil || len(listed.Tools) != 5 {
+		t.Fatalf("a terminal that shows no session lists %+v, %v; want the five tools", listed, err)
 	}
 	for tool, args := range map[string]map[string]any{
 		"attn_record": {"script": "return presence()"},
 		"attn_do":     {"script": "return presence()"},
 		"ask":         {"markdown": "Ship it?"},
+		"tell":        {"markdown": "Shipped."},
 		"skill":       {},
 	} {
 		refused, err := agent.tool(t, tool, args, nil)
