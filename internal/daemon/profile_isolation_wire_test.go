@@ -745,3 +745,65 @@ func TestProfileSwitchDropsFsWatches(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentLocationsStayIsolatedPerProfile(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	appA := w.App()
+	side := createProfile(appA, "Side")
+	appB := w.AppOn(side.ID)
+
+	dirA := w.Path("home-only-location")
+	dirB := w.Path("side-only-location")
+	for _, dir := range []string{dirA, dirB} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	w.Launched(w.Spawn(appA, fakeagent.Claude, dirA))
+	w.Launched(w.Spawn(appB, fakeagent.Claude, dirB))
+
+	recentA := testworld.Request(appA, protocol.GetRecentLocationsMessage{
+		Cmd: protocol.CmdGetRecentLocations, RequestID: protocol.Ptr("loc-a"),
+	}, protocol.EventRecentLocationsResult, func(m protocol.RecentLocationsResultMessage) bool {
+		return protocol.Deref(m.RequestID) == "loc-a"
+	})
+	if !recentA.Success {
+		t.Fatalf("get_recent_locations for home: %+v", recentA)
+	}
+	canonA, _ := filepath.EvalSymlinks(dirA)
+	canonB, _ := filepath.EvalSymlinks(dirB)
+	hasA, hasB := false, false
+	for _, loc := range recentA.RecentLocations {
+		if loc.Path == canonA || loc.Path == dirA {
+			hasA = true
+		}
+		if loc.Path == canonB || loc.Path == dirB {
+			hasB = true
+		}
+	}
+	if !hasA || hasB {
+		t.Fatalf("home recent locations = %+v, want %s and not %s", recentA.RecentLocations, canonA, canonB)
+	}
+
+	recentB := testworld.Request(appB, protocol.GetRecentLocationsMessage{
+		Cmd: protocol.CmdGetRecentLocations, RequestID: protocol.Ptr("loc-b"),
+	}, protocol.EventRecentLocationsResult, func(m protocol.RecentLocationsResultMessage) bool {
+		return protocol.Deref(m.RequestID) == "loc-b"
+	})
+	if !recentB.Success {
+		t.Fatalf("get_recent_locations for side: %+v", recentB)
+	}
+	bHasA, bHasB := false, false
+	for _, loc := range recentB.RecentLocations {
+		if loc.Path == canonA || loc.Path == dirA {
+			bHasA = true
+		}
+		if loc.Path == canonB || loc.Path == dirB {
+			bHasB = true
+		}
+	}
+	if bHasA || !bHasB {
+		t.Fatalf("side recent locations = %+v, want %s and not %s", recentB.RecentLocations, canonB, canonA)
+	}
+}

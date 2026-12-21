@@ -209,7 +209,7 @@ func (d *Daemon) readRepositories(ctx context.Context, wait bool) ([]protocol.Re
 		}
 		return nil
 	}
-	locations := d.store.GetRecentLocations(recentLocationsTripwire, false)
+	locations := d.store.GetAllRecentLocations(recentLocationsTripwire, false)
 	lastUsed := map[string]string{}
 	for _, location := range locations {
 		host := d.machineOnWire(location.Host).ID()

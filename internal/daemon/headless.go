@@ -22,6 +22,20 @@ type headlessCall struct {
 }
 
 func (d *Daemon) headless(task headless.Task, id harness.ID, session protocol.SessionID) (headlessCall, error) {
+	if session == "" {
+		return headlessCall{}, errors.New("headless session call requires a session id")
+	}
+	return d.newHeadlessCall(task, id, session, d.profileOfSession(session))
+}
+
+func (d *Daemon) headlessForProfile(task headless.Task, id harness.ID, profile string) (headlessCall, error) {
+	if profile == "" {
+		return headlessCall{}, store.ErrProfileRequired
+	}
+	return d.newHeadlessCall(task, id, "", profile)
+}
+
+func (d *Daemon) newHeadlessCall(task headless.Task, id harness.ID, session protocol.SessionID, profile string) (headlessCall, error) {
 	if !headless.Enabled() {
 		d.logf("headless task refused (%s)", task)
 		return headlessCall{}, headless.Refusal(string(task))
@@ -30,7 +44,7 @@ func (d *Daemon) headless(task headless.Task, id harness.ID, session protocol.Se
 	if err != nil {
 		return headlessCall{}, err
 	}
-	return headlessCall{d: d, task: task, harness: id, session: session, profile: d.profileOfSession(session), oneShot: oneShot}, nil
+	return headlessCall{d: d, task: task, harness: id, session: session, profile: profile, oneShot: oneShot}, nil
 }
 
 func (d *Daemon) profileOfSession(id protocol.SessionID) string {

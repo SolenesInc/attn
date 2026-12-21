@@ -33,12 +33,12 @@ type expiredPhonePause struct {
 }
 
 func (s *Store) PhonePairings() ([]PhonePairing, error) {
-	pairings, _, err := s.scanPhonePairings(time.Time{})
+	pairings, _, err := s.scanPhonePairings("", time.Time{})
 	return pairings, err
 }
 
 func (s *Store) ActivePhonePairings(now time.Time) ([]PhonePairing, error) {
-	pairings, expired, err := s.scanPhonePairings(now)
+	pairings, expired, err := s.scanPhonePairings("", now)
 	if err != nil {
 		return nil, err
 	}
@@ -48,14 +48,45 @@ func (s *Store) ActivePhonePairings(now time.Time) ([]PhonePairing, error) {
 	return pairings, nil
 }
 
-func (s *Store) scanPhonePairings(now time.Time) ([]PhonePairing, []expiredPhonePause, error) {
+func (s *Store) PhonePairingsForProfile(profileID string) ([]PhonePairing, error) {
+	if profileID == "" {
+		return []PhonePairing{}, nil
+	}
+	pairings, _, err := s.scanPhonePairings(profileID, time.Time{})
+	return pairings, err
+}
+
+func (s *Store) ActivePhonePairingsForProfile(profileID string, now time.Time) ([]PhonePairing, error) {
+	if profileID == "" {
+		return []PhonePairing{}, nil
+	}
+	pairings, expired, err := s.scanPhonePairings(profileID, now)
+	if err != nil {
+		return nil, err
+	}
+	if len(expired) > 0 {
+		s.purgeExpiredPhonePauses(expired)
+	}
+	return pairings, nil
+}
+
+func (s *Store) scanPhonePairings(profileID string, now time.Time) ([]PhonePairing, []expiredPhonePause, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil, nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
-		FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if profileID != "" {
+		rows, err = s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
+			FROM phone_pairings WHERE profile_id = ? ORDER BY created_at, device_id, profile_id`, profileID)
+	} else {
+		rows, err = s.db.Query(`SELECT device_id, profile_id, device_sign_pub, device_noise_pub, name, created_at, last_seen_at, push_key_id, push_key, push_default, push_paused, push_paused_until, api
+			FROM phone_pairings ORDER BY created_at, device_id, profile_id`)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

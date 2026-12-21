@@ -101,7 +101,7 @@ func (d *Daemon) lastScan(host string) *protocol.MachineClones {
 const recentLocationsTripwire = 100000
 
 func (d *Daemon) recentRepositories(host string) ([]string, map[string]int) {
-	return d.recentRepositoriesIn(d.store.GetRecentLocations(recentLocationsTripwire, false), host)
+	return d.recentRepositoriesIn(d.store.GetAllRecentLocations(recentLocationsTripwire, false), host)
 }
 
 func (d *Daemon) recentRepositoriesIn(locations []*protocol.RecentLocation, host string) ([]string, map[string]int) {

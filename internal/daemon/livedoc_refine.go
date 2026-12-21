@@ -347,11 +347,10 @@ func waitsForItsModel(s livedoc.Suggestion) bool {
 func (d *Daemon) refine(ctx context.Context, profile string, s livedoc.Suggestion, before, after string) liveDocRefined {
 	author := livedoc.Author{Kind: livedoc.AuthorRefine}
 	action := protocol.LiveDocRefineAction(s.Action)
-	name, call, err := d.modelCallHarness("", headless.TaskEditorRefine)
+	name, call, err := d.modelCallHarness(profile, "", headless.TaskEditorRefine)
 	if err != nil {
 		return liveDocRefined{author: author, err: err}
 	}
-	call.profile = profile
 	tier := editorRefineTiers[action]
 	facts := d.factsOrNone(name, harness.Terminal).Tiers[tier]
 	model := d.resolveTierModel(ctx, profile, name, tier, "", facts.Model)

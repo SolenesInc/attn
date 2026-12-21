@@ -207,7 +207,7 @@ func (d *Daemon) phonesSnapshot(profileID string) protocol.PhonesUpdatedMessage 
 	if profileID == "" {
 		return message
 	}
-	pairings, err := d.store.ActivePhonePairings(d.clock.Now())
+	pairings, err := d.store.ForProfile(profileID).ActivePhonePairings(d.clock.Now())
 	if err != nil {
 		d.logf("phones snapshot: %v", err)
 	}
@@ -216,9 +216,6 @@ func (d *Daemon) phonesSnapshot(profileID string) protocol.PhonesUpdatedMessage 
 		connected, oldPhoneApps = link.Connected(), link.OldPhoneApps()
 	}
 	for _, p := range pairings {
-		if p.ProfileID != profileID {
-			continue
-		}
 		phone := cloudlink.Phone{ID: p.PhoneID, ProfileID: p.ProfileID}
 		wire := protocol.PhonePairing{
 			DeviceID: p.PhoneID, ProfileID: p.ProfileID, Name: p.Name,

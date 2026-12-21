@@ -62,7 +62,7 @@ func (d *Daemon) runBotLs(_ context.Context, c command.Caller, _ command.BotLsAr
 	if err != nil {
 		return nil, err
 	}
-	bots, err := d.store.Bots(profile)
+	bots, err := d.store.ForProfile(profile).Bots()
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func (d *Daemon) runBotRemove(_ context.Context, c command.Caller, a command.Bot
 }
 
 func (d *Daemon) botNamed(profile, ref string) (bot.Bot, error) {
-	bots, err := d.store.Bots(profile)
+	bots, err := d.store.ForProfile(profile).Bots()
 	if err != nil {
 		return bot.Bot{}, err
 	}
@@ -148,7 +148,7 @@ func (d *Daemon) newBot(profile, raw string) (bot.Bot, error) {
 	if err != nil {
 		return bot.Bot{}, botNameRefusal(err)
 	}
-	bots, err := d.store.Bots(profile)
+	bots, err := d.store.ForProfile(profile).Bots()
 	if err != nil {
 		return bot.Bot{}, err
 	}
@@ -196,7 +196,7 @@ func (d *Daemon) setBot(ctx context.Context, profile, ref string, change botChan
 		if err != nil {
 			return bot.Bot{}, botNameRefusal(err)
 		}
-		bots, err := d.store.Bots(profile)
+		bots, err := d.store.ForProfile(profile).Bots()
 		if err != nil {
 			return bot.Bot{}, err
 		}
@@ -304,7 +304,7 @@ func (d *Daemon) botsFor(profile string) []protocol.Bot {
 	if d.botsRefusal() != nil || profile == "" {
 		return nil
 	}
-	bots, err := d.store.Bots(profile)
+	bots, err := d.store.ForProfile(profile).Bots()
 	if err != nil {
 		d.logf("bots: read the bots of profile %s: %v", profile, err)
 		return nil

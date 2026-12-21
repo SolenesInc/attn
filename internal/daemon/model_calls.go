@@ -102,7 +102,7 @@ func (d *Daemon) modelCallDefaultHarness() string {
 	return d.newSessionAgent()
 }
 
-func (d *Daemon) modelCallHarness(named string, task headless.Task) (string, headlessCall, error) {
+func (d *Daemon) modelCallHarness(profile, named string, task headless.Task) (string, headlessCall, error) {
 	name := strings.ToLower(strings.TrimSpace(named))
 	if name == "" {
 		name = d.modelCallDefaultHarness()
@@ -111,7 +111,7 @@ func (d *Daemon) modelCallHarness(named string, task headless.Task) (string, hea
 	if !slices.Contains(answering, name) {
 		return "", headlessCall{}, d.modelCallHarnessRefusal(named, name, answering)
 	}
-	call, err := d.headless(task, name, "")
+	call, err := d.headlessForProfile(task, name, profile)
 	if err != nil {
 		return "", headlessCall{}, err
 	}
@@ -144,7 +144,7 @@ func (d *Daemon) modelCallTarget(ctx context.Context, profile string, msg *proto
 	case strings.TrimSpace(protocol.Deref(msg.Model)) != "":
 		choice = modelChoice{model: strings.TrimSpace(*msg.Model)}
 	}
-	name, call, err := d.modelCallHarness(protocol.Deref(msg.Harness), headless.TaskPairedSender)
+	name, call, err := d.modelCallHarness(profile, protocol.Deref(msg.Harness), headless.TaskPairedSender)
 	if err != nil {
 		return modelCallTarget{}, err
 	}
@@ -155,7 +155,6 @@ func (d *Daemon) modelCallTarget(ctx context.Context, profile string, msg *proto
 	if model == "" {
 		model = d.resolveTierModel(ctx, profile, name, choice.tier, "", d.factsOrNone(name, harness.Terminal).Tiers[choice.tier].Model)
 	}
-	call.profile = profile
 	return modelCallTarget{harness: name, call: call, model: model}, nil
 }
 

@@ -61,7 +61,7 @@ func (d *Daemon) handleGetRecentLocationsWS(client *wsClient, msg *protocol.GetR
 		limit = int(*msg.Limit)
 	}
 	d.logf("Getting recent locations (limit=%d)", limit)
-	locations := d.store.GetRecentLocations(limit, protocol.Deref(msg.HomeOnly))
+	locations := d.store.ForProfile(client.selectedProfile()).GetRecentLocations(limit, protocol.Deref(msg.HomeOnly))
 	homePath, _ := os.UserHomeDir()
 	d.sendToClient(client, &protocol.RecentLocationsResultMessage{
 		Event:           protocol.EventRecentLocationsResult,
@@ -94,7 +94,8 @@ const outpostMissingFilesBudget = time.Second
 func (d *Daemon) openableRecentFiles(limit int, selectedProfile string) []protocol.FileActivity {
 	d.recentFilePruneGate <- struct{}{}
 	defer func() { <-d.recentFilePruneGate }()
-	ranked := d.store.GetRecentFiles(selectedProfile)
+	ps := d.store.ForProfile(selectedProfile)
+	ranked := ps.GetRecentFiles()
 	byMachine := map[string][]string{}
 	for _, file := range ranked {
 		host := protocol.Deref(file.Host)
@@ -105,7 +106,7 @@ func (d *Daemon) openableRecentFiles(limit int, selectedProfile string) []protoc
 	tasks := make([]func(), 0, len(byMachine))
 	for host, paths := range byMachine {
 		tasks = append(tasks, func() {
-			forgotten := d.forgetMissingFiles(host, paths, limit)
+			forgotten := d.forgetMissingFiles(ps, host, paths, limit)
 			mu.Lock()
 			defer mu.Unlock()
 			for _, path := range forgotten {
@@ -125,7 +126,7 @@ func (d *Daemon) openableRecentFiles(limit int, selectedProfile string) []protoc
 	})
 }
 
-func (d *Daemon) forgetMissingFiles(host string, ranked []string, limit int) []string {
+func (d *Daemon) forgetMissingFiles(ps store.ProfileStore, host string, ranked []string, limit int) []string {
 	ctx := d.life.Context()
 	if host != "" {
 		var cancel context.CancelFunc
@@ -138,7 +139,7 @@ func (d *Daemon) forgetMissingFiles(host string, ranked []string, limit int) []s
 		paths := ranked[:min(batch, len(ranked))]
 		ranked = ranked[len(paths):]
 		gone := d.findMissingFiles(ctx, host, paths)
-		d.store.DeleteFileActivity(d.machineFor(host).ID(), gone...)
+		ps.DeleteFileActivity(d.machineFor(host).ID(), gone...)
 		missing = append(missing, gone...)
 		present += len(paths) - len(gone)
 	}

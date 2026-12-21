@@ -55,13 +55,13 @@ func (d *Daemon) sendNotificationListWSResult(client *wsClient, requestID string
 		})
 		return
 	}
-	profileID := client.selectedProfile()
-	list, err := d.store.ListNotifications(profileID)
-	unread, unreadErr := d.store.UnreadNotificationCount(profileID)
+	ps := d.store.ForProfile(client.selectedProfile())
+	list, err := ps.ListNotifications()
+	unread, unreadErr := ps.UnreadNotificationCount()
 	if err == nil {
 		err = unreadErr
 	}
-	criticalCount, criticalTitle, criticalErr := d.store.UnreadCriticalNotifications(profileID)
+	criticalCount, criticalTitle, criticalErr := ps.UnreadCriticalNotifications()
 	if err == nil {
 		err = criticalErr
 	}
@@ -95,23 +95,23 @@ func (d *Daemon) sendNotificationMarkReadWSResult(client *wsClient, requestID st
 		fail("notification store unavailable")
 		return
 	}
-	profileID := client.selectedProfile()
+	ps := d.store.ForProfile(client.selectedProfile())
 	var markedIDs []string
 	var markErr error
 	if notificationID != nil && *notificationID != "" {
 		var marked bool
-		marked, markErr = d.store.MarkNotificationRead(profileID, *notificationID, time.Now(), FactNotificationRead)
+		marked, markErr = ps.MarkNotificationRead(*notificationID, time.Now(), FactNotificationRead)
 		if marked {
 			markedIDs = []string{*notificationID}
 		}
 	} else {
-		markedIDs, markErr = d.store.MarkAllNotificationsRead(profileID, time.Now(), FactNotificationRead)
+		markedIDs, markErr = ps.MarkAllNotificationsRead(time.Now(), FactNotificationRead)
 	}
 	if markErr != nil {
 		fail(markErr.Error())
 		return
 	}
-	unread, err := d.store.UnreadNotificationCount(profileID)
+	unread, err := ps.UnreadNotificationCount()
 	if err != nil {
 		fail(err.Error())
 		return

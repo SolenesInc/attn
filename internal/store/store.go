@@ -602,6 +602,20 @@ func deleteSessionRows(db *sql.DB, id protocol.SessionID, closedAskFact string) 
 	return asks, nil
 }
 
+func (s *Store) ListForProfile(profileID, stateFilter string) []*protocol.Session {
+	if profileID == "" {
+		return nil
+	}
+	all := s.List(stateFilter)
+	filtered := make([]*protocol.Session, 0, len(all))
+	for _, session := range all {
+		if session.ProfileID == profileID {
+			filtered = append(filtered, session)
+		}
+	}
+	return filtered
+}
+
 func (s *Store) List(stateFilter string) []*protocol.Session {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2271,13 +2285,16 @@ func frecencyScore(useCount int, lastSeen string, now time.Time) float64 {
 	}
 }
 
-type recentLocationKey struct{ host, path string }
+type recentLocationKey struct{ profileID, host, path string }
 
-func (s *Store) UpsertRecentLocation(host, path, repoRoot string) {
+func (s *Store) UpsertRecentLocation(profileID, host, path, repoRoot string) {
+	if profileID == "" {
+		return
+	}
 	if host == s.MachineID() {
 		path, repoRoot = resolveRecentLocationPath(path), ""
 	}
-	key := recentLocationKey{host, path}
+	key := recentLocationKey{profileID, host, path}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2304,13 +2321,13 @@ func (s *Store) UpsertRecentLocation(host, path, repoRoot string) {
 	}
 
 	s.execLog(`
-		INSERT INTO recent_locations (host, path, repo_root, last_seen, use_count)
-		VALUES (?, ?, NULLIF(?, ''), ?, 1)
-		ON CONFLICT(host, path) DO UPDATE SET
+		INSERT INTO recent_locations (profile_id, host, path, repo_root, last_seen, use_count)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, 1)
+		ON CONFLICT(profile_id, host, path) DO UPDATE SET
 			repo_root = excluded.repo_root,
 			last_seen = excluded.last_seen,
 			use_count = use_count + 1`,
-		host, path, repoRoot, now)
+		profileID, host, path, repoRoot, now)
 }
 
 func nonEmptyPtr(value string) *string {
@@ -2320,7 +2337,18 @@ func nonEmptyPtr(value string) *string {
 	return protocol.Ptr(value)
 }
 
-func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentLocation {
+func (s *Store) GetRecentLocations(profileID string, limit int, homeOnly bool) []*protocol.RecentLocation {
+	if profileID == "" {
+		return nil
+	}
+	return s.getRecentLocations(profileID, limit, homeOnly)
+}
+
+func (s *Store) GetAllRecentLocations(limit int, homeOnly bool) []*protocol.RecentLocation {
+	return s.getRecentLocations("", limit, homeOnly)
+}
+
+func (s *Store) getRecentLocations(profileID string, limit int, homeOnly bool) []*protocol.RecentLocation {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -2330,6 +2358,9 @@ func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentL
 	if s.db == nil {
 		raw = make([]*protocol.RecentLocation, 0, len(s.recentLocations))
 		for key, loc := range s.recentLocations {
+			if profileID != "" && key.profileID != profileID {
+				continue
+			}
 			if homeOnly && key.host != s.MachineID() {
 				continue
 			}
@@ -2337,10 +2368,21 @@ func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentL
 			raw = append(raw, &cloned)
 		}
 	} else {
-		rows, err := s.db.Query(`
-			SELECT host, path, COALESCE(repo_root, ''), last_seen, use_count
-			FROM recent_locations
-			WHERE host = ? OR NOT ?`, s.MachineID(), homeOnly)
+		var (
+			rows *sql.Rows
+			err  error
+		)
+		if profileID != "" {
+			rows, err = s.db.Query(`
+				SELECT host, path, COALESCE(repo_root, ''), last_seen, use_count
+				FROM recent_locations
+				WHERE profile_id = ? AND (host = ? OR NOT ?)`, profileID, s.MachineID(), homeOnly)
+		} else {
+			rows, err = s.db.Query(`
+				SELECT host, path, COALESCE(repo_root, ''), last_seen, use_count
+				FROM recent_locations
+				WHERE host = ? OR NOT ?`, s.MachineID(), homeOnly)
+		}
 		if err != nil {
 			s.mu.RUnlock()
 			return nil
@@ -2359,7 +2401,7 @@ func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentL
 	s.mu.RUnlock()
 
 	var missingHere []string
-	merged := make(map[recentLocationKey]*protocol.RecentLocation, len(raw))
+	merged := make(map[HostPath]*protocol.RecentLocation, len(raw))
 	for _, loc := range raw {
 		if loc.Host == nil {
 			if _, err := os.Stat(loc.Path); os.IsNotExist(err) {
@@ -2369,7 +2411,7 @@ func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentL
 			resolved, repoRoot := recentLocationTarget(loc.Path)
 			loc.Path, loc.RepoRoot = resolved, nonEmptyPtr(repoRoot)
 		}
-		key := recentLocationKey{protocol.Deref(loc.Host), loc.Path}
+		key := HostPath{Host: protocol.Deref(loc.Host), Path: loc.Path}
 		if existing := merged[key]; existing != nil {
 			existing.UseCount += loc.UseCount
 			if loc.LastSeen > existing.LastSeen {
@@ -2408,7 +2450,11 @@ func (s *Store) GetRecentLocations(limit int, homeOnly bool) []*protocol.RecentL
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			for _, path := range missingHere {
-				s.execLog("DELETE FROM recent_locations WHERE host = ? AND path = ?", s.MachineID(), path)
+				if profileID != "" {
+					s.execLog("DELETE FROM recent_locations WHERE profile_id = ? AND host = ? AND path = ?", profileID, s.MachineID(), path)
+				} else {
+					s.execLog("DELETE FROM recent_locations WHERE host = ? AND path = ?", s.MachineID(), path)
+				}
 			}
 		}()
 	}

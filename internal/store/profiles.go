@@ -577,6 +577,49 @@ func deleteProfileViews(tx *sql.Tx, profileID string) error {
 	return nil
 }
 
+var profileOwnedTables = []string{
+	"approval_rules",
+	"artifacts",
+	"attachments",
+	"attndoc_conversion_lru",
+	"attndoc_linked_copies",
+	"attndoc_sidecar",
+	"attndoc_sidecar_ops",
+	"automation_continuity_bindings",
+	"automation_runs",
+	"bots",
+	"command_usage",
+	"delegation_operations",
+	"file_activity",
+	"model_calls",
+	"module_command_runs",
+	"notice_runs",
+	"notifications",
+	"paired_senders",
+	"phone_pairings",
+	"phone_push_bells",
+	"profile_settings",
+	"quick_captures",
+	"recent_locations",
+	"seed_waits",
+	"sent_phone_pushes",
+	"terminal_views",
+	"update_requests",
+	"vents",
+}
+
+func deleteProfileOwnedRows(tx *sql.Tx, profileID string) error {
+	if _, err := tx.Exec(`DELETE FROM artifact_versions WHERE artifact_id IN (SELECT id FROM artifacts WHERE profile_id = ?)`, profileID); err != nil {
+		return err
+	}
+	for _, table := range profileOwnedTables {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE profile_id = ?`, profileID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type DeleteProfileFacts struct {
 	AskClosed      string
 	PhonesChanged  string
@@ -635,37 +678,7 @@ func (s *Store) DeleteProfile(id string, expectedRevision int64, members int, fa
 		if closedAsks, err = closeProfileMailboxAsks(tx, id); err != nil {
 			return err
 		}
-		if _, err = tx.Exec(`DELETE FROM paired_senders WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM model_calls WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM notice_runs WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM phone_pairings WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM sent_phone_pushes WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM phone_push_bells WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM attndoc_sidecar_ops WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM attndoc_sidecar WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM attndoc_conversion_lru WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM attndoc_linked_copies WHERE profile_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err = tx.Exec(`DELETE FROM approval_rules WHERE profile_id = ?`, id); err != nil {
+		if err := deleteProfileOwnedRows(tx, id); err != nil {
 			return err
 		}
 		profile.CurrentDesktopID = ""

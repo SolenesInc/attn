@@ -51,7 +51,7 @@ func (d *Daemon) pendingSenderPairing() *protocol.SenderPairingRequest {
 }
 
 func (d *Daemon) sendersSnapshot(profileID string) protocol.SendersUpdatedMessage {
-	senders, err := d.store.PairedSenders(profileID)
+	senders, err := d.store.ForProfile(profileID).PairedSenders()
 	if err != nil {
 		d.logf("senders snapshot: %v", err)
 		senders = []protocol.PairedSender{}

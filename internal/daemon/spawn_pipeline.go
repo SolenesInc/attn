@@ -777,18 +777,19 @@ func (d *Daemon) commitSpawn(req *spawnRequest, plan *spawnPlan) *spawnOutcome {
 	if req.existingSession != nil && plan.spawnOpts.ID != "" {
 		d.publishFact(FactSessionRespawned, string(session.ID), ptyRespawn{Terminal: string(plan.spawnOpts.ID)})
 	}
-	d.recordRecentLocation(protocol.Deref(msg.Host), req.cwd)
+	d.recordRecentLocation(session.ProfileID, protocol.Deref(msg.Host), req.cwd)
 	return &spawnOutcome{}
 }
 
-func (d *Daemon) recordRecentLocation(host, cwd string) {
+func (d *Daemon) recordRecentLocation(profileID, host, cwd string) {
+	ps := d.store.ForProfile(profileID)
 	if place := d.machineFor(host); place.IsLocal() {
-		d.store.UpsertRecentLocation(place.ID(), cwd, "")
+		ps.UpsertRecentLocation(place.ID(), cwd, "")
 		return
 	}
 	d.life.Go("recordRemoteRecentLocation", func() {
 		folder, repoRoot := d.resolveRemoteRecentLocation(host, cwd)
-		d.store.UpsertRecentLocation(host, folder, repoRoot)
+		ps.UpsertRecentLocation(host, folder, repoRoot)
 		pausepoint.At(pausepoint.RemoteRecentRecorded)
 	})
 }

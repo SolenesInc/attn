@@ -109,21 +109,16 @@ func halved(age, halfLife time.Duration) float64 {
 }
 
 func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
+	if profileID == "" {
+		return nil
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.db == nil {
 		return nil
 	}
 
-	var (
-		rows *sql.Rows
-		err  error
-	)
-	if profileID == "" {
-		rows, err = s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity`)
-	} else {
-		rows, err = s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?`, profileID)
-	}
+	rows, err := s.db.Query(`SELECT host, path, source, session_id, last_at, count, use_score FROM file_activity WHERE profile_id = ?`, profileID)
 	if err != nil {
 		return nil
 	}
@@ -201,8 +196,8 @@ func (s *Store) GetRecentFiles(profileID string) []protocol.FileActivity {
 	return best
 }
 
-func (s *Store) DeleteFileActivity(host string, paths ...string) {
-	if len(paths) == 0 {
+func (s *Store) DeleteFileActivity(profileID, host string, paths ...string) {
+	if profileID == "" || len(paths) == 0 {
 		return
 	}
 	encodedPaths, _ := json.Marshal(paths)
@@ -211,5 +206,5 @@ func (s *Store) DeleteFileActivity(host string, paths ...string) {
 	if s.db == nil {
 		return
 	}
-	s.execLog("DELETE FROM file_activity WHERE host = ? AND path IN (SELECT value FROM json_each(?))", host, string(encodedPaths))
+	s.execLog("DELETE FROM file_activity WHERE profile_id = ? AND host = ? AND path IN (SELECT value FROM json_each(?))", profileID, host, string(encodedPaths))
 }
