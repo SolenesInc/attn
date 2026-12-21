@@ -1,0 +1,1 @@
+Cut attn's MCP server instructions from 4,093 to 4,000 characters (all settings on), under the 4,096 that Claude Code keeps. Four lines are shorter and say the same: the `attn_do` sentence, the view lead, and the ask and `seed_wait` rows. This makes room for the bots and interview builds to each add one intent line.
