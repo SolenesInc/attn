@@ -543,6 +543,28 @@ fn a_row_that_shows_an_age_draws_it_again_when_the_minute_turns() {
     assert!(said(&window).contains("a 6m ago"), "{}", said(&window));
 }
 
+const AGE_IN_RENDER: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+return {
+	render = function()
+		return ui.text(math.floor(store.read.since("2026-12-19T10:00:00Z") / 60) .. "m ago", {})
+	end,
+}
+"#;
+
+#[test]
+fn a_render_that_shows_an_age_draws_it_again_when_the_minute_turns() {
+    let mut window = Window::screen("ages", AGE_IN_RENDER);
+    window.update(|world| world.scripts.set_now("2026-12-19T10:05:00Z"));
+    window.frames(3);
+    assert!(said(&window).contains("5m ago"), "{}", said(&window));
+
+    window.update(|world| world.scripts.set_now("2026-12-19T10:06:00Z"));
+    window.frames(3);
+    assert!(said(&window).contains("6m ago"), "{}", said(&window));
+}
+
 const AGES_BEHIND_A_BUTTON: &str = r#"
 local ui = require("@rune/ui")
 local store = require("@attn/store")

@@ -4,9 +4,10 @@ use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
     ApprovePRMessage, BotNewMessage, BotSetMessage, CancelCountdownMessage, ChatModelMessage,
     CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage, PR, RefreshPRsMessage,
-    ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
-    SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
-    SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
+    ReloadSessionMessage, RenameSessionMessage, SeedWaitEndMessage, Session,
+    SessionPushBellClearMessage, SessionPushBellSetMessage, SetSessionPriorityMessage,
+    SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage,
+    WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use attn_ui::blocks::Actions;
@@ -33,6 +34,9 @@ enum Target {
     Bot,
     PullRequest,
     Desktop,
+    Seed,
+    Ask,
+    Follow,
     Link,
     File,
     WhatsNew,
@@ -73,6 +77,13 @@ const COMMANDS: &[CommandSpec] = &[
     cmd("pr.muteAuthor", Target::PullRequest),
     cmd("pr.muteRepo", Target::PullRequest),
     cmd("desktop.goTo", Target::Desktop),
+    cmd("seed.open", Target::Seed),
+    cmd("seed.wakeNow", Target::Seed),
+    cmd("seed.cancelWait", Target::Seed),
+    cmd("seed.resumeHere", Target::Seed),
+    cmd("seed.handOver", Target::Seed),
+    cmd("asks.show", Target::Ask),
+    cmd("session.follow", Target::Follow),
     cmd("link.open", Target::Link),
     cmd("file.open", Target::File),
     cmd("whatsNew.dismiss", Target::WhatsNew),
@@ -117,7 +128,8 @@ pub(crate) struct Confirming {
 }
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
-const AS_KEYS: [Action; 13] = [
+const AS_KEYS: [Action; 14] = [
+    Action::SessionNew,
     Action::OpenCrew,
     Action::OpenChiefSetup,
     Action::ToggleNotifications,
@@ -202,6 +214,28 @@ fn execute(
                 Err(why) => outcome.refused(why),
             }
         }
+        Target::Seed => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!("attn.run(\"{command}\") needs id, the seed's id"));
+            };
+            let ran = on_seed(state, tile, command, &id, tx);
+            ask_home(state, ran, outcome, tx);
+        }
+        Target::Ask => {
+            let id = args.text("id");
+            if let Some(id) = &id
+                && !state.facts.asks.iter().any(|ask| ask.id == *id)
+            {
+                return outcome.refused(format!("No ask {id} in this profile"));
+            }
+            crate::asks::show(state, id.as_deref(), tx);
+            outcome.ok();
+        }
+        Target::Follow => {
+            let on = args.flag("on");
+            state.window.follow_next_turn = on.unwrap_or(!state.window.follow_next_turn);
+            outcome.ok();
+        }
         Target::Link => match open_link(state, &args, tx) {
             Ok(()) => outcome.ok(),
             Err(why) => outcome.refused(why),
@@ -262,14 +296,9 @@ fn ask_confirm(
     if let Some(previous) = state.module_confirm.take() {
         previous.outcome.refused(CANCELLED);
     }
-    let ret = if tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR {
-        crate::focus::FocusReturn::Control {
-            key: format!("tile.{}.render", tile.tile),
-            ring: true,
-        }
-    } else {
-        crate::focus::FocusReturn::None
-    };
+    let ret = keyboard_of(tile).map_or(crate::focus::FocusReturn::None, |key| {
+        crate::focus::FocusReturn::Control { key, ring: true }
+    });
     state
         .window
         .push_overlay(crate::focus::Overlay::ModuleConfirm, ret);
@@ -325,6 +354,11 @@ fn drawing_name(tile: &TileKey) -> String {
     } else {
         tile.tile.clone()
     }
+}
+
+fn keyboard_of(tile: &TileKey) -> Option<String> {
+    (tile.desktop != super::SIDEBAR && tile.desktop != super::TITLE_BAR)
+        .then(|| format!("tile.{}.render", tile.tile))
 }
 
 fn confirm(state: &mut State, tx: &mut Tx) {
@@ -582,6 +616,57 @@ fn on_pull_request(
             outcome.ok();
         }
         _ => outcome.refused(format!("a screen cannot run {command}")),
+    }
+}
+
+fn on_seed(
+    state: &mut State,
+    tile: &TileKey,
+    command: &str,
+    id: &str,
+    tx: &mut Tx,
+) -> Result<Ran, String> {
+    let waiting = |state: &State| {
+        (state.facts.garden.of(&state.facts.profiles.selected).iter())
+            .find(|seed| seed.id == id)
+            .and_then(|seed| Some((seed, super::app_data::growing_wait(seed)?)))
+            .map(|(seed, wait)| super::app_data::waiter_name(&state.facts, seed, wait))
+            .ok_or_else(|| format!("{id} is not a growing seed that waits"))
+    };
+    match command {
+        "seed.open" => {
+            crate::garden::open_seed(state, id, tx);
+            Ok(Ran::Here)
+        }
+        "seed.wakeNow" => {
+            waiting(state)?;
+            let request_id = state.next_request_id();
+            at_home(
+                request_id.clone(),
+                SeedWaitEndMessage {
+                    request_id,
+                    seed_id: id.to_owned(),
+                    action: "wake_now".to_owned(),
+                    ..SeedWaitEndMessage::new()
+                },
+            )
+        }
+        "seed.cancelWait" => {
+            let tender = waiting(state)?;
+            crate::garden::ask_cancel_wait(state, id, &tender, keyboard_of(tile), tx);
+            Ok(Ran::Here)
+        }
+        "seed.resumeHere" => {
+            waiting(state)?;
+            crate::garden::resume_here(state, id, tx);
+            Ok(Ran::Here)
+        }
+        "seed.handOver" => {
+            waiting(state)?;
+            crate::garden::hand_over(state, id, tx);
+            Ok(Ran::Here)
+        }
+        _ => Err(format!("a screen cannot run {command}")),
     }
 }
 

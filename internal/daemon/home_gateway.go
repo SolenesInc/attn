@@ -347,6 +347,9 @@ func (d *Daemon) ServeHomeGateway(phone HomeGatewayPhone, stream HomeGatewayStre
 			if err := d.homeGatewaySendGarden(conn); err != nil {
 				return err
 			}
+			if err := d.homeGatewaySendModules(conn); err != nil {
+				return err
+			}
 		case <-conn.seedChanges:
 			if !d.phoneAccessEnabled() {
 				return d.homeGatewayRefuse(conn, phoneAccessOff)

@@ -542,6 +542,7 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         tile.script.borrow().set_reduced_motion(reduced_motion);
         let was_animating = tile.doors.borrow().animate;
         let wake_before = tile.screen.render_wake_at();
+        let was_clocked = tile.screen.clocked();
         let body = match tile.life.borrow().clone() {
             Life::Stopped(why) => {
                 card::<S, K>(&tile, "attn stopped this tile", &why, "Restart", dark)
@@ -556,7 +557,8 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         };
         let started_animating = !was_animating && tile.doors.borrow().animate;
         let wake_after = tile.screen.render_wake_at();
-        let new_deadline = wake_after.is_some() && wake_after != wake_before;
+        let new_deadline = (wake_after.is_some() && wake_after != wake_before)
+            || (tile.screen.clocked() && !was_clocked);
         if (*tile.reported.borrow() != Some(tile.told()) || started_animating || new_deadline)
             && let Some(waker) = self.waker.borrow().clone()
         {

@@ -167,8 +167,24 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 		_, _, err := d.outpostConn(host)
 		put("machines", host, map[string]bool{"reachable": err == nil})
 	}
-	for id, open := range d.openAsksBySession(profileID, sessions) {
-		put("open_asks", id, map[string]int{"open": open})
+	facts := &dataSetFacts{
+		profileID: profileID,
+		sessions:  sessions,
+		harnesses: d.harnessCatalog(),
+		crew:      d.crewForBroadcast(),
+		asks:      d.openAsks(profileID),
+		seeds:     d.dataSetSeeds(profileID),
+	}
+	for id, open := range facts.openAsksBySession() {
+		put("open_asks", string(id), map[string]int{"open": open})
+	}
+	for i := range facts.asks {
+		put("asks", facts.asks[i].ID, facts.moduleAsk(&facts.asks[i]))
+	}
+	for i := range facts.seeds {
+		if openWait(facts.seeds[i]) != nil {
+			put("waits", facts.seeds[i].ID, facts.moduleWait(facts.seeds[i]))
+		}
 	}
 	return out
 }
@@ -231,51 +247,76 @@ func desktopTitle(desktop protocol.Desktop, desktops []protocol.Desktop) string 
 	return fmt.Sprintf("Desktop %d", desktopShortcutSlots+extra+1)
 }
 
-// openAsksBySession counts each session's open asks as the desktop app does (belongs_to in asks/mod.rs).
-func (d *Daemon) openAsksBySession(profileID string, sessions []protocol.Session) map[string]int {
+func (d *Daemon) openAsks(profileID string) []protocol.Ask {
 	var open []protocol.Ask
-	seeded := false
 	for _, shown := range d.asks() {
 		if askShownIn(profileID, shown.profileID) && shown.wire.Reply == nil {
 			open = append(open, shown.wire)
-			seeded = seeded || protocol.Deref(shown.wire.SeedID) != ""
 		}
 	}
-	counts := map[string]int{}
-	if len(open) == 0 {
-		return counts
-	}
-	tenders := map[string]*protocol.PartyView{}
-	if seeded {
-		seeds, _, _ := d.seedsForBroadcast(profileID)
-		for _, seed := range seeds {
-			tenders[seed.ID] = seed.Tender
-		}
-	}
-	for _, session := range sessions {
-		for _, ask := range open {
-			if askBelongsTo(ask, session, tenders) {
-				counts[string(session.ID)]++
+	return open
+}
+
+func (f *dataSetFacts) openAsksBySession() map[protocol.SessionID]int {
+	counts := map[protocol.SessionID]int{}
+	for i := range f.asks {
+		for j := range f.sessions {
+			if f.askBelongsTo(&f.asks[i], &f.sessions[j]) {
+				counts[f.sessions[j].ID]++
 			}
 		}
 	}
 	return counts
 }
 
-func askBelongsTo(ask protocol.Ask, session protocol.Session, tenders map[string]*protocol.PartyView) bool {
-	if seed := protocol.Deref(ask.SeedID); seed != "" {
-		tender, known := tenders[seed]
-		if !known {
-			return protocol.Deref(session.SeedID) == seed
-		}
-		if tender == nil {
-			return false
-		}
-		member := protocol.Deref(session.CrewMember)
-		return (member != "" && string(tender.Ref) == "member:"+member) || (tender.SessionID != nil && *tender.SessionID == session.ID)
+type moduleAsk struct {
+	From         string `json:"from"`
+	Subject      string `json:"subject"`
+	Session      string `json:"session,omitempty"`
+	ToChief      bool   `json:"to_chief"`
+	Questions    int    `json:"questions"`
+	CreatedAt    string `json:"created_at"`
+	SnoozedUntil string `json:"snoozed_until,omitempty"`
+}
+
+func (f *dataSetFacts) moduleAsk(ask *protocol.Ask) moduleAsk {
+	row := f.askRow(ask)
+	out := moduleAsk{From: row.From, Subject: row.Subject, Session: row.Session, ToChief: row.ToChief, Questions: row.Questions, CreatedAt: row.CreatedAt}
+	if holder := f.askHolder(ask); holder != nil {
+		out.SnoozedUntil = protocol.Deref(holder.TurnSnoozedUntil)
 	}
-	if member := protocol.Deref(ask.CrewMember); member != "" {
-		return protocol.Deref(session.CrewMember) == member
+	return out
+}
+
+type moduleWait struct {
+	Title         string `json:"title"`
+	StepSlug      string `json:"step_slug"`
+	Tender        string `json:"tender"`
+	Note          string `json:"note"`
+	Next          string `json:"next"`
+	Deadline      string `json:"deadline"`
+	Wakes         string `json:"wakes"`
+	Conditions    string `json:"conditions,omitempty"`
+	Check         string `json:"check,omitempty"`
+	CheckReason   string `json:"check_reason,omitempty"`
+	ResumeBlocked string `json:"resume_blocked,omitempty"`
+}
+
+func (f *dataSetFacts) moduleWait(seed protocol.Seed) moduleWait {
+	wait := seed.Wait
+	out := moduleWait{
+		Title:         seed.Title,
+		StepSlug:      seed.StepSlug,
+		Tender:        f.waiterName(seed),
+		Note:          wait.Note,
+		Next:          firstLine(wait.Note),
+		Deadline:      wait.Deadline,
+		Wakes:         string(wait.Wakes),
+		Conditions:    waitConditions(wait),
+		ResumeBlocked: protocol.Deref(wait.ResumeBlocked),
 	}
-	return ask.SessionID == session.ID
+	if wait.Check != nil {
+		out.Check, out.CheckReason = string(wait.Check.State), protocol.Deref(wait.Check.Reason)
+	}
+	return out
 }

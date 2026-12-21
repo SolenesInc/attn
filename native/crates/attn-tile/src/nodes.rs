@@ -48,6 +48,8 @@ pub(crate) fn palette() -> rune_luau::Palette {
             "waiting" => t.state_waiting,
             "idle" => t.state_idle,
             "approval" => t.state_approval,
+            "scheduled" => t.state_scheduled,
+            "unknown" => t.state_unknown,
             _ => return fallback(name, dark),
         })
     })

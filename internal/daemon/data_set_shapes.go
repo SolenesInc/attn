@@ -377,8 +377,8 @@ func shapeSessions(f *dataSetFacts, now time.Time) (sessionsSet, time.Time) {
 func (f *dataSetFacts) waitRows() []waitRow {
 	open := []waitRow{}
 	for _, seed := range f.seeds {
-		wait := seed.Wait
-		if wait == nil || wait.Ended != nil || seed.Status != garden.StatusGrowing {
+		wait := openWait(seed)
+		if wait == nil {
 			continue
 		}
 		row := waitRow{
@@ -399,17 +399,15 @@ func (f *dataSetFacts) waitRows() []waitRow {
 	return open
 }
 
+func openWait(seed protocol.Seed) *protocol.SeedWaitView {
+	if seed.Wait == nil || seed.Wait.Ended != nil || seed.Status != garden.StatusGrowing {
+		return nil
+	}
+	return seed.Wait
+}
+
 func (f *dataSetFacts) describeOpenWait(row *waitRow, wait *protocol.SeedWaitView) {
-	var awaited []string
-	for _, pr := range wait.PullRequests {
-		awaited = append(awaited, "PR "+pullRequestNumber(pr.PRID))
-	}
-	for _, c := range wait.Conditions {
-		if c.Kind == protocol.SeedWaitConditionKindSeedCloses {
-			awaited = append(awaited, c.Target+" closes")
-		}
-	}
-	row.Conditions = strings.Join(awaited, " · ")
+	row.Conditions = waitConditions(wait)
 	said := []string{row.ID + " " + row.Seed}
 	if row.Conditions != "" {
 		said = append(said, "until "+row.Conditions)
@@ -432,6 +430,19 @@ func (f *dataSetFacts) describeOpenWait(row *waitRow, wait *protocol.SeedWaitVie
 		row.Commands = append(row.Commands, "wake-now", "cancel-wait")
 	}
 	row.Said = strings.Join(said, " · ")
+}
+
+func waitConditions(wait *protocol.SeedWaitView) string {
+	var awaited []string
+	for _, pr := range wait.PullRequests {
+		awaited = append(awaited, "PR "+pullRequestNumber(pr.PRID))
+	}
+	for _, c := range wait.Conditions {
+		if c.Kind == protocol.SeedWaitConditionKindSeedCloses {
+			awaited = append(awaited, c.Target+" closes")
+		}
+	}
+	return strings.Join(awaited, " · ")
 }
 
 func wakesSaid(wakes protocol.SeedWaitWakes) string {

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_client::{Facts, Notifications};
-use attn_protocol::{PR, Session};
+use attn_protocol::{PR, Seed, SeedWaitView, Session};
 use attn_tile::Data;
 
 use crate::{Action, Keymap, State};
@@ -171,6 +171,95 @@ pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {
         fed.insert("critical_title".to_owned(), Data::from(title.as_str()));
     }
     fed
+}
+
+pub(super) fn window(following: bool) -> BTreeMap<String, Data> {
+    BTreeMap::from([("following".to_owned(), Data::Bool(following))])
+}
+
+/// Every ask that waits for an answer, by ask id.
+pub(super) fn asks(facts: &Facts) -> BTreeMap<String, Data> {
+    (facts.asks.iter())
+        .filter(|ask| ask.reply.is_none())
+        .map(|ask| {
+            let item = crate::asks::Item::of(ask, facts);
+            let mut fields = BTreeMap::from([
+                ("from".to_owned(), Data::from(item.from.as_str())),
+                ("subject".to_owned(), Data::from(ask.subject.as_str())),
+                ("to_chief".to_owned(), Data::Bool(item.to_chief)),
+                ("questions".to_owned(), Data::Integer(item.questions as i64)),
+                ("created_at".to_owned(), Data::from(ask.created_at.as_str())),
+            ]);
+            if let Some(holder) = item.holder {
+                fields.insert("session".to_owned(), Data::from(holder.id.as_str()));
+                if let Some(until) = holder.turn_snoozed_until.as_deref() {
+                    fields.insert("snoozed_until".to_owned(), Data::from(until));
+                }
+            }
+            (ask.id.clone(), Data::Map(fields))
+        })
+        .collect()
+}
+
+/// Who a growing seed's open wait wakes, as the home names them (waiterName in
+/// internal/daemon/data_set_shapes.go).
+pub(super) fn waiter_name(facts: &Facts, seed: &Seed, wait: &SeedWaitView) -> String {
+    if let Some(tender) = &wait.tender {
+        return crate::desktop::agent_card::dormant_name(tender, &facts.harnesses);
+    }
+    let Some(tender) = &seed.tender else {
+        return seed.id.clone();
+    };
+    (tender.session_id.as_deref())
+        .and_then(|id| facts.sessions.iter().find(|s| s.id == id))
+        .map(|s| crate::sidebar::display_name(s, &facts.harnesses))
+        .unwrap_or_else(|| tender.name.clone())
+}
+
+pub(super) fn growing_wait(seed: &Seed) -> Option<&SeedWaitView> {
+    crate::garden::model::open_wait(seed).filter(|_| seed.status == "growing")
+}
+
+fn conditions(wait: &SeedWaitView) -> String {
+    let pull_requests = (wait.pull_requests.iter())
+        .map(|pr| format!("PR {}", crate::garden::model::pull_request_ref(&pr.pr_id).1));
+    let closes = (wait.conditions.iter())
+        .filter(|c| c.kind == "seed_closes")
+        .map(|c| format!("{} closes", c.target));
+    pull_requests.chain(closes).collect::<Vec<_>>().join(" · ")
+}
+
+/// Every open wait of a growing seed, by seed id.
+pub(super) fn waits(facts: &Facts) -> BTreeMap<String, Data> {
+    (facts.garden.of(&facts.profiles.selected).iter())
+        .filter_map(|seed| {
+            let wait = growing_wait(seed)?;
+            let tender = waiter_name(facts, seed, wait);
+            let next = wait.note.trim().lines().next();
+            let mut fields = BTreeMap::from([
+                ("title".to_owned(), Data::from(seed.title.as_str())),
+                ("step_slug".to_owned(), Data::from(seed.step_slug.as_str())),
+                ("tender".to_owned(), Data::from(tender.as_str())),
+                ("note".to_owned(), Data::from(wait.note.as_str())),
+                ("next".to_owned(), Data::from(next.unwrap_or_default())),
+                ("deadline".to_owned(), Data::from(wait.deadline.as_str())),
+                ("wakes".to_owned(), Data::from(wait.wakes.as_str())),
+            ]);
+            let mut said = |name: &str, value: Option<&str>| {
+                if let Some(value) = value.filter(|v| !v.is_empty()) {
+                    fields.insert(name.to_owned(), Data::from(value));
+                }
+            };
+            said("conditions", Some(&conditions(wait)));
+            said("check", wait.check.as_ref().map(|c| c.state.as_str()));
+            said(
+                "check_reason",
+                wait.check.as_ref().and_then(|c| c.reason.as_deref()),
+            );
+            said("resume_blocked", wait.resume_blocked.as_deref());
+            Some((seed.id.clone(), Data::Map(fields)))
+        })
+        .collect()
 }
 
 pub(super) fn drag(drag: Option<&(String, Option<String>)>) -> BTreeMap<String, Data> {

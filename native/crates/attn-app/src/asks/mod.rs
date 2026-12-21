@@ -826,33 +826,37 @@ pub(crate) struct Lists<'a> {
     pub replied: Vec<Item<'a>>,
 }
 
-impl<'a> Lists<'a> {
-    pub(crate) fn of(facts: &'a Facts, now_ms: i64) -> Lists<'a> {
-        let item = |ask: &'a Ask| {
-            let holder = holder(ask, facts);
-            let crew_member = crew_member_of(ask, facts);
-            let waiting = holder
-                .is_none()
-                .then(|| waiting_tender(ask, facts))
-                .flatten();
-            let owner = owner_of(ask, holder, crew_member, waiting.as_ref().map(|w| w.tender));
-            Item {
+impl<'a> Item<'a> {
+    pub(crate) fn of(ask: &'a Ask, facts: &'a Facts) -> Item<'a> {
+        let holder = holder(ask, facts);
+        let crew_member = crew_member_of(ask, facts);
+        let waiting = holder
+            .is_none()
+            .then(|| waiting_tender(ask, facts))
+            .flatten();
+        let owner = owner_of(ask, holder, crew_member, waiting.as_ref().map(|w| w.tender));
+        Item {
+            ask,
+            holder,
+            from: from(
                 ask,
                 holder,
-                from: from(
-                    ask,
-                    holder,
-                    crew_member,
-                    waiting.as_ref().map(|s| s.tender),
-                    &facts.harnesses,
-                ),
-                owner,
-                waiting,
-                to_chief: to_chief(ask, facts),
-                questions: questions(ask).count(),
-                snoozed_until: None,
-            }
-        };
+                crew_member,
+                waiting.as_ref().map(|s| s.tender),
+                &facts.harnesses,
+            ),
+            owner,
+            waiting,
+            to_chief: to_chief(ask, facts),
+            questions: questions(ask).count(),
+            snoozed_until: None,
+        }
+    }
+}
+
+impl<'a> Lists<'a> {
+    pub(crate) fn of(facts: &'a Facts, now_ms: i64) -> Lists<'a> {
+        let item = |ask: &'a Ask| Item::of(ask, facts);
         let mut open: Vec<&Ask> = facts.asks.iter().filter(|a| a.reply.is_none()).collect();
         let waiting = |ask: &Ask| {
             holder(ask, facts)

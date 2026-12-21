@@ -568,6 +568,7 @@ pub(crate) struct Screen {
     wake_at: RefCell<Option<String>>,
     render_wake_at: RefCell<Option<String>>,
     read_clock: Cell<bool>,
+    render_clocked: Cell<bool>,
     building: RefCell<Option<(usize, String, bool)>>,
     heading: RefCell<Option<(usize, String)>>,
     placing: RefCell<Option<Placing>>,
@@ -623,6 +624,7 @@ impl Screen {
             wake_at: RefCell::default(),
             render_wake_at: RefCell::default(),
             read_clock: Cell::new(false),
+            render_clocked: Cell::new(false),
             building: RefCell::default(),
             heading: RefCell::default(),
             placing: RefCell::default(),
@@ -692,6 +694,7 @@ impl Screen {
         *self.script.borrow_mut() = Weak::new();
         *self.wake_at.borrow_mut() = None;
         *self.render_wake_at.borrow_mut() = None;
+        self.render_clocked.set(false);
         self.moved();
         self.shared.drew_others();
     }
@@ -826,8 +829,8 @@ impl Screen {
     }
 
     /// Makes the items whose order asked about a time that has now passed wait to be placed, and
-    /// draws again when a time `render` asked about has passed or when the minute turns for rows
-    /// that show a time relative to now.
+    /// draws again when a time `render` asked about has passed or when the minute turns while the
+    /// drawing shows a time relative to now.
     pub(crate) fn due(&self) -> bool {
         let now = self.shared.now();
         let mut moved = false;
@@ -876,12 +879,14 @@ impl Screen {
         self.render_wake_at.borrow().clone()
     }
 
-    /// Whether a row of a list the last render drew shows a time relative to now.
+    /// Whether the last render, or a row of a list it drew, shows a time relative to now.
     pub(crate) fn clocked(&self) -> bool {
-        self.lists
-            .borrow()
-            .iter()
-            .any(|list| list.shown && !list.clocked.is_empty())
+        self.render_clocked.get()
+            || self
+                .lists
+                .borrow()
+                .iter()
+                .any(|list| list.shown && !list.clocked.is_empty())
     }
 
     /// Puts the cursor of the `ui.list` keyed `key` on its first row when it is on none of its
@@ -956,6 +961,7 @@ impl Screen {
         }
         self.reads.borrow_mut().clear();
         *self.wake_at.borrow_mut() = None;
+        self.read_clock.set(false);
         self.read_box.set(false);
         *self.drew_before.borrow_mut() = std::mem::take(&mut *self.drew.borrow_mut());
     }
@@ -965,6 +971,7 @@ impl Screen {
     pub(crate) fn rendered(&self) {
         *self.render_reads.borrow_mut() = std::mem::take(&mut *self.reads.borrow_mut());
         *self.render_wake_at.borrow_mut() = self.wake_at.borrow_mut().take();
+        self.render_clocked.set(self.read_clock.take());
         self.render_read_box.set(self.read_box.take());
         if *self.drew.borrow() != *self.drew_before.borrow() {
             self.shared.drew_others();

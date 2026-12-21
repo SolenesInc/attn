@@ -69,7 +69,7 @@ pub(super) fn wake_wait_now(state: &mut State, seed_id: &str, tx: &mut Tx) {
     );
 }
 
-pub(super) fn ask_cancel_wait(
+pub(crate) fn ask_cancel_wait(
     state: &mut State,
     seed_id: &str,
     tender: &str,

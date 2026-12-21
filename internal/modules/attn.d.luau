@@ -7,7 +7,9 @@
 --   desktops      key: desktop id      Desktop
 --   machines      key: host id         Machine: "local" for this machine; a session's host names another
 --   open_asks     key: session id      Asks: absent while the agent has no open ask
+--   asks          key: ask id          Ask: each open ask of the profile
 --   seeds         key: seed id         Seed: each seed an agent's seed_id names, the seed it tends
+--   waits         key: seed id         Wait: each growing seed with an open wait
 --   beds          key: bed id          Bed: every bed of the profile
 --   settings      key: setting name    string: "true" or "false" for a switch, read with
 --                                      store.of("attn").read.value("settings", name)
@@ -29,6 +31,7 @@
 --   phones        key: device id       Phone: each phone paired with the profile
 --   programs      key: module/program  Program: each program of the profile's modules
 --   drag                               from: string and to: string, the desktops of a tile dragged now
+--   window                             following: boolean, whether this window goes to the next agent that needs the person
 
 export type Placement = {
 	desktop: string, -- the id of the desktop the agent is on
@@ -127,6 +130,30 @@ export type Asks = {
 	open: number, -- how many of the agent's asks wait for an answer
 }
 
+export type Ask = {
+	from: string, -- who asks, as attn's Asks panel names them
+	subject: string, -- may hold inline markdown
+	session: string?, -- the agent that hears the answer, absent while none does
+	to_chief: boolean, -- true when the answer goes to the profile's Chief
+	questions: number,
+	created_at: string,
+	snoozed_until: string?, -- when the agent's snooze ends, which may have passed
+}
+
+export type Wait = {
+	title: string, -- the seed's title
+	step_slug: string, -- the seed's name within its plot
+	tender: string, -- who waits
+	note: string, -- why it waits
+	next: string, -- what it does once it wakes
+	deadline: string, -- when it wakes at the latest
+	wakes: string, -- open_session: rings its open session; closed_session: resumes its closed one; member: starts a session for the crew member
+	conditions: string?, -- what wakes it sooner, such as "PR attn#12 · s-1a2b3c closes"
+	check: string?, -- ok, or at_risk when attn's last check found a problem with the wake
+	check_reason: string?, -- why the wake is at risk
+	resume_blocked: string?, -- why its session cannot be resumed; the person resumes it here or hands it over
+}
+
 export type Seed = {
 	id: string,
 	title: string,
@@ -149,7 +176,7 @@ export type Bed = {
 export type Read = {
 	value: (...string) -> any?, -- the value at a path under this owner, such as read.value("settings", "x")
 	passed: (at: string) -> boolean, -- whether an RFC 3339 time has passed; runs again when it does
-	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row runs again each minute
+	since: (at: string) -> number, -- seconds since an RFC 3339 time; a row or a render that reads it runs again each minute
 	timeLabel: (at: string) -> string, -- a local time as attn's sidebar writes it: "14:05" today, "tmrw 9:00", otherwise "Mon 9:00"
 }
 
@@ -259,6 +286,16 @@ declare attn: {
 	--                                              link and a type nothing opens; needs tile_calls_enabled
 	--   module.showScreen        { screen, module?, subject? }  shows the screen in a tile opened for
 	--                                              subject; module: the screen's own when absent
+	--   session.follow           { on? }          sets whether this window goes to the next agent that needs
+	--                                              the person; without on, flips it
+	-- On the ask or the seed id names:
+	--   asks.show                { id? }          opens the ask; without id, opens attn's Asks panel
+	--   seed.open                { id }           opens the seed in the garden
+	-- On the waiting seed id names, a key of waits:
+	--   seed.wakeNow             { id }           ends the wait and wakes its agent
+	--   seed.cancelWait          { id }           asks the person to confirm ending the wait without waking its agent
+	--   seed.resumeHere          { id }           resumes the wait's session on this machine
+	--   seed.handOver            { id }           opens attn's delegation of the seed to another agent
 	-- On the crew member that member names, a key of crew:
 	--   crew.start               { member }       starts the member and shows its agent
 	--   crew.close               { member }       asks the member to close
@@ -278,7 +315,7 @@ declare attn: {
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
 	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
-	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
+	-- These run as their keys would: session.new, crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,
 	-- session.toggleSidebar. whatsNew.dismiss hides the What's new banner for this release.
