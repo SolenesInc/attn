@@ -292,7 +292,7 @@ func newWorld(t *testing.T, s stand, instructions string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp("", "streamjson")
+	root, err := os.MkdirTemp("/tmp", "streamjson")
 	if err != nil {
 		t.Fatal(err)
 	}
