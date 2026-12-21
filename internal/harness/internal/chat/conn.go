@@ -131,7 +131,7 @@ func (s *Step) Compacted(input, failed string) {
 
 func (s *Step) Idle(idle bool) { s.idle = &idle }
 
-func (s *Step) Ending() bool { return s.chat.leaving(s.Agent) }
+func (s *Step) Ending() bool { return s.chat != nil && s.chat.leaving(s.Agent) }
 
 func (s *Step) Stop() { s.chat.stopAgent(s.Agent) }
 

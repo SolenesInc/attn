@@ -102,7 +102,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		st.Idle(fx.s.Core.Ready() && !fx.refused && !m.turn.Open && len(fx.stored) == 0 && len(fx.s.Core.Tasks()) == 0)
 	}
 	idleCompact := fx.s.Compact == chatlog.CompactIdle || fx.quietCompact || chat.OnlyIdleCompact(fx.stored)
-	working := (m.turn.Open && fx.s.Compact != chatlog.CompactIdle) || chat.HasWork(fx.stored)
+	working := (m.turn.Open && fx.s.Compact != chatlog.CompactIdle) || ((fx.exit == nil || st.Ending()) && chat.HasWork(fx.stored))
 	turned := m.turn.TakeTurned()
 	if working || turned || !idleCompact {
 		st.Report(chat.Activity{Working: working, Turned: turned})

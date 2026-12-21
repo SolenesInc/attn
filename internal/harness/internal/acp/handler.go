@@ -226,6 +226,7 @@ func (h *handler) Step(st *chat.Step) error {
 		}
 	}
 	if s.exited {
+		clear(s.waits)
 		approval.Drop(s.Step, port{h, s})
 		if s.failed != nil {
 			return s.failed
@@ -241,7 +242,7 @@ func (h *handler) Step(st *chat.Step) error {
 		st.Idle(s.session != "" && s.waiting(setupMethods...) == nil && !h.turn.Open && len(s.stored) == 0 && len(s.Holds()) == 0 && !h.background)
 	}
 	idleCompact := h.turn.Compact == chatlog.CompactIdle || chat.OnlyIdleCompact(s.stored)
-	working := ((h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil) && h.turn.Compact != chatlog.CompactIdle) || chat.HasWork(s.stored)
+	working := ((h.turn.Open || s.waiting(acpconn.MethodSessionPrompt) != nil) && h.turn.Compact != chatlog.CompactIdle) || ((!s.exited || st.Ending()) && chat.HasWork(s.stored))
 	turned := h.turn.TakeTurned()
 	if working || turned || !idleCompact {
 		st.Report(chat.Activity{Working: working, Turned: turned})
