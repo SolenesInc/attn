@@ -381,7 +381,7 @@ func TestLegacySeedLazyDecodeDeterministicIDsZeroWriteOnRead(t *testing.T) {
 
 	// Verify ZERO write-on-read in SQLite: seed_bodies has no "doc" key, seed rev is unchanged, and zero body-versions exist.
 	w.stop()
-	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

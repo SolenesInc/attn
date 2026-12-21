@@ -30,7 +30,7 @@ func (s *Store) SaveSupervisedPark(park SupervisedPark) error {
 	if park.ExitCode != nil {
 		exitCode = *park.ExitCode
 	}
-	_, err := s.db.Exec(`
+	_, err := s.machineSQL().Exec(`
 		INSERT INTO supervised_parks (child, parked_at, restart_attempt, exit_at, exit_code, exit_signal, exit_error)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(child) DO UPDATE SET
@@ -58,7 +58,7 @@ func (s *Store) GetSupervisedPark(child string) (SupervisedPark, bool, error) {
 		exitAt   string
 		exitCode sql.NullInt64
 	)
-	err := s.db.QueryRow(`
+	err := s.machineSQL().QueryRow(`
 		SELECT child, parked_at, restart_attempt, exit_at, exit_code, exit_signal, exit_error
 		FROM supervised_parks WHERE child = ?
 	`, child).Scan(&park.Child, &parkedAt, &park.RestartAttempt, &exitAt, &exitCode,
@@ -88,7 +88,7 @@ func (s *Store) ClearSupervisedPark(child string) (bool, error) {
 	if s.db == nil {
 		return false, nil
 	}
-	result, err := s.db.Exec(`DELETE FROM supervised_parks WHERE child = ?`, child)
+	result, err := s.machineSQL().Exec(`DELETE FROM supervised_parks WHERE child = ?`, child)
 	if err != nil {
 		return false, err
 	}

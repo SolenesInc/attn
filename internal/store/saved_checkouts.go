@@ -87,7 +87,7 @@ func (s *Store) BeginSavingCheckout(saved SavedCheckout, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, owner_profile, created_at, updated_at)
+	_, err = s.machineSQL().Exec(`INSERT INTO saved_checkouts (generation, main_repo, path, branch, phase, ref, setup_plugins, setup, owner_profile, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, saved.Generation, saved.MainRepo, saved.Path, saved.Branch, SavedCheckoutSaving, saved.Ref, saved.Plugins.column(), string(setup), saved.Owner, at, at)
 	return err
 }
@@ -110,7 +110,7 @@ func (s *Store) MoveSavedCheckout(generation string, from, to SavedCheckoutPhase
 	if s.db == nil {
 		return false, errNoDatabase
 	}
-	result, err := s.db.Exec(`UPDATE saved_checkouts SET phase = ?, failure = ?, updated_at = ? WHERE generation = ? AND phase = ?`,
+	result, err := s.machineSQL().Exec(`UPDATE saved_checkouts SET phase = ?, failure = ?, updated_at = ? WHERE generation = ? AND phase = ?`,
 		to, failure, now.UTC().Format(time.RFC3339Nano), generation, from)
 	if err != nil {
 		return false, err
@@ -134,7 +134,7 @@ func (s *Store) updateSavedCheckout(query string, args ...any) error {
 	if s.db == nil {
 		return errNoDatabase
 	}
-	_, err := s.db.Exec(query, args...)
+	_, err := s.machineSQL().Exec(query, args...)
 	return err
 }
 
@@ -148,7 +148,7 @@ func (s *Store) MarkSavedCheckoutRemoved(generation string, now time.Time) ([]st
 	if s.db == nil {
 		return nil, errNoDatabase
 	}
-	tx, err := s.db.Begin()
+	tx, err := s.machineSQL().Begin()
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (s *Store) querySavedCheckouts(where string, args ...any) ([]SavedCheckout,
 	if s.db == nil {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts `+where+` ORDER BY created_at, generation`, args...)
+	rows, err := s.machineSQL().Query(`SELECT `+savedCheckoutColumns+` FROM saved_checkouts `+where+` ORDER BY created_at, generation`, args...)
 	if err != nil {
 		return nil, err
 	}

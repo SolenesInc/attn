@@ -142,8 +142,8 @@ func (d *Daemon) releaseMoveHold() {
 
 func (d *Daemon) settleHomeMoveAtStart() error {
 	record, applied, err := homemove.Apply(d.dataRoot, config.DBPath(), homemove.ApplyHooks{
-		PrepareDatabase: func(record homemove.Record, ownDB string) error {
-			return rebuildMovedHome(d.dataRoot, d.daemonInstanceID, record, ownDB, d.logf)
+		PrepareDatabase: func(record homemove.Record, ownHomeDB, ownMirrorDB string) error {
+			return rebuildMovedHome(d.dataRoot, d.daemonInstanceID, record, ownHomeDB, ownMirrorDB, d.logf)
 		},
 		BeforeApplied: func(record homemove.Record) error {
 			if record.Side == homemove.SideFrom {
@@ -178,7 +178,7 @@ func (d *Daemon) settleHomeMoveAtStart() error {
 	return nil
 }
 
-func rebuildMovedHome(dataRoot, daemonID string, record homemove.Record, ownDB string, logf func(string, ...any)) error {
+func rebuildMovedHome(dataRoot, daemonID string, record homemove.Record, ownHomeDB, ownMirrorDB string, logf func(string, ...any)) error {
 	if record.Side != homemove.SideTo {
 		return nil
 	}
@@ -192,7 +192,7 @@ func rebuildMovedHome(dataRoot, daemonID string, record homemove.Record, ownDB s
 	}
 	moved.Logf = logf
 	rebuilt := staged + ".rebuilt"
-	if err := store.BuildMovedHome(context.Background(), moved, snapshot, ownDB, rebuilt, daemonID); err != nil {
+	if err := store.BuildMovedHome(context.Background(), moved, snapshot, ownHomeDB, ownMirrorDB, rebuilt, daemonID); err != nil {
 		return fmt.Errorf("build the new home's database for move %s: %w", record.ID, err)
 	}
 	return os.Rename(rebuilt, staged)
@@ -664,8 +664,8 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if err != nil {
 		return fail(err)
 	}
-	if err := store.BuildMovedOutpost(ctx, snapshot, homemove.StagedDatabase(d.dataRoot, id), status.HomeID, from.ID); err != nil {
-		return fail(fmt.Errorf("build this machine's database as an outpost: %w", err))
+	if err := store.BuildMovedOutpost(ctx, snapshot, homemove.StagedMirror(d.dataRoot, id), status.HomeID, from.ID); err != nil {
+		return fail(fmt.Errorf("build this machine's mirror database as an outpost: %w", err))
 	}
 	hostKey, err := bridge.PublicHostKey(filepath.Join(d.dataRoot, "bridge_host_key"))
 	if err != nil {
@@ -979,7 +979,7 @@ func (d *Daemon) sendHomeMoveStage(ctx context.Context, conn *bridge.Conn, stage
 		return err
 	}
 	archive := tar.NewWriter(compressed)
-	if err := addToArchive(archive, "attn.db", snapshot, homemove.File{Mode: 0o600}, counted); err != nil {
+	if err := addToArchive(archive, store.HomeDBFileName, snapshot, homemove.File{Mode: 0o600}, counted); err != nil {
 		return err
 	}
 	if chatLog != "" {
@@ -1269,7 +1269,7 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err erro
 		var target string
 		want, isFile := expected[header.Name]
 		switch {
-		case header.Name == "attn.db":
+		case header.Name == store.HomeDBFileName:
 			target = snapshot
 		case header.Name == chatlog.FileName:
 			target = homemove.StagedChatLog(d.dataRoot, record.ID)
@@ -1302,7 +1302,7 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err erro
 		}
 		received[header.Name] = true
 	}
-	if !received["attn.db"] {
+	if !received[store.HomeDBFileName] {
 		return errors.New("the home's database did not arrive")
 	}
 	for name := range expected {
@@ -1312,7 +1312,7 @@ func (d *Daemon) stageMovedHome(stage homeMoveStage, stream io.Reader) (err erro
 	}
 	moved := stage.Home
 	moved.TargetStream = d.analyticsStreamAtHome()
-	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), homemove.StagedDatabase(d.dataRoot, record.ID), ""); err != nil {
+	if err := store.BuildMovedHome(d.life.Context(), moved, snapshot, config.DBPath(), store.MirrorDBPath(config.DBPath()), homemove.StagedDatabase(d.dataRoot, record.ID), ""); err != nil {
 		return fmt.Errorf("build the new home's database: %w", err)
 	}
 	encoded, err := json.Marshal(moved)

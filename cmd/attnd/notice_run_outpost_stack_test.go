@@ -91,7 +91,7 @@ func TestAnOutpostAgentsNoticeRunIsInTheHomesNoticeRunsOnceThoughItsReportArrive
 	kept.Await()
 	kept.Release()
 
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(home.Dir, "attn.db")+"?mode=ro")
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(home.Dir, "home.db")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

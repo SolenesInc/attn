@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -354,42 +355,47 @@ func TestDeleteProfileLeavesZeroOrphanedRowsAcrossEveryProfileTable(t *testing.T
 	}
 
 	discovered := map[string]string{}
-	tableRows, err := s.db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var allTables []string
-	for tableRows.Next() {
-		var name string
-		if err := tableRows.Scan(&name); err != nil {
+	for _, db := range []*sql.DB{s.db, s.machineDB} {
+		if db == nil {
+			continue
+		}
+		tableRows, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+		if err != nil {
 			t.Fatal(err)
 		}
-		allTables = append(allTables, name)
-	}
-	tableRows.Close()
-
-	for _, table := range allTables {
-		colRows, err := s.db.Query(fmt.Sprintf(`PRAGMA table_info("%s")`, table))
-		if err != nil {
-			t.Fatalf("table_info(%s): %v", table, err)
-		}
-		for colRows.Next() {
-			var (
-				cid        int
-				name       string
-				colType    string
-				notNull    int
-				defaultVal any
-				pk         int
-			)
-			if err := colRows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
+		var allTables []string
+		for tableRows.Next() {
+			var name string
+			if err := tableRows.Scan(&name); err != nil {
 				t.Fatal(err)
 			}
-			if name == "profile_id" || name == "owner_profile" {
-				discovered[table] = name
-			}
+			allTables = append(allTables, name)
 		}
-		colRows.Close()
+		tableRows.Close()
+
+		for _, table := range allTables {
+			colRows, err := db.Query(fmt.Sprintf(`PRAGMA table_info("%s")`, table))
+			if err != nil {
+				t.Fatalf("table_info(%s): %v", table, err)
+			}
+			for colRows.Next() {
+				var (
+					cid        int
+					name       string
+					colType    string
+					notNull    int
+					defaultVal any
+					pk         int
+				)
+				if err := colRows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
+					t.Fatal(err)
+				}
+				if name == "profile_id" || name == "owner_profile" {
+					discovered[table] = name
+				}
+			}
+			colRows.Close()
+		}
 	}
 
 	var uncovered []string

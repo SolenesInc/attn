@@ -43,24 +43,30 @@ func (s *Store) SnoozedSessions() map[protocol.SessionID]time.Time {
 		return snoozed
 	}
 
-	rows, err := s.db.Query(`SELECT id, turn_snoozed_until FROM sessions_with_runtime WHERE turn_snoozed_until != '' AND closed_at = ''`)
-	if err != nil {
-		log.Printf("[store] SnoozedSessions: failed: %v", err)
-		return snoozed
+	readSnoozed := func(db *sql.DB) {
+		rows, err := db.Query(`SELECT id, turn_snoozed_until FROM sessions_with_runtime WHERE turn_snoozed_until != '' AND closed_at = ''`)
+		if err != nil {
+			log.Printf("[store] SnoozedSessions: failed: %v", err)
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var (
+				id    string
+				until string
+			)
+			if err := rows.Scan(&id, &until); err != nil {
+				log.Printf("[store] SnoozedSessions: scan failed: %v", err)
+				continue
+			}
+			if parsed := parseTurnStamp(until); !parsed.IsZero() {
+				snoozed[protocol.SessionID(id)] = parsed
+			}
+		}
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			id    string
-			until string
-		)
-		if err := rows.Scan(&id, &until); err != nil {
-			log.Printf("[store] SnoozedSessions: scan failed: %v", err)
-			continue
-		}
-		if parsed := parseTurnStamp(until); !parsed.IsZero() {
-			snoozed[protocol.SessionID(id)] = parsed
-		}
+	readSnoozed(s.db)
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		readSnoozed(s.mirrorDB)
 	}
 	return snoozed
 }
@@ -84,7 +90,8 @@ func (s *Store) turnStampsLocked(id protocol.SessionID) TurnStamps {
 		requested string
 		capture   string
 	)
-	err := s.db.QueryRow(
+	targetDB, _ := s.runtimeReadDBLocked(id)
+	err := targetDB.QueryRow(
 		`SELECT turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at FROM session_runtime WHERE session_id = ?`, id).
 		Scan(&opened, &settled, &snoozed, &agent, &requested, &capture)
 	if err != nil {
@@ -112,8 +119,9 @@ func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bo
 		s.setTurnStampsLocked(id, stamps)
 		return true
 	}
-	result, err := s.db.Exec(`INSERT INTO session_runtime (session_id, turn_opened_at, turn_settled_at, home_id, agent)
-		SELECT ?, ?, ?, copied_from, agent FROM sessions WHERE id = ? AND closed_at = ''
+	targetDB, mirrored := s.sessionReadDBLocked(id)
+	result, err := targetDB.Exec(`INSERT INTO session_runtime (session_id, turn_opened_at, turn_settled_at, agent)
+		SELECT ?, ?, ?, agent FROM sessions WHERE id = ? AND closed_at = ''
 		ON CONFLICT (session_id) DO UPDATE SET turn_opened_at = excluded.turn_opened_at, turn_settled_at = excluded.turn_settled_at`,
 		id, turnStamp(openedAt), turnStamp(settledAt), id)
 	if err != nil {
@@ -121,6 +129,10 @@ func (s *Store) SetTurn(id protocol.SessionID, openedAt, settledAt time.Time) bo
 		return false
 	}
 	changed, err := result.RowsAffected()
+	if err == nil && changed > 0 && mirrored {
+		s.mirroredRuntimes[id] = true
+		s.hasMirror.Store(true)
+	}
 	return err == nil && changed > 0
 }
 

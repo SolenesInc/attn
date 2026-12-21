@@ -388,7 +388,7 @@ headers = { "x-team-token" = %q }
 	if held := filesUnder(t, w.Dir, key, header); len(held) != 0 {
 		t.Errorf("the home holds a brout secret outside the keychain, in %v", held)
 	}
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "attn.db")+"?mode=ro")
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "home.db")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -577,7 +577,7 @@ func daemonID(t *testing.T, w *world) string {
 
 func holdTypeSafeKeyAsAnOlderBuildCould(t *testing.T, w *world, keychain *testworld.Keychain, key string) {
 	t.Helper()
-	db, err := store.OpenDB(filepath.Join(w.Dir, "attn.db"))
+	db, err := store.OpenDB(filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +601,7 @@ type broutAtRest struct {
 
 func broutStored(t *testing.T, w *world, keychain *testworld.Keychain) broutAtRest {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "attn.db")+"?mode=ro")
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(w.Dir, "home.db")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

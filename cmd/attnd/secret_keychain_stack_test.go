@@ -33,7 +33,7 @@ func requireShown(t *testing.T, s *testworld.Stack, key, want string) {
 
 func storedSecrets(t *testing.T, s *testworld.Stack) map[string]string {
 	t.Helper()
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(s.Dir, "attn.db")+"?mode=ro")
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(s.Dir, "home.db")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

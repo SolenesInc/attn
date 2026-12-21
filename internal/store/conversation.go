@@ -116,7 +116,8 @@ func (s *Store) GetSessionConversation(sessionID protocol.SessionID) SessionConv
 	}
 
 	var binding SessionConversation
-	if err := s.db.QueryRow(
+	q, _ := s.sessionReadDBLocked(protocol.TrimID(sessionID))
+	if err := q.QueryRow(
 		`SELECT resume_session_id, transcript_path FROM sessions WHERE id = ?`, protocol.TrimID(sessionID),
 	).Scan(&binding.NativeID, &binding.TranscriptPath); err != nil {
 		return SessionConversation{}
@@ -134,13 +135,23 @@ func (s *Store) ConversationBoundToOtherSession(sessionID protocol.SessionID, na
 		return false
 	}
 	var bound bool
+	trimmed := strings.TrimSpace(nativeID)
+	id := protocol.TrimID(sessionID)
 	if err := s.db.QueryRow(
 		`SELECT EXISTS(SELECT 1 FROM sessions WHERE resume_session_id = ? AND id != ? AND closed_at = '')`,
-		strings.TrimSpace(nativeID), protocol.TrimID(sessionID),
-	).Scan(&bound); err != nil {
-		return false
+		trimmed, id,
+	).Scan(&bound); err == nil && bound {
+		return true
 	}
-	return bound
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := s.mirrorDB.QueryRow(
+			`SELECT EXISTS(SELECT 1 FROM sessions WHERE resume_session_id = ? AND id != ? AND closed_at = '')`,
+			trimmed, id,
+		).Scan(&bound); err == nil && bound {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) ConversationOwner(sessionID protocol.SessionID, nativeID string) protocol.SessionID {
@@ -150,11 +161,13 @@ func (s *Store) ConversationOwner(sessionID protocol.SessionID, nativeID string)
 		return ""
 	}
 	var owner protocol.SessionID
-	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE resume_session_id = ? AND id != ?
+	id := protocol.TrimID(sessionID)
+	q, _ := s.sessionReadDBLocked(id)
+	if err := q.QueryRow(`SELECT id FROM sessions WHERE resume_session_id = ? AND id != ?
 		AND profile_id = (SELECT profile_id FROM sessions WHERE id = ?)
  AND host = (SELECT host FROM sessions WHERE id = ?)
 		ORDER BY closed_at = '' DESC, closed_at DESC LIMIT 1`,
-		strings.TrimSpace(nativeID), protocol.TrimID(sessionID), protocol.TrimID(sessionID), protocol.TrimID(sessionID)).Scan(&owner); err != nil {
+		strings.TrimSpace(nativeID), id, id, id).Scan(&owner); err != nil {
 		return ""
 	}
 	return owner
@@ -184,7 +197,8 @@ func (s *Store) SessionLaunchedAt(sessionID protocol.SessionID) time.Time {
 		return time.Time{}
 	}
 	var launchedAt string
-	if err := s.db.QueryRow(`SELECT launched_at FROM sessions WHERE id = ?`, sessionID).Scan(&launchedAt); err != nil {
+	q, _ := s.sessionReadDBLocked(sessionID)
+	if err := q.QueryRow(`SELECT launched_at FROM sessions WHERE id = ?`, sessionID).Scan(&launchedAt); err != nil {
 		return time.Time{}
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, launchedAt)

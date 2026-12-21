@@ -513,7 +513,7 @@ func TestEveryFailedHomeUpdateNamesItsReasonCauseAndActionOnTheRightRow(t *testi
 			}},
 		{name: "newer-database", role: protocol.UpdateMachineRoleHome, reason: protocol.UpdateFailureReasonRefused, cause: "contains migration",
 			arrange: func(t *testing.T, w *appMachineWorld, next string) string {
-				recordMigrationFromANewerBuild(t, filepath.Join(w.home.Dir, "attn.db"))
+				recordMigrationFromANewerBuild(t, filepath.Join(w.home.Dir, "home.db"))
 				return next
 			}},
 		{name: "home-unreachable", role: protocol.UpdateMachineRoleHome, reason: protocol.UpdateFailureReasonUnreachable, cause: "Connection refused",

@@ -156,7 +156,7 @@ func TestAnEditOverTextMissingFromHistoryKeepsThatText(t *testing.T) {
 	inHistory := planted("Live text is the latest version")
 
 	w.stop()
-	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,9 +43,9 @@ func writeDBHelp(w io.Writer) {
 
 commands:
   restore [path|latest]
-        restore attn.db from a rotating backup (default: latest). The daemon
-        must be stopped first. The current attn.db is preserved (renamed, never
-        deleted) as attn.db.pre-restore-<UTC timestamp> before the backup is
+        restore home.db from a rotating backup (default: latest). The daemon
+        must be stopped first. The current home.db is preserved (renamed, never
+        deleted) as home.db.pre-restore-<UTC timestamp> before the backup is
         copied into place.
 
         Conversation archives stay on disk. Archives known to the restored
@@ -59,7 +59,7 @@ commands:
         restore from any snapshot, including a pre-migration one
         (attn-premigration-<version>-<timestamp>.db).
 
-        chatlog.db, the chat log beside attn.db, is restored with it when the
+        chatlog.db, the chat log beside home.db, is restored with it when the
         snapshot has a chatlog-<timestamp>.db twin in its directory; the daemon
         takes one with each rotating backup once a chat has opened the chat
         log. The current chatlog.db is preserved the same way, as
@@ -89,7 +89,7 @@ func runDBRestore(args []string) {
 		exit(1)
 	}
 
-	database.report("attn.db")
+	database.report("home.db")
 	if chatLog.from == "" {
 		fmt.Printf("chatlog.db left untouched: no chat log backup was taken with %s\n", database.from)
 	} else {

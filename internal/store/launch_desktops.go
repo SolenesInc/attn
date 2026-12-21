@@ -626,8 +626,7 @@ func (s *Store) announceTerminalBindingsLocked() {
 	if s.terminalBindings == nil || s.db == nil {
 		return
 	}
-	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(s.copied_from, '') != '', COALESCE(b.ask_id, ''), COALESCE(b.move_check, ''), COALESCE(b.chat_sign_in_agent, '') FROM terminal_bindings b
- LEFT JOIN sessions s ON s.id = b.session_id
+	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, COALESCE(b.ask_id, ''), COALESCE(b.move_check, ''), COALESCE(b.chat_sign_in_agent, '') FROM terminal_bindings b
  LEFT JOIN desktop_panes p ON p.runtime_id = b.terminal_id
  ORDER BY COALESCE(p.created_at, ''), COALESCE(p.pane_id, ''), b.terminal_id`)
 	if err != nil {
@@ -638,7 +637,7 @@ func (s *Store) announceTerminalBindingsLocked() {
 	var bindings []TerminalBinding
 	for rows.Next() {
 		var binding TerminalBinding
-		if err := rows.Scan(&binding.TerminalID, &binding.SessionID, &binding.Copied, &binding.AskID, &binding.MoveCheck, &binding.ChatSignIn.Agent); err != nil {
+		if err := rows.Scan(&binding.TerminalID, &binding.SessionID, &binding.AskID, &binding.MoveCheck, &binding.ChatSignIn.Agent); err != nil {
 			log.Printf("[store] listing terminal bindings: %v", err)
 			return
 		}
@@ -647,6 +646,27 @@ func (s *Store) announceTerminalBindingsLocked() {
 	if err := rows.Err(); err != nil {
 		log.Printf("[store] listing terminal bindings: %v", err)
 		return
+	}
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		mRows, err := s.mirrorDB.Query(`SELECT terminal_id, session_id, COALESCE(ask_id, ''), COALESCE(move_check, ''), COALESCE(chat_sign_in_agent, '') FROM terminal_bindings ORDER BY terminal_id`)
+		if err != nil {
+			log.Printf("[store] listing mirror terminal bindings: %v", err)
+			return
+		}
+		defer mRows.Close()
+		for mRows.Next() {
+			var binding TerminalBinding
+			binding.Copied = true
+			if err := mRows.Scan(&binding.TerminalID, &binding.SessionID, &binding.AskID, &binding.MoveCheck, &binding.ChatSignIn.Agent); err != nil {
+				log.Printf("[store] listing mirror terminal bindings: %v", err)
+				return
+			}
+			bindings = append(bindings, binding)
+		}
+		if err := mRows.Err(); err != nil {
+			log.Printf("[store] listing mirror terminal bindings: %v", err)
+			return
+		}
 	}
 	s.terminalBindings(bindings)
 }
@@ -767,7 +787,7 @@ func (s *Store) moveCheckTerminals(onHost string, args ...any) ([]TerminalBindin
 		return nil, nil
 	}
 	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, b.move_check FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
- WHERE b.move_check IS NOT NULL AND COALESCE(s.copied_from, '') = ''`+onHost+` ORDER BY b.terminal_id`, args...)
+ WHERE b.move_check IS NOT NULL`+onHost+` ORDER BY b.terminal_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -790,7 +810,7 @@ func (s *Store) TerminalsOfClosedAsks() ([]TerminalBinding, error) {
 		return nil, nil
 	}
 	rows, err := s.db.Query(`SELECT b.terminal_id, b.session_id, b.ask_id FROM terminal_bindings b JOIN sessions s ON s.id = b.session_id
- WHERE b.ask_id IS NOT NULL AND COALESCE(s.copied_from, '') = ''
+ WHERE b.ask_id IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM asks a WHERE a.id = b.ask_id AND a.` + openAsk + `) ORDER BY b.terminal_id`)
 	if err != nil {
 		return nil, err

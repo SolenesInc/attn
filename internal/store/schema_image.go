@@ -222,20 +222,34 @@ func withImage(image []byte, use func(db *sql.DB) error) error {
 }
 
 func copyMigratedSchema(dst *sql.DB) error {
+	return copyMigratedSchemaWithIdentity(dst, "", "")
+}
+
+func copyMigratedSchemaWithIdentity(dst *sql.DB, machineID, machineName string) error {
 	image, err := migratedSchemaImage()
 	if err != nil {
 		return fmt.Errorf("building migrated schema: %w", err)
 	}
-	return copySchemaImage(dst, image)
+	return copySchemaImageWithIdentity(dst, image, machineID, machineName)
 }
 
 func copySchemaImage(dst *sql.DB, image []byte) error {
+	return copySchemaImageWithIdentity(dst, image, "", "")
+}
+
+func copySchemaImageWithIdentity(dst *sql.DB, image []byte, machineID, machineName string) error {
 	homeTree, err := homeTreeJSON()
 	if err != nil {
 		return err
 	}
+	if machineID == "" {
+		machineID = uuid.NewString()
+	}
+	if machineName == "" {
+		machineName = shortHostname()
+	}
 	return withImage(image, func(src *sql.DB) error {
-		if err := stampIdentity(src, newProfileEntityID("profile"), uuid.NewString(), shortHostname(), time.Now(), homeTree); err != nil {
+		if err := stampIdentity(src, newProfileEntityID("profile"), machineID, machineName, time.Now(), homeTree); err != nil {
 			return err
 		}
 		return backup(src, dst)

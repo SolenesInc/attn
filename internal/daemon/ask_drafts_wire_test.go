@@ -124,7 +124,7 @@ func TestADraftThisBuildCannotReadLeavesItsAskReadableAndWritable(t *testing.T) 
 	}
 
 	w.stop()
-	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

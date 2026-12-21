@@ -48,7 +48,7 @@ func filesHolding(t *testing.T, dir string, values ...string) []string {
 
 func onlyTheDatabase(files []string) bool {
 	return !slices.ContainsFunc(files, func(file string) bool {
-		return !strings.HasPrefix(file, "attn.db") && !strings.HasPrefix(file, "backups"+string(filepath.Separator))
+		return !strings.HasPrefix(file, "home.db") && !strings.HasPrefix(file, "backups"+string(filepath.Separator))
 	})
 }
 
@@ -135,7 +135,7 @@ func TestBroutsSecretsShowOnlyAsSetAndStayInTheHomesDatabase(t *testing.T) {
 	if held := filesHolding(t, home.Dir, values...); !onlyTheDatabase(held) {
 		t.Fatalf("the home holds a key outside its database, in %v", held)
 	}
-	db, err := sql.Open("sqlite3", "file:"+filepath.Join(home.Dir, "attn.db")+"?mode=ro")
+	db, err := sql.Open("sqlite3", "file:"+filepath.Join(home.Dir, "home.db")+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}

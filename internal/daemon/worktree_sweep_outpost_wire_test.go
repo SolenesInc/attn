@@ -184,7 +184,7 @@ func TestAClosedPreMachineOutpostSeedStillNamesItsOutpostAndDoesNotHoldTheHomesW
 	}
 
 	w.stop()
-	simulatePreMachineOutpostDispatches(t, filepath.Join(w.Dir, "attn.db"), []string{closedOutpost, orphanOutpost}, orphanOutpost)
+	simulatePreMachineOutpostDispatches(t, filepath.Join(w.Dir, "home.db"), []string{closedOutpost, orphanOutpost}, orphanOutpost)
 	w.start()
 
 	app, cli = w.App(), w.Client()
@@ -262,8 +262,16 @@ func simulatePreMachineOutpostDispatches(t *testing.T, dbPath string, stripMachi
 			t.Fatalf("strip machine on dispatch %s: %v", id, err)
 		}
 	}
-	if _, err := db.Exec(`DELETE FROM schema_migrations WHERE version = 1795466678307445`); err != nil {
-		t.Fatalf("roll back dispatch machine migration: %v", err)
+	for _, stmt := range []string{
+		`ALTER TABLE sessions ADD COLUMN copied_from TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE approval_rules ADD COLUMN copied_from TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE settings ADD COLUMN copied_from TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE session_runtime ADD COLUMN home_id TEXT NOT NULL DEFAULT ''`,
+		`DELETE FROM schema_migrations WHERE version IN (1795466678307445, 1797838018224678)`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("roll back dispatch machine migration (%s): %v", stmt, err)
+		}
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)

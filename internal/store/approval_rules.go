@@ -25,20 +25,35 @@ func (s *Store) approvalRules(where string, args ...any) ([]protocol.ApprovalRul
 	if s.db == nil {
 		return nil, sql.ErrConnDone
 	}
-	rows, err := s.db.Query("SELECT "+approvalRuleColumns+" FROM approval_rules "+where+" ORDER BY rowid", args...)
-	if err != nil {
+	var rules []protocol.ApprovalRule
+	seen := make(map[string]bool)
+	queryDB := func(db *sql.DB) error {
+		rows, err := db.Query("SELECT "+approvalRuleColumns+" FROM approval_rules "+where+" ORDER BY rowid", args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var r protocol.ApprovalRule
+			if err := rows.Scan(&r.ID, &r.Tool, &r.Pattern, &r.Scope, &r.MadeIn, &r.MadeAt); err != nil {
+				return err
+			}
+			if !seen[r.ID] {
+				seen[r.ID] = true
+				rules = append(rules, r)
+			}
+		}
+		return rows.Err()
+	}
+	if err := queryDB(s.db); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var rules []protocol.ApprovalRule
-	for rows.Next() {
-		var r protocol.ApprovalRule
-		if err := rows.Scan(&r.ID, &r.Tool, &r.Pattern, &r.Scope, &r.MadeIn, &r.MadeAt); err != nil {
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := queryDB(s.mirrorDB); err != nil {
 			return nil, err
 		}
-		rules = append(rules, r)
 	}
-	return rules, rows.Err()
+	return rules, nil
 }
 
 func (s *Store) KeepApprovalRules(profile string, madeIn protocol.SessionID, scope protocol.ApprovalRuleScope, tool string, patterns []string, now time.Time) ([]protocol.ApprovalRule, error) {

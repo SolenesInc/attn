@@ -100,7 +100,7 @@ func resolveInstance(instance string) instanceResolved {
 		Label:          label,
 		DataDir:        config.DataDirForInstance(instance),
 		Socket:         config.SocketPathForInstance(instance),
-		DBPath:         filepath.Join(config.DataDirForInstance(instance), "attn.db"),
+		DBPath:         filepath.Join(config.DataDirForInstance(instance), "home.db"),
 		WSPort:         config.WSPortForInstance(instance),
 		BundleID:       config.BundleIdentifierForInstance(instance),
 		AppName:        config.AppNameForInstance(instance),

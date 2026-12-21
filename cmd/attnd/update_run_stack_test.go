@@ -548,7 +548,7 @@ func TestATargetTheDatabaseRefusesStopsBeforeAnySwap(t *testing.T) {
 	install := newSourceInstall(t)
 	app := install.start(t)
 	before := mustRead(t, filepath.Join(install.tree, "bin", "attnd"))
-	db, err := sql.Open("sqlite3", filepath.Join(install.stack.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(install.stack.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

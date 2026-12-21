@@ -570,11 +570,11 @@ func TestACopiedCrewUsesOnlyItsOwnFilesAndCanCloseSessions(t *testing.T) {
 	source := newCrewWorld(t)
 	source.stop()
 	copied := &world{World: prepareWorld(t, fakeagent.Claude)}
-	database, err := os.ReadFile(filepath.Join(source.Dir, "attn.db"))
+	database, err := os.ReadFile(filepath.Join(source.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(copied.Dir, "attn.db"), database, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(copied.Dir, "home.db"), database, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.CopyFS(filepath.Join(copied.Dir, crew.HomesDirName), os.DirFS(filepath.Join(source.Dir, crew.HomesDirName))); err != nil {

@@ -37,9 +37,9 @@ func readFile(t *testing.T, path string) []byte {
 
 func copyHomeData(t *testing.T, from, to string) {
 	t.Helper()
-	for _, name := range []string{"attn.db", "attn.db-wal", "attn.db-shm", enrollment.RecordFileName, filepath.Join("notebook-sync", "state.json")} {
+	for _, name := range []string{"home.db", "home.db-wal", "home.db-shm", "machine.db", "machine.db-wal", "machine.db-shm", enrollment.RecordFileName, filepath.Join("notebook-sync", "state.json")} {
 		data, err := os.ReadFile(filepath.Join(from, name))
-		if os.IsNotExist(err) && strings.HasPrefix(name, "attn.db-") {
+		if os.IsNotExist(err) && (strings.HasPrefix(name, "home.db-") || strings.HasPrefix(name, "machine.db-")) {
 			continue
 		}
 		if err != nil {
@@ -146,7 +146,7 @@ func TestAHomeIDOutlivesTheDaemonThatRanTheHome(t *testing.T) {
 
 	home.Stop()
 	requireStdout(t, remote.Attn("daemon", "stop"))
-	remoteStore, _, err := store.Open(filepath.Join(remote.Dir, "attn.db"))
+	remoteStore, _, err := store.Open(filepath.Join(remote.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

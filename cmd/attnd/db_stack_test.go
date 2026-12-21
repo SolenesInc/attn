@@ -47,10 +47,10 @@ func restoredLines(t *testing.T, r testworld.Result) (from, preserved string) {
 		t.Fatalf("attn db restore exited %d: %s", r.Code, r.Stderr)
 	}
 	for _, line := range strings.Split(r.Stdout, "\n") {
-		if rest, ok := strings.CutPrefix(line, "restored attn.db from: "); ok {
+		if rest, ok := strings.CutPrefix(line, "restored home.db from: "); ok {
 			from = rest
 		}
-		if rest, ok := strings.CutPrefix(line, "previous attn.db preserved as: "); ok {
+		if rest, ok := strings.CutPrefix(line, "previous home.db preserved as: "); ok {
 			preserved = rest
 		}
 	}
@@ -114,7 +114,7 @@ func TestACrashDuringABackupLeavesNothingForDBRestoreToPick(t *testing.T) {
 func TestDBRestoreSwapsInTheNewestBackupAndKeepsEveryDatabaseItReplaces(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t)
-	db := filepath.Join(s.Dir, "attn.db")
+	db := filepath.Join(s.Dir, "home.db")
 	backups := filepath.Join(s.Dir, "backups")
 
 	noBackups := s.Attn("db", "restore")
@@ -143,7 +143,7 @@ func TestDBRestoreSwapsInTheNewestBackupAndKeepsEveryDatabaseItReplaces(t *testi
 				t.Errorf("exited %d with %q, want 1 and %q", r.Code, r.Stderr, refused.stderr)
 			}
 			if got := readRestoreFile(t, db); got != live {
-				t.Error("a refused restore changed attn.db")
+				t.Error("a refused restore changed home.db")
 			}
 			if preserved, _ := filepath.Glob(db + ".pre-restore-*"); len(preserved) != 0 {
 				t.Errorf("a refused restore preserved %v", preserved)
@@ -219,11 +219,11 @@ func TestDBRestoreSwapsInTheNewestBackupAndKeepsEveryDatabaseItReplaces(t *testi
 	writeRestoreFile(t, db+"-wal", "stray wal")
 	writeRestoreFile(t, db+"-shm", "stray shm")
 	fresh := s.Attn("db", "restore", older)
-	if from, preserved := restoredLines(t, fresh); from != older || preserved != "" || !strings.Contains(fresh.Stdout, "no previous attn.db existed to preserve") {
-		t.Errorf("a restore with no attn.db printed:\n%s", fresh.Stdout)
+	if from, preserved := restoredLines(t, fresh); from != older || preserved != "" || !strings.Contains(fresh.Stdout, "no previous home.db existed to preserve") {
+		t.Errorf("a restore with no home.db printed:\n%s", fresh.Stdout)
 	}
 	if got := readRestoreFile(t, db); got != "older snapshot" {
-		t.Errorf("attn.db holds %q, want the chosen snapshot", got)
+		t.Errorf("home.db holds %q, want the chosen snapshot", got)
 	}
 	assertNoRestoreFile(t, db+"-wal", db+"-shm")
 }

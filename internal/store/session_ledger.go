@@ -275,7 +275,8 @@ func (s *Store) sessionClosedLocked(id protocol.SessionID) bool {
 		_, closed := s.sessionCloses[id]
 		return closed
 	}
-	return sessionClosedIn(s.db, id)
+	q, _ := s.sessionReadDBLocked(id)
+	return sessionClosedIn(q, id)
 }
 
 func sessionClosedIn(q rowQuerier, id protocol.SessionID) bool {
@@ -294,7 +295,11 @@ func (s *Store) SessionLedgerEntry(id protocol.SessionID) *protocol.SessionLedge
 		return s.ledgerEntryMemoryLocked(id)
 	}
 
-	row := s.db.QueryRow(ledgerSelect+" FROM sessions_with_runtime AS sessions WHERE "+ledgerVisible+" AND id = ?", id)
+	q, selectClause := s.db, ledgerSelect
+	if s.isMirroredSessionLocked(id) {
+		q, selectClause = s.mirrorDB, mirrorLedgerSelect
+	}
+	row := q.QueryRow(selectClause+" FROM sessions_with_runtime AS sessions WHERE "+ledgerVisible+" AND id = ?", id)
 	entry, err := s.scanLedgerEntry(row)
 	if err != nil {
 		return nil
@@ -362,6 +367,11 @@ const ledgerSelect = `SELECT member_key, COALESCE((SELECT name FROM crew_members
 	branch, is_worktree, main_repo, repository, state, last_seen, closed_at, closed_by, close_reason, turn_snoozed_until, host,
  COALESCE((SELECT pinned_at FROM kept_conversation_pins p WHERE p.agent=sessions.agent AND p.resume_id=sessions.resume_session_id), '')`
 
+const mirrorLedgerSelect = `SELECT member_key, '', id, user_label, harness_title, agent, kind, directory, profile_id, priority,
+	'', '',
+	branch, is_worktree, main_repo, repository, state, last_seen, closed_at, closed_by, close_reason, turn_snoozed_until, host,
+	''`
+
 const ledgerAt = `CASE WHEN closed_at <> '' THEN closed_at ELSE last_seen END`
 
 const ledgerVisible = "command_terminal = 0"
@@ -370,8 +380,18 @@ const ledgerListsOnlyLiveShells = "(sessions.agent <> 'shell' OR sessions.closed
 
 const ledgerOneRowPerMember = `(sessions.member_key = '' OR sessions.closed_at = '' OR sessions.id = (SELECT latest_session FROM crew_members WHERE crew_members.member_key = sessions.member_key))`
 
+const mirrorOneRowPerMember = `(sessions.member_key = '' OR sessions.closed_at = '')`
+
 func (q SessionLedgerQuery) scopeAndWindow() ([]string, []any) {
-	where := []string{ledgerVisible, ledgerListsOnlyLiveShells, ledgerOneRowPerMember}
+	return q.scopeAndWindowFor(true)
+}
+
+func (q SessionLedgerQuery) scopeAndWindowFor(includeCrew bool) ([]string, []any) {
+	memberFilter := ledgerOneRowPerMember
+	if !includeCrew {
+		memberFilter = mirrorOneRowPerMember
+	}
+	where := []string{ledgerVisible, ledgerListsOnlyLiveShells, memberFilter}
 	var args []any
 	switch q.Scope {
 	case SessionLedgerClosed:
@@ -392,7 +412,11 @@ func (q SessionLedgerQuery) scopeAndWindow() ([]string, []any) {
 }
 
 func (q SessionLedgerQuery) selection() ([]string, []any) {
-	where, args := q.scopeAndWindow()
+	return q.selectionFor(true)
+}
+
+func (q SessionLedgerQuery) selectionFor(includeCrew bool) ([]string, []any) {
+	where, args := q.scopeAndWindowFor(includeCrew)
 	if profileID := strings.TrimSpace(q.ProfileID); profileID != "" {
 		where = append(where, "profile_id = ?")
 		args = append(args, profileID)
@@ -411,8 +435,44 @@ func whereClause(where []string) string {
 	return " WHERE " + strings.Join(where, " AND ")
 }
 
+func (s *Store) queryLedgerEntries(db *sql.DB, selectClause string, where []string, args []any, limit int) ([]protocol.SessionLedgerEntry, int, error) {
+	clause := whereClause(where)
+	var matching int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sessions_with_runtime AS sessions"+clause, args...).Scan(&matching); err != nil {
+		return nil, 0, fmt.Errorf("count ledger rows: %w", err)
+	}
+	if matching == 0 {
+		return nil, 0, nil
+	}
+	rows, err := db.Query(selectClause+" FROM sessions_with_runtime AS sessions"+clause+
+		" ORDER BY "+ledgerAt+" DESC, id DESC LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read ledger rows: %w", err)
+	}
+	defer rows.Close()
+
+	var entries []protocol.SessionLedgerEntry
+	for rows.Next() {
+		entry, err := s.scanLedgerEntry(rows)
+		if err != nil {
+			return nil, 0, fmt.Errorf("read ledger row: %w", err)
+		}
+		entries = append(entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("read ledger rows: %w", err)
+	}
+	return entries, matching, nil
+}
+
 func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLedgerPage, error) {
+	hasMirror := s.hasMirror.Load() && s.mirrorDB != nil
 	where, args := query.selection()
+	var mirrorWhere []string
+	var mirrorArgs []any
+	if hasMirror {
+		mirrorWhere, mirrorArgs = query.selectionFor(false)
+	}
 
 	if cursor := strings.TrimSpace(query.Before); cursor != "" {
 		var at string
@@ -421,42 +481,61 @@ func (s *Store) sessionLedgerDB(query SessionLedgerQuery, limit int) (SessionLed
 			lookup, lookupArgs = lookup+" AND profile_id = ?", append(lookupArgs, profileID)
 		}
 		err := s.db.QueryRow(lookup, lookupArgs...).Scan(&at)
+		if errors.Is(err, sql.ErrNoRows) && hasMirror {
+			err = s.mirrorDB.QueryRow(lookup, lookupArgs...).Scan(&at)
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return SessionLedgerPage{}, &ErrUnknownLedgerCursor{ID: cursor}
 		}
 		if err != nil {
 			return SessionLedgerPage{}, fmt.Errorf("read ledger cursor %s: %w", cursor, err)
 		}
-		where = append(where, "("+ledgerAt+" < ? OR ("+ledgerAt+" = ? AND id < ?))")
+		cursorFilter := "(" + ledgerAt + " < ? OR (" + ledgerAt + " = ? AND id < ?))"
+		where = append(where, cursorFilter)
 		args = append(args, at, at, cursor)
-	}
-
-	clause := whereClause(where)
-
-	var matching int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM sessions_with_runtime AS sessions"+clause, args...).Scan(&matching); err != nil {
-		return SessionLedgerPage{}, fmt.Errorf("count ledger rows: %w", err)
-	}
-
-	rows, err := s.db.Query(ledgerSelect+" FROM sessions_with_runtime AS sessions"+clause+
-		" ORDER BY "+ledgerAt+" DESC, id DESC LIMIT ?", append(args, limit)...)
-	if err != nil {
-		return SessionLedgerPage{}, fmt.Errorf("read ledger rows: %w", err)
-	}
-	defer rows.Close()
-
-	page := SessionLedgerPage{}
-	for rows.Next() {
-		entry, err := s.scanLedgerEntry(rows)
-		if err != nil {
-			return SessionLedgerPage{}, fmt.Errorf("read ledger row: %w", err)
+		if hasMirror {
+			mirrorWhere = append(mirrorWhere, cursorFilter)
+			mirrorArgs = append(mirrorArgs, at, at, cursor)
 		}
-		page.Entries = append(page.Entries, entry)
 	}
-	if err := rows.Err(); err != nil {
-		return SessionLedgerPage{}, fmt.Errorf("read ledger rows: %w", err)
+
+	entries, matching, err := s.queryLedgerEntries(s.db, ledgerSelect, where, args, limit)
+	if err != nil {
+		return SessionLedgerPage{}, err
 	}
-	page = finishLedgerPage(page, matching)
+	if hasMirror {
+		mirrorEntries, mirrorMatching, err := s.queryLedgerEntries(s.mirrorDB, mirrorLedgerSelect, mirrorWhere, mirrorArgs, limit)
+		if err != nil {
+			return SessionLedgerPage{}, err
+		}
+		if len(mirrorEntries) > 0 {
+			seen := make(map[protocol.SessionID]struct{}, len(entries)+len(mirrorEntries))
+			merged := make([]protocol.SessionLedgerEntry, 0, len(entries)+len(mirrorEntries))
+			for _, entry := range entries {
+				seen[entry.ID] = struct{}{}
+				merged = append(merged, entry)
+			}
+			for _, entry := range mirrorEntries {
+				if _, dup := seen[entry.ID]; !dup {
+					merged = append(merged, entry)
+				}
+			}
+			sort.Slice(merged, func(i, j int) bool {
+				left, right := ledgerInstant(merged[i]), ledgerInstant(merged[j])
+				if left == right {
+					return merged[i].ID > merged[j].ID
+				}
+				return left > right
+			})
+			if len(merged) > limit {
+				merged = merged[:limit]
+			}
+			entries = merged
+		}
+		matching += mirrorMatching
+	}
+
+	page := finishLedgerPage(SessionLedgerPage{Entries: entries}, matching)
 
 	if query.Facets {
 		facets, err := s.ledgerFacetsDB(query)
@@ -476,14 +555,14 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 	}
 	clause := whereClause(where)
 
-	count := func(column string) ([]protocol.SessionLedgerFacet, error) {
-		rows, err := s.db.Query("SELECT "+column+", COUNT(*) FROM sessions_with_runtime AS sessions"+clause+
-			" GROUP BY "+column+" ORDER BY "+column, args...)
+	countFrom := func(db *sql.DB, column, whereSQL string, queryArgs []any) (map[string]int, error) {
+		rows, err := db.Query("SELECT "+column+", COUNT(*) FROM sessions_with_runtime AS sessions"+whereSQL+
+			" GROUP BY "+column+" ORDER BY "+column, queryArgs...)
 		if err != nil {
 			return nil, fmt.Errorf("count ledger %s: %w", column, err)
 		}
 		defer rows.Close()
-		facets := []protocol.SessionLedgerFacet{}
+		counts := map[string]int{}
 		for rows.Next() {
 			var value sql.NullString
 			var total int
@@ -493,12 +572,12 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 			if !value.Valid || value.String == "" {
 				continue
 			}
-			facets = append(facets, protocol.SessionLedgerFacet{Value: value.String, Count: total})
+			counts[value.String] += total
 		}
-		return facets, rows.Err()
+		return counts, rows.Err()
 	}
 
-	repositories, err := count("repository")
+	repoCounts, err := countFrom(s.db, "repository", clause, args)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +585,50 @@ func (s *Store) ledgerFacetsDB(query SessionLedgerQuery) (*protocol.SessionLedge
 	if err != nil {
 		return nil, err
 	}
-	return &protocol.SessionLedgerFacets{Repositories: repositories, Profiles: profileFacets}, nil
+
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		mirrorWhere, mirrorArgs := query.scopeAndWindowFor(false)
+		if profileID := strings.TrimSpace(query.ProfileID); profileID != "" {
+			mirrorWhere = append(mirrorWhere, "profile_id = ?")
+			mirrorArgs = append(mirrorArgs, profileID)
+		}
+		mirrorClause := whereClause(mirrorWhere)
+		mirrorRepos, err := countFrom(s.mirrorDB, "repository", mirrorClause, mirrorArgs)
+		if err != nil {
+			return nil, err
+		}
+		for repo, total := range mirrorRepos {
+			repoCounts[repo] += total
+		}
+		mirrorProfiles, err := countFrom(s.mirrorDB, "profile_id", mirrorClause, mirrorArgs)
+		if err != nil {
+			return nil, err
+		}
+		if len(mirrorProfiles) > 0 {
+			byID := make(map[string]protocol.SessionLedgerProfileFacet, len(profileFacets)+len(mirrorProfiles))
+			for _, facet := range profileFacets {
+				byID[facet.ProfileID] = facet
+			}
+			for id, total := range mirrorProfiles {
+				facet := byID[id]
+				facet.ProfileID = id
+				facet.Count += total
+				byID[id] = facet
+			}
+			profileFacets = make([]protocol.SessionLedgerProfileFacet, 0, len(byID))
+			for _, facet := range byID {
+				profileFacets = append(profileFacets, facet)
+			}
+			sort.Slice(profileFacets, func(i, j int) bool {
+				if profileFacets[i].Name == profileFacets[j].Name {
+					return profileFacets[i].ProfileID < profileFacets[j].ProfileID
+				}
+				return profileFacets[i].Name < profileFacets[j].Name
+			})
+		}
+	}
+
+	return &protocol.SessionLedgerFacets{Repositories: sortedFacets(repoCounts), Profiles: profileFacets}, nil
 }
 
 func (s *Store) ledgerProfileFacetsDB(clause string, args []any) ([]protocol.SessionLedgerProfileFacet, error) {
@@ -856,7 +978,39 @@ func (s *Store) SessionDirectoryUses() ([]SessionDirectoryUse, error) {
 		}
 		return uses, nil
 	}
-	rows, err := s.db.Query(`SELECT directory, host, profile_id, MAX(last_seen), MAX(closed_at), MAX(activity_at) FROM sessions_with_runtime GROUP BY directory, host, profile_id`)
+	uses, err := querySessionDirectoryUses(s.db)
+	if err != nil {
+		return nil, err
+	}
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		mirrorUses, err := querySessionDirectoryUses(s.mirrorDB)
+		if err != nil {
+			return nil, err
+		}
+		if len(mirrorUses) > 0 {
+			type key struct{ directory, host, profile string }
+			index := make(map[key]int, len(uses)+len(mirrorUses))
+			for i, use := range uses {
+				index[key{use.Directory, use.Host, use.Profile}] = i
+			}
+			for _, use := range mirrorUses {
+				k := key{use.Directory, use.Host, use.Profile}
+				if i, ok := index[k]; ok {
+					if use.LastAt.After(uses[i].LastAt) {
+						uses[i].LastAt = use.LastAt
+					}
+					continue
+				}
+				index[k] = len(uses)
+				uses = append(uses, use)
+			}
+		}
+	}
+	return uses, nil
+}
+
+func querySessionDirectoryUses(db *sql.DB) ([]SessionDirectoryUse, error) {
+	rows, err := db.Query(`SELECT directory, host, profile_id, MAX(last_seen), MAX(closed_at), MAX(activity_at) FROM sessions_with_runtime GROUP BY directory, host, profile_id`)
 	if err != nil {
 		return nil, err
 	}

@@ -74,7 +74,7 @@ func copiedSession(t *testing.T, app *testworld.Peer, id string) protocol.Sessio
 func copyProductionAndMoveWorldIntoIt(t *testing.T, w *world) {
 	t.Helper()
 	w.stop()
-	sourceDB := filepath.Join(w.Dir, "attn.db")
+	sourceDB := filepath.Join(w.Dir, "home.db")
 	dest := filepath.Join(w.Dir, "copy")
 	resolver := filepath.Join(w.Dir, "copy-resolver")
 	if err := fakeagent.WriteExecutable(resolver, []byte("#!/bin/sh\nprintf '%s\\n' \"$COPY_DEST\"\n"), 0o700); err != nil {

@@ -289,7 +289,7 @@ impl<'a> Paths<'a> {
                 instance.to_string()
             },
             socket: join(&data_dir, "attn.sock"),
-            db_path: join(&data_dir, "attn.db"),
+            db_path: join(&data_dir, "home.db"),
             data_dir,
             ws_port: self.ws_port_for_instance(instance),
             app_local_data: if macos {
@@ -373,7 +373,7 @@ impl<'a> Paths<'a> {
         if !configured.is_empty() {
             return configured.clone();
         }
-        join(&self.attn_dir(), "attn.db")
+        join(&self.attn_dir(), "home.db")
     }
 
     fn plugin_dir(&self) -> String {
@@ -462,7 +462,7 @@ impl<'a> Paths<'a> {
                 self.socket_path(),
                 "attn.sock",
             ),
-            path_check("ATTN_DB_PATH", "db_path", self.db_path(), "attn.db"),
+            path_check("ATTN_DB_PATH", "db_path", self.db_path(), "home.db"),
             path_check("ATTN_CONFIG_PATH", "", self.config_path(), "config.json"),
             path_check("ATTN_PLUGIN_DIR", "", self.plugin_dir(), "plugins"),
             Check {

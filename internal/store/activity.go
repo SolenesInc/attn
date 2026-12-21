@@ -37,7 +37,8 @@ func (s *Store) GetSessionActivity(id protocol.SessionID) SessionActivity {
 		at     string
 		cursor string
 	)
-	err := s.db.QueryRow(
+	q, _ := s.sessionReadDBLocked(id)
+	err := q.QueryRow(
 		`SELECT activity, activity_at, activity_cursor FROM sessions WHERE id = ?`, id,
 	).Scan(&line, &at, &cursor)
 	if err != nil {

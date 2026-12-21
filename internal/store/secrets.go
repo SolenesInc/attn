@@ -250,7 +250,7 @@ func keepMovedSecrets(ctx context.Context, tx *sql.Tx, daemonID string, logf fun
 				shown = setting.SecretInKeychain
 			}
 		}
-		if _, err := tx.Exec(`UPDATE main.settings SET value = ? WHERE key = ? AND copied_from = ''`, shown, key); err != nil {
+		if _, err := tx.Exec(`UPDATE main.settings SET value = ? WHERE key = ?`, shown, key); err != nil {
 			return err
 		}
 	}

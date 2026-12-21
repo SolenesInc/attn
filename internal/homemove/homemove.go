@@ -95,9 +95,16 @@ type StoppedRun struct {
 	ProfileID    string `json:"profile_id"`
 }
 
+const (
+	homeDBName   = "home.db"
+	mirrorDBName = "mirror.db"
+)
+
 func Dir(dataRoot, id string) string { return filepath.Join(dataRoot, DirName, id) }
 
-func StagedDatabase(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "attn.db") }
+func StagedDatabase(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), homeDBName) }
+
+func StagedMirror(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), mirrorDBName) }
 
 func Snapshot(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "snapshot.db") }
 
@@ -114,7 +121,11 @@ func StagedFiles(dataRoot, id string) string { return filepath.Join(Dir(dataRoot
 func preMove(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "pre-move") }
 
 func PreMoveDatabase(dataRoot, id string) string {
-	return filepath.Join(preMove(dataRoot, id), "attn.db")
+	return filepath.Join(preMove(dataRoot, id), homeDBName)
+}
+
+func PreMoveMirror(dataRoot, id string) string {
+	return filepath.Join(preMove(dataRoot, id), mirrorDBName)
 }
 
 func rolledBack(dataRoot, id string) string { return filepath.Join(Dir(dataRoot, id), "rolled-back") }
@@ -196,7 +207,7 @@ func Abort(dataRoot, id string) error {
 }
 
 type ApplyHooks struct {
-	PrepareDatabase func(record Record, ownDB string) error
+	PrepareDatabase func(record Record, ownHomeDB, ownMirrorDB string) error
 	BeforeApplied   func(record Record) error
 }
 
@@ -205,41 +216,99 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 	if err != nil || !found || record.Step != StepCommitted {
 		return record, false, err
 	}
-	staged := StagedDatabase(dataRoot, record.ID)
-	hasStagedDatabase := exists(staged)
-	if !hasStagedDatabase && (!exists(PreMoveDatabase(dataRoot, record.ID)) || !exists(dbPath)) {
-		return record, false, fmt.Errorf("move %s has neither a staged database nor a completed database swap", record.ID)
-	}
 	pre := preMove(dataRoot, record.ID)
 	if err := os.MkdirAll(filepath.Join(pre, "files"), 0o700); err != nil {
 		return record, false, err
 	}
-	if hasStagedDatabase {
-		if exists(dbPath) {
-			if err := checkpoint(dbPath); err != nil {
-				return record, false, err
+	mirrorPath := mirrorBeside(dbPath)
+	if record.Side == SideFrom {
+		stagedMirror := StagedMirror(dataRoot, record.ID)
+		hasStagedMirror := exists(stagedMirror)
+		if !hasStagedMirror && (!exists(PreMoveDatabase(dataRoot, record.ID)) || !exists(mirrorPath)) {
+			return record, false, fmt.Errorf("move %s has neither a staged mirror nor a completed mirror swap", record.ID)
+		}
+		if hasStagedMirror {
+			if exists(dbPath) {
+				if err := checkpoint(dbPath); err != nil {
+					return record, false, err
+				}
+				if err := os.Rename(dbPath, PreMoveDatabase(dataRoot, record.ID)); err != nil {
+					return record, false, err
+				}
 			}
-			if err := os.Rename(dbPath, filepath.Join(pre, "attn.db")); err != nil {
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := removeIfExists(dbPath + suffix); err != nil {
+					return record, false, err
+				}
+			}
+			if exists(mirrorPath) {
+				if err := checkpoint(mirrorPath); err != nil {
+					return record, false, err
+				}
+				if err := os.Rename(mirrorPath, PreMoveMirror(dataRoot, record.ID)); err != nil {
+					return record, false, err
+				}
+			}
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := removeIfExists(mirrorPath + suffix); err != nil {
+					return record, false, err
+				}
+			}
+			crashpoint.At("home-move-apply-database")
+			if err := os.Rename(stagedMirror, mirrorPath); err != nil {
 				return record, false, err
 			}
 		}
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if err := removeIfExists(dbPath + suffix); err != nil {
+	} else {
+		staged := StagedDatabase(dataRoot, record.ID)
+		hasStagedDatabase := exists(staged)
+		if !hasStagedDatabase && (!exists(PreMoveDatabase(dataRoot, record.ID)) || !exists(dbPath)) {
+			return record, false, fmt.Errorf("move %s has neither a staged database nor a completed database swap", record.ID)
+		}
+		if hasStagedDatabase {
+			if exists(dbPath) {
+				if err := checkpoint(dbPath); err != nil {
+					return record, false, err
+				}
+				if err := os.Rename(dbPath, PreMoveDatabase(dataRoot, record.ID)); err != nil {
+					return record, false, err
+				}
+			}
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := removeIfExists(dbPath + suffix); err != nil {
+					return record, false, err
+				}
+			}
+			if exists(mirrorPath) {
+				if err := checkpoint(mirrorPath); err != nil {
+					return record, false, err
+				}
+				if err := os.Rename(mirrorPath, PreMoveMirror(dataRoot, record.ID)); err != nil {
+					return record, false, err
+				}
+			}
+			for _, suffix := range []string{"-wal", "-shm"} {
+				if err := removeIfExists(mirrorPath + suffix); err != nil {
+					return record, false, err
+				}
+			}
+			if hooks.PrepareDatabase != nil {
+				ownHome := PreMoveDatabase(dataRoot, record.ID)
+				if !exists(ownHome) {
+					ownHome = ""
+				}
+				ownMirror := PreMoveMirror(dataRoot, record.ID)
+				if !exists(ownMirror) {
+					ownMirror = ""
+				}
+				if err := hooks.PrepareDatabase(record, ownHome, ownMirror); err != nil {
+					return record, false, err
+				}
+			}
+			crashpoint.At("home-move-apply-database")
+			if err := os.Rename(staged, dbPath); err != nil {
 				return record, false, err
 			}
-		}
-		if hooks.PrepareDatabase != nil {
-			own := PreMoveDatabase(dataRoot, record.ID)
-			if !exists(own) {
-				own = dbPath
-			}
-			if err := hooks.PrepareDatabase(record, own); err != nil {
-				return record, false, err
-			}
-		}
-		crashpoint.At("home-move-apply-database")
-		if err := os.Rename(staged, dbPath); err != nil {
-			return record, false, err
 		}
 	}
 	if incoming := StagedChatLog(dataRoot, record.ID); exists(incoming) {
@@ -317,12 +386,12 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 	if err := os.MkdirAll(filepath.Join(back, "files"), 0o700); err != nil {
 		return record, err
 	}
-	if kept := filepath.Join(pre, "attn.db"); exists(kept) {
+	if kept := PreMoveDatabase(dataRoot, id); exists(kept) {
 		if exists(dbPath) {
 			if err := checkpoint(dbPath); err != nil {
 				return record, err
 			}
-			if err := os.Rename(dbPath, filepath.Join(back, "attn.db")); err != nil {
+			if err := os.Rename(dbPath, filepath.Join(back, homeDBName)); err != nil {
 				return record, err
 			}
 		}
@@ -333,6 +402,24 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 		}
 		if err := os.Rename(kept, dbPath); err != nil {
 			return record, err
+		}
+	}
+	mirrorPath := mirrorBeside(dbPath)
+	if kept := PreMoveMirror(dataRoot, id); exists(kept) {
+		if err := swapDatabase(mirrorPath, kept, filepath.Join(back, mirrorDBName)); err != nil {
+			return record, err
+		}
+	} else if exists(mirrorPath) {
+		if err := checkpoint(mirrorPath); err != nil {
+			return record, err
+		}
+		if err := moveInto(mirrorPath, filepath.Join(back, mirrorDBName)); err != nil {
+			return record, err
+		}
+		for _, suffix := range []string{"-wal", "-shm"} {
+			if err := removeIfExists(mirrorPath + suffix); err != nil {
+				return record, err
+			}
 		}
 	}
 	if kept := filepath.Join(pre, chatlog.FileName); exists(kept) {
@@ -397,6 +484,10 @@ func CheckRoots(roots []string) error {
 
 func chatLogBeside(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), chatlog.FileName)
+}
+
+func mirrorBeside(dbPath string) string {
+	return filepath.Join(filepath.Dir(dbPath), mirrorDBName)
 }
 
 func swapDatabase(live, incoming, keep string) error {

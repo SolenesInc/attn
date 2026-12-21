@@ -16,11 +16,11 @@ import (
 
 func TestApplyCheckpointsWALBeforePrepareDatabaseAndRunsHooksBeforeStepApplied(t *testing.T) {
 	dataRoot := t.TempDir()
-	dbPath := filepath.Join(dataRoot, "attn.db")
+	dbPath := filepath.Join(dataRoot, "home.db")
 
 	// Create a WAL-mode database and simulate an unclean shutdown with un-checkpointed WAL frames.
 	srcDir := t.TempDir()
-	srcDB := filepath.Join(srcDir, "attn.db")
+	srcDB := filepath.Join(srcDir, "home.db")
 	db, err := sql.Open("sqlite3", "file:"+srcDB+"?_journal_mode=WAL")
 	if err != nil {
 		t.Fatal(err)
@@ -78,10 +78,10 @@ func TestApplyCheckpointsWALBeforePrepareDatabaseAndRunsHooksBeforeStepApplied(t
 	beforeAppliedCalls := 0
 	failHook := errors.New("notebook copy failed")
 
-	// First attempt: PrepareDatabase opens ownDB with mode=ro and must see the WAL row;
+	// First attempt: PrepareDatabase opens ownHomeDB with mode=ro and must see the WAL row;
 	// BeforeApplied fails, so StepApplied must NOT be persisted yet.
 	_, applied, err := homemove.Apply(dataRoot, dbPath, homemove.ApplyHooks{
-		PrepareDatabase: func(_ homemove.Record, ownDB string) error {
+		PrepareDatabase: func(_ homemove.Record, ownDB, _ string) error {
 			ro, err := sql.Open("sqlite3", "file:"+ownDB+"?mode=ro")
 			if err != nil {
 				return err
@@ -134,7 +134,7 @@ func TestApplyCheckpointsWALBeforePrepareDatabaseAndRunsHooksBeforeStepApplied(t
 
 func TestAbortAllowsCommittingAndRollbackRemovesSnapshot(t *testing.T) {
 	dataRoot := t.TempDir()
-	dbPath := filepath.Join(dataRoot, "attn.db")
+	dbPath := filepath.Join(dataRoot, "home.db")
 
 	for _, step := range []homemove.Step{homemove.StepStaged, homemove.StepCommitting, homemove.StepAborted} {
 		id := "m-abort-" + string(step)
@@ -171,7 +171,7 @@ func TestAbortAllowsCommittingAndRollbackRemovesSnapshot(t *testing.T) {
 
 func TestApplyPutsTheCarriedChatLogInPlaceAndRollbackGivesBackTheOneItReplaced(t *testing.T) {
 	dataRoot := t.TempDir()
-	dbPath := filepath.Join(dataRoot, "attn.db")
+	dbPath := filepath.Join(dataRoot, "home.db")
 	chatLog := filepath.Join(dataRoot, "chatlog.db")
 	moveID := "m-chatlog"
 	if err := homemove.Write(dataRoot, homemove.Record{ID: moveID, Side: homemove.SideTo, HomeID: "home-1", Step: homemove.StepCommitted,
@@ -203,6 +203,122 @@ func TestApplyPutsTheCarriedChatLogInPlaceAndRollbackGivesBackTheOneItReplaced(t
 	if got := readNote(t, chatLog); got != "this machine's own chats" {
 		t.Fatalf("after Rollback chatlog.db holds %q, want this machine's own", got)
 	}
+}
+
+func TestApplyAndRollbackLeaveMachineDBUntouchedOnBothSides(t *testing.T) {
+	t.Run("SideFrom moves home.db aside, swaps mirror.db in, and rolls back cleanly", func(t *testing.T) {
+		dataRoot := t.TempDir()
+		homeDB := filepath.Join(dataRoot, "home.db")
+		machineDB := filepath.Join(dataRoot, "machine.db")
+		mirrorDB := filepath.Join(dataRoot, "mirror.db")
+		writeNote(t, homeDB, "old-home")
+		writeNote(t, machineDB, "machine-local")
+		moveID := "m-sidefrom"
+		if err := homemove.Write(dataRoot, homemove.Record{
+			ID:     moveID,
+			Side:   homemove.SideFrom,
+			HomeID: "home-1",
+			Step:   homemove.StepCommitted,
+			Enrollment: enrollment.Record{
+				Role:          enrollment.RoleOutpost,
+				HomeID:        "home-1",
+				HomeDaemonID:  "daemon-to",
+				MachineID:     "machine-from",
+				HomeMachineID: "machine-to",
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		writeNote(t, homemove.StagedMirror(dataRoot, moveID), "outpost-mirror")
+
+		if _, applied, err := homemove.Apply(dataRoot, homeDB, homemove.ApplyHooks{}); err != nil || !applied {
+			t.Fatalf("Apply SideFrom = applied:%v err:%v", applied, err)
+		}
+		if _, err := os.Stat(homeDB); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("SideFrom Apply left old home.db in place: %v", err)
+		}
+		if got := readNote(t, mirrorDB); got != "outpost-mirror" {
+			t.Fatalf("mirror.db after SideFrom Apply = %q, want outpost-mirror", got)
+		}
+		if got := readNote(t, machineDB); got != "machine-local" {
+			t.Fatalf("machine.db modified by SideFrom Apply: %q", got)
+		}
+
+		if _, err := homemove.Rollback(dataRoot, homeDB, moveID); err != nil {
+			t.Fatalf("Rollback SideFrom: %v", err)
+		}
+		if got := readNote(t, homeDB); got != "old-home" {
+			t.Fatalf("home.db after SideFrom Rollback = %q, want old-home", got)
+		}
+		if _, err := os.Stat(mirrorDB); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("mirror.db still present after SideFrom Rollback: %v", err)
+		}
+		if got := readNote(t, machineDB); got != "machine-local" {
+			t.Fatalf("machine.db modified by SideFrom Rollback: %q", got)
+		}
+	})
+
+	t.Run("SideTo moves mirror.db aside, swaps home.db in, and rolls back cleanly", func(t *testing.T) {
+		dataRoot := t.TempDir()
+		homeDB := filepath.Join(dataRoot, "home.db")
+		machineDB := filepath.Join(dataRoot, "machine.db")
+		mirrorDB := filepath.Join(dataRoot, "mirror.db")
+		writeNote(t, homeDB, "target-own-home")
+		writeNote(t, machineDB, "target-machine-local")
+		writeNote(t, mirrorDB, "target-outpost-mirror")
+		moveID := "m-sideto"
+		if err := homemove.Write(dataRoot, homemove.Record{
+			ID:     moveID,
+			Side:   homemove.SideTo,
+			HomeID: "home-1",
+			Step:   homemove.StepCommitted,
+			Enrollment: enrollment.Record{
+				Role:         enrollment.RoleHome,
+				HomeID:       "home-1",
+				HomeDaemonID: "daemon-to",
+				MachineID:    "machine-to",
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		writeNote(t, homemove.StagedDatabase(dataRoot, moveID), "new-home")
+
+		var sawOwnHome, sawOwnMirror string
+		if _, applied, err := homemove.Apply(dataRoot, homeDB, homemove.ApplyHooks{
+			PrepareDatabase: func(_ homemove.Record, ownHomeDB, ownMirrorDB string) error {
+				sawOwnHome = readNote(t, ownHomeDB)
+				sawOwnMirror = readNote(t, ownMirrorDB)
+				return nil
+			},
+		}); err != nil || !applied {
+			t.Fatalf("Apply SideTo = applied:%v err:%v", applied, err)
+		}
+		if sawOwnHome != "target-own-home" || sawOwnMirror != "target-outpost-mirror" {
+			t.Fatalf("PrepareDatabase saw ownHome=%q ownMirror=%q", sawOwnHome, sawOwnMirror)
+		}
+		if got := readNote(t, homeDB); got != "new-home" {
+			t.Fatalf("home.db after SideTo Apply = %q, want new-home", got)
+		}
+		if _, err := os.Stat(mirrorDB); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("SideTo Apply left mirror.db in place: %v", err)
+		}
+		if got := readNote(t, machineDB); got != "target-machine-local" {
+			t.Fatalf("machine.db modified by SideTo Apply: %q", got)
+		}
+
+		if _, err := homemove.Rollback(dataRoot, homeDB, moveID); err != nil {
+			t.Fatalf("Rollback SideTo: %v", err)
+		}
+		if got := readNote(t, homeDB); got != "target-own-home" {
+			t.Fatalf("home.db after SideTo Rollback = %q, want target-own-home", got)
+		}
+		if got := readNote(t, mirrorDB); got != "target-outpost-mirror" {
+			t.Fatalf("mirror.db after SideTo Rollback = %q, want target-outpost-mirror", got)
+		}
+		if got := readNote(t, machineDB); got != "target-machine-local" {
+			t.Fatalf("machine.db modified by SideTo Rollback: %q", got)
+		}
+	})
 }
 
 func writeNote(t *testing.T, path, note string) {

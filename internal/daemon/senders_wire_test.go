@@ -231,7 +231,7 @@ func TestAPairedSenderTokenNeverReachesTheDatabase(t *testing.T) {
 		t.Fatalf("reusing capture %s for other content: %v", send.CaptureID, err)
 	}
 
-	files, err := filepath.Glob(filepath.Join(w.Dir, "attn.db*"))
+	files, err := filepath.Glob(filepath.Join(w.Dir, "*.db*"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("database files in %s: %v %v", w.Dir, files, err)
 	}

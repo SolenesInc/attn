@@ -48,7 +48,7 @@ func pairedBeforeMLDSA(t *testing.T, home, outpost *testworld.Stack, row string)
 		t.Fatal(err)
 	}
 	pinned := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(public)))
-	db, err := sql.Open("sqlite3", filepath.Join(home.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(home.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

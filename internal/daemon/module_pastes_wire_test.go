@@ -94,7 +94,7 @@ func TestAPicturePastedIntoAModuleLandsInItsFilesFolderForADayAndGoesWithTheModu
 		t.Fatalf("the removed module's pasted folder: %v, want it gone", err)
 	}
 	w.stop()
-	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(w.Dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

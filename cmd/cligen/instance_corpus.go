@@ -51,7 +51,7 @@ func instanceCaseTable() []instanceCase {
 		"ATTN_DATA_DIR", "$ROOT/harness",
 		"ATTN_HARNESS_NOTEBOOK_ROOT", "$ROOT/harness/notebook",
 		"ATTN_SOCKET_PATH", "$ROOT/harness/attn.sock",
-		"ATTN_DB_PATH", "$ROOT/harness/attn.db",
+		"ATTN_DB_PATH", "$ROOT/harness/home.db",
 		"ATTN_CONFIG_PATH", "$ROOT/harness/config.json",
 		"ATTN_PLUGIN_DIR", "$ROOT/harness/plugins",
 		"ATTN_WS_PORT", "29150",

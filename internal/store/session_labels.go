@@ -62,7 +62,8 @@ func (s *Store) SessionLabels(id protocol.SessionID) SessionLabels {
 		return s.sessionLabels[id]
 	}
 	var labels SessionLabels
-	if err := s.db.QueryRow(`SELECT user_label,harness_title FROM sessions_with_runtime WHERE id=?`, id).Scan(&labels.UserLabel, &labels.HarnessTitle); err != nil {
+	q, _ := s.sessionReadDBLocked(id)
+	if err := q.QueryRow(`SELECT user_label,harness_title FROM sessions_with_runtime WHERE id=?`, id).Scan(&labels.UserLabel, &labels.HarnessTitle); err != nil {
 		return SessionLabels{}
 	}
 	return labels

@@ -119,8 +119,8 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 	const stmt = `INSERT INTO session_runtime (session_id, state, state_since, state_updated_at,
 		turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, turn_requested_at, turn_capture_at, last_model_request_at,
 		agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_metadata, agent_driver_transcript_path, agent_driver_route,
-		branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, home_id, agent, live, server_completion, background, notification_stop)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, copied_from, agent, ?, ?, ?, ?
+		branch, is_worktree, main_repo, repository, repository_origin, harness_title, last_seen, pull_requests, conversation_native_id, conversation_transcript_path, agent, live, server_completion, background, notification_stop)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, agent, ?, ?, ?, ?
 		FROM sessions
 		WHERE id = ? AND closed_at = ''
 		ON CONFLICT (session_id) DO UPDATE SET state = excluded.state, state_since = excluded.state_since, state_updated_at = excluded.state_updated_at,
@@ -131,7 +131,7 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 		agent_driver_transcript_path = excluded.agent_driver_transcript_path, branch = excluded.branch, is_worktree = excluded.is_worktree,
 		main_repo = excluded.main_repo, repository = excluded.repository, repository_origin = excluded.repository_origin, harness_title = excluded.harness_title,
 		last_seen = CASE WHEN excluded.last_seen = '' THEN session_runtime.last_seen ELSE excluded.last_seen END,
-		pull_requests = excluded.pull_requests, home_id = excluded.home_id, agent = excluded.agent, live = excluded.live,
+		pull_requests = excluded.pull_requests, agent = excluded.agent, live = excluded.live,
 		conversation_native_id = excluded.conversation_native_id, conversation_transcript_path = excluded.conversation_transcript_path,
 		server_completion = excluded.server_completion, background = excluded.background, notification_stop = excluded.notification_stop`
 	args := []any{
@@ -140,17 +140,32 @@ func (s *Store) SaveSessionRuntimeWithFacts(id protocol.SessionID, state Session
 		state.Driver.PluginName, state.Driver.RunID, state.Driver.Seq, state.DriverMetadata, state.DriverTranscript, state.Driver.Route,
 		state.Branch.Branch, boolToInt(state.Branch.IsWorktree), state.Branch.MainRepo, state.Branch.Repository, state.Branch.Origin, state.HarnessTitle, lastSeen, state.PullRequests, state.ConversationNativeID, state.ConversationTranscriptPath, boolToInt(state.Live), state.ServerCompletion, state.Background, boolToInt(state.NotificationStop), id,
 	}
-	if len(facts) == 0 {
-		result, err := s.db.Exec(stmt, args...)
+	targetDB, mirrored := s.sessionReadDBLocked(id)
+	if len(facts) == 0 || mirrored {
+		result, err := targetDB.Exec(stmt, args...)
 		if err != nil {
 			log.Printf("[store] save session runtime: session=%s: %v", id, err)
 			return false, false
 		}
 		rows, err := result.RowsAffected()
-		if err == nil && rows > 0 {
+		if err != nil {
+			log.Printf("[store] save session runtime: session=%s: %v", id, err)
+			return false, false
+		}
+		if rows > 0 {
+			if mirrored {
+				s.mirroredRuntimes[id] = true
+				s.hasMirror.Store(true)
+			}
+			if len(facts) > 0 {
+				if _, err := appendBusEventsWith(s.db, facts, now); err != nil {
+					log.Printf("[store] save session runtime facts: session=%s: %v", id, err)
+					return false, false
+				}
+			}
 			notifyRuntimeCommit(onCommit)
 		}
-		return rows > 0, err == nil
+		return rows > 0, true
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -196,7 +211,8 @@ func (s *Store) SaveSessionFileReports(id protocol.SessionID, reports string) bo
 		s.runtimeRecords[id] = records
 		return true
 	}
-	if _, err := s.db.Exec(`UPDATE session_runtime SET file_reports = ? WHERE session_id = ?`, reports, id); err != nil {
+	targetDB, _ := s.runtimeReadDBLocked(id)
+	if _, err := targetDB.Exec(`UPDATE session_runtime SET file_reports = ? WHERE session_id = ?`, reports, id); err != nil {
 		log.Printf("[store] save session file reports: session=%s: %v", id, err)
 		return false
 	}
@@ -230,9 +246,17 @@ func (s *Store) SessionRuntimeRecords(id protocol.SessionID) SessionRuntimeRecor
 	if s.db == nil {
 		return s.runtimeRecords[id]
 	}
+	targetDB, mirrored := s.runtimeReadDBLocked(id)
 	var records SessionRuntimeRecords
-	if err := s.db.QueryRow(`SELECT pending_conversations, pull_requests, file_reports, home_id, agent, live, conversation_native_id, conversation_transcript_path, server_completion, background, notification_stop FROM session_runtime WHERE session_id = ?`, id).Scan(&records.PendingConversations, &records.PullRequests, &records.FileReports, &records.HomeID, &records.Agent, &records.Live, &records.ConversationNativeID, &records.ConversationTranscriptPath, &records.ServerCompletion, &records.Background, &records.NotificationStop); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.Printf("[store] session %s runtime records: %v", id, err)
+	err := targetDB.QueryRow(`SELECT pending_conversations, pull_requests, file_reports, agent, live, conversation_native_id, conversation_transcript_path, server_completion, background, notification_stop FROM session_runtime WHERE session_id = ?`, id).Scan(&records.PendingConversations, &records.PullRequests, &records.FileReports, &records.Agent, &records.Live, &records.ConversationNativeID, &records.ConversationTranscriptPath, &records.ServerCompletion, &records.Background, &records.NotificationStop)
+	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("[store] session %s runtime records: %v", id, err)
+		}
+		return records
+	}
+	if mirrored {
+		records.HomeID = s.mirrorHomeID
 	}
 	return records
 }
@@ -244,8 +268,9 @@ func (s *Store) HasSessionRuntime(id protocol.SessionID) bool {
 		_, ok := s.runtimeRecords[id]
 		return ok
 	}
+	targetDB, _ := s.runtimeReadDBLocked(id)
 	var exists bool
-	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM session_runtime WHERE session_id = ?)`, id).Scan(&exists); err != nil {
+	if err := targetDB.QueryRow(`SELECT EXISTS(SELECT 1 FROM session_runtime WHERE session_id = ?)`, id).Scan(&exists); err != nil {
 		log.Printf("[store] session %s runtime existence: %v", id, err)
 	}
 	return exists
@@ -265,17 +290,42 @@ func (s *Store) SaveSessionPendingConversations(pending map[protocol.SessionID]s
 		}
 		return nil
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	homePending := make(map[protocol.SessionID]string)
+	mirrorPending := make(map[protocol.SessionID]string)
 	for id, chain := range pending {
-		if _, err := tx.Exec(`INSERT INTO session_runtime(session_id, pending_conversations, home_id) VALUES (?, ?, COALESCE((SELECT copied_from FROM sessions WHERE id = ?), '')) ON CONFLICT(session_id) DO UPDATE SET pending_conversations = excluded.pending_conversations`, id, chain, id); err != nil {
-			return err
+		if s.hasMirroredRuntimeLocked(id) && s.mirrorDB != nil {
+			mirrorPending[id] = chain
+		} else {
+			homePending[id] = chain
 		}
 	}
-	return tx.Commit()
+	writePending := func(db *sql.DB, items map[protocol.SessionID]string) error {
+		if len(items) == 0 {
+			return nil
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		for id, chain := range items {
+			if _, err := tx.Exec(`INSERT INTO session_runtime(session_id, pending_conversations) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET pending_conversations = excluded.pending_conversations`, id, chain); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	}
+	if err := writePending(s.db, homePending); err != nil {
+		return err
+	}
+	if err := writePending(s.mirrorDB, mirrorPending); err != nil {
+		return err
+	}
+	for id := range mirrorPending {
+		s.mirroredRuntimes[id] = true
+		s.hasMirror.Store(true)
+	}
+	return nil
 }
 
 func (s *Store) PendingSessionConversations() map[protocol.SessionID]string {
@@ -290,20 +340,26 @@ func (s *Store) PendingSessionConversations() map[protocol.SessionID]string {
 		}
 		return pending
 	}
-	rows, err := s.db.Query(`SELECT session_id, pending_conversations FROM session_runtime WHERE pending_conversations != ''`)
-	if err != nil {
-		log.Printf("[store] pending conversations: %v", err)
-		return pending
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id protocol.SessionID
-		var chain string
-		if err := rows.Scan(&id, &chain); err != nil {
-			log.Printf("[store] pending conversation: %v", err)
-			continue
+	readPending := func(db *sql.DB) {
+		rows, err := db.Query(`SELECT session_id, pending_conversations FROM session_runtime WHERE pending_conversations != ''`)
+		if err != nil {
+			log.Printf("[store] pending conversations: %v", err)
+			return
 		}
-		pending[id] = chain
+		defer rows.Close()
+		for rows.Next() {
+			var id protocol.SessionID
+			var chain string
+			if err := rows.Scan(&id, &chain); err != nil {
+				log.Printf("[store] pending conversation: %v", err)
+				continue
+			}
+			pending[id] = chain
+		}
+	}
+	readPending(s.db)
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		readPending(s.mirrorDB)
 	}
 	return pending
 }

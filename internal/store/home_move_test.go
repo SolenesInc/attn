@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -19,11 +18,13 @@ import (
 
 func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirectory(t *testing.T) {
 	dir := t.TempDir()
-	homeDB := filepath.Join(dir, "home.db")
-	targetDB := filepath.Join(dir, "target.db")
+	homeDir := filepath.Join(dir, "home")
+	targetDir := filepath.Join(dir, "target")
+	homeDB := filepath.Join(homeDir, "home.db")
+	targetDB := filepath.Join(targetDir, "home.db")
 	snapshot := filepath.Join(dir, "snapshot.db")
-	movedHomeDB := filepath.Join(dir, "moved-home.db")
-	movedOutpostDB := filepath.Join(dir, "moved-outpost.db")
+	movedHomeDB := filepath.Join(targetDir, "moved-home.db")
+	movedOutpostMirror := filepath.Join(homeDir, "moved-mirror.db")
 
 	homeStore, err := NewWithDB(homeDB)
 	if err != nil {
@@ -42,24 +43,34 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 	if _, err := homeStore.db.Exec(`INSERT INTO machines (id, name, transport, destination, added_at) VALUES (?, 'target', 'ssh', 'target-ssh', '2026-11-20T00:00:00Z')`, targetID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := homeStore.db.Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES ('home-term', 'codex')`); err != nil {
+	if err := homeStore.SaveAdapterTerminal("home-term", "codex"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := homeStore.db.Exec(`INSERT INTO supervised_parks (child, parked_at) VALUES ('home-child', '2026-11-20T00:00:00Z')`); err != nil {
+	if err := homeStore.SaveSupervisedPark(SupervisedPark{Child: "home-child"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := targetStore.db.Exec(`INSERT INTO adapter_terminals (terminal_id, owner) VALUES ('target-term', 'claude')`); err != nil {
+	if err := targetStore.SaveAdapterTerminal("target-term", "claude"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := targetStore.db.Exec(`INSERT INTO supervised_parks (child, parked_at) VALUES ('target-child', '2026-11-20T00:00:00Z')`); err != nil {
+	if err := targetStore.SaveSupervisedPark(SupervisedPark{Child: "target-child"}); err != nil {
 		t.Fatal(err)
 	}
 
 	homeStore.Add(&protocol.Session{ID: "home-live", Label: "home-live", Agent: "claude", Directory: "/work", ProfileID: profile.ID}, "home-live")
-	if _, err := homeStore.db.Exec(`INSERT OR REPLACE INTO session_runtime (session_id, state, home_id) VALUES ('home-live', 'idle', '')`); err != nil {
+	if _, err := homeStore.db.Exec(`INSERT OR REPLACE INTO session_runtime (session_id, state) VALUES ('home-live', 'idle')`); err != nil {
 		t.Fatal(err)
 	}
+	homeStore.Add(&protocol.Session{ID: "target-live", Label: "target-live", Agent: "claude", Directory: "/target-work", ProfileID: profile.ID, Host: protocol.Ptr(targetID)}, "target-live")
+	if err := targetStore.ApplyCopy(context.Background(), "home-uuid", []protocol.CopyRow{
+		{Table: protocol.CopyTableSessions, Key: "target-live", Columns: protocol.RecordUnknown{"id": "target-live", "user_label": "target-live", "directory": "/target-work", "host": targetID, "profile_id": profile.ID}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !targetStore.SaveSessionRuntime("target-live", SessionRuntimeState{Live: true, State: protocol.SessionStateWorking}) {
+		t.Fatal("save target mirror runtime failed")
+	}
 	homeStore.SetSetting(setting.ProjectsDirectory.Key, "~/Notebook/projects")
+	homeStore.SetSetting("theme", "dark")
 	targetStore.SetSetting(setting.ProjectsDirectory.Key, "~/code")
 	if err := homeStore.Snapshot(snapshot); err != nil {
 		t.Fatal(err)
@@ -77,60 +88,80 @@ func TestHomeMovePreservesMachineTablesOutpostHomeIDAndEachMachinesProjectsDirec
 			{From: "/Users/alice/Notebook", To: "/home/alice/Notebook", Profiles: []string{profile.ID}},
 		},
 	}
-	if err := BuildMovedHome(context.Background(), moved, snapshot, targetDB, movedHomeDB, ""); err != nil {
+	if err := BuildMovedHome(context.Background(), moved, snapshot, targetDB, MirrorDBPath(targetDB), movedHomeDB, ""); err != nil {
 		t.Fatalf("BuildMovedHome: %v", err)
 	}
-	if err := BuildMovedOutpost(context.Background(), snapshot, movedOutpostDB, "home-uuid", homeID); err != nil {
+	if err := BuildMovedOutpost(context.Background(), snapshot, movedOutpostMirror, "home-uuid", homeID); err != nil {
 		t.Fatalf("BuildMovedOutpost: %v", err)
 	}
 
-	checkDB := func(path string) *sql.DB {
-		t.Helper()
-		db, err := sql.Open("sqlite3", "file:"+path+"?mode=ro")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { db.Close() })
-		return db
+	if err := os.Rename(movedHomeDB, targetDB); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(MirrorDBPath(targetDB))
+	reopenedTarget, err := NewWithDB(targetDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopenedTarget.Close()
+	if owner, ok, err := reopenedTarget.AdapterTerminalOwner("target-term"); err != nil || !ok || owner != "claude" {
+		t.Errorf("new home adapter_terminals target-term = %q, %v, %v; want claude", owner, ok, err)
+	}
+	if _, ok, err := reopenedTarget.AdapterTerminalOwner("home-term"); err != nil || ok {
+		t.Errorf("new home leaked home-term: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := reopenedTarget.GetSupervisedPark("target-child"); err != nil || !ok {
+		t.Errorf("new home supervised_parks target-child missing: ok=%v err=%v", ok, err)
+	}
+	if got := reopenedTarget.GetSetting(setting.ProjectsDirectory.Key); got != "~/code" {
+		t.Errorf("new home projects_directory = %q; want its own machine's ~/code", got)
+	}
+	if got := reopenedTarget.GetSetting("theme"); got != "dark" {
+		t.Errorf("new home theme = %q; want home's dark", got)
+	}
+	if rt := reopenedTarget.Get("target-live"); rt == nil || rt.State != protocol.SessionStateWorking {
+		t.Errorf("new home did not carry target's mirrored session_runtime: %+v", rt)
 	}
 
-	newHome := checkDB(movedHomeDB)
-	var termID, parkChild, projDir string
-	if err := newHome.QueryRow(`SELECT terminal_id FROM adapter_terminals WHERE terminal_id IN ('home-term', 'target-term')`).Scan(&termID); err != nil || termID != "target-term" {
-		t.Errorf("new home adapter_terminals = %q, %v; want target-term", termID, err)
+	_ = os.Remove(homeDB)
+	if err := os.Rename(movedOutpostMirror, MirrorDBPath(homeDB)); err != nil {
+		t.Fatal(err)
 	}
-	if err := newHome.QueryRow(`SELECT child FROM supervised_parks`).Scan(&parkChild); err != nil || parkChild != "target-child" {
-		t.Errorf("new home supervised_parks = %q, %v; want target-child", parkChild, err)
+	reopenedHomeAsOutpost, err := NewWithDB(homeDB)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := newHome.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.ProjectsDirectory.Key).Scan(&projDir); err != nil || projDir != "~/code" {
-		t.Errorf("new home projects_directory = %q, %v; want its own machine's ~/code", projDir, err)
+	defer reopenedHomeAsOutpost.Close()
+	if reopenedHomeAsOutpost.MachineID() != homeID {
+		t.Errorf("old home machine id changed %q -> %q", homeID, reopenedHomeAsOutpost.MachineID())
 	}
-
-	oldOutpost := checkDB(movedOutpostDB)
-	var outTerm, outPark, runtimeHomeID, outProjects string
-	if err := oldOutpost.QueryRow(`SELECT terminal_id FROM adapter_terminals WHERE terminal_id IN ('home-term', 'target-term')`).Scan(&outTerm); err != nil || outTerm != "home-term" {
-		t.Errorf("moved outpost adapter_terminals = %q, %v; want home-term", outTerm, err)
+	if owner, ok, err := reopenedHomeAsOutpost.AdapterTerminalOwner("home-term"); err != nil || !ok || owner != "codex" {
+		t.Errorf("moved outpost adapter_terminals home-term = %q, %v, %v; want codex", owner, ok, err)
 	}
-	if err := oldOutpost.QueryRow(`SELECT child FROM supervised_parks`).Scan(&outPark); err != nil || outPark != "home-child" {
-		t.Errorf("moved outpost supervised_parks = %q, %v; want home-child", outPark, err)
+	if _, ok, err := reopenedHomeAsOutpost.GetSupervisedPark("home-child"); err != nil || !ok {
+		t.Errorf("moved outpost supervised_parks home-child missing: ok=%v err=%v", ok, err)
 	}
-	if err := oldOutpost.QueryRow(`SELECT home_id FROM session_runtime WHERE session_id = 'home-live'`).Scan(&runtimeHomeID); err != nil || runtimeHomeID != "home-uuid" {
-		t.Errorf("moved outpost session_runtime.home_id = %q, %v; want home-uuid", runtimeHomeID, err)
+	if got := reopenedHomeAsOutpost.SessionRuntimeRecords("home-live").HomeID; got != "home-uuid" {
+		t.Errorf("moved outpost session_runtime HomeID = %q; want home-uuid", got)
 	}
-	if err := oldOutpost.QueryRow(`SELECT value FROM settings WHERE key = ? AND copied_from = ''`, setting.ProjectsDirectory.Key).Scan(&outProjects); err != nil || outProjects != "~/Notebook/projects" {
-		t.Errorf("moved outpost projects_directory = %q, %v; want its own ~/Notebook/projects", outProjects, err)
+	if got := reopenedHomeAsOutpost.GetSetting(setting.ProjectsDirectory.Key); got != "~/Notebook/projects" {
+		t.Errorf("moved outpost projects_directory = %q; want its own ~/Notebook/projects", got)
+	}
+	if got := reopenedHomeAsOutpost.CopiedSetting("theme", "home-uuid"); got != "dark" {
+		t.Errorf("moved outpost copied theme = %q; want dark", got)
 	}
 }
 
 func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testing.T) {
-	setup := func(t *testing.T) (snapshot, targetDB, homeID, targetID string) {
+	setup := func(t *testing.T) (snapshot, targetDB, targetMirror, homeID, targetID string) {
 		t.Helper()
 		dir := t.TempDir()
-		homeStore, err := NewWithDB(filepath.Join(dir, "home.db"))
+		homeStore, err := NewWithDB(filepath.Join(dir, "home", "home.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		targetStore, err := NewWithDB(filepath.Join(dir, "target.db"))
+		targetDB = filepath.Join(dir, "target", "home.db")
+		targetStore, err := NewWithDB(targetDB)
 		if err != nil {
 			homeStore.Close()
 			t.Fatal(err)
@@ -148,17 +179,17 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 		}
 		homeStore.Close()
 		targetStore.Close()
-		return snapshot, filepath.Join(dir, "target.db"), homeID, targetID
+		return snapshot, targetDB, MirrorDBPath(targetDB), homeID, targetID
 	}
 
 	t.Run("refused keychain keeps secret in database and logs", func(t *testing.T) {
 		kc := testworld.StartKeychain(t)
 		t.Setenv(config.TestKeychainEnv, kc.URL)
-		snapshot, targetDB, homeID, targetID := setup(t)
+		snapshot, targetDB, targetMirror, homeID, targetID := setup(t)
 		kc.Refuse("keyring is locked")
 
 		var logged []string
-		out := filepath.Join(t.TempDir(), "out.db")
+		out := filepath.Join(t.TempDir(), "home.db")
 		moved := MovedHome{
 			Home:          homeID,
 			Target:        targetID,
@@ -166,7 +197,7 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 			HomeDial:      "old",
 			Logf:          func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) },
 		}
-		if err := BuildMovedHome(context.Background(), moved, snapshot, targetDB, out, "daemon-target"); err != nil {
+		if err := BuildMovedHome(context.Background(), moved, snapshot, targetDB, targetMirror, out, "daemon-target"); err != nil {
 			t.Fatalf("BuildMovedHome should fall back instead of failing boot: %v", err)
 		}
 		rebuilt, err := NewWithDB(out)
@@ -198,7 +229,7 @@ func TestKeepMovedSecretsFallsBackToDatabaseOnKeychainRefusalAndTimeout(t *testi
 		if _, err := s.db.Exec(`INSERT INTO secrets (key, value) VALUES (?, ?)`, key, "ts-secret-value"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.Exec(`INSERT OR REPLACE INTO settings (key, value, copied_from) VALUES (?, ?, '')`, key, setting.SecretInKeychain); err != nil {
+		if _, err := s.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, key, setting.SecretInKeychain); err != nil {
 			t.Fatal(err)
 		}
 
@@ -423,23 +454,15 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		schemaTables[name] = true
 	}
 
-	machineSet := map[string]int{}
-	for i, name := range machineTables {
-		if !schemaTables[name] {
-			t.Errorf("machineTables lists %q which is not in schema.sql", name)
+	for _, name := range legacyMachineTables {
+		if schemaTables[name] {
+			t.Errorf("machine-local table %q must live in machine.db, not home.db schema.sql", name)
 		}
-		if _, dup := machineSet[name]; dup {
-			t.Errorf("machineTables lists %q more than once", name)
-		}
-		machineSet[name] = i
 	}
 	fenceSet := map[string]bool{}
 	for _, name := range writesAFenceAllows {
 		if !schemaTables[name] {
 			t.Errorf("writesAFenceAllows lists %q which is not in schema.sql", name)
-		}
-		if _, both := machineSet[name]; both {
-			t.Errorf("table %q is in both machineTables and writesAFenceAllows", name)
 		}
 		fenceSet[name] = true
 	}
@@ -447,44 +470,14 @@ func TestEverySchemaTableIsClassifiedForHomeMove(t *testing.T) {
 		if !schemaTables[name] {
 			t.Errorf("homeTables lists %q which is no longer in schema.sql", name)
 		}
-		if _, both := machineSet[name]; both {
-			t.Errorf("table %q is in both homeTables and machineTables", name)
-		}
 		if fenceSet[name] {
 			t.Errorf("table %q is in both homeTables and writesAFenceAllows", name)
 		}
 	}
 	for name := range schemaTables {
-		if _, ok := machineSet[name]; ok {
-			continue
-		}
 		if fenceSet[name] || homeTables[name] {
 			continue
 		}
-		t.Errorf("table %q in schema.sql is unclassified: add it to machineTables (if machine-local), writesAFenceAllows (if daemon bookkeeping), or homeTables in home_move_test.go", name)
-	}
-
-	s, err := NewWithDB(filepath.Join(t.TempDir(), "fk.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	for idx, table := range machineTables {
-		rows, err := s.db.Query(`PRAGMA foreign_key_list(` + table + `)`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var id, seq int
-			var parent, from, to, onUpdate, onDelete, match string
-			if err := rows.Scan(&id, &seq, &parent, &from, &to, &onUpdate, &onDelete, &match); err != nil {
-				rows.Close()
-				t.Fatal(err)
-			}
-			if parentIdx, ok := machineSet[parent]; ok && parentIdx > idx {
-				t.Errorf("machineTables places child %q (index %d) before parent %q (index %d)", table, idx, parent, parentIdx)
-			}
-		}
-		rows.Close()
+		t.Errorf("table %q in schema.sql is unclassified: add it to writesAFenceAllows (if daemon bookkeeping) or homeTables in home_move_test.go", name)
 	}
 }

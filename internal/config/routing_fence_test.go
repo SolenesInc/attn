@@ -28,7 +28,7 @@ func TestValidateInstanceRouting_NamedHarnessUsesOnlyItsSandbox(t *testing.T) {
 	}{
 		{name: "isolated routes"},
 		{name: "named socket", key: "ATTN_SOCKET_PATH", value: SocketPathForInstance("agent7")},
-		{name: "production database", key: "ATTN_DB_PATH", value: filepath.Join(DataDirForInstance(""), "attn.db")},
+		{name: "production database", key: "ATTN_DB_PATH", value: filepath.Join(DataDirForInstance(""), "home.db")},
 		{name: "named notebook", key: "ATTN_HARNESS_NOTEBOOK_ROOT", value: DataDirForInstance("agent7")},
 		{name: "production port", key: "ATTN_WS_PORT", value: WSPortForInstance("")},
 		{name: "development port", key: "ATTN_WS_PORT", value: "29849"},

@@ -70,7 +70,8 @@ func (s *Store) SessionLifetime(id protocol.SessionID) (agent string, kind proto
 		return "", protocol.SessionKindTerminal, harness.InTerminal
 	}
 	var stored string
-	if err := s.db.QueryRow(`SELECT agent, kind, lifetime FROM sessions WHERE id = ?`, id).Scan(&agent, &kind, &stored); err != nil {
+	q, _ := s.sessionReadDBLocked(id)
+	if err := q.QueryRow(`SELECT agent, kind, lifetime FROM sessions WHERE id = ?`, id).Scan(&agent, &kind, &stored); err != nil {
 		return "", protocol.SessionKindTerminal, harness.InTerminal
 	}
 	return agent, kind, harness.Lifetime(stored)
@@ -107,10 +108,15 @@ func (s *Store) OpenSessionHoldingOutside(profileID, nativeID string) protocol.S
 		return ""
 	}
 	var id protocol.SessionID
-	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id != ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err != nil {
-		return ""
+	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id != ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err == nil {
+		return id
 	}
-	return id
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := s.mirrorDB.QueryRow(`SELECT id FROM sessions WHERE profile_id != ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err == nil {
+			return id
+		}
+	}
+	return ""
 }
 
 func (s *Store) OpenSessionHoldingOnHost(profileID, host, nativeID string) protocol.SessionID {
@@ -120,10 +126,15 @@ func (s *Store) OpenSessionHoldingOnHost(profileID, host, nativeID string) proto
 		return ""
 	}
 	var id protocol.SessionID
-	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND host = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, host, nativeID).Scan(&id); err != nil {
-		return ""
+	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND host = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, host, nativeID).Scan(&id); err == nil {
+		return id
 	}
-	return id
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := s.mirrorDB.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND host = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, host, nativeID).Scan(&id); err == nil {
+			return id
+		}
+	}
+	return ""
 }
 
 func (s *Store) OpenSessionsHoldingOnHost(host, nativeID string) []protocol.SessionID {
@@ -132,20 +143,7 @@ func (s *Store) OpenSessionsHoldingOnHost(host, nativeID string) []protocol.Sess
 	if s.db == nil || nativeID == "" {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT id FROM sessions WHERE host = ? AND resume_session_id = ? AND closed_at = '' ORDER BY id`, host, nativeID)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var ids []protocol.SessionID
-	for rows.Next() {
-		var id protocol.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil
-		}
-		ids = append(ids, id)
-	}
-	return ids
+	return s.openSessionIDsAcrossDBs(`SELECT id FROM sessions WHERE host = ? AND resume_session_id = ? AND closed_at = '' ORDER BY id`, host, nativeID)
 }
 
 func (s *Store) OpenSessionHolding(profileID, nativeID string) protocol.SessionID {
@@ -155,10 +153,15 @@ func (s *Store) OpenSessionHolding(profileID, nativeID string) protocol.SessionI
 		return ""
 	}
 	var id protocol.SessionID
-	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err != nil {
-		return ""
+	if err := s.db.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err == nil {
+		return id
 	}
-	return id
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := s.mirrorDB.QueryRow(`SELECT id FROM sessions WHERE profile_id = ? AND resume_session_id = ? AND closed_at = '' LIMIT 1`, profileID, nativeID).Scan(&id); err == nil {
+			return id
+		}
+	}
+	return ""
 }
 
 func (s *Store) OpenSessionsHolding(nativeID string) []protocol.SessionID {
@@ -167,18 +170,33 @@ func (s *Store) OpenSessionsHolding(nativeID string) []protocol.SessionID {
 	if s.db == nil || nativeID == "" {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT id FROM sessions WHERE resume_session_id = ? AND closed_at = '' ORDER BY id`, nativeID)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
+	return s.openSessionIDsAcrossDBs(`SELECT id FROM sessions WHERE resume_session_id = ? AND closed_at = '' ORDER BY id`, nativeID)
+}
+
+func (s *Store) openSessionIDsAcrossDBs(query string, args ...any) []protocol.SessionID {
 	var ids []protocol.SessionID
-	for rows.Next() {
-		var id protocol.SessionID
-		if err := rows.Scan(&id); err != nil {
-			return nil
+	seen := map[protocol.SessionID]struct{}{}
+	dbs := []*sql.DB{s.db}
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		dbs = append(dbs, s.mirrorDB)
+	}
+	for _, db := range dbs {
+		rows, err := db.Query(query, args...)
+		if err != nil {
+			continue
 		}
-		ids = append(ids, id)
+		for rows.Next() {
+			var id protocol.SessionID
+			if err := rows.Scan(&id); err != nil {
+				break
+			}
+			if _, dup := seen[id]; dup {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+		rows.Close()
 	}
 	return ids
 }

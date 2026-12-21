@@ -1918,7 +1918,8 @@ func (s *Store) SessionProfileID(sessionID protocol.SessionID) (string, error) {
 		return "", profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
 	}
 	var profileID string
-	err := s.db.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, sessionID).Scan(&profileID)
+	q, _ := s.sessionReadDBLocked(sessionID)
+	err := q.QueryRow(`SELECT profile_id FROM sessions WHERE id = ?`, sessionID).Scan(&profileID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", profiles.Errorf(profiles.CodeNotFound, "session %q does not exist", sessionID)
 	}

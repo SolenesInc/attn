@@ -404,7 +404,7 @@ async function main() {
       launchEnv: preflightLaunchEnv,
     });
   }
-  const dbPath = path.join(dataDirForInstance(instance), 'attn.db');
+  const dbPath = path.join(dataDirForInstance(instance), 'home.db');
   matrixRun = { shard, results: [], active: null };
   const { results } = matrixRun;
   writeMatrixResults({ complete: false });

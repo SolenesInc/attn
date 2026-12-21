@@ -150,11 +150,11 @@ func CheckSchema(dbPath string) error {
 	if dbPath == ":memory:" {
 		return nil
 	}
-	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("checking the database at %s: %w", dbPath, err)
+	resolved, ok, err := checkSchemaPath(dbPath)
+	if err != nil || !ok {
+		return err
 	}
+	dbPath = resolved
 	absolute, err := filepath.Abs(dbPath)
 	if err != nil {
 		return err

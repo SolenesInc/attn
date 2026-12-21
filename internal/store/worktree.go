@@ -121,7 +121,7 @@ func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 		return false
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.machineSQL().Begin()
 	if err != nil {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
@@ -144,13 +144,14 @@ func (s *Store) AddWorktree(wt *Worktree, facts ...BusEvent) bool {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
 	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
-		log.Printf("[store] add worktree %s: %v", wt.Path, err)
-		return false
-	}
 	if err := tx.Commit(); err != nil {
 		log.Printf("[store] add worktree %s: %v", wt.Path, err)
 		return false
+	}
+	if len(facts) > 0 {
+		if _, err := appendBusEventsWith(s.db, facts, time.Now()); err != nil {
+			log.Printf("[store] add worktree %s facts: %v", wt.Path, err)
+		}
 	}
 	return true
 }
@@ -163,7 +164,7 @@ func (s *Store) GetWorktree(path string) *Worktree {
 		return nil
 	}
 
-	row := s.db.QueryRow(`SELECT `+worktreeColumns+` FROM worktrees WHERE path = ?`, path)
+	row := s.machineSQL().QueryRow(`SELECT `+worktreeColumns+` FROM worktrees WHERE path = ?`, path)
 	wt, err := scanWorktree(row)
 	if err != nil {
 		return nil
@@ -179,23 +180,14 @@ func (s *Store) RemoveWorktree(path string, facts ...BusEvent) bool {
 		return false
 	}
 
-	tx, err := s.db.Begin()
-	if err != nil {
+	if _, err := s.machineSQL().Exec("DELETE FROM worktrees WHERE path = ?", path); err != nil {
 		log.Printf("[store] remove worktree %s: %v", path, err)
 		return false
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec("DELETE FROM worktrees WHERE path = ?", path); err != nil {
-		log.Printf("[store] remove worktree %s: %v", path, err)
-		return false
-	}
-	if _, err := appendBusEventsWith(tx, facts, time.Now()); err != nil {
-		log.Printf("[store] remove worktree %s: %v", path, err)
-		return false
-	}
-	if err := tx.Commit(); err != nil {
-		log.Printf("[store] remove worktree %s: %v", path, err)
-		return false
+	if len(facts) > 0 {
+		if _, err := appendBusEventsWith(s.db, facts, time.Now()); err != nil {
+			log.Printf("[store] remove worktree %s facts: %v", path, err)
+		}
 	}
 	return true
 }
@@ -216,7 +208,7 @@ func (s *Store) MonitorWorktreeRepository(mainRepo string) {
 		return
 	}
 
-	s.execLog(`INSERT INTO monitored_worktree_repositories (main_repo) VALUES (?) ON CONFLICT DO NOTHING`, mainRepo)
+	s.execMachineLog(`INSERT INTO monitored_worktree_repositories (main_repo) VALUES (?) ON CONFLICT DO NOTHING`, mainRepo)
 }
 
 func (s *Store) ForgetWorktreeRepository(mainRepo string) {
@@ -227,7 +219,7 @@ func (s *Store) ForgetWorktreeRepository(mainRepo string) {
 		return
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.machineSQL().Begin()
 	if err != nil {
 		log.Printf("[store] forget worktree repository %s: %v", mainRepo, err)
 		return
@@ -258,7 +250,7 @@ func (s *Store) DiscardForgottenWorktreePins(mainRepo string) {
 		return
 	}
 
-	s.execLog(`DELETE FROM forgotten_worktree_pins WHERE main_repo = ?`, mainRepo)
+	s.execMachineLog(`DELETE FROM forgotten_worktree_pins WHERE main_repo = ?`, mainRepo)
 }
 
 func (s *Store) MonitoredWorktreeRepositories() []string {
@@ -269,7 +261,7 @@ func (s *Store) MonitoredWorktreeRepositories() []string {
 		return nil
 	}
 
-	rows, err := s.db.Query(`SELECT main_repo FROM monitored_worktree_repositories ORDER BY main_repo`)
+	rows, err := s.machineSQL().Query(`SELECT main_repo FROM monitored_worktree_repositories ORDER BY main_repo`)
 	if err != nil {
 		return nil
 	}
@@ -294,7 +286,7 @@ func (s *Store) queryWorktrees(query string, args ...interface{}) []*Worktree {
 		return nil
 	}
 
-	rows, err := s.db.Query(query, args...)
+	rows, err := s.machineSQL().Query(query, args...)
 	if err != nil {
 		return nil
 	}
@@ -342,7 +334,7 @@ func (s *Store) ApplyWorktreeInventory(path, branch, head string, detached, prun
 		return
 	}
 
-	s.execLog(`UPDATE worktrees SET branch = ?, head_sha = ?, detached = ?, prunable = ? WHERE path = ?`,
+	s.execMachineLog(`UPDATE worktrees SET branch = ?, head_sha = ?, detached = ?, prunable = ? WHERE path = ?`,
 		branch, head, detached, prunable, path)
 }
 
@@ -358,7 +350,7 @@ func (s *Store) RecordWorktreeObservation(path string, obs WorktreeObservation, 
 	if !obs.LastActivityAt.IsZero() {
 		lastActivity = obs.LastActivityAt.Format(time.RFC3339)
 	}
-	s.execLog(`
+	s.execMachineLog(`
 		UPDATE worktrees SET
 			branch = ?, head_sha = ?, detached = ?, dirty = ?, dirty_files = ?, stashes = ?,
 			unpushed = ?, merged_signal = ?, prunable = ?, last_activity_at = ?,
@@ -377,7 +369,7 @@ func (s *Store) RecordWorktreeRefreshError(path, message string) {
 	if s.db == nil {
 		return
 	}
-	s.execLog(`UPDATE worktrees SET refresh_error = ? WHERE path = ?`, message, path)
+	s.execMachineLog(`UPDATE worktrees SET refresh_error = ? WHERE path = ?`, message, path)
 }
 
 func (s *Store) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason string, at time.Time) {
@@ -392,7 +384,7 @@ func (s *Store) SetWorktreeSweep(path string, status WorktreeSweepStatus, reason
 	if !at.IsZero() {
 		stamp = at.Format(time.RFC3339)
 	}
-	s.execLog(`UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?`,
+	s.execMachineLog(`UPDATE worktrees SET sweep_status = ?, sweep_reason = ?, sweep_at = ? WHERE path = ?`,
 		string(status), reason, stamp, path)
 }
 
@@ -408,7 +400,7 @@ func (s *Store) SetWorktreePin(path string, pinned bool, now time.Time) bool {
 	if pinned {
 		stamp = now.Format(time.RFC3339)
 	}
-	result, err := s.db.Exec(`UPDATE worktrees SET pinned_at = ? WHERE path = ?`, stamp, path)
+	result, err := s.machineSQL().Exec(`UPDATE worktrees SET pinned_at = ? WHERE path = ?`, stamp, path)
 	if err != nil {
 		return false
 	}
@@ -442,7 +434,7 @@ func (s *Store) AppendWorktreeSweepLog(entry WorktreeSweepLogEntry, now time.Tim
 	if at == "" {
 		at = now.Format(time.RFC3339Nano)
 	}
-	s.execLog(`
+	s.execMachineLog(`
 		INSERT OR REPLACE INTO worktree_sweep_log (id, path, main_repo, branch, action, reason, at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		id, entry.Path, entry.MainRepo, entry.Branch, entry.Action, entry.Reason, at)
@@ -465,11 +457,11 @@ func (s *Store) WorktreeSweepLog(mainRepo string, limit int) ([]WorktreeSweepLog
 	}
 
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM worktree_sweep_log`+where, args...).Scan(&total); err != nil {
+	if err := s.machineSQL().QueryRow(`SELECT COUNT(*) FROM worktree_sweep_log`+where, args...).Scan(&total); err != nil {
 		return nil, 0
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.machineSQL().Query(`
 		SELECT id, path, main_repo, branch, action, reason, at
 		FROM worktree_sweep_log`+where+`
 		ORDER BY at DESC, id DESC LIMIT ?`, append(args, limit)...)
@@ -510,7 +502,7 @@ func (s *Store) SetRepoIntegrationBranch(mainRepo, branch, source string, now ti
 		return
 	}
 
-	s.execLog(`
+	s.execMachineLog(`
 		INSERT OR REPLACE INTO repo_integration_branches (main_repo, branch, source, resolved_at)
 		VALUES (?, ?, ?, ?)`,
 		mainRepo, branch, source, now.Format(time.RFC3339))
@@ -525,7 +517,7 @@ func (s *Store) RepoIntegrationBranch(mainRepo string) *RepoIntegrationBranch {
 	}
 
 	var record RepoIntegrationBranch
-	err := s.db.QueryRow(`
+	err := s.machineSQL().QueryRow(`
 		SELECT main_repo, branch, source, resolved_at
 		FROM repo_integration_branches WHERE main_repo = ?`, mainRepo).Scan(
 		&record.MainRepo, &record.Branch, &record.Source, &record.ResolvedAt)
@@ -582,7 +574,7 @@ func (s *Store) RecordRepoMergedBranches(mainRepo string, branches []MergedBranc
 		if branch.Branch == "" {
 			continue
 		}
-		s.execLog(`
+		s.execMachineLog(`
 			INSERT OR REPLACE INTO repo_merged_branches (main_repo, branch, merged_at, number, url, head_sha, observed_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			mainRepo, branch.Branch, branch.MergedAt, branch.Number, branch.URL, branch.HeadSHA, stamp)
@@ -597,7 +589,7 @@ func (s *Store) RepoMergedBranches(mainRepo string) map[string]MergedBranch {
 		return nil
 	}
 
-	rows, err := s.db.Query(`
+	rows, err := s.machineSQL().Query(`
 		SELECT branch, merged_at, number, url, head_sha
 		FROM repo_merged_branches WHERE main_repo = ?`, mainRepo)
 	if err != nil {

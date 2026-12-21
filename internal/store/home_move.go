@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/victorarias/attn/internal/setting"
 )
-
-var machineTables = []string{"worktrees", "monitored_worktree_repositories", "forgotten_worktree_pins", "repo_integration_branches", "repo_merged_branches", "worktree_sweep_log", "saved_checkouts", "adapter_terminals", "supervised_parks"}
 
 var ErrFenced = errors.New("the home is moving; this database takes no writes until the move ends")
 
@@ -56,9 +53,12 @@ type MovedHome struct {
 	Logf          func(string, ...any) `json:"-"`
 }
 
-var notTheListThatMovesWithThePlugins = "key != '" + setting.DisabledPlugins.Key + "'"
+type attachedDB struct {
+	alias string
+	path  string
+}
 
-func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, keychainOf string) error {
+func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, targetOwnHomeDB, targetMirrorDB, out, keychainOf string) error {
 	if m.HomeTransport != "ssh" && m.HomeTransport != TransportReverse {
 		return fmt.Errorf("the old home cannot be reached as %q", m.HomeTransport)
 	}
@@ -68,7 +68,16 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 	if err := copySnapshot(snapshot, out); err != nil {
 		return err
 	}
-	return rewriteAttached(ctx, out, machineDB, "machine", func(tx *sql.Tx) error {
+	var attachments []attachedDB
+	hasOwnHome := targetOwnHomeDB != "" && fileExists(targetOwnHomeDB)
+	hasMirror := targetMirrorDB != "" && fileExists(targetMirrorDB)
+	if hasOwnHome {
+		attachments = append(attachments, attachedDB{alias: "target_home", path: targetOwnHomeDB})
+	}
+	if hasMirror {
+		attachments = append(attachments, attachedDB{alias: "target_mirror", path: targetMirrorDB})
+	}
+	return rewriteWithAttachments(ctx, out, attachments, func(tx *sql.Tx) error {
 		var self string
 		if err := tx.QueryRow(`SELECT id FROM main.machines WHERE transport = 'self'`).Scan(&self); err != nil {
 			return fmt.Errorf("the snapshot names no home machine: %w", err)
@@ -87,37 +96,28 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 		if err := outpostWriteResult(m.Target, result, err); err != nil {
 			return fmt.Errorf("the home has no row for the target: %w", err)
 		}
-		for _, table := range slices.Backward(machineTables) {
-			if _, err := tx.Exec(`DELETE FROM main.` + table); err != nil {
-				return err
+		if hasMirror {
+			for _, statement := range []string{
+				`DELETE FROM main.session_runtime WHERE session_id IN (SELECT session_id FROM target_mirror.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1))`,
+				`INSERT INTO main.session_runtime SELECT * FROM target_mirror.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1)`,
+			} {
+				if _, err := tx.Exec(statement, m.Target); err != nil {
+					return fmt.Errorf("%s: %w", statement, err)
+				}
 			}
 		}
-		for _, table := range machineTables {
-			if _, err := tx.Exec(`INSERT INTO main.` + table + ` SELECT * FROM machine.` + table); err != nil {
-				return fmt.Errorf("keep this machine's %s: %w", table, err)
-			}
-		}
-		for _, statement := range []string{
-			`DELETE FROM main.session_runtime WHERE session_id IN (SELECT session_id FROM machine.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1))`,
-			`INSERT INTO main.session_runtime SELECT * FROM machine.session_runtime WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1)`,
-			`UPDATE main.session_runtime SET home_id = '' WHERE session_id IN (SELECT id FROM main.sessions WHERE host = ?1)`,
-			`DELETE FROM main.settings WHERE NOT attn_home_setting(key) AND ` + notTheListThatMovesWithThePlugins,
-			`INSERT INTO main.settings SELECT * FROM machine.settings WHERE copied_from = '' AND NOT attn_home_setting(key) AND ` + notTheListThatMovesWithThePlugins,
-			`DELETE FROM main.outpost_outbox`,
-		} {
-			if _, err := tx.Exec(statement, m.Target); err != nil {
-				return fmt.Errorf("%s: %w", statement, err)
-			}
+		if _, err := tx.Exec(`DELETE FROM main.outpost_outbox`); err != nil {
+			return fmt.Errorf("clear outpost_outbox: %w", err)
 		}
 		if err := moveHomeHeldViews(tx, m.Home, m.Target); err != nil {
 			return err
 		}
-		if m.TargetStream != "" {
+		if m.TargetStream != "" && hasOwnHome {
 			for _, statement := range []string{
-				`INSERT INTO main.analytics_builds (build) SELECT build FROM machine.analytics_builds WHERE id IN (SELECT build_id FROM machine.analytics_outbox WHERE sent_at IS NULL) ON CONFLICT(build) DO NOTHING`,
+				`INSERT INTO main.analytics_builds (build) SELECT build FROM target_home.analytics_builds WHERE id IN (SELECT build_id FROM target_home.analytics_outbox WHERE sent_at IS NULL) ON CONFLICT(build) DO NOTHING`,
 				`INSERT INTO main.analytics_outbox (stream, seq, at, record, build_id)
 					SELECT o.stream || ?1, o.seq, o.at, json_set(o.record, '$.stream', o.stream || ?1), (SELECT id FROM main.analytics_builds WHERE build = b.build)
-					FROM machine.analytics_outbox o LEFT JOIN machine.analytics_builds b ON b.id = o.build_id
+					FROM target_home.analytics_outbox o LEFT JOIN target_home.analytics_builds b ON b.id = o.build_id
 					WHERE o.sent_at IS NULL ORDER BY o.id
 					ON CONFLICT(stream, seq) DO NOTHING`,
 			} {
@@ -146,36 +146,23 @@ func BuildMovedHome(ctx context.Context, m MovedHome, snapshot, machineDB, out, 
 	})
 }
 
-func BuildMovedOutpost(ctx context.Context, snapshot, out, homeID, machineID string) error {
-	if err := os.Remove(out); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	fresh, err := NewWithDB(out)
+func BuildMovedOutpost(ctx context.Context, snapshot, outMirror, homeID, machineID string) error {
+	removeSQLiteFiles(outMirror)
+	fresh, err := openMirrorDB(outMirror, nil)
 	if err != nil {
 		return err
 	}
 	if err := fresh.Close(); err != nil {
 		return err
 	}
-	return rewriteAttached(ctx, out, snapshot, "home", func(tx *sql.Tx) error {
-		for _, table := range machineTables {
-			if _, err := tx.Exec(`DELETE FROM main.` + table + `; `); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(`INSERT INTO main.` + table + ` SELECT * FROM home.` + table); err != nil {
-				return fmt.Errorf("keep this machine's %s: %w", table, err)
-			}
-		}
+	return rewriteWithAttachments(ctx, outMirror, []attachedDB{{alias: "home", path: snapshot}}, func(tx *sql.Tx) error {
 		for _, statement := range []string{
-			`UPDATE main.machines SET id = ?1 WHERE transport = 'self'`,
+			`INSERT OR REPLACE INTO main.mirror_meta (singleton, home_id) VALUES (1, ?2)`,
 			`INSERT INTO main.sessions SELECT * FROM home.sessions WHERE host = ?1 AND closed_at = ''`,
-			`UPDATE main.sessions SET copied_from = ?2`,
 			`INSERT INTO main.terminal_bindings SELECT * FROM home.terminal_bindings WHERE session_id IN (SELECT id FROM main.sessions)`,
 			`INSERT INTO main.session_runtime SELECT * FROM home.session_runtime WHERE session_id IN (SELECT id FROM main.sessions)`,
-			`UPDATE main.session_runtime SET home_id = ?2`,
-			`DELETE FROM main.settings`,
-			`INSERT INTO main.settings SELECT * FROM home.settings WHERE copied_from = '' AND ` + notTheListThatMovesWithThePlugins,
-			`UPDATE main.settings SET copied_from = ?2 WHERE attn_home_setting(key)`,
+			`INSERT INTO main.settings SELECT key, value FROM home.settings WHERE attn_home_setting(key)`,
+			`INSERT INTO main.approval_rules SELECT * FROM home.approval_rules`,
 		} {
 			if _, err := tx.Exec(statement, machineID, homeID); err != nil {
 				return fmt.Errorf("%s: %w", statement, err)
@@ -205,7 +192,7 @@ func copySnapshot(from, to string) error {
 	return err
 }
 
-func rewriteAttached(ctx context.Context, path, other, name string, rewrite func(*sql.Tx) error) error {
+func rewriteWithAttachments(ctx context.Context, path string, attachments []attachedDB, rewrite func(*sql.Tx) error) error {
 	db, _ := connectSQLite(path)
 	defer db.Close()
 	conn, err := db.Conn(ctx)
@@ -213,14 +200,14 @@ func rewriteAttached(ctx context.Context, path, other, name string, rewrite func
 		return err
 	}
 	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS `+name, "file:"+other+"?mode=ro"); err != nil {
-		return fmt.Errorf("attach %s: %w", other, err)
+	for _, a := range attachments {
+		if _, err := conn.ExecContext(ctx, `ATTACH DATABASE ? AS `+a.alias, "file:"+a.path+"?mode=ro"); err != nil {
+			return fmt.Errorf("attach %s: %w", a.path, err)
+		}
+		alias := a.alias
+		defer conn.ExecContext(context.Background(), `DETACH DATABASE `+alias)
 	}
-	defer conn.ExecContext(context.Background(), `DETACH DATABASE `+name)
 	if _, err := conn.ExecContext(ctx, `PRAGMA main.secure_delete = ON`); err != nil {
-		return err
-	}
-	if err := conn.Raw(func(raw any) error { raw.(*sqliteConnection).writesCopies = true; return nil }); err != nil {
 		return err
 	}
 	tx, err := conn.BeginTx(ctx, nil)

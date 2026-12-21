@@ -331,7 +331,7 @@ func nonProductionInstance() string {
 	if dir := filepath.Clean(filepath.Dir(SocketPath())); dir != production {
 		return "data folder " + dir
 	}
-	if db := filepath.Clean(DBPath()); db != filepath.Join(production, "attn.db") {
+	if db := filepath.Clean(DBPath()); db != filepath.Join(production, "home.db") {
 		return "database " + db
 	}
 	return ""
@@ -388,7 +388,7 @@ func DBPath() string {
 		return configPath
 	}
 
-	return filepath.Join(attnDir(), "attn.db")
+	return filepath.Join(attnDir(), "home.db")
 }
 
 func SocketPath() string {
@@ -436,7 +436,7 @@ func validateDaemonDatabaseIsolation(socketPath string) error {
 	if err != nil {
 		return fmt.Errorf("resolve daemon DB path: %w", err)
 	}
-	defaultDBPath, err := comparableDaemonIsolationPath(filepath.Join(instanceDataDir, "attn.db"))
+	defaultDBPath, err := comparableDaemonIsolationPath(filepath.Join(instanceDataDir, "home.db"))
 	if err != nil {
 		return fmt.Errorf("resolve instance DB path: %w", err)
 	}

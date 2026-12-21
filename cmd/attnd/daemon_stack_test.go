@@ -24,8 +24,8 @@ func TestADaemonWhoseSocketLeavesItsDataDirNeedsItsOwnDatabase(t *testing.T) {
 		refused bool
 	}{
 		{name: "the data dir's database", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(foreign, "attn.sock")}, refused: true},
-		{name: "a relative path naming the data dir's database", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(foreign, "attn.sock"), "ATTN_DB_PATH=attn.db"}, refused: true},
-		{name: "a database of its own", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(foreign, "attn.sock"), "ATTN_DB_PATH=" + filepath.Join(foreign, "attn.db")}},
+		{name: "a relative path naming the data dir's database", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(foreign, "attn.sock"), "ATTN_DB_PATH=home.db"}, refused: true},
+		{name: "a database of its own", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(foreign, "attn.sock"), "ATTN_DB_PATH=" + filepath.Join(foreign, "home.db")}},
 		{name: "a socket inside the data dir", env: []string{"ATTN_SOCKET_PATH=" + filepath.Join(s.Dir, "custom.sock")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -51,7 +51,7 @@ func TestASessionMayStartADaemonOnItsHomeOnlyFromThatHomesBinary(t *testing.T) {
 	elsewhere := "/elsewhere/bin/attn"
 	otherHome := canonicalPath(t, t.TempDir())
 	partHome := filepath.Join(home, "part-home")
-	beside := filepath.Join(home, "beside", "attn.db")
+	beside := filepath.Join(home, "beside", "home.db")
 	for _, dir := range []string{partHome, filepath.Dir(beside)} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -80,8 +80,8 @@ func TestASessionMayStartADaemonOnItsHomeOnlyFromThatHomesBinary(t *testing.T) {
 		},
 		{
 			name:    "the home's binary with only the data dir moved out",
-			env:     session(partHome, binary, "ATTN_DATA_DIR="+filepath.Dir(beside), "ATTN_SOCKET_PATH="+inPart("attn.sock"), "ATTN_DB_PATH="+inPart("attn.db")),
-			refusal: []string{"ATTN_DATA_DIR=" + filepath.Dir(beside) + " (outside)", "ATTN_DB_PATH=" + inPart("attn.db") + " (inside)", "instance-env"},
+			env:     session(partHome, binary, "ATTN_DATA_DIR="+filepath.Dir(beside), "ATTN_SOCKET_PATH="+inPart("attn.sock"), "ATTN_DB_PATH="+inPart("home.db")),
+			refusal: []string{"ATTN_DATA_DIR=" + filepath.Dir(beside) + " (outside)", "ATTN_DB_PATH=" + inPart("home.db") + " (inside)", "instance-env"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

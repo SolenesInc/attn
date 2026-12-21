@@ -376,7 +376,7 @@ func TestChiefSetupThatCannotMoveTheHomeLeavesTheNotebookFolderAndTheChiefAsThey
 
 func execOnWorldDB(t *testing.T, dir, statement string, args ...any) {
 	t.Helper()
-	db, err := sql.Open("sqlite3", filepath.Join(dir, "attn.db"))
+	db, err := sql.Open("sqlite3", filepath.Join(dir, "home.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

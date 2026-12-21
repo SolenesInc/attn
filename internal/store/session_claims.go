@@ -29,7 +29,7 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 		}
 		return claims, nil
 	}
-	rows, err := s.db.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, s.copied_from != '', COALESCE(r.live, 0), l.session_id IS NOT NULL
+	rows, err := s.db.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, s.host, COALESCE(r.live, 0), l.session_id IS NOT NULL
 		FROM sessions s
 		LEFT JOIN session_runtime r ON r.session_id = s.id
 		LEFT JOIN session_launches l ON l.session_id = s.id
@@ -45,13 +45,12 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 		var labels SessionLabels
 		var agent protocol.SessionAgent
 		var directory, intent string
-		var copied bool
-		if err := rows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &copied, &claim.RuntimeLive, &claim.HasLaunch); err != nil {
+		if err := rows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.Host, &claim.RuntimeLive, &claim.HasLaunch); err != nil {
 			return nil, err
 		}
 		claim.Open = true
 		claim.LaunchIntent = decodesLaunchIntent(intent)
-		if copied || claim.Host == s.MachineID() {
+		if claim.Host == s.MachineID() {
 			claim.Host = ""
 		}
 		claim.Label = labels.shown(claim.ID, directory, agent)
@@ -60,6 +59,36 @@ func (s *Store) SessionClaims() ([]SessionClaim, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
+	}
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		mRows, err := s.mirrorDB.Query(`SELECT s.id, s.kind, s.user_label, COALESCE(r.harness_title, ''), s.agent, s.directory, s.launch_intent, COALESCE(r.live, 0)
+			FROM sessions s
+			LEFT JOIN session_runtime r ON r.session_id = s.id
+			WHERE s.closed_at = ''`)
+		if err != nil {
+			return nil, err
+		}
+		defer mRows.Close()
+		for mRows.Next() {
+			var claim SessionClaim
+			var labels SessionLabels
+			var agent protocol.SessionAgent
+			var directory, intent string
+			if err := mRows.Scan(&claim.ID, &claim.Kind, &labels.UserLabel, &labels.HarnessTitle, &agent, &directory, &intent, &claim.RuntimeLive); err != nil {
+				return nil, err
+			}
+			if _, exists := byID[claim.ID]; exists {
+				continue
+			}
+			claim.Open = true
+			claim.LaunchIntent = decodesLaunchIntent(intent)
+			claim.Label = labels.shown(claim.ID, directory, agent)
+			byID[claim.ID] = len(claims)
+			claims = append(claims, claim)
+		}
+		if err := mRows.Err(); err != nil {
+			return nil, err
+		}
 	}
 	reserved, err := s.db.Query(`SELECT DISTINCT session_id FROM delegation_operations WHERE session_id != '' AND state IN ('accepted', 'preparing')`)
 	if err != nil {

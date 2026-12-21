@@ -45,7 +45,7 @@ func ValidateInstanceRouting() error {
 	}{
 		{"ATTN_DATA_DIR", "", DataDir(), instanceDir, true},
 		{"ATTN_SOCKET_PATH", "socket_path", SocketPath(), filepath.Join(instanceDir, "attn.sock"), true},
-		{"ATTN_DB_PATH", "db_path", DBPath(), filepath.Join(instanceDir, "attn.db"), true},
+		{"ATTN_DB_PATH", "db_path", DBPath(), filepath.Join(instanceDir, "home.db"), true},
 		{"ATTN_CONFIG_PATH", "", ConfigPath(), filepath.Join(instanceDir, "config.json"), true},
 		{"ATTN_PLUGIN_DIR", "", PluginDir(), filepath.Join(instanceDir, "plugins"), true},
 		{"ATTN_WS_PORT", "", WSPort(), instancePort, false},

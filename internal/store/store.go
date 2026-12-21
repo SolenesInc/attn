@@ -29,8 +29,14 @@ type Store struct {
 	copiedSessionSeq map[string]int
 	mu               sync.RWMutex
 	db               *sql.DB
+	machineDB        *sql.DB
+	mirrorDB         *sql.DB
 	dbPath           string
 	machineID        string
+	hasMirror        atomic.Bool
+	mirrorHomeID     string
+	mirroredSessions map[protocol.SessionID]bool
+	mirroredRuntimes map[protocol.SessionID]bool
 
 	durable bool
 
@@ -120,30 +126,151 @@ func (i LaunchIntent) Switched(to ChatHarness) LaunchIntent {
 }
 
 func New() *Store {
-	db, writes, _, err := openUpgradedDB(":memory:")
+	db, machineDB, mirrorDB, writes, _, err := openUpgradedStore(":memory:")
 	if err != nil {
 		return newMapBackedStore()
 	}
-	s, err := newDBStore(db, writes, "", false)
+	s, err := newDBStore(db, machineDB, mirrorDB, writes, "", false)
 	if err != nil {
 		return newMapBackedStore()
 	}
 	return s
 }
 
-func newDBStore(db *sql.DB, writes *tableWrites, dbPath string, durable bool) (*Store, error) {
+func newDBStore(db, machineDB, mirrorDB *sql.DB, writes *tableWrites, dbPath string, durable bool) (*Store, error) {
+	closeAll := func() {
+		if mirrorDB != nil {
+			_ = mirrorDB.Close()
+		}
+		if machineDB != nil && machineDB != db {
+			_ = machineDB.Close()
+		}
+		_ = db.Close()
+	}
 	settings, copies, err := readSettings(db)
 	if err != nil {
-		db.Close()
+		closeAll()
 		return nil, err
 	}
-	machineID, err := readSelfMachineID(db)
-	if err != nil {
-		db.Close()
-		return nil, err
+	if machineDB != nil {
+		machineSettings, err := readMachineSettings(machineDB)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		for key, value := range machineSettings {
+			settings[key] = value
+		}
 	}
-	s := &Store{db: db, dbPath: dbPath, machineID: machineID, durable: durable, settings: settings, settingCopies: copies, writes: writes, copiedSessionSeq: make(map[string]int)}
+	var machineID string
+	if machineDB != nil {
+		ident, ok, err := readMachineIdentity(machineDB)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		if ok {
+			machineID = ident.id
+		}
+	}
+	if machineID == "" {
+		machineID, err = readSelfMachineID(db)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+	}
+	s := &Store{
+		db:               db,
+		machineDB:        machineDB,
+		mirrorDB:         mirrorDB,
+		dbPath:           dbPath,
+		machineID:        machineID,
+		durable:          durable,
+		settings:         settings,
+		settingCopies:    copies,
+		writes:           writes,
+		copiedSessionSeq: make(map[string]int),
+		mirroredSessions: make(map[protocol.SessionID]bool),
+		mirroredRuntimes: make(map[protocol.SessionID]bool),
+	}
+	if mirrorDB != nil {
+		if err := s.reloadMirrorStateLocked(); err != nil {
+			closeAll()
+			return nil, err
+		}
+	}
 	return s, nil
+}
+
+func (s *Store) machineSQL() *sql.DB {
+	if s.machineDB != nil {
+		return s.machineDB
+	}
+	return s.db
+}
+
+func (s *Store) ensureMirrorDBLocked() (*sql.DB, error) {
+	if s.mirrorDB != nil {
+		return s.mirrorDB, nil
+	}
+	path := ":memory:"
+	if s.durable && s.dbPath != "" && s.dbPath != ":memory:" {
+		path = MirrorDBPath(s.dbPath)
+	}
+	db, err := openMirrorDB(path, s.writes)
+	if err != nil {
+		return nil, err
+	}
+	s.mirrorDB = db
+	return db, nil
+}
+
+func (s *Store) isMirroredSessionLocked(id protocol.SessionID) bool {
+	return s.hasMirror.Load() && s.mirroredSessions[id]
+}
+
+func (s *Store) hasMirroredRuntimeLocked(id protocol.SessionID) bool {
+	return s.hasMirror.Load() && (s.mirroredSessions[id] || s.mirroredRuntimes[id])
+}
+
+func (s *Store) sessionReadDBLocked(id protocol.SessionID) (*sql.DB, bool) {
+	if s.isMirroredSessionLocked(id) && s.mirrorDB != nil {
+		return s.mirrorDB, true
+	}
+	return s.db, false
+}
+
+func (s *Store) runtimeReadDBLocked(id protocol.SessionID) (*sql.DB, bool) {
+	if s.hasMirroredRuntimeLocked(id) && s.mirrorDB != nil {
+		return s.mirrorDB, true
+	}
+	return s.db, false
+}
+
+func (s *Store) reloadMirrorStateLocked() error {
+	state, err := loadMirrorState(s.mirrorDB)
+	if err != nil {
+		return err
+	}
+	s.mirrorHomeID = state.homeID
+	s.mirroredSessions = state.sessions
+	s.mirroredRuntimes = state.runtimeSessions
+	s.hasMirror.Store(state.hasData)
+	copies := make(map[string]map[string]string)
+	if state.homeID != "" && len(state.settings) > 0 {
+		copies[state.homeID] = state.settings
+	}
+	s.settingCopies = copies
+	return nil
+}
+
+func (s *Store) hasMirroredSettingLocked(key string) bool {
+	if s.mirrorHomeID == "" {
+		return false
+	}
+	_, ok := s.settingCopies[s.mirrorHomeID][key]
+	return ok
 }
 
 func newMapBackedStore() *Store {
@@ -219,20 +346,20 @@ func NewWithDB(dbPath string) (*Store, error) {
 }
 
 func Open(dbPath string) (*Store, SchemaUpgrade, error) {
-	db, writes, upgrade, err := openUpgradedDB(dbPath)
+	db, machineDB, mirrorDB, writes, upgrade, err := openUpgradedStore(dbPath)
 	if err != nil {
 		return nil, upgrade, err
 	}
-	store, err := newDBStore(db, writes, dbPath, true)
+	store, err := newDBStore(db, machineDB, mirrorDB, writes, dbPath, true)
 	return store, upgrade, err
 }
 
 func OpenCurrent(dbPath string) (*Store, error) {
-	db, writes, err := openCurrentDB(dbPath)
+	db, machineDB, mirrorDB, writes, err := openCurrentStore(dbPath)
 	if err != nil {
 		return nil, err
 	}
-	return newDBStore(db, writes, dbPath, true)
+	return newDBStore(db, machineDB, mirrorDB, writes, dbPath, true)
 }
 
 func (s *Store) DatabasePath() string {
@@ -248,10 +375,24 @@ func (s *Store) execLog(query string, args ...interface{}) {
 	}
 }
 
+func (s *Store) execMachineLog(query string, args ...interface{}) {
+	if _, err := s.machineSQL().Exec(query, args...); err != nil {
+		log.Printf("[store] machine exec error: %v (query: %.50s...)", err, query)
+	}
+}
+
 func (s *Store) Close() error {
 	if s.db != nil {
 		s.flushSessionCosts()
-		return s.db.Close()
+		var err error
+		if s.mirrorDB != nil {
+			err = errors.Join(err, s.mirrorDB.Close())
+		}
+		if s.machineDB != nil && s.machineDB != s.db {
+			err = errors.Join(err, s.machineDB.Close())
+		}
+		err = errors.Join(err, s.db.Close())
+		return err
 	}
 	return nil
 }
@@ -417,14 +558,15 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 	var session protocol.Session
 	var labels SessionLabels
 	var stateSince, stateUpdatedAt, lastSeen string
-	var turnOpenedAt, turnSettledAt, turnSnoozedUntil, turnAgentAt, succeeds, host, copiedFrom string
+	var turnOpenedAt, turnSettledAt, turnSnoozedUntil, turnAgentAt, succeeds, host string
 	var isWorktree, priority, commandTerminal int
 	var conversationStarted bool
 	var contextWindowCap int
 	var branch, mainRepo, repository, repositoryOrigin, parentSessionID, activity, activityAt, lastModelRequestAt sql.NullString
 
-	err := s.db.QueryRow(`
-		SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, copied_from, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
+	q, copied := s.sessionReadDBLocked(id)
+	err := q.QueryRow(`
+		SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 		FROM sessions_with_runtime WHERE id = ? AND closed_at = ''`, id).Scan(
 		&session.ID,
 		&labels.UserLabel,
@@ -454,7 +596,6 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 		&succeeds,
 		&priority,
 		&host,
-		&copiedFrom,
 		&commandTerminal,
 		&conversationStarted,
 	)
@@ -515,7 +656,6 @@ func (s *Store) openSessionLocked(id protocol.SessionID) (*protocol.Session, boo
 	}
 	session.LastSeen = lastSeen
 
-	copied := copiedFrom != ""
 	if cached {
 		s.sessionRows.putSession(id, gen, &session, copied)
 	}
@@ -544,6 +684,9 @@ func (s *Store) Remove(id protocol.SessionID, closedAskFact ...string) []string 
 		delete(s.agentDriverRuns, id)
 		delete(s.agentMetadata, id)
 		delete(s.sessionCosts, id)
+		return nil
+	}
+	if s.isMirroredSessionLocked(id) {
 		return nil
 	}
 	factName := ""
@@ -639,15 +782,38 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 		return result
 	}
 
+	result := s.queryOpenSessionsLocked(s.db, stateFilter)
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		seen := make(map[protocol.SessionID]bool, len(result))
+		for _, session := range result {
+			seen[session.ID] = true
+		}
+		for _, session := range s.queryOpenSessionsLocked(s.mirrorDB, stateFilter) {
+			if !seen[session.ID] {
+				result = append(result, session)
+			}
+		}
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Label == result[j].Label {
+			return result[i].ID < result[j].ID
+		}
+		return result[i].Label < result[j].Label
+	})
+	return result
+}
+
+func (s *Store) queryOpenSessionsLocked(db *sql.DB, stateFilter string) []*protocol.Session {
 	var rows *sql.Rows
 	var err error
 
 	if stateFilter == "" {
-		rows, err = s.db.Query(`
+		rows, err = db.Query(`
 			SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 			FROM sessions_with_runtime WHERE closed_at = '' ORDER BY id`)
 	} else {
-		rows, err = s.db.Query(`
+		rows, err = db.Query(`
 			SELECT id, user_label, harness_title, agent, kind, directory, profile_id, branch, is_worktree, main_repo, repository, repository_origin, state, state_since, state_updated_at, last_model_request_at, context_window_cap, parent_session_id, activity, activity_at, last_seen, turn_opened_at, turn_settled_at, turn_snoozed_until, turn_agent_at, succeeds, priority, host, command_terminal, (transcript_path != '' OR agent_driver_transcript_path != '')
 			FROM sessions_with_runtime WHERE state = ? AND closed_at = '' ORDER BY id`, stateFilter)
 	}
@@ -755,13 +921,6 @@ func (s *Store) List(stateFilter string) []*protocol.Session {
 
 		result = append(result, &session)
 	}
-
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Label == result[j].Label {
-			return result[i].ID < result[j].ID
-		}
-		return result[i].Label < result[j].Label
-	})
 	return result
 }
 
@@ -829,10 +988,15 @@ func (s *Store) HasSessionInDirectory(directory string) bool {
 
 	var count int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM sessions_with_runtime WHERE directory = ? AND state != ? AND closed_at = ''`, directory, string(protocol.SessionStateIdle)).Scan(&count)
-	if err != nil {
-		return false
+	if err == nil && count > 0 {
+		return true
 	}
-	return count > 0
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		if err := s.mirrorDB.QueryRow(`SELECT COUNT(*) FROM sessions_with_runtime WHERE directory = ? AND state != ? AND closed_at = ''`, directory, string(protocol.SessionStateIdle)).Scan(&count); err == nil && count > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) UpdateSessionLabel(id protocol.SessionID, label string, facts ...BusEvent) error {
@@ -996,7 +1160,8 @@ func (s *Store) LaunchIntent(id protocol.SessionID) (LaunchIntent, bool) {
 	}
 
 	var intentJSON string
-	if err := s.db.QueryRow("SELECT launch_intent FROM sessions WHERE id = ?", id).Scan(&intentJSON); err != nil {
+	q, _ := s.sessionReadDBLocked(id)
+	if err := q.QueryRow("SELECT launch_intent FROM sessions WHERE id = ?", id).Scan(&intentJSON); err != nil {
 		return LaunchIntent{}, false
 	}
 	if strings.TrimSpace(intentJSON) == "" {
@@ -1231,7 +1396,8 @@ func (s *Store) GetAgentMetadata(id protocol.SessionID) string {
 	}
 
 	var metadata string
-	if err := s.db.QueryRow("SELECT agent_metadata FROM sessions_with_runtime WHERE id = ?", id).Scan(&metadata); err != nil {
+	q, _ := s.runtimeReadDBLocked(id)
+	if err := q.QueryRow("SELECT agent_metadata FROM sessions_with_runtime WHERE id = ?", id).Scan(&metadata); err != nil {
 		return ""
 	}
 	return strings.TrimSpace(metadata)
@@ -1262,7 +1428,16 @@ func (s *Store) ListAgentDriverRuns(pluginName string) []ActiveAgentDriverRun {
 		return runs
 	}
 
-	rows, err := s.db.Query(`
+	runs := queryAgentDriverRuns(s.db, pluginName)
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		runs = append(runs, queryAgentDriverRuns(s.mirrorDB, pluginName)...)
+		sort.Slice(runs, func(i, j int) bool { return runs[i].SessionID < runs[j].SessionID })
+	}
+	return runs
+}
+
+func queryAgentDriverRuns(db *sql.DB, pluginName string) []ActiveAgentDriverRun {
+	rows, err := db.Query(`
 		SELECT id, agent_driver_run_id, agent_metadata, agent_driver_report_seq
 		FROM sessions_with_runtime
 		WHERE agent_driver_plugin_name = ? AND agent_driver_run_id <> '' AND closed_at = ''
@@ -1306,7 +1481,16 @@ func (s *Store) ListPluginDriverRuns() []ActiveAgentDriverRun {
 		return runs
 	}
 
-	rows, err := s.db.Query(`
+	runs := queryPluginDriverRuns(s.db)
+	if s.hasMirror.Load() && s.mirrorDB != nil {
+		runs = append(runs, queryPluginDriverRuns(s.mirrorDB)...)
+		sort.Slice(runs, func(i, j int) bool { return runs[i].SessionID < runs[j].SessionID })
+	}
+	return runs
+}
+
+func queryPluginDriverRuns(db *sql.DB) []ActiveAgentDriverRun {
+	rows, err := db.Query(`
 		SELECT id, agent_driver_run_id, agent_metadata, agent_driver_report_seq, agent_driver_plugin_name
 		FROM sessions_with_runtime
 		WHERE agent_driver_plugin_name <> '' AND agent_driver_run_id <> '' AND closed_at = ''
@@ -1337,7 +1521,8 @@ func (s *Store) GetAgentDriverTranscriptPath(id protocol.SessionID) string {
 		return strings.TrimSpace(s.agentDriverTranscripts[id])
 	}
 	var path string
-	if err := s.db.QueryRow(
+	q, _ := s.runtimeReadDBLocked(id)
+	if err := q.QueryRow(
 		"SELECT agent_driver_transcript_path FROM sessions_with_runtime WHERE id = ?", id,
 	).Scan(&path); err != nil {
 		return ""
@@ -1359,7 +1544,8 @@ func (s *Store) GetAgentDriverRun(id protocol.SessionID) AgentDriverReportCursor
 		}
 	}
 	var cursor AgentDriverReportCursor
-	if err := s.db.QueryRow(
+	q, _ := s.runtimeReadDBLocked(id)
+	if err := q.QueryRow(
 		"SELECT agent_driver_plugin_name, agent_driver_run_id, agent_driver_report_seq, agent_driver_route FROM sessions_with_runtime WHERE id = ?",
 		id,
 	).Scan(&cursor.PluginName, &cursor.RunID, &cursor.Seq, &cursor.Route); err != nil {
@@ -2140,6 +2326,22 @@ func (s *Store) SetSettingChecked(key, value string, facts ...BusEvent) error {
 	if s.db == nil {
 		return errors.New("settings database is unavailable")
 	}
+	if s.hasMirroredSettingLocked(key) {
+		return fmt.Errorf("set setting %q: cannot write copied settings row %s", key, key)
+	}
+
+	if s.machineDB != nil && isMachineSetting(key) {
+		if _, err := s.machineDB.Exec(`INSERT OR REPLACE INTO machine_settings (key, value) VALUES (?, ?)`, key, value); err != nil {
+			return fmt.Errorf("set setting %q: %w", key, err)
+		}
+		if len(facts) > 0 {
+			if _, err := appendBusEventsWith(s.db, facts, time.Now()); err != nil {
+				return fmt.Errorf("set setting %q: %w", key, err)
+			}
+		}
+		s.settings[key] = value
+		return nil
+	}
 
 	if len(facts) == 0 {
 		_, err := s.db.Exec(`
@@ -2173,11 +2375,24 @@ func (s *Store) DeleteSetting(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.db == nil {
+	if s.db == nil || s.hasMirroredSettingLocked(key) {
 		return
 	}
 
-	if _, err := s.db.Exec(`DELETE FROM settings WHERE key = ? AND copied_from = ''`, key); err != nil {
+	if s.machineDB != nil && isMachineSetting(key) {
+		if _, err := s.machineDB.Exec(`DELETE FROM machine_settings WHERE key = ?`, key); err != nil {
+			log.Printf("[store] DeleteSetting %q: %v", key, err)
+			return
+		}
+		delete(s.settings, key)
+		return
+	}
+
+	query := `DELETE FROM settings WHERE key = ?`
+	if s.machineDB == nil {
+		query += ` AND copied_from = ''`
+	}
+	if _, err := s.db.Exec(query, key); err != nil {
 		log.Printf("[store] DeleteSetting %q: %v", key, err)
 		return
 	}

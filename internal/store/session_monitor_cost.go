@@ -31,7 +31,8 @@ func (s *Store) liveSessionCost(sessionID protocol.SessionID) (*sessionCostEntry
 		return entry, true, nil
 	}
 	var raw, closedAt string
-	if err := s.db.QueryRow(`SELECT r.session_cost_json, COALESCE(s.closed_at, 'closed')
+	targetDB, _ := s.runtimeReadDBLocked(sessionID)
+	if err := targetDB.QueryRow(`SELECT r.session_cost_json, COALESCE(s.closed_at, 'closed')
 		FROM session_runtime r LEFT JOIN sessions s ON s.id = r.session_id WHERE r.session_id = ?
 		UNION ALL SELECT '', closed_at FROM sessions WHERE id = ? AND NOT EXISTS (SELECT 1 FROM session_runtime WHERE session_id = ?)`, sessionID, sessionID, sessionID).Scan(&raw, &closedAt); err != nil {
 		return nil, false, err
@@ -62,7 +63,14 @@ func (s *Store) writeSessionCost(sessionID protocol.SessionID, state sessioncost
 	if err != nil {
 		return fmt.Errorf("encode session cost for %s: %w", sessionID, err)
 	}
-	_, err = s.db.Exec(upsertRuntimeCost+" AND closed_at = ''"+onRuntimeCostConflict, sessionID, string(encoded), sessionID)
+	targetDB, mirrored := s.sessionReadDBLocked(sessionID)
+	res, err := targetDB.Exec(upsertRuntimeCost+" AND closed_at = ''"+onRuntimeCostConflict, sessionID, string(encoded), sessionID)
+	if err == nil && mirrored {
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.mirroredRuntimes[sessionID] = true
+			s.hasMirror.Store(true)
+		}
+	}
 	return err
 }
 
@@ -173,25 +181,36 @@ func (s *Store) SessionCostUsages(sessionIDs []protocol.SessionID) (map[protocol
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query("SELECT id, session_cost_json FROM sessions_with_runtime WHERE id IN (SELECT value FROM json_each(?))", string(ids))
-	if err != nil {
-		return nil, fmt.Errorf("read session costs: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id protocol.SessionID
-		var raw string
-		if err := rows.Scan(&id, &raw); err != nil {
-			return nil, fmt.Errorf("read session costs: %w", err)
-		}
-		state, err := decodeSessionMonitorCost(raw)
+	readUsages := func(db *sql.DB) error {
+		rows, err := db.Query("SELECT id, session_cost_json FROM sessions_with_runtime WHERE id IN (SELECT value FROM json_each(?))", string(ids))
 		if err != nil {
-			log.Printf("[store] session cost: decoding %s: %v", id, err)
-			continue
+			return fmt.Errorf("read session costs: %w", err)
 		}
-		usages[id] = state.Usage()
+		defer rows.Close()
+		for rows.Next() {
+			var id protocol.SessionID
+			var raw string
+			if err := rows.Scan(&id, &raw); err != nil {
+				return fmt.Errorf("read session costs: %w", err)
+			}
+			state, err := decodeSessionMonitorCost(raw)
+			if err != nil {
+				log.Printf("[store] session cost: decoding %s: %v", id, err)
+				continue
+			}
+			usages[id] = state.Usage()
+		}
+		return rows.Err()
 	}
-	return usages, rows.Err()
+	if err := readUsages(s.db); err != nil {
+		return nil, err
+	}
+	if s.hasMirror.Load() && s.mirrorDB != nil && len(usages) < len(sessionIDs) {
+		if err := readUsages(s.mirrorDB); err != nil {
+			return nil, err
+		}
+	}
+	return usages, nil
 }
 
 func (s *Store) ApplySessionCostSnapshot(sessionID protocol.SessionID, state sessioncost.Checkpoint, durable bool) error {
