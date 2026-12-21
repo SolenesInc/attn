@@ -33,6 +33,19 @@ struct Act {
 }
 
 fn started(mut initial: InitialStateMessage, screen: &str) -> World {
+    let expected_turns = initial
+        .sessions
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .filter(|s| {
+            s.turn_owed == Some(true)
+                && s.turn_snoozed_until.is_none()
+                && s.automations_queue != Some(true)
+                && s.crew_member.is_none()
+                && s.bot.is_none()
+        })
+        .count();
     let settings = initial.settings.get_or_insert_with(Default::default);
     settings.insert("modules_enabled".into(), "true".into());
     settings.insert("queue_mode_enabled".into(), "true".into());
@@ -58,7 +71,11 @@ fn started(mut initial: InitialStateMessage, screen: &str) -> World {
     let mut world = world;
     let module = !screen.is_empty();
     world.settle_until("the sidebar draws its queue", |world| {
-        has(world, "module.sidebar") == module && has(world, "sidebar.queue")
+        has(world, "module.sidebar") == module
+            && has(world, "sidebar.queue")
+            && rows(world)
+                .as_array()
+                .is_some_and(|listed| listed.len() >= expected_turns)
     });
     world
 }
