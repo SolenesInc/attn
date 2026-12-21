@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use attn_ui::Tokens;
-use attn_ui::blocks::{Actions, Block, Choices, Field, List, Notice, Prose, Status};
+use attn_ui::blocks::{Actions, Block, Choices, Disclosure, Field, List, Notice, Prose, Status};
 use attn_ui::system::{Button, Check, Choice, FieldState, ListRow, Look, Tone, line_box, tag};
 use rune::{El, TextEdit, Tx};
 use rune_kit::TextInput;
@@ -11,7 +11,7 @@ use crate::browser::chrome::{self, ChromeProfile, Copied, Site};
 
 const KEY: &str = "settings.chromium.import";
 const FILTER: &str = "settings.chromium.import.filter";
-const SITES_AT_MOST: f32 = 320.0;
+const SITES_AT_MOST: f32 = 240.0;
 
 /// The imports from Chrome a person started, by the attn profile they import into.
 #[derive(Default)]
@@ -27,8 +27,51 @@ struct Import {
     filter: TextEdit,
     trackers_shown: bool,
     importing: bool,
-    imported: Vec<Copied>,
+    result: Option<Imported>,
+    unseen: bool,
     refused: Option<String>,
+}
+
+/// How the sites of an import fared, those that did not come over whole first.
+struct Imported {
+    sites: Vec<Copied>,
+    details: bool,
+}
+
+impl Imported {
+    fn new(mut sites: Vec<Copied>) -> Imported {
+        sites.sort_by_key(|site| (site.copied > 0, whole(site)));
+        Imported {
+            sites,
+            details: false,
+        }
+    }
+
+    fn summary(&self, into: &str) -> String {
+        let came = self.sites.iter().filter(|site| site.copied > 0).count();
+        let left = self.sites.len() - came;
+        if came == 0 {
+            let left = count_of(left, "site", "sites");
+            return format!(
+                "Nothing was imported into {into}. No cookie of {left} could be copied."
+            );
+        }
+        let partly = (self.sites.iter())
+            .filter(|site| site.copied > 0 && !whole(site))
+            .count();
+        let mut said = format!("Imported {} into {into}.", count_of(came, "site", "sites"));
+        if left > 0 {
+            said.push_str(&format!(" {left} could not be imported."));
+        }
+        if partly > 0 {
+            said.push_str(&format!(" {partly} may ask you to sign in again."));
+        }
+        said
+    }
+}
+
+fn whole(site: &Copied) -> bool {
+    site.partitioned + site.unreadable + site.refused == 0
 }
 
 impl Import {
@@ -88,6 +131,19 @@ fn close(state: &mut State, _: &mut Tx) {
     *import(state) = Import::default();
 }
 
+/// Settings opens: what an import said the last time it was open is gone, and a picker or an
+/// import under way stays.
+pub(super) fn forget_told(state: &mut State) {
+    let all = &mut state.window.settings.imports.0;
+    all.retain(|_, import| import.open || std::mem::take(&mut import.unseen));
+}
+
+fn toggle_details(state: &mut State, _: &mut Tx) {
+    if let Some(result) = &mut import(state).result {
+        result.details = !result.details;
+    }
+}
+
 fn read(state: &mut State, from: ChromeProfile) {
     let profile = state.facts.profiles.selected.clone();
     let asked = chrome::read_sites(&profile, &from, state.wall_ms());
@@ -131,7 +187,7 @@ fn show_trackers(state: &mut State, _: &mut Tx) {
     import(state).trackers_shown = true;
 }
 
-fn start(state: &mut State, _: &mut Tx) {
+fn start(state: &mut State, tx: &mut Tx) {
     let profile = state.facts.profiles.selected.clone();
     let now_ms = state.wall_ms();
     let import = import(state);
@@ -143,17 +199,21 @@ fn start(state: &mut State, _: &mut Tx) {
     let sites = import.picked.iter().cloned().collect();
     if let Err(why) = chrome::import(&profile, &from.folder, sites, now_ms) {
         imported(state, &profile, Err(why));
+        return;
     }
+    tx.scroll_into_view_in(super::BODY, format!("{KEY}.importing"));
 }
 
 /// An import into `profile` ended.
 pub(crate) fn imported(state: &mut State, profile: &str, result: Result<Vec<Copied>, String>) {
+    let unseen = !super::is_open(state);
     let import = of(state, profile);
     import.importing = false;
     match result {
         Ok(imported) => {
             *import = Import {
-                imported,
+                result: Some(Imported::new(imported)),
+                unseen,
                 ..Import::default()
             };
         }
@@ -179,10 +239,14 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
         about.push_str(" Agents that use this browser can act as you on those sites.");
     }
     let mut blocks = vec![Prose::hint(format!("{KEY}.about"), about).build(t)];
-    if import.open {
+    if let Some(why) = &import.refused {
+        blocks.push(Notice::error(format!("{KEY}.error"), why.clone()).build(t));
+    }
+    if import.importing {
+        blocks.push(importing(import, t));
+    } else if import.open {
         blocks.extend(picker(import, t));
     } else {
-        blocks.extend(fared(import, into, t));
         blocks.push(
             Actions::new(format!("{KEY}.actions"))
                 .push(
@@ -193,11 +257,24 @@ pub(super) fn blocks(state: &State, t: &Tokens) -> Vec<Block> {
                 )
                 .build(),
         );
-    }
-    if let Some(why) = &import.refused {
-        blocks.push(Notice::error(format!("{KEY}.error"), why.clone()).build(t));
+        if let Some(result) = &import.result {
+            blocks.extend(fared(result, into, t));
+        }
     }
     blocks
+}
+
+fn importing(import: &Import, t: &Tokens) -> Block {
+    let sites = count_of(import.picked.len(), "site", "sites");
+    Status::new(
+        format!("{KEY}.importing"),
+        format!(
+            "Importing {sites}… macOS may ask up to twice to use “Chrome Safe Storage”. Choose \
+             Allow, not Always Allow, so it asks again next time."
+        ),
+        true,
+    )
+    .build(t)
 }
 
 fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
@@ -213,7 +290,6 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
                         profile.name.clone(),
                     )
                     .chosen(import.from.as_ref() == Some(profile))
-                    .disabled(import.importing)
                     .build(
                         (i, count),
                         t,
@@ -231,17 +307,6 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
             .push(Status::new(format!("{KEY}.reading"), "Reading Chrome's sites…", true).build(t)),
         None => {}
     }
-    if import.importing {
-        blocks.push(
-            Status::new(
-                format!("{KEY}.importing"),
-                "Importing… macOS may ask up to twice to use “Chrome Safe Storage”. Choose Allow, not \
-                 Always Allow, so it asks again next time.",
-                true,
-            )
-            .build(t),
-        );
-    }
     let picked = import.picked.len();
     blocks.push(
         Actions::new(format!("{KEY}.actions"))
@@ -251,14 +316,13 @@ fn picker(import: &Import, t: &Tokens) -> Vec<Block> {
                     picked => format!("Import {}", count_of(picked, "site", "sites")),
                 })
                 .look(Look::Primary)
-                .disabled(import.importing || picked == 0)
+                .disabled(picked == 0)
                 .on_press_tx(start)
                 .build(t)
                 .key(format!("{KEY}.start")),
             )
             .push(
                 Button::new("Cancel")
-                    .disabled(import.importing)
                     .on_press_tx(close)
                     .build(t)
                     .key(format!("{KEY}.cancel")),
@@ -276,7 +340,6 @@ fn sites_field(import: &Import, t: &Tokens) -> Vec<Block> {
             Check::new(format!("{KEY}.site.{domain}"), domain.clone())
                 .note(count_of(site.cookies, "cookie", "cookies"))
                 .checked(import.picked.contains(&domain))
-                .disabled(import.importing)
                 .build(t, move |state: &mut State, _: &mut Tx| {
                     let picked = &mut self::import(state).picked;
                     if !picked.remove(&domain) {
@@ -300,7 +363,7 @@ fn sites_field(import: &Import, t: &Tokens) -> Vec<Block> {
                     .label("Find a site")
                     .placeholder("Find a site")
                     .on_edit(|state: &mut State| &mut self::import(state).filter),
-                FieldState::disabled_if(import.importing),
+                FieldState::Ready,
                 t,
             ))
             .build(t),
@@ -332,14 +395,14 @@ fn select_actions(import: &Import, hidden: usize, t: &Tokens) -> Block {
     let mut actions = Actions::new(format!("{KEY}.select"))
         .push(
             Button::new(select)
-                .disabled(import.importing || all_picked)
+                .disabled(all_picked)
                 .on_press_tx(select_shown)
                 .build(t)
                 .key(format!("{KEY}.select.shown")),
         )
         .push(
             Button::new("Clear")
-                .disabled(import.importing || import.picked.is_empty())
+                .disabled(import.picked.is_empty())
                 .on_press_tx(clear)
                 .build(t)
                 .key(format!("{KEY}.select.clear")),
@@ -347,7 +410,6 @@ fn select_actions(import: &Import, hidden: usize, t: &Tokens) -> Block {
     if hidden > 0 {
         actions = actions.then_end().push(
             Button::new(format!("Show {}", count_of(hidden, "tracker", "trackers")))
-                .disabled(import.importing)
                 .on_press_tx(show_trackers)
                 .build(t)
                 .key(format!("{KEY}.trackers")),
@@ -356,23 +418,47 @@ fn select_actions(import: &Import, hidden: usize, t: &Tokens) -> Block {
     actions.build()
 }
 
-fn fared(import: &Import, into: &str, t: &Tokens) -> Vec<Block> {
-    if import.imported.is_empty() {
-        return Vec::new();
+fn fared(result: &Imported, into: &str, t: &Tokens) -> Vec<Block> {
+    let said = result.summary(into);
+    let key = format!("{KEY}.result");
+    let dismiss = Button::new("Dismiss")
+        .on_press_tx(close)
+        .build(t)
+        .key(format!("{key}.dismiss"));
+    let said = if result.sites.iter().any(|site| site.copied > 0) {
+        Notice::info(key, said)
+    } else {
+        Notice::error(key, said)
+    };
+    let label = if result.details {
+        "Hide details"
+    } else {
+        "Show details"
+    };
+    let mut details = Disclosure::new(
+        format!("{KEY}.details"),
+        label,
+        result.details,
+        toggle_details,
+    );
+    if result.details {
+        let rows = result.sites.iter().map(|site| fared_row(site, t));
+        let list = List::new(format!("{KEY}.imported"), "Imported sites").rows(rows);
+        details = details
+            .push(
+                Prose::hint(
+                    format!("{KEY}.reload"),
+                    "Reload a page that was already open to see it signed in. Some sites, Google \
+                     among them, can tie a login to Chrome and ask you to sign in again.",
+                )
+                .build(t),
+            )
+            .push(Block::custom(
+                format!("{KEY}.imported.block"),
+                list.scrolling_up_to(SITES_AT_MOST, t),
+            ));
     }
-    let rows = import.imported.iter().map(|site| fared_row(site, t));
-    vec![
-        List::new(format!("{KEY}.imported"), format!("Imported into {into}"))
-            .heading()
-            .rows(rows)
-            .build(t),
-        Prose::hint(
-            format!("{KEY}.reload"),
-            "Reload a page that was already open to see it signed in. Some sites, Google among \
-             them, can tie a login to Chrome and ask you to sign in again.",
-        )
-        .build(t),
-    ]
+    vec![said.action(dismiss).build(t), details.build(t)]
 }
 
 fn fared_row(site: &Copied, t: &Tokens) -> El {

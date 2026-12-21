@@ -222,11 +222,6 @@ impl Scene {
         let state = initial_state(with_browser(START), &[("browser_chromium_enabled", "true")]);
         let mut world = World::start_sized(daemon_of(state), (1600.0, 1400.0));
         world.open_desktop();
-        world.gesture(|app| {
-            app.update(|state: &mut State, tx| {
-                attn_app::dispatch(state, Action::UiOpenSettings, tx);
-            })
-        });
         let mut scene = Scene {
             world,
             chromium,
@@ -236,6 +231,7 @@ impl Scene {
             _bundle: bundle,
             _profiles: profiles,
         };
+        scene.toggle_settings();
         scene.press("settings.nav.experimental");
         scene
     }
@@ -271,6 +267,33 @@ impl Scene {
         for site in sites {
             self.press(&format!("settings.chromium.import.site.{site}"));
         }
+    }
+
+    /// Chromium says how the sites of the import into the profile `work` fared.
+    fn chromium_says(&mut self, fared: Vec<Copied>) {
+        page_says(
+            &mut self.world,
+            Heard::ChromeImported {
+                profile: "work".into(),
+                result: Ok(fared),
+            },
+        );
+    }
+
+    fn toggle_settings(&mut self) {
+        self.world.gesture(|app| {
+            app.update(|state: &mut State, tx| {
+                attn_app::dispatch(state, Action::UiOpenSettings, tx);
+            })
+        });
+        self.world.settle();
+    }
+
+    /// How far down the window the details show `site`.
+    fn top(&self, site: &str) -> f32 {
+        let key = format!("settings.chromium.import.imported.{site}");
+        let bounds = self.world.screen().bounds(Target::key(&key));
+        bounds.unwrap_or_else(|| panic!("{key} shows"))[1]
     }
 
     fn find_site(&mut self, wanted: &str) {
@@ -423,19 +446,103 @@ fn an_import_copies_only_the_picked_sites_cookies_as_chrome_keeps_them() {
         ]
     );
 
-    page_says(
-        &mut scene.world,
-        Heard::ChromeImported {
-            profile: "work".into(),
-            result: Ok(vec![Copied {
-                copied: 3,
-                ..sites[0].fared.clone()
-            }]),
-        },
+    scene.chromium_says(vec![Copied {
+        copied: 3,
+        ..sites[0].fared.clone()
+    }]);
+    assert_eq!(
+        scene.said("result").as_deref(),
+        Some("Imported 1 site into Work. 1 may ask you to sign in again.")
     );
-    assert!(scene.shows("imported.shop.test"));
-    assert!(scene.shows("imported.shop.test.missed"));
     assert!(!scene.shows("importing"));
+}
+
+fn copied(site: &str) -> Copied {
+    Copied {
+        site: site.into(),
+        copied: 2,
+        ..Copied::default()
+    }
+}
+
+#[test]
+fn an_import_ends_in_one_line_whose_details_put_the_problems_first() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&["news.test", "shop.test"]);
+    scene.press("settings.chromium.import.start");
+    assert_eq!(
+        scene.said("importing").map(|said| said.contains("2 sites")),
+        Some(true)
+    );
+    assert!(!scene.shows("site.shop.test") && !scene.shows("start"));
+    scene.work();
+    scene.chromium_says(vec![
+        copied("a.test"),
+        Copied {
+            partitioned: 1,
+            ..copied("b.test")
+        },
+        copied("c.test"),
+        Copied {
+            copied: 0,
+            refused: 2,
+            ..copied("d.test")
+        },
+    ]);
+    assert_eq!(
+        scene.said("result").as_deref(),
+        Some(
+            "Imported 3 sites into Work. 1 could not be imported. 1 may ask you to sign in again."
+        )
+    );
+    assert!(scene.shows("open") && !scene.shows("site.shop.test"));
+    assert!(
+        !scene.shows("imported.a.test"),
+        "the sites stay folded away"
+    );
+
+    scene.press("settings.chromium.import.details");
+    let tops = ["d.test", "b.test", "a.test", "c.test"].map(|site| scene.top(site));
+    assert!(tops.is_sorted(), "problems come first: {tops:?}");
+    assert!(scene.shows("imported.b.test.missed") && !scene.shows("imported.a.test.missed"));
+
+    scene.press("settings.chromium.import.result.dismiss");
+    assert!(!scene.shows("result") && !scene.shows("details") && scene.shows("open"));
+}
+
+#[test]
+fn an_import_that_copied_nothing_does_not_say_it_imported_sites() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&["shop.test"]);
+    scene.press("settings.chromium.import.start");
+    scene.work();
+    scene.chromium_says(vec![Copied {
+        copied: 0,
+        unreadable: 1,
+        ..copied("shop.test")
+    }]);
+    assert_eq!(
+        scene.said("result").as_deref(),
+        Some("Nothing was imported into Work. No cookie of 1 site could be copied.")
+    );
+}
+
+#[test]
+fn a_result_is_gone_the_next_time_settings_opens_once_the_person_could_see_it() {
+    let mut scene = Scene::start(&["Default"], Ok(PASSWORD));
+    scene.pick(&["shop.test"]);
+    scene.press("settings.chromium.import.start");
+    scene.work();
+    scene.toggle_settings();
+    scene.chromium_says(vec![copied("shop.test")]);
+    scene.toggle_settings();
+    assert!(
+        scene.shows("result"),
+        "an import that ended while Settings was closed still says how it went"
+    );
+    scene.toggle_settings();
+    scene.toggle_settings();
+    assert!(!scene.shows("result") && scene.shows("open"));
 }
 
 #[test]
@@ -445,6 +552,7 @@ fn an_import_whose_keychain_prompt_the_person_refuses_copies_nothing_and_says_so
     scene.press("settings.chromium.import.start");
     assert!(scene.shows("importing"));
     scene.work();
+    assert_eq!(scene.said("start").as_deref(), Some("Import 1 site"));
     assert_eq!(scene.said("error").as_deref(), Some(REFUSED));
     assert!(scene.chromium.take_cookies().is_empty());
     assert!(!scene.shows("importing"));
@@ -465,17 +573,10 @@ fn an_import_reaches_only_the_attn_profile_it_was_started_in() {
     let given = scene.chromium.take_cookies();
     let profiles: Vec<&str> = given.iter().map(|(profile, _)| profile.as_str()).collect();
     assert_eq!(profiles, ["work"]);
-    page_says(
-        &mut scene.world,
-        Heard::ChromeImported {
-            profile: "work".into(),
-            result: Ok(vec![Copied {
-                site: "shop.test".into(),
-                ..Copied::default()
-            }]),
-        },
-    );
-    assert!(!scene.shows("imported.shop.test"));
+    scene.chromium_says(vec![copied("shop.test")]);
+    assert!(!scene.shows("result"));
+    switch_profile(&mut scene.world, "work");
+    assert!(scene.shows("result"));
 }
 
 #[test]

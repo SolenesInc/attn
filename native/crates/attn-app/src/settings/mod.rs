@@ -312,6 +312,7 @@ pub(crate) fn open(state: &mut State, section: Section, tx: &mut Tx) {
     harnesses::opened(state);
     state.window.settings.after_flush = None;
     hygiene::forget(state);
+    chrome::forget_told(state);
     state.window.open_layer(Layer::Settings);
     plugins::open(state, tx);
     arrive(state, tx);
