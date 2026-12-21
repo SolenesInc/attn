@@ -22,6 +22,10 @@
 --                                       while a critical notification is unread
 --   attn.app                            name: string, tagline: string, whats_new_release: string,
 --                                       whats_new_banner: string, whats_new_dismissed: boolean
+--   attn.pull_requests  key: PR id      PullRequest: each unmuted pull request attn follows
+--   attn.pull_requests_meta             polling_off: string?, rate_limited_until: string?,
+--                                       needing: number, yours_count: number, review_count: number,
+--                                       total: number
 --   attn.phones      key: device id     Phone: each phone paired with the profile
 --   attn.programs    key: module/program  Program: each program of the profile's modules
 --   attn.drag                           from: string and to: string, the desktops of a tile dragged now
@@ -69,6 +73,29 @@ export type Program = {
 export type Phone = {
 	name: string,
 	connected: boolean,
+}
+
+export type PullRequest = {
+	id: string,
+	repo: string,
+	repo_name: string,
+	number: number,
+	title: string,
+	url: string,
+	author: string,
+	heading: string, -- "<repo_name> #<number>" for your PRs, "#<number>" for review requests
+	host: string?, -- present when more than one GitHub host shares the same repo name
+	role: string, -- author, reviewer, or bot-reviewer
+	role_said: string,
+	role_mark: string,
+	updated: boolean, -- true when new commits or comments arrived since your last visit
+	approved: boolean,
+	settled: boolean, -- true when approved and not updated
+	queue_said: string?, -- "Queue" or "Queue #<n>" while in the merge queue
+	queue_state: string?, -- MERGEABLE, UNMERGEABLE, LOCKED, AWAITING_CHECKS
+	ci: string?, -- success, failure, or pending
+	reason: string?, -- present on your PRs when GitHub gives a reason
+	index: number, -- order from the daemon
 }
 
 export type Machine = {
@@ -177,6 +204,16 @@ declare attn: {
 	--   crew.start               { member }       starts the member and shows its agent
 	--   crew.close               { member }       asks the member to close
 	--   crew.details             { member }       opens the member in attn's crew panel
+	-- On pull requests in attn.pull_requests:
+	--   pr.refresh               {}                 refreshes pull requests from GitHub
+	--   pr.open                  { id }             marks the PR visited and opens its URL
+	--   pr.newSession            { id, anchor? }    starts a new worktree session for the PR
+	--   pr.chooseHarness         { id, anchor? }    opens the harness picker for a new worktree session
+	--   pr.approve               { id }             approves the pull request
+	--   pr.merge                 { id, anchor? }    asks the person to confirm merging the pull request
+	--   pr.mute                  { id }             mutes the pull request
+	--   pr.muteAuthor            { author }         mutes all pull requests by author
+	--   pr.muteRepo              { repo }           mutes all pull requests from repo
 	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,

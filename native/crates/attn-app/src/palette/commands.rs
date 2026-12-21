@@ -989,7 +989,7 @@ pub(crate) fn catalog(state: &State) -> Vec<Command> {
             format!("Use {name} to mark the selected tile")
         })
     }));
-    if setting::on(&facts.settings, "views_enabled") {
+    if crate::home::desktop_enabled(&facts.settings) {
         let tile_look = TileLook::chosen();
         commands.extend(TileLook::ALL.map(|look| {
             let name = look.name();

@@ -498,6 +498,9 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		if _, ok := listedModule(t, cli, "about"); ok {
 			t.Fatal("about is listed while surfaces_enabled is off")
 		}
+		if _, ok := listedModule(t, cli, "pull-requests"); ok {
+			t.Fatal("pull-requests is listed while surfaces_enabled is off")
+		}
 
 		mark := len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "true")
@@ -505,8 +508,15 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		if about.Title != "attn" || len(about.Screens) != 1 || about.Screens[0].Name != "attn" {
 			t.Fatalf("about source = %+v, want title attn with screen attn", about)
 		}
+		prs := awaitModuleSource(app, mark, "pull-requests", 0)
+		if prs.Title != "Pull requests" || len(prs.Screens) != 1 || prs.Screens[0].Name != "pull-requests" {
+			t.Fatalf("pull-requests source = %+v, want title Pull requests with screen pull-requests", prs)
+		}
 		if _, ok := listedModule(t, cli, "about"); !ok {
 			t.Fatal("about is not listed while surfaces_enabled is on")
+		}
+		if _, ok := listedModule(t, cli, "pull-requests"); !ok {
+			t.Fatal("pull-requests is not listed while surfaces_enabled is on")
 		}
 
 		reqID := "about-logo"
@@ -524,8 +534,92 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
 			return m.Module == "about"
 		})
+		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
+			return m.Module == "pull-requests"
+		})
 		if _, ok := listedModule(t, cli, "about"); ok {
 			t.Fatal("about is still listed after surfaces_enabled turned off")
+		}
+		if _, ok := listedModule(t, cli, "pull-requests"); ok {
+			t.Fatal("pull-requests is still listed after surfaces_enabled turned off")
+		}
+	})
+}
+
+func TestHomeDesktopUsesBuiltInModulesWhenViewsAreOffAndSurfacesAreOn(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		profileID := protocol.Deref(w.App().Initial.SelectedProfileID)
+		homeOf := func() *protocol.Desktop {
+			for _, d := range w.App().Initial.Desktops {
+				if d.Kind == protocol.DesktopKindHome {
+					found := d
+					return &found
+				}
+			}
+			return nil
+		}
+
+		setSetting(t, app, "modules_enabled", "true")
+		if homeOf() != nil {
+			t.Fatal("Home desktop is listed while views_enabled and surfaces_enabled are off")
+		}
+
+		setSetting(t, app, "surfaces_enabled", "true")
+		home := homeOf()
+		if home == nil {
+			t.Fatal("Home desktop is not listed while modules_enabled and surfaces_enabled are on")
+		}
+		tiles := desktopTree(t, *home).tiles()
+		for _, want := range []string{
+			"tile-module-about-attn",
+			"tile-module-sessions-sessions",
+			"tile-module-pull-requests-pull-requests",
+		} {
+			if tiles[want].TileKind != "module" {
+				t.Fatalf("Home tile %s = %+v, want tile_kind module (all tiles: %+v)", want, tiles[want], tiles)
+			}
+		}
+
+		resetReq := "reset-home-modules"
+		reset := testworld.Request(app, protocol.DesktopResetHomeMessage{
+			Cmd: protocol.CmdDesktopResetHome, ProfileID: profileID, RequestID: resetReq,
+		}, protocol.EventProfileActionResult, func(m protocol.ProfileActionResultMessage) bool {
+			return m.RequestID == resetReq
+		})
+		if !reset.Success {
+			t.Fatalf("reset Home desktop: %s", protocol.Deref(reset.Error))
+		}
+		tiles = desktopTree(t, *homeOf()).tiles()
+		if tiles["tile-module-pull-requests-pull-requests"].TileKind != "module" {
+			t.Fatalf("after ResetHomeDesktop, tiles = %+v, want built-in module tiles", tiles)
+		}
+
+		setSetting(t, app, "views_enabled", "true")
+		tiles = desktopTree(t, *homeOf()).tiles()
+		for _, want := range []string{"tile-view-attn", "tile-view-sessions", "tile-view-pull-requests"} {
+			if tiles[want].TileKind != "markdown" {
+				t.Fatalf("with views_enabled on, Home tile %s = %+v, want markdown view tile", want, tiles[want])
+			}
+		}
+
+		setSetting(t, app, "views_enabled", "false")
+		tiles = desktopTree(t, *homeOf()).tiles()
+		if tiles["tile-module-about-attn"].TileKind != "module" {
+			t.Fatalf("with views_enabled off again, tiles = %+v, want built-in module tiles", tiles)
+		}
+
+		setSetting(t, app, "surfaces_enabled", "false")
+		if homeOf() != nil {
+			t.Fatal("Home desktop is still listed after surfaces_enabled turned off")
+		}
+		for _, d := range w.App().Initial.Desktops {
+			for id := range desktopTree(t, d).tiles() {
+				if strings.HasPrefix(id, "tile-module-") {
+					t.Fatalf("ordinary desktop %s received built-in Home tile %s after hiding Home", d.ID, id)
+				}
+			}
 		}
 	})
 }

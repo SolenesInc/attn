@@ -156,8 +156,49 @@ pub(crate) fn shown(state: &State) -> bool {
     }
 }
 
+pub(crate) fn desktop_enabled(settings: &std::collections::BTreeMap<String, String>) -> bool {
+    crate::setting::on(settings, "views_enabled")
+        || (crate::setting::on(settings, "modules_enabled")
+            && crate::setting::on(settings, "surfaces_enabled"))
+}
+
+pub(crate) fn is_home_module(leaf: &attn_client::layout::Leaf) -> bool {
+    let Some((kind, params)) = leaf.tile() else {
+        return false;
+    };
+    if kind != "module" {
+        return false;
+    }
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(params) else {
+        return false;
+    };
+    let module = parsed.get("module").and_then(serde_json::Value::as_str);
+    let screen = parsed.get("screen").and_then(serde_json::Value::as_str);
+    matches!(
+        (module, screen),
+        (Some("about"), Some("attn"))
+            | (Some("sessions"), Some("sessions"))
+            | (Some("pull-requests"), Some("pull-requests"))
+    )
+}
+
 pub(crate) fn shows_sessions(desktop: Option<&attn_client::Desktop>) -> bool {
-    desktop.is_some_and(|desktop| shown_on(desktop).any(|(_, view)| view == BuiltInView::Sessions))
+    desktop.is_some_and(|desktop| {
+        shown_on(desktop).any(|(_, view)| view == BuiltInView::Sessions)
+            || desktop.leaves().into_iter().any(|leaf| {
+                let Some((kind, params)) = leaf.tile() else {
+                    return false;
+                };
+                if kind != "module" {
+                    return false;
+                }
+                let Ok(parsed) = serde_json::from_str::<serde_json::Value>(params) else {
+                    return false;
+                };
+                parsed.get("module").and_then(serde_json::Value::as_str) == Some("sessions")
+                    && parsed.get("screen").and_then(serde_json::Value::as_str) == Some("sessions")
+            })
+    })
 }
 
 pub(crate) fn shown_on(

@@ -1714,8 +1714,10 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                     .then(|| browser_page(cx.desktop, leaf))
                     .filter(crate::browser::inspectable)
                     .map(|page| devtools_button(&key, page, cx)),
-                (is_tile && crate::BuiltInView::shown_in(leaf).is_none())
-                    .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
+                (is_tile
+                    && crate::BuiltInView::shown_in(leaf).is_none()
+                    && !crate::home::is_home_module(leaf))
+                .then(|| pop_out_button(&cx.desktop.id, &leaf.id, popped, Place::Tile, cx)),
                 is_tile.then(|| close_tile_button(&key, &cx.desktop.id, &leaf.id, cx.t)),
             ]
             .into_iter()

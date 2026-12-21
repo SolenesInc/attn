@@ -322,7 +322,7 @@ fn choose_tile_look(state: &mut State, name: &'static str, tx: &mut Tx) {
 }
 
 fn tile_look(state: &State, t: &Tokens) -> Option<Block> {
-    crate::setting::on(&state.facts.settings, "views_enabled").then(|| {
+    crate::home::desktop_enabled(&state.facts.settings).then(|| {
         SettingRow::new(
             "settings.row.tile-look",
             "Tile look",

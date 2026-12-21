@@ -1,0 +1,6 @@
+name  = "pull-requests"
+title = "Pull requests"
+
+[screen.pull-requests]
+script = "pull-requests.luau"
+place  = "tile"

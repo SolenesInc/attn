@@ -56,7 +56,8 @@ func (f Files) Wire() map[string]string {
 var builtInFiles embed.FS
 
 var surfaceBuiltIns = map[string]bool{
-	"about": true,
+	"about":         true,
+	"pull-requests": true,
 }
 
 func SurfaceBuiltIns() []string {

@@ -1,0 +1,348 @@
+use std::collections::BTreeMap;
+
+use attn_protocol::{
+    Desktop, HarnessCatalogMessage, InitialStateMessage, ModuleScreen, ModuleSourceEvent, PR,
+    PRsUpdatedMessage, Profile,
+};
+use attn_testkit::tree::{below, pane, row};
+use attn_testkit::{Daemon, Target, World};
+use serde_json::json;
+
+use super::queue::one_desktop;
+use super::sidebar::session;
+
+const PULL_REQUESTS_LUAU: &str =
+    include_str!("../../../../../internal/modules/builtin/pull-requests/pull-requests.luau");
+
+fn pull_requests_module() -> ModuleSourceEvent {
+    ModuleSourceEvent {
+        module: "pull-requests".into(),
+        title: "Pull requests".into(),
+        profile_id: "work".into(),
+        version: 0,
+        files: BTreeMap::from([(
+            "pull-requests.luau".to_owned(),
+            PULL_REQUESTS_LUAU.to_owned(),
+        )]),
+        screens: vec![ModuleScreen {
+            name: "pull-requests".into(),
+            place: "tile".into(),
+            script: Some("pull-requests.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    }
+}
+
+fn pr(id: &str, repo: &str, number: i64, title: &str, author: &str, role: &str) -> PR {
+    PR {
+        id: id.into(),
+        repo: repo.into(),
+        number,
+        title: title.into(),
+        url: format!("https://github.com/{repo}/pull/{number}"),
+        author: author.into(),
+        host: "github.com".into(),
+        role: role.into(),
+        ..PR::default()
+    }
+}
+
+fn open_prs(prs: Vec<PR>) -> World {
+    let mut state = one_desktop(vec![session("a1", "working")]);
+    let settings = state.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("surfaces_enabled".into(), "true".into());
+    state.prs = Some(prs);
+    let desktop = &mut state.desktops.as_mut().expect("desktops")[0];
+    let tile = json!({
+        "type": "tile",
+        "tile_id": "tile-prs",
+        "tile_kind": "module",
+        "tile_params": json!({ "module": "pull-requests", "screen": "pull-requests" }).to_string(),
+    });
+    desktop.tree_json = row([pane("p1"), tile]).to_string();
+    desktop.active_pane_id = "tile-prs".into();
+
+    let mut world = World::start_sized(Daemon::scripted().state(state), (1400.0, 900.0));
+    world.open_desktop();
+    world.daemon.emit(HarnessCatalogMessage {
+        harnesses: attn_testkit::built_in_harnesses(),
+        ..HarnessCatalogMessage::new()
+    });
+    world.daemon.emit(pull_requests_module());
+    world.settle();
+    world
+}
+
+fn press_key(world: &mut World, key: &str) {
+    world.gesture(|app| app.press(key));
+    world.settle();
+}
+
+#[test]
+fn the_pull_requests_module_renders_sections_folding_and_keeps_the_views_keys_and_commands() {
+    let mut mine = pr(
+        "pr-mine",
+        "acme/web",
+        42,
+        "Ship home modules",
+        "me",
+        "author",
+    );
+    mine.has_new_changes = true;
+    mine.approved_by_me = true;
+    mine.merge_queue_state = Some("MERGEABLE".into());
+    mine.merge_queue_position = Some(2);
+    mine.ci_status = Some("success".into());
+    mine.reason = "ci_failed".into();
+
+    let rev_a = pr(
+        "pr-rev-1",
+        "acme/api",
+        7,
+        "Add health endpoint",
+        "alice",
+        "reviewer",
+    );
+    let rev_b = pr(
+        "pr-rev-2",
+        "acme/api",
+        8,
+        "Bump deps",
+        "dependabot[bot]",
+        "reviewer",
+    );
+
+    let mut world = open_prs(vec![mine, rev_a, rev_b]);
+    world.daemon.on("approve_pr", |r| {
+        json!({
+            "event": "pr_action_result",
+            "action": "approve",
+            "id": r["id"],
+            "success": false,
+            "error": "cannot approve your own pull request",
+        })
+    });
+
+    let words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    for expected in [
+        "Yours",
+        "web #42",
+        "Ship home modules",
+        "Updated",
+        "Queue #2",
+        "ci failed",
+        "Review requested",
+        "api",
+        "2 review",
+        "#7",
+        "Add health endpoint",
+        "#8",
+        "Bump deps",
+    ] {
+        assert!(
+            words.contains(expected),
+            "tile missing {expected:?} in: {words}"
+        );
+    }
+
+    press_key(&mut world, "r");
+    assert_eq!(
+        world.daemon.sent_of("refresh_prs").len(),
+        1,
+        "key 'r' should send refresh_prs"
+    );
+
+    press_key(&mut world, "j");
+    press_key(&mut world, "enter");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("pr_visited")
+            .into_iter()
+            .map(|r| r["id"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["pr-mine"],
+        "Enter on Yours PR should mark it visited"
+    );
+
+    press_key(&mut world, "a");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("approve_pr")
+            .into_iter()
+            .map(|r| r["id"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["pr-mine"],
+        "key 'a' should send approve_pr"
+    );
+    let refused = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        refused.contains("cannot approve your own pull request"),
+        "refused approve should display its error: {refused}"
+    );
+
+    press_key(&mut world, "m");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("home.prs.merge.confirm"))
+            .is_some(),
+        "key 'm' should open the Merge confirmation dialog"
+    );
+    world.gesture(|app| app.click(Target::key("home.prs.merge.confirm")));
+    world.settle();
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("merge_pr")
+            .into_iter()
+            .map(|r| r["id"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["pr-mine"],
+        "confirming Merge dialog should send merge_pr"
+    );
+
+    press_key(&mut world, "h");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("harness-menu.claude"))
+            .is_some(),
+        "key 'h' should open the harness picker"
+    );
+    press_key(&mut world, "escape");
+
+    press_key(&mut world, "u");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("mute_pr")
+            .into_iter()
+            .map(|r| r["id"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["pr-mine"],
+        "key 'u' should send mute_pr"
+    );
+
+    press_key(&mut world, "j");
+    press_key(&mut world, "left");
+    let folded_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        !folded_words.contains("Add health endpoint"),
+        "Left on repo heading should fold its PRs: {folded_words}"
+    );
+    press_key(&mut world, "right");
+    let unfolded_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        unfolded_words.contains("Add health endpoint"),
+        "Right on repo heading should unfold its PRs: {unfolded_words}"
+    );
+
+    press_key(&mut world, "p");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("mute_repo")
+            .into_iter()
+            .map(|r| r["repo"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["acme/api"],
+        "key 'p' on repo heading should send mute_repo"
+    );
+
+    press_key(&mut world, "j");
+    press_key(&mut world, "t");
+    assert_eq!(
+        world
+            .daemon
+            .sent_of("mute_author")
+            .into_iter()
+            .map(|r| r["author"].as_str().unwrap_or("").to_owned())
+            .collect::<Vec<_>>(),
+        vec!["alice"],
+        "key 't' on PR row should send mute_author"
+    );
+
+    world.daemon.emit(PRsUpdatedMessage {
+        prs: Some(vec![]),
+        ..PRsUpdatedMessage::new()
+    });
+    world.settle();
+    let empty_words = super::drawn_words(&world, "tile.tile-prs").unwrap_or_default();
+    assert!(
+        empty_words.contains("No PRs need attention"),
+        "empty state should show 'No PRs need attention': {empty_words}"
+    );
+}
+
+#[test]
+fn home_desktop_shows_built_in_module_tiles_with_views_off_and_surfaces_on() {
+    let module_tile = |id: &str, module: &str, screen: &str| {
+        json!({
+            "type": "tile",
+            "tile_id": id,
+            "tile_kind": "module",
+            "tile_params": json!({ "module": module, "screen": screen }).to_string(),
+        })
+    };
+    let home = Desktop {
+        id: "work/home".into(),
+        profile_id: "work".into(),
+        kind: "home".into(),
+        order_key: "a".into(),
+        tree_json: row([
+            below(
+                module_tile("tile-module-about-attn", "about", "attn"),
+                module_tile("tile-module-sessions-sessions", "sessions", "sessions"),
+            ),
+            module_tile(
+                "tile-module-pull-requests-pull-requests",
+                "pull-requests",
+                "pull-requests",
+            ),
+        ])
+        .to_string(),
+        active_pane_id: "tile-module-about-attn".into(),
+        revision: 1,
+        ..Desktop::default()
+    };
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: "work/home".into(),
+            ..Profile::default()
+        }]),
+        desktops: Some(vec![home]),
+        settings: Some(BTreeMap::from([
+            ("views_enabled".to_owned(), "false".to_owned()),
+            ("modules_enabled".to_owned(), "true".to_owned()),
+            ("surfaces_enabled".to_owned(), "true".to_owned()),
+        ])),
+        ..InitialStateMessage::new()
+    });
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.daemon.emit(pull_requests_module());
+    world.settle();
+    for id in [
+        "tile.tile-module-about-attn",
+        "tile.tile-module-sessions-sessions",
+        "tile.tile-module-pull-requests-pull-requests",
+    ] {
+        assert!(
+            world.screen().find(Target::key(id)).is_some(),
+            "Home desktop should draw {id} while views_enabled is off and surfaces_enabled is on"
+        );
+        assert!(
+            world
+                .screen()
+                .find(Target::key(format!("{id}.popout")))
+                .is_none(),
+            "built-in Home module tile {id} should not render a pop-out button"
+        );
+    }
+}

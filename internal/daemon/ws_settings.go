@@ -179,6 +179,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 		} else {
 			d.stopEveryModuleProgram()
 		}
+		d.homeDesktopsListingChanged()
 	}
 	if key == setting.SurfacesEnabled.Key {
 		on := setting.ParseBool(value)
@@ -186,6 +187,7 @@ func (d *Daemon) applySettingChange(key, value string, committed bool) {
 		d.syncSurfaceBuiltInModules(on)
 		d.restartSurfacePrograms()
 		d.surfacesSettingChanged(on)
+		d.homeDesktopsListingChanged()
 	}
 	if spec, ok := setting.Lookup(key); ok && spec.Stage != setting.NotAFeature && spec.Group == setting.Agents {
 		d.ensurePluginSkills()

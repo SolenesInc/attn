@@ -109,7 +109,7 @@ impl TileLook {
     ) -> TileLook {
         Self::of(
             desktop.is_home(),
-            crate::setting::on(settings, "views_enabled"),
+            crate::home::desktop_enabled(settings),
             Self::chosen(),
         )
     }

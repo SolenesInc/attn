@@ -37,7 +37,7 @@ pub(crate) fn pops_out(state: &State, desktop: &str, leaf: &str) -> bool {
         .find(|d| d.id == desktop)
         .and_then(attn_client::Desktop::tree)
         .is_some_and(|tree| {
-            matches!(tree.find_leaf(leaf), Some(Node::Leaf(leaf)) if crate::BuiltInView::shown_in(leaf).is_none())
+            matches!(tree.find_leaf(leaf), Some(Node::Leaf(leaf)) if crate::BuiltInView::shown_in(leaf).is_none() && !crate::home::is_home_module(leaf))
         })
 }
 

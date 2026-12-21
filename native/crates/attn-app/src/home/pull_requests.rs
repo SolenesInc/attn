@@ -53,7 +53,7 @@ pub enum Role {
 impl Role {
     pub const ALL: [Role; 3] = [Role::Reviewer, Role::BotReviewer, Role::Author];
 
-    fn of(pr: &PR) -> Role {
+    pub(crate) fn of(pr: &PR) -> Role {
         if pr.role == "author" {
             Role::Author
         } else if pr.author.to_lowercase().contains("bot") {
@@ -71,7 +71,7 @@ impl Role {
         }
     }
 
-    fn said(self) -> &'static str {
+    pub(crate) fn said(self) -> &'static str {
         match self {
             Role::Reviewer => "Review requested",
             Role::BotReviewer => "Review requested by a bot",
@@ -223,7 +223,7 @@ pub(crate) fn poll(state: &mut State, now: f64) -> bool {
     tracked.acts.len() != before
 }
 
-fn mute(state: &mut State, pr: &str) {
+pub(crate) fn mute(state: &mut State, pr: &str) {
     if !state.window.pull_requests.muting.insert(pr.to_owned()) {
         return;
     }
@@ -233,7 +233,7 @@ fn mute(state: &mut State, pr: &str) {
     });
 }
 
-fn ask_merge(state: &mut State, pr: &str, number: i64, button: String) {
+pub(crate) fn ask_merge(state: &mut State, pr: &str, number: i64, button: String) {
     state.window.pull_requests.merging = Some(Merging {
         pr: pr.to_owned(),
         number,
@@ -282,7 +282,7 @@ fn named(pr: &PR) -> String {
     format!("{} #{}", repo_name(&pr.repo), pr.number)
 }
 
-fn repo_name(repo: &str) -> &str {
+pub(crate) fn repo_name(repo: &str) -> &str {
     repo.rsplit('/').next().unwrap_or(repo)
 }
 
@@ -575,14 +575,14 @@ fn visit(state: &mut State, pr: &str) {
     });
 }
 
-fn mute_author(state: &mut State, author: &str) {
+pub(crate) fn mute_author(state: &mut State, author: &str) {
     let _ = state.daemon.send(&MuteAuthorMessage {
         author: author.to_owned(),
         ..MuteAuthorMessage::new()
     });
 }
 
-fn mute_repo(state: &mut State, repo: &str) {
+pub(crate) fn mute_repo(state: &mut State, repo: &str) {
     let _ = state.daemon.send(&MuteRepoMessage {
         repo: repo.to_owned(),
         ..MuteRepoMessage::new()

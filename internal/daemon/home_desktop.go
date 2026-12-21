@@ -8,8 +8,48 @@ import (
 	"github.com/victorarias/attn/internal/store"
 )
 
+func (d *Daemon) homeDesktopUsesModules() bool {
+	return !d.on(setting.ViewsEnabled) && d.on(setting.ModulesEnabled) && d.on(setting.SurfacesEnabled)
+}
+
+func (d *Daemon) homeDesktopListed() bool {
+	return d.on(setting.ViewsEnabled) || d.homeDesktopUsesModules()
+}
+
 func (d *Daemon) listHomeDesktops() {
-	d.store.ListHomeDesktop(d.on(setting.ViewsEnabled))
+	listed := d.homeDesktopListed()
+	useModules := d.homeDesktopUsesModules()
+	d.store.SetHomeDesktopMode(listed, useModules)
+	if listed {
+		d.reconcileHomeDesktops(useModules)
+	}
+}
+
+func (d *Daemon) reconcileHomeDesktops(useModules bool) {
+	live, err := d.store.ListProfiles(false)
+	if err != nil {
+		d.logf("home desktop: list profiles: %v", err)
+		return
+	}
+	for _, profile := range live {
+		home, err := d.store.HomeDesktop(profile.ID)
+		if err != nil {
+			continue
+		}
+		if _, _, changed := profiles.SwapHomeBuiltIns(home.Tree, home.ActivePaneID, useModules); !changed {
+			continue
+		}
+		if _, err := d.store.EditDesktopArrangement(home.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
+			tree, active, changed := profiles.SwapHomeBuiltIns(desktop.Tree, desktop.ActivePaneID, useModules)
+			if changed {
+				desktop.Tree = tree
+				desktop.ActivePaneID = active
+			}
+			return desktop, nil
+		}); err != nil {
+			d.logf("home desktop: swap built-ins for profile %s: %v", profile.ID, err)
+		}
+	}
 }
 
 func (d *Daemon) homeDesktopsListingChanged() {
@@ -26,7 +66,7 @@ func (d *Daemon) homeDesktopsListingChanged() {
 }
 
 func (d *Daemon) settleHiddenHomeDesktops() {
-	if d.on(setting.ViewsEnabled) {
+	if d.homeDesktopListed() {
 		return
 	}
 	live, err := d.store.ListProfiles(false)
@@ -80,7 +120,7 @@ func (d *Daemon) firstOrdinaryDesktop(profileID string) (string, error) {
 func homeWork(tree layouttree.Node) []string {
 	work := layouttree.PaneIDs(tree)
 	for _, tile := range layouttree.TileLeaves(tree) {
-		if !profiles.ViewTile(tile) {
+		if !profiles.HomeBuiltInTile(tile) {
 			work = append(work, tile.TileID)
 		}
 	}

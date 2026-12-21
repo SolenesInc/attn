@@ -103,6 +103,7 @@ mod wire {
     mod module_menus;
     mod module_pictures;
     mod module_programs;
+    mod module_pull_requests;
     mod module_screens;
     mod module_subjects;
     mod module_surfaces;

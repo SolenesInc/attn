@@ -13,6 +13,11 @@ func (s *Store) ListHomeDesktop(listed bool) {
 	s.homeListed.Store(listed)
 }
 
+func (s *Store) SetHomeDesktopMode(listed, useModules bool) {
+	s.homeListed.Store(listed)
+	s.homeModules.Store(useModules)
+}
+
 func (s *Store) listedDesktops(desktops []profiles.Desktop) []profiles.Desktop {
 	if s.homeListed.Load() {
 		return desktops
@@ -70,6 +75,10 @@ func desktopKindsStored(q queryer) (bool, error) {
 }
 
 func insertHomeDesktop(tx *sql.Tx, now, profileID string) error {
+	return insertHomeDesktopMode(tx, now, profileID, false)
+}
+
+func insertHomeDesktopMode(tx *sql.Tx, now, profileID string, useModules bool) error {
 	if stored, err := desktopKindsStored(tx); err != nil || !stored {
 		return err
 	}
@@ -84,7 +93,7 @@ func insertHomeDesktop(tx *sql.Tx, now, profileID string) error {
 	if first != "" && orderKey >= first {
 		return errors.New("no order key sorts before " + first)
 	}
-	tree, err := homeTreeJSON()
+	tree, err := homeTreeJSONFor(useModules)
 	if err != nil {
 		return err
 	}
@@ -96,6 +105,13 @@ func insertHomeDesktop(tx *sql.Tx, now, profileID string) error {
 }
 
 func homeTreeJSON() (string, error) {
+	return homeTreeJSONFor(false)
+}
+
+func homeTreeJSONFor(useModules bool) (string, error) {
+	if useModules {
+		return layouttree.EncodeLayout(profiles.HomeModuleTree())
+	}
 	return layouttree.EncodeLayout(profiles.HomeTree())
 }
 
@@ -116,7 +132,7 @@ func (s *Store) HomeDesktop(profileID string) (profiles.Desktop, error) {
 	return desktop, err
 }
 
-const homeUnlisted = "Home is a desktop only while the experimental setting views_enabled is on"
+const homeUnlisted = "Home is a desktop only while views_enabled or surfaces_enabled with modules_enabled is on"
 
 func (s *Store) unlistedHome(desktop profiles.Desktop) bool {
 	return desktop.Kind == profiles.DesktopKindHome && !s.homeListed.Load()
@@ -138,7 +154,7 @@ func (s *Store) ResetHomeDesktop(profileID string) ([]profiles.Desktop, error) {
 		return nil, profiles.Errorf(profiles.CodeInvalid, "%s", homeUnlisted)
 	}
 	if _, err := s.EditDesktopArrangement(home.ID, func(desktop profiles.Desktop) (profiles.Desktop, error) {
-		desktop.Tree = profiles.ResetHomeTree(desktop.Tree, newSplitID)
+		desktop.Tree = profiles.ResetHomeTreeFor(desktop.Tree, s.homeModules.Load(), newSplitID)
 		return desktop, nil
 	}); err != nil {
 		return nil, err

@@ -1,8 +1,10 @@
+use attn_client::{REFRESH_PRS_ID, TileKey, pr_action_id};
 use attn_protocol::{
-    CancelCountdownMessage, CommandOutcomeEvent, CrewCloseMessage, CrewStartMessage,
-    ReloadSessionMessage, RenameSessionMessage, Session, SessionPushBellClearMessage,
-    SessionPushBellSetMessage, SetSessionPriorityMessage, SetSettingMessage, SettleTurnMessage,
-    SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage, WakeTurnMessage,
+    ApprovePRMessage, CancelCountdownMessage, CommandOutcomeEvent, CrewCloseMessage,
+    CrewStartMessage, RefreshPRsMessage, ReloadSessionMessage, RenameSessionMessage, Session,
+    SessionPushBellClearMessage, SessionPushBellSetMessage, SetSessionPriorityMessage,
+    SetSettingMessage, SettleTurnMessage, SnoozeTurnMessage, UnregisterMessage, WaitSessionMessage,
+    WakeTurnMessage,
 };
 use attn_tile::{Data, Outcome};
 use rune::Tx;
@@ -42,6 +44,7 @@ const DESKTOP_GO_TO: &str = "desktop.goTo";
 
 const LINK_OPEN: &str = "link.open";
 const WHATS_NEW_DISMISS: &str = "whatsNew.dismiss";
+const PR_PREFIX: &str = "pr.";
 
 /// The actions without a target a screen runs as their keys would: those attn's built-in screens offer.
 const AS_KEYS: [Action; 13] = [
@@ -84,9 +87,19 @@ impl Args<'_> {
 
 /// Runs attn's action `command` for a screen. An action that changes the home gives its outcome
 /// once the home answers; one that only moves the app gives ok once done.
-pub(super) fn run(state: &mut State, command: &str, args: &Data, outcome: Outcome, tx: &mut Tx) {
+pub(super) fn run(
+    state: &mut State,
+    tile: &TileKey,
+    command: &str,
+    args: &Data,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
     let args = Args(args);
     let id = args.text("id");
+    if command.starts_with(PR_PREFIX) {
+        return on_pull_request(state, tile, command, &args, outcome, tx);
+    }
     if command == DESKTOP_GO_TO {
         let Some(id) = id else {
             return outcome.refused(format!(
@@ -175,6 +188,131 @@ fn at_home(request_id: String, message: impl Serialize) -> Result<Ran, String> {
         message: serde_json::to_value(message).unwrap_or_default(),
         opens: false,
     })
+}
+
+fn on_pull_request(
+    state: &mut State,
+    tile: &TileKey,
+    command: &str,
+    args: &Args,
+    outcome: Outcome,
+    tx: &mut Tx,
+) {
+    let anchor = || {
+        args.text("anchor")
+            .map(|key| attn_tile::part_key(&tile.tile, &key))
+            .unwrap_or_else(|| format!("tile.{}", tile.tile))
+    };
+    let find_pr = |state: &State, id: &str| {
+        state
+            .facts
+            .pull_requests
+            .prs
+            .iter()
+            .find(|pr| pr.id == id)
+            .cloned()
+            .ok_or_else(|| format!("No pull request {id}"))
+    };
+    match command {
+        "pr.refresh" => {
+            let ran = at_home(REFRESH_PRS_ID.to_owned(), RefreshPRsMessage::new());
+            ask_home(state, ran, outcome, tx);
+        }
+        "pr.open" => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            match find_pr(state, &id) {
+                Ok(pr) => {
+                    crate::home::pull_requests::open(state, &pr.id, &pr.url, tx);
+                    outcome.ok();
+                }
+                Err(why) => outcome.refused(why),
+            }
+        }
+        "pr.newSession" | "pr.chooseHarness" => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            if let Err(why) = find_pr(state, &id) {
+                return outcome.refused(why);
+            }
+            let beside = anchor();
+            let choose = command == "pr.chooseHarness";
+            crate::home::pull_requests::start_session(state, &id, &beside, choose, tx);
+            outcome.ok();
+        }
+        "pr.approve" => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            if let Err(why) = find_pr(state, &id) {
+                return outcome.refused(why);
+            }
+            let ran = at_home(
+                pr_action_id("approve", &id),
+                ApprovePRMessage {
+                    id,
+                    ..ApprovePRMessage::new()
+                },
+            );
+            ask_home(state, ran, outcome, tx);
+        }
+        "pr.merge" => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            match find_pr(state, &id) {
+                Ok(pr) => {
+                    crate::home::pull_requests::ask_merge(
+                        state,
+                        &pr.id,
+                        pr.number,
+                        format!("tile.{}.render", tile.tile),
+                    );
+                    outcome.ok();
+                }
+                Err(why) => outcome.refused(why),
+            }
+        }
+        "pr.mute" => {
+            let Some(id) = args.text("id") else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs id, the pull request's id"
+                ));
+            };
+            if let Err(why) = find_pr(state, &id) {
+                return outcome.refused(why);
+            }
+            crate::home::pull_requests::mute(state, &id);
+            outcome.ok();
+        }
+        "pr.muteAuthor" => {
+            let Some(author) = args.text("author").filter(|a| !a.is_empty()) else {
+                return outcome.refused(format!(
+                    "attn.run(\"{command}\") needs author, the GitHub login"
+                ));
+            };
+            crate::home::pull_requests::mute_author(state, &author);
+            outcome.ok();
+        }
+        "pr.muteRepo" => {
+            let Some(repo) = args.text("repo").filter(|r| !r.is_empty()) else {
+                return outcome.refused(format!("attn.run(\"{command}\") needs repo, owner/name"));
+            };
+            crate::home::pull_requests::mute_repo(state, &repo);
+            outcome.ok();
+        }
+        _ => outcome.refused(format!("a screen cannot run {command}")),
+    }
 }
 
 fn on_member(state: &mut State, command: &str, member: &str, tx: &mut Tx) -> Result<Ran, String> {

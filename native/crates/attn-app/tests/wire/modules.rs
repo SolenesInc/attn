@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use attn_app::{Action, Keymap};
 use attn_protocol::{
     AutomationProvenance, CrewMember, GardenBed, GardenSeedsUpdatedMessage, HarnessCatalogMessage,
-    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage,
+    InitialStateMessage, ModuleScreen, ModuleSourceEvent, NotificationsUpdatedMessage, PR,
     PhonePairing, PhonesUpdatedMessage, Seed, Session, SettingsUpdatedMessage,
 };
 use attn_testkit::{Daemon, Target, World};
@@ -501,7 +501,7 @@ const TYPES: &str = include_str!("../../../../../internal/modules/attn.d.luau");
 const FIELDS: &str = r#"
 local ui = require("@rune/ui")
 local kept = require("@attn/kept")
-local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs", "phones" }
+local LISTS = { "placements", "desktops", "machines", "asks", "seeds", "beds", "shown", "crew", "harnesses", "runs", "phones", "pull_requests" }
 local fed: { [string]: string } = {}
 local function fields(item): string
 	local names = {}
@@ -642,6 +642,27 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         5,
         vec![],
     )]);
+    let pr = |id: &str, host: &str, number: i64| PR {
+        id: id.into(),
+        repo: "acme/app".into(),
+        number,
+        title: "Ship it".into(),
+        url: format!("https://{host}/acme/app/pull/{number}"),
+        author: "alice".into(),
+        host: host.into(),
+        role: "author".into(),
+        has_new_changes: true,
+        approved_by_me: true,
+        merge_queue_state: Some("MERGEABLE".into()),
+        merge_queue_position: Some(1),
+        ci_status: Some("success".into()),
+        reason: "review_requested".into(),
+        ..PR::default()
+    };
+    state.prs = Some(vec![
+        pr("pr-1", "github.com", 1),
+        pr("pr-2", "ghe.example", 2),
+    ]);
     let mut world = started_with(state);
     world.daemon.emit(garden(vec![Seed {
         pulse: Some("Writing the guide".into()),
@@ -679,6 +700,7 @@ fn the_module_guide_s_types_name_every_field_attn_feeds_a_screen() {
         ("harnesses", "Harness"),
         ("runs", "Run"),
         ("phones", "Phone"),
+        ("pull_requests", "PullRequest"),
     ];
     world.settle_until("the screen saw an item of every list", |world| {
         lists.iter().all(|(list, _)| !fed(world, list).is_empty())

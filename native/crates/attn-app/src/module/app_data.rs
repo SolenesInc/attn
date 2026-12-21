@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use attn_client::{Facts, Notifications};
-use attn_protocol::Session;
+use attn_protocol::{PR, Session};
 use attn_tile::Data;
 
 use crate::{Action, Keymap};
@@ -45,6 +45,129 @@ pub(super) fn app(facts: &Facts) -> BTreeMap<String, Data> {
         ),
         ("whats_new_dismissed".to_owned(), Data::Bool(dismissed)),
     ])
+}
+
+fn active_prs(facts: &Facts) -> Vec<&PR> {
+    if facts.github.polling_off_reason.is_some() {
+        return Vec::new();
+    }
+    let pulls = &facts.pull_requests;
+    pulls
+        .prs
+        .iter()
+        .filter(|p| !p.muted)
+        .filter(|p| !pulls.repos.iter().any(|r| r.repo == p.repo && r.muted))
+        .filter(|p| {
+            !pulls
+                .authors
+                .iter()
+                .any(|a| a.author == p.author && a.muted)
+        })
+        .collect()
+}
+
+pub(super) fn pull_requests(facts: &Facts) -> BTreeMap<String, Data> {
+    let active = active_prs(facts);
+    let mut hosts: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for pr in active.iter().filter(|p| !p.host.is_empty()) {
+        hosts.entry(&pr.repo).or_default().insert(&pr.host);
+    }
+    active
+        .into_iter()
+        .enumerate()
+        .map(|(index, pr)| {
+            let role = crate::home::pull_requests::Role::of(pr);
+            let role_name = match role {
+                crate::home::pull_requests::Role::Author => "author",
+                crate::home::pull_requests::Role::BotReviewer => "bot-reviewer",
+                crate::home::pull_requests::Role::Reviewer => "reviewer",
+            };
+            let repo_name = crate::home::pull_requests::repo_name(&pr.repo);
+            let yours = pr.role == "author";
+            let heading = if yours {
+                format!("{repo_name} #{}", pr.number)
+            } else {
+                format!("#{}", pr.number)
+            };
+            let settled = pr.approved_by_me && !pr.has_new_changes;
+            let mut fields = BTreeMap::from([
+                ("id".to_owned(), Data::from(pr.id.as_str())),
+                ("repo".to_owned(), Data::from(pr.repo.as_str())),
+                ("repo_name".to_owned(), Data::from(repo_name)),
+                ("number".to_owned(), Data::Integer(pr.number)),
+                ("title".to_owned(), Data::from(pr.title.as_str())),
+                ("url".to_owned(), Data::from(pr.url.as_str())),
+                ("author".to_owned(), Data::from(pr.author.as_str())),
+                ("heading".to_owned(), Data::from(heading.as_str())),
+                ("role".to_owned(), Data::from(role_name)),
+                ("role_said".to_owned(), Data::from(role.said())),
+                ("role_mark".to_owned(), Data::from(role.emoji())),
+                ("updated".to_owned(), Data::Bool(pr.has_new_changes)),
+                ("approved".to_owned(), Data::Bool(pr.approved_by_me)),
+                ("settled".to_owned(), Data::Bool(settled)),
+                ("index".to_owned(), Data::Integer(index as i64)),
+            ]);
+            if hosts.get(pr.repo.as_str()).map_or(0, HashSet::len) > 1 && !pr.host.is_empty() {
+                fields.insert("host".to_owned(), Data::from(pr.host.as_str()));
+            }
+            if let Some(state) = pr.merge_queue_state.as_deref().filter(|s| !s.is_empty()) {
+                let said = match pr.merge_queue_position {
+                    Some(n) if n > 0 => format!("Queue #{n}"),
+                    _ => "Queue".to_owned(),
+                };
+                fields.insert("queue_said".to_owned(), Data::from(said.as_str()));
+                fields.insert("queue_state".to_owned(), Data::from(state));
+            }
+            if let Some(ci) = pr
+                .ci_status
+                .as_deref()
+                .filter(|s| !s.is_empty() && *s != "none")
+            {
+                fields.insert("ci".to_owned(), Data::from(ci));
+            }
+            if yours && !pr.reason.is_empty() {
+                let reason = pr.reason.replace('_', " ");
+                fields.insert("reason".to_owned(), Data::from(reason.as_str()));
+            }
+            (pr.id.clone(), Data::Map(fields))
+        })
+        .collect()
+}
+
+pub(super) fn pull_requests_meta(facts: &Facts) -> BTreeMap<String, Data> {
+    let active = active_prs(facts);
+    let needing = active
+        .iter()
+        .filter(|p| !p.approved_by_me || p.has_new_changes)
+        .count();
+    let yours_count = active.iter().filter(|p| p.role == "author").count();
+    let review_count = active.len() - yours_count;
+    let mut fed = BTreeMap::from([
+        ("needing".to_owned(), Data::Integer(needing as i64)),
+        ("yours_count".to_owned(), Data::Integer(yours_count as i64)),
+        (
+            "review_count".to_owned(),
+            Data::Integer(review_count as i64),
+        ),
+        ("total".to_owned(), Data::Integer(active.len() as i64)),
+    ]);
+    if let Some(reason) = facts
+        .github
+        .polling_off_reason
+        .as_deref()
+        .filter(|s| !s.is_empty())
+    {
+        fed.insert("polling_off".to_owned(), Data::from(reason));
+    }
+    if let Some(until) = facts
+        .pull_requests
+        .rate_limited_until
+        .as_deref()
+        .filter(|s| !s.is_empty())
+    {
+        fed.insert("rate_limited_until".to_owned(), Data::from(until));
+    }
+    fed
 }
 
 pub(super) fn notifications(n: &Notifications) -> BTreeMap<String, Data> {

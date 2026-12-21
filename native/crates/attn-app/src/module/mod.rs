@@ -533,6 +533,7 @@ pub(crate) struct Feed {
     phones_at: usize,
     phones_asked: bool,
     programs_at: usize,
+    pull_requests_at: (usize, usize),
     keymap_at: usize,
     drag: Option<Option<(String, Option<String>)>>,
 }
@@ -728,6 +729,20 @@ impl Feed {
         if at(&facts.module_programs) != self.programs_at {
             self.programs_at = at(&facts.module_programs);
             self.slice("programs", app_data::programs(facts), &mut changes);
+        }
+        let pull_requests_at = (at(&facts.pull_requests), at(&facts.github));
+        if pull_requests_at != self.pull_requests_at {
+            self.pull_requests_at = pull_requests_at;
+            self.slice(
+                "pull_requests",
+                app_data::pull_requests(facts),
+                &mut changes,
+            );
+            self.slice(
+                "pull_requests_meta",
+                app_data::pull_requests_meta(facts),
+                &mut changes,
+            );
         }
         if at(seen.keymap) != self.keymap_at {
             self.keymap_at = at(seen.keymap);
@@ -1011,7 +1026,7 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         return show_screen(state, &tile, &args, outcome, tx);
     }
     if commands::is_attns(&command) {
-        return commands::run(state, &command, &args, outcome, tx);
+        return commands::run(state, &tile, &command, &args, outcome, tx);
     }
     run_own(state, &tile, command, &args, outcome, tx);
 }
