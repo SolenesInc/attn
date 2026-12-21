@@ -1,0 +1,1 @@
+Typing `/compact` alone in any chat (Claude, Codex, agy, OpenCode, or Pi) or picking "Compact this chat" from the palette now compacts the conversation uncomposed without writing a user row, shows the running and done/failed compaction lines (synthesizing them on agy and Pi), waits for any in-flight run to finish, and leaves the chat ready for the next message.
