@@ -1,0 +1,1 @@
+Introduce a shared `AppStore` across the main window and popped-out tile windows for harness logo caching, audio focus tracking, artifact cross-window state, and direct request-id daemon reply routing, while adding pop-out notice/leader chrome, `.on_open_url`, scoped acting-tile dispatch, and clean pooled-window state reset.
