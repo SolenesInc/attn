@@ -213,6 +213,54 @@ try {
 
   const tabs = () => leafOf(observer.desktop(desktop.id), TILE)?.tabs ?? [];
 
+  const colorAtPageCenter = async (name) => {
+    const { rect: [x, y, w, h] } = await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
+    const file = path.join(runner.runDir, `${name}.png`);
+    await driver.screenshot(file);
+    const image = PNG.sync.read(fs.readFileSync(file));
+    const scale = image.width / (await driver.find({ key: 'window' })).rect[2];
+    const center = (Math.round((y + h / 2) * scale) * image.width + Math.round((x + w / 2) * scale)) * 4;
+    return [...image.data.subarray(center, center + 3)];
+  };
+  const white = (color) => color.every((channel) => channel >= 250);
+
+  await runner.step('an_empty_tab_shows_attns_background_while_the_agent_works_behind_it', async () => {
+    const address = { key: `tile.${TILE}.address.${desktop.id}` };
+    const strip = (index) => ({ key: `tile.${TILE}.tabs.${desktop.id}.${index}` });
+    const stored = () => leafOf(observer.desktop(desktop.id), TILE);
+    await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
+    await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+t' : 'mod+shift+t');
+    await driver.waitFor(strip(1));
+    await driver.atRest();
+    const color = await colorAtPageCenter('empty-tab');
+    runner.assert(!white(color), 'the empty tab shows no white', { color });
+    runner.assert(!(await driver.find(address)).value, 'the address field is empty', await driver.find(address));
+    runner.assert(stored().tile_params === at('page') && tabs().length === 0, 'the tile stores only its web tab', stored());
+    runner.assert((await snapshot()).title === 'page', 'the agent reads the web tab behind the empty one');
+    await browser('open', at('other'));
+    await waitText('Other heading');
+    await browser('screenshot', path.join(runner.sessionDir, 'behind-the-empty-tab.png'));
+    await driver.atRest();
+    runner.assert(!white(await colorAtPageCenter('empty-tab-after-open')), 'the agent\'s open leaves the empty tab shown', stored());
+    await driver.typeInto(address, at('page'));
+    await driver.pressKey('Enter');
+    await observer.waitFor(() => tabs().length === 2 && stored().tile_params === at('page'), 'the typed address loads in the new tab');
+    await waitFor('#page');
+    runner.assert(white(await colorAtPageCenter('new-tab-loaded')), 'the page shows in the new tab', stored());
+    await driver.click({ key: `tile.${TILE}.new-tab` });
+    await driver.waitFor(strip(2));
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    await driver.waitFor(strip(2), { gone: true });
+    runner.assert(tabs().length === 2, 'closing the empty tab leaves the web tabs', stored());
+    await driver.click(strip(0));
+    await observer.waitFor(() => stored().tile_params === at('other'), 'the first tab shows');
+    await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    await observer.waitFor(() => tabs().length === 0 && stored().tile_params === at('page'), 'one tab is left');
+    await waitFor('#page');
+  });
+
   if (chromium) {
     await runner.step('a_new_window_link_the_agent_clicks_opens_a_tab_in_the_tile', async () => {
       await browser('open', at('blank'));
@@ -256,16 +304,6 @@ try {
   });
 
   await runner.step('a_new_tile_shows_attns_background_until_its_page_paints', async () => {
-    const colorAtPageCenter = async (name) => {
-      const { rect: [x, y, w, h] } = await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
-      const file = path.join(runner.runDir, `${name}.png`);
-      await driver.screenshot(file);
-      const image = PNG.sync.read(fs.readFileSync(file));
-      const scale = image.width / (await driver.find({ key: 'window' })).rect[2];
-      const center = (Math.round((y + h / 2) * scale) * image.width + Math.round((x + w / 2) * scale)) * 4;
-      return [...image.data.subarray(center, center + 3)];
-    };
-    const white = (color) => color.every((channel) => channel >= 250);
     const opening = browser('open', at('unpainted'));
     const stylesheet = await heldStylesheet;
     const before = await colorAtPageCenter('page-before-its-paint');

@@ -343,6 +343,7 @@ actions! {
     UiDecreaseFontSize = "ui.decreaseFontSize", App, "Decrease font size";
     UiResetFontSize = "ui.resetFontSize", App, "Reset font size";
     BrowserOpenTile = "browser.openTile", App, "Open the browser";
+    BrowserNewTab = "browser.newTab", App, "New browser tab";
     BrowserPreviousTab = "browser.previousTab", App, "Show the browser's previous tab";
     BrowserNextTab = "browser.nextTab", App, "Show the browser's next tab";
     BrowserDevTools = "browser.devTools", App, "Show or hide the browser's DevTools";
@@ -379,6 +380,7 @@ impl Action {
                 self,
                 Action::FileOpen
                     | Action::BrowserOpenTile
+                    | Action::BrowserNewTab
                     | Action::BrowserPreviousTab
                     | Action::BrowserNextTab
                     | Action::BrowserDevTools

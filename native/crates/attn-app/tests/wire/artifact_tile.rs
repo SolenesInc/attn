@@ -605,3 +605,29 @@ fn two_artifact_tiles_each_load_their_artifact_and_an_idle_window_commits_nothin
     served(&mut world, page_id(), "#b", 1);
     rest(&mut world);
 }
+
+#[test]
+fn the_new_terminal_key_works_from_an_artifacts_page_in_its_tile_and_in_the_ask_panel() {
+    let (mut world, engine) = start_beside_an_ask();
+    served(&mut world, page_id(), "#b", 1);
+    super::asks::open_sheet(&mut world);
+    world.gesture(|app| app.click(Target::key(LINK)));
+    world.settle();
+    page_says(&mut world, Heard::Focused { page: PageId::Asks });
+    press(&mut world, Action::SessionNewTerminal);
+    assert!(!opens_tab(&engine), "the ask panel's page takes no new tab");
+
+    let (mut world, engine) = start_beside_an_ask();
+    served(&mut world, page_id(), "#b", 1);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    press(&mut world, Action::SessionNewTerminal);
+    assert!(!opens_tab(&engine), "an artifact's tile takes no new tab");
+    assert!(world.screen().find(Target::role("dialog")).is_some());
+}
+
+fn opens_tab(engine: &Engine) -> bool {
+    [page_id(), PageId::Asks]
+        .iter()
+        .flat_map(|page| engine.of(page))
+        .any(|asked| matches!(asked, Asked::OpenTab(_)))
+}

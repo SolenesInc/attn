@@ -136,6 +136,11 @@ fn needs_no_terminal(action: &Action) -> bool {
     )
 }
 
+/// Whether `action` runs only from a browser tile, whose tests press its keys.
+fn needs_a_browser_tile(action: &Action) -> bool {
+    matches!(action, Action::BrowserNewTab)
+}
+
 #[test]
 fn every_sessions_shortcut_runs_its_own_action() {
     every_shortcut_runs_its_own_action(Category::Sessions);
@@ -174,7 +179,10 @@ fn every_shortcut_runs_its_own_action(category: Category) {
         })
     });
     let mut without = World::start(without_daemon);
-    for action in Action::ALL.iter().filter(|a| a.category() == category) {
+    for action in Action::ALL
+        .iter()
+        .filter(|a| a.category() == category && !needs_a_browser_tile(a))
+    {
         let world = if needs_no_terminal(action) {
             &mut without
         } else {

@@ -39,6 +39,9 @@ pub(super) enum Asked {
     CloseTab(usize),
     Navigate(String),
     Reload,
+    /// Loaded this address in, or reloaded, the web tab behind the shown empty one.
+    NavigateBehind(String),
+    ReloadBehind,
     Back,
     Forward,
     Zoom(Zoom),
@@ -173,6 +176,12 @@ impl BrowserHost for Scripted {
     }
     fn reload(&mut self, page: &PageId) {
         self.note(page, Asked::Reload);
+    }
+    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+        self.note(page, Asked::NavigateBehind(url.into()));
+    }
+    fn reload_behind(&mut self, page: &PageId) {
+        self.note(page, Asked::ReloadBehind);
     }
     fn back(&mut self, page: &PageId) {
         self.note(page, Asked::Back);
@@ -1571,6 +1580,7 @@ fn tabs(urls: &[&str], shown: usize) -> Heard {
         page: page_id(),
         tabs: tabs_at(urls),
         shown,
+        agents: shown,
     }
 }
 
@@ -1880,6 +1890,7 @@ fn titled(urls: &[&str], titles: &[&str], shown: usize) -> Heard {
         page: page_id(),
         tabs,
         shown,
+        agents: shown,
     }
 }
 
@@ -3363,6 +3374,7 @@ fn step_tab_ignores_home_and_popped_out_tiles_in_the_main_window_and_steps_a_non
                 },
             ],
             shown: 0,
+            agents: 0,
         },
     );
     let before = engine.of(&custom_page).len();
@@ -3528,6 +3540,7 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
             },
         ],
         shown: 0,
+        agents: 0,
     };
     page_says(&mut world, initial_tabs.clone());
     let behind = world
@@ -3549,4 +3562,316 @@ fn a_newly_opened_background_tab_reports_its_requested_url_before_webkit_navigat
         tile_commits,
         "identical tabs heard again does not redraw the popped-out tile window"
     );
+}
+
+/// The engine telling its tabs with `""` for an empty one, the shown one's index, and the index
+/// of the one agents act on.
+fn tabs_with_empty(urls: &[&str], shown: usize, agents: usize) -> Heard {
+    let mut tabs = tabs_at(urls);
+    for tab in tabs.iter_mut().filter(|tab| tab.url.is_empty()) {
+        tab.title = String::new();
+    }
+    Heard::Tabs {
+        page: page_id(),
+        tabs,
+        shown,
+        agents,
+    }
+}
+
+fn address_key() -> String {
+    format!("tile.{TILE}.address.{DESKTOP}")
+}
+
+fn opens_new_tab(asked: Vec<Asked>) -> bool {
+    tab_asks(asked) == [Asked::OpenTab(String::new()), Asked::SelectTab(1)]
+}
+
+fn launcher_shows(world: &World) -> bool {
+    world.screen().find(Target::role("dialog")).is_some()
+}
+
+#[test]
+fn the_new_tab_key_opens_an_empty_tab_from_the_browser_tile_and_a_terminal_everywhere_else() {
+    type Take = fn(&mut World);
+    let from_the_tile: [(&str, Take); 3] = [
+        ("page", |world| {
+            page_says(world, Heard::Focused { page: page_id() });
+            arrange(world, desktop_on(with_browser(START), 2, TILE));
+        }),
+        ("address", |world| {
+            world.gesture(|app| app.click(Target::key(address_key())));
+        }),
+        ("strip", |world| {
+            page_says(world, tabs(&[START, OTHER], 0));
+            world.gesture(|app| app.click(Target::key(format!("{}.0", strip_key()))));
+        }),
+    ];
+    for (place, take_keys) in from_the_tile {
+        let (mut world, engine) = start(START);
+        take_keys(&mut world);
+        engine.take();
+        assert!(browser::claims_key(&chord_of(Action::BrowserNewTab)));
+        press(&mut world, Action::BrowserNewTab);
+        let asked = tab_asks(engine.take());
+        assert_eq!(
+            asked.first(),
+            Some(&Asked::OpenTab(String::new())),
+            "{place}"
+        );
+        assert!(
+            matches!(asked[1..], [Asked::SelectTab(_)]),
+            "{place}: {asked:?}"
+        );
+        assert_eq!(focused(&world), Some(address_key()), "{place}");
+        assert!(!launcher_shows(&world), "{place}");
+        assert_eq!(shortcut_records(&world), ["browser.newTab"], "{place}");
+    }
+
+    let (mut world, engine) = start(START);
+    world.gesture(|app| app.click(Target::key("tile.a")));
+    engine.take();
+    press(&mut world, Action::SessionNewTerminal);
+    assert!(tab_asks(engine.take()).is_empty());
+    assert!(launcher_shows(&world), "{}", world.screen());
+    assert_eq!(shortcut_records(&world), ["session.newTerminal"]);
+}
+
+#[test]
+fn the_new_tab_and_new_terminal_keys_each_follow_their_own_setting() {
+    let rebound = |action: &str| {
+        format!(
+            r#"{{"version":1,"overrides":{{"{action}":{{"key":"y","meta":true,"shift":true}}}}}}"#
+        )
+    };
+    let new_key = key_event(&rune::Chord::parse("mod+shift+y").unwrap());
+    let shared = chord_of(Action::BrowserNewTab);
+    for (action, tab_key, terminal_key) in [
+        ("browser.newTab", &new_key, &shared),
+        ("session.newTerminal", &shared, &new_key),
+    ] {
+        let setting = rebound(action);
+        let start = || {
+            start_on(daemon_with(
+                with_browser(START),
+                &[("keybindings_config", setting.as_str())],
+            ))
+        };
+        let (mut world, engine) = start();
+        world.gesture(|app| app.click(Target::key(address_key())));
+        engine.take();
+        world.gesture(|app| app.key(tab_key.clone()));
+        assert!(opens_new_tab(engine.take()), "{action}");
+
+        let (mut world, engine) = start();
+        world.gesture(|app| app.click(Target::key(address_key())));
+        engine.take();
+        world.gesture(|app| app.key(terminal_key.clone()));
+        assert!(tab_asks(engine.take()).is_empty(), "{action}");
+        assert!(launcher_shows(&world), "{action}");
+
+        let (mut world, engine) = start();
+        world.gesture(|app| app.click(Target::key("tile.a")));
+        engine.take();
+        world.gesture(|app| app.key(tab_key.clone()));
+        assert!(tab_asks(engine.take()).is_empty(), "{action}");
+        assert!(!launcher_shows(&world), "{action}");
+    }
+}
+
+#[test]
+fn the_new_tab_button_of_a_page_with_one_tab_shows_an_empty_tab_that_loads_the_typed_address() {
+    let (mut world, engine) = start(START);
+    engine.take();
+    assert!(world.screen().find(Target::key(strip_key())).is_none());
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    assert!(opens_new_tab(engine.take()));
+    page_says(&mut world, tabs_with_empty(&[START, ""], 1, 0));
+
+    let named = |world: &World, index: usize| {
+        let tab = Target::key(format!("{}.{index}", strip_key()));
+        world.screen().find(tab).and_then(|tab| tab.name)
+    };
+    assert_eq!(named(&world, 1).as_deref(), Some("New tab"));
+    assert_eq!(address(&world), "");
+    assert_eq!(focused(&world), Some(address_key()));
+    assert_eq!(
+        engine.shown(),
+        None,
+        "the tile's background shows, not a page"
+    );
+    assert!(stored(&world).is_empty(), "a restart drops the empty tab");
+
+    engine.take();
+    press(&mut world, Action::BrowserNewTab);
+    assert!(
+        tab_asks(engine.take()).is_empty(),
+        "one empty tab is enough"
+    );
+
+    key(&mut world, Key::Escape, Mods::default());
+    assert!(tab_asks(engine.take()).is_empty(), "Escape keeps the tabs");
+    assert_eq!(named(&world, 0), Some(format!("Title of {START}")));
+
+    world.gesture(|app| app.click(Target::key(address_key())));
+    world.gesture(|app| app.type_text("other.example/"));
+    key(&mut world, Key::Enter, Mods::default());
+    assert_eq!(tab_asks(engine.take()), [Asked::Navigate(OTHER.into())]);
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    assert_eq!(address(&world), OTHER);
+    assert!(engine.shown().is_some(), "the page shows again");
+    let (told, shown) = told_tabs(&world).expect("the new tab is stored");
+    assert_eq!((told.len(), shown), (2, 1));
+    rest(&mut world);
+}
+
+#[test]
+fn closing_an_empty_tab_leaves_the_others_and_closing_the_last_web_tab_leaves_a_tile_without_an_address()
+ {
+    let (mut world, engine) = start(START);
+    page_says(&mut world, Heard::Focused { page: page_id() });
+    arrange(&mut world, desktop_on(with_browser(START), 2, TILE));
+    press(&mut world, Action::BrowserNewTab);
+    page_says(&mut world, tabs_with_empty(&[START, ""], 1, 0));
+    engine.take();
+
+    press(&mut world, Action::SessionClose);
+    assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(1)]);
+    page_says(&mut world, tabs(&[START], 0));
+    assert!(world.daemon.sent_of("desktop_remove_leaf").is_empty());
+    assert!(stored(&world).is_empty(), "the stored page never changed");
+
+    page_says(&mut world, tabs_with_empty(&[START, ""], 0, 0));
+    press(&mut world, Action::SessionClose);
+    assert_eq!(tab_asks(engine.take()), [Asked::CloseTab(0)]);
+    page_says(&mut world, tabs_with_empty(&[""], 0, 0));
+    assert_eq!(
+        stored(&world),
+        [""],
+        "a restart does not bring the closed page back"
+    );
+    arrange(&mut world, desktop_on(with_browser(""), 3, TILE));
+    assert_eq!(tab_asks(engine.take()), [Asked::Close]);
+    assert_eq!(address(&world), "");
+
+    press(&mut world, Action::SessionClose);
+    assert_eq!(world.daemon.sent_of("desktop_remove_leaf").len(), 1);
+    rest(&mut world);
+}
+
+#[test]
+fn agents_act_on_the_web_tab_behind_the_persons_empty_tab() {
+    let (mut world, engine) = start(START);
+    page_says(&mut world, tabs(&[START, OTHER], 1));
+    ask(
+        &mut world,
+        "waits",
+        "wait_for",
+        json!({"using": "css", "value": "h1", "timeout": 60_000}),
+    );
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    page_says(&mut world, tabs_with_empty(&[START, OTHER, ""], 2, 1));
+    world.gesture(|app| app.type_text("half typed"));
+    engine.take();
+    assert_eq!(result(&world, "waits"), None, "the wait goes on");
+    let (told, shown) = told_tabs(&world).expect("the two web tabs are stored");
+    assert_eq!((told.len(), shown), (2, 1));
+
+    ask(&mut world, "reads", "snapshot", json!({}));
+    assert_eq!(engine.controls().len(), 1);
+    ask(&mut world, "again", "reload", json!({}));
+    ask(&mut world, "goes", "navigate", json!({"url": THIRD}));
+    let behind = |asked: &Asked| matches!(asked, Asked::ReloadBehind | Asked::NavigateBehind(_));
+    let asked: Vec<_> = engine.take().into_iter().filter(behind).collect();
+    assert_eq!(
+        asked,
+        [Asked::ReloadBehind, Asked::NavigateBehind(THIRD.into())]
+    );
+
+    lay_out(
+        &mut world,
+        row(vec![
+            pane("a"),
+            browser_with_tabs(&[START, "https://opened.example/"], 1),
+        ]),
+        2,
+    );
+    assert!(
+        (engine.take()).contains(&Asked::NavigateBehind("https://opened.example/".into())),
+        "an address an agent's open stores loads behind the empty tab too"
+    );
+    assert_eq!(address(&world), "half typed");
+    assert_eq!(focused(&world), Some(address_key()));
+}
+
+#[test]
+fn agents_verbs_stay_on_the_last_web_tab_shown_while_an_empty_one_shows() {
+    let page = page_id();
+    let tabs = [(7, START), (8, OTHER), (9, "")];
+    assert_eq!(browser::follow_shown_tab(&page, &tabs, 0), 0);
+    assert_eq!(browser::follow_shown_tab(&page, &tabs, 2), 0);
+    assert_eq!(browser::follow_shown_tab(&page, &tabs[1..], 1), 0);
+    assert_eq!(browser::follow_shown_tab(&page, &tabs[2..], 0), 0);
+}
+
+#[test]
+fn the_new_tab_key_and_button_of_a_popped_out_browser_tile_open_an_empty_tab_in_its_window() {
+    type Open = fn(&mut attn_testkit::Driver);
+    let open_from: [(&str, Open); 2] = [
+        ("key", |app| app.key(chord_of(Action::BrowserNewTab))),
+        ("button", |app| {
+            app.click(Target::key(format!("tile.{TILE}.new-tab")))
+        }),
+    ];
+    for (way, open) in open_from {
+        let (mut world, engine, window) = start_popped_out(START);
+        page_says(&mut world, Heard::Focused { page: page_id() });
+        engine.take();
+        world.tile_gesture(&window, open);
+        assert!(opens_new_tab(engine.take()), "{way}");
+        page_says(&mut world, tabs_with_empty(&[START, ""], 1, 0));
+        assert_eq!(tile_address(&world, &window), "", "{way}");
+        assert_eq!(
+            world.tile_screen(&window).focused().and_then(|n| n.key),
+            Some(address_key()),
+            "{way}"
+        );
+        assert_eq!(engine.shown(), None, "{way}");
+
+        engine.take();
+        world.tile_gesture(&window, |app| app.type_text("other.example/"));
+        world.tile_gesture(&window, |app| app.press("Enter"));
+        assert_eq!(
+            tab_asks(engine.take()),
+            [Asked::Navigate(OTHER.into())],
+            "{way}"
+        );
+        page_says(&mut world, tabs(&[START, OTHER], 1));
+        assert_eq!(tile_address(&world, &window), OTHER, "{way}");
+        let shown = engine.shown().and_then(|at| at.window);
+        assert_eq!(shown.as_ref(), Some(&window), "{way}");
+        rest(&mut world);
+        assert!(world.tile_windows_are_at_rest(), "{way}");
+    }
+}
+
+#[test]
+fn a_browser_tile_popped_out_and_docked_again_keeps_showing_its_empty_tab() {
+    let (mut world, engine) = start(START);
+    world.gesture(|app| app.click(Target::key(format!("tile.{TILE}.new-tab"))));
+    page_says(&mut world, tabs_with_empty(&[START, ""], 1, 0));
+
+    arrange(&mut world, desktop_on(popped_out(START), 8, TILE));
+    let window = world.tile_windows()[0].key.clone();
+    assert_eq!(tile_address(&world, &window), "");
+    let strip = world.tile_screen(&window).find(Target::key(strip_key()));
+    assert!(strip.is_some(), "the window lists both tabs");
+    assert_eq!(engine.shown(), None);
+
+    arrange(&mut world, desktop_on(with_browser(START), 9, TILE));
+    assert_eq!(address(&world), "");
+    assert_eq!(engine.shown(), None);
+    page_says(&mut world, tabs_with_empty(&[START, ""], 0, 0));
+    assert!(engine.shown().is_some(), "the web tab shows once picked");
+    rest(&mut world);
 }

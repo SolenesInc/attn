@@ -29,8 +29,9 @@ use serde_json::{Map, Value};
 pub use host::{
     Alert, AlertKind, BrowserHost, Chromium, Control, Heard, PageEdit, PageId, Pick, PickLayer,
     Placement, Proposal, Proposed, Tab, TileEngine, add_extension, chromium_claims_key,
-    chromium_profile, claims_key, forget_tab, hear, hosts_pages, page_alert, page_alert_in_tab,
-    page_edit, quit, remove_extension, sends_comments, set_shown_tab, use_host, use_hosts,
+    chromium_profile, claims_key, follow_shown_tab, forget_tab, hear, hosts_pages, page_alert,
+    page_alert_in_tab, page_edit, quit, remove_extension, sends_comments, set_shown_tab, use_host,
+    use_hosts,
 };
 pub(crate) use view::{address_input, page_area, page_key, page_slot};
 
@@ -120,6 +121,20 @@ struct Page {
     reported: Option<Placement>,
     sent: Vec<String>,
     told: Told,
+    /// The id of the shown tab while that one is empty.
+    empty: Option<String>,
+    /// The id of the tab agents' verbs act on, once the engine has told the page's tabs.
+    agents_tab: Option<String>,
+}
+
+impl Page {
+    fn agent_navigates(&mut self, page: &PageId, url: &str) {
+        url.clone_into(&mut self.url);
+        host::with_host(|h| match self.empty {
+            Some(_) => h.navigate_behind(page, url),
+            None => h.navigate(page, url),
+        });
+    }
 }
 
 #[derive(Default)]
@@ -152,6 +167,17 @@ impl Tabs {
         self.shown == other.shown
             && self.tabs.len() == other.tabs.len()
             && (self.tabs.iter().zip(&other.tabs)).all(|(a, b)| a.id == b.id && a.url == b.url)
+    }
+
+    /// The tabs a restart brings back: all but the empty ones, showing the one agents act on.
+    fn without_empty(&self, agents: usize) -> Option<Tabs> {
+        let shown = self.tabs.get(agents).filter(|tab| !tab.is_empty())?;
+        let tabs: Vec<Tab> = (self.tabs.iter())
+            .filter(|tab| !tab.is_empty())
+            .cloned()
+            .collect();
+        let shown = tabs.iter().position(|tab| tab.id == shown.id)?;
+        Some(Tabs { tabs, shown })
     }
 }
 
@@ -412,9 +438,8 @@ fn keep_pages(state: &mut State, tx: &mut Tx) -> bool {
             None => page.sent.clear(),
         }
         if echo.is_none() && page.url != url {
-            host::with_host(|h| h.navigate(&PageId::Tile(key.clone()), &url));
-            page.url = url.clone();
-            if !artifact {
+            page.agent_navigates(&PageId::Tile(key.clone()), &url);
+            if !artifact && page.empty.is_none() {
                 addressed.push((key, url));
             }
             changed = true;
@@ -500,6 +525,8 @@ fn open_page(state: &mut State, key: &TileKey, url: &str, now: f64) {
                 settling_until: now + TITLE_SETTLE_SECS,
                 ..Told::default()
             },
+            empty: None,
+            agents_tab: None,
         },
     );
 }
@@ -597,14 +624,14 @@ fn follow_asks_page(state: &mut State) {
 }
 
 fn show_address(state: &mut State, page: &TileKey, url: &str) {
-    *state.browser.address_mut(page) = TextEdit::new(url);
-    let shown = TextEdit::new(url);
+    state.browser.address_mut(page).replace_text(url);
+    let shown = url.to_owned();
     let to = page.clone();
     state.window.desk.windows.to_window(
         &page.desktop,
         &page.tile,
         Box::new(move |state: &mut State, _: &mut Tx| {
-            *state.browser.address_mut(&to) = shown;
+            state.browser.address_mut(&to).replace_text(shown);
         }),
     );
 }
@@ -729,7 +756,8 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                 page: PageId::Tile(page),
                 tabs,
                 shown,
-            } => changed |= tabs_heard(state, page, Tabs { tabs, shown }, tx),
+                agents,
+            } => changed |= tabs_heard(state, page, Tabs { tabs, shown }, agents, tx),
             Heard::Tabs {
                 page: PageId::Asks, ..
             } => {}
@@ -809,8 +837,32 @@ fn open_external(state: &mut State, url: &str, tx: &mut Tx) {
     }
 }
 
-fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, tx: &mut Tx) -> bool {
-    tell_tabs(state, &page, heard.clone(), tx);
+fn tabs_heard(state: &mut State, page: TileKey, heard: Tabs, agents: usize, tx: &mut Tx) -> bool {
+    if let Some(known) = state.browser.pages.get_mut(&page) {
+        let shown = heard.tabs.get(heard.shown).filter(|tab| tab.is_empty());
+        let empty = shown.map(|tab| tab.id.clone());
+        let agents_tab = heard.tabs.get(agents);
+        if let Some(tab) = agents_tab.filter(|_| empty.is_some()) {
+            known.url.clone_from(&tab.url);
+        }
+        known.agents_tab = agents_tab.map(|tab| tab.id.clone());
+        if known.empty != empty {
+            known.empty = empty;
+            if known.empty.is_some() {
+                show_address(state, &page, "");
+            }
+            place_again(state);
+        }
+    }
+    match heard.without_empty(agents) {
+        Some(stored) => tell_tabs(state, &page, stored, tx),
+        None => {
+            if let Some(known) = state.browser.pages.get_mut(&page) {
+                known.told = Told::default();
+            }
+            store_address(state, page.clone(), String::new(), tx);
+        }
+    }
     let strip = (heard.tabs.len() > 1).then_some(heard);
     if !set_tabs(state, page.clone(), strip.clone()) {
         return false;
@@ -1039,8 +1091,76 @@ pub(crate) fn show_tab(state: &mut State, page: &TileKey, index: usize) {
     {
         return;
     }
-    fail_waits(state, page, "the browser tab changed while waiting");
+    let to = (state.browser.tabs.get(page)).and_then(|strip| strip.tabs.get(index));
+    let agents_tab = (state.browser.pages.get(page)).and_then(|known| known.agents_tab.as_ref());
+    let agents_stay = to.is_some_and(|to| to.is_empty() || Some(&to.id) == agents_tab);
+    if !agents_stay {
+        fail_waits(state, page, "the browser tab changed while waiting");
+    }
     host::with_host(|h| h.select_tab(&PageId::Tile(page.clone()), index));
+}
+
+/// Shows an empty tab in the browser tile with its address field ready: a new one, or the shown
+/// one when it is empty already, as a tile without an address is.
+pub(crate) fn new_tab(state: &mut State, page: &TileKey, tx: &mut Tx) {
+    focus_address_field(state, page, tx);
+    if state.window.tile.is_none() {
+        return open_empty_tab(state, page);
+    }
+    let page = page.clone();
+    crate::desktop::to_main(
+        state,
+        Box::new(move |state: &mut State, _: &mut Tx| open_empty_tab(state, &page)),
+    );
+}
+
+fn open_empty_tab(state: &mut State, page: &TileKey) {
+    if !(state.browser.pages.get(page)).is_some_and(|known| known.empty.is_none()) {
+        return;
+    }
+    let id = PageId::Tile(page.clone());
+    host::with_host(|h| {
+        h.open_tab(&id, Tab::empty());
+        h.select_tab(&id, h.tab_count(&id).saturating_sub(1));
+    });
+}
+
+/// The browser tile that has the keyboard in this window: in its page, its address field, its tab
+/// strip or its header.
+pub(crate) fn tile_with_keys(state: &State, tx: &Tx) -> Option<TileKey> {
+    use crate::focus::ActiveFocus;
+    if !hosts_pages() {
+        return None;
+    }
+    let page = match crate::focus::active(state, tx) {
+        ActiveFocus::WebView(PageId::Tile(page)) => page,
+        ActiveFocus::Tile(holder) => TileKey {
+            desktop: holder.desktop,
+            tile: holder.pane,
+        },
+        ActiveFocus::Field | ActiveFocus::Control => tile_of_control(state, tx.focused()?)?,
+        _ => return None,
+    };
+    has_tile(state, &page).then_some(page)
+}
+
+fn tile_of_control(state: &State, control: &str) -> Option<TileKey> {
+    let in_tile = |tile: &str| {
+        (control.strip_prefix("tile."))
+            .and_then(|rest| rest.strip_prefix(tile))
+            .is_some_and(|rest| rest.starts_with('.'))
+    };
+    if state.window.tile.is_some() {
+        let (desktop, tile) = crate::desktop::tile_window_leaf(state)?;
+        return in_tile(&tile).then_some(TileKey { desktop, tile });
+    }
+    let desktop = state.facts.current_desktop()?;
+    let leaf =
+        (desktop.leaves().into_iter()).find(|leaf| leaf.window.is_none() && in_tile(&leaf.id))?;
+    Some(TileKey {
+        desktop: desktop.id.clone(),
+        tile: leaf.id.clone(),
+    })
 }
 
 pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
@@ -1059,6 +1179,10 @@ pub(crate) fn close_shown_tab(state: &mut State, page: &TileKey) -> bool {
     }
     let index = strip.shown;
     let id = PageId::Tile(page.clone());
+    if strip.tabs[index].is_empty() {
+        host::with_host(|h| h.close_tab(&id, index));
+        return true;
+    }
     let mut abandoned = host::forget_shown_tab(&id);
     for wait_id in take_waits(state, page) {
         if !abandoned.contains(&wait_id) {
@@ -1265,7 +1389,8 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
         .cloned()
         .partition(|key| popped_out(state, key));
     for key in out {
-        let at = state.browser.pages[&key].reported.clone();
+        let known = &state.browser.pages[&key];
+        let at = known.reported.clone().filter(|_| known.empty.is_none());
         if show(state, &key, at.clone()) {
             notify_placed(state, key, at);
         }
@@ -1294,7 +1419,8 @@ fn place_pages(state: &mut State, vis: &crate::visibility::SurfaceVisibility, tx
     state.browser.placed_at = Some(rune::commit_generation());
     for key in keys {
         tx.read_element(view::page_key(&key), move |state: &mut State, area, tx| {
-            let at = placement(state, area, crate::visibility::covered(state, tx).tiles);
+            let covered = crate::visibility::covered(state, tx).tiles;
+            let at = placement(state, area, covered).filter(|_| !on_empty_tab(state, &key));
             let moved = show(state, &key, at);
             shown(state, moved, tx);
         });
@@ -1401,10 +1527,12 @@ fn reported(state: &mut State, page: TileKey, at: Option<Placement>) {
         return;
     };
     known.reported = at.clone();
+    let empty = known.empty.is_some();
+    let at = at.filter(|_| !empty);
     if !popped_out(state, &page) {
         return;
     }
-    if show(state, &page, at.clone()) {
+    if show(state, &page, at.clone()) || empty {
         notify_placed(state, page, at);
     }
 }
@@ -1434,7 +1562,8 @@ fn placed(
     };
     let arrived = !out.placed && at.is_some();
     out.placed = at.is_some();
-    if arrived {
+    let strip_unheard = tabs.is_some() && !state.browser.tabs.contains_key(&page);
+    if arrived || strip_unheard {
         if let Some(address) = address {
             *state.browser.address_mut(&page) = TextEdit::new(&address);
         }
@@ -1581,14 +1710,18 @@ fn control(state: &mut State, request: BrowserControlRequestMessage, tx: &mut Tx
                 Err(why) => return answer(state, id, Err(why)),
             };
             if known.url != url {
-                known.url = url.clone();
-                host::with_host(|h| h.navigate(&on, &url));
-                show_address(state, &page, &url);
+                known.agent_navigates(&on, &url);
+                if known.empty.is_none() {
+                    show_address(state, &page, &url);
+                }
             }
             answer(state, id, Ok(r#"{"success":true}"#.into()));
         }
         "reload" => {
-            host::with_host(|h| h.reload(&on));
+            host::with_host(|h| match known.empty {
+                Some(_) => h.reload_behind(&on),
+                None => h.reload(&on),
+            });
             answer(state, id, Ok(r#"{"success":true}"#.into()));
         }
         "get_alert_text" => {
@@ -2052,6 +2185,9 @@ pub(crate) fn go_to_address(state: &mut State, page: &TileKey, tx: &mut Tx) {
 }
 
 fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
+    if on_empty_tab(state, page) {
+        fail_waits(state, page, "the browser tab changed while waiting");
+    }
     match state.browser.pages.get_mut(page) {
         Some(known) => {
             known.url = url.to_owned();
@@ -2060,6 +2196,10 @@ fn navigate_to(state: &mut State, page: &TileKey, url: &str, tx: &mut Tx) {
         None => store_location(state, page.clone(), url.to_owned(), tx),
     }
     show_address(state, page, url);
+}
+
+fn on_empty_tab(state: &State, page: &TileKey) -> bool {
+    (state.browser.pages.get(page)).is_some_and(|known| known.empty.is_some())
 }
 
 pub(crate) fn open_on_current_desktop(state: &mut State, url: String, tx: &mut Tx) -> bool {
@@ -2115,6 +2255,10 @@ pub(crate) fn open_beside(
             tx,
         );
         return;
+    }
+    if on_empty_tab(state, &page) {
+        navigate_to(state, &page, &url, tx);
+        return show_page(state, &page, tx);
     }
     let stored_already = stored_url(state, &page).as_ref() == Some(&url);
     let sent = url.clone();

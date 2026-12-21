@@ -23,6 +23,10 @@ pub trait BrowserHost {
     fn close_tab(&mut self, page: &PageId, index: usize);
     fn navigate(&mut self, page: &PageId, url: &str);
     fn reload(&mut self, page: &PageId);
+    /// Loads `url` in the tab agents act on while the shown one is empty ([`follow_shown_tab`]).
+    fn navigate_behind(&mut self, page: &PageId, url: &str);
+    /// Reloads the tab agents act on while the shown one is empty.
+    fn reload_behind(&mut self, page: &PageId);
     fn back(&mut self, page: &PageId);
     fn forward(&mut self, page: &PageId);
     fn zoom(&mut self, page: &PageId, toward: crate::keymap::Zoom);
@@ -103,6 +107,7 @@ pub enum Heard {
         page: PageId,
         tabs: Vec<Tab>,
         shown: usize,
+        agents: usize,
     },
     Served {
         page: PageId,
@@ -158,6 +163,15 @@ impl Tab {
             title: String::new(),
             url: url.to_owned(),
         }
+    }
+
+    /// A new tab that waits for an address. It has no page, so its tile's background shows.
+    pub fn empty() -> Tab {
+        Tab::at("")
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.url.is_empty()
     }
 }
 
@@ -350,6 +364,12 @@ impl BrowserHost for Hosts {
     }
     fn reload(&mut self, page: &PageId) {
         self.host(page).reload(page);
+    }
+    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+        self.host(page).navigate_behind(page, url);
+    }
+    fn reload_behind(&mut self, page: &PageId) {
+        self.host(page).reload_behind(page);
     }
     fn back(&mut self, page: &PageId) {
         self.host(page).back(page);
@@ -567,8 +587,7 @@ pub(super) fn take_heard() -> Vec<Heard> {
 }
 
 pub fn page_alert(page: &PageId, alert: Alert) -> Option<Alert> {
-    let tab = ACTING.with_borrow(|acting| acting.get(page).map_or(0, |on_page| on_page.shown));
-    page_alert_in_tab(page, tab, alert)
+    page_alert_in_tab(page, agents_tab(page), alert)
 }
 
 pub fn page_alert_in_tab(page: &PageId, tab: u64, alert: Alert) -> Option<Alert> {
@@ -630,6 +649,27 @@ pub fn set_shown_tab(page: &PageId, tab: u64) {
     ACTING.with_borrow_mut(|acting| {
         acting.entry(page.clone()).or_default().shown = tab;
     });
+}
+
+/// Points agents' verbs at the shown tab, or while that one is empty at the web tab shown before
+/// it, and returns its index. `tabs` holds each tab's acting id and address.
+pub fn follow_shown_tab(page: &PageId, tabs: &[(u64, &str)], shown: usize) -> usize {
+    let on_web = |at: &usize| tabs.get(*at).is_some_and(|(_, url)| !url.is_empty());
+    let before = agents_tab(page);
+    let agents = Some(shown)
+        .filter(on_web)
+        .or_else(|| (tabs.iter().position(|(id, _)| *id == before)).filter(on_web))
+        .or_else(|| (0..shown).rev().chain(shown..tabs.len()).find(on_web))
+        .unwrap_or(shown);
+    if let Some((id, _)) = tabs.get(agents) {
+        set_shown_tab(page, *id);
+    }
+    agents
+}
+
+/// The acting id of the tab agents' verbs run on.
+pub(super) fn agents_tab(page: &PageId) -> u64 {
+    ACTING.with_borrow(|acting| acting.get(page).map_or(0, |on_page| on_page.shown))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -809,8 +849,7 @@ pub fn forget_tab(page: &PageId, tab: u64) -> Vec<String> {
 }
 
 pub(super) fn forget_shown_tab(page: &PageId) -> Vec<String> {
-    let shown = ACTING.with_borrow(|acting| acting.get(page).map_or(0, |on_page| on_page.shown));
-    forget_tab(page, shown)
+    forget_tab(page, agents_tab(page))
 }
 
 pub(super) fn forget(page: &PageId) -> Vec<String> {

@@ -172,6 +172,7 @@ const SECTIONS: &[Section] = &[
             line("Focus active pane", &[Of(Action::TerminalToggleMaximize)]),
             line("Focus utility terminal", &[Of(Action::TerminalOpen)]),
             line("Open the browser", &[Of(Action::BrowserOpenTile)]),
+            line("New browser tab", &[Of(Action::BrowserNewTab)]),
             line(
                 "Previous / next browser tab",
                 &[Of(Action::BrowserPreviousTab), Of(Action::BrowserNextTab)],

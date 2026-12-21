@@ -336,6 +336,16 @@ func TestABrowserTilesTabsSurviveARestartAndItsAddressIsTheShownTabs(t *testing.
 	if got := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; got.Tabs != nil || got.TabShown != 0 || got.TileParams != "http://localhost:3000/" {
 		t.Errorf("a tile closed down to one tab holds tabs %+v showing %d at %q, want no list at the one tab's address", got.Tabs, got.TabShown, got.TileParams)
 	}
+
+	if updated := updateBrowserTabs(app, desktopID, tabs, nil); !updated.Success {
+		t.Fatalf("storing three tabs again: %s", protocol.Deref(updated.Error))
+	}
+	if updated := desktopAction(app, protocol.DesktopUpdateTileMessage{Cmd: protocol.CmdDesktopUpdateTile, DesktopID: desktopID, TileID: browserTile, TileParams: protocol.Ptr("")}); !updated.Success {
+		t.Fatalf("dropping the tile's address: %s", protocol.Deref(updated.Error))
+	}
+	if got := desktopTree(t, desktopOfDelegate(t, w, desktopID)).tiles()[browserTile]; got.Tabs != nil || got.TabShown != 0 || got.TileParams != "" {
+		t.Errorf("a tile left with an empty tab holds tabs %+v showing %d at %q, want no list and no address", got.Tabs, got.TabShown, got.TileParams)
+	}
 }
 
 func updateBrowserTabs(app *testworld.Peer, desktopID string, tabs []protocol.BrowserTab, shown *int) protocol.ProfileActionResultMessage {

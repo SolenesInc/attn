@@ -53,6 +53,7 @@ pub struct Focus {
     pub field: bool,
     pub terminal: bool,
     pub page: bool,
+    pub browser_tile: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -101,6 +102,7 @@ pub struct KeyContext {
     pub chat_composer: bool,
     pub terminal: bool,
     pub page: bool,
+    pub browser_tile: bool,
     pub detail_sheet: bool,
 }
 
@@ -110,6 +112,7 @@ impl KeyContext {
             field: self.field,
             terminal: self.terminal,
             page: self.page,
+            browser_tile: self.browser_tile,
         }
     }
 
@@ -328,7 +331,7 @@ impl Keymap {
             };
             entries.push(entry);
         }
-        entries.sort_by_key(|entry| !TERMINAL_ONLY.contains(&entry.action));
+        entries.sort_by_key(|entry| !NARROWER.contains(&entry.action));
         let scoped = SCOPED_BINDINGS
             .iter()
             .map(|&(scope, command, mac, linux)| {
@@ -507,9 +510,13 @@ impl Keymap {
     }
 }
 
-/// Close and send-annotations share their keys with their terminal versions; the terminal
-/// version wins while a terminal holds the keyboard.
-const TERMINAL_ONLY: [Action; 2] = [Action::TerminalClose, Action::TerminalSendAnnotations];
+/// Each shares its key with an action that works everywhere, and wins where it applies: close and
+/// send-annotations while a terminal holds the keyboard, a new tab while a browser tile does.
+const NARROWER: [Action; 3] = [
+    Action::TerminalClose,
+    Action::TerminalSendAnnotations,
+    Action::BrowserNewTab,
+];
 
 fn may_share_keys(a: &Action, b: &Action) -> bool {
     matches!(
@@ -524,6 +531,8 @@ fn may_share_keys(a: &Action, b: &Action) -> bool {
                 Action::TerminalSendAnnotations,
                 Action::MarkdownSendAnnotations
             )
+            | (Action::BrowserNewTab, Action::SessionNewTerminal)
+            | (Action::SessionNewTerminal, Action::BrowserNewTab)
     )
 }
 
@@ -538,6 +547,7 @@ fn applies(entry: &Entry, focus: Focus) -> bool {
     }
     match entry.action {
         Action::TerminalClose | Action::TerminalSendAnnotations => focus.terminal,
+        Action::BrowserNewTab => focus.browser_tile,
         Action::SessionRefreshPrs => !focus.terminal,
         _ => true,
     }
@@ -827,6 +837,7 @@ const MAC: &[(Action, &str)] = &[
     (Action::UiDecreaseFontSize, "mod+-"),
     (Action::UiResetFontSize, "mod+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserNewTab, "mod+t"),
     (Action::BrowserPreviousTab, "mod+shift+["),
     (Action::BrowserNextTab, "mod+shift+]"),
     (Action::BrowserDevTools, "mod+alt+i"),
@@ -932,6 +943,7 @@ const LINUX: &[(Action, &str)] = &[
     (Action::UiDecreaseFontSize, "mod+shift+-"),
     (Action::UiResetFontSize, "mod+shift+0"),
     (Action::BrowserOpenTile, "mod+shift+b"),
+    (Action::BrowserNewTab, "mod+shift+t"),
     (Action::BrowserPreviousTab, "mod+alt+pageup"),
     (Action::BrowserNextTab, "mod+alt+pagedown"),
     (Action::BrowserDevTools, "mod+alt+shift+i"),

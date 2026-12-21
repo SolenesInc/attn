@@ -541,6 +541,7 @@ fn settles(desktop: &Desktop, facts: &attn_client::Facts) -> Vec<(String, Settle
 struct HeaderKeys {
     keep: Option<String>,
     pop_out: Option<String>,
+    new_tab: Option<String>,
     devtools: Option<String>,
     focus: Option<String>,
     send_annotations: Option<String>,
@@ -556,6 +557,7 @@ fn header_keys(state: &State) -> HeaderKeys {
     HeaderKeys {
         keep: key_of(&crate::action::Action::SessionCancelCountdown),
         pop_out: key_of(&crate::action::Action::TilePopOut),
+        new_tab: key_of(&crate::action::Action::BrowserNewTab),
         devtools: key_of(&crate::action::Action::BrowserDevTools),
         send_marks: key_of(&crate::action::Action::MarkdownSendAnnotations),
         focus: key_of(&crate::action::Action::TerminalToggleMaximize),
@@ -1723,6 +1725,9 @@ fn header(leaf: &Leaf, title: &str, look: &super::tile_look::Look, cx: &TileCx) 
                 focused.then(|| return_to_row(&key, &cx.desktop.id, cx)),
                 (is_document && !focused && !popped)
                     .then(|| focus_document_button(&key, &cx.desktop.id, &leaf.id, cx)),
+                (crate::browser::hosts_pages()
+                    && matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND))
+                .then(|| new_tab_button(&key, browser_page(cx.desktop, leaf), cx)),
                 matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
                     .then(|| reload_button(&key, browser_page(cx.desktop, leaf), cx.t)),
                 matches!(&leaf.kind, LeafKind::Tile { kind, .. } if kind == crate::browser::KIND)
@@ -2074,6 +2079,17 @@ fn header_button(
         .on_press_tx(press)
         .build(t)
         .into()
+}
+
+fn new_tab_button(key: &str, page: attn_client::TileKey, cx: &TileCx) -> El {
+    header_button(
+        format!("{key}.new-tab"),
+        with_key("New tab", cx.keys.new_tab.as_ref()),
+        attn_ui::glyph::PLUS,
+        Place::Tile,
+        cx.t,
+        move |state, tx| crate::browser::new_tab(state, &page, tx),
+    )
 }
 
 fn reload_button(key: &str, page: attn_client::TileKey, t: &Tokens) -> El {

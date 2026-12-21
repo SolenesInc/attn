@@ -335,10 +335,11 @@ func (d *Daemon) checkedDesktopTileUpdate(desktopID string, update desktopTileUp
 		return update, nil
 	}
 	if update.params == "" {
-		if tile.TileKind != string(layouttree.TileKindNotebook) {
-			return update, profiles.Errorf(profiles.CodeInvalid, "a %s tile cannot drop its tile_params; only a notebook tile falls back to the default root", tile.TileKind)
+		switch layouttree.TileKind(tile.TileKind) {
+		case layouttree.TileKindNotebook, layouttree.TileKindBrowser:
+			return update, nil
 		}
-		return update, nil
+		return update, profiles.Errorf(profiles.CodeInvalid, "a %s tile cannot drop its tile_params; only a notebook tile falls back to the default root, and a browser tile to an empty tab", tile.TileKind)
 	}
 	if tile.TileKind == string(layouttree.TileKindSeed) {
 		if err := d.requireSeedInProfile(update.params, desktop.ProfileID, false); err != nil {

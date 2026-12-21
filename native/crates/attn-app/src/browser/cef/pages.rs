@@ -29,7 +29,7 @@ use objc2_foundation::{
 
 use super::super::chrome::SiteCookies;
 use super::super::extensions::profile_folder;
-use super::super::host::{forget, set_shown_tab};
+use super::super::host::{agents_tab, follow_shown_tab, forget, set_shown_tab};
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
 use super::super::{
     Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageEdit, PageId, Placement, Tab,
@@ -350,7 +350,16 @@ impl Page {
         self.tabs.iter().position(|tab| tab.acting_id == acting_id)
     }
 
+    /// The tab agents' verbs run on: the shown one, or the web tab behind an empty one.
+    fn agents(&self) -> usize {
+        self.index_of(agents_tab(&self.id)).unwrap_or(self.shown)
+    }
+
     fn told(&self) -> Heard {
+        let tabs: Vec<_> = (self.tabs.iter())
+            .map(|tab| (tab.acting_id, tab.url.as_str()))
+            .collect();
+        let agents = follow_shown_tab(&self.id, &tabs, self.shown);
         Heard::Tabs {
             page: self.id.clone(),
             tabs: (self.tabs.iter())
@@ -361,6 +370,7 @@ impl Page {
                 })
                 .collect(),
             shown: self.shown,
+            agents,
         }
     }
 
@@ -502,7 +512,7 @@ fn make(shared: &Shared, index: usize) {
         let Some(tab) = page.tabs.get_mut(index) else {
             return;
         };
-        if tab.asked {
+        if tab.asked || tab.url.is_empty() {
             return;
         }
         tab.asked = true;
@@ -575,10 +585,6 @@ fn show(shared: &Shared, from: Option<usize>) {
         if focused {
             page.take_keys();
         }
-        set_shown_tab(
-            &page.id,
-            page.tabs.get(page.shown).map_or(0, |tab| tab.acting_id),
-        );
         page.tell_location();
         tell(page.told());
         page.shown
@@ -600,6 +606,28 @@ fn follow_devtools(shared: &Shared) {
     page.devtools_follow = false;
     drop(page);
     open_devtools(&browser);
+}
+
+fn navigate_tab(shared: &Shared, index: usize, url: &str) {
+    let (was_empty, browser) = {
+        let mut page = shared.borrow_mut();
+        let Some(tab) = page.tabs.get_mut(index) else {
+            return;
+        };
+        let was_empty = tab.url.is_empty();
+        url.clone_into(&mut tab.url);
+        (
+            was_empty,
+            tab.made.as_ref().map(|made| made.browser.clone()),
+        )
+    };
+    match browser.and_then(|browser| browser.main_frame()) {
+        Some(frame) => frame.load_url(Some(&CefString::from(url))),
+        None => make(shared, index),
+    }
+    if was_empty {
+        tell(shared.borrow().told());
+    }
 }
 
 fn remove_tab(shared: &Shared, index: usize) {
@@ -992,6 +1020,11 @@ impl Owner {
     }
 
     fn popup_tab(&self, url: String) -> Option<(WindowInfo, Client)> {
+        let url = if url.is_empty() {
+            "about:blank".to_owned()
+        } else {
+            url
+        };
         let shared = self.page()?;
         let (info, page, acting_id, from) = {
             let mut page = shared.try_borrow_mut().ok()?;
@@ -1009,10 +1042,15 @@ impl Owner {
                 waiting: Vec::new(),
             });
             let last = page.tabs.len() - 1;
-            let from = std::mem::replace(&mut page.shown, last);
+            let from = if page.tabs[page.shown].url.is_empty() {
+                set_shown_tab(&page.id, acting_id);
+                None
+            } else {
+                Some(std::mem::replace(&mut page.shown, last))
+            };
             (window_info(&page.clip), page.serial, acting_id, from)
         };
-        show(&shared, Some(from));
+        show(&shared, from);
         Some((info, client::new(Owner { page, acting_id })))
     }
 
@@ -1203,18 +1241,24 @@ impl BrowserHost for ChromiumHost {
         let Some(shared) = &self.page(page) else {
             return;
         };
-        let (index, browser) = {
-            let mut page = shared.borrow_mut();
-            let index = page.shown;
-            let Some(tab) = page.tabs.get_mut(index) else {
-                return;
-            };
-            url.clone_into(&mut tab.url);
-            (index, tab.made.as_ref().map(|made| made.browser.clone()))
+        let shown = shared.borrow().shown;
+        navigate_tab(shared, shown, url);
+    }
+
+    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+        if let Some(shared) = &self.page(page) {
+            let agents = shared.borrow().agents();
+            navigate_tab(shared, agents, url);
+        }
+    }
+
+    fn reload_behind(&mut self, page: &PageId) {
+        let Some(shared) = &self.page(page) else {
+            return;
         };
-        match browser.and_then(|browser| browser.main_frame()) {
-            Some(frame) => frame.load_url(Some(&CefString::from(url))),
-            None => make(shared, index),
+        let page = shared.borrow();
+        if let Some(made) = &page.tabs[page.agents()].made {
+            made.browser.reload();
         }
     }
 
@@ -1359,14 +1403,19 @@ impl BrowserHost for ChromiumHost {
 
     fn control(&mut self, page: &PageId, request: Control) {
         let window = self.content.bounds();
-        let Some(shared) = &self.page(page) else {
+        let mounted = self.page(page).and_then(|shared| {
+            let agents = shared.borrow().agents();
+            let web = !shared.borrow().tabs.get(agents)?.url.is_empty();
+            web.then_some((shared, agents))
+        });
+        let Some((shared, agents)) = mounted else {
             return reply(
                 request.request_id,
                 Err("browser webview is not mounted".into()),
             );
         };
-        let shown = shared.borrow().shown;
-        run_on(shared, shown, window, request);
+        run_on(&shared, agents, window, request);
+        make(&shared, agents);
     }
 
     fn toggle_devtools(&mut self, page: &PageId) {

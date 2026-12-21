@@ -58,6 +58,7 @@ fn key_context(state: &State, tx: &Tx, field: bool) -> KeyContext {
         chat_composer,
         terminal,
         page,
+        browser_tile: crate::browser::tile_with_keys(state, tx).is_some(),
         detail_sheet: crate::desktop::header_pop::is_in_sheet(state),
     }
 }

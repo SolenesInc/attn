@@ -179,6 +179,12 @@ impl TabViews {
         self.tabs.get(self.shown)
     }
 
+    /// The tab agents' verbs run on: the shown one, or the web tab behind an empty one.
+    fn agents(&self, page: &PageId) -> usize {
+        let acting = super::host::agents_tab(page);
+        (self.tabs.iter().position(|tab| tab.acting_id == acting)).unwrap_or(self.shown)
+    }
+
     fn webs(&self) -> impl Iterator<Item = &Retained<PageView>> {
         self.tabs.iter().filter_map(|tab| tab.web.as_ref())
     }
@@ -211,10 +217,15 @@ fn web_address(web: &WKWebView) -> Option<String> {
 
 fn tell_tabs(page: &PageId, tabs: &TabViews) {
     let (told, shown) = tabs.told();
+    let acting: Vec<_> = (tabs.tabs.iter().zip(&told))
+        .map(|(tab, told)| (tab.acting_id, told.url.as_str()))
+        .collect();
+    let agents = super::follow_shown_tab(page, &acting, shown);
     tell(Heard::Tabs {
         page: page.clone(),
         tabs: told,
         shown,
+        agents,
     });
 }
 
@@ -311,12 +322,45 @@ impl WebKitHost {
             .and_then(|shown| shown.tabs.borrow().shown())
     }
 
+    fn agents_web(&self, page: &PageId) -> Option<Retained<PageView>> {
+        let shown = self.pages.get(page)?;
+        let agents = shown.tabs.borrow().agents(page);
+        self.loaded(shown, agents)
+    }
+
+    fn navigate_tab(&self, page: &PageId, shown: &Shown, index: usize, url: &str) {
+        let (was_empty, web) = {
+            let mut tabs = shown.tabs.borrow_mut();
+            let Some(tab) = tabs.tabs.get_mut(index) else {
+                return;
+            };
+            let was_empty = tab.url.is_empty();
+            tab.url = url.to_owned();
+            (was_empty, tab.web.clone())
+        };
+        if let Some(web) = web {
+            return load(&web, url);
+        }
+        let web = self.loaded(shown, index);
+        if index == shown.tabs.borrow().shown
+            && let Some(web) = web
+        {
+            web.setHidden(false);
+        }
+        if was_empty {
+            tell_tabs(page, &shown.tabs.borrow());
+        }
+    }
+
     fn loaded(&self, shown: &Shown, index: usize) -> Option<Retained<PageView>> {
         let (acting_id, url, frame) = {
             let tabs = shown.tabs.borrow();
             let tab = tabs.tabs.get(index)?;
             if let Some(web) = &tab.web {
                 return Some(web.clone());
+            }
+            if tab.url.is_empty() {
+                return None;
             }
             (
                 tab.acting_id,
@@ -550,21 +594,23 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (from, to_id) = {
+        let from = {
             let tabs = shown.tabs.borrow();
             if index == tabs.shown || index >= tabs.tabs.len() {
                 return;
             }
-            (tabs.shown(), tabs.tabs[index].acting_id)
+            tabs.shown()
         };
-        let Some(to) = self.loaded(shown, index) else {
-            return;
-        };
+        let to = self.loaded(shown, index);
         shown.tabs.borrow_mut().shown = index;
-        super::set_shown_tab(page, to_id);
-        match &from {
-            Some(from) => self.swap_shown(from, &to),
-            None => to.setHidden(false),
+        match (&from, &to) {
+            (Some(from), Some(to)) => self.swap_shown(from, to),
+            (Some(from), None) => {
+                self.focus_window_from(from);
+                from.setHidden(true);
+            }
+            (None, Some(to)) => to.setHidden(false),
+            (None, None) => {}
         }
         let tabs = shown.tabs.borrow();
         if let Some(tab) = tabs.shown_tab() {
@@ -577,7 +623,7 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (closed, was_shown, next, next_id) = {
+        let (closed, was_shown, next) = {
             let mut tabs = shown.tabs.borrow_mut();
             if tabs.tabs.len() < 2 || index >= tabs.tabs.len() {
                 return;
@@ -589,18 +635,10 @@ impl BrowserHost for WebKitHost {
                 _ if index == was => index.min(tabs.tabs.len() - 1),
                 _ => was,
             };
-            (
-                closed,
-                index == was,
-                tabs.shown,
-                tabs.tabs[tabs.shown].acting_id,
-            )
+            (closed, index == was, tabs.shown)
         };
         let abandoned = super::forget_tab(page, closed.acting_id);
         let now = was_shown.then(|| self.loaded(shown, next)).flatten();
-        if was_shown {
-            super::set_shown_tab(page, next_id);
-        }
         match (&closed.web, &now) {
             (Some(closed), Some(to)) => self.swap_shown(closed, to),
             (None, Some(to)) => to.setHidden(false),
@@ -628,21 +666,21 @@ impl BrowserHost for WebKitHost {
         let Some(shown) = self.pages.get(page) else {
             return;
         };
-        let (index, web) = {
-            let mut tabs = shown.tabs.borrow_mut();
-            let index = tabs.shown;
-            if let Some(tab) = tabs.tabs.get_mut(index) {
-                tab.url = url.to_owned();
-                (index, tab.web.clone())
-            } else {
-                return;
-            }
-        };
+        let index = shown.tabs.borrow().shown;
         artifact::asked(page, url);
-        if let Some(web) = web {
-            load(&web, url);
-        } else {
-            self.loaded(shown, index);
+        self.navigate_tab(page, shown, index, url);
+    }
+
+    fn navigate_behind(&mut self, page: &PageId, url: &str) {
+        if let Some(shown) = self.pages.get(page) {
+            let index = shown.tabs.borrow().agents(page);
+            self.navigate_tab(page, shown, index, url);
+        }
+    }
+
+    fn reload_behind(&mut self, page: &PageId) {
+        if let Some(web) = self.agents_web(page) {
+            unsafe { web.reload() };
         }
     }
 
@@ -775,7 +813,7 @@ impl BrowserHost for WebKitHost {
     }
 
     fn control(&mut self, page: &PageId, request: Control) {
-        let Some(web) = self.web(page) else {
+        let Some(web) = self.agents_web(page) else {
             return reply(
                 request.request_id,
                 Err("browser webview is not mounted".into()),

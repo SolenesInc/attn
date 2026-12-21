@@ -74,6 +74,13 @@ pub(crate) fn run(state: &mut State, action: Action, tx: &mut Tx) -> Outcome {
             Outcome::Unavailable
         };
     }
+    if action == Action::BrowserNewTab {
+        let Some(page) = crate::browser::tile_with_keys(state, tx) else {
+            return Outcome::Unavailable;
+        };
+        crate::browser::new_tab(state, &page, tx);
+        return Outcome::Ran;
+    }
     if matches!(action, Action::BrowserPreviousTab | Action::BrowserNextTab) {
         let by = if action == Action::BrowserNextTab {
             1

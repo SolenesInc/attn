@@ -433,6 +433,10 @@ func UpdateTileParams(node Node, tileID, tileParams string) (Node, bool) {
 
 func setTileParams(tile *Node, tileParams string) {
 	tile.TileParams = strings.TrimSpace(tileParams)
+	if tile.TileParams == "" {
+		tile.Tabs, tile.TabShown = nil, 0
+		return
+	}
 	if tile.TabShown >= 0 && tile.TabShown < len(tile.Tabs) {
 		tile.Tabs = slices.Clone(tile.Tabs)
 		tile.Tabs[tile.TabShown].URL = tile.TileParams

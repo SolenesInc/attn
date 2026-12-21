@@ -85,7 +85,9 @@ fn tab_strip(page: &TileKey, strip: &super::Tabs, t: &Tokens) -> El {
     let key = tabs_key(page);
     let mut tabs = Tabs::new(key.clone(), "Browser tabs");
     for (index, tab) in strip.tabs.iter().enumerate() {
-        let name = if tab.title.trim().is_empty() {
+        let name = if tab.is_empty() {
+            "New tab".to_owned()
+        } else if tab.title.trim().is_empty() {
             tab.url.clone()
         } else {
             tab.title.clone()
