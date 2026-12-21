@@ -620,3 +620,40 @@ func TestSlashCompactOnClaudeWhileCatchUpIsOwedLeavesCatchUpForTheNextMessage(t 
 	next.Answer("got it")
 	turnEnded(app, session, nextMark)
 }
+
+func TestACodexChatCompactsInTheBackgroundOnlyWhileTheFlagIsOn(t *testing.T) {
+	const wantConfig = `{"features":{"async_compaction":{"enabled":true,"model_async_compact_threshold_percent":85}},"suppress_unstable_features_warning":true}`
+	for _, tc := range []struct {
+		name      string
+		on        bool
+		wantEnv   string
+		threshold int
+	}{
+		{"off", false, "", 244_800},
+		{"on", true, wantConfig, 231_200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t, fakeagent.Codex)
+			app := w.App()
+			if tc.on {
+				setSetting(t, app, "codex_chat_background_compaction_enabled", "true")
+			}
+			session := acpChat(t, w, app, fakeagent.Codex, "context 1000 258400")
+			init := w.AwaitACPRead("initialize")
+			gotEnv, present := envEntry(init.Env, "CODEX_CONFIG")
+			if tc.wantEnv == "" {
+				if present {
+					t.Fatalf("with background compaction off, Codex started with CODEX_CONFIG=%q, want it absent", gotEnv)
+				}
+			} else if !present || gotEnv != tc.wantEnv {
+				t.Fatalf("with background compaction on, Codex started with CODEX_CONFIG=%q (present=%t), want %q", gotEnv, present, tc.wantEnv)
+			}
+			screen := watchChat(t, app, session, "screen-1", nil)
+			screen.next()
+			state := screen.awaitState(func(s protocol.ChatState) bool { return s.ContextWindow != nil })
+			if *state.ContextWindow != 258_400 || protocol.Deref(state.CompactThreshold) != tc.threshold {
+				t.Fatalf("with background compaction %s, Codex shows a window of %d compacting at %v, want 258400 at %d", tc.name, *state.ContextWindow, state.CompactThreshold, tc.threshold)
+			}
+		})
+	}
+}

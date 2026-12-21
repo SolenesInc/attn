@@ -129,13 +129,14 @@ var (
 
 const FakeACPDefaultRuns = "opus"
 
-// ACPRead is a call a scripted ACP agent read: initialize, whose Text is its clientCapabilities, session/new,
-// resume, load, prompt, cancel, or set_config_option, whose Text is "<config id>=<value>". A session call
-// carries its MCP servers, the instructions of its system prompt, and the session session/new made or resume and load
-// take back. A session/prompt also carries each block's text in Blocks.
+// ACPRead is a call a scripted ACP agent read: initialize, whose Text is its clientCapabilities and whose Env is the
+// environment the agent started with, session/new, resume, load, prompt, cancel, or set_config_option, whose Text is
+// "<config id>=<value>". A session call carries its MCP servers, the instructions of its system prompt, and the
+// session session/new made or resume and load take back. A session/prompt also carries each block's text in Blocks.
 type ACPRead struct {
 	Method       string      `json:"method"`
 	Text         string      `json:"text,omitempty"`
+	Env          []string    `json:"env,omitempty"`
 	Blocks       []string    `json:"blocks,omitempty"`
 	Servers      []ACPServer `json:"servers,omitempty"`
 	Instructions string      `json:"instructions,omitempty"`
@@ -427,7 +428,7 @@ func (a *scriptedACP) handle(l acpLine) {
 			ClientCapabilities json.RawMessage `json:"clientCapabilities"`
 		}
 		_ = json.Unmarshal(l.Params, &p)
-		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities)})
+		a.tell(ACPRead{Method: l.Method, Text: string(p.ClientCapabilities), Env: os.Environ()})
 		if ex, ok := a.recorded[l.Method]; ok {
 			a.replay(l.ID, ex, "")
 			return

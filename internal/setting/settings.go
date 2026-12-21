@@ -61,6 +61,15 @@ var (
 		Since:   "2026-12-08",
 		Search:  "chat acp sdk harness agent courier",
 	})
+	CodexChatBackgroundCompactionEnabled = feature("codex_chat_background_compaction_enabled", "Let Codex compact a chat in the background once it reaches 85% of its context window: true or false. Needs chat_agents_enabled. Experimental and in progress; off by default.", Info{
+		Name:    "Codex background compaction",
+		Summary: "Let Codex compact a chat in the background once it reaches 85% of its context window. Needs Chat agents.",
+		Group:   Agents,
+		Applies: NewAgents,
+		Stage:   Experimental,
+		Since:   "2026-12-21",
+		Search:  "codex chat background async compaction threshold",
+	})
 	OpenCodeTerminalEnabled = feature("opencode_terminal_enabled", "Offer OpenCode for new terminal sessions, each profile on a private OpenCode server: true or false. On by default; turning it off keeps the OpenCode terminals already running.", Info{
 		Name:    "OpenCode terminals",
 		Summary: "Offer OpenCode for new terminal sessions. Each profile gets its own private OpenCode server with its own conversations, and each terminal attaches OpenCode's own interface to it.",

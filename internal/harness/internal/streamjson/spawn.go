@@ -59,7 +59,7 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 	}
 	o := claudesdk.Options{
 		PathToClaudeCodeExecutable: claudesdk.Value(executable),
-		Env:                        append(claude.Identity(inAttn.Env(append(append([]string(nil), m.h.host.LoginEnv()...), def.Env...))), inheritedEnvSDKAdds...),
+		Env:                        append(claude.Identity(inAttn.Env(launchenv.MergeEnvironment(m.h.host.LoginEnv(), def.ExtraEnv(m.h.host.Setting)))), inheritedEnvSDKAdds...),
 		CanUseTool:                 chatAnswersEveryCall,
 		DisallowedTools:            claudesdk.Value(disallowedTools),
 		IncludePartialMessages:     claudesdk.Value(true),

@@ -843,7 +843,11 @@ fn experimental_lists_each_feature_by_group_with_how_many_are_on_and_its_switch_
         })
         .filter_map(|n| n.name)
         .collect();
-    assert!(groups.contains(&"Agents, 1 of 3 on".to_owned()));
+    let agents_total = FEATURES
+        .iter()
+        .filter(|f| f.stage == "experimental" && f.group == "Agents")
+        .count();
+    assert!(groups.contains(&format!("Agents, 1 of {agents_total} on")));
     for promoted in [
         "asks_enabled",
         "analytics.enabled",

@@ -230,7 +230,10 @@ func (h *Harness) Timeline(_ context.Context, s harness.SessionID) (courier.Sour
 	if err != nil {
 		return nil, err
 	}
-	return timeline.Source(c.log, string(s), chatdef.CompactThreshold), nil
+	threshold := func(id string, window int64) int64 {
+		return chatdef.CompactThreshold(id, window, h.host.Setting)
+	}
+	return timeline.Source(c.log, string(s), threshold), nil
 }
 
 func (h *Harness) Rows(ctx context.Context, s harness.SessionID, q harness.RowsQuery) (json.RawMessage, error) {

@@ -244,7 +244,7 @@ func envValue(env []string, key string) string {
 }
 
 func (h *Harness) agentEnv(executable string, inAttn launchenv.Agent) []string {
-	env := inAttn.Env(append(append([]string(nil), h.host.LoginEnv()...), h.def.Env...))
+	env := inAttn.Env(launchenv.MergeEnvironment(h.host.LoginEnv(), h.def.ExtraEnv(h.host.Setting)))
 	if path, ok := h.ownPATH(executable, env); ok {
 		return launchenv.MergeEnvironment(env, []string{"PATH=" + path})
 	}

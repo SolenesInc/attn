@@ -1,6 +1,7 @@
 package chatdef
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/victorarias/attn/internal/download"
@@ -9,6 +10,7 @@ import (
 	"github.com/victorarias/attn/internal/harness/internal/codex"
 	"github.com/victorarias/attn/internal/harness/internal/marks"
 	"github.com/victorarias/attn/internal/harnesshost"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 type Definition struct {
@@ -17,7 +19,7 @@ type Definition struct {
 	Harness           harness.Harness
 	Executable        harness.Executable
 	Args              []string
-	Env               []string
+	Env               func(settingOf func(*setting.Setting) string) []string
 	HTTPTools         bool
 	InstructionsMeta  []string
 	StartupMeta       []string
@@ -28,7 +30,7 @@ type Definition struct {
 	SignInUnconfirmed bool
 	Download          *Download
 	UpdatesItself     bool
-	AutoCompact       func(window int64) int64
+	AutoCompact       func(window int64, settingOf func(*setting.Setting) string) int64
 }
 
 type Protocol string
@@ -71,7 +73,7 @@ var ClaudeCode = Definition{
 	HTTPTools:   true,
 	Models:      true,
 	Efforts:     EffortsInDiscovery,
-	AutoCompact: func(window int64) int64 { return window - claudeCompactReserve },
+	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - claudeCompactReserve },
 }
 
 // claudeCompactReserve: Claude Code 2.1.353 reported its auto-compact point as 967,000 of a 1,000,000 window
@@ -79,10 +81,13 @@ var ClaudeCode = Definition{
 const claudeCompactReserve = 33_000
 
 // Codex reports 95% of a model's window as the window and compacts at 90% of the model's window
-// (codex protocol/src/openai_models.rs, effective_context_window_percent).
+// (codex protocol/src/openai_models.rs, effective_context_window_percent). With background compaction on,
+// attn asks Codex for async_compaction at 85% of the resolved window (codex core/src/session/async_compaction.rs;
+// default 65% in features/src/feature_configs.rs, 85% chosen in ask a-gg4vwr).
 const (
-	codexReportedPercent = 95
-	codexCompactPercent  = 90
+	codexReportedPercent          = 95
+	codexCompactPercent           = 90
+	codexBackgroundCompactPercent = 85
 )
 
 // OpenCode 2.4.5 keeps the larger of 15% of the window and 16,000 tokens free (core/src/session/compaction.ts).
@@ -94,13 +99,17 @@ const (
 // piCompactReserve: pi 1.3.0 compacts 16,384 tokens short of the window (core/settings-defaults.js).
 const piCompactReserve = 16_384
 
-func CompactThreshold(id string, window int64) int64 {
+func CompactThreshold(id string, window int64, settingOf func(*setting.Setting) string) int64 {
 	for _, def := range Definitions {
 		if string(def.ID()) == id && def.AutoCompact != nil && window > 0 {
-			return def.AutoCompact(window)
+			return def.AutoCompact(window, settingOf)
 		}
 	}
 	return 0
+}
+
+func codexBackgroundCompaction(settingOf func(*setting.Setting) string) bool {
+	return settingOf != nil && setting.ParseBool(settingOf(setting.CodexChatBackgroundCompactionEnabled))
 }
 
 func agentsSkills(_ func(string) string, homeDir string) ([]string, error) {
@@ -117,8 +126,18 @@ var Codex = Definition{
 	Efforts:    EffortsBySwitching,
 	Login:      &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"login", "--device-auth"}},
 	Logout:     &Terminal{OfTerminal: true, Beside: "codex", Args: []string{"logout"}},
-	AutoCompact: func(window int64) int64 {
-		return window * codexCompactPercent / codexReportedPercent
+	Env: func(settingOf func(*setting.Setting) string) []string {
+		if !codexBackgroundCompaction(settingOf) {
+			return nil
+		}
+		return []string{"CODEX_CONFIG=" + fmt.Sprintf(`{"features":{"async_compaction":{"enabled":true,"model_async_compact_threshold_percent":%d}},"suppress_unstable_features_warning":true}`, codexBackgroundCompactPercent)}
+	},
+	AutoCompact: func(window int64, settingOf func(*setting.Setting) string) int64 {
+		percent := int64(codexCompactPercent)
+		if codexBackgroundCompaction(settingOf) {
+			percent = codexBackgroundCompactPercent
+		}
+		return window * percent / codexReportedPercent
 	},
 }
 
@@ -152,7 +171,7 @@ var OpenCode = Definition{
 	Login:             &Terminal{Args: []string{"auth", "login"}},
 	Logout:            &Terminal{Args: []string{"auth", "logout"}},
 	SignInUnconfirmed: true,
-	AutoCompact: func(window int64) int64 {
+	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 {
 		return window - max(window*openCodeReservePercent/100, openCodeReserveFloor)
 	},
 }
@@ -165,12 +184,19 @@ var Pi = Definition{
 	Models:      true,
 	Efforts:     EffortsBySwitching,
 	StartupMeta: []string{"piAcp", "startupInfo"},
-	AutoCompact: func(window int64) int64 { return window - piCompactReserve },
+	AutoCompact: func(window int64, _ func(*setting.Setting) string) int64 { return window - piCompactReserve },
 }
 
 var Definitions = []Definition{ClaudeCode, Codex, Agy, OpenCode, Pi}
 
 func (def Definition) ID() harness.ID { return def.Harness.ID }
+
+func (def Definition) ExtraEnv(settingOf func(*setting.Setting) string) []string {
+	if def.Env == nil {
+		return nil
+	}
+	return def.Env(settingOf)
+}
 
 func (def Definition) Facts() harness.AdapterFacts {
 	return harness.AdapterFacts{
