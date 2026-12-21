@@ -1,0 +1,1 @@
+Add daemon wire tests in `chat_compaction_wire_test.go` proving that a stored input, a waiting tool approval, and a running background task each keep a ≥200k-token Claude chat from compacting while idle past its due time.
