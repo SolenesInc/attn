@@ -827,16 +827,12 @@ func writeFolder(dir string, files Files) error {
 	return nil
 }
 
-// ProgramHash names what a program runs from: every file of the version but module.toml and the
-// screens' Luau files, and the program's own entry. A program the person started runs while it is
-// the same, so a version that changes only screens, data or commands leaves it running.
+// ProgramHash names what a program runs from: every file of the version except module.toml and the
+// Luau files that only screens load, plus the program's own entry. A program the person started
+// runs while it is the same, so a version that changes only screens, data or commands leaves it
+// running.
 func (s Source) ProgramHash(program Program) string {
-	named := map[string]bool{}
-	for _, declared := range s.Manifest.Programs {
-		for _, arg := range declared.Run {
-			named[path.Clean(arg)] = true
-		}
-	}
+	screenOnly := screenOnlyLuau(s)
 	sum := sha256.New()
 	field := func(text string) { fmt.Fprintf(sum, "%d:%s", len(text), text) }
 	for _, arg := range program.Run {
@@ -847,8 +843,7 @@ func (s Source) ProgramHash(program Program) string {
 		field("when=shown")
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
-		screen := (strings.HasSuffix(name, ".luau") || strings.HasSuffix(name, ".luaurc")) && !named[name]
-		if name == ManifestName || screen {
+		if name == ManifestName || screenOnly[name] {
 			continue
 		}
 		field(name)
