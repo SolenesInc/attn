@@ -539,7 +539,7 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
         ]
     });
 
-    // Open the page via Write instructions -> opens on Instructions tab with field focused.
+    // Open the page via Write instructions -> opens beside the bot's chat on Instructions with focus.
     world.gesture(|app| app.click(Target::key("tile.p-bot.bot.write_instructions")));
     world.settle_until("bot page opens on Instructions", |world| {
         world
@@ -547,6 +547,16 @@ fn bot_page_saves_multiline_instructions_with_keys_only_and_keeps_text_on_refusa
             .find(Target::role("multiline-text-input").name("Instructions"))
             .is_some()
     });
+    let dock = &world.daemon.sent_of("desktop_dock_tile")[0];
+    assert_eq!(dock["anchor_id"], "p-bot");
+    assert_eq!(dock["edge"], "right");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.p-bot.bot.page"))
+            .is_some(),
+        "bot chat stays visible beside its page"
+    );
 
     // Keys only: type two lines separated by Enter, then submit with Cmd/Ctrl+Enter.
     world.gesture(|app| app.type_text("Answer in one sentence."));
@@ -723,7 +733,7 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
         ]
     });
 
-    // Bot with instructions opens on the Profile tab.
+    // Bot with instructions opens beside its chat on the Profile tab.
     world.gesture(|app| app.click(Target::key("tile.p-bot.bot.page")));
     world.settle_until("bot page opens on Profile", |world| {
         world
@@ -731,6 +741,16 @@ fn bot_page_profile_tab_shows_chat_model_and_confirms_removal() {
             .find(Target::role("button").name("Remove bot"))
             .is_some()
     });
+    let dock = &world.daemon.sent_of("desktop_dock_tile")[0];
+    assert_eq!(dock["anchor_id"], "p-bot");
+    assert_eq!(dock["edge"], "right");
+    assert!(
+        world
+            .screen()
+            .find(Target::key("tile.p-bot.bot.page"))
+            .is_some(),
+        "bot chat stays visible beside the Profile tab"
+    );
     assert!(
         world
             .screen()

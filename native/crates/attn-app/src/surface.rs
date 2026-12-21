@@ -248,6 +248,7 @@ pub(crate) fn open_beside(state: &mut State, anchor: Option<&TileKey>, id: Strin
     let params = serde_json::json!({ "surface": id }).to_string();
     let docked = crate::desktop::Docked {
         desktop: desktop_id,
+        anchor: None,
         tile: format!("tile-surface-{id}"),
         kind: KIND,
         params,

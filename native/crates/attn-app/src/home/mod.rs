@@ -128,6 +128,7 @@ pub(crate) fn show_tile(state: &mut State, view: BuiltInView, tx: &mut Tx) {
         .map(|(tile, _)| tile);
     let docked = crate::desktop::Docked {
         desktop: desktop.id.clone(),
+        anchor: None,
         tile: view.tile_id(),
         kind: "markdown",
         params: view.params(),

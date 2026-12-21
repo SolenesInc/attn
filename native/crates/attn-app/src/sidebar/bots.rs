@@ -279,12 +279,32 @@ fn open_pending(state: &mut State, tx: &mut Tx) {
     }
 }
 
+fn chat_placement(facts: &Facts, session_id: &str) -> Option<(String, String)> {
+    let profile = &facts.profiles.selected;
+    let pane_on = |desktop: &attn_client::Desktop| {
+        desktop
+            .panes
+            .iter()
+            .find(|p| p.session_id == session_id)
+            .map(|p| (desktop.id.clone(), p.pane_id.clone()))
+    };
+    if let Some(found) = facts.current_desktop().and_then(pane_on) {
+        return Some(found);
+    }
+    facts
+        .desktops
+        .iter()
+        .filter(|d| &d.profile_id == profile)
+        .find_map(pane_on)
+}
+
 pub(crate) fn open_page(state: &mut State, bot_ref: &str, tx: &mut Tx) -> Result<(), String> {
     let Some(bot) = resolve(&state.facts, bot_ref) else {
         return Err(format!("No bot {bot_ref} in this profile"));
     };
+    let beside = chat_placement(&state.facts, &bot.session_id);
     let subject = serde_json::json!({ "bot": bot.id }).to_string();
-    crate::module::show_tile(state, "bots", "page", Some(&subject), tx)
+    crate::module::show_tile_beside(state, "bots", "page", Some(&subject), beside, tx)
 }
 
 pub(crate) fn request_remove(state: &mut State, bot_ref: &str, _tx: &mut Tx) -> Result<(), String> {

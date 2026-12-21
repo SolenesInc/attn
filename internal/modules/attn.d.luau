@@ -272,7 +272,7 @@ declare attn: {
 	--   bot.new                  { name? }        makes a bot and opens its chat; without name, opens the sidebar name box
 	--   bot.set                  { bot, name?, description?, instructions? }  updates the bot
 	--   bot.remove               { bot }          asks the person to confirm removing the bot, naming what goes and what stays
-	--   bot.page                 { bot }          opens or focuses the bot's page tile on the current desktop
+	--   bot.page                 { bot }          opens or focuses the bot's page beside its chat
 	-- These run as their keys would: crew.manage, chief.setup, notifications.toggle,
 	-- automations.toggle, session.goToDashboard, session.jumpToWaiting, session.nextRun,
 	-- sidebar.agentList, desktop.overview, ui.actionMenu, ui.openSettings, whatsNew.open,

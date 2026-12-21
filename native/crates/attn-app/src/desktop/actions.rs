@@ -531,6 +531,7 @@ pub(crate) fn show_leaf(state: &mut State, desktop: &str, leaf: &str, tx: &mut T
 
 pub(crate) struct Docked {
     pub(crate) desktop: String,
+    pub(crate) anchor: Option<String>,
     pub(crate) tile: String,
     pub(crate) kind: &'static str,
     pub(crate) params: String,
@@ -540,6 +541,7 @@ pub(crate) struct Docked {
 pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Docked, tx: &mut Tx) {
     let Docked {
         desktop,
+        anchor,
         tile,
         kind,
         params,
@@ -555,6 +557,7 @@ pub(crate) fn show_or_dock(state: &mut State, shown: Option<String>, docked: Doc
         move |request_id| attn_protocol::DesktopDockTileMessage {
             request_id,
             desktop_id: desktop,
+            anchor_id: anchor,
             tile_id: tile,
             tile_kind: kind.into(),
             tile_params: Some(params),

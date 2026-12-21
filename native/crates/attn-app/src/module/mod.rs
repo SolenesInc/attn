@@ -1389,14 +1389,41 @@ pub(crate) fn show_tile(
     subject: Option<&str>,
     tx: &mut Tx,
 ) -> Result<(), String> {
+    show_tile_beside(state, module, name, subject, None, tx)
+}
+
+pub(crate) fn show_tile_beside(
+    state: &mut State,
+    module: &str,
+    name: &str,
+    subject: Option<&str>,
+    beside: Option<(String, String)>,
+    tx: &mut Tx,
+) -> Result<(), String> {
     let named = format!("{module}/{name}");
     let screen = (screen(&state.facts, &named).filter(Screen::opens_in_a_tile))
         .ok_or_else(|| format!("No module screen {named} opens in a tile in this profile"))?;
     let subject: Option<serde_json::Value> = subject
         .map(|text| serde_json::from_str(text).map_err(|e| format!("The subject is not JSON: {e}")))
         .transpose()?;
-    let desktop =
-        (state.facts.current_desktop()).ok_or("No desktop shows, to put the screen's tile on")?;
+    let (desktop, anchor) = match beside {
+        Some((desktop_id, anchor_id)) => {
+            let desktop = state
+                .facts
+                .desktops
+                .iter()
+                .find(|d| d.id == desktop_id)
+                .ok_or("No desktop shows, to put the screen's tile on")?;
+            (desktop, Some(anchor_id))
+        }
+        None => (
+            state
+                .facts
+                .current_desktop()
+                .ok_or("No desktop shows, to put the screen's tile on")?,
+            None,
+        ),
+    };
     let shown = (desktop.leaves().into_iter())
         .find(|leaf| {
             leaf.tile().is_some_and(|(kind, p)| {
@@ -1417,6 +1444,7 @@ pub(crate) fn show_tile(
     }
     let docked = crate::desktop::Docked {
         desktop: desktop.id.clone(),
+        anchor,
         tile,
         kind: KIND,
         params: params.to_string(),
