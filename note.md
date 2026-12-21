@@ -1,0 +1,1 @@
+Brought the mobile TypeScript attndoc OT implementation (`mobile/core/src/attndoc/ot.ts`) to parity with Go and Rust after `cd3179a42`, recording `old_text` on `Replace`, tie-breaking concurrent replaces, and rebasing inline `splice`/`format`/`split` ops over text-bearing `Replace` ops so the shared golden OT vectors and Mobile CI pass.
