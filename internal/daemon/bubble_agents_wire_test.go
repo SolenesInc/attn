@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,6 +56,10 @@ type bubbleClaude struct {
 	cli        *client.Client
 	term       *testworld.Terminal
 	transcript *fakeagent.ClaudeTranscript
+
+	takeMu   sync.Mutex
+	taken    []string
+	tookWait chan struct{}
 }
 
 func (w *world) terminal(sessionID string) *testworld.Terminal {
@@ -65,8 +70,9 @@ func (w *world) terminal(sessionID string) *testworld.Terminal {
 func (w *world) bubbleClaude(t *testing.T, app *testworld.Peer, dir string) *bubbleClaude {
 	t.Helper()
 	id := w.Spawn(app, fakeagent.Claude, w.Path(dir))
+	booting := len(app.Log())
 	agent := w.bootBubbleClaude(t, id)
-	if booted := queriedSession(t, agent.cli, id); booted.State != protocol.SessionStateIdle {
+	if booted := testworld.AwaitSessionSince(app, booting, id, func(s protocol.Session) bool { return s.State != protocol.SessionStateLaunching }); booted.State != protocol.SessionStateIdle {
 		t.Fatalf("%s booted %s, want idle", id, booted.State)
 	}
 	return agent
@@ -93,7 +99,7 @@ func (w *world) bootBubbleClaudeWithItsMod(t *testing.T, id string, polls bool) 
 	if i := slices.Index(term.Options.AgentArgv, "-r"); i >= 0 && i+1 < len(term.Options.AgentArgv) && !strings.HasPrefix(term.Options.AgentArgv[i+1], "-") {
 		conversation = term.Options.AgentArgv[i+1]
 	}
-	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation)}
+	agent := &bubbleClaude{t: t, w: w, id: id, self: string(term.Options.ID), cli: w.Client(), term: term, transcript: fakeagent.WriteClaudeTranscript(t, cwd, conversation), tookWait: make(chan struct{})}
 	term.OnSubmit(agent.take)
 	if polls {
 		term.ClaudeStarted()
@@ -118,6 +124,37 @@ func (a *bubbleClaude) take(prompt string) {
 	a.transcript.Prompt(prompt)
 	if err := a.cli.UpdateStateFromHookEvidence(protocol.TerminalID(a.self), protocol.StateWorking, "", "user_prompt_submit", prompt); err != nil {
 		a.t.Errorf("%s reports its prompt taken: %v", a.id, err)
+	}
+	a.takeMu.Lock()
+	a.taken = append(a.taken, prompt)
+	close(a.tookWait)
+	a.tookWait = make(chan struct{})
+	a.takeMu.Unlock()
+}
+
+// typePrompt sends text into the terminal through app and waits until the fake Claude has finished reporting
+// UserPromptSubmit to the daemon, matching real Claude Code's synchronous UserPromptSubmit hook before a turn runs.
+func (a *bubbleClaude) typePrompt(app *testworld.Peer, text string) {
+	a.t.Helper()
+	a.takeMu.Lock()
+	want := len(a.taken) + 1
+	a.takeMu.Unlock()
+	app.TypeLine(a.id, text)
+	guard := time.NewTimer(fakeagent.HangGuard)
+	defer guard.Stop()
+	for {
+		a.takeMu.Lock()
+		done := len(a.taken) >= want
+		wait := a.tookWait
+		a.takeMu.Unlock()
+		if done {
+			return
+		}
+		select {
+		case <-wait:
+		case <-guard.C:
+			a.t.Fatalf("%s did not take prompt %q within %s", a.id, text, fakeagent.HangGuard)
+		}
 	}
 }
 

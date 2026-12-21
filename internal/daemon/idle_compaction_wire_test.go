@@ -34,26 +34,43 @@ func (a *bubbleClaude) stopWithBackgroundWork(text string) {
 	a.stop(client.StopFacts{BackgroundTasks: []protocol.BackgroundTask{{Kind: protocol.Ptr("background_session"), Description: protocol.Ptr("./deploy.sh staging")}}})
 }
 
-func (a *bubbleClaude) compact(w *world, trigger string, statusFirst bool) {
+func (a *bubbleClaude) compact(w *world, app *testworld.Peer, trigger string, statusFirst bool) {
 	a.t.Helper()
 	terminal := protocol.TerminalID(a.self)
 	if statusFirst {
+		working := len(app.Log())
 		a.term.ProgramStatus(pty.ProgramWorking)
+		testworld.AwaitSessionSince(app, working, a.id, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "program_working"
+		})
 	}
+	compacting := len(app.Log())
 	if err := a.cli.RecordCompaction(terminal, true, trigger); err != nil {
 		a.t.Fatalf("%s starts compacting: %v", a.id, err)
 	}
 	if !statusFirst {
+		testworld.AwaitSessionSince(app, compacting, a.id, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "compacting"
+		})
+		working := len(app.Log())
 		a.term.ProgramStatus(pty.ProgramWorking)
+		testworld.AwaitSessionSince(app, working, a.id, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "program_working"
+		})
 	}
 	w.advance(40 * time.Second)
 	if got := queriedSession(a.t, a.cli, a.id); got.State != protocol.SessionStateWorking {
 		a.t.Fatalf("%s is %s while compacting, want working", a.id, got.State)
 	}
+	ending := len(app.Log())
 	if err := a.cli.RecordCompaction(terminal, false, trigger); err != nil {
 		a.t.Fatalf("%s finishes compacting: %v", a.id, err)
 	}
 	a.term.ProgramStatus(pty.ProgramDone)
+	testworld.AwaitSessionSince(app, ending, a.id, func(s protocol.Session) bool {
+		reason := protocol.Deref(s.StateReason)
+		return reason != "program_working" && reason != "compacting"
+	})
 	w.advance(0)
 }
 
@@ -82,15 +99,23 @@ func TestAnIdleCompactionPutsTheAgentBackAsItWasAndOpensNoTurn(t *testing.T) {
 			inBubbleWithAgents(t, func(t *testing.T, w *world) {
 				app, cli := w.App(), w.Client()
 				agent := w.bubbleClaude(t, app, "shop")
-				app.TypeLine(agent.id, "do the thing")
+				agent.typePrompt(app, "do the thing")
+				working := len(app.Log())
 				agent.term.ProgramStatus(pty.ProgramWorking)
+				testworld.AwaitSessionSince(app, working, agent.id, func(s protocol.Session) bool {
+					return s.State == protocol.SessionStateWorking && protocol.Deref(s.StateReason) == "program_working"
+				})
 				w.advance(time.Second)
+				stopped := len(app.Log())
 				agent.reply(tc.reply)
 				agent.term.ProgramStatus(pty.ProgramDone)
+				testworld.AwaitSessionSince(app, stopped, agent.id, func(s protocol.Session) bool {
+					return s.State == tc.want && protocol.Deref(s.TurnOwed)
+				})
 				w.advance(time.Minute)
 				settleAgentTurn(t, w, app, agent.id)
 
-				agent.compact(w, "auto", tc.statusFirst)
+				agent.compact(w, app, "auto", tc.statusFirst)
 				w.advance(5 * time.Minute)
 
 				got := queriedSession(t, cli, agent.id)
@@ -109,16 +134,20 @@ func TestAnIdleCompactionLeavesAnOwedTurnOwed(t *testing.T) {
 	inBubbleWithAgents(t, func(t *testing.T, w *world) {
 		app, cli := w.App(), w.Client()
 		agent := w.bubbleClaude(t, app, "shop")
-		app.TypeLine(agent.id, "do the thing")
+		agent.typePrompt(app, "do the thing")
 		w.advance(time.Second)
+		stopped := len(app.Log())
 		agent.reply("Done. <!-- attn:state=idle -->")
+		testworld.AwaitSessionSince(app, stopped, agent.id, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+		})
 		w.advance(time.Minute)
 		owedSince := queriedSession(t, cli, agent.id).TurnOwed
 		if !protocol.Deref(owedSince) {
 			t.Fatal("the stop opened no turn")
 		}
 
-		agent.compact(w, "auto", false)
+		agent.compact(w, app, "auto", false)
 
 		if got := queriedSession(t, cli, agent.id); !protocol.Deref(got.TurnOwed) {
 			t.Fatalf("the compaction closed the turn the user still owes: %s (%s)", got.State, protocol.Deref(got.StateReason))
@@ -156,7 +185,7 @@ func TestAnAgentWithBackgroundWorkDoesNotGoStuckAfterAnIdleCompaction(t *testing
 				}
 				w.advance(tc.wait)
 
-				agent.compact(w, "auto", false)
+				agent.compact(w, app, "auto", false)
 				w.advance(2 * time.Minute)
 
 				if got := queriedSession(t, cli, agent.id); got.State != tc.wantState || protocol.Deref(got.StateReason) != tc.wantReason {
@@ -186,7 +215,7 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 			app.TypeLine(agent.id, "do the thing")
 			w.advance(time.Second)
 
-			agent.compact(w, "auto", false)
+			agent.compact(w, app, "auto", false)
 			agent.reply("Done. <!-- attn:state=idle -->")
 			w.advance(time.Minute)
 
@@ -206,7 +235,7 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 			w.advance(time.Minute)
 			settleAgentTurn(t, w, app, agent.id)
 
-			agent.compact(w, "manual", false)
+			agent.compact(w, app, "manual", false)
 			w.advance(time.Minute)
 
 			if got := queriedSession(t, cli, agent.id); !protocol.Deref(got.TurnOwed) {
@@ -224,7 +253,7 @@ func TestACompactionThatIsNotIdleStillEndsInATurn(t *testing.T) {
 			agent.term.ProgramStatus(pty.ProgramDone)
 			w.advance(time.Minute)
 			settleAgentTurn(t, w, app, agent.id)
-			agent.compact(w, "auto", false)
+			agent.compact(w, app, "auto", false)
 			w.advance(time.Minute)
 
 			app.TypeLine(agent.id, "one more thing")
