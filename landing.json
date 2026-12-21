@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "0912aa5dec1657c35064eb9be55eb1f3ec918063",
+  "head": "e9c104d610c8bde7eac9d7bb0e67ed3d966ec9ea",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 833.431,
+    "ranOn": "3ab72f1ce94537f2f656c04ea356843d17f70035"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestSessionCloseAndReopenRefreshItsGardenClaim",
+    "owner": "s-3hkx31"
+  },
+  "noMediaReason": "daemon start lock and tests; nothing visible",
+  "recordings": []
+}
