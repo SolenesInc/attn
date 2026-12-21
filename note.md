@@ -1,0 +1,3 @@
+Extract a dedicated `Home` lifecycle unit (`Start`/`Hold`/`Resume`/`ApplyEnrollment`/`Stop` with a cancellable `homeCtx`) and a context-scoped `bridgeSession` for both home→outpost and outpost→home bridges.
+
+This unifies the divergent subsystem toggle paths in `holdForMove`, `refreshEnrollment`, and `Admit` (stopping phone cloud links when a home enrolls as an outpost, and stopping PR polling, worktree sweep policy, analytics upload, chief creation, and notebook conflict/seed-file writes during home-move holds/yields), while retiring all manual `isOutpostConn` checks and string-matched replacement errors in favor of structured `bridge.CallRejected.Transient()` and session-scoped channel contexts.
