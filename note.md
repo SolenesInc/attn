@@ -1,0 +1,1 @@
+With `rerere.enabled` in your Git config, attn kept a worktree forever once a merge, rebase or cherry-pick in it had hit a conflict: Git leaves an empty `MERGE_RR` behind, and attn did not know the file. Delete, save and the sweep now ignore it. A merge still in progress is kept as before.
