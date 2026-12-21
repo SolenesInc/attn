@@ -122,6 +122,7 @@ func (w *WireDaemon) ReopenWithAnotherSessionsAdmission(session, other protocol.
 
 func (w *WireDaemon) Stop() error {
 	w.d.Stop()
+	w.d.modulePrograms().live.Wait()
 	return errors.Join(<-w.stopped, w.d.store.Close())
 }
 

@@ -59,6 +59,7 @@ type modulePrograms struct {
 	every     map[programKey]*everyProgram
 	onCall    map[programKey]*onCallProgram
 	runs      map[runKey]*commandRun
+	live      sync.WaitGroup
 }
 
 type onCallProgram struct {
@@ -167,6 +168,7 @@ func (d *Daemon) launchProgram(key programKey, source modules.Source, program mo
 	ps := d.modulePrograms()
 	ps.mu.Lock()
 	ps.processes[key] = p
+	ps.live.Add(1)
 	ps.mu.Unlock()
 	goTransport(func() { p.readLines(out) })
 	return p, nil
@@ -217,6 +219,7 @@ func (p *programProcess) Wait() supervise.Exit {
 	p.d.endUnansweredRuns(p)
 	pausepoint.At(pausepoint.ModuleProgramEnded)
 	close(p.exited)
+	ps.live.Done()
 	return exit
 }
 
