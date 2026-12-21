@@ -21,6 +21,7 @@ pub struct World {
     pub tiles: Vec<(String, ViewPartScript)>,
     pub screens: Vec<(String, String, ScreenFiles)>,
     pub pictures: Option<Pictures>,
+    pub subjects: BTreeMap<String, Data>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     pub asked: Vec<Asked>,
@@ -120,6 +121,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                         world.pictures.as_ref(),
                         Given {
                             dark: true,
+                            subject: world.subjects.get(key).cloned().unwrap_or(Data::Nil),
                             ..Given::default()
                         },
                     )),
@@ -190,6 +192,7 @@ impl Window {
             tiles,
             screens: Vec::new(),
             pictures: None,
+            subjects: BTreeMap::new(),
             update_ms: 0.0,
             asked: Vec::new(),
             called: Vec::new(),
