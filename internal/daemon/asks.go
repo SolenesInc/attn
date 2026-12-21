@@ -440,8 +440,13 @@ func (d *Daemon) handleAskAnswer(client *wsClient, msg *protocol.AskAnswerMessag
 var errAskGone = errors.New("this ask was already answered or withdrawn")
 
 func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) error {
-	stored, err := d.store.GetOpenAsk(strings.TrimSpace(msg.AskID))
+	askID := strings.TrimSpace(msg.AskID)
+	submission := strings.TrimSpace(protocol.Deref(msg.AnswerID))
+	stored, err := d.store.GetOpenAsk(askID)
 	if errors.Is(err, store.ErrAskNotOpen) {
+		if submission != "" && d.answerAlreadyCommitted(profileID, askID, submission) {
+			return nil
+		}
 		return errAskGone
 	}
 	if err != nil {
@@ -469,6 +474,23 @@ func (d *Daemon) answerAsk(msg *protocol.AskAnswerMessage, profileID string) err
 	return nil
 }
 
+func askAnswerItemID(askID, submission string) string {
+	return "ask-answer:" + askID + ":" + submission
+}
+
+func (d *Daemon) answerAlreadyCommitted(profileID, askID, submission string) bool {
+	stored, err := d.store.GetAsk(askID)
+	if err != nil {
+		return false
+	}
+	shown, err := d.readAsk(stored)
+	if err != nil || !askShownIn(profileID, shown.profileID) {
+		return false
+	}
+	_, exists, err := d.store.InboxItem(askAnswerItemID(stored.ID, submission))
+	return err == nil && exists
+}
+
 func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.Ask, msg *protocol.AskAnswerMessage, to who.Address) error {
 	d.attachmentMu.Lock()
 	defer d.attachmentMu.Unlock()
@@ -485,14 +507,27 @@ func (d *Daemon) commitAnswer(profileID string, stored store.Ask, wire protocol.
 		return err
 	}
 	reply := protocol.AskReply{Answers: msg.Answers, Note: msg.Note, Attachments: files}
-	answer := inbox.Item{ID: uuid.NewString(), To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
+	itemID := uuid.NewString()
+	submission := strings.TrimSpace(protocol.Deref(msg.AnswerID))
+	if submission != "" {
+		itemID = askAnswerItemID(stored.ID, submission)
+		if _, exists, err := d.store.InboxItem(itemID); err != nil {
+			return err
+		} else if exists {
+			return nil
+		}
+	}
+	answer := inbox.Item{ID: itemID, To: to, Kind: inbox.AskAnswer, Source: stored.ID, Text: d.addressedText(stored, to, text)}
 	closedFact := busFact(FactAskClosed, stored.ID)
 	if seedID, seed := stored.To.TenderOf(); seed {
 		err = d.noteAnswer(profileID, stored.ID, seedID, reply, answer, text, closedFact)
 	} else {
 		err = d.store.AnswerAsk(profileID, stored.ID, reply, answer, time.Now(), closedFact)
 	}
-	if errors.Is(err, store.ErrAskNotOpen) {
+	if errors.Is(err, store.ErrAskNotOpen) || errors.Is(err, store.ErrInboxItemExists) {
+		if submission != "" && d.answerAlreadyCommitted(profileID, stored.ID, submission) {
+			return nil
+		}
 		return errAskGone
 	}
 	if err != nil {

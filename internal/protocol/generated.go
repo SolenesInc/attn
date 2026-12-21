@@ -920,6 +920,9 @@ type AskAnswerArtifact struct {
 }
 
 type AskAnswerMessage struct {
+	// AnswerID corresponds to the JSON schema field "answer_id".
+	AnswerID *string `json:"answer_id,omitempty,omitzero"`
+
 	// Answers corresponds to the JSON schema field "answers".
 	Answers []AskAnswer `json:"answers"`
 
@@ -6661,6 +6664,17 @@ type DocBlockCommentMessage struct {
 	Text string `json:"text"`
 }
 
+type DocBlockCommittedOp struct {
+	// OpID corresponds to the JSON schema field "op_id".
+	OpID string `json:"op_id"`
+
+	// OpsJson corresponds to the JSON schema field "ops_json".
+	OpsJson string `json:"ops_json"`
+
+	// Rev corresponds to the JSON schema field "rev".
+	Rev int `json:"rev"`
+}
+
 type DocBlockOpMessage struct {
 	// BaseRev corresponds to the JSON schema field "base_rev".
 	BaseRev int `json:"base_rev"`
@@ -6691,11 +6705,17 @@ type DocBlockOpenMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// PendingOpID corresponds to the JSON schema field "pending_op_id".
+	PendingOpID *string `json:"pending_op_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// SeedID corresponds to the JSON schema field "seed_id".
 	SeedID *string `json:"seed_id,omitempty,omitzero"`
+
+	// SinceRev corresponds to the JSON schema field "since_rev".
+	SinceRev *int `json:"since_rev,omitempty,omitzero"`
 }
 
 type DocBlockOpsMessage struct {
@@ -6795,6 +6815,9 @@ type DocBlockSnapshotMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path *string `json:"path,omitempty,omitzero"`
 
+	// PendingOpApplied corresponds to the JSON schema field "pending_op_applied".
+	PendingOpApplied *bool `json:"pending_op_applied,omitempty,omitzero"`
+
 	// RawFallback corresponds to the JSON schema field "raw_fallback".
 	RawFallback *bool `json:"raw_fallback,omitempty,omitzero"`
 
@@ -6809,6 +6832,9 @@ type DocBlockSnapshotMessage struct {
 
 	// SidecarJson corresponds to the JSON schema field "sidecar_json".
 	SidecarJson *string `json:"sidecar_json,omitempty,omitzero"`
+
+	// SinceOps corresponds to the JSON schema field "since_ops".
+	SinceOps []DocBlockCommittedOp `json:"since_ops,omitempty,omitzero"`
 
 	// Stamp corresponds to the JSON schema field "stamp".
 	Stamp *string `json:"stamp,omitempty,omitzero"`
@@ -10458,8 +10484,14 @@ type LiveDocOpenMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path string `json:"path"`
 
+	// PendingOpID corresponds to the JSON schema field "pending_op_id".
+	PendingOpID *string `json:"pending_op_id,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
+
+	// SinceRev corresponds to the JSON schema field "since_rev".
+	SinceRev *int `json:"since_rev,omitempty,omitzero"`
 }
 
 type LiveDocOpsMessage struct {
@@ -10580,11 +10612,17 @@ type LiveDocSnapshotMessage struct {
 	// Path corresponds to the JSON schema field "path".
 	Path *string `json:"path,omitempty,omitzero"`
 
+	// PendingOpApplied corresponds to the JSON schema field "pending_op_applied".
+	PendingOpApplied *bool `json:"pending_op_applied,omitempty,omitzero"`
+
 	// RequestID corresponds to the JSON schema field "request_id".
 	RequestID *string `json:"request_id,omitempty,omitzero"`
 
 	// Rev corresponds to the JSON schema field "rev".
 	Rev *int `json:"rev,omitempty,omitzero"`
+
+	// SinceEntries corresponds to the JSON schema field "since_entries".
+	SinceEntries []LiveDocEntry `json:"since_entries,omitempty,omitzero"`
 
 	// Success corresponds to the JSON schema field "success".
 	Success bool `json:"success"`

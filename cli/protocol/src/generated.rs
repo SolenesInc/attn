@@ -5,7 +5,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
-pub const PROTOCOL_VERSION: &str = "085411308ca9";
+pub const PROTOCOL_VERSION: &str = "786cb2a3a093";
 
 pub trait ResponseField {
     const FIELD: &'static str;
@@ -816,6 +816,8 @@ pub struct AskAnswerArtifact {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AskAnswerMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_id: Option<String>,
     #[serde(deserialize_with = "null_as_default")]
     pub answers: Vec<AskAnswer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -834,6 +836,7 @@ pub struct AskAnswerMessage {
 impl Default for AskAnswerMessage {
     fn default() -> Self {
         Self {
+            answer_id: Default::default(),
             answers: Default::default(),
             artifacts_seen: Default::default(),
             ask_id: Default::default(),
@@ -7631,6 +7634,12 @@ impl DocBlockCommentMessage {
         Self::default()
     }
 }
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DocBlockCommittedOp {
+    pub op_id: String,
+    pub ops_json: String,
+    pub rev: i64,
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocBlockOpMessage {
     pub base_rev: i64,
@@ -7667,9 +7676,13 @@ pub struct DocBlockOpenMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_op_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_rev: Option<i64>,
 }
 
 impl Default for DocBlockOpenMessage {
@@ -7678,8 +7691,10 @@ impl Default for DocBlockOpenMessage {
             cmd: "doc_block_open".to_string(),
             host: Default::default(),
             path: Default::default(),
+            pending_op_id: Default::default(),
             request_id: Default::default(),
             seed_id: Default::default(),
+            since_rev: Default::default(),
         }
     }
 }
@@ -7807,6 +7822,8 @@ pub struct DocBlockSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_op_applied: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_fallback: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repaired_ids: Option<i64>,
@@ -7816,6 +7833,8 @@ pub struct DocBlockSnapshotMessage {
     pub rev: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidecar_json: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_ops: Option<Vec<DocBlockCommittedOp>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stamp: Option<String>,
     pub success: bool,
@@ -7835,11 +7854,13 @@ impl Default for DocBlockSnapshotMessage {
             linked_source_host: Default::default(),
             linked_source_path: Default::default(),
             path: Default::default(),
+            pending_op_applied: Default::default(),
             raw_fallback: Default::default(),
             repaired_ids: Default::default(),
             request_id: Default::default(),
             rev: Default::default(),
             sidecar_json: Default::default(),
+            since_ops: Default::default(),
             stamp: Default::default(),
             success: Default::default(),
             sync_conflict: Default::default(),
@@ -12507,7 +12528,11 @@ pub struct LiveDocOpenMessage {
     pub host: Option<String>,
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_op_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_rev: Option<i64>,
 }
 
 impl Default for LiveDocOpenMessage {
@@ -12516,7 +12541,9 @@ impl Default for LiveDocOpenMessage {
             cmd: "live_doc_open".to_string(),
             host: Default::default(),
             path: Default::default(),
+            pending_op_id: Default::default(),
             request_id: Default::default(),
+            since_rev: Default::default(),
         }
     }
 }
@@ -12686,9 +12713,13 @@ pub struct LiveDocSnapshotMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_op_applied: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rev: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_entries: Option<Vec<LiveDocEntry>>,
     pub success: bool,
 }
 
@@ -12701,8 +12732,10 @@ impl Default for LiveDocSnapshotMessage {
             error: Default::default(),
             event: "live_doc_snapshot".to_string(),
             path: Default::default(),
+            pending_op_applied: Default::default(),
             request_id: Default::default(),
             rev: Default::default(),
+            since_entries: Default::default(),
             success: Default::default(),
         }
     }

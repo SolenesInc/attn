@@ -344,6 +344,13 @@ fn sent_answers(world: &World) -> Vec<serde_json::Value> {
         .map(|r| {
             let mut r = r.clone();
             let object = r.as_object_mut().unwrap();
+            let answer_id = object
+                .remove("answer_id")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            assert!(
+                answer_id.as_deref().is_some_and(|s| !s.is_empty()),
+                "ask_answer must carry a non-empty answer_id"
+            );
             object.remove("request_id");
             object.remove("cmd");
             r
@@ -708,7 +715,12 @@ fn an_answer_the_daemon_leaves_unanswered_gives_send_back_to_send_again() {
 
     click(&mut world, "asks.send");
     assert_eq!(sent_answers(&world).len(), 2);
-    let first = world.daemon.sent_of("ask_answer")[0].clone();
+    let attempts = world.daemon.sent_of("ask_answer");
+    assert_eq!(
+        attempts[0]["answer_id"], attempts[1]["answer_id"],
+        "retrying the same answer must keep its stable answer_id"
+    );
+    let first = attempts[0].clone();
     world.daemon.reply_to(
         &first,
         AskAnswerResultMessage {

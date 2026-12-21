@@ -3,6 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
+use crate::sync_queue::{PendingMutations, RefusalOutcome};
+
+const MAX_LIVE_DOC_REFUSALS: u32 = 2;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub(crate) struct Splice {
     pub(crate) at: usize,
@@ -59,7 +63,7 @@ fn applied(text: &str, splices: &[Splice]) -> Option<String> {
     Some(out)
 }
 
-fn diff(a: &str, b: &str) -> Vec<Splice> {
+pub(crate) fn diff(a: &str, b: &str) -> Vec<Splice> {
     in_turn(changes(a, b))
 }
 
@@ -1262,17 +1266,18 @@ pub(crate) struct Snapshot {
     pub(crate) rev: usize,
     #[serde(default)]
     pub(crate) document: Document,
+    #[serde(default)]
+    pub(crate) pending_op_applied: Option<bool>,
+    #[serde(default)]
+    pub(crate) since_entries: Vec<Entry>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct Client {
     pub(crate) doc: String,
     pub(crate) id: String,
-    pub(crate) rev: usize,
     pub(crate) confirmed: Document,
-    flight: Option<Op>,
-    typing: Vec<Splice>,
-    sent: u64,
+    queue: PendingMutations<Vec<Splice>>,
 }
 
 impl Client {
@@ -1280,19 +1285,20 @@ impl Client {
         Client {
             doc: snapshot.doc,
             id: snapshot.client,
-            rev: snapshot.rev,
             confirmed: snapshot.document,
-            flight: None,
-            typing: Vec::new(),
-            sent: 0,
+            queue: PendingMutations::new(snapshot.rev as i64, MAX_LIVE_DOC_REFUSALS),
         }
     }
 
     pub(crate) fn attached(base: &str, local: &str, snapshot: Snapshot) -> (Client, Vec<Splice>) {
+        let mut queue = PendingMutations::new(0, MAX_LIVE_DOC_REFUSALS);
+        let splices = diff(base, local);
+        if !splices.is_empty() {
+            queue.enqueue(splices);
+        }
         let mut client = Client {
             doc: String::new(),
             id: String::new(),
-            rev: 0,
             confirmed: Document {
                 fragment: Fragment {
                     text: base.to_owned(),
@@ -1300,31 +1306,52 @@ impl Client {
                 },
                 ..Document::default()
             },
-            flight: None,
-            typing: diff(base, local),
-            sent: 0,
+            queue,
         };
         let theirs = client.reopened(snapshot);
         (client, theirs)
     }
 
+    pub(crate) fn rev(&self) -> usize {
+        self.queue.confirmed_rev().max(0) as usize
+    }
+
+    pub(crate) fn confirmed_rev(&self) -> i64 {
+        self.queue.confirmed_rev()
+    }
+
+    pub(crate) fn pending_op_id(&self) -> Option<&str> {
+        self.queue.in_flight_id()
+    }
+
     pub(crate) fn typed(&mut self, splices: Vec<Splice>) {
-        self.typing.extend(splices);
+        if !splices.is_empty() {
+            self.queue.enqueue(splices);
+        }
     }
 
     pub(crate) fn next_op(&mut self) -> Option<Op> {
-        if self.flight.is_some() || self.typing.is_empty() {
-            return None;
-        }
-        self.sent += 1;
-        let op = Op {
-            id: format!("{}-{}", self.id, self.sent),
-            base: self.rev,
+        let flight = self
+            .queue
+            .begin_send_batch(|batches| batches.into_iter().flatten().collect())?;
+        Some(Op {
+            id: flight.id.clone(),
+            base: flight.base_rev.max(0) as usize,
             client: self.id.clone(),
-            splices: std::mem::take(&mut self.typing),
-        };
-        self.flight = Some(op.clone());
-        Some(op)
+            splices: flight.op.clone(),
+        })
+    }
+
+    pub(crate) fn on_disconnected(&mut self) {
+        self.queue.on_disconnected();
+    }
+
+    pub(crate) fn on_refused(
+        &mut self,
+        op_id: Option<&str>,
+        error: String,
+    ) -> Option<RefusalOutcome> {
+        self.queue.on_refused(op_id, error)
     }
 
     pub(crate) fn text(&self) -> String {
@@ -1334,10 +1361,11 @@ impl Client {
     }
 
     pub(crate) fn pending(&self) -> impl Iterator<Item = &Splice> + Clone {
-        self.flight
-            .iter()
-            .flat_map(|op| op.splices.iter())
-            .chain(self.typing.iter())
+        self.queue
+            .in_flight()
+            .into_iter()
+            .flat_map(|f| f.op.iter())
+            .chain(self.queue.queued().iter().flat_map(|v| v.iter()))
     }
 
     pub(crate) fn suggestions(&self) -> Vec<Suggestion> {
@@ -1376,20 +1404,28 @@ impl Client {
     }
 
     pub(crate) fn settled(&self) -> bool {
-        self.flight.is_none() && self.typing.is_empty()
+        !self.queue.has_pending()
     }
 
     pub(crate) fn receive(&mut self, entry: &Entry) -> Result<Vec<Splice>, String> {
-        if entry.rev <= self.rev {
+        let current_rev = self.rev();
+        let ours = entry.kind == EntryKind::Splices
+            && entry
+                .op
+                .as_ref()
+                .is_some_and(|op| self.queue.in_flight_id() == Some(op.id.as_str()));
+        if entry.rev <= current_rev {
+            if ours && let Some(op) = entry.op.as_ref() {
+                self.queue.ack(&op.id, entry.rev as i64);
+            }
             return Ok(Vec::new());
         }
-        if entry.rev != self.rev + 1 {
-            return Err(format!("entry {} came after rev {}", entry.rev, self.rev));
+        if entry.rev != current_rev + 1 {
+            return Err(format!(
+                "entry {} came after rev {}",
+                entry.rev, current_rev
+            ));
         }
-        let ours = entry.kind == EntryKind::Splices
-            && entry.op.as_ref().is_some_and(|op| {
-                op.client == self.id && self.flight.as_ref().is_some_and(|f| f.id == op.id)
-            });
         let op = entry.op.as_ref();
         let needs_op = || op.ok_or_else(|| format!("entry {} carries no op", entry.rev));
         match entry.kind {
@@ -1443,60 +1479,87 @@ impl Client {
                 self.confirmed.collab = entry.collab.clone();
             }
         }
-        self.rev = entry.rev;
-        if ours {
-            self.flight = None;
+        if ours && let Some(op) = op {
+            self.queue.ack(&op.id, entry.rev as i64);
             return Ok(Vec::new());
         }
+        self.queue.advance_rev(entry.rev as i64);
         let Some(op) = op.filter(|_| matches!(entry.kind, EntryKind::Splices | EntryKind::Revert))
         else {
             return Ok(Vec::new());
         };
         let first = self.id < op.client;
         let mut theirs = op.splices.clone();
-        if let Some(flight) = &mut self.flight {
-            let (mine, rest) = transform_both(&flight.splices, &theirs, first);
-            flight.splices = mine;
+        self.queue.transform_pending(|splices| {
+            let (mine, rest) = transform_both(splices, &theirs, first);
+            *splices = mine;
             theirs = rest;
-        }
-        let (typing, theirs) = transform_both(&self.typing, &theirs, first);
-        self.typing = typing;
+        });
         Ok(theirs)
     }
 
     pub(crate) fn reopened(&mut self, snapshot: Snapshot) -> Vec<Splice> {
-        let confirmed = std::mem::take(&mut self.confirmed.fragment.text);
-        let flight = self.flight.take().map(|f| f.splices).unwrap_or_default();
-        let now = &snapshot.document.fragment.text;
-        let since = changes(&confirmed, now);
-        let landed = applied(&confirmed, &flight).filter(|landed| {
-            !flight.is_empty() && holds(&confirmed, &since, &changes(&confirmed, landed))
-        });
-        let (typing, theirs) = match landed {
-            Some(landed) => transform_both(&self.typing, &diff(&landed, now), true),
-            None => {
-                let mine: Vec<Splice> = flight.iter().chain(&self.typing).cloned().collect();
-                transform_both(&mine, &in_turn(since), true)
+        let start_rev = self.rev();
+        let contiguous_entries = !self.id.is_empty()
+            && !snapshot.since_entries.is_empty()
+            && snapshot.rev > start_rev
+            && snapshot.since_entries.len() == snapshot.rev - start_rev
+            && snapshot
+                .since_entries
+                .iter()
+                .enumerate()
+                .all(|(i, e)| e.rev == start_rev + 1 + i);
+
+        if contiguous_entries {
+            let mut staged = self.clone();
+            let mut theirs = Vec::new();
+            let mut replayed_ok = true;
+            for entry in &snapshot.since_entries {
+                match staged.receive(entry) {
+                    Ok(remote) => theirs.extend(remote),
+                    Err(_) => {
+                        replayed_ok = false;
+                        break;
+                    }
+                }
             }
+            if replayed_ok
+                && staged.rev() == snapshot.rev
+                && staged.confirmed.fragment.text == snapshot.document.fragment.text
+            {
+                self.confirmed = snapshot.document;
+                self.queue = staged.queue;
+                self.queue
+                    .reconcile_snapshot(snapshot.rev as i64, snapshot.pending_op_applied);
+                self.queue.prune_empty(Vec::is_empty);
+                self.doc = snapshot.doc;
+                self.id = snapshot.client;
+                return theirs;
+            }
+        }
+
+        self.doc = snapshot.doc;
+        self.id = snapshot.client;
+        let old_confirmed = std::mem::replace(&mut self.confirmed, snapshot.document);
+        let landed_flight = self
+            .queue
+            .reconcile_snapshot(snapshot.rev as i64, snapshot.pending_op_applied);
+        let base_text = match landed_flight {
+            Some(splices) => applied(&old_confirmed.fragment.text, &splices)
+                .unwrap_or(old_confirmed.fragment.text),
+            None => old_confirmed.fragment.text,
         };
-        let sent = self.sent;
-        *self = Client::opened(snapshot);
-        self.sent = sent;
-        self.typing = typing;
+        let mut theirs = diff(&base_text, &self.confirmed.fragment.text);
+        if !theirs.is_empty() {
+            self.queue.transform_pending(|splices| {
+                let (mine, rest) = transform_both(splices, &theirs, true);
+                *splices = mine;
+                theirs = rest;
+            });
+            self.queue.prune_empty(Vec::is_empty);
+        }
         theirs
     }
-}
-
-fn holds(text: &str, all: &[Splice], some: &[Splice]) -> bool {
-    some.iter()
-        .all(|s| all.iter().any(|a| same_change(text, s, a)))
-}
-
-fn same_change(text: &str, a: &Splice, b: &Splice) -> bool {
-    let (start, end) = (a.at.min(b.at), (a.at + a.del).max(b.at + b.del));
-    let made = |s: &Splice| [&text[start..s.at], &s.ins, &text[s.at + s.del..end]].concat();
-    a.ins.len() as isize - a.del as isize == b.ins.len() as isize - b.del as isize
-        && made(a) == made(b)
 }
 
 fn joined(spans: Vec<Span>) -> Vec<Span> {

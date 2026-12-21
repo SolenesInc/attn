@@ -186,14 +186,33 @@ func TestAttnDocBlockOTSidecarAndConcurrentCells(t *testing.T) {
 
 	app3 := w.App()
 	reopened := testworld.Request(app3, protocol.DocBlockOpenMessage{
-		Cmd:       protocol.CmdDocBlockOpen,
-		RequestID: protocol.Ptr("open-3"),
-		Path:      "knowledge/collab.attndoc",
+		Cmd:         protocol.CmdDocBlockOpen,
+		RequestID:   protocol.Ptr("open-3"),
+		Path:        "knowledge/collab.attndoc",
+		SinceRev:    protocol.Ptr(baseRev),
+		PendingOpID: protocol.Ptr("op-cell-2"),
 	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
 		return protocol.Deref(m.RequestID) == "open-3"
 	})
 	if !reopened.Success || protocol.Deref(reopened.Rev) != ev2.Rev || !strings.Contains(protocol.Deref(reopened.SidecarJson), "Should this be 15 s?") || !strings.Contains(protocol.Deref(reopened.SidecarJson), "Yes, 15 s works.") {
 		t.Fatalf("reopened sidecar after restart did not persist rev/threads in SQLite: %+v", reopened)
+	}
+	if !protocol.Deref(reopened.PendingOpApplied) {
+		t.Fatalf("reopened after restart reported pending_op_applied=%v, want true for op-cell-2", reopened.PendingOpApplied)
+	}
+	if len(reopened.SinceOps) != 2 || reopened.SinceOps[0].OpID != "op-cell-1" || reopened.SinceOps[1].OpID != "op-cell-2" {
+		t.Fatalf("reopened since_ops = %+v, want [op-cell-1, op-cell-2]", reopened.SinceOps)
+	}
+	unseen := testworld.Request(app3, protocol.DocBlockOpenMessage{
+		Cmd:         protocol.CmdDocBlockOpen,
+		RequestID:   protocol.Ptr("open-3-unseen"),
+		Path:        "knowledge/collab.attndoc",
+		PendingOpID: protocol.Ptr("op-never-sent"),
+	}, protocol.EventDocBlockSnapshot, func(m protocol.DocBlockSnapshotMessage) bool {
+		return protocol.Deref(m.RequestID) == "open-3-unseen"
+	})
+	if !unseen.Success || unseen.PendingOpApplied == nil || *unseen.PendingOpApplied {
+		t.Fatalf("unseen op reported pending_op_applied=%v, want false", unseen.PendingOpApplied)
 	}
 
 	externalDoc, err := attndoc.ParseStrict(diskAfterComment)

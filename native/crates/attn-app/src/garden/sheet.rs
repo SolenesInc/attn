@@ -4,7 +4,7 @@ use attn_client::Facts;
 use attn_protocol::{DesktopUpdateTileMessage, Seed, SeedCheckTally, SeedDocument};
 use attn_ui::Tokens;
 use attn_ui::blocks::{
-    Block, Byline, Card, Entry, Head, Inline, Prose, Section, Stack, Standing, entries,
+    Block, Byline, Card, Entry, Head, Inline, Prose, Refusal, Section, Stack, Standing, entries,
 };
 use attn_ui::system::{
     ATTNDOC_WIDE_MEASURE, Button, FieldState, Link, Look, Said, Size, Tone, Type, WRITTEN_MEASURE,
@@ -354,7 +354,7 @@ impl Sheet<'_> {
             && let Some(surface) = self.garden.plan_editors.get(&editor_key)
             && surface.seed_id == here.id
         {
-            return self.a1_plan(here, &editor_key, &surface.editor);
+            return self.a1_plan(here, &editor_key, surface);
         }
         if here.body.trim().is_empty() {
             return self.note("body.empty", "No body — the title is the whole seed.");
@@ -462,8 +462,9 @@ impl Sheet<'_> {
         &self,
         here: &Seed,
         editor_key: &str,
-        editor: &crate::attndoc::editor::AttnDocEditor,
+        surface: &super::plan_editor::PlanSurface,
     ) -> Block {
+        let editor = &surface.editor;
         let t = *self.t;
         let view = self.view.clone();
         let kept = self.readings.kept(&view);
@@ -526,6 +527,10 @@ impl Sheet<'_> {
             }
             _ => None,
         };
+        let save_error = surface
+            .save_error
+            .as_ref()
+            .map(|err| Refusal::new(format!("{editor_key}.save-error"), err.clone()).build(&t));
         let shows = crate::markdown::Shows::Seed(here.id.clone());
         Block::part(
             col()
@@ -539,6 +544,7 @@ impl Sheet<'_> {
                         state.readings.measured(&view, &shows, w, tx)
                     }
                 })
+                .children(save_error)
                 .child(content)
                 .children(annotations),
         )

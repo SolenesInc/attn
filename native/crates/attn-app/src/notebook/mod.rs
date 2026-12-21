@@ -7,7 +7,7 @@ mod file_kind;
 mod finder;
 mod io;
 pub(crate) mod links;
-mod live;
+pub(crate) mod live;
 mod live_docs;
 mod model;
 mod outline;

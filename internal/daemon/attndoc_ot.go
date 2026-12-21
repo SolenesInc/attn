@@ -362,6 +362,34 @@ func (d *Daemon) handleDocBlockOpen(client *wsClient, msg *protocol.DocBlockOpen
 		if sidecarRaw, marshalErr := json.Marshal(bd.sidecar); marshalErr == nil {
 			snap.SidecarJson = protocol.Ptr(string(sidecarRaw))
 		}
+		if pendingID := strings.TrimSpace(protocol.Deref(msg.PendingOpID)); pendingID != "" {
+			if _, found, err := d.store.FindAttnDocSidecarOpByID(bd.profileID, bd.backing.Key(), pendingID); err == nil {
+				snap.PendingOpApplied = protocol.Ptr(found)
+			}
+		}
+		if msg.SinceRev != nil && *msg.SinceRev >= 0 && *msg.SinceRev < bd.rev && !bd.rawFallback {
+			if rows, err := d.store.AttnDocSidecarOpsSince(bd.profileID, bd.backing.Key(), *msg.SinceRev); err == nil {
+				wantCount := bd.rev - *msg.SinceRev
+				if len(rows) == wantCount {
+					contiguous := true
+					sinceOps := make([]protocol.DocBlockCommittedOp, len(rows))
+					for i, row := range rows {
+						if row.Rev != *msg.SinceRev+1+i {
+							contiguous = false
+							break
+						}
+						sinceOps[i] = protocol.DocBlockCommittedOp{
+							Rev:     row.Rev,
+							OpID:    row.OpID,
+							OpsJson: string(row.Ops),
+						}
+					}
+					if contiguous {
+						snap.SinceOps = sinceOps
+					}
+				}
+			}
+		}
 		bd.mu.Unlock()
 		d.sendToClient(client, snap)
 	})

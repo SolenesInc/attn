@@ -2118,43 +2118,44 @@ fn remove_block(blocks: &mut Vec<Block>, id: &str) -> Option<Block> {
     None
 }
 
-pub(crate) fn replay_unconfirmed(
-    confirmed: &Doc,
-    snapshot: &Doc,
-    in_flight: Option<Vec<BlockOp>>,
-    queued: Vec<BlockOp>,
-) -> (Doc, Vec<BlockOp>) {
-    let landed = in_flight
-        .as_deref()
-        .and_then(|ops| apply_ops(confirmed, ops).ok())
-        .map(|(landed, _)| landed)
-        .filter(|landed| landed == snapshot);
-    let base = landed.as_ref().unwrap_or(confirmed);
-    let pending = in_flight
-        .filter(|_| landed.is_none())
-        .into_iter()
-        .flatten()
-        .chain(queued);
-    let text_of = |doc: &Doc, id: &str| doc.block(id).map(Block::plain_text);
-    let mut doc = snapshot.clone();
-    let mut kept = Vec::new();
-    for op in pending {
-        let edited_text_block = match &op {
-            BlockOp::Splice { block_id, .. }
-            | BlockOp::Format { block_id, .. }
-            | BlockOp::Split { block_id, .. } => Some(block_id.as_str()),
-            BlockOp::Join { target_id, .. } => Some(target_id.as_str()),
-            _ => None,
-        };
-        if edited_text_block.is_some_and(|b| text_of(base, b) != text_of(snapshot, b)) {
-            continue;
-        }
-        if let Ok((next, committed)) = apply_ops(&doc, std::slice::from_ref(&op)) {
-            doc = next;
-            kept.extend(committed);
+pub(crate) fn diff_doc_for_rebase(base: &Doc, snapshot: &Doc) -> Vec<BlockOp> {
+    let mut ops = Vec::new();
+    let mut base_blocks = Vec::new();
+    collect_blocks(&base.blocks, &mut base_blocks);
+    for blk in base_blocks {
+        match snapshot.block(&blk.id) {
+            Some(next) => {
+                let old_text = blk.plain_text();
+                let new_text = next.plain_text();
+                if old_text != new_text {
+                    for sp in crate::notebook::live::diff(&old_text, &new_text) {
+                        ops.push(BlockOp::Splice {
+                            block_id: blk.id.clone(),
+                            at: sp.at,
+                            del: sp.del,
+                            ins: sp.ins,
+                        });
+                    }
+                }
+            }
+            None => {
+                ops.push(BlockOp::Delete {
+                    block_id: blk.id.clone(),
+                    parent_id: String::new(),
+                    index: 0,
+                    deleted_ids: vec![blk.id.clone()],
+                });
+            }
         }
     }
-    (doc, kept)
+    ops
+}
+
+fn collect_blocks<'a>(blocks: &'a [Block], out: &mut Vec<&'a Block>) {
+    for b in blocks {
+        out.push(b);
+        collect_blocks(&b.kids, out);
+    }
 }
 
 #[cfg(test)]

@@ -66,10 +66,12 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 	})
 
 	requestID := uuid.NewString()
+	answerID := uuid.NewString()
 	answered := testworld.Request(app, protocol.AskAnswerMessage{
 		Cmd: protocol.CmdAskAnswer, RequestID: requestID, AskID: asked.ID,
-		Answers: []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
-		Note:    protocol.Ptr("Keep it boring."),
+		AnswerID: protocol.Ptr(answerID),
+		Answers:  []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
+		Note:     protocol.Ptr("Keep it boring."),
 	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == requestID })
 	if !answered.Success {
 		t.Fatalf("answering failed: %s", protocol.Deref(answered.Error))
@@ -97,6 +99,19 @@ func TestAnAnsweredAskIsTypedIntoTheAgentsConversationAndHandsItsTurnBack(t *tes
 	}
 	if left := readInbox(t, cli, asker, 0).Items; len(left) != 0 {
 		t.Errorf("after the answer was typed the inbox still holds %+v", left)
+	}
+
+	retried := testworld.Request(app, protocol.AskAnswerMessage{
+		Cmd: protocol.CmdAskAnswer, RequestID: "retry-same", AskID: asked.ID,
+		AnswerID: protocol.Ptr(answerID),
+		Answers:  []protocol.AskAnswer{{Key: "q1", Picked: []string{"Postgres"}}},
+		Note:     protocol.Ptr("Keep it boring."),
+	}, protocol.EventAskAnswerResult, func(r protocol.AskAnswerResultMessage) bool { return r.RequestID == "retry-same" })
+	if !retried.Success {
+		t.Fatalf("retrying an answer with the same answer_id failed: %s", protocol.Deref(retried.Error))
+	}
+	if left := readInbox(t, cli, asker, 0).Items; len(left) != 0 {
+		t.Fatalf("retrying the same answer_id queued another inbox item: %+v", left)
 	}
 
 	again := testworld.Request(app, protocol.AskAnswerMessage{

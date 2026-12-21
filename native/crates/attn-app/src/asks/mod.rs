@@ -138,10 +138,13 @@ pub(crate) struct Draft {
     pub active: Option<Stop>,
     pub files: Vec<attach::File>,
     pub sends_after_upload: Option<ToChief>,
-    generation: i64,
-    saved: saving::Held,
-    refusal: Option<String>,
-    pending: Option<(serde_json::Value, f64)>,
+    saving: saving::DraftSync,
+    answer_submission: Option<AnswerSubmission>,
+}
+
+struct AnswerSubmission {
+    id: String,
+    fingerprint: serde_json::Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1623,6 +1626,28 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     let answers = draft.answers(&ask);
     let note = draft.note.text.trim().to_owned();
     let attachments: Vec<String> = draft.files_on(&Stop::Note).map(|f| f.id.clone()).collect();
+    let artifacts_seen = Some(panel::seen_artifacts(state, &id)).filter(|seen| !seen.is_empty());
+    let fingerprint = serde_json::json!({
+        "answers": &answers,
+        "note": (!note.is_empty()).then_some(&note),
+        "attachments": (!attachments.is_empty()).then_some(&attachments),
+        "to_chief": chief,
+        "artifacts_seen": &artifacts_seen,
+    });
+    let answer_id = {
+        let draft = state.draft(&id);
+        match &draft.answer_submission {
+            Some(existing) if existing.fingerprint == fingerprint => existing.id.clone(),
+            _ => {
+                let id = uuid::Uuid::new_v4().to_string();
+                draft.answer_submission = Some(AnswerSubmission {
+                    id: id.clone(),
+                    fingerprint,
+                });
+                id
+            }
+        }
+    };
     let after = {
         let lists = Lists::of(&state.facts, state.window.now_ms);
         let section = if lists.snoozed.iter().any(|i| i.ask.id == id) {
@@ -1640,11 +1665,12 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
     let message = AskAnswerMessage {
         request_id: request.clone(),
         ask_id: id.clone(),
+        answer_id: Some(answer_id.clone()),
         answers,
         note: (!note.is_empty()).then_some(note),
         attachments: (!attachments.is_empty()).then_some(attachments),
         to_chief: chief.then_some(true),
-        artifacts_seen: Some(panel::seen_artifacts(state, &id)).filter(|seen| !seen.is_empty()),
+        artifacts_seen,
         ..AskAnswerMessage::new()
     };
     state.ask_as(
@@ -1653,12 +1679,21 @@ fn send_ask(state: &mut State, id: String, ToChief(chief): ToChief, tx: &mut Tx)
         move |state, answer, tx| {
             end_send(state, &request);
             match answer.outcome() {
-                Ok(_) if state.shown_ask().is_some_and(|(shown, _)| shown == ask.id) => {
+                Ok(_) => {
+                    if let Some(draft) = state.window.asks.drafts.get_mut(&ask.id)
+                        && draft
+                            .answer_submission
+                            .as_ref()
+                            .is_some_and(|s| s.id == answer_id)
+                    {
+                        draft.answer_submission = None;
+                    }
                     took(state, &ask.id);
-                    state.window.asks.selected = after;
-                    follow(state, tx);
+                    if state.shown_ask().is_some_and(|(shown, _)| shown == ask.id) {
+                        state.window.asks.selected = after;
+                        follow(state, tx);
+                    }
                 }
-                Ok(_) => took(state, &ask.id),
                 Err(why) => state.window.asks.error = Some((ask.id.clone(), why)),
             }
         },

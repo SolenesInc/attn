@@ -16,6 +16,7 @@ use super::live::{
 };
 use super::model::{Backlinks, Doc, Draft, Home, Open, Surface, SurfaceId};
 use crate::requests::Answer;
+use crate::sync_queue::RefusalOutcome;
 use crate::{Action, State};
 
 #[derive(Default)]
@@ -34,7 +35,6 @@ struct Slot {
     notebook: Option<String>,
     client: Client,
     link: Link,
-    refused: bool,
     asking: Vec<Asking>,
     opening: Vec<PendingThread>,
     refresh_surface: Option<(SurfaceId, u64)>,
@@ -174,7 +174,7 @@ fn send_opening(state: &mut State, key: u64, tx: &mut Tx) {
         }
         let doc = slot.client.doc.clone();
         let client = slot.client.id.clone();
-        let base = i64::try_from(slot.client.rev).unwrap_or(i64::MAX);
+        let base = slot.client.confirmed_rev();
         std::mem::take(&mut slot.opening)
             .into_iter()
             .map(|item| (doc.clone(), client.clone(), base, item))
@@ -353,7 +353,6 @@ pub(crate) fn attach(
                             notebook,
                             client,
                             link: Link::Joined,
-                            refused: false,
                             asking: Vec::new(),
                             opening: Vec::new(),
                             refresh_surface: None,
@@ -706,7 +705,7 @@ fn send_asking(state: &mut State, key: u64) {
     let (doc, client, base) = (
         slot.client.doc.clone(),
         slot.client.id.clone(),
-        count(slot.client.rev),
+        slot.client.confirmed_rev(),
     );
     let messages: Vec<LiveDocRefineMessage> = slot
         .asking
@@ -860,6 +859,7 @@ pub(crate) fn follow(state: &mut State, tx: &mut Tx) {
                     if state.daemon.send(&message).is_err()
                         && let Some(slot) = state.notebook.live.slots.get_mut(&key)
                     {
+                        slot.client.on_disconnected();
                         slot.link = Link::Lost;
                     }
                 } else if !wanted && let Some(slot) = state.notebook.live.slots.remove(&key) {
@@ -921,6 +921,7 @@ fn wire_op(op: super::live::Op) -> LiveDocOp {
 pub(crate) fn disconnected(state: &mut State) {
     for slot in state.notebook.live.slots.values_mut() {
         if !matches!(slot.link, Link::Stopped { .. }) {
+            slot.client.on_disconnected();
             slot.link = Link::Lost;
         }
     }
@@ -933,11 +934,15 @@ fn reopen(state: &mut State, key: u64, tx: &mut Tx) {
     slot.link = Link::Reopening;
     let path = slot.target_path.clone();
     let host = slot.target_host.clone();
+    let since_rev = Some(slot.client.confirmed_rev());
+    let pending_op_id = slot.client.pending_op_id().map(str::to_owned);
     state.ask(
         move |request_id| LiveDocOpenMessage {
             path,
             host,
             request_id: Some(request_id),
+            since_rev,
+            pending_op_id,
             ..LiveDocOpenMessage::new()
         },
         move |state, answer, tx| {
@@ -1047,13 +1052,6 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
                     break;
                 };
-                if entry
-                    .op
-                    .as_ref()
-                    .is_some_and(|op| op.client == slot.client.id)
-                {
-                    slot.refused = false;
-                }
                 match slot.client.receive(entry) {
                     Ok(theirs) => {
                         slot.carry_asking(&theirs);
@@ -1092,7 +1090,7 @@ pub(crate) fn receive(state: &mut State, reply: &attn_client::Reply, tx: &mut Tx
                 tx,
             );
         }
-        "live_doc_refused" => refused(state, key, &message.error, tx),
+        "live_doc_refused" => refused(state, key, &message.op_id, &message.error, tx),
         "live_doc_snapshot" if !message.path.is_empty() => renamed(state, key, message.path, tx),
         _ => {}
     }
@@ -1103,22 +1101,26 @@ fn lose(state: &mut State, key: u64) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
     };
+    slot.client.on_disconnected();
     slot.link = Link::Lost;
     let (doc, client) = (slot.client.doc.clone(), slot.client.id.clone());
     close(state, &doc, &client);
 }
 
-fn refused(state: &mut State, key: u64, error: &str, tx: &mut Tx) {
+fn refused(state: &mut State, key: u64, op_id: &str, error: &str, tx: &mut Tx) {
     let Some(slot) = state.notebook.live.slots.get_mut(&key) else {
         return;
     };
-    if !slot.refused {
-        slot.refused = true;
-        return lose(state, key);
+    let id = (!op_id.is_empty()).then_some(op_id);
+    match slot.client.on_refused(id, error.to_owned()) {
+        Some(RefusalOutcome::Retry) => lose(state, key),
+        Some(RefusalOutcome::Halted) => {
+            let (doc, client) = (slot.client.doc.clone(), slot.client.id.clone());
+            close(state, &doc, &client);
+            stop(state, key, error, tx);
+        }
+        None => {}
     }
-    let (doc, client) = (slot.client.doc.clone(), slot.client.id.clone());
-    close(state, &doc, &client);
-    stop(state, key, error, tx);
 }
 
 fn stop(state: &mut State, key: u64, why: &str, tx: &mut Tx) {
@@ -1182,6 +1184,8 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
                     },
                     ..Document::default()
                 },
+                pending_op_applied: None,
+                since_entries: Vec::new(),
             };
             state.notebook.live.slots.insert(
                 key,
@@ -1193,7 +1197,6 @@ fn hold(state: &mut State, key: u64, tx: &mut Tx) {
                     notebook,
                     client: Client::opened(snapshot),
                     link: Link::Stopped { why, seen: false },
-                    refused: false,
                     asking: Vec::new(),
                     opening: Vec::new(),
                     refresh_surface: None,

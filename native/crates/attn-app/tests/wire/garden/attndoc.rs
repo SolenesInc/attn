@@ -664,6 +664,21 @@ fn seed_ot_daemon(
     on_open: impl Fn(usize) -> (i64, String) + Send + 'static,
     on_op: impl Fn(&Value) -> Option<Value> + Send + 'static,
 ) -> Daemon {
+    seed_ot_daemon_with_applied(
+        client,
+        move |opens, _| {
+            let (rev, doc_json) = on_open(opens);
+            (rev, doc_json, Some(false))
+        },
+        on_op,
+    )
+}
+
+fn seed_ot_daemon_with_applied(
+    client: &'static str,
+    on_open: impl Fn(usize, Option<&str>) -> (i64, String, Option<bool>) + Send + 'static,
+    on_op: impl Fn(&Value) -> Option<Value> + Send + 'static,
+) -> Daemon {
     let seed = a1_seed("s-garden-a1");
     let d = Daemon::scripted().state(InitialStateMessage {
         settings: Some(a1_settings()),
@@ -674,8 +689,12 @@ fn seed_ot_daemon(
     });
     let opens = std::sync::atomic::AtomicUsize::new(0);
     d.on("doc_block_open", move |req| {
-        let (rev, doc_json) = on_open(opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
-        json!({
+        let pending_op_id = req.get("pending_op_id").and_then(Value::as_str);
+        let (rev, doc_json, pending_op_applied) = on_open(
+            opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
+            pending_op_id,
+        );
+        let mut snap = json!({
             "event": "doc_block_snapshot",
             "request_id": req["request_id"],
             "success": true,
@@ -685,7 +704,13 @@ fn seed_ot_daemon(
             "stamp": format!("s{rev}"),
             "doc_json": doc_json,
             "sidecar_json": "{}"
-        })
+        });
+        if pending_op_id.is_some()
+            && let Some(applied) = pending_op_applied
+        {
+            snap["pending_op_applied"] = json!(applied);
+        }
+        snap
     });
     d.on("doc_block_op", on_op);
     d
@@ -840,16 +865,31 @@ fn a_refused_seed_op_keeps_the_typed_text_and_sends_it_again_on_the_new_snapshot
 
     assert!(b2_value(&world).contains(" world"));
     let sent = world.daemon.sent_of("doc_block_op");
-    let resent = sent
-        .last()
-        .expect("the typed text goes to the daemon again");
-    assert_eq!(resent["base_rev"], 1);
-    assert_eq!(spliced_text(resent), " world");
+    assert!(sent.len() >= 2, "refused op must be resent: {sent:?}");
+    assert_eq!(
+        sent[1]["op_id"], sent[0]["op_id"],
+        "retry after refusal must keep the stable op_id"
+    );
+    assert_eq!(sent[1]["base_rev"], 1);
+    let resent_text: String = sent[1..].iter().map(spliced_text).collect();
+    assert_eq!(resent_text, " world");
 }
 
 #[test]
 fn a_resync_from_the_daemon_keeps_typing_it_has_not_acknowledged() {
-    let d = seed_ot_daemon("c-app", |_| (1, A1_DOC_JSON.to_owned()), |_| None);
+    let ops_seen = std::sync::atomic::AtomicUsize::new(0);
+    let d = seed_ot_daemon(
+        "c-app",
+        |_| (1, A1_DOC_JSON.to_owned()),
+        move |req| {
+            let idx = ops_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if idx == 0 {
+                None
+            } else {
+                Some(block_ot_ack(req, 1 + idx as i64))
+            }
+        },
+    );
     let mut world = drawer_world(d);
 
     type_into_b2(&mut world, " Fast.");
@@ -863,8 +903,13 @@ fn a_resync_from_the_daemon_keeps_typing_it_has_not_acknowledged() {
 
     assert!(b2_value(&world).contains(" Fast."));
     let sent = world.daemon.sent_of("doc_block_op");
-    assert_eq!(sent.len(), 2, "the unacknowledged text is sent again");
-    assert_eq!(spliced_text(&sent[1]), " Fast.");
+    assert!(sent.len() >= 2, "the unacknowledged text is sent again");
+    assert_eq!(
+        sent[1]["op_id"], sent[0]["op_id"],
+        "unacknowledged in-flight op is replayed with its stable op_id"
+    );
+    let resent_text: String = sent[1..].iter().map(spliced_text).collect();
+    assert_eq!(resent_text, " Fast.");
 }
 
 #[test]
@@ -901,11 +946,11 @@ fn seed_text_typed_while_the_daemon_is_away_survives_the_reconnect_and_reaches_t
 
 #[test]
 fn a_seed_reconnect_after_the_daemon_kept_the_unacknowledged_op_does_not_type_it_twice() {
-    let d = seed_ot_daemon(
+    let d = seed_ot_daemon_with_applied(
         "c-app",
-        |opens| {
+        |opens, _| {
             if opens == 0 {
-                (1, A1_DOC_JSON.to_owned())
+                (1, A1_DOC_JSON.to_owned(), Some(false))
             } else {
                 (
                     2,
@@ -913,6 +958,7 @@ fn a_seed_reconnect_after_the_daemon_kept_the_unacknowledged_op_does_not_type_it
                         "Move the cache to Postgres.",
                         "Move the cache to Postgres.!",
                     ),
+                    Some(true),
                 )
             }
         },
@@ -925,11 +971,14 @@ fn a_seed_reconnect_after_the_daemon_kept_the_unacknowledged_op_does_not_type_it
     world.settle();
 
     assert_eq!(b2_value(&world), "Move the cache to Postgres.!");
-    assert_eq!(world.daemon.sent_of("doc_block_op").len(), 1);
+    let sent_ops = world.daemon.sent_of("doc_block_op");
+    assert_eq!(sent_ops.len(), 1);
+    let opens = world.daemon.sent_of("doc_block_open");
+    assert_eq!(opens[1]["pending_op_id"], sent_ops[0]["op_id"]);
 }
 
 #[test]
-fn a_seed_batch_the_daemon_refuses_twice_is_dropped_instead_of_sent_forever() {
+fn a_seed_batch_the_daemon_refuses_twice_halts_without_evicting_typed_text() {
     let d = seed_ot_daemon(
         "c-app",
         |_| (1, A1_DOC_JSON.to_owned()),
@@ -940,20 +989,31 @@ fn a_seed_batch_the_daemon_refuses_twice_is_dropped_instead_of_sent_forever() {
     type_into_b2(&mut world, "!");
 
     assert_eq!(world.daemon.sent_of("doc_block_op").len(), 2);
-    assert_eq!(b2_value(&world), "Move the cache to Postgres.");
+    assert!(b2_value(&world).contains('!'));
+    let notice = world
+        .screen()
+        .get(Target::key("garden.plan.editor.save-error"));
+    assert!(
+        notice.name.as_deref().unwrap_or("").contains("resync"),
+        "halted seed refusal must surface an error notice: {notice:?}"
+    );
     world.advance(std::time::Duration::from_secs(5));
     assert!(world.runtime_is_at_rest());
 }
 
 #[test]
 fn a_seed_reconnect_after_the_daemon_kept_the_in_flight_op_still_sends_the_text_queued_behind_it() {
-    let d = seed_ot_daemon(
+    let d = seed_ot_daemon_with_applied(
         "c-app",
-        |opens| {
+        |opens, _| {
             if opens == 0 {
-                (1, A1_DOC_JSON.to_owned())
+                (1, A1_DOC_JSON.to_owned(), Some(false))
             } else {
-                (2, A1_DOC_JSON.replace("Postgres.", "Postgres.a"))
+                (
+                    2,
+                    A1_DOC_JSON.replace("Postgres.", "Postgres.a"),
+                    Some(true),
+                )
             }
         },
         |_| None,
@@ -966,13 +1026,75 @@ fn a_seed_reconnect_after_the_daemon_kept_the_in_flight_op_still_sends_the_text_
 
     assert_eq!(b2_value(&world), "Move the cache to Postgres.abc");
     let sent = world.daemon.sent_of("doc_block_op");
+    let opens = world.daemon.sent_of("doc_block_open");
+    assert_eq!(opens[1]["pending_op_id"], sent[0]["op_id"]);
     let resent = sent.last().expect("the queued text goes to the daemon");
     assert_eq!(resent["base_rev"], 2);
     assert_eq!(spliced_text(resent), "bc");
 }
 
 #[test]
-fn a_seed_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
+fn a_seed_edit_typed_before_initial_attach_does_not_send_since_rev_zero() {
+    let seed = a1_seed("s-garden-a1");
+    let d = Daemon::scripted().state(InitialStateMessage {
+        settings: Some(a1_settings()),
+        ..initial(vec![seed.clone()], Vec::new())
+    });
+    d.on("seed_document_get", move |req| {
+        tile::document(req, seed.clone(), Vec::new(), &[])
+    });
+    let opens = std::sync::atomic::AtomicUsize::new(0);
+    d.on("doc_block_open", move |req| {
+        let idx = opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if idx == 0 {
+            return json!({
+                "event": "doc_block_snapshot",
+                "request_id": req["request_id"],
+                "success": false,
+                "error": "temporarily unavailable"
+            });
+        }
+        let mut snap = json!({
+            "event": "doc_block_snapshot",
+            "request_id": req["request_id"],
+            "success": true,
+            "doc": "bd-seed",
+            "client": "c-app",
+            "rev": 1,
+            "stamp": "s1",
+            "doc_json": A1_DOC_JSON,
+            "sidecar_json": "{}"
+        });
+        if req.get("since_rev") == Some(&json!(0)) {
+            snap["since_ops"] = json!([{
+                "rev": 1,
+                "op_id": "hist-1",
+                "ops_json": "[{\"op\":\"splice\",\"block_id\":\"b_02\",\"at\":0,\"del\":0,\"ins\":\"Move \"}]"
+            }]);
+        }
+        snap
+    });
+    d.on("doc_block_op", |req| Some(block_ot_ack(req, 2)));
+
+    let mut world = drawer_world(d);
+    type_at_end_of_b2(&mut world, "!");
+    world.reconnect();
+    world.settle();
+
+    let opens = world.daemon.sent_of("doc_block_open");
+    assert!(
+        opens.iter().all(|req| req.get("since_rev").is_none()),
+        "pre-attach opens must never send since_rev: {opens:?}"
+    );
+    assert_eq!(b2_value(&world), "Move the cache to Postgres.!");
+    let sent = world.daemon.sent_of("doc_block_op");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["base_rev"], 1);
+    assert_eq!(spliced_text(&sent[0]), "!");
+}
+
+#[test]
+fn a_seed_resync_rebases_typed_text_onto_a_block_the_snapshot_changed() {
     let ops_seen = std::sync::atomic::AtomicUsize::new(0);
     let d = seed_ot_daemon(
         "c-app",
@@ -987,22 +1109,29 @@ fn a_seed_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
             }
         },
         move |req| {
-            if ops_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            let n = ops_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == 0 {
                 Some(block_ot_refusal(req))
             } else {
-                Some(block_ot_ack(req, 3))
+                Some(block_ot_ack(req, 2 + n as i64))
             }
         },
     );
     let mut world = drawer_world(d);
     let heading = "garden.plan.editor.block.b_01.input";
 
-    world.gesture(|app| app.click(Target::key(heading)));
-    key(&mut world, Key::End);
-    world.gesture(|app| app.type_text("!"));
-    world.gesture(|app| app.click(Target::key(B2)));
-    key(&mut world, Key::End);
-    world.gesture(|app| app.type_text("!"));
+    let [hx, hy, _, hh] = world
+        .screen()
+        .bounds(Target::key(heading))
+        .expect("heading block input");
+    world.gesture(|app| {
+        app.click_at((hx + 12.0, hy + hh * 0.5));
+        app.key(Key::End.into());
+        app.type_text("!");
+        app.click(Target::key(B2));
+        app.key(Key::End.into());
+        app.type_text("!");
+    });
     world.settle();
 
     assert_eq!(
@@ -1011,7 +1140,7 @@ fn a_seed_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
             .get(Target::key(heading))
             .value
             .unwrap_or_default(),
-        "Migration Plan v2"
+        "Migration Plan v2!"
     );
     assert_eq!(b2_value(&world), "Move the cache to Postgres.!");
 }

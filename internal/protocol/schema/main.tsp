@@ -2187,6 +2187,8 @@ model LiveDocOpenMessage {
   path: string; // markdown file path: relative to the connection's Notebook root, or absolute (local or on host)
   host?: string; // omitted/empty = home machine; outpost id for a remote file
   request_id?: string;
+  since_rev?: int32;
+  pending_op_id?: string;
 }
 
 model DocCollabGetMessage {
@@ -2300,6 +2302,8 @@ model DocBlockOpenMessage {
   host?: string;
   seed_id?: string;
   request_id?: string;
+  since_rev?: int32;
+  pending_op_id?: string;
 }
 
 model DocBlockCloseMessage {
@@ -7350,6 +7354,8 @@ model AskAnswerMessage {
   cmd: "ask_answer";
   request_id: string;
   ask_id: string;
+  // Stable across attempts to send the same answer.
+  answer_id?: string;
   answers: AskAnswer[];
   note?: string;
   attachments?: string[];
@@ -11948,6 +11954,8 @@ model LiveDocSnapshotMessage {
   client?: string; // this open's client id, in ops, entries and the commands it sends
   rev?: int32;
   document?: LiveDocument;
+  pending_op_applied?: boolean;
+  since_entries?: LiveDocEntry[];
 }
 
 // Sent to each client of the document; client names the open it is for.
@@ -11969,6 +11977,12 @@ model LiveDocRefusedMessage {
   error: string;
 }
 
+model DocBlockCommittedOp {
+  rev: int32;
+  op_id: string;
+  ops_json: string;
+}
+
 model DocBlockSnapshotMessage {
   event: "doc_block_snapshot";
   request_id?: string;
@@ -11987,6 +12001,8 @@ model DocBlockSnapshotMessage {
   linked_source_path?: string;
   linked_source_host?: string;
   sync_conflict?: boolean;
+  pending_op_applied?: boolean;
+  since_ops?: DocBlockCommittedOp[];
 }
 
 model DocBlockOpsMessage {

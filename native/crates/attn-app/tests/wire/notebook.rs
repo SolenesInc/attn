@@ -47,6 +47,7 @@ pub(super) struct Disk(Arc<Mutex<BTreeMap<String, String>>>, Arc<Mutex<LiveDocs>
 #[derive(Default)]
 struct LiveDocs {
     revs: BTreeMap<String, i64>,
+    applied_ops: BTreeMap<String, BTreeMap<String, Value>>,
     clients: BTreeMap<String, Vec<String>>,
     opened: u64,
     sent: u64,
@@ -135,6 +136,17 @@ impl Disk {
         let rev = live.revs.entry(path.to_owned()).or_default();
         *rev += 1;
         entry["rev"] = json!(*rev);
+        if let Some(op_id) = entry
+            .get("op")
+            .and_then(|op| op.get("id"))
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        {
+            live.applied_ops
+                .entry(path.to_owned())
+                .or_default()
+                .insert(op_id.to_owned(), entry.clone());
+        }
         live.clients
             .get(path)
             .into_iter()
@@ -229,8 +241,20 @@ impl Disk {
                     "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
                 });
             }
-            json!({ "event": "live_doc_snapshot", "success": true, "doc": doc_of(&path), "path": path,
-                "client": client, "rev": rev, "document": document })
+            let mut snap = json!({ "event": "live_doc_snapshot", "success": true, "doc": doc_of(&path), "path": path,
+                "client": client, "rev": rev, "document": document });
+            if let Some(pending_id) = req
+                .get("pending_op_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            {
+                let applied = live
+                    .applied_ops
+                    .get(&path)
+                    .is_some_and(|ops| ops.contains_key(pending_id));
+                snap["pending_op_applied"] = json!(applied);
+            }
+            snap
         });
         let disk = self.clone();
         daemon.on("live_doc_op", move |req| {
@@ -246,6 +270,11 @@ impl Disk {
                 if live.hold {
                     live.held.push(req.clone());
                     return Vec::new();
+                }
+                if let Some(op_id) = req["op"]["id"].as_str()
+                    && let Some(existing) = live.applied_ops.get(&path).and_then(|ops| ops.get(op_id)).cloned()
+                {
+                    return vec![json!({ "event": "live_doc_ops", "doc": doc_of(&path), "client": client, "entries": [existing] })];
                 }
                 let rev = live.revs.get(&path).copied().unwrap_or(0);
                 if req["op"]["base"].as_i64() != Some(rev) {

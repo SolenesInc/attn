@@ -1,5 +1,6 @@
 pub(crate) mod editor;
 pub(crate) mod ot;
+pub(crate) mod session;
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;

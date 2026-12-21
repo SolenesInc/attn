@@ -73,6 +73,7 @@ mod shell;
 mod shortcut_editor;
 pub mod sidebar;
 mod surface;
+pub(crate) mod sync_queue;
 mod system_idle;
 #[cfg(target_os = "macos")]
 pub mod tauri_settings;

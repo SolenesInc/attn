@@ -6,6 +6,10 @@ import (
 	"errors"
 )
 
+// Tripwire matching maxAttnDocSidecarOps (measured max single-session ops < 50);
+// keeps recent committed op IDs for exact-once reconnect replay and catch-up.
+const maxLiveDocOps = 500
+
 type LiveDoc struct {
 	Path       string
 	WrittenRev int
@@ -172,8 +176,17 @@ func (s *Store) AppendLiveDocOp(path string, op LiveDocOp, reconcile json.RawMes
 		if _, err := tx.Exec(`INSERT INTO live_doc_ops (path, rev, entry) VALUES (?, ?, ?)`, path, op.Rev, string(op.Entry)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE live_docs SET reconcile = ? WHERE path = ?`, string(reconcile), path)
-		return err
+		if _, err := tx.Exec(`UPDATE live_docs SET reconcile = ? WHERE path = ?`, string(reconcile), path); err != nil {
+			return err
+		}
+		if op.Rev > maxLiveDocOps {
+			_, err := tx.Exec(
+				`DELETE FROM live_doc_ops WHERE path = ? AND rev <= ? AND rev <= (SELECT written_rev FROM live_docs WHERE path = ?)`,
+				path, op.Rev-maxLiveDocOps, path,
+			)
+			return err
+		}
+		return nil
 	})
 }
 
@@ -184,9 +197,58 @@ func (s *Store) WriteLiveDoc(path string, rev int, written, reconcile json.RawMe
 			path, rev, string(written), string(reconcile)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`DELETE FROM live_doc_ops WHERE path = ? AND rev <= ?`, path, rev)
-		return err
+		if rev > maxLiveDocOps {
+			_, err := tx.Exec(`DELETE FROM live_doc_ops WHERE path = ? AND rev <= ?`, path, rev-maxLiveDocOps)
+			return err
+		}
+		return nil
 	})
+}
+
+func (s *Store) FindLiveDocOpByID(path, opID string) (LiveDocOp, bool, error) {
+	if opID == "" {
+		return LiveDocOp{}, false, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var op LiveDocOp
+	var entry string
+	err := s.db.QueryRow(
+		`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND json_extract(entry, '$.op.id') = ? ORDER BY rev DESC LIMIT 1`,
+		path, opID,
+	).Scan(&op.Rev, &entry)
+	if errors.Is(err, sql.ErrNoRows) {
+		return LiveDocOp{}, false, nil
+	}
+	if err != nil {
+		return LiveDocOp{}, false, err
+	}
+	op.Entry = json.RawMessage(entry)
+	return op, true, nil
+}
+
+func (s *Store) LiveDocOpsSince(path string, sinceRev int) ([]LiveDocOp, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(
+		`SELECT rev, entry FROM live_doc_ops WHERE path = ? AND rev > ? ORDER BY rev`,
+		path, sinceRev,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LiveDocOp
+	for rows.Next() {
+		var op LiveDocOp
+		var entry string
+		if err := rows.Scan(&op.Rev, &entry); err != nil {
+			return nil, err
+		}
+		op.Entry = json.RawMessage(entry)
+		out = append(out, op)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) SetLiveDocReconcile(path string, reconcile json.RawMessage) error {

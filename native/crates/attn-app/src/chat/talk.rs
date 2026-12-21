@@ -17,6 +17,7 @@ use crate::State;
 use crate::requests::{Answer, Refused};
 use crate::settings::route::ChipWords;
 use crate::settings::{Route, RouteHarness, RouteTarget, Rules};
+use crate::sync_queue::PendingMutations;
 
 const STOP_CLICK_GUARD_MS: i64 = 500;
 const MAX_STASH: usize = 32;
@@ -49,10 +50,9 @@ pub(super) struct HistoryPopover {
     pub(super) highlighted: usize,
 }
 
-#[derive(Default)]
 pub(super) struct Talk {
     pub(super) draft: TextEdit,
-    unanswered: Vec<Said>,
+    pending_sends: PendingMutations<String>,
     stops: Vec<String>,
     pub(super) writing: bool,
     set_up_on_open: bool,
@@ -62,10 +62,20 @@ pub(super) struct Talk {
     pub(super) history_nav: Option<HistoryNav>,
 }
 
-struct Said {
-    request: String,
-    text: String,
-    sent: bool,
+impl Default for Talk {
+    fn default() -> Self {
+        Self {
+            draft: TextEdit::default(),
+            pending_sends: PendingMutations::new(0, 1),
+            stops: Vec::new(),
+            writing: false,
+            set_up_on_open: false,
+            stop_pending: false,
+            stop_guard_until_ms: None,
+            history: Vec::new(),
+            history_nav: None,
+        }
+    }
 }
 
 pub(super) fn composer_key(pane: &str) -> String {
@@ -174,7 +184,6 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
         state.tick(tx);
         return;
     }
-    let request = state.next_request_id();
     if text != "/compact" {
         super::arm_new_turn_anchor(state, session);
     }
@@ -182,13 +191,9 @@ pub(super) fn send(state: &mut State, session: &str, tx: &mut Tx) {
     record_history(talk, &text);
     talk.history_nav = None;
     talk.draft.clear();
-    talk.unanswered.push(Said {
-        request: request.clone(),
-        text,
-        sent: false,
-    });
+    talk.pending_sends.enqueue(text);
     changed(state);
-    deliver(state, session, &request, tx);
+    flush_sends(state, session, tx);
     state.tick(tx);
 }
 
@@ -218,66 +223,71 @@ fn stop_guarded(state: &State, session: &str) -> bool {
         .is_some_and(|until| now_ms < until)
 }
 
-fn deliver(state: &mut State, session: &str, request: &str, tx: &mut Tx) {
-    let Some(text) = talk_of(state, session)
-        .unanswered
-        .iter()
-        .find(|said| said.request == request)
-        .map(|said| said.text.clone())
+fn flush_sends(state: &mut State, session: &str, tx: &mut Tx) {
+    let request_id = state.next_request_id();
+    let Some((request, text)) = talk_of(state, session)
+        .pending_sends
+        .begin_send_with_id(request_id)
+        .map(|flight| (flight.id.clone(), flight.op.clone()))
     else {
         return;
     };
     let then = {
-        let (session, request) = (session.to_owned(), request.to_owned());
+        let (session, request) = (session.to_owned(), request.clone());
         move |state: &mut State, answer: Answer, tx: &mut Tx| {
             answered(state, &session, &request, answer, tx)
         }
     };
     let message = ChatSendMessage {
-        request_id: request.to_owned(),
+        request_id: request.clone(),
         session_id: session.to_owned(),
         text,
         ..ChatSendMessage::new()
     };
-    let sent = state.ask_as(request.to_owned(), &message, then, tx);
-    if let Some(said) = talk_of(state, session)
-        .unanswered
-        .iter_mut()
-        .find(|said| said.request == request)
-    {
-        said.sent = sent;
+    if !state.ask_as(request.clone(), &message, then, tx) {
+        talk_of(state, session)
+            .pending_sends
+            .on_transport_lost(&request);
     }
 }
 
 fn answered(state: &mut State, session: &str, request: &str, answer: Answer, tx: &mut Tx) {
-    let talk = talk_of(state, session);
-    let Some(at) = talk
-        .unanswered
-        .iter()
-        .position(|said| said.request == request)
-    else {
-        return;
-    };
     let reply = match answer {
         Answer::NotSent | Answer::Dropped => {
-            talk.unanswered[at].sent = false;
+            talk_of(state, session)
+                .pending_sends
+                .on_transport_lost(request);
             return;
         }
         Answer::Reply(reply) => reply,
     };
-    let said = talk.unanswered.remove(at);
     let refused = match reply.parse::<ChatResultMessage>() {
         Some(result) if result.success => None,
         Some(result) => Some(result.error.unwrap_or_else(|| "the chat refused it".into())),
         None => Some(format!("{} failed", reply.event)),
     };
     let Some(why) = refused else {
-        return changed(state);
+        if talk_of(state, session)
+            .pending_sends
+            .ack(request, 0)
+            .is_some()
+        {
+            changed(state);
+            flush_sends(state, session, tx);
+        }
+        return;
     };
-    give_back(&mut talk.draft, [said.text]);
+    let Some(text) = talk_of(state, session)
+        .pending_sends
+        .take_in_flight(request)
+    else {
+        return;
+    };
+    give_back(&mut talk_of(state, session).draft, [text]);
     super::cancel_pending_anchor(state, session);
     changed(state);
     (state.window).notify(format!("Could not send to the chat: {why}"), tx);
+    flush_sends(state, session, tx);
 }
 
 pub(super) fn stop(state: &mut State, session: &str, tx: &mut Tx) {
@@ -487,14 +497,8 @@ pub(super) fn follow(state: &mut State, tx: &mut Tx) {
         if !connected {
             continue;
         }
-        let waiting: Vec<String> = talk_of(state, &session)
-            .unanswered
-            .iter()
-            .filter(|said| !said.sent)
-            .map(|said| said.request.clone())
-            .collect();
-        for request in waiting {
-            deliver(state, &session, &request, tx);
+        if talk_of(state, &session).pending_sends.has_ready_to_send() {
+            flush_sends(state, &session, tx);
         }
     }
 }

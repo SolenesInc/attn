@@ -766,3 +766,140 @@ fn typing_a_closed_pop_out_could_not_send_is_told_and_shown_in_the_main_window()
     world.advance(Duration::from_secs(11));
     assert!(world.runtime_is_at_rest() && world.tile_windows_are_at_rest());
 }
+
+#[test]
+fn identical_text_inserted_by_another_writer_while_unapplied_op_is_in_flight_is_not_dropped() {
+    let disk = Disk::with(&[("knowledge/index.md", "aaa")]);
+    let mut world = start(&disk);
+    open_fullscreen(&mut world);
+    disk.hold_ops();
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.press("mod+down");
+        d.type_text("a");
+    });
+    disk.drop_held();
+    disk.put("knowledge/index.md", "aaaa");
+    disk.pass_ops();
+
+    world.reconnect();
+    world.settle();
+    assert_eq!(
+        disk.get("knowledge/index.md").as_deref(),
+        Some("aaaaa"),
+        "unapplied identical edit must not be dropped by diff heuristics"
+    );
+    assert_eq!(editor_text(&world, "notebook.editor"), "aaaaa");
+    world.advance(Duration::from_secs(3));
+    assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn reconnecting_with_since_entries_keeps_pre_reconnect_client_tie_breaker() {
+    let disk = Disk::with(&[("knowledge/index.md", "")]);
+    let mut world = start(&disk);
+    let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let first_op_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let opens_c = opens.clone();
+    let op_id_open = first_op_id.clone();
+    let collab = json!({
+        "active": true,
+        "profile_id": "work",
+        "policy": "suggest_on_yours",
+        "collaborators": [{ "kind": "agent", "session_id": "s-a", "name": "Agent a" }]
+    });
+    world.daemon.on("live_doc_open", move |req| {
+        let idx = opens_c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if idx == 0 {
+            json!({
+                "event": "live_doc_snapshot",
+                "request_id": req["request_id"],
+                "success": true,
+                "doc": "ld-tie",
+                "path": req["path"],
+                "client": "c1",
+                "rev": 0,
+                "document": { "text": "", "collab": collab }
+            })
+        } else {
+            let applied_id = op_id_open.lock().unwrap().clone();
+            assert_eq!(req["since_rev"], 0);
+            assert_eq!(req["pending_op_id"], applied_id);
+            json!({
+                "event": "live_doc_snapshot",
+                "request_id": req["request_id"],
+                "success": true,
+                "doc": "ld-tie",
+                "path": req["path"],
+                "client": "c3",
+                "rev": 2,
+                "pending_op_applied": true,
+                "document": { "text": "AB", "collab": collab },
+                "since_entries": [
+                    {
+                        "rev": 1,
+                        "kind": "splices",
+                        "op": {
+                            "id": "op-peer",
+                            "base": 0,
+                            "client": "c2",
+                            "splices": [{ "at": 0, "del": 0, "ins": "B" }]
+                        }
+                    },
+                    {
+                        "rev": 2,
+                        "kind": "splices",
+                        "op": {
+                            "id": applied_id,
+                            "base": 0,
+                            "client": "c1",
+                            "splices": [{ "at": 0, "del": 0, "ins": "A" }]
+                        }
+                    }
+                ]
+            })
+        }
+    });
+    let op_calls = std::sync::atomic::AtomicUsize::new(0);
+    let op_id_seen = first_op_id.clone();
+    world.daemon.on("live_doc_op", move |req| {
+        let n = op_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n == 0 {
+            *op_id_seen.lock().unwrap() = req["op"]["id"].as_str().unwrap_or_default().to_owned();
+            None
+        } else {
+            Some(json!({
+                "event": "live_doc_entry",
+                "doc": "ld-tie",
+                "entry": {
+                    "rev": 3,
+                    "kind": "splices",
+                    "author": { "kind": "human", "id": "user" },
+                    "op": req["op"]
+                }
+            }))
+        }
+    });
+
+    open_fullscreen(&mut world);
+    world.gesture(|d| {
+        d.click(Target::key("notebook.editor"));
+        d.type_text("A");
+    });
+    world.settle();
+    world.gesture(|d| d.type_text("!"));
+    world.settle();
+    world.reconnect();
+    world.settle();
+
+    assert_eq!(editor_text(&world, "notebook.editor"), "A!B");
+    let ops = world.daemon.sent_of("live_doc_op");
+    assert_eq!(
+        ops.len(),
+        2,
+        "only the queued '!' op should be sent after reconnect: {ops:?}"
+    );
+    assert_eq!(ops[1]["op"]["base"], 2);
+    assert_eq!(ops[1]["op"]["splices"][0]["at"], 1);
+    assert_eq!(ops[1]["op"]["splices"][0]["ins"], "!");
+}

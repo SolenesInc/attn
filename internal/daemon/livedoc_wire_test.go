@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -156,8 +157,9 @@ func (e *liveEditor) confirm(id string) int {
 // the daemon does after it evicts the document, and until the watcher has passed that write.
 func (e *liveEditor) closeWritten(root string) {
 	e.t.Helper()
-	e.send("typed", insertAt(len(e.confirmed.Text)-1, " typed"))
-	e.confirm("typed")
+	id := fmt.Sprintf("typed-%d", e.rev)
+	e.send(id, insertAt(len(e.confirmed.Text)-1, " typed"))
+	e.confirm(id)
 	e.close()
 	liveAwaitWrittenOut(e.t, e.p, root, e.path)
 	liveAwaitWatcherCaughtUp(e.t, e.p, root)
@@ -793,5 +795,81 @@ func TestDocumentRefineAnswersWithoutAnOpenLiveDoc(t *testing.T) {
 	})
 	if !afterFail.Ok {
 		t.Fatalf("follow-up refine failed after prior error: %q", protocol.Deref(afterFail.Error))
+	}
+}
+
+func TestLiveDocOpIDDedupAcrossWriteOutReconnectAndRestart(t *testing.T) {
+	w, root := liveWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "otter")
+	path := filepath.Join(root, "dedup.md")
+	fsWriteFile(t, path, []byte("hello\n"))
+	startDocCollab(t, w.TrustedApp(), path, "", []protocol.SessionID{"otter"}, "")
+
+	editor := liveOpen(t, app, "dedup.md")
+	startRev := editor.rev
+	editor.send("op-dedup-1", insertAt(len("hello"), " world"))
+	rev1 := editor.confirm("op-dedup-1")
+
+	w.awaitTimer(daemon.LiveDocWriteOutTimer)
+	w.advance(daemon.LiveDocWriteOutDelay)
+	liveAwaitWrittenOut(t, app, root, "dedup.md")
+
+	app2 := w.App()
+	snap := fsRequest[protocol.LiveDocSnapshotMessage](app2, protocol.EventLiveDocSnapshot, func(id *string) any {
+		return protocol.LiveDocOpenMessage{
+			Cmd:         protocol.CmdLiveDocOpen,
+			Path:        "dedup.md",
+			RequestID:   id,
+			SinceRev:    protocol.Ptr(startRev),
+			PendingOpID: protocol.Ptr("op-dedup-1"),
+		}
+	})
+	if !snap.Success || !protocol.Deref(snap.PendingOpApplied) {
+		t.Fatalf("reopen after writeOut did not report pending_op_applied=true: %+v", snap)
+	}
+	if len(snap.SinceEntries) != 1 || snap.SinceEntries[0].Rev != rev1 || snap.SinceEntries[0].Op == nil || snap.SinceEntries[0].Op.ID != "op-dedup-1" {
+		t.Fatalf("reopen since_entries = %+v, want rev %d op-dedup-1", snap.SinceEntries, rev1)
+	}
+
+	unseen := fsRequest[protocol.LiveDocSnapshotMessage](app2, protocol.EventLiveDocSnapshot, func(id *string) any {
+		return protocol.LiveDocOpenMessage{
+			Cmd:         protocol.CmdLiveDocOpen,
+			Path:        "dedup.md",
+			RequestID:   id,
+			PendingOpID: protocol.Ptr("op-never-sent"),
+		}
+	})
+	if !unseen.Success || unseen.PendingOpApplied == nil || *unseen.PendingOpApplied {
+		t.Fatalf("reopen for unseen op reported pending_op_applied=%v, want false", unseen.PendingOpApplied)
+	}
+
+	w.restart()
+	app3 := w.App()
+	afterRestart := fsRequest[protocol.LiveDocSnapshotMessage](app3, protocol.EventLiveDocSnapshot, func(id *string) any {
+		return protocol.LiveDocOpenMessage{
+			Cmd:         protocol.CmdLiveDocOpen,
+			Path:        "dedup.md",
+			RequestID:   id,
+			PendingOpID: protocol.Ptr("op-dedup-1"),
+		}
+	})
+	if !afterRestart.Success || !protocol.Deref(afterRestart.PendingOpApplied) {
+		t.Fatalf("after restart pending_op_applied=%v, want true", afterRestart.PendingOpApplied)
+	}
+	app3.Send(protocol.LiveDocOpMessage{
+		Cmd:    protocol.CmdLiveDocOp,
+		Doc:    protocol.Deref(afterRestart.Doc),
+		Client: protocol.Deref(afterRestart.Client),
+		Op:     liveWireOp(t, livedoc.Op{ID: "op-dedup-1", Base: protocol.Deref(afterRestart.Rev), Splices: []livedoc.Splice{insertAt(len("hello"), " world")}}),
+	})
+	dedup := testworld.Await(app3, protocol.EventLiveDocOps, func(m protocol.LiveDocOpsMessage) bool {
+		return m.Doc == protocol.Deref(afterRestart.Doc) && m.Client == protocol.Deref(afterRestart.Client) && len(m.Entries) == 1 && m.Entries[0].Op != nil && m.Entries[0].Op.ID == "op-dedup-1"
+	})
+	if dedup.Entries[0].Rev != rev1 {
+		t.Fatalf("replayed op-dedup-1 returned rev %d, want existing rev %d", dedup.Entries[0].Rev, rev1)
+	}
+	if got := liveFile(t, root, "dedup.md"); got != "hello world\n" {
+		t.Fatalf("replayed op-dedup-1 duplicated text on disk: %q", got)
 	}
 }

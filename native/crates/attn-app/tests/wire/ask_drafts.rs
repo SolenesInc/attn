@@ -355,3 +355,54 @@ fn a_draft_the_daemon_did_not_take_says_not_saved_and_goes_again_on_an_edit_or_a
     assert_eq!(draft.note.as_deref(), Some("Ask me before Friday today"));
     assert_eq!(not_saved(&world), None);
 }
+
+#[test]
+fn a_remote_draft_update_reconciles_into_a_clean_draft_without_clobbering_unsaved_edits() {
+    let mut initial = launch();
+    initial.draft = Some(AskDraft {
+        generation: 1,
+        note: Some("From desktop".into()),
+        ..AskDraft::default()
+    });
+    let mut world = launched(vec![initial.clone()]);
+    open_sheet(&mut world);
+    world.settle();
+    assert_eq!(field_text(&world, NOTE), "From desktop");
+
+    let mut from_phone = initial.clone();
+    from_phone.draft = Some(AskDraft {
+        generation: 2,
+        note: Some("Updated from phone".into()),
+        ..AskDraft::default()
+    });
+    world.daemon.emit(attn_protocol::AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![from_phone.clone()],
+        ..attn_protocol::AsksUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        field_text(&world, NOTE),
+        "Updated from phone",
+        "clean local draft should reconcile remote generation 2 update"
+    );
+
+    type_into(&mut world, NOTE, " + local");
+    let mut concurrent = from_phone;
+    concurrent.draft = Some(AskDraft {
+        generation: 3,
+        note: Some("Stale remote overwrite".into()),
+        ..AskDraft::default()
+    });
+    world.daemon.emit(attn_protocol::AsksUpdatedMessage {
+        profile_id: "work".into(),
+        asks: vec![concurrent],
+        ..attn_protocol::AsksUpdatedMessage::new()
+    });
+    world.settle();
+    assert_eq!(
+        field_text(&world, NOTE),
+        "Updated from phone + local",
+        "unsaved local edits must not be clobbered by a remote draft update"
+    );
+}

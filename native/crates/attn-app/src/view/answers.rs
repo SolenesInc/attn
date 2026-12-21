@@ -13,6 +13,7 @@ use super::Tiles;
 use crate::State;
 use crate::asks::PAUSE;
 use crate::asks::attach::{self, Uploaded};
+use crate::sync_queue::{PendingMutations, RefusalOutcome};
 
 pub(crate) const KEPT: &str = "kept";
 pub(crate) const SKIPPED: &str = "skipped";
@@ -20,16 +21,18 @@ pub(crate) const SKIPPED: &str = "skipped";
 #[derive(Default)]
 pub(crate) struct Writing {
     edits: HashMap<TileKey, HashMap<(String, String), Written>>,
+    sends_after_save: std::collections::HashSet<TileKey>,
 }
 
 struct Written {
     field: String,
     edit: TextEdit,
     value: Option<String>,
-    given: Option<String>,
-    pending: Option<(String, f64)>,
-    saving: u64,
-    saved_at: u64,
+    last_seen_text: String,
+    confirmed: Option<String>,
+    confirmed_rev: u64,
+    queue: PendingMutations<Option<String>>,
+    debounce_at: Option<f64>,
 }
 
 impl Written {
@@ -40,6 +43,14 @@ impl Written {
             None => text.trim().is_empty(),
         };
         (!unchanged).then(|| text.clone())
+    }
+
+    fn sync_from_edit(&mut self, debounce_at: Option<f64>) {
+        if self.edit.text != self.last_seen_text {
+            self.last_seen_text = self.edit.text.clone();
+            self.queue.replace_queued(self.answer_text());
+            self.debounce_at = debounce_at;
+        }
     }
 }
 
@@ -62,14 +73,23 @@ impl Writing {
     ) -> &mut TextEdit {
         let written = (self.edits.entry(place.clone()).or_default())
             .entry((row.to_owned(), part.to_owned()))
-            .or_insert_with(|| Written {
-                field: field.to_owned(),
-                edit: TextEdit::new(starting),
-                value,
-                given: Some(starting.to_owned()),
-                pending: None,
-                saving: 0,
-                saved_at: 0,
+            .or_insert_with(|| {
+                let edit = TextEdit::new(starting);
+                let unchanged = match &value {
+                    Some(v) => v == starting,
+                    None => starting.trim().is_empty(),
+                };
+                let confirmed = (!unchanged).then(|| starting.to_owned());
+                Written {
+                    field: field.to_owned(),
+                    edit,
+                    value,
+                    last_seen_text: starting.to_owned(),
+                    confirmed,
+                    confirmed_rev: 0,
+                    queue: PendingMutations::new_latest_value(0, 1),
+                    debounce_at: None,
+                }
             });
         written.field = field.to_owned();
         &mut written.edit
@@ -81,25 +101,27 @@ impl Writing {
             .get_mut(&(row.to_owned(), part.to_owned()))
     }
 
-    fn answer(&self, place: &TileKey, row: &str, part: &str) -> Option<ViewAnswer> {
-        let written = self
-            .edits
-            .get(place)?
-            .get(&(row.to_owned(), part.to_owned()))?;
-        Some(ViewAnswer {
-            part: Some(part.to_owned()),
-            row: (!row.is_empty()).then(|| row.to_owned()),
-            text: written.answer_text(),
-            ..Default::default()
-        })
+    fn has_pending(&self, place: &TileKey) -> bool {
+        self.edits
+            .get(place)
+            .is_some_and(|edits| edits.values().any(|w| w.queue.has_pending()))
     }
 
     pub(super) fn follow_moves(&mut self, moves: &[(TileKey, TileKey)]) {
         super::carry(&mut self.edits, moves);
+        let moved: Vec<(TileKey, TileKey)> = moves
+            .iter()
+            .filter(|(from, _)| self.sends_after_save.remove(from))
+            .cloned()
+            .collect();
+        for (_, to) in moved {
+            self.sends_after_save.insert(to);
+        }
     }
 
     pub(crate) fn keep_only(&mut self, places: &std::collections::HashSet<TileKey>) {
         self.edits.retain(|place, _| places.contains(place));
+        self.sends_after_save.retain(|place| places.contains(place));
     }
 }
 
@@ -325,9 +347,6 @@ pub(crate) fn content_of<'a>(
 }
 
 fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), tx: &mut Tx) {
-    let Some(answer) = state.views.writing.answer(place, row, part) else {
-        return;
-    };
     let (content_rev, kept) = match content_of(state, place) {
         Some(c) => (
             c.revision,
@@ -344,17 +363,30 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
         ),
         None => (0, None),
     };
-    let Some(written) = state.views.writing.of_mut(place, row, part) else {
+    let Some((op_id, answer_text)) = ({
+        let Some(written) = state.views.writing.of_mut(place, row, part) else {
+            return;
+        };
+        written.sync_from_edit(None);
+        written.debounce_at = None;
+        if written.queue.is_synced() && written.answer_text() == kept {
+            written.confirmed = kept;
+            written.confirmed_rev = content_rev;
+            return;
+        }
+        written
+            .queue
+            .begin_send()
+            .map(|flight| (flight.id.clone(), flight.op.clone()))
+    }) else {
         return;
     };
-    let sent_text = written.edit.text.clone();
-    written.given = Some(sent_text.clone());
-    written.pending = None;
-    written.saved_at = content_rev;
-    if written.saving == 0 && answer.text == kept {
-        return;
-    }
-    written.saving += 1;
+    let answer = ViewAnswer {
+        part: Some(part.to_owned()),
+        row: (!row.is_empty()).then(|| row.to_owned()),
+        text: answer_text.clone(),
+        ..Default::default()
+    };
     let place = place.clone();
     let (desktop_id, tile_id) = (place.desktop.clone(), place.tile.clone());
     let (row_key, part_key) = (row.to_owned(), part.to_owned());
@@ -366,23 +398,61 @@ fn keep_written(state: &mut State, place: &TileKey, (row, part): (&str, &str), t
             answer,
             ..ViewAnswerMessage::new()
         },
-        move |state, answer, _| {
+        move |state, answer, tx| {
             let parsed = answer.parse::<ViewAnswerResultMessage>();
-            if let Some(written) = state.views.writing.of_mut(&place, &row_key, &part_key) {
-                written.saving = written.saving.saturating_sub(1);
-                if parsed.is_none() && written.given.as_deref() == Some(sent_text.as_str()) {
-                    written.given = None;
+            let waiting_send = state.views.writing.sends_after_save.contains(&place);
+            let (refused, flush_next, ready_to_send) = match parsed {
+                Some(r) if r.success => {
+                    let rev = content_of(state, &place).map_or(content_rev, |c| c.revision);
+                    let mut more = false;
+                    if let Some(written) = state.views.writing.of_mut(&place, &row_key, &part_key) {
+                        if written.queue.ack(&op_id, rev as i64).is_some() {
+                            written.confirmed = answer_text.clone();
+                            written.confirmed_rev = rev;
+                        }
+                        more = written.queue.has_ready_to_send()
+                            && (written.debounce_at.is_none() || waiting_send)
+                            && state.facts.connection == Connection::Connected;
+                    }
+                    let send_now = !more
+                        && !state.views.writing.has_pending(&place)
+                        && state.views.writing.sends_after_save.remove(&place);
+                    (None, more, send_now)
                 }
-            }
-            let refused = match parsed {
-                Some(r) if r.success => None,
-                Some(r) => Some(
-                    r.error
-                        .unwrap_or_else(|| "the daemon refused the answer".into()),
-                ),
-                None => Some("the daemon did not answer, so the answer may not be kept".into()),
+                Some(r) => {
+                    let why = r
+                        .error
+                        .unwrap_or_else(|| "the daemon refused the answer".into());
+                    let mut more = false;
+                    if let Some(written) = state.views.writing.of_mut(&place, &row_key, &part_key) {
+                        let outcome = written.queue.on_refused(Some(&op_id), why.clone());
+                        more = outcome == Some(RefusalOutcome::Retry)
+                            && (written.debounce_at.is_none() || waiting_send)
+                            && state.facts.connection == Connection::Connected;
+                    }
+                    if !more {
+                        state.views.writing.sends_after_save.remove(&place);
+                    }
+                    (Some(why), more, false)
+                }
+                None => {
+                    if let Some(written) = state.views.writing.of_mut(&place, &row_key, &part_key) {
+                        written.queue.on_transport_lost(&op_id);
+                    }
+                    state.views.writing.sends_after_save.remove(&place);
+                    (
+                        Some("the daemon did not answer, so the answer may not be kept".into()),
+                        false,
+                        false,
+                    )
+                }
             };
             state.views.refused(&place, refused);
+            if flush_next {
+                keep_written(state, &place, (&row_key, &part_key), tx);
+            } else if ready_to_send {
+                send(state, &place, tx);
+            }
         },
         tx,
     );
@@ -392,11 +462,11 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     let focused = tx.focused().map(str::to_owned);
     let mut reconciled_changed = false;
     for (place, edits) in &mut state.views.writing.edits {
+        for written in edits.values_mut() {
+            written.sync_from_edit(Some(now + PAUSE));
+        }
         edits.retain(|(row, part), written| {
-            if focused.as_deref() == Some(written.field.as_str())
-                || written.saving > 0
-                || written.given.as_deref() != Some(written.edit.text.as_str())
-            {
+            if focused.as_deref() == Some(written.field.as_str()) || !written.queue.is_synced() {
                 return true;
             }
             let Some(content) = state.facts.tile_contents.get(place) else {
@@ -417,7 +487,7 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
             if kept == mine.as_deref() {
                 return false;
             }
-            if content.revision != written.saved_at {
+            if content.revision != written.confirmed_rev && kept != written.confirmed.as_deref() {
                 reconciled_changed = true;
                 return false;
             }
@@ -434,21 +504,20 @@ pub(crate) fn keep_paused(state: &mut State, now: f64, tx: &mut Tx) {
     let mut wake = f64::INFINITY;
     for (place, edits) in &mut state.views.writing.edits {
         for ((row, part), written) in edits {
-            let text = &written.edit.text;
-            if written.given.as_deref() == Some(text.as_str()) {
-                written.pending = None;
+            if !written.queue.has_ready_to_send() {
+                written.debounce_at = None;
                 continue;
             }
-            match &written.pending {
-                Some((pending, at)) if pending == text => {
-                    if now >= *at {
-                        due.push((place.clone(), row.clone(), part.clone()));
-                    } else {
-                        wake = wake.min(*at);
-                    }
+            match written.debounce_at {
+                Some(at) if now >= at => {
+                    written.debounce_at = None;
+                    due.push((place.clone(), row.clone(), part.clone()));
                 }
-                _ => {
-                    written.pending = Some((text.clone(), now + PAUSE));
+                Some(at) => {
+                    wake = wake.min(at);
+                }
+                None => {
+                    written.debounce_at = Some(now + PAUSE);
                     wake = wake.min(now + PAUSE);
                 }
             }
@@ -664,7 +733,14 @@ pub(crate) fn send(state: &mut State, place: &TileKey, tx: &mut Tx) {
         .map(|edits| edits.keys().cloned().collect())
         .unwrap_or_default();
     for (row, part) in writing {
+        if let Some(written) = state.views.writing.of_mut(place, &row, &part) {
+            written.queue.resume();
+        }
         keep_written(state, place, (&row, &part), tx);
+    }
+    if state.views.writing.has_pending(place) {
+        state.views.writing.sends_after_save.insert(place.clone());
+        return;
     }
     let place = place.clone();
     let (desktop_id, tile_id) = (place.desktop.clone(), place.tile.clone());

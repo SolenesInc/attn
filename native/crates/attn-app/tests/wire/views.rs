@@ -809,6 +809,61 @@ fn an_answer_the_home_refuses_says_why_on_the_tile() {
     );
 }
 
+#[test]
+fn a_refused_question_text_edit_is_kept_after_focus_leaves_and_another_field_bumps_revision() {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    let kept = Arc::new(Mutex::new(ViewAnswers {
+        owner: AttachmentOwner {
+            kind: "view".into(),
+            id: format!("home:{VIEW}"),
+        },
+        ..ViewAnswers::default()
+    }));
+    let kept_clone = kept.clone();
+    let view_clone = view.clone();
+    world.daemon.on("view_answer", move |r| {
+        let answer: ViewAnswer = serde_json::from_value(r["answer"].clone()).unwrap();
+        if answer.row.as_deref() == Some("clip-2") && answer.part.as_deref() == Some("transcript") {
+            return vec![json!({
+                "event": "view_answer_result",
+                "request_id": r["request_id"],
+                "success": false,
+                "error": "disk full"
+            })];
+        }
+        let mut guard = kept_clone.lock().unwrap();
+        guard
+            .drafts
+            .retain(|d| !(d.row == answer.row && d.part == answer.part));
+        guard.drafts.push(answer);
+        vec![
+            json!({
+                "event": "view_answer_result",
+                "request_id": r["request_id"],
+                "success": true
+            }),
+            serde_json::to_value(content(Some(view_clone.clone()), Some(guard.clone()))).unwrap(),
+        ]
+    });
+    show(&mut world, view);
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, ", must keep");
+    press(&mut world, Key::Escape);
+    assert!(says(&world, "disk full"));
+    assert_eq!(field_text(&world, SECOND_TRANSCRIPT), "two said, must keep");
+
+    press(&mut world, Key::Down);
+    press(&mut world, Key::Enter);
+    world.settle();
+    assert_eq!(
+        field_text(&world, SECOND_TRANSCRIPT),
+        "two said, must keep",
+        "refused edit was evicted after focus left and another field bumped content revision"
+    );
+}
+
 /// The CI view of the `commands` fixture, whose one command stands as `state`, with the values
 /// of its last run when it has them.
 fn ci_view(state: &str, source: &str, values: Option<Value>) -> ViewDocument {
@@ -1841,6 +1896,123 @@ fn sending_while_writing_an_answer_sends_the_text_written() {
         vec![
             "view_answer null".to_owned(),
             "view_answer \"two said, corrected\"".to_owned(),
+            "view_send null".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn sending_after_typing_while_an_earlier_answer_is_in_flight_flushes_the_latest_text_before_view_send()
+ {
+    let mut world = start_opened_by_a();
+    let view = three_transcripts();
+    let held_first = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+    let held_first_c = held_first.clone();
+    let answers_seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let answers_seen_c = answers_seen.clone();
+    let view_c = view.clone();
+    world.daemon.on("view_answer", move |r| {
+        let idx = answers_seen_c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if idx == 0 {
+            return vec![json!({
+                "event": "view_answer_result",
+                "request_id": r["request_id"],
+                "success": true
+            })];
+        }
+        if idx == 1 {
+            *held_first_c.lock().unwrap() = r["request_id"].as_str().map(str::to_owned);
+            return Vec::new();
+        }
+        vec![
+            json!({
+                "event": "view_answer_result",
+                "request_id": r["request_id"],
+                "success": true
+            }),
+            json!(content(
+                Some(view_c.clone()),
+                Some(ViewAnswers {
+                    drafts: vec![ViewAnswer {
+                        row: Some("clip-2".into()),
+                        part: Some("transcript".into()),
+                        text: r["answer"]["text"].as_str().map(str::to_owned),
+                        ..Default::default()
+                    }],
+                    sent: None,
+                    ..Default::default()
+                })
+            )),
+        ]
+    });
+    let view_send = view.clone();
+    world.daemon.on("view_send", move |r| {
+        let sent = ViewSent {
+            at: "2026-11-28T10:00:00Z".into(),
+            responses: RESPONSES.into(),
+            told: true,
+        };
+        vec![
+            json!({
+                "event": "view_send_result",
+                "request_id": r["request_id"],
+                "success": true,
+                "sent": sent
+            }),
+            json!(content(
+                Some(view_send.clone()),
+                Some(ViewAnswers {
+                    drafts: Vec::new(),
+                    sent: Some(sent),
+                    ..Default::default()
+                })
+            )),
+        ]
+    });
+    show(&mut world, view);
+    press(&mut world, Key::Enter);
+    typed(&mut world, "e");
+    typed(&mut world, " v1");
+    world.advance(Duration::from_millis(500));
+
+    let first_req = held_first
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("first text save should be in flight");
+    typed(&mut world, " final");
+
+    world.gesture(|app| app.click(Target::key("tile.m.view.send.button")));
+    world.settle();
+    assert!(
+        world.daemon.sent_of("view_send").is_empty(),
+        "view_send must wait until the newer typed answer flushes"
+    );
+
+    world.daemon.emit(json!({
+        "event": "view_answer_result",
+        "request_id": first_req,
+        "success": false,
+        "error": "stale write"
+    }));
+    world.settle();
+
+    let commands: Vec<String> = (world.daemon.sent().iter())
+        .filter(|r| r["cmd"] == "view_answer" || r["cmd"] == "view_send")
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["cmd"].as_str().unwrap_or_default(),
+                r["answer"]["text"]
+            )
+        })
+        .collect();
+    assert_eq!(
+        commands,
+        vec![
+            "view_answer null".to_owned(),
+            "view_answer \"two said v1\"".to_owned(),
+            "view_answer \"two said v1 final\"".to_owned(),
             "view_send null".to_owned(),
         ]
     );

@@ -655,6 +655,21 @@ fn block_ot_daemon(
     on_open: impl Fn(usize) -> (i64, String) + Send + 'static,
     on_op: impl Fn(&Value) -> Option<Value> + Send + 'static,
 ) -> (Daemon, Disk) {
+    block_ot_daemon_with_applied(
+        initial,
+        move |opens, _| {
+            let (rev, doc_json) = on_open(opens);
+            (rev, doc_json, Some(false))
+        },
+        on_op,
+    )
+}
+
+fn block_ot_daemon_with_applied(
+    initial: &'static str,
+    on_open: impl Fn(usize, Option<&str>) -> (i64, String, Option<bool>) + Send + 'static,
+    on_op: impl Fn(&Value) -> Option<Value> + Send + 'static,
+) -> (Daemon, Disk) {
     let mut settings = BTreeMap::new();
     settings.insert("notebook.root.effective".into(), NOTEBOOK.into());
     let daemon = Daemon::scripted().state(InitialStateMessage {
@@ -698,8 +713,12 @@ fn block_ot_daemon(
     disk.serve(&daemon);
     let opens = std::sync::atomic::AtomicUsize::new(0);
     daemon.on("doc_block_open", move |req| {
-        let (rev, doc_json) = on_open(opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
-        json!({
+        let pending_op_id = req.get("pending_op_id").and_then(Value::as_str);
+        let (rev, doc_json, pending_op_applied) = on_open(
+            opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
+            pending_op_id,
+        );
+        let mut snap = json!({
             "event": "doc_block_snapshot",
             "request_id": req["request_id"],
             "success": true,
@@ -710,7 +729,13 @@ fn block_ot_daemon(
             "stamp": format!("s{rev}"),
             "doc_json": doc_json,
             "sidecar_json": "{}"
-        })
+        });
+        if pending_op_id.is_some()
+            && let Some(applied) = pending_op_applied
+        {
+            snap["pending_op_applied"] = json!(applied);
+        }
+        snap
     });
     daemon.on("doc_block_op", on_op);
     daemon.on("fs_watch", |req| {
@@ -1300,11 +1325,14 @@ fn a_refused_block_op_keeps_the_typed_text_and_sends_it_again_on_the_new_snapsho
 
     assert_eq!(input_value(&world, key), "Hello world");
     let sent = world.daemon.sent_of("doc_block_op");
-    let resent = sent
-        .last()
-        .expect("the typed text goes to the daemon again");
-    assert_eq!(resent["base_rev"], 1);
-    assert_eq!(spliced_text(resent).concat(), " world");
+    assert!(sent.len() >= 2, "refused op must be resent: {sent:?}");
+    assert_eq!(
+        sent[1]["op_id"], sent[0]["op_id"],
+        "retry after refusal must keep the stable op_id"
+    );
+    assert_eq!(sent[1]["base_rev"], 1);
+    let resent_text: String = sent[1..].iter().flat_map(spliced_text).collect();
+    assert_eq!(resent_text, " world");
 }
 
 #[test]
@@ -1359,13 +1387,13 @@ fn a_reconnect_after_the_daemon_kept_the_unacknowledged_op_does_not_type_it_twic
   {"id":"b_01","t":"p","c":["Hello"]}
 ]}
 "#;
-    let (daemon, _disk) = block_ot_daemon(
+    let (daemon, _disk) = block_ot_daemon_with_applied(
         initial,
-        move |opens| {
+        move |opens, _| {
             if opens == 0 {
-                (1, initial.to_owned())
+                (1, initial.to_owned(), Some(false))
             } else {
-                (2, initial.replace("Hello", "Hello!"))
+                (2, initial.replace("Hello", "Hello!"), Some(true))
             }
         },
         |_| None,
@@ -1383,11 +1411,14 @@ fn a_reconnect_after_the_daemon_kept_the_unacknowledged_op_does_not_type_it_twic
     world.settle();
 
     assert_eq!(input_value(&world, key), "Hello!");
-    assert_eq!(world.daemon.sent_of("doc_block_op").len(), 1);
+    let sent_ops = world.daemon.sent_of("doc_block_op");
+    assert_eq!(sent_ops.len(), 1);
+    let opens = world.daemon.sent_of("doc_block_open");
+    assert_eq!(opens[1]["pending_op_id"], sent_ops[0]["op_id"]);
 }
 
 #[test]
-fn a_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
+fn a_resync_rebases_typed_text_onto_a_block_the_snapshot_changed() {
     let initial = r#"{"v":1,"blocks":[
   {"id":"b_01","t":"p","c":["Hello"]},
   {"id":"b_02","t":"p","c":["World"]}
@@ -1430,12 +1461,12 @@ fn a_resync_replays_typed_text_except_into_a_block_the_snapshot_changed() {
     });
     world.settle();
 
-    assert_eq!(input_value(&world, first), "Hello there");
+    assert_eq!(input_value(&world, first), "Hello there!");
     assert_eq!(input_value(&world, second), "World!");
 }
 
 #[test]
-fn a_batch_the_daemon_refuses_twice_is_dropped_instead_of_sent_forever() {
+fn a_batch_the_daemon_refuses_twice_halts_without_evicting_typed_text() {
     let initial = r#"{"v":1,"blocks":[
   {"id":"b_01","t":"p","c":["Hello"]}
 ]}
@@ -1464,9 +1495,184 @@ fn a_batch_the_daemon_refuses_twice_is_dropped_instead_of_sent_forever() {
     world.settle();
 
     assert_eq!(world.daemon.sent_of("doc_block_op").len(), 2);
-    assert_eq!(input_value(&world, key), "Hello");
+    assert_eq!(input_value(&world, key), "Hello!");
+    let notice = world.screen().get(Target::key("notebook.save-error"));
+    assert!(
+        notice.name.as_deref().unwrap_or("").contains("invalid op"),
+        "halted refusal must surface an error notice: {notice:?}"
+    );
     world.advance(Duration::from_secs(2));
     assert!(world.runtime_is_at_rest());
+}
+
+#[test]
+fn a_broadcast_resync_does_not_consume_the_in_flight_ops_refusal_budget() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello"]}
+]}
+"#;
+    let ops_seen = std::sync::atomic::AtomicUsize::new(0);
+    let (daemon, _disk) = block_ot_daemon(
+        initial,
+        |_| (1, initial.to_owned()),
+        move |req| match ops_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => None,
+            1 => Some(json!({
+                "event": "doc_block_refused",
+                "doc": req["doc"],
+                "client": req["client"],
+                "op_id": req["op_id"],
+                "error": "conflict"
+            })),
+            _ => Some(block_ot_ack(req, 2)),
+        },
+    );
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    let key = "notebook.tile.n.editor.block.b_01.input";
+
+    world.gesture(|d| {
+        d.click(Target::key(key));
+        d.type_text("!");
+    });
+    world.settle();
+
+    world.daemon.emit(attn_protocol::DocBlockRefusedMessage {
+        doc: "bd-live".into(),
+        client: "c-app".into(),
+        error: "resync".into(),
+        ..attn_protocol::DocBlockRefusedMessage::new()
+    });
+    world.settle();
+
+    assert_eq!(input_value(&world, key), "Hello!");
+    let sent = world.daemon.sent_of("doc_block_op");
+    assert_eq!(
+        sent.len(),
+        3,
+        "broadcast resync + 1 conflict refusal + ack: {sent:?}"
+    );
+    assert_eq!(sent[0]["op_id"], sent[1]["op_id"]);
+    assert_eq!(sent[1]["op_id"], sent[2]["op_id"]);
+    assert!(
+        world
+            .screen()
+            .find(Target::key("notebook.save-error"))
+            .is_none()
+    );
+}
+
+#[test]
+fn a_reconnect_with_since_ops_falls_back_to_diff_rebase_when_disk_changed_outside_sidecar() {
+    let initial = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["Hello world"]},
+  {"id":"b_02","t":"p","c":["Tail"]}
+]}
+"#;
+    let externally_changed = r#"{"v":1,"blocks":[
+  {"id":"b_01","t":"p","c":["PREFIX: Hello world"]},
+  {"id":"b_02","t":"p","c":["Tail!"]}
+]}
+"#;
+    let disk = Disk::with(&[("live.attndoc", initial)]);
+    let daemon = Daemon::scripted().state(InitialStateMessage {
+        selected_profile_id: Some("work".into()),
+        profiles: Some(vec![Profile {
+            id: "work".into(),
+            name: "Work".into(),
+            current_desktop_id: super::DESKTOP.into(),
+            ..Profile::default()
+        }]),
+        desktops: Some(vec![super::desktop(
+            row(vec![pane("a"), editor_tile("n", "live.attndoc")]),
+            1,
+        )]),
+        settings: Some(BTreeMap::from([(
+            "notebook.root.effective".into(),
+            NOTEBOOK.into(),
+        )])),
+        ..InitialStateMessage::new()
+    });
+    disk.serve(&daemon);
+    let opens = std::sync::atomic::AtomicUsize::new(0);
+    let first_op_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let open_first_op = first_op_id.clone();
+    daemon.on("doc_block_open", move |req| {
+        let idx = opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if idx == 0 {
+            json!({
+                "event": "doc_block_snapshot",
+                "request_id": req["request_id"],
+                "success": true,
+                "doc": "bd-live",
+                "path": "live.attndoc",
+                "client": "c-app",
+                "rev": 1,
+                "stamp": "s1",
+                "doc_json": initial,
+                "sidecar_json": "{}"
+            })
+        } else {
+            let applied_id = open_first_op.lock().unwrap().clone();
+            assert_eq!(req["since_rev"], 1);
+            assert_eq!(req["pending_op_id"], applied_id);
+            json!({
+                "event": "doc_block_snapshot",
+                "request_id": req["request_id"],
+                "success": true,
+                "doc": "bd-live",
+                "path": "live.attndoc",
+                "client": "c-app",
+                "rev": 2,
+                "stamp": "s2",
+                "doc_json": externally_changed,
+                "sidecar_json": "{}",
+                "pending_op_applied": true,
+                "since_ops": [{
+                    "rev": 2,
+                    "op_id": applied_id,
+                    "ops_json": "[{\"op\":\"splice\",\"block_id\":\"b_02\",\"at\":4,\"del\":0,\"ins\":\"!\"}]"
+                }]
+            })
+        }
+    });
+    let op_first = first_op_id.clone();
+    let op_calls = std::sync::atomic::AtomicUsize::new(0);
+    daemon.on("doc_block_op", move |req| {
+        let n = op_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if n == 0 {
+            *op_first.lock().unwrap() = req["op_id"].as_str().unwrap_or_default().to_owned();
+            None
+        } else {
+            Some(block_ot_ack(req, 3))
+        }
+    });
+    daemon.on("fs_watch", |req| {
+        let root = req["root"].as_str().unwrap_or("");
+        json!({ "event": "fs_watch_result", "success": true, "root": format!("/private{root}") })
+    });
+    daemon.on(
+        "fs_unwatch",
+        |req| json!({ "event": "fs_unwatch_result", "success": true, "root": req["root"] }),
+    );
+
+    let mut world = World::start_sized(daemon, (1600.0, 900.0));
+    world.open_desktop();
+    let b1 = "notebook.tile.n.editor.block.b_01.input";
+    let b2 = "notebook.tile.n.editor.block.b_02.input";
+
+    world.gesture(|d| {
+        d.click(Target::key(b2));
+        d.type_text("!");
+        d.click(Target::key(b1));
+        d.type_text("?");
+    });
+    world.settle();
+    world.reconnect();
+    world.settle();
+
+    assert_eq!(input_value(&world, b1), "PREFIX: Hello world?");
+    assert_eq!(input_value(&world, b2), "Tail!");
 }
 
 #[test]
@@ -1475,13 +1681,13 @@ fn a_reconnect_after_the_daemon_kept_the_in_flight_op_still_sends_the_text_queue
   {"id":"b_01","t":"p","c":["Hello"]}
 ]}
 "#;
-    let (daemon, _disk) = block_ot_daemon(
+    let (daemon, _disk) = block_ot_daemon_with_applied(
         initial,
-        move |opens| {
+        move |opens, _| {
             if opens == 0 {
-                (1, initial.to_owned())
+                (1, initial.to_owned(), Some(false))
             } else {
-                (2, initial.replace("Hello", "Helloa"))
+                (2, initial.replace("Hello", "Helloa"), Some(true))
             }
         },
         |_| None,
@@ -1500,6 +1706,8 @@ fn a_reconnect_after_the_daemon_kept_the_in_flight_op_still_sends_the_text_queue
 
     assert_eq!(input_value(&world, key), "Helloabc");
     let sent = world.daemon.sent_of("doc_block_op");
+    let opens = world.daemon.sent_of("doc_block_open");
+    assert_eq!(opens[1]["pending_op_id"], sent[0]["op_id"]);
     let resent = sent.last().expect("the queued text goes to the daemon");
     assert_eq!(resent["base_rev"], 2);
     assert_eq!(spliced_text(resent).concat(), "bc");
