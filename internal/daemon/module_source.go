@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -359,9 +360,14 @@ func (d *Daemon) toProfileClients(profile string, message any) {
 	})
 }
 
+// A module screen's subject is a small JSON identifier such as {"item":"a","kind":"page"}
+// (~27 bytes); 4 KiB sits past real use as a tripwire against oversized tile parameters.
+const moduleTileSubjectMaxBytes = 4 << 10
+
 type moduleTile struct {
-	Module string `json:"module"`
-	Screen string `json:"screen"`
+	Module  string          `json:"module"`
+	Screen  string          `json:"screen"`
+	Subject json.RawMessage `json:"subject,omitempty"`
 }
 
 func (d *Daemon) moduleTileParams(params string) (string, error) {
@@ -375,8 +381,40 @@ func (d *Daemon) moduleTileParams(params string) (string, error) {
 	if _, _, err := parseModuleScreen(tile.Module + "/" + tile.Screen); err != nil {
 		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
 	}
-	encoded, _ := json.Marshal(tile)
+	subject, err := canonicalModuleSubject(tile.Subject)
+	if err != nil {
+		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
+	}
+	tile.Subject = subject
+	encoded, err := json.Marshal(tile)
+	if err != nil {
+		return "", profiles.Errorf(profiles.CodeInvalid, "%v", err)
+	}
 	return string(encoded), nil
+}
+
+func canonicalModuleSubject(raw json.RawMessage) (json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, nil
+	}
+	if len(trimmed) > moduleTileSubjectMaxBytes {
+		return nil, fmt.Errorf("module tile subject is %d bytes; at most %d are supported", len(trimmed), moduleTileSubjectMaxBytes)
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var value any
+	if err := dec.Decode(&value); err != nil {
+		return nil, fmt.Errorf("module tile subject is not valid JSON: %v", err)
+	}
+	canonical, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if len(canonical) > moduleTileSubjectMaxBytes {
+		return nil, fmt.Errorf("module tile subject is %d bytes; at most %d are supported", len(canonical), moduleTileSubjectMaxBytes)
+	}
+	return canonical, nil
 }
 
 func parseModuleScreen(value string) (module, screen string, err error) {

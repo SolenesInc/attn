@@ -163,6 +163,16 @@ func (d *Daemon) effectiveTileParams(profileID string, tile layouttree.TileLeaf,
 		}
 		return "", profiles.Errorf(profiles.CodeInvalid, "markdown tile %s keeps its file %s; dock a new tile for another file", tile.TileID, tile.TileParams)
 	}
+	if tile.TileKind == string(layouttree.TileKindModule) {
+		want, err := d.moduleTileParams(requested)
+		if err != nil {
+			return "", err
+		}
+		if shown, err := d.moduleTileParams(tile.TileParams); err == nil && shown == want {
+			return shown, nil
+		}
+		return "", profiles.Errorf(profiles.CodeInvalid, "module tile %s keeps its screen %s; dock a new tile for another screen", tile.TileID, tile.TileParams)
+	}
 	return d.validatedTileParams(profileID, tile.TileKind, requested)
 }
 

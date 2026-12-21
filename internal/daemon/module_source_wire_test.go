@@ -450,3 +450,41 @@ func TestAModuleScreenOpensInATileAndTheSidebarOnlyWhileModulesAreOn(t *testing.
 		}
 	})
 }
+
+func TestAModuleTileKeepsItsSubjectAndRefusesAnotherOrAnOversizedOne(t *testing.T) {
+	inBubble(t, func(t *testing.T, w *world) {
+		app, cli := w.App(), w.Client()
+		placeSessions(t, w, app, cli, "s1")
+		_, anchor := placedPane(t, w, "s1")
+		setSetting(t, app, "modules_enabled", "true")
+		dock := func(tileID, params string) protocol.ProfileActionResultMessage {
+			return dockOnDesktop(app, currentDesktop(t, w), protocol.DesktopDockTileMessage{
+				AnchorID: protocol.Ptr(anchor), Edge: protocol.LayoutDockEdgeRight, TileID: tileID, TileKind: "module", TileParams: protocol.Ptr(params),
+			})
+		}
+
+		canonical := `{"module":"sessions","screen":"sessions","subject":{"item":"a","kind":"page"}}`
+		if docked := dock("tile-page", `{"module":"sessions","screen":"sessions","subject":{"kind":"page","item":"a"}}`); !docked.Success {
+			t.Fatalf("docking a module screen with a subject: %s", protocol.Deref(docked.Error))
+		}
+		if got := desktopTree(t, currentDesktop(t, w)).tiles()["tile-page"]; got.TileKind != "module" || got.TileParams != canonical {
+			t.Fatalf("the docked tile is %s %q, want module %q", got.TileKind, got.TileParams, canonical)
+		}
+
+		if redocked := dock("tile-page", `{"module":"sessions","screen":"sessions","subject":{ "item" : "a", "kind" : "page" }}`); !redocked.Success {
+			t.Fatalf("re-docking the same module tile with the same subject: %s", protocol.Deref(redocked.Error))
+		}
+		if got := desktopTree(t, currentDesktop(t, w)).tiles()["tile-page"]; got.TileParams != canonical {
+			t.Fatalf("after re-docking the tile params are %q, want %q", got.TileParams, canonical)
+		}
+
+		if changed := dock("tile-page", `{"module":"sessions","screen":"sessions","subject":{"item":"b","kind":"page"}}`); changed.Success || !strings.Contains(protocol.Deref(changed.Error), "keeps its screen") {
+			t.Fatalf("changing a docked module tile's subject: %+v, want a refusal that it keeps its screen", changed)
+		}
+
+		oversized := `{"module":"sessions","screen":"sessions","subject":{"body":"` + strings.Repeat("x", 5000) + `"}}`
+		if refused := dock("tile-huge", oversized); refused.Success || !strings.Contains(protocol.Deref(refused.Error), "4096") {
+			t.Fatalf("docking a module tile with an oversized subject: %+v, want a refusal naming the 4096-byte limit", refused)
+		}
+	})
+}
