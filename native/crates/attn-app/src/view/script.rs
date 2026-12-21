@@ -17,6 +17,7 @@ use serde_json::Value;
 use super::commands::Phase;
 use super::{Commands, Doors, answers, values};
 use crate::State;
+use crate::desktop::TileWindow;
 use crate::machine::Machines;
 
 pub(crate) type Scripts = attn_tile::Scripts<State, TileKey>;
@@ -351,30 +352,38 @@ pub(crate) fn follow(
         crate::module::carry_out(state, called, tx);
     }
     crate::markdown::images::follow_modules(state, &modules, tx);
+    let window = state.window.tile.as_ref().map(TileWindow::key);
     for report in state.views.scripts.reports() {
-        let line = report.line.map(i64::from);
-        let _ = match crate::module::running_at(state, &report.tile) {
-            Some((screen, version)) => state.daemon.send(&ModuleScreenReportMessage {
-                desktop_id: report.tile.desktop,
-                tile_id: report.tile.tile,
-                module: screen.module,
-                screen: screen.name,
-                version,
-                runs: report.runs,
-                problem: report.problem,
-                line,
-                ..ModuleScreenReportMessage::new()
-            }),
-            None if crate::surface::has_tile(state, &report.tile) => Ok(()),
-            None => state.daemon.send(&ViewScriptReportMessage {
-                desktop_id: report.tile.desktop,
-                tile_id: report.tile.tile,
-                runs: report.runs,
-                problem: report.problem,
-                line,
-                ..ViewScriptReportMessage::new()
-            }),
+        let runs_at = crate::module::running_at(state, &report.tile);
+        if runs_at.is_none() && crate::surface::has_tile(state, &report.tile) {
+            continue;
+        }
+        let place = report.tile.clone();
+        let send = || {
+            let line = report.line.map(i64::from);
+            let _ = match runs_at {
+                Some((screen, version)) => state.daemon.send(&ModuleScreenReportMessage {
+                    desktop_id: report.tile.desktop,
+                    tile_id: report.tile.tile,
+                    module: screen.module,
+                    screen: screen.name,
+                    version,
+                    runs: report.runs,
+                    problem: report.problem,
+                    line,
+                    ..ModuleScreenReportMessage::new()
+                }),
+                None => state.daemon.send(&ViewScriptReportMessage {
+                    desktop_id: report.tile.desktop,
+                    tile_id: report.tile.tile,
+                    runs: report.runs,
+                    problem: report.problem,
+                    line,
+                    ..ViewScriptReportMessage::new()
+                }),
+            };
         };
+        state.shared.report_tile(&place, window, report.runs, send);
     }
     follow.changed
 }

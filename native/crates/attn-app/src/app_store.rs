@@ -92,6 +92,7 @@ pub struct AppStore {
     frame_cost: Mutex<crate::view::FrameCost>,
     artifacts: Mutex<SharedArtifacts>,
     hub: Mutex<WindowHub>,
+    last_window_showing: Mutex<HashMap<TileKey, Option<String>>>,
 }
 
 impl AppStore {
@@ -159,6 +160,24 @@ impl AppStore {
         for deliver in targets {
             deliver(make());
         }
+    }
+
+    pub(crate) fn report_tile(
+        &self,
+        tile: &TileKey,
+        window: Option<&str>,
+        runs: bool,
+        send: impl FnOnce(),
+    ) {
+        let mut last_showing = self.last_window_showing.lock().unwrap();
+        if runs {
+            last_showing.insert(tile.clone(), window.map(str::to_owned));
+        } else if (last_showing.get(tile)).is_some_and(|other| other.as_deref() != window) {
+            return;
+        } else {
+            last_showing.remove(tile);
+        }
+        send();
     }
 
     pub(crate) fn claim_request(&self, request_id: &str, window_key: &str) {

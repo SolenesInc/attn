@@ -998,6 +998,82 @@ fn a_module_whose_next_version_renames_a_screen_is_not_shown_by_the_tile_that_he
     });
 }
 
+/// Puts the module's tile in a window of its own, or back on its desktop.
+fn move_the_tile(world: &mut World, out: bool) -> attn_protocol::InitialStateMessage {
+    let mut arrangement = with_modules(one_desktop(vec![session("a1", "working")]));
+    (arrangement.settings.as_mut().expect("settings")).remove("sidebar.screen");
+    let desktop = (arrangement.desktops.as_mut().and_then(|d| d.first_mut())).expect("one desktop");
+    let mut tile = json!({"type": "tile", "tile_id": "module-tile", "tile_kind": "module",
+        "tile_params": json!({"module": "chats", "screen": "chats"}).to_string()});
+    if out {
+        tile["window"] = json!({"x": 10.0, "y": 20.0, "width": 500.0, "height": 400.0});
+    }
+    desktop.tree_json = row([pane("p0"), tile]).to_string();
+    desktop.active_pane_id = "p0".into();
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: arrangement.profiles.clone().expect("profiles").remove(0),
+        desktops: arrangement.desktops.clone().expect("desktops"),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle();
+    arrangement
+}
+
+#[test]
+fn the_home_holds_a_module_tile_as_shown_while_any_window_of_the_app_shows_it() {
+    let mut world = in_a_tile_beside_an_agent(the_chats_module());
+    let shown = BTreeSet::from(["module-tile".to_owned()]);
+    world.settle_until("the home hears the tile shows its screen", |world| {
+        tiles_the_home_holds(world, 0) == shown
+    });
+
+    let popped = move_the_tile(&mut world, true);
+    assert_eq!(tiles_the_home_holds(&world, 0), shown, "popped out");
+    let window = world.tile_windows().remove(0).key;
+    world.cover_tile_window(&window, true);
+    assert!(
+        tiles_the_home_holds(&world, 0).is_empty(),
+        "its window covered"
+    );
+    world.cover_tile_window(&window, false);
+    assert_eq!(
+        tiles_the_home_holds(&world, 0),
+        shown,
+        "its window uncovered"
+    );
+
+    let restarted = world.daemon.sent().len();
+    world.daemon.answer_hello_with(popped);
+    world.reconnect();
+    world.daemon.emit(the_chats_module());
+    world.settle();
+    assert_eq!(
+        tiles_the_home_holds(&world, restarted),
+        shown,
+        "popped out as the home restarted"
+    );
+
+    move_the_tile(&mut world, false);
+    assert_eq!(
+        tiles_the_home_holds(&world, restarted),
+        shown,
+        "brought back"
+    );
+    move_the_tile(&mut world, true);
+    press(&mut world, Action::SessionGoToDashboard);
+    world.settle();
+    assert_eq!(
+        tiles_the_home_holds(&world, restarted),
+        shown,
+        "popped out while the main window shows Home"
+    );
+    move_the_tile(&mut world, false);
+    assert!(
+        tiles_the_home_holds(&world, restarted).is_empty(),
+        "brought back to a desktop the main window does not show"
+    );
+}
+
 /// Chats, each with its own reply field: Enter in the chats hands the keyboard to the chat's
 /// field, and Up or Down in a field moves to another chat and hands the keyboard back to the chats.
 const CHATS: &str = r#"
