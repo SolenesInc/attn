@@ -1,0 +1,1 @@
+Fix Linux native clippy build failure (`dead_code` on `Engine::take_cookies` in `tests/wire/browser.rs`) by adding `#[cfg_attr(not(target_os = "macos"), allow(dead_code))]`, since its only caller (`tests/wire/chrome_import.rs`) is macOS-only.
