@@ -482,7 +482,7 @@ func (d *Daemon) dialHomeOnce(ctx context.Context, dial *homeDial, run *outpostL
 		return nil, err
 	}
 	var bridged *bridge.Conn
-	err = bridge.ServeConn(ctx, pipe, d.outpostServerConfig(dial.destination), func(conn *bridge.Conn) {
+	err = bridge.ServeConn(ctx, pipe, d.outpostServerConfig(run, dial.destination), func(conn *bridge.Conn) {
 		bridged = conn
 		dial.joining = false
 		d.acceptOutpostBridge(run, conn)

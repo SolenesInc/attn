@@ -265,9 +265,11 @@ func TestOutpostForwardRefusalsNameTheHostAndHome(t *testing.T) {
 	}
 	t.Log(protocol.Deref(refusal.Error))
 	home.Stop()
+	var accept *testworld.Pause
 	for _, restart := range []bool{false, true} {
 		if restart {
 			outpost.Stop()
+			accept = outpost.PauseAt(pausepoint.OutpostBridgeAccept)
 			outpost.Start()
 		}
 		name, err := os.Hostname()
@@ -281,6 +283,13 @@ func TestOutpostForwardRefusalsNameTheHostAndHome(t *testing.T) {
 		}
 		t.Logf("outpost restarted=%v: %s (%s)", restart, strings.TrimSpace(result.Stderr), time.Since(started))
 	}
+	home.Start()
+	outpostStateOnConnect(home.App(), "outpost", protocol.OutpostStateConnected)
+	accept.Await()
+	if err := outpost.Client().OpenSentFiles("", nil); err == nil || !strings.Contains(err.Error(), "outpost") {
+		t.Fatalf("id-form sent files while outpost bridge accept is held: %v", err)
+	}
+	accept.Release()
 }
 
 func TestOutpostRefusesAnotherInstanceBeforeEnrollment(t *testing.T) {

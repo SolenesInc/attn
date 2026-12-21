@@ -31,6 +31,7 @@ type outpostRuntime struct {
 	enrollment  enrollment.Status
 	listener    *outpostListener
 	sessions    map[*bridge.Conn]*bridgeSession
+	superseded  map[*bridge.Conn]*bridgeSession
 	state       string
 	lastError   string
 	errorKind   string
@@ -84,7 +85,7 @@ func (d *Daemon) startBridgeSocket() error {
 		return err
 	}
 	d.setOutpostListenerState(run, "off", nil)
-	cfg := d.outpostServerConfig("")
+	cfg := d.outpostServerConfig(run, "")
 	if !d.life.Go("outpostListener", func() {
 		defer close(run.done)
 		defer cancel()
@@ -99,12 +100,13 @@ func (d *Daemon) startBridgeSocket() error {
 	return nil
 }
 
-func (d *Daemon) outpostServerConfig(dial string) bridge.ServerConfig {
+func (d *Daemon) outpostServerConfig(run *outpostListener, dial string) bridge.ServerConfig {
 	r := &d.outpost
 	return bridge.ServerConfig{
 		Self: d.bridgeIdentity, HostKeyPath: filepath.Join(d.dataRoot, "bridge_host_key"),
-		Logf:     d.logf,
-		Handlers: d.outpostHandlers(),
+		Logf:         d.logf,
+		Handlers:     d.outpostHandlers(),
+		BeforeAnswer: func(conn *bridge.Conn) (func(error), error) { return d.registerOutpostBridge(run, conn) },
 		Admit: func(home bridge.Identity) *bridge.Refusal {
 			if dial != "" && home.DaemonID == d.daemonInstanceID {
 				return &bridge.Refusal{Reason: "self", Detail: fmt.Sprintf("%s is this machine's own daemon; join a home on another machine", dial)}
@@ -238,20 +240,55 @@ func (d *Daemon) serveOutpostChannel(conn *bridge.Conn, incoming bridge.NewChann
 	}
 }
 
+func (d *Daemon) registerOutpostBridge(run *outpostListener, conn *bridge.Conn) (func(error), error) {
+	r := &d.outpost
+	r.mu.Lock()
+	if r.listener != run || run == nil {
+		r.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	session := d.ensureOutpostSessionLocked(run, conn)
+	previous := run.session
+	if previous != nil && previous != session {
+		if r.superseded == nil {
+			r.superseded = map[*bridge.Conn]*bridgeSession{}
+		}
+		r.superseded[conn] = previous
+	}
+	run.session = session
+	r.mu.Unlock()
+	if previous != nil && previous != session {
+		previous.Cancel()
+	}
+	d.updateOutpostListenerState(run, session, "bridged", nil)
+	return func(err error) {
+		r.mu.Lock()
+		prev := r.superseded[conn]
+		delete(r.superseded, conn)
+		r.mu.Unlock()
+		if prev != nil {
+			prev.Close()
+		}
+		d.updateOutpostListenerState(run, session, d.homeLostState(), err)
+	}, nil
+}
+
 func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 	pausepoint.At(pausepoint.OutpostBridgeAccept)
 	r := &d.outpost
 	r.mu.Lock()
-	if r.listener != run {
+	previous := r.superseded[conn]
+	delete(r.superseded, conn)
+	if r.listener != run || run.session == nil || run.session.Conn() != conn {
 		r.mu.Unlock()
+		if previous != nil {
+			previous.Close()
+		}
 		_ = conn.Close()
 		return
 	}
-	session := d.ensureOutpostSessionLocked(run, conn)
-	previous := run.session
-	run.session = session
+	session := run.session
 	r.mu.Unlock()
-	d.updateOutpostListenerState(run, session, "bridged", nil)
 	if previous != nil {
 		previous.Close()
 	}

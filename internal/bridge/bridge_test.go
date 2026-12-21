@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -303,6 +304,111 @@ func TestBridgeBuildRefusalRetainsTheAdmittedConnection(t *testing.T) {
 			default:
 			}
 			_ = first.Close()
+		})
+	})
+}
+
+type failingAnswerListener struct {
+	net.Listener
+	fail *atomic.Bool
+}
+
+func (l failingAnswerListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return failingAnswerConn{Conn: conn, fail: l.fail}, nil
+}
+
+type failingAnswerConn struct {
+	net.Conn
+	fail *atomic.Bool
+}
+
+func (c failingAnswerConn) Write(p []byte) (int, error) {
+	if c.fail.Load() {
+		return 0, net.ErrClosed
+	}
+	return c.Conn.Write(p)
+}
+
+func (c failingAnswerConn) SetDeadline(t time.Time) error {
+	if c.fail.Load() {
+		return net.ErrClosed
+	}
+	return c.Conn.SetDeadline(t)
+}
+
+func TestBridgeBeforeAnswerRegistersBeforeDialReturnsAndRollsBackOnFailure(t *testing.T) {
+	eachTransport(t, func(t *testing.T, transport string) {
+		synctest.Test(t, func(t *testing.T) {
+			w := pair(t, transport)
+			var registered atomic.Pointer[bridge.Conn]
+			var calls atomic.Int32
+			var reject atomic.Bool
+			var failAnswer atomic.Bool
+			var armFailAnswer atomic.Bool
+			rolledBack := make(chan error, 1)
+			w.cfg.BeforeAnswer = func(c *bridge.Conn) (func(error), error) {
+				calls.Add(1)
+				if reject.Load() {
+					return nil, net.ErrClosed
+				}
+				registered.Store(c)
+				if armFailAnswer.Swap(false) {
+					failAnswer.Store(true)
+				}
+				return func(err error) { rolledBack <- err }, nil
+			}
+			w.startOn(failingAnswerListener{Listener: w.network, fail: &failAnswer})
+
+			client, _, err := w.dial(home, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := registered.Load()
+			if got == nil {
+				t.Fatal("Dial returned before BeforeAnswer registered the connection")
+			}
+			if server := <-w.server; server != got {
+				t.Fatalf("BeforeAnswer conn %p != onConn %p", got, server)
+			}
+			_ = client.Close()
+			<-got.Done()
+
+			changed := home
+			changed.Build.Version = "other"
+			if _, _, err := w.dial(changed, nil); err == nil {
+				t.Fatal("expected build refusal")
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("BeforeAnswer ran %d times across an accepted and a refused dial, want 1", calls.Load())
+			}
+
+			reject.Store(true)
+			if _, _, err := w.dial(home, nil); err == nil {
+				t.Fatal("Dial succeeded when BeforeAnswer returned an error")
+			}
+			reject.Store(false)
+
+			registered.Store(nil)
+			armFailAnswer.Store(true)
+			if _, _, err := w.dial(home, nil); err == nil {
+				t.Fatal("Dial succeeded after the wire broke before answer")
+			}
+			failAnswer.Store(false)
+			aborted := registered.Load()
+			if aborted == nil {
+				t.Fatal("BeforeAnswer did not run before failure")
+			}
+			if err := <-rolledBack; err == nil {
+				t.Fatal("rollback received nil error after write failure")
+			}
+			if aborted.Context().Err() == nil {
+				t.Fatal("aborted connection context was not canceled")
+			}
+			<-aborted.Done()
 		})
 	})
 }

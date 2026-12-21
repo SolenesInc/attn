@@ -71,13 +71,28 @@ func (c *Conn) Err() error               { <-c.done; return c.err }
 func (c *Conn) Close() error             { c.cancel(); <-c.done; return nil }
 
 func newConn(ctx context.Context, transport transport, handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder, peer Identity) *Conn {
+	c := newConnPending(ctx, transport, peer)
+	c.start(handlers, handlersAfter, channel, decoder)
+	return c
+}
+
+func newConnPending(ctx context.Context, transport transport, peer Identity) *Conn {
 	ctx, cancel := context.WithCancel(ctx)
-	c := &Conn{ctx: ctx, peer: peer, transport: transport, states: make(chan State, 1), done: make(chan struct{}), cancel: cancel}
+	return &Conn{ctx: ctx, peer: peer, transport: transport, states: make(chan State, 1), done: make(chan struct{}), cancel: cancel}
+}
+
+func (c *Conn) start(handlers Handlers, handlersAfter <-chan struct{}, channel Channel, decoder *json.Decoder) {
 	go func() {
 		defer close(c.done)
-		c.run(ctx, transport, handlers, handlersAfter, channel, decoder)
+		c.run(c.ctx, c.transport, handlers, handlersAfter, channel, decoder)
 	}()
-	return c
+}
+
+func (c *Conn) abort(err error) {
+	c.err = err
+	c.cancel()
+	close(c.states)
+	close(c.done)
 }
 
 func (c *Conn) publish(state State) {

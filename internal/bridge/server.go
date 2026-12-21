@@ -14,12 +14,13 @@ import (
 const controlChannel = "attn-control"
 
 type ServerConfig struct {
-	HostKeyPath string
-	Self        func() Identity
-	Admit       func(Identity) *Refusal
-	Logf        func(string, ...any)
-	OnError     func(error)
-	Handlers    Handlers
+	HostKeyPath  string
+	Self         func() Identity
+	Admit        func(Identity) *Refusal
+	BeforeAnswer func(*Conn) (rollback func(error), err error)
+	Logf         func(string, ...any)
+	OnError      func(error)
+	Handlers     Handlers
 }
 
 const (
@@ -154,13 +155,13 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 	if answer.Refused != nil && answer.Refused.Peer == nil {
 		answer.Refused.Peer = &home.Identity
 	}
-	if err := json.NewEncoder(control).Encode(answer); err != nil {
-		if answer.Refused != nil && answer.Refused.AfterSend != nil {
-			answer.Refused.AfterSend()
-		}
-		return err
-	}
 	if answer.Refused != nil {
+		if err := json.NewEncoder(control).Encode(answer); err != nil {
+			if answer.Refused.AfterSend != nil {
+				answer.Refused.AfterSend()
+			}
+			return err
+		}
 		_ = raw.SetDeadline(time.Now().Add(AnswerWithin))
 		_, _ = io.Copy(io.Discard, control)
 		if answer.Refused.AfterSend != nil {
@@ -168,10 +169,33 @@ func serveConn(ctx context.Context, raw net.Conn, keys bridgeHostKeys, cfg Serve
 		}
 		return answer.Refused
 	}
-	if err := raw.SetDeadline(time.Time{}); err != nil {
+	conn := newConnPending(ctx, transport, home.Identity)
+	stopConn := context.AfterFunc(conn.Context(), func() { _ = raw.Close() })
+	defer stopConn()
+	var rollback func(error)
+	if cfg.BeforeAnswer != nil {
+		rollback, err = cfg.BeforeAnswer(conn)
+		if err != nil {
+			conn.abort(err)
+			return err
+		}
+	}
+	if err := json.NewEncoder(control).Encode(answer); err != nil {
+		conn.abort(err)
+		if rollback != nil {
+			rollback(err)
+		}
 		return err
 	}
-	conn := newConn(ctx, transport, cfg.Handlers, nil, control, decoder, home.Identity)
+	if err := raw.SetDeadline(time.Time{}); err != nil {
+		conn.abort(err)
+		if rollback != nil {
+			rollback(err)
+		}
+		return err
+	}
+	stopConn()
+	conn.start(cfg.Handlers, nil, control, decoder)
 	onConn(conn)
 	<-conn.Done()
 	return nil
