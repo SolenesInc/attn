@@ -41,6 +41,7 @@ public class AttnTileViewModule: Module {
       Prop("scriptFile") { (view: AttnTileView, file: String) in view.scriptFile = file }
       Prop("scriptSource") { (view: AttnTileView, source: String) in view.scriptSource = source }
       Prop("given") { (view: AttnTileView, given: String) in view.given = given }
+      Prop("moduleName") { (view: AttnTileView, name: String) in view.moduleName = name }
       Prop("moduleEntry") { (view: AttnTileView, entry: String) in view.moduleEntry = entry }
       Prop("moduleFiles") { (view: AttnTileView, files: String) in view.moduleFiles = files }
     }
@@ -164,8 +165,8 @@ final class TileHost {
     want()
   }
 
-  func setModule(entry: String, files: String) {
-    attn_tile_view_set_module(view, entry, files)
+  func setModule(name: String, entry: String, files: String) {
+    attn_tile_view_set_module(view, name, entry, files)
     want()
   }
 
@@ -233,6 +234,7 @@ public final class AttnTileView: ExpoView {
   let onAsk = EventDispatcher()
   let onReady = EventDispatcher()
   var instance: String? { didSet { if instance != oldValue { attach() } } }
+  var moduleName = "" { didSet { if moduleName != oldValue { giveModule() } } }
   var moduleEntry = "" { didSet { if moduleEntry != oldValue { giveModule() } } }
   var moduleFiles = "" { didSet { if moduleFiles != oldValue { giveModule() } } }
   var scriptFile = "" { didSet { if scriptFile != oldValue { giveScript() } } }
@@ -293,8 +295,8 @@ public final class AttnTileView: ExpoView {
   }
 
   private func giveModule() {
-    guard !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
-    host?.setModule(entry: moduleEntry, files: moduleFiles)
+    guard !moduleName.isEmpty, !moduleEntry.isEmpty, !moduleFiles.isEmpty else { return }
+    host?.setModule(name: moduleName, entry: moduleEntry, files: moduleFiles)
   }
 
   private func giveScript() {

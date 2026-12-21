@@ -13,8 +13,9 @@ use super::sidebar::chord;
 
 const DROPS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local desktops = kept.list("attn.desktops", {
+local store = require("@attn/store")
+local attn_store = store.of("attn")
+local desktops = attn_store.list("desktops", {
 	order = function(d)
 		return { "all", d.order_key }
 	end,
@@ -24,18 +25,18 @@ local desktops = kept.list("attn.desktops", {
 		})
 	end,
 })
-local marks = kept.list("attn.desktops", {
+local marks = attn_store.list("desktops", {
 	order = function(d)
 		return { "all", d.order_key }
 	end,
 	row = function(d, read)
-		local from = read.value("attn", "drag", "from")
-		local to = read.value("attn", "drag", "to")
+		local from = read.value("drag", "from")
+		local to = read.value("drag", "to")
 		local mark = if from == nil then "rest" elseif from == d.id then "source" elseif to == d.id then "target" else "accepts"
 		return ui.text(d.name .. " " .. mark)
 	end,
 })
-local agents = kept.list("attn.sessions", {
+local agents = attn_store.list("sessions", {
 	order = function(s)
 		return { "all", s.id }
 	end,

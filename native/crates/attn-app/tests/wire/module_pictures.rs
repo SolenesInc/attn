@@ -17,10 +17,10 @@ use super::sidebar::{chord, session};
 /// to the next page, after the last back to the first.
 const ALBUM: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local pages = PAGES
 local page = 1
-local agents = kept.list("attn.sessions", {
+local agents = store.of("attn").list("sessions", {
 	order = function(s) return { "all", s.id } end,
 	row = function(s)
 		return ui.row({ key = "row." .. s.id, h = 40 }, {

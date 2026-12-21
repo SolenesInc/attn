@@ -40,6 +40,7 @@ describe('module screen', () => {
     withModules('ios', (w) =>
       Effect.gen(function* () {
         yield* w.press(moduleEntry)
+        assert.strictEqual(yield* w.prop(moduleScreen, 'moduleName'), 'sessions')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleEntry'), 'sessions.luau')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleFiles'), JSON.stringify(sessionsModule.files))
 
@@ -80,6 +81,7 @@ describe('module screen', () => {
           .home(personal)
           .attnData([{ path: ['attn', 'settings', 'sidebar.screen'], value: 'mine/list' }])
         yield* w.press(moduleEntry)
+        assert.strictEqual(yield* w.prop(moduleScreen, 'moduleName'), 'mine')
         assert.strictEqual(yield* w.prop(moduleScreen, 'moduleEntry'), 'list.luau')
       }),
     ),

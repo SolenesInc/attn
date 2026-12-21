@@ -1,6 +1,7 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,7 +14,7 @@ import (
 	"github.com/victorarias/attn/internal/testworld"
 )
 
-const notesManifest = "name  = \"notes\"\ntitle = \"Notes\"\n\n[data.notes]\nkeep = true\n"
+const notesManifest = "name  = \"notes\"\ntitle = \"Notes\"\n\n[data.notes]\nsaved = true\n"
 
 func runModule[T any](t *testing.T, cli *client.Client, name string, args any) T {
 	t.Helper()
@@ -81,7 +82,7 @@ func TestModuleCommandsAreRefusedWhileModulesAreOff(t *testing.T) {
 			"module apply":    command.ModuleApplyArgs{Module: "sessions"},
 			"module programs": command.ModuleProgramsArgs{},
 			"module run":      command.ModuleRunArgs{Module: "notes", Command: "go"},
-			"module data get": command.ModuleDataGetArgs{Module: "notes", Path: "cards"},
+			"module data get": command.ModuleDataGetArgs{Module: "notes", Path: json.RawMessage(`["cards"]`)},
 		} {
 			if _, message := refusedModule(t, cli, name, args); !strings.Contains(message, "modules_enabled") {
 				t.Errorf("%s with modules off: %q, want a refusal naming modules_enabled", name, message)
@@ -105,13 +106,13 @@ func TestTheModuleGuideTeachesScreensAndTheTypesOfWhatTheyRead(t *testing.T) {
 			}
 		}
 		luau := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "luau"})
-		for _, want := range []string{"kept.list(path, { order, row?, head? })", "## Draw with @rune/ui\n", "## When it goes wrong"} {
+		for _, want := range []string{"store.list(...parts, { order, row?, head? })", "## Draw with @rune/ui\n", "## When it goes wrong"} {
 			if !strings.Contains(luau, want) {
 				t.Errorf("the module luau guide lacks %q", want)
 			}
 		}
 		programs := runModule[string](t, cli, "module guide", command.ModuleGuideArgs{Part: "programs"})
-		for _, want := range []string{"ATTN_MODULE_FILES", `{"put":`, `{"done":`} {
+		for _, want := range []string{"ATTN_MODULE_FILES", `{"put":`, `{"run":`} {
 			if !strings.Contains(programs, want) {
 				t.Errorf("the module programs guide lacks %q", want)
 			}
@@ -333,7 +334,8 @@ func TestModulesCheckEveryScriptBeforeTheAppReceivesIt(t *testing.T) {
 			{"local x = = 1\nreturn {}\n", "board.luau:1: Expected identifier"},
 			{"local missing = nil\nreturn { render = function() end, value = missing.field }\n", "board.luau:2: attempt to index nil"},
 			{"return { draw = function() end }\n", "returns no render function"},
-			{"local tile = require(\"@attn/tile\")\nreturn { render = function() end }\n", "@attn/tile is for views: a module screen reads its size with attn.box() and changes something later with task.delay"},
+			{"local tile = require(\"@attn/tile\")\nreturn { render = function() end }\n", "@attn/tile is for views: a module screen reads its size with attn.size() and changes something later with task.delay"},
+			{"local kept = require(\"@attn/kept\")\nreturn { render = function() end }\n", "@attn/kept"},
 		} {
 			writeModuleFiles(t, folder, map[string]string{"board.luau": broken.script})
 			code, message := refusedModule(t, cli, "module apply", command.ModuleApplyArgs{Module: "board"})
@@ -720,4 +722,177 @@ func TestAGatedBuiltInModuleShowsOnlyWhileItsFeatureIsOn(t *testing.T) {
 			t.Fatalf("after turning bots_enabled back on, module ls shows %+v, want folder %q kept", listed, folder)
 		}
 	})
+}
+
+func TestABrokenRunningModuleFailsAloneAndRecoversWithSavedData(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	setSetting(t, app, "phone_access_enabled", "true")
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	profile := app.SelectedProfile()
+
+	newFeedModule(t, w, cli)
+	notesFolder := newModuleFolder(t, cli, "notes")
+	if err := os.Remove(filepath.Join(notesFolder, "notes.luau")); err != nil {
+		t.Fatal(err)
+	}
+	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": notesManifest})
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
+	asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{
+		Module: "notes", Path: json.RawMessage(`["notes","k1"]`), Value: `"kept value"`,
+	})
+
+	// Corrupt the running version's manifest on disk (e.g. a retired key from before upgrade).
+	brokenManifest := strings.Replace(notesManifest, "saved = true", "keep = true", 1)
+	runningManifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "1", "module.toml")
+	if err := os.WriteFile(runningManifest, []byte(brokenManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(notesFolder, "module.toml"), []byte(brokenManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	w.restart()
+	app, cli = w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+
+	// Healthy modules reach the app and phone while notes is skipped.
+	awaitModuleSource(app, 0, "sessions", 0)
+	awaitModuleSource(app, 0, "feed", 1)
+	phone := connectPhone(t, w, "phone-broken", profile)
+	phone.welcomed()
+	phoneMods := phone.moduleSources()
+	var phoneNames []string
+	for _, m := range phoneMods {
+		phoneNames = append(phoneNames, m.Name)
+	}
+	if !strings.Contains(strings.Join(phoneNames, ","), "sessions") || !strings.Contains(strings.Join(phoneNames, ","), "feed") {
+		t.Fatalf("phone received modules %v, want sessions and feed despite broken notes", phoneNames)
+	}
+	if strings.Contains(strings.Join(phoneNames, ","), "notes") {
+		t.Fatalf("phone received broken module notes in %v", phoneNames)
+	}
+
+	// module programs lists other modules' programs cleanly.
+	progs := asPerson[protocol.ModuleProgramsResult](t, cli, "module programs", command.ModuleProgramsArgs{}).Programs
+	if len(progs) != 1 || progs[0].Module != "feed" {
+		t.Fatalf("module programs = %+v, want feed's program alone", progs)
+	}
+
+	// module ls reports notes with its problem; show and programs <mod> refuse with it.
+	listed, ok := listedModule(t, cli, "notes")
+	if !ok || !strings.Contains(protocol.Deref(listed.Problem), "keep") {
+		t.Fatalf("module ls notes = %+v (ok=%v), want problem naming keep", listed, ok)
+	}
+	if code, msg := refusedModule(t, cli, "module show", command.ModuleShowArgs{Module: "notes"}); code != "bad_manifest" || !strings.Contains(msg, "keep") {
+		t.Fatalf("module show notes = %s %q, want bad_manifest naming keep", code, msg)
+	}
+	if code, msg := refusedModule(t, cli, "module programs", command.ModuleProgramsArgs{Module: "notes"}); code != "bad_manifest" || !strings.Contains(msg, "keep") {
+		t.Fatalf("module programs notes = %s %q, want bad_manifest naming keep", code, msg)
+	}
+
+	// Fixing the folder and applying restores notes with its saved data intact.
+	writeModuleFiles(t, notesFolder, map[string]string{"module.toml": notesManifest})
+	mark := len(app.Log())
+	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
+	if !applied.Applied || applied.Module.Running != 2 || applied.Module.Problem != nil {
+		t.Fatalf("recovery apply = %+v, want version 2 running with no problem", applied)
+	}
+	awaitModuleSource(app, mark, "notes", 2)
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
+		Module: "notes", Path: json.RawMessage(`["notes","k1"]`),
+	})
+	if got.Value != "kept value" {
+		t.Fatalf("saved data after recovery = %v, want %q", got.Value, "kept value")
+	}
+
+	// Apply a clean version 3, corrupt version 3 on disk, restart, and undo back to version 2.
+	writeModuleFiles(t, notesFolder, map[string]string{
+		"module.toml": strings.Replace(notesManifest, `title = "Notes"`, `title = "Notes 3"`, 1),
+	})
+	applied = runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "notes"})
+	if applied.Module.Running != 3 {
+		t.Fatalf("version 3 apply = %+v", applied)
+	}
+	v3Manifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "3", "module.toml")
+	if err := os.WriteFile(v3Manifest, []byte(brokenManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.restart()
+	app, cli = w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	if listed, ok := listedModule(t, cli, "notes"); !ok || !strings.Contains(protocol.Deref(listed.Problem), "keep") {
+		t.Fatalf("module ls notes after v3 corruption = %+v (ok=%v)", listed, ok)
+	}
+	undone := runModule[protocol.ModuleResult](t, cli, "module undo", command.ModuleUndoArgs{Module: "notes"})
+	if undone.Module.Running != 2 || undone.Module.Problem != nil {
+		t.Fatalf("module undo = %+v, want running=2 with no problem", undone)
+	}
+	got = asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
+		Module: "notes", Path: json.RawMessage(`["notes","k1"]`),
+	})
+	if got.Value != "kept value" {
+		t.Fatalf("saved data after undo = %v, want %q", got.Value, "kept value")
+	}
+
+	// Corrupt version 2 on disk, restart, and remove the failing module cleanly.
+	v2Manifest := filepath.Join(filepath.Dir(notesFolder), ".versions", "notes", "2", "module.toml")
+	if err := os.WriteFile(v2Manifest, []byte(brokenManifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w.restart()
+	app, cli = w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	runModule[protocol.ModuleRemoveResult](t, cli, "module remove", command.ModuleRemoveArgs{Module: "notes"})
+	if _, ok := listedModule(t, cli, "notes"); ok {
+		t.Fatalf("notes still listed after remove")
+	}
+}
+
+func TestModuleApplyIgnoresDotfilesExceptLuaurc(t *testing.T) {
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	newFeedModule(t, w, cli)
+	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
+
+	// Start the program, then write .DS_Store and a dot-directory: must not mark changed or restart program.
+	mark := len(app.Log())
+	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
+	pid := awaitAdapterPID(app, mark)
+
+	writeModuleFiles(t, folder, map[string]string{
+		".DS_Store":   "finder junk",
+		".git/HEAD":   "ref: refs/heads/main\n",
+		"sub/.hidden": "ignore me",
+	})
+	if listed, _ := listedModule(t, cli, "feed"); listed.Changed {
+		t.Fatal("module ls reports changed after writing dotfiles (.DS_Store, .git/HEAD, sub/.hidden)")
+	}
+	again := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	if again.Applied || again.Module.Running != 1 {
+		t.Fatalf("module apply after writing dotfiles = %+v, want no new version", again)
+	}
+	if prog := feedProgram(t, cli); prog.State != protocol.ModuleProgramStateRunning || protocol.Deref(prog.Pid) != pid {
+		t.Fatalf("after dotfiles apply, program = %+v, want still running as pid %d", prog, pid)
+	}
+
+	// .luaurc IS kept in the applied version.
+	writeModuleFiles(t, folder, map[string]string{".luaurc": `{"languageMode":"strict"}`})
+	mark = len(app.Log())
+	applied := runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
+	if !applied.Applied || applied.Module.Running != 2 {
+		t.Fatalf("module apply with .luaurc = %+v, want version 2 applied", applied)
+	}
+	src := awaitModuleSource(app, mark, "feed", 2)
+	if _, has := src.Files[".luaurc"]; !has {
+		t.Fatalf("applied files %v lack .luaurc", src.Files)
+	}
+	for _, hidden := range []string{".DS_Store", ".git/HEAD", "sub/.hidden"} {
+		if _, has := src.Files[hidden]; has {
+			t.Fatalf("applied files unexpectedly contain dotfile %s", hidden)
+		}
+	}
 }

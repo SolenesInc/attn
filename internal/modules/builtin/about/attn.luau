@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local selected = false
@@ -19,14 +20,14 @@ local function dismiss_whats_new()
 end
 
 local function whats_new_shown(): boolean
-	return kept.read.value("attn", "app", "whats_new_dismissed") ~= true
+	return from_attn.read.value("app", "whats_new_dismissed") ~= true
 end
 
 return {
 	render = function()
-		local name = kept.read.value("attn", "app", "name") or "attn"
-		local tagline = kept.read.value("attn", "app", "tagline") or "attention hub"
-		local banner = kept.read.value("attn", "app", "whats_new_banner") or ""
+		local name = from_attn.read.value("app", "name") or "attn"
+		local tagline = from_attn.read.value("app", "tagline") or "attention hub"
+		local banner = from_attn.read.value("app", "whats_new_banner") or ""
 		local show_banner = whats_new_shown() and banner ~= ""
 
 		local children = {

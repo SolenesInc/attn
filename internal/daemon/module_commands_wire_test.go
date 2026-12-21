@@ -22,14 +22,14 @@ import (
 // it answers, "hang" never answers but puts the run id in its data, and anything else is done.
 const deskAdapter = `#!/bin/sh
 while IFS= read -r line; do
-  id=$(printf '%%s\n' "$line" | sed 's/.*"call":"\([^"]*\)".*/\1/')
+  id=$(printf '%%s\n' "$line" | sed 's/.*"run":"\([^"]*\)".*/\1/')
   printf '%%s\n' "$line" >> %[1]q/calls
   case "$line" in
-    *'"text":"refuse"'*) printf '{"done":"%%s","outcome":"refused","reason":"no such chat"}\n' "$id" ;;
-    *'"text":"unsure"'*) printf '{"done":"%%s","outcome":"unknown","reason":"Telegram did not confirm the send"}\n' "$id" ;;
+    *'"text":"refuse"'*) printf '{"run":"%%s","outcome":"refused","reason":"no such chat"}\n' "$id" ;;
+    *'"text":"unsure"'*) printf '{"run":"%%s","outcome":"unknown","reason":"Telegram did not confirm the send"}\n' "$id" ;;
     *'"text":"die"'*) exit 3 ;;
     *'"text":"hang"'*) printf '{"put":["inbox","hanging"],"value":"%%s"}\n' "$id" ;;
-    *) printf '{"done":"%%s","outcome":"ok"}\n' "$id" ;;
+    *) printf '{"run":"%%s","outcome":"ok"}\n' "$id" ;;
   esac
 done
 `
@@ -40,12 +40,12 @@ title = "Desk"
 [data.inbox]
 
 [program.adapter]
-run   = ["./adapter"]
-start = "always"
+run  = ["./adapter"]
+when = "always"
 
 [command.reply]
 effect  = "act"
-by      = ["person"]
+allow   = ["person"]
 program = "adapter"
 `
 
@@ -96,7 +96,7 @@ func callsOf(t *testing.T, calls, runID string) int {
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	return strings.Count(string(content), fmt.Sprintf(`"call":%q`, runID))
+	return strings.Count(string(content), fmt.Sprintf(`"run":%q`, runID))
 }
 
 func TestAModuleCommandAnswersOkRefusedOrUnknownAndNeverRunsARunTwice(t *testing.T) {

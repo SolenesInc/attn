@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local MARK_COLORS = {
@@ -114,7 +115,7 @@ local function sync_from_bot(bot: any, initial: boolean)
 end
 
 if bot_id then
-	local initial_bot = kept.read.item("attn.bots", bot_id)
+	local initial_bot = from_attn.read.value("bots", bot_id)
 	if initial_bot then
 		sync_from_bot(initial_bot, true)
 	end
@@ -127,7 +128,7 @@ local function schedule_sync(id: string)
 	sync_pending = true
 	task.delay(0, function()
 		sync_pending = false
-		local current = kept.read.item("attn.bots", id)
+		local current = from_attn.read.value("bots", id)
 		if current then
 			sync_from_bot(current, not initialized)
 		end
@@ -138,7 +139,7 @@ local function save_profile()
 	if not bot_id or saving_profile then
 		return
 	end
-	local current = kept.read.item("attn.bots", bot_id)
+	local current = from_attn.read.value("bots", bot_id)
 	if not current then
 		return
 	end
@@ -235,7 +236,7 @@ local function field_label(text: string)
 end
 
 local function chat_model_label(session_id: string): string
-	local chat = kept.read.item("attn.chats", session_id)
+	local chat = from_attn.read.value("chats", session_id)
 	if chat then
 		if type(chat.label) == "string" and #chat.label > 0 then
 			return chat.label
@@ -244,16 +245,16 @@ local function chat_model_label(session_id: string): string
 			return chat.model
 		end
 		if type(chat.harness) == "string" and #chat.harness > 0 then
-			local harness = kept.read.item("attn.harnesses", chat.harness)
+			local harness = from_attn.read.value("harnesses", chat.harness)
 			if harness and type(harness.name) == "string" and #harness.name > 0 then
 				return harness.name
 			end
 			return chat.harness
 		end
 	end
-	local session = kept.read.item("attn.sessions", session_id)
+	local session = from_attn.read.value("sessions", session_id)
 	if session and type(session.agent) == "string" and #session.agent > 0 then
-		local harness = kept.read.item("attn.harnesses", session.agent)
+		local harness = from_attn.read.value("harnesses", session.agent)
 		if harness and type(harness.name) == "string" and #harness.name > 0 then
 			return harness.name
 		end
@@ -471,7 +472,7 @@ return {
 				ui.text("Open a bot's page from its chat.", { size = 13, color = "text-2" }),
 			})
 		end
-		local bot = kept.read.item("attn.bots", bot_id)
+		local bot = from_attn.read.value("bots", bot_id)
 		if not bot then
 			return ui.col({ key = "page.missing", px = 16, py = 16, grow = 1, minH = 0, center = true }, {
 				ui.text("This bot is no longer in this profile.", { size = 13, color = "text-2" }),

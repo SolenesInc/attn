@@ -3,7 +3,8 @@
 -- every item, so that a change to one setting runs every order function again (case 2). Each
 -- section has a head, drawn again whenever the list moves.
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local attn = store.of("attn")
 
 local DOT = {
 	working = "accent",
@@ -14,11 +15,11 @@ local DOT = {
 }
 
 local function order(s, read)
-	local settings = read.value("attn", "settings")
+	local settings = read.value("settings")
 	if s.command_terminal or s.automations_queue then
 		return nil
 	end
-	local here = read.item("attn.placements", s.id)
+	local here = read.value("placements", s.id)
 	if not here and not (s.hidden and settings.queue_mode_enabled and settings.queue_show_hidden_sessions) then
 		return nil
 	end
@@ -26,7 +27,7 @@ local function order(s, read)
 		return { "crew", s.crew_member, s.id }
 	end
 	if s.parent_session_id and here then
-		local parent = read.item("attn.placements", s.parent_session_id)
+		local parent = read.value("placements", s.parent_session_id)
 		if parent and parent.desktop == here.desktop then
 			return nil
 		end
@@ -35,11 +36,11 @@ local function order(s, read)
 		return { "snoozed", s.turn_snoozed_until, s.id }
 	end
 	if s.turn_owed then
-		local machine = read.item("attn.machines", s.host or "local")
+		local machine = read.value("machines", s.host or "local")
 		local offline = machine ~= nil and machine.reachable == false
 		return { "turns", if offline then 1 else 0, if s.priority then 0 else 1, s.turn_opened_at or "", s.id }
 	end
-	local desktop = here and read.item("attn.desktops", here.desktop)
+	local desktop = here and read.value("desktops", here.desktop)
 	return { "settled", if desktop then desktop.order_key else "~", if here then here.order else 0, s.id }
 end
 
@@ -55,10 +56,10 @@ local function age(seconds: number): string
 end
 
 local function row(s, read)
-	local here = read.item("attn.placements", s.id)
-	local desktop = here and read.item("attn.desktops", here.desktop)
-	local asks = read.item("attn.asks", s.id)
-	local machine = read.item("attn.machines", s.host or "local")
+	local here = read.value("placements", s.id)
+	local desktop = here and read.value("desktops", here.desktop)
+	local asks = read.value("open_asks", s.id)
+	local machine = read.value("machines", s.host or "local")
 	local offline = machine ~= nil and machine.reachable == false
 	local snoozed = s.turn_snoozed_until and not read.passed(s.turn_snoozed_until)
 	local name = if s.label ~= "" then s.label else (s.title or s.agent)
@@ -96,7 +97,7 @@ local function head(section: string)
 	})
 end
 
-sessions = kept.list("attn.sessions", { order = order, row = row, head = head })
+sessions = attn.list("sessions", { order = order, row = row, head = head })
 
 return {
 	render = function()

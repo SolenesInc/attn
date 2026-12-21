@@ -221,10 +221,10 @@ fn a_task_typed_into_the_field_and_one_completed_by_a_press_go_to_the_home_and_s
 /// reply and the reason in the module's saved `drafts`, all from the one press.
 const INBOX: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
 local said = "nothing sent"
-local drafts = kept.list("inbox.drafts", {
+local drafts = store.list("drafts", {
 	order = function(draft, read, key)
 		return { "kept", key }
 	end,
@@ -242,7 +242,7 @@ return {
 					said = "sent"
 					return
 				end
-				local saved = attn.run("data.put", { path = "drafts/reply", value = { text = "on my way", reason = sent.reason or "" } })
+				local saved = store.put("drafts", "reply", { text = "on my way", reason = sent.reason or "" })
 				said = `refused, kept {saved.outcome}`
 			end }),
 			ui.list({ key = "drafts", from = drafts }),
@@ -354,4 +354,93 @@ fn inbox_changed(path: &[&str], value: Option<Value>) -> ModuleDataChangedEvent 
         }],
         ..ModuleDataChangedEvent::new()
     }
+}
+
+#[test]
+fn store_put_and_remove_handle_slash_keys_and_refusals_from_a_press() {
+    const WRITER: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local said = "ready"
+return {
+	render = function()
+		return ui.col({ grow = 1, minH = 0 }, {
+			ui.text(said, { key = "said" }),
+			ui.button({ key = "put-slash", label = "Put slash", onPress = function()
+				local r = store.put("drafts", "org/repo", { text = "with slash" })
+				said = `put:{r.outcome}`
+			end }),
+			ui.button({ key = "rm-slash", label = "Remove slash", onPress = function()
+				local r = store.remove("drafts", "org/repo")
+				said = `rm:{r.outcome}`
+			end }),
+			ui.button({ key = "put-locked", label = "Put locked", onPress = function()
+				local r = store.put("locked", "a", 1)
+				said = `locked:{r.outcome}:{r.reason or ""}`
+			end }),
+		})
+	end,
+}
+"#;
+    let mut initial = one_desktop(vec![session("a1", "working")]);
+    let settings = initial.settings.get_or_insert_with(BTreeMap::new);
+    settings.insert("modules_enabled".into(), "true".into());
+    settings.insert("sidebar.screen".into(), "inbox/inbox".into());
+    settings.insert("queue_mode_enabled".into(), "true".into());
+    let mut world = World::start(Daemon::scripted().state(initial));
+    world.daemon.emit(ModuleSourceEvent {
+        module: "inbox".into(),
+        title: "Inbox".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("inbox.luau".to_owned(), WRITER.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "inbox".into(),
+            place: "sidebar".into(),
+            script: Some("inbox.luau".into()),
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    });
+    world.daemon.on("change_module_data", |request| {
+        let path: Vec<String> = serde_json::from_value(request["path"].clone()).unwrap_or_default();
+        if path.first().map(String::as_str) == Some("locked") {
+            return vec![json!({
+                "event": "change_module_data_result",
+                "request_id": request["request_id"],
+                "success": false,
+                "error": "inbox data locked does not allow person"
+            })];
+        }
+        vec![json!({
+            "event": "change_module_data_result",
+            "request_id": request["request_id"],
+            "success": true,
+            "result": {"module": "inbox", "path": path, "changed": true}
+        })]
+    });
+    world.settle_until("the writer screen draws", |world| {
+        inbox_says(world, "said").as_deref() == Some("ready")
+    });
+
+    world.gesture(|app| app.click(Target::key("put-slash")));
+    world.settle_until("put with slash succeeds", |world| {
+        inbox_says(world, "said").as_deref() == Some("put:ok")
+    });
+    world.gesture(|app| app.click(Target::key("rm-slash")));
+    world.settle_until("remove with slash succeeds", |world| {
+        inbox_says(world, "said").as_deref() == Some("rm:ok")
+    });
+    world.gesture(|app| app.click(Target::key("put-locked")));
+    world.settle_until("locked data returns refused with reason", |world| {
+        inbox_says(world, "said").as_deref()
+            == Some("locked:refused:inbox data locked does not allow person")
+    });
+
+    let sent = world.daemon.sent_of("change_module_data");
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[0]["path"], json!(["drafts", "org/repo"]));
+    assert_eq!(sent[0]["value"], json!({"text": "with slash"}));
+    assert_eq!(sent[1]["path"], json!(["drafts", "org/repo"]));
+    assert!(sent[1].get("value").is_none());
+    assert_eq!(sent[2]["path"], json!(["locked", "a"]));
 }

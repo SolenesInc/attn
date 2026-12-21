@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/victorarias/attn/internal/cloudlink"
+	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/protocol/homegateway"
 	"github.com/victorarias/attn/internal/setting"
 )
 
-const homeGatewayModulesAPI = 30
+const homeGatewayModulesAPI = 31
 
 // desktopShortcutSlots is the number of desktops a shortcut reaches, as the desktop app numbers them.
 const desktopShortcutSlots = 9
@@ -133,7 +134,7 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 	put := func(slice, key string, value any) {
 		raw, err := json.Marshal(value)
 		if err != nil {
-			d.logf("Home Gateway: encoding attn.%s.%s: %v", slice, key, err)
+			d.logf("Home Gateway: encoding %s: %v", modules.FormatPath([]string{"attn", slice, key}), err)
 			return
 		}
 		out[attnDataKey{slice, key}] = raw
@@ -167,7 +168,7 @@ func (d *Daemon) attnData(profileID string) map[attnDataKey]json.RawMessage {
 		put("machines", host, map[string]bool{"reachable": err == nil})
 	}
 	for id, open := range d.openAsksBySession(profileID, sessions) {
-		put("asks", id, map[string]int{"open": open})
+		put("open_asks", id, map[string]int{"open": open})
 	}
 	return out
 }

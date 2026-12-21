@@ -163,7 +163,7 @@ pub(super) fn run(
 }
 
 /// Opens `args.url`, an http or https address: in attn's browser tile with `args.where` tile, in
-/// the default browser with default, and without it as a link in a document opens for the keys
+/// the system browser with system, and without it as a link in a document opens for the keys
 /// held.
 fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> {
     let Some(url) = args.text("url") else {
@@ -175,8 +175,8 @@ fn open_link(state: &mut State, args: &Args, tx: &mut Tx) -> Result<(), String> 
     let in_tile = match args.text("where").as_deref() {
         None => crate::markdown::links::wants_browser_tile(tx),
         Some("tile") => true,
-        Some("default") => false,
-        Some(other) => return Err(format!("where is tile or default, not {other}")),
+        Some("system") => false,
+        Some(other) => return Err(format!("where is tile or system, not {other}")),
     };
     crate::markdown::links::hand_over(state, &url, in_tile, tx)
 }

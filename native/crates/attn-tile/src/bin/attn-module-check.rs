@@ -3,11 +3,14 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some((folder, screens)) = args.split_first() else {
-        eprintln!("usage: attn-module-check <folder> [<screen.luau>...]");
+    if args.len() < 2 {
+        eprintln!("usage: attn-module-check <folder> <module> [<screen.luau>...]");
         return ExitCode::from(2);
-    };
-    let problems = attn_tile::module::check(Path::new(folder), screens);
+    }
+    let folder = &args[0];
+    let module = &args[1];
+    let screens = &args[2..];
+    let problems = attn_tile::module::check(Path::new(folder), module, screens);
     for problem in &problems {
         println!("{problem}");
     }

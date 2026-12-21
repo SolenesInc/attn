@@ -24,7 +24,7 @@ var programsGuide string
 var surfaceGuide string
 
 //go:embed attn.d.luau
-var keptTypes string
+var storeTypes string
 
 // Guide is the default module guide overview, workflow, and module.toml reference.
 func Guide() string { return guide }
@@ -46,8 +46,8 @@ func SurfaceGuide() string { return surfaceGuide }
 // types it uses as the protocol defines them.
 func Types() string {
 	var out strings.Builder
-	out.WriteString(keptTypes)
-	out.WriteString("\n-- attn.sessions items, as attn's protocol sends them.\n\n")
+	out.WriteString(storeTypes)
+	out.WriteString("\n-- sessions items (store.of(\"attn\")), as attn's protocol sends them.\n\n")
 	queue := []reflect.Type{reflect.TypeFor[protocol.Session]()}
 	written := map[reflect.Type]bool{}
 	for len(queue) > 0 {

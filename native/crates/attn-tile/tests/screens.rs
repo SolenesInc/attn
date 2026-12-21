@@ -1,22 +1,22 @@
 #[allow(dead_code)]
 mod world;
 
-use attn_tile::kept::{Change, path};
+use attn_tile::store::{Change, path};
 use attn_tile::{Data, Report, part_key};
 use world::Window;
 
 const ITEMS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
 
 local said = "nothing"
-local items = kept.list("t.items", {
+local items = store.of("t").list("items", {
 	order = function(it, read)
 		if it.hidden then
 			return nil
 		end
-		if read.value("t", "by") == "name" then
+		if read.value("by") == "name" then
 			return { "shown", it.name, it.id }
 		end
 		return { "shown", it.rank, it.id }
@@ -424,8 +424,8 @@ return {
 
 const AGES: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local items = kept.list("t.items", {
+local store = require("@attn/store")
+local items = store.of("t").list("items", {
 	order = function(it, read)
 		return { "all", it.id }
 	end,
@@ -466,10 +466,10 @@ fn a_row_that_shows_an_age_draws_it_again_when_the_minute_turns() {
 
 const AGES_BEHIND_A_BUTTON: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local shown = true
 local renders = 0
-local items = kept.list("t.items", {
+local items = store.of("t").list("items", {
 	order = function(it, read)
 		return { "all", it.id }
 	end,
@@ -537,9 +537,9 @@ fn a_list_no_longer_drawn_stops_drawing_the_screen_again_each_minute() {
 
 const ROW_RUNS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
-local items = kept.list("t.items", {
+local items = store.of("t").list("items", {
 	order = function(it, read)
 		return { "all", it.id }
 	end,
@@ -635,7 +635,7 @@ fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
 
     let applied = ITEMS.replace("\"item \" .. it.name", "\"entry \" .. it.name");
     window.update(|world| {
-        world.screens[0].1 = std::sync::Arc::new(std::collections::BTreeMap::from([(
+        world.screens[0].2 = std::sync::Arc::new(std::collections::BTreeMap::from([(
             world::SCREEN.to_owned(),
             applied,
         )]))
@@ -647,10 +647,10 @@ fn a_new_version_of_the_screen_keeps_the_lists_cursor_and_scroll() {
 
 const HEADED: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
 local items
-items = kept.list("t.items", {
+items = store.of("t").list("items", {
 	order = function(it, read)
 		return { if it.rank % 2 == 0 then "even" else "odd", it.rank, it.id }
 	end,
@@ -779,7 +779,7 @@ fn an_item_taken_away_while_its_list_is_placed_again_leaves_it_across_a_new_vers
     });
     let applied = placed_over_turns.replace("\"item \" .. it.name", "\"entry \" .. it.name");
     window.update(|world| {
-        world.screens[0].1 = std::sync::Arc::new(std::collections::BTreeMap::from([(
+        world.screens[0].2 = std::sync::Arc::new(std::collections::BTreeMap::from([(
             world::SCREEN.to_owned(),
             applied,
         )]))
@@ -815,7 +815,7 @@ fn the_last_item_a_turn_places_is_drawn_though_nothing_else_changed() {
 fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
     let named = HEADED.replace(
         "\"head \" .. section .. \" \" .. items:count(section)",
-        "\"head \" .. (kept.read.value(\"t\", \"names\", section) or section)",
+        "\"head \" .. (store.of(\"t\").read.value(\"names\", section) or section)",
     );
     let mut window = Window::screen("items", &named);
     window.update(|world| {
@@ -848,12 +848,12 @@ fn a_head_that_reads_a_value_is_drawn_again_when_the_value_changes() {
 
 const SHARED: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
 local said = "nothing"
 local folded: { string } = {}
 local items
-items = kept.list("t.items", {
+items = store.of("t").list("items", {
 	order = function(it, read)
 		if it.rank >= 5 then
 			return { "big", it.rank, it.id }
@@ -1079,11 +1079,11 @@ fn a_focused_list_that_empties_hands_the_keys_to_another_list_of_its_kept_list_a
 
 const UNROWED: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
-local items = kept.list("t.items", {
+local items = store.of("t").list("items", {
 	order = function(it, read)
-		return { if it.rank % 2 == 0 then "even" else "odd", kept.desc(it.name), it.id }
+		return { if it.rank % 2 == 0 then "even" else "odd", store.desc(it.name), it.id }
 	end,
 })
 
@@ -1145,20 +1145,20 @@ fn a_list_drawn_from_a_kept_list_without_a_row_stops_with_an_error_naming_row() 
     window.frames(3);
     let text = said(&window);
     assert!(
-        text.contains("this kept.list has no row"),
+        text.contains("this store.list has no row"),
         "want the error naming row in {text}"
     );
 }
 
 const DESCENDING: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 
-local items = kept.list("t.items", {
+local items = store.of("t").list("items", {
 	order = function(it, read)
-		local by = read.value("t", "by")
+		local by = read.value("by")
 		local part = if by == "number" then it.rank elseif by == "boolean" then it.rank % 2 == 0 else it.name
-		return { "all", kept.desc(part), it.name }
+		return { "all", store.desc(part), it.name }
 	end,
 })
 
@@ -1287,8 +1287,8 @@ local ui = require("@rune/ui")
 local attn = require("@attn/attn")
 return {
 	render = function()
-		local box = attn.box()
-		return ui.col({ grow = 1 }, { ui.text("box " .. math.floor(box.w) .. "x" .. math.floor(box.h), {}) })
+		local size = attn.size()
+		return ui.col({ grow = 1 }, { ui.text("box " .. math.floor(size.w) .. "x" .. math.floor(size.h), {}) })
 	end,
 }
 "#;
@@ -1347,8 +1347,8 @@ fn scroll_of(window: &Window, screen: &str) -> f64 {
 fn scroll_into_view_brings_a_part_of_a_scrolling_column_into_view_in_its_own_drawing_only() {
     let mut window = Window::screen("a", REVEALS);
     window.update(|world| {
-        let files = world.screens[0].1.clone();
-        world.screens.push(("b".to_owned(), files));
+        let files = world.screens[0].2.clone();
+        world.screens.push(("b".to_owned(), "b".to_owned(), files));
         world.shown.insert("b".to_owned());
     });
     window.frames(3);
@@ -1407,7 +1407,7 @@ fn a_screen_that_requires_the_view_language_fails_to_start_and_names_what_to_use
         matches!(
             reports.as_slice(),
             [Report { problem: Some(problem), .. }]
-                if problem.contains("@attn/tile") && problem.contains("attn.box()") && problem.contains("task.delay")
+                if problem.contains("@attn/tile") && problem.contains("attn.size()") && problem.contains("task.delay")
         ),
         "{reports:?}"
     );
@@ -1416,6 +1416,7 @@ fn a_screen_that_requires_the_view_language_fails_to_start_and_names_what_to_use
 const WRITES: &str = r#"
 local ui = require("@rune/ui")
 local attn = require("@attn/attn")
+local store = require("@attn/store")
 local said = "nothing"
 return {
 	render = function()
@@ -1423,13 +1424,13 @@ return {
 			ui.text(said, {}),
 			ui.button({ key = "send", label = "Send", onPress = function()
 				local sent = attn.run("reply", { text = "hi" })
-				attn.run("data.put", { path = "inbox/draft", value = { text = "hi", outcome = sent.outcome } })
-				local kept = attn.run("data.put", { path = "inbox/reason", value = sent.reason or "" })
-				said = "kept " .. sent.outcome .. " " .. kept.outcome
+				store.put("inbox", "draft", { text = "hi", outcome = sent.outcome })
+				local saved = store.put("inbox", "reason", sent.reason or "")
+				said = "saved " .. sent.outcome .. " " .. saved.outcome
 			end }),
 			ui.button({ key = "move", label = "Move", onPress = function()
-				attn.run("data.put", { path = "done/a", value = "a" })
-				local moved = attn.run("data.remove", { path = "todo/a" })
+				store.put("done", "a", "a")
+				local moved = store.remove("todo", "a")
 				said = "moved " .. moved.outcome
 			end }),
 			ui.button({ key = "twice", label = "Twice", onPress = function()
@@ -1437,7 +1438,7 @@ return {
 				attn.run("reply", { text = "two" })
 			end }),
 			ui.button({ key = "after", label = "After", onPress = function()
-				attn.run("data.put", { path = "todo/b", value = "b" })
+				store.put("todo", "b", "b")
 				attn.run("reply", { text = "late" })
 			end }),
 		})
@@ -1488,26 +1489,17 @@ fn a_handler_writes_its_modules_data_after_its_command_each_write_once_the_one_b
     window.frames(2);
     let first = the_one_call(&mut window);
     assert_eq!(
-        (first.command.as_str(), first.args.clone()),
-        (
-            "data.put",
+        first.write,
+        Some(Change::put(
+            path(&["inbox", "draft"]),
             Data::Map(
                 [
-                    ("path".to_owned(), Data::from("inbox/draft")),
-                    (
-                        "value".to_owned(),
-                        Data::Map(
-                            [
-                                ("text".to_owned(), Data::from("hi")),
-                                ("outcome".to_owned(), Data::from("refused")),
-                            ]
-                            .into()
-                        )
-                    ),
+                    ("text".to_owned(), Data::from("hi")),
+                    ("outcome".to_owned(), Data::from("refused")),
                 ]
                 .into()
             )
-        )
+        ))
     );
     window.frames(2);
     assert!(
@@ -1517,22 +1509,31 @@ fn a_handler_writes_its_modules_data_after_its_command_each_write_once_the_one_b
     first.outcome.ok();
     window.frames(2);
     let second = the_one_call(&mut window);
-    assert_eq!(second.command, "data.put");
+    assert_eq!(
+        second.write,
+        Some(Change::put(
+            path(&["inbox", "reason"]),
+            Data::from("program telegram of glance, which runs command reply, is not running"),
+        ))
+    );
     second.outcome.ok();
     window.frames(2);
     assert!(
-        said(&window).contains("kept refused ok"),
+        said(&window).contains("saved refused ok"),
         "{}",
         said(&window)
     );
 
     press(&mut window, "writes", "move");
     let put = the_one_call(&mut window);
-    assert_eq!(put.command, "data.put");
+    assert_eq!(
+        put.write,
+        Some(Change::put(path(&["done", "a"]), Data::from("a")))
+    );
     put.outcome.ok();
     window.frames(2);
     let remove = the_one_call(&mut window);
-    assert_eq!(remove.command, "data.remove");
+    assert_eq!(remove.write, Some(Change::remove(path(&["todo", "a"]))));
     remove.outcome.ok();
     window.frames(2);
     assert!(said(&window).contains("moved ok"), "{}", said(&window));
@@ -1544,10 +1545,13 @@ fn a_second_command_and_a_command_after_a_write_are_errors_that_say_a_command_co
  {
     let mut window = Window::screen("writes", WRITES);
     window.frames(2);
-    for (button, first) in [("twice", "reply"), ("after", "data.put")] {
+    for (button, is_write) in [("twice", false), ("after", true)] {
         press(&mut window, "writes", button);
         let call = the_one_call(&mut window);
-        assert_eq!(call.command, first);
+        assert_eq!(call.write.is_some(), is_write);
+        if !is_write {
+            assert_eq!(call.command, "reply");
+        }
         call.outcome.ok();
         window.frames(2);
         assert!(
@@ -1568,11 +1572,11 @@ fn a_second_command_and_a_command_after_a_write_are_errors_that_say_a_command_co
 fn a_write_from_render_or_from_a_row_is_an_error() {
     let from_render = ITEMS.replace(
         "\treturn ui.col({ grow = 1 }, {",
-        "\ttask.spawn(function() attn.run(\"data.put\", { path = \"t/x\", value = 1 }) end)\n\t\treturn ui.col({ grow = 1 }, {",
+        "\ttask.spawn(function() store.put(\"t\", \"x\", 1) end)\n\t\treturn ui.col({ grow = 1 }, {",
     );
     let from_row = ROW_RUNS.replace(
         "attn.run(\"session show\", { id = it.id })",
-        "attn.run(\"data.put\", { path = \"t/\" .. it.id, value = 1 })",
+        "store.put(\"t\", it.id, 1)",
     );
     for (name, source) in [("render", from_render), ("row", from_row)] {
         let mut window = Window::screen("items", &source);
@@ -1951,7 +1955,8 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
     for name in ["board", "motion", "game", "paint"] {
         let dir = root.join(name);
         let script_name = format!("{name}.luau");
-        let check_problems = attn_tile::module::check(&dir, std::slice::from_ref(&script_name));
+        let check_problems =
+            attn_tile::module::check(&dir, name, std::slice::from_ref(&script_name));
         assert!(
             check_problems.is_empty(),
             "{name}: attn-module-check failed: {check_problems:?}"
@@ -1968,7 +1973,11 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
                 window.rt.key(key_event(rune::Key::Right, true));
                 window.frames(3);
                 let call = the_one_call(&mut window);
-                assert_eq!(call.command, "data.put");
+                assert!(
+                    matches!(call.write, Some(Change { value: Some(_), .. })),
+                    "expected a store.put write, got {:?}",
+                    call.write
+                );
                 call.outcome.ok();
                 window.frames(2);
             }
@@ -2050,4 +2059,143 @@ fn reference_modules_check_and_run_their_frames_keys_and_drags_with_no_strike() 
             "{name}: {stats:?} {reports:?}"
         );
     }
+}
+
+#[test]
+fn store_reads_own_module_and_other_modules_in_parts_including_dots_and_slashes() {
+    const SOURCE: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+local attn = require("@attn/attn")
+
+local other = store.of("other")
+local own_items = store.list("items", {
+	order = function(it, read, key)
+		return { "all", key }
+	end,
+	row = function(it, read, at)
+		return ui.text("own:" .. at.key .. "=" .. tostring(it.label) .. ":" .. tostring(read.value("tag")), {})
+	end,
+})
+local other_items = other.list("items", {
+	order = function(it, read, key)
+		return { "all", key }
+	end,
+	row = function(it, read, at)
+		return ui.text("other:" .. at.key .. "=" .. tostring(it.label) .. ":" .. tostring(read.value("tag")) .. "/" .. tostring(store.read.value("tag")), {})
+	end,
+})
+
+return {
+	render = function()
+		local own_val = store.read.value("items", "v1.2/a", "label")
+		local other_val = other.read.value("items", "org/repo.1", "label")
+		local readonly = tostring(other.put == nil) .. "," .. tostring(other.remove == nil) .. "," .. tostring(store.read.item == nil)
+		local time_ok = tostring(store.read.timeLabel("2026-12-19T10:00:00Z") ~= "") .. "," .. tostring(store.read.clock == nil) .. "," .. tostring(attn.box == nil)
+		return ui.col({ grow = 1 }, {
+			ui.text("vals=" .. tostring(own_val) .. "|" .. tostring(other_val), {}),
+			ui.text("flags=" .. readonly .. "|" .. time_ok, {}),
+			ui.list({ key = "own", from = own_items, scrollY = false }),
+			ui.list({ key = "other", from = other_items, scrollY = false }),
+		})
+	end,
+}
+"#;
+    let mut window = Window::screen("mymod", SOURCE);
+    window.update(|world| {
+        world.scripts.set_now("2026-12-19T10:05:00Z");
+        world.scripts.apply(vec![
+            Change::put(path(&["mymod", "tag"]), Data::from("mine")),
+            Change::put(
+                path(&["mymod", "items", "v1.2/a"]),
+                Data::Map([("label".to_owned(), Data::from("alpha"))].into()),
+            ),
+            Change::put(path(&["other", "tag"]), Data::from("theirs")),
+            Change::put(
+                path(&["other", "items", "org/repo.1"]),
+                Data::Map([("label".to_owned(), Data::from("beta"))].into()),
+            ),
+        ]);
+    });
+    window.frames(3);
+    let out = said(&window);
+    assert!(out.contains("vals=alpha|beta"), "{out}");
+    assert!(out.contains("flags=true,true,true|true,true,true"), "{out}");
+    assert!(out.contains("own:v1.2/a=alpha:mine"), "{out}");
+    assert!(out.contains("other:org/repo.1=beta:theirs/mine"), "{out}");
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+}
+
+#[test]
+fn store_bad_arguments_and_retired_kept_require_error_clearly() {
+    const BAD_ARGS: &str = r#"
+local ui = require("@rune/ui")
+local store = require("@attn/store")
+
+local cases = {
+	{ "list-empty", function() store.list() end, "store.list" },
+	{ "list-no-path", function() store.list({ order = function() return nil end }) end, "store.list" },
+	{ "list-no-spec", function() store.list("items") end, "store.list" },
+	{ "list-empty-part", function() store.list("", { order = function() return nil end }) end, "store.list" },
+	{ "list-nil-part", function() store.list(nil, { order = function() return nil end }) end, "store.list" },
+	{ "list-num-part", function() store.list(123, { order = function() return nil end }) end, "store.list" },
+	{ "read-empty", function() store.read.value() end, "read.value" },
+	{ "read-nil", function() store.read.value(nil) end, "read.value" },
+	{ "read-empty-str", function() store.read.value("") end, "read.value" },
+	{ "read-num", function() store.read.value(42) end, "read.value" },
+	{ "put-empty", function() store.put() end, "store.put" },
+	{ "put-no-val", function() store.put("a") end, "store.put" },
+	{ "put-nil-val", function() store.put("a", nil) end, "store.put" },
+	{ "put-empty-part", function() store.put("", 1) end, "store.put" },
+	{ "put-num-part", function() store.put(123, 1) end, "store.put" },
+	{ "remove-empty", function() store.remove() end, "store.remove" },
+	{ "remove-empty-part", function() store.remove("") end, "store.remove" },
+	{ "remove-nil-part", function() store.remove(nil) end, "store.remove" },
+	{ "remove-num-part", function() store.remove(7) end, "store.remove" },
+	{ "of-nil", function() store.of() end, "store.of" },
+	{ "of-empty", function() store.of("") end, "store.of" },
+	{ "of-num", function() store.of(9) end, "store.of" },
+}
+
+local summary = "ok"
+for _, c in cases do
+	local ok, err = pcall(c[2])
+	if ok then
+		summary = "did-not-error:" .. c[1]
+		break
+	end
+	if not string.find(tostring(err), c[3], 1, true) then
+		summary = "bad-msg:" .. c[1] .. "=" .. tostring(err)
+		break
+	end
+end
+
+return {
+	render = function()
+		return ui.text("result=" .. summary, {})
+	end,
+}
+"#;
+    let mut window = Window::screen("badargs", BAD_ARGS);
+    window.frames(3);
+    let out = said(&window);
+    assert!(out.contains("result=ok"), "{out}");
+    assert_eq!(problems(&mut window), Vec::<String>::new());
+
+    const RETIRED_KEPT: &str = r#"
+local ui = require("@rune/ui")
+local kept = require("@attn/kept")
+return {
+	render = function()
+		return ui.text(tostring(kept), {})
+	end,
+}
+"#;
+    let mut retired = Window::screen("retired", RETIRED_KEPT);
+    retired.frames(2);
+    let retired_problems = problems(&mut retired);
+    assert!(
+        retired_problems.iter().any(|p| p.contains("@attn/kept")),
+        "requiring @attn/kept must fail: {retired_problems:?}"
+    );
 }

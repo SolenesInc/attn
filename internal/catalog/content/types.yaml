@@ -237,3 +237,10 @@ types:
     json: {type: string, minLength: 1}
     doc: "A setting's key, as settings list prints it."
     placeholder: "<key>"
+  data_path:
+    json:
+      type: array
+      items: {type: string, minLength: 1}
+      minItems: 1
+    doc: "The data's name, then a key at each level, as a JSON list of text such as [\"todo\",\"milk\"]."
+    placeholder: "<path>"

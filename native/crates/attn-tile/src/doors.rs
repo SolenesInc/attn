@@ -9,10 +9,7 @@ use crate::Ask;
 use crate::canvas::{Canvas, List, Shared};
 use crate::fences;
 use crate::screen::Screen;
-
-pub const DATA_PUT: &str = "data.put";
-pub const DATA_REMOVE: &str = "data.remove";
-const OWN_DATA_WRITES: [&str; 2] = [DATA_PUT, DATA_REMOVE];
+use crate::store::{Change, Path};
 
 /// What one tile's or module screen's script reaches: `@attn/tile` for a view's tile, `@attn/attn`
 /// for a module screen.
@@ -69,12 +66,14 @@ pub(crate) struct Doors {
 
 pub(crate) type SharedDoors = Rc<RefCell<Doors>>;
 
-/// An attn command a screen ran with `attn.run`, or an action a surface's node ran, and what
-/// takes its outcome. A surface's action names the module that owns the surface.
+/// An attn command a screen ran with `attn.run`, a write a screen ran with `store.put` or
+/// `store.remove`, or an action a surface's node ran, and what takes its outcome. A surface's
+/// action names the module that owns the surface.
 pub(crate) struct Call {
     pub(crate) owner: Option<String>,
     pub(crate) command: String,
     pub(crate) args: Data,
+    pub(crate) write: Option<Change>,
     pub(crate) done: Done,
 }
 
@@ -259,20 +258,20 @@ pub(crate) fn bind(host: &Host<'_>, doors: SharedDoors) -> mlua::Result<()> {
 
 /// Binds `@attn/attn`: `attn.run(command, args)` runs one of attn's own commands from the person's
 /// press or key, and returns its outcome once attn carried it out, after which the same handler
-/// may only write its module's own data; `attn.now()` is the time as
-/// RFC 3339 to the second; `attn.box()` is the size of the screen's drawing, and a render that read
-/// it draws again when the size changes; `attn.focus(key)` hands the keyboard to the screen's part
-/// keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the screen's own
-/// drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts `text` in the
-/// screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and after the
-/// handler waited on `attn.run` only if the person has not typed in that field since the press;
-/// `attn.text(key)` is the text of that field; `attn.subject()` is what the screen was opened
-/// for, or nil.
+/// may only write its module's own data with `store.put` and `store.remove`; `attn.now()` is the
+/// time as RFC 3339 to the second; `attn.size()` is the size of the screen's drawing, and a render
+/// that read it draws again when the size changes; `attn.focus(key)` hands the keyboard to the
+/// screen's part keyed `key`, and `attn.scrollIntoView(key)` scrolls that part into view inside the
+/// screen's own drawing, each once the handler's change is drawn; `attn.setText(key, text)` puts
+/// `text` in the screen's `ui.field` keyed `key`, all of it selected, so typing replaces it, and
+/// after the handler waited on `attn.run` or a store write only if the person has not typed in that
+/// field since the press; `attn.text(key)` is the text of that field; `attn.subject()` is what the
+/// screen was opened for, or nil.
 pub(crate) fn bind_attn(
     host: &Host<'_>,
     doors: SharedDoors,
     screen: Rc<Screen>,
-) -> mlua::Result<()> {
+) -> mlua::Result<mlua::Table> {
     let m = host.lua().create_table()?;
     let at = screen.clone();
     m.raw_set(
@@ -281,7 +280,7 @@ pub(crate) fn bind_attn(
     )?;
     let d = doors.clone();
     m.raw_set(
-        "box",
+        "size",
         host.lua().create_function(move |lua, ()| {
             screen.read_box();
             let [w, h] = d.borrow().size;
@@ -395,6 +394,7 @@ pub(crate) fn bind_attn(
             Ok(d.borrow().held.contains(&name.to_lowercase()))
         })?,
     )?;
+    let waited = at_press.clone();
     let run = host.async_function("attn.run", move |lua, args, done| {
         let mut args = args.into_iter();
         let command = match args.next() {
@@ -410,15 +410,7 @@ pub(crate) fn bind_attn(
             _ => Data::Nil,
         };
         let mut d = doors.borrow_mut();
-        let pressed = at_press.contains_key(lua.current_thread())?;
-        if d.user_event {
-            d.user_event = false;
-            let typed = lua.create_table()?;
-            for (key, field) in &d.fields {
-                typed.raw_set(key.as_str(), field.typed)?;
-            }
-            at_press.raw_set(lua.current_thread(), typed)?;
-        } else if !(pressed && OWN_DATA_WRITES.contains(&command.as_str())) {
+        if !claim_press(lua, &waited, &mut d, false)? {
             return Err(mlua::Error::runtime(format!(
                 "attn.run(\"{command}\"): a command runs once, from the person's own press or key, before the handler waits; after it, the handler only writes its module's data"
             )));
@@ -427,13 +419,133 @@ pub(crate) fn bind_attn(
             owner: None,
             command,
             args,
+            write: None,
             done: Done::Script(done),
         });
         Ok(())
     })?;
     m.raw_set("run", run)?;
     m.set_readonly(true);
-    host.register_module("@attn/attn", m)
+    host.register_module("@attn/attn", m)?;
+    Ok(at_press)
+}
+
+fn claim_press(
+    lua: &mlua::Lua,
+    at_press: &mlua::Table,
+    d: &mut Doors,
+    allow_after_wait: bool,
+) -> mlua::Result<bool> {
+    if d.user_event {
+        d.user_event = false;
+        let typed = lua.create_table()?;
+        for (key, field) in &d.fields {
+            typed.raw_set(key.as_str(), field.typed)?;
+        }
+        at_press.raw_set(lua.current_thread(), typed)?;
+        return Ok(true);
+    }
+    Ok(allow_after_wait && at_press.contains_key(lua.current_thread())?)
+}
+
+pub(crate) fn parse_parts(fn_name: &str, values: &[mlua::Value]) -> mlua::Result<Path> {
+    if values.is_empty() {
+        return Err(mlua::Error::runtime(format!(
+            "{fn_name}: path needs at least one part"
+        )));
+    }
+    let mut path = Vec::with_capacity(values.len());
+    for (i, value) in values.iter().enumerate() {
+        match value {
+            mlua::Value::Nil => {
+                return Err(mlua::Error::runtime(format!(
+                    "{fn_name}: part {} is nil",
+                    i + 1
+                )));
+            }
+            mlua::Value::String(text) => {
+                let s = text.to_str()?;
+                if s.is_empty() {
+                    return Err(mlua::Error::runtime(format!(
+                        "{fn_name}: part {} is empty",
+                        i + 1
+                    )));
+                }
+                path.push(s.to_owned());
+            }
+            _ => {
+                return Err(mlua::Error::runtime(format!(
+                    "{fn_name}: part {} is not text",
+                    i + 1
+                )));
+            }
+        }
+    }
+    Ok(path)
+}
+
+pub(crate) fn bind_store_writes(
+    host: &Host<'_>,
+    doors: SharedDoors,
+    at_press: mlua::Table,
+) -> mlua::Result<(mlua::Function, mlua::Function)> {
+    let d_put = doors.clone();
+    let p_put = at_press.clone();
+    let put = host.async_function("store.put", move |lua, args, done| {
+        let mut values: Vec<mlua::Value> = args.into_iter().collect();
+        if values.is_empty() {
+            return Err(mlua::Error::runtime(
+                "store.put: path needs at least one part",
+            ));
+        }
+        if values.len() == 1 {
+            let _ = parse_parts("store.put", &values)?;
+            return Err(mlua::Error::runtime(
+                "store.put: value is nil (use store.remove to clear a path)",
+            ));
+        }
+        let value = values.pop().expect("checked len >= 2");
+        let path = parse_parts("store.put", &values)?;
+        if matches!(value, mlua::Value::Nil) {
+            return Err(mlua::Error::runtime(
+                "store.put: value is nil (use store.remove to clear a path)",
+            ));
+        }
+        let value: Data = mlua::FromLua::from_lua(value, lua)?;
+        let mut d = d_put.borrow_mut();
+        if !claim_press(lua, &p_put, &mut d, true)? {
+            return Err(mlua::Error::runtime(
+                "store.put: a write runs from the person's own press or key",
+            ));
+        }
+        d.calls.push(Call {
+            owner: None,
+            command: String::new(),
+            args: Data::Nil,
+            write: Some(Change::put(path, value)),
+            done: Done::Script(done),
+        });
+        Ok(())
+    })?;
+    let remove = host.async_function("store.remove", move |lua, args, done| {
+        let values: Vec<mlua::Value> = args.into_iter().collect();
+        let path = parse_parts("store.remove", &values)?;
+        let mut d = doors.borrow_mut();
+        if !claim_press(lua, &at_press, &mut d, true)? {
+            return Err(mlua::Error::runtime(
+                "store.remove: a write runs from the person's own press or key",
+            ));
+        }
+        d.calls.push(Call {
+            owner: None,
+            command: String::new(),
+            args: Data::Nil,
+            write: Some(Change::remove(path)),
+            done: Done::Script(done),
+        });
+        Ok(())
+    })?;
+    Ok((put, remove))
 }
 
 fn weight(value: &Data) -> usize {

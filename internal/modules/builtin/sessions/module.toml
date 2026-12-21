@@ -6,7 +6,7 @@ script = "sessions.luau"
 place  = "sidebar"
 
 [data.view]
-keep = true
+saved = true
 
 [data.filter]
 

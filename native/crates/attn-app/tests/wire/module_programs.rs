@@ -14,9 +14,9 @@ use super::sidebar::session;
 
 const WATCH: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local heard = 0
-local agents = kept.list("attn.sessions", {
+local agents = store.of("attn").list("sessions", {
 	order = function(s, read)
 		return { "all", s.id }
 	end,
@@ -374,7 +374,7 @@ return {
 			heard += 1
 		end }, { ui.col({ grow = 1, minH = 0 }, {
 			ui.text(`heard {heard}`, { key = "note.heard" }),
-			ui.surface({ from = "note.note" }),
+			ui.surface({ from = "note" }),
 		}) })
 	end,
 }

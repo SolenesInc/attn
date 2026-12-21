@@ -62,12 +62,11 @@ pub(crate) fn tile_body(
         desktop: desktop.to_owned(),
         tile: leaf.to_owned(),
     };
-    let from = format!("{OWNER}.{id}");
     let pictures = state.pictures.of(host.as_deref());
     let drawn = state
         .views
         .scripts
-        .draw_surface_screen(&key, leaf, &from, Some(&pictures), t.dark)
+        .draw_surface_screen(&key, leaf, OWNER, &id, Some(&pictures), t.dark)
         .fill(t.bg_tile);
     crate::module::escape_order(drawn, key, true)
 }
@@ -80,12 +79,11 @@ pub(crate) fn panel_body(state: &State, place: &TileKey, id: &str, t: &attn_ui::
             t,
         );
     }
-    let from = format!("{OWNER}.{id}");
     let pictures = state.pictures.of(None);
     state
         .views
         .scripts
-        .draw_surface_screen(place, &place.tile, &from, Some(&pictures), t.dark)
+        .draw_surface_screen(place, &place.tile, OWNER, id, Some(&pictures), t.dark)
 }
 
 pub(crate) fn tile_images(state: &State) -> Vec<(String, Option<String>, String)> {

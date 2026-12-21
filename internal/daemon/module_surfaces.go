@@ -3,7 +3,6 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/victorarias/attn/internal/modules"
 	"github.com/victorarias/attn/internal/setting"
@@ -112,7 +111,7 @@ func (d *Daemon) programGet(p *programProcess, path []string) {
 		}
 	})
 	if reply.Reason != "" {
-		p.complain("get %s: %s", strings.Join(path, "/"), reply.Reason)
+		p.complain("get %s: %s", modules.FormatPath(path), reply.Reason)
 	}
 	if err := p.say(reply); err != nil {
 		p.complain("answering get: %v", err)

@@ -9,9 +9,9 @@ place   = "sidebar"
 
 [program.board]
 run   = ["./board"]
-start = "always"
+when  = "always"
 
 [command.add]
 effect  = "record"
-by      = ["person", "agent"]
+allow   = ["person", "agent"]
 program = "board"

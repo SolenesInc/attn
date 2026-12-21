@@ -17,7 +17,7 @@ pub const SCREEN: &str = "screen.luau";
 pub struct World {
     pub scripts: Scripts<World>,
     pub tiles: Vec<(String, ViewPartScript)>,
-    pub screens: Vec<(String, Arc<BTreeMap<String, String>>)>,
+    pub screens: Vec<(String, String, Arc<BTreeMap<String, String>>)>,
     pub shown: HashSet<String>,
     pub update_ms: f64,
     pub asked: Vec<Asked>,
@@ -101,7 +101,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
         .filter(|(key, _)| world.shown.contains(key))
         .collect();
     let mut grid = col().key("root");
-    for (key, files) in &world.screens {
+    for (key, module, files) in &world.screens {
         if world.shown.contains(key) {
             grid = grid.child(
                 el().key(format!("cell.{key}"))
@@ -109,6 +109,7 @@ fn grid(world: &World, _: &mut Cx<World>) -> El {
                     .child(world.scripts.draw_screen(
                         key,
                         key,
+                        module,
                         SCREEN,
                         files,
                         None,
@@ -220,7 +221,32 @@ impl Window {
             setup(world);
             for (key, source) in screens {
                 let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), (*source).to_owned())]));
-                world.screens.push(((*key).to_owned(), files));
+                world
+                    .screens
+                    .push(((*key).to_owned(), (*key).to_owned(), files));
+                world.shown.insert((*key).to_owned());
+            }
+        });
+        window
+    }
+
+    /// Multiple drawings of one `module`'s screens, each `(key, source)` in a `cell` of its own.
+    pub fn module_screens(
+        module: &str,
+        screens: &[(&str, &str)],
+        cell: (f32, f32),
+        setup: impl FnOnce(&mut World),
+    ) -> Window {
+        let size = (cell.0, cell.1 * screens.len().max(1) as f32);
+        let mut window = Window::sized(Vec::new(), size);
+        window.update(|world| {
+            world.cell = cell;
+            setup(world);
+            for (key, source) in screens {
+                let files = Arc::new(BTreeMap::from([(SCREEN.to_owned(), (*source).to_owned())]));
+                world
+                    .screens
+                    .push(((*key).to_owned(), module.to_owned(), files));
                 world.shown.insert((*key).to_owned());
             }
         });
@@ -241,7 +267,7 @@ impl Window {
         .chain([(SCREEN.to_owned(), source.to_owned())]);
         let files = Arc::new(files.collect::<BTreeMap<_, _>>());
         window.update(|world| {
-            world.screens.push((key.to_owned(), files));
+            world.screens.push((key.to_owned(), key.to_owned(), files));
             world.shown.insert(key.to_owned());
         });
         window

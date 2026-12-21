@@ -1,9 +1,11 @@
 package daemon_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,8 +99,60 @@ func TestModulesKeepWhatAScreenWritesAfterTheHomeRestarts(t *testing.T) {
 	}
 
 	w.restart()
-	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "tasks", Path: "todo/reply"})
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "tasks", Path: json.RawMessage(`["todo","reply"]`)})
 	if fmt.Sprint(got.Value) != fmt.Sprint(kept) {
-		t.Fatalf("after the home restarted, module data get tasks todo/reply = %v, want what the screen kept: %v", got.Value, kept)
+		t.Fatalf("after the home restarted, module data get tasks [\"todo\",\"reply\"] = %v, want what the screen kept: %v", got.Value, kept)
+	}
+}
+
+func TestModuleDataTakesJSONPathArraysIncludingDashKeysAndRefusesOtherShapes(t *testing.T) {
+	requireModuleChecker(t)
+	w := newWorld(t)
+	app, cli := w.App(), w.Client()
+	placeSessions(t, w, app, cli, "s1")
+	setSetting(t, app, "modules_enabled", "true")
+	folder := newModuleFolder(t, cli, "tasks")
+	writeModuleFiles(t, folder, tasksModuleFiles(t))
+	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "tasks"})
+
+	// C154: module show returns saved and allow.
+	shown := runModule[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "tasks"})
+	if len(shown.Data) != 2 || shown.Data[0].Name != "done" || !shown.Data[0].Saved || !slices.Equal(shown.Data[0].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson}) ||
+		shown.Data[1].Name != "todo" || !shown.Data[1].Saved || !slices.Equal(shown.Data[1].Allow, []protocol.ModuleCaller{protocol.ModuleCallerPerson, protocol.ModuleCallerAgent}) {
+		t.Fatalf("module show tasks data = %+v, want done(saved, person) and todo(saved, person+agent)", shown.Data)
+	}
+
+	// C153: keys starting with '-' and keys containing '.' or '/' work cleanly via JSON path arrays.
+	for _, rawPath := range []string{`["todo","-100123"]`, `["todo","a.b/c"]`} {
+		asPerson[protocol.ModuleDataChangeResult](t, cli, "module data put", command.ModuleDataPutArgs{
+			Module: "tasks", Path: json.RawMessage(rawPath), Value: `{"title":"check"}`,
+		})
+		got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
+			Module: "tasks", Path: json.RawMessage(rawPath),
+		})
+		if fmt.Sprint(got.Value) != "map[title:check]" {
+			t.Fatalf("get %s = %v, want map[title:check]", rawPath, got.Value)
+		}
+		asPerson[protocol.ModuleDataChangeResult](t, cli, "module data remove", command.ModuleDataRemoveArgs{
+			Module: "tasks", Path: json.RawMessage(rawPath),
+		})
+		after := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{
+			Module: "tasks", Path: json.RawMessage(rawPath),
+		})
+		if after.Value != nil {
+			t.Fatalf("get %s after remove = %v, want nil", rawPath, after.Value)
+		}
+	}
+
+	for _, bad := range []string{`"todo/milk"`, `[]`, `["todo",""]`, `["todo",1]`} {
+		if code, _ := refusedModule(t, cli, "module data get", command.ModuleDataGetArgs{Module: "tasks", Path: json.RawMessage(bad)}); code != "bad_path" {
+			t.Errorf("module data get with bad path %s = %q, want bad_path", bad, code)
+		}
+		if code, _ := refusedModule(t, cli, "module data put", command.ModuleDataPutArgs{Module: "tasks", Path: json.RawMessage(bad), Value: `1`}); code != "bad_path" {
+			t.Errorf("module data put with bad path %s = %q, want bad_path", bad, code)
+		}
+		if code, _ := refusedModule(t, cli, "module data remove", command.ModuleDataRemoveArgs{Module: "tasks", Path: json.RawMessage(bad)}); code != "bad_path" {
+			t.Errorf("module data remove with bad path %s = %q, want bad_path", bad, code)
+		}
 	}
 }

@@ -1,13 +1,13 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local rules = require("./rules")
 local groups = require("./groups")
 local row = require("./row")
 
-local MODULE = "sessions"
 local UNMATCHED = "~ "
 local ARM_SECONDS = 4 -- attn's own crew pill stays armed 4 s (sidebar/crew.rs ARM_SECONDS)
 local PEEK_W = 400 -- attn's own chain peek stands 400 wide (desktop/chain.rs CHAIN_W)
@@ -44,7 +44,7 @@ local function base_section(section: string): string
 end
 
 local function on_desktop(read): boolean
-	return read.value("attn", "app", "name") ~= nil
+	return read.value("app", "name") ~= nil
 end
 
 local function add(list: { any }, item: any)
@@ -60,11 +60,11 @@ local function later(from: string, seconds: number): string
 end
 
 local function view(...: string)
-	return kept.read.value(MODULE, ...)
+	return store.read.value(...)
 end
 
 local function keys_of(action: string): string?
-	return kept.read.value("attn", "keys", action)
+	return from_attn.read.value("keys", action)
 end
 
 local function says(does: string, keys: string?): string
@@ -80,51 +80,51 @@ local function run(command: string, args: any?)
 end
 
 local function on(command: string, s, done: string?)
-	heard(attn.run(command, { id = s.id }), if done then done .. " " .. rules.name_of(s, kept.read) else nil)
+	heard(attn.run(command, { id = s.id }), if done then done .. " " .. rules.name_of(s, from_attn.read) else nil)
 end
 
 local function keep_open(name: string, on: boolean)
-	run(if on then "data.put" else "data.remove", { path = "view/" .. name, value = on or nil })
+	heard(if on then store.put("view", name, true) else store.remove("view", name), nil)
 end
 
 local function is_more_open(): boolean
-	if not on_desktop(kept.read) then
+	if not on_desktop(from_attn.read) then
 		return more_local
 	end
-	local kept_open = view("view", "open") == true
-	if pending_open ~= nil and kept_open == pending_open then
+	local saved_open = view("view", "open") == true
+	if pending_open ~= nil and saved_open == pending_open then
 		pending_open = nil
 	end
-	return if pending_open ~= nil then pending_open else kept_open
+	return if pending_open ~= nil then pending_open else saved_open
 end
 
 local function is_finished_open(): boolean
-	local kept_finished = view("view", "finished") == true
-	if pending_finished ~= nil and kept_finished == pending_finished then
+	local saved_finished = view("view", "finished") == true
+	if pending_finished ~= nil and saved_finished == pending_finished then
 		pending_finished = nil
 	end
-	return if pending_finished ~= nil then pending_finished else kept_finished
+	return if pending_finished ~= nil then pending_finished else saved_finished
 end
 
-local function put(path: string, value: any?)
+local function put(a: string, b: string, value: any?)
 	if value == nil or next(value) == nil then
-		run("data.remove", { path = path })
+		heard(store.remove(a, b), nil)
 	else
-		run("data.put", { path = path, value = value })
+		heard(store.put(a, b, value), nil)
 	end
 end
 
-local function chosen_roles(read): any?
-	local roles = read.value(MODULE, "view", "roles")
+local function chosen_roles(): any?
+	local roles = store.read.value("view", "roles")
 	return if roles and next(roles) ~= nil then roles else nil
 end
 
 local function section_for(s, read, group: string): string?
-	local typed = read.value(MODULE, "filter", "text")
+	local typed = store.read.value("filter", "text")
 	if groups.holds_agents(group) and typed ~= nil and string.find(string.lower(rules.name_of(s, read)), string.lower(typed), 1, true) == nil then
 		return nil
 	end
-	local roles = chosen_roles(read)
+	local roles = chosen_roles()
 	if group == groups.RUNS or group == groups.FINISHED or not roles or roles[rules.role(s)] then
 		return group
 	end
@@ -169,12 +169,12 @@ local function chain_links(read, focus_id: string)
 	for _, s in if chained then chained:items("chain") else {} do
 		add_live(s)
 	end
-	add_live(read.item("attn.sessions", focus_id))
+	add_live(read.value("sessions", focus_id))
 	local at = 1
 	while at <= #links do
 		local up = links[at].up
 		if up and not seen[up] then
-			add_live(read.item("attn.sessions", up))
+			add_live(read.value("sessions", up))
 		end
 		at += 1
 	end
@@ -235,7 +235,7 @@ local function held(at: string?): string?
 	if (at or "") == "" then
 		return nil
 	end
-	local seconds = math.max(kept.read.since(at :: string), 0)
+	local seconds = math.max(from_attn.read.since(at :: string), 0)
 	return if seconds < 60 then nil
 		elseif seconds < 3600 then math.floor(seconds / 60) .. "m"
 		elseif seconds < 86400 then math.floor(seconds / 3600) .. "h"
@@ -257,7 +257,7 @@ local function link_name(link, read): string
 		return rules.name_of(link.live, read)
 	end
 	local entry = link.closed
-	local crewed = entry.member_key and read.value("attn", "crew", entry.member_key)
+	local crewed = entry.member_key and read.value("crew", entry.member_key)
 	local title = if crewed and crewed.name ~= "" then crewed.name elseif (entry.member_name or "") ~= "" then entry.member_name else entry.label
 	return if title == "" then "untitled session" else title
 end
@@ -346,7 +346,7 @@ local function goes(link, read)
 		return found
 	end
 	if (s.seed_id or "") ~= "" then
-		local seed = read.item("attn.seeds", s.seed_id)
+		local seed = read.value("seeds", s.seed_id)
 		local named = if seed and seed.step_slug ~= "" then seed.step_slug elseif seed and seed.title ~= "" then seed.title else s.seed_id
 		table.insert(found, { letter = "s", label = "Seed " .. named, said = named, mark = ui.icon("garden", { size = "small", color = "text-3" }) })
 	end
@@ -393,7 +393,7 @@ local function routes(read): boolean
 	if not (rules.setting(read, "delegation_routing_enabled") and rules.setting(read, "repository_resolver_enabled")) then
 		return false
 	end
-	for host in read.value("attn", "machines") or {} do
+	for host in read.value("machines") or {} do
 		if host ~= "local" then
 			return true
 		end
@@ -406,10 +406,10 @@ local function routing_line(key: string, s, read)
 	if to and to.set_on == s.id then
 		routing, source = to.routing, "set on this agent"
 	elseif to then
-		local above = read.item("attn.sessions", to.set_on)
+		local above = read.value("sessions", to.set_on)
 		routing, source = to.routing, "inherited from " .. (if above then rules.name_of(above, read) else "an agent above it")
 	else
-		routing = trimmed(read.value("attn", "settings", "delegation.routing") or "")
+		routing = trimmed(read.value("settings", "delegation.routing") or "")
 		routing = if routing == "" then "here" else routing
 	end
 	return ui.row({ key = key .. ".routing", gap = 6, align = "center", role = "group", label = "Delegates to " .. routing .. ", " .. source }, {
@@ -432,7 +432,7 @@ local function who(key: string, link, read)
 		mark = s.delegation_role and row.role_mark(s.delegation_role, role_ink(s.delegation_role))
 	else
 		local entry = link.closed
-		local harness = read.item("attn.harnesses", entry.agent)
+		local harness = read.value("harnesses", entry.agent)
 		face = ui.box({ w = 8, h = 8, radius = 4, border = "muted" })
 		about = joined({ link.role and link.role.name, if harness then harness.name else entry.agent, entry.id })
 		local since = held(entry.closed_at)
@@ -542,7 +542,7 @@ local function tree_row(surface: string, rows, depths, at: number, picked: boole
 	else
 		local since = held(link.closed.closed_at)
 		local closed = if since then "closed " .. since else "closed"
-		local harness = read.item("attn.harnesses", link.closed.agent)
+		local harness = read.value("harnesses", link.closed.agent)
 		label = name .. " · " .. (if link.role then link.role.name elseif harness then harness.name else link.closed.agent) .. " · " .. closed
 		table.insert(parts, ui.box({ w = 8, h = 8, radius = 4, border = "muted" }))
 		table.insert(parts, ui.text(shown, { key = key .. ".title", size = 13, weight = if picked then "semibold" else nil, color = if picked then "text" else "text-2", truncate = true, shrink = true, grow = 1 }))
@@ -571,7 +571,7 @@ local function peek_key(event)
 	if peek == nil then
 		return
 	end
-	local read = kept.read
+	local read = from_attn.read
 	local rows = chain_tree(peek.id, read)
 	if #rows == 0 then
 		return
@@ -616,7 +616,7 @@ local function peek_key(event)
 end
 
 local function peek_popover()
-	local read = kept.read
+	local read = from_attn.read
 	local surface = peek.row .. ".chain.popover"
 	local rows, earlier = chain_tree(peek.id, read)
 	if #rows == 0 then
@@ -736,7 +736,7 @@ local does = {
 }
 
 local head: (string) -> any
-local agents = kept.list("attn.sessions", {
+local agents = from_attn.list("sessions", {
 	order = function(s, read)
 		local group = groups.of(s, read)
 		local section = group and section_for(s, read, group)
@@ -756,7 +756,7 @@ local agents = kept.list("attn.sessions", {
 		return row.agent(s, read, at, does)
 	end,
 	head = function(section)
-		if not on_desktop(kept.read) then
+		if not on_desktop(from_attn.read) then
 			return ui.box({})
 		end
 		return ui.row({ pt = if groups.holds_agents(base_section(section)) then 16 else 0 }, { head(section) })
@@ -767,7 +767,7 @@ local function none()
 	return ui.box({})
 end
 
-local tally = kept.list("attn.sessions", {
+local tally = from_attn.list("sessions", {
 	order = function(s, read)
 		local band = rules.band(s, read)
 		if band == "turn" and rules.offline(s, read) then
@@ -778,22 +778,22 @@ local tally = kept.list("attn.sessions", {
 	row = none,
 })
 
-local turns_on = kept.list("attn.sessions", {
+local turns_on = from_attn.list("sessions", {
 	order = function(s, read)
-		local here = rules.band(s, read) == "turn" and not rules.offline(s, read) and read.item("attn.placements", s.id)
+		local here = rules.band(s, read) == "turn" and not rules.offline(s, read) and read.value("placements", s.id)
 		return if here then { here.desktop } else nil
 	end,
 	row = none,
 })
 
-local crew_sessions = kept.list("attn.sessions", {
+local crew_sessions = from_attn.list("sessions", {
 	order = function(s, read)
 		return if rules.member_of(s, read) or s.chief_of_staff then { "crew", s.id } else nil
 	end,
 	row = none,
 })
 
-chained = kept.list("attn.sessions", {
+chained = from_attn.list("sessions", {
 	order = function(s)
 		local in_chain = s.dispatcher_session_id ~= nil
 			or (s.dispatcher ~= nil and s.dispatcher ~= "")
@@ -806,7 +806,7 @@ chained = kept.list("attn.sessions", {
 })
 
 local function role_state()
-	local raw = chosen_roles(kept.read)
+	local raw = chosen_roles()
 	local by_role, present, total, matched = {}, {}, 0, 0
 	for _, role in rules.ROLES do
 		local turn = tally:count("turn " .. role.key) + tally:count("away " .. role.key)
@@ -841,7 +841,7 @@ local function role_state()
 	return by_role, present, total, active, prefix, working, snoozed
 end
 
-local desktops = kept.list("attn.desktops", {
+local desktops = from_attn.list("desktops", {
 	order = function(d)
 		if not d.listed then
 			return nil
@@ -872,7 +872,7 @@ local function waiting_head()
 	local _, _, _, roles, prefix = role_state()
 	local first = nil
 	for _, s in if roles then agents:items(prefix .. groups.TURN) else {} do
-		first = first or (not rules.offline(s, kept.read) and s or nil)
+		first = first or (not rules.offline(s, from_attn.read) and s or nil)
 	end
 	local waiting, unreachable = 0, 0
 	for _, role in rules.ROLES do
@@ -914,7 +914,7 @@ end
 local function automations_head()
 	local needing = 0
 	for _, s in agents:items(groups.RUNS) do
-		needing += if rules.run_needs_you(s, kept.read) then 1 else 0
+		needing += if rules.run_needs_you(s, from_attn.read) then 1 else 0
 	end
 	local trailing = {}
 	if needing > 0 then
@@ -962,7 +962,7 @@ function head(section: string)
 	return groups.head(base, agents:count(section), not folded[groups.key(base)], function()
 		local now = table.clone(folded)
 		now[groups.key(base)] = if now[groups.key(base)] then nil else true
-		put("view/folded", now)
+		put("view", "folded", now)
 	end)
 end
 
@@ -971,11 +971,11 @@ local function open_key(event)
 end
 
 local function critical(): any
-	local count = kept.read.value("attn", "notifications", "critical") or 0
+	local count = from_attn.read.value("notifications", "critical") or 0
 	if count == 0 then
 		return nil
 	end
-	local title = kept.read.value("attn", "notifications", "critical_title") or "Critical notification"
+	local title = from_attn.read.value("notifications", "critical_title") or "Critical notification"
 	local parts = {
 		row.wash("error", 0.07, 6),
 		ui.box({ w = 8, h = 8, radius = 4, fill = "error" }),
@@ -995,7 +995,7 @@ end
 
 local function home_row()
 	local here = false
-	for _, d in kept.read.value("attn", "desktops") or {} do
+	for _, d in from_attn.read.value("desktops") or {} do
 		here = here or (d.current and d.home)
 	end
 	local keys = keys_of("session.goToDashboard")
@@ -1079,14 +1079,14 @@ local function setup_pill(key: string, name: string, phase: string)
 end
 
 local function pill(key: string, name: string, s, member: string?, chief: boolean, phase: string?)
-	local read = kept.read
+	local read = from_attn.read
 	local parts = {}
 	local face = capsule({ key = key, hover = "hover" })
 	if chief and phase and SETUP[phase] then
 		return setup_pill(key, name, phase)
 	end
 	if s then
-		local strong = rules.on_screen(s, read) or rules.needs_you(s, read)
+		local strong = rules.active(s, read) or rules.needs_you(s, read)
 		table.insert(parts, row.lead(s, read, key))
 		table.insert(parts, ui.text(name, { key = key .. ".name", size = 12, weight = if strong then "semibold" else nil, color = if strong or s.state == "working" then "text" else "text-2", truncate = true, shrink = true }))
 		add(parts, row.asks(s, read, key))
@@ -1098,7 +1098,7 @@ local function pill(key: string, name: string, s, member: string?, chief: boolea
 		face.onPress = function()
 			open_agent(s.id)
 		end
-		return surface(face, parts, if rules.on_screen(s, read) then "current" else "elevated")
+		return surface(face, parts, if rules.active(s, read) then "current" else "elevated")
 	end
 	local ready = armed ~= nil and armed.member == member
 	local label = "Start " .. name .. (if ready then " — click again to confirm" else "")
@@ -1120,9 +1120,9 @@ local function pill(key: string, name: string, s, member: string?, chief: boolea
 end
 
 local function crew_section(): any
-	local read = kept.read
+	local read = from_attn.read
 	local roster, pills, covered = {}, {}, {}
-	for member, m in read.value("attn", "crew") or {} do
+	for member, m in read.value("crew") or {} do
 		table.insert(roster, { member = member, m = m })
 	end
 	table.sort(roster, function(a, b)
@@ -1133,7 +1133,7 @@ local function crew_section(): any
 		live[rules.member_of(s, read) or ""] = live[rules.member_of(s, read) or ""] or s
 	end
 	for _, it in roster do
-		local s = (it.m.session and read.item("attn.sessions", it.m.session)) or live[it.member]
+		local s = (it.m.session and read.value("sessions", it.m.session)) or live[it.member]
 		local name = if it.m.name ~= "" then it.m.name else it.member
 		if s then
 			covered[s.id] = true
@@ -1167,7 +1167,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 	end
 	local chips = {
 		chip("queue.chip.all", "All " .. total, roles == nil, ui.text("All", { size = 12, color = if roles == nil then "text" else "text-3" }), function()
-			put("view/roles", nil)
+			put("view", "roles", nil)
 		end),
 	}
 	for _, role in present do
@@ -1184,7 +1184,7 @@ local function role_chips(by_role, present, total: number, roles: any?): any
 					all = false
 				end
 			end
-			put("view/roles", if all then nil else chosen)
+			put("view", "roles", if all then nil else chosen)
 		end))
 	end
 	return ui.row({ key = "queue.chips", role = "list", label = "Filter by role", wrap = true, gap = 4, py = 4 }, chips)
@@ -1218,7 +1218,7 @@ local function agents_toggle(working: number, snoozed: number, more_open: boolea
 			filter_synced = true
 			attn.setText("queue.filter.field", "")
 			keep_open("open", false)
-			put("filter/text", nil)
+			put("filter", "text", nil)
 			pending_open = nil
 		end,
 	}, face)
@@ -1234,7 +1234,7 @@ local function step_back()
 	filter_synced = true
 	attn.setText("queue.filter.field", "")
 	attn.focus("queue.filter.field")
-	put("filter/text", nil)
+	put("filter", "text", nil)
 end
 
 local function filter_field(turn_section: string)
@@ -1243,7 +1243,7 @@ local function filter_field(turn_section: string)
 			key = "queue.filter.field", label = "Filter agents", placeholder = "filter agents", keys = { "Down", "Escape" },
 			onChange = function(event)
 				filter_synced = true
-				run("data.put", { path = "filter/text", value = event.text })
+				heard(store.put("filter", "text", event.text), nil)
 			end,
 			onKey = function(event)
 				if event.name ~= "Escape" then
@@ -1274,20 +1274,20 @@ local function typing(key: string, child, more_open: boolean)
 			filter_synced = true
 			attn.appendText("queue.filter.field", event.text)
 			attn.focus("queue.filter.field")
-			run("data.put", { path = "filter/text", value = attn.text("queue.filter.field") })
+			heard(store.put("filter", "text", attn.text("queue.filter.field")), nil)
 		end,
 	}, { child })
 end
 
 local function desktop_strip()
-	local read = kept.read
-	local from, to = read.value("attn", "drag", "from"), read.value("attn", "drag", "to")
+	local read = from_attn.read
+	local from, to = read.value("drag", "from"), read.value("drag", "to")
 	local waiting, asking = {}, {}
 	for _, desktop in turns_on:sections() do
 		waiting[desktop] = true
 	end
-	for id in read.value("attn", "asks") or {} do
-		local here = read.item("attn.placements", id)
+	for id in read.value("open_asks") or {} do
+		local here = read.value("placements", id)
 		if here then
 			asking[here.desktop] = true
 		end
@@ -1324,7 +1324,7 @@ local function desktop_strip()
 			end,
 		}, { tag("+" .. #extras, current) }))
 	end
-	for _, d in read.value("attn", "desktops") or {} do
+	for _, d in read.value("desktops") or {} do
 		here = if d.current then d.name else here
 	end
 	local strip = {}
@@ -1357,7 +1357,7 @@ local function popup(key: string, width: number?, label: string, title: string?,
 end
 
 local function session_menu()
-	local s, read = menu.s, kept.read
+	local s, read = menu.s, from_attn.read
 	local name, member = rules.name_of(s, read), rules.member_of(s, read)
 	local chief = member ~= nil and member == rules.chief(read)
 	local bell = rules.bell(s, read)
@@ -1369,14 +1369,14 @@ local function session_menu()
 	end
 	table.insert(items, { key = "priority", label = if s.priority then "Unmark priority" else "Mark priority", icon = "flag" })
 	table.insert(items, { key = "rename", label = "Rename session", icon = "pencil" })
-	add(items, read.item("attn.placements", s.id) and { key = "move", label = "Move to desktop…", icon = "overview" })
-	if bell or next(read.value("attn", "phones") or {}) ~= nil then
+	add(items, read.value("placements", s.id) and { key = "move", label = "Move to desktop…", icon = "overview" })
+	if bell or next(read.value("phones") or {}) ~= nil then
 		local level = bell and ({ all = "All", attention = "Attention" })[bell.level] or "Muted"
-		table.insert(items, { key = "phones", label = "Phone notifications…", icon = if bell and bell.level == "none" then nil else "bell", glyph = "\u{f1f6}", detail = bell and (if bell["until"] then level .. " · " .. read.clock(bell["until"]) else level) })
+		table.insert(items, { key = "phones", label = "Phone notifications…", icon = if bell and bell.level == "none" then nil else "bell", glyph = "\u{f1f6}", detail = bell and (if bell["until"] then level .. " · " .. read.timeLabel(bell["until"]) else level) })
 	end
 	table.insert(items, { separator = true })
 	table.insert(items, { key = "reload", label = "Reload session", glyph = "↻" })
-	local crewed = member and read.value("attn", "crew", member)
+	local crewed = member and read.value("crew", member)
 	add(items, member and { key = "ask-close", label = "Ask " .. (if crewed and crewed.name ~= "" then crewed.name else name) .. " to close", icon = "moon" })
 	add(items, not s.chief_of_staff and { key = "close", label = "Close session", glyph = "×" })
 	return popup("session.menu", nil, "Actions for " .. name, nil, items, nil, function(key: string, picked)
@@ -1403,17 +1403,17 @@ local function session_menu()
 end
 
 local function phones_menu()
-	local s, read = menu.s, kept.read
+	local s, read = menu.s, from_attn.read
 	local bell = rules.bell(s, read)
 	local soon = { ["mute-1h"] = later(menu.opened, 3600), ["mute-4h"] = later(menu.opened, 14400) }
 	local function active(level: string): string?
-		return bell and bell.level == level and (if bell["until"] then read.clock(bell["until"]) else "Active") or nil
+		return bell and bell.level == level and (if bell["until"] then read.timeLabel(bell["until"]) else "Active") or nil
 	end
 	local items = {
 		{ key = "all", label = "All", detail = active("all") },
 		{ key = "attention", label = "Attention only", detail = active("attention") },
-		{ key = "mute-1h", label = "Mute 1h", detail = read.clock(soon["mute-1h"]) },
-		{ key = "mute-4h", label = "Mute 4h", detail = read.clock(soon["mute-4h"]) },
+		{ key = "mute-1h", label = "Mute 1h", detail = read.timeLabel(soon["mute-1h"]) },
+		{ key = "mute-4h", label = "Mute 4h", detail = read.timeLabel(soon["mute-4h"]) },
 		{ key = "mute", label = "Mute", detail = active("none") },
 		{ separator = true },
 	}
@@ -1434,11 +1434,11 @@ end
 
 local function snooze_menu()
 	local s, waits = menu.s, menu.kind == "wait"
-	local name = rules.name_of(s, kept.read)
+	local name = rules.name_of(s, from_attn.read)
 	local title = if waits then "Wait " .. name .. " until" else "Snooze " .. name
 	local items = {}
 	for _, choice in CHOICES do
-		table.insert(items, { key = choice[1], label = choice[2], detail = choice[3] and kept.read.clock(later(menu.opened, choice[3])) })
+		table.insert(items, { key = choice[1], label = choice[2], detail = choice[3] and from_attn.read.timeLabel(later(menu.opened, choice[3])) })
 	end
 	if not waits then
 		table.insert(items, { separator = true })
@@ -1542,7 +1542,7 @@ return {
 	render = function()
 		local by_role, present, total, active, prefix, working, snoozed = role_state()
 		local turn_section = prefix .. groups.TURN
-		if not on_desktop(kept.read) then
+		if not on_desktop(from_attn.read) then
 			local waiting, held, more = agents:count(turn_section), held_agent_sections(prefix), 0
 			for _, section in held do
 				more += agents:count(section)

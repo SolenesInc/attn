@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,12 +48,12 @@ title = "Feed"
 [data.inbox]
 
 [data.notes]
-keep = true
-by   = ["person", "agent"]
+saved = true
+allow = ["person", "agent"]
 
 [program.adapter]
-run   = ["./adapter"]
-start = "always"
+run  = ["./adapter"]
+when = "always"
 `
 
 func newFeedModule(t *testing.T, w *world, cli *client.Client) (ctl string) {
@@ -209,8 +210,8 @@ func TestAModuleProgramRunsWithNoScreenIsRestartedParkedAndStaysStoppedAcrossRes
 	testworld.AwaitSince(app, mark, protocol.EventNotificationsUpdated, func(m protocol.NotificationsUpdatedMessage) bool {
 		return strings.Contains(protocol.Deref(m.CriticalTitle), "adapter of feed")
 	})
-	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateParked || got.Pid != nil {
-		t.Fatalf("after crashing at every start module programs shows %+v, want parked", got)
+	if got := feedProgram(t, cli); got.State != protocol.ModuleProgramStateCrashed || got.Pid != nil {
+		t.Fatalf("after crashing at every start module programs shows %+v, want crashed", got)
 	}
 
 	if err := os.Remove(filepath.Join(ctl, "crash")); err != nil {
@@ -315,7 +316,7 @@ func TestAProgramThatRunsEverySoOftenRunsAgainAfterItsInterval(t *testing.T) {
 	ctl := newFeedModule(t, w, cli)
 	folder := protocol.Deref(runModule[protocol.ModuleResult](t, cli, "module edit", command.ModuleEditArgs{Module: "feed"}).Module.Folder)
 	writeModuleFiles(t, folder, map[string]string{
-		"module.toml": strings.Replace(feedManifest, `start = "always"`, `every = "1m"`, 1),
+		"module.toml": strings.Replace(feedManifest, `when = "always"`, `every = "1m"`, 1),
 		"adapter":     fmt.Sprintf("#!/bin/sh\necho $$ >> %q/pids\nprintf '{\"put\":[\"inbox\",\"pid\"],\"value\":%%s}\\n' \"$$\"\n", ctl),
 	})
 	runModule[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
@@ -366,8 +367,8 @@ cat >/dev/null
 	if want := fmt.Sprintf("a line longer than %d bytes, so attn ends the program", daemon.ModuleProgramLineMax); !strings.Contains(string(log), want) {
 		t.Fatalf("the program's log reads %q, want it to say %q", log, want)
 	}
-	for _, path := range []string{"inbox/big", "inbox/after"} {
-		if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: path}); got.Value != nil {
+	for _, path := range []string{`["inbox","big"]`, `["inbox","after"]`} {
+		if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(path)}); got.Value != nil {
 			t.Fatalf("%s holds %d bytes after a line over the cap, want nothing: attn read nothing past it", path, len(fmt.Sprint(got.Value)))
 		}
 	}
@@ -391,8 +392,8 @@ func TestWhatAProgramPutsAfterItIsStoppedCountsUntilItExits(t *testing.T) {
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/last" && m.Changes[0].Value == "stopped while sending"
 	})
-	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/last"}); got.Value != "stopped while sending" {
-		t.Fatalf("module data get feed inbox/last = %v, want what the program put as it stopped", got.Value)
+	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","last"]`)}); got.Value != "stopped while sending" {
+		t.Fatalf("module data get feed [\"inbox\",\"last\"] = %v, want what the program put as it stopped", got.Value)
 	}
 }
 
@@ -405,7 +406,7 @@ func setProgram(app *testworld.Peer, running bool) protocol.ModuleProgramSetResu
 
 func programFiles(t *testing.T, cli *client.Client) string {
 	t.Helper()
-	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/files"})
+	got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","files"]`)})
 	files, _ := got.Value.(string)
 	return files
 }
@@ -418,10 +419,10 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 	newFeedModule(t, w, cli)
 	put := func(session protocol.SessionID, path, value string) error {
 		var out protocol.ModuleDataChangeResult
-		return cli.RunCommand("module data put", session, command.ModuleDataPutArgs{Module: "feed", Path: path, Value: value}, &out)
+		return cli.RunCommand("module data put", session, command.ModuleDataPutArgs{Module: "feed", Path: json.RawMessage(path), Value: value}, &out)
 	}
 	mark := len(app.Log())
-	if err := put("", "inbox/chats/12", `{"title": "Ada", "messages": {"880": "hi"}}`); err != nil {
+	if err := put("", `["inbox","chats","12"]`, `{"title": "Ada", "messages": {"880": "hi"}}`); err != nil {
 		t.Fatal(err)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
@@ -436,21 +437,21 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 			t.Fatalf("the program's one put sent the whole inbox to the app: %s", raw)
 		}
 	}
-	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/chats"}); fmt.Sprint(got.Value) != "map[12:map[messages:map[880:hi] title:Ada]]" {
+	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","chats"]`)}); fmt.Sprint(got.Value) != "map[12:map[messages:map[880:hi] title:Ada]]" {
 		t.Fatalf("module data get feed inbox/chats = %v, want the chat the person put", got.Value)
 	}
-	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox/pid"}); pidOf(app, got.Value) != pid {
+	if got := runModule[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox","pid"]`)}); pidOf(app, got.Value) != pid {
 		t.Fatalf("module data get feed inbox/pid = %v, want the program's pid %d", got.Value, pid)
 	}
 
-	if code, message := docRefusal(put("s1", "inbox/chats/13", `"x"`)); code != "not_allowed" || !strings.Contains(message, "agent") {
+	if code, message := docRefusal(put("s1", `["inbox","chats","13"]`, `"x"`)); code != "not_allowed" || !strings.Contains(message, "agent") {
 		t.Fatalf("an agent writing inbox, which only the person may write = %s %q, want not_allowed naming the agent", code, message)
 	}
-	if code, _ := docRefusal(put("", "outbox/x", `1`)); code != "not_declared" {
+	if code, _ := docRefusal(put("", `["outbox","x"]`, `1`)); code != "not_declared" {
 		t.Fatalf("a put to undeclared data = %s, want not_declared", code)
 	}
 	mark = len(app.Log())
-	if err := put("s1", "notes/today", `"call Ada"`); err != nil {
+	if err := put("s1", `["notes","today"]`, `"call Ada"`); err != nil {
 		t.Fatalf("an agent writing notes, which names agents: %v", err)
 	}
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
@@ -462,9 +463,9 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 	app, cli = w.App(), w.Client()
 	connected := testworld.AwaitSince(app, 0, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool { return m.Module == "feed" })
 	if len(connected.Changes) != 1 || strings.Join(connected.Changes[0].Path, "/") != "notes" || fmt.Sprint(connected.Changes[0].Value) != "map[today:call Ada]" {
-		t.Fatalf("after a restart the app received %+v, want the saved notes alone and no inbox, which is not kept", connected.Changes)
+		t.Fatalf("after a restart the app received %+v, want the saved notes alone and no inbox, which is not saved", connected.Changes)
 	}
-	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "notes/today"}); got.Value != "call Ada" {
+	if got := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["notes","today"]`)}); got.Value != "call Ada" {
 		t.Fatalf("module data get feed notes/today after a restart = %v, want the saved value", got.Value)
 	}
 	folder := protocol.Deref(asPerson[protocol.ModuleShowResult](t, cli, "module show", command.ModuleShowArgs{Module: "feed"}).Module.Folder)
@@ -474,7 +475,7 @@ func TestAProgramsPutReachesTheAppAsOneChangeAndSavedDataSurvivesARestart(t *tes
 	}
 
 	mark = len(app.Log())
-	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "[data.notes]\nkeep = true\nby   = [\"person\", \"agent\"]\n", "", 1)})
+	writeModuleFiles(t, folder, map[string]string{"module.toml": strings.Replace(feedManifest, "[data.notes]\nsaved = true\nallow = [\"person\", \"agent\"]\n", "", 1)})
 	asPerson[protocol.ModuleApplyResult](t, cli, "module apply", command.ModuleApplyArgs{Module: "feed"})
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
 		return len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "notes" && m.Changes[0].Value == nil
@@ -507,7 +508,7 @@ cat >/dev/null
 
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "feed", Program: "adapter"})
 	for {
-		inbox, _ := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: "inbox"}).Value.(map[string]any)
+		inbox, _ := asPerson[protocol.ModuleDataResult](t, cli, "module data get", command.ModuleDataGetArgs{Module: "feed", Path: json.RawMessage(`["inbox"]`)}).Value.(map[string]any)
 		if inbox["done"] == true {
 			if chats, _ := inbox["chats"].(map[string]any); len(chats) != chatsPut {
 				t.Fatalf("module data get feed inbox holds %d chats after the program's last put, want %d", len(chats), chatsPut)
@@ -538,12 +539,12 @@ place  = "tile"
 [data.inbox]
 
 [program.one]
-run   = ["./adapter"]
-start = "always"
+run  = ["./adapter"]
+when = "always"
 
 [program.two]
-run   = ["./adapter"]
-start = "always"
+run  = ["./adapter"]
+when = "always"
 `
 
 func newPairModule(t *testing.T, cli *client.Client) string {
@@ -613,7 +614,7 @@ func TestModulesLeaveProgramsRunningWhenAScreenChangesAndStopOnlyTheProgramWhose
 	}
 
 	mark := len(app.Log())
-	applyPair(t, cli, folder, map[string]string{"module.toml": strings.Replace(pairManifest, "[program.two]\nrun   = [\"./adapter\"]", "[program.two]\nrun   = [\"./adapter\", \"--quiet\"]", 1)})
+	applyPair(t, cli, folder, map[string]string{"module.toml": strings.Replace(pairManifest, "[program.two]\nrun  = [\"./adapter\"]", "[program.two]\nrun  = [\"./adapter\", \"--quiet\"]", 1)})
 	awaitProgramEnded(app, mark, "two")
 	listed := pairPrograms(t, cli)
 	if one := listed["one"]; one.State != protocol.ModuleProgramStateRunning || protocol.Deref(one.Pid) != pids["one"] {

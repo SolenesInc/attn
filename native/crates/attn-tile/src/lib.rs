@@ -6,18 +6,17 @@ mod doors;
 mod fences;
 mod fields;
 mod host;
-pub mod kept;
 mod kinds;
 pub mod module;
 mod nodes;
 pub mod order;
 mod pictures;
 pub mod screen;
+pub mod store;
 mod surface;
 mod times;
 pub mod timing;
 
-pub use doors::{DATA_PUT, DATA_REMOVE};
 pub use fields::{Fields, FieldsOf, PastesOf};
 pub use host::{
     Ask, Asked, Called, Follow, Given, Outcome, Report, Scripts, Stats, drags, names, part_key,

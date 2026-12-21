@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Kanban module's program: it keeps the board's cards in the module's kept data, holds the
+"""The Kanban module's program: it keeps the board's cards in the module's saved data, holds the
 board's rules, and draws the board as a surface that attn draws."""
 
 import datetime
@@ -308,14 +308,14 @@ def run(command, args):
 
 
 def answer(line):
-    if "call" in line:
+    if "run" in line:
         try:
             run(line["command"], line.get("args") or {})
             draw()
-            say({"done": line["call"], "outcome": "ok"})
+            say({"run": line["run"], "outcome": "ok"})
         except Refused as why:
             draw()
-            say({"done": line["call"], "outcome": "refused", "reason": str(why)})
+            say({"run": line["run"], "outcome": "refused", "reason": str(why)})
     elif "refused" in line:
         print(f"attn refused: {line['refused']}", file=sys.stderr, flush=True)
 

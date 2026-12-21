@@ -591,6 +591,9 @@ fn positional_values(
                 )));
             };
             Json::from(number)
+        } else if arg.value == Value::Json && arg.source == Source::Given {
+            serde_json::from_str(raw)
+                .map_err(|error| ParseStop::Usage(format!("{} is not JSON: {error}", arg.name)))?
         } else {
             Json::from(raw.clone())
         };

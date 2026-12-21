@@ -1,6 +1,7 @@
 --!strict
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
+local from_attn = store.of("attn")
 local attn = require("@attn/attn")
 
 local rules = require("./rules")
@@ -17,8 +18,8 @@ local function open(id: string)
 end
 
 local function row(s, read, at)
-	local here = read.item("attn.placements", s.id)
-	local desktop = here and read.item("attn.desktops", here.desktop)
+	local here = read.value("placements", s.id)
+	local desktop = here and read.value("desktops", here.desktop)
 	local name = rules.name_of(s, read)
 	local parts = {
 		marks.dot(s),
@@ -41,7 +42,7 @@ local function row(s, read, at)
 	}, parts)
 end
 
-local turns = kept.list("attn.sessions", {
+local turns = from_attn.list("sessions", {
 	order = function(s, read)
 		if rules.band(s, read) ~= "turn" then
 			return nil
@@ -51,7 +52,7 @@ local turns = kept.list("attn.sessions", {
 	row = row,
 })
 
-local desktops = kept.list("attn.desktops", {
+local desktops = from_attn.list("desktops", {
 	order = function(d, read)
 		if d.home or not d.slot or d.slot <= 0 then
 			return nil
@@ -87,10 +88,10 @@ end
 return {
 	render = function()
 		local owed = turns:items("owed")
-		local waiting, unreachable = rules.owed(owed, kept.read)
+		local waiting, unreachable = rules.owed(owed, from_attn.read)
 		local on: { [string]: number } = {}
 		for _, s in owed do
-			local here = kept.read.item("attn.placements", s.id)
+			local here = from_attn.read.value("placements", s.id)
 			if here then
 				on[here.desktop] = (on[here.desktop] or 0) + 1
 			end
@@ -105,7 +106,7 @@ return {
 		local count = if #counts > 0 then table.concat(counts, " · ") else "Nothing owed"
 		local crumbs = {}
 		for i = 1, math.min(3, #owed) do
-			table.insert(crumbs, rules.name_of(owed[i], kept.read))
+			table.insert(crumbs, rules.name_of(owed[i], from_attn.read))
 		end
 		local trail = if #crumbs > 0 then "· " .. table.concat(crumbs, " › ") else ""
 		if #owed > 3 then

@@ -6,8 +6,8 @@ script = "tasks.luau"
 place  = "tile"
 
 [data.todo]
-keep = true
-by   = ["person", "agent"]
+saved = true
+allow = ["person", "agent"]
 
 [data.done]
-keep = true
+saved = true

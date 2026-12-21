@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -289,7 +288,7 @@ func (c programChange) change() (modules.Change, error) {
 	case c.Put != nil && c.Remove == nil:
 		value, err := modules.DecodeValue(c.Value)
 		if err != nil {
-			return modules.Change{}, fmt.Errorf("put %s: %w", strings.Join(c.Put, "/"), err)
+			return modules.Change{}, fmt.Errorf("put %s: %w", modules.FormatPath(c.Put), err)
 		}
 		return modules.Change{Path: c.Put, Value: value}, nil
 	case c.Remove != nil && c.Put == nil:
@@ -301,7 +300,7 @@ func (c programChange) change() (modules.Change, error) {
 type programLine struct {
 	programChange
 	Changes []programChange   `json:"changes"`
-	Done    string            `json:"done"`
+	Run     string            `json:"run"`
 	Outcome string            `json:"outcome"`
 	Reason  string            `json:"reason"`
 	Get     []string          `json:"get"`
@@ -317,8 +316,8 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		p.complain("a line that is not a JSON object: %v", err)
 		return
 	}
-	if line.Done != "" {
-		d.programAnswered(p, line.Done, line.Outcome, line.Reason)
+	if line.Run != "" {
+		d.programAnswered(p, line.Run, line.Outcome, line.Reason)
 		return
 	}
 	if line.Get != nil {
@@ -347,7 +346,7 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		return
 	}
 	if line.Put == nil && line.Remove == nil {
-		p.complain("a line with no one put, remove, changes or done: %s", raw)
+		p.complain("a line with no one put, remove, changes or run: %s", raw)
 		return
 	}
 	change, err := line.change()
@@ -355,7 +354,7 @@ func (d *Daemon) programSaid(p *programProcess, raw []byte) {
 		p.complain("%v", err)
 		return
 	}
-	d.programChanges(p, strings.Join(change.Path, "/"), []modules.Change{change})
+	d.programChanges(p, modules.FormatPath(change.Path), []modules.Change{change})
 }
 
 // programChanges writes a program's changes to its module's data as one: all apply, with one
@@ -884,7 +883,7 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 			supervise.PhaseStarting:  protocol.ModuleProgramStateStarting,
 			supervise.PhaseConnected: protocol.ModuleProgramStateRunning,
 			supervise.PhaseBackoff:   protocol.ModuleProgramStateBackoff,
-			supervise.PhaseParked:    protocol.ModuleProgramStateParked,
+			supervise.PhaseParked:    protocol.ModuleProgramStateCrashed,
 			supervise.PhaseStopped:   protocol.ModuleProgramStateStopped,
 		}[snapshot.Phase]
 		if listing.State == "" {
@@ -905,7 +904,7 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 var screenProgramStatus = map[protocol.ModuleProgramState]protocol.ModuleProgramStatus{
 	protocol.ModuleProgramStateStopped: protocol.ModuleProgramStatusStopped,
 	protocol.ModuleProgramStateChanged: protocol.ModuleProgramStatusChanged,
-	protocol.ModuleProgramStateParked:  protocol.ModuleProgramStatusCrashed,
+	protocol.ModuleProgramStateCrashed: protocol.ModuleProgramStatusCrashed,
 }
 
 func (d *Daemon) moduleProgramsEvent(profile string, source modules.Source) protocol.ModuleProgramsEvent {

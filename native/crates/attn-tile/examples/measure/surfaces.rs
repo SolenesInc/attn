@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use attn_tile::Data;
-use attn_tile::kept::Change;
+use attn_tile::store::Change;
 use rune::{App, AppSpec, Cx, El, Env, Runtime, col};
 use rune_luau::{Script, ScriptOptions, Sources};
 
@@ -25,7 +25,7 @@ const RUST: &str = r#"
 local ui = require("@rune/ui")
 return {
 	render = function()
-		return ui.col({ grow = 1 }, { ui.surface({ from = "kanban.board" }) })
+		return ui.col({ grow = 1 }, { ui.surface({ from = "board" }) })
 	end,
 }
 "#;
@@ -225,7 +225,7 @@ enum Drawn {
 impl Drawn {
     fn rust() -> Drawn {
         Drawn::Tile(Box::new(Window::screens(
-            &[("board", RUST)],
+            &[("kanban", RUST)],
             SIZE,
             |world| world.scripts.show_surfaces(true),
         )))
@@ -284,7 +284,7 @@ impl Drawn {
     /// The script time spent so far, in ms.
     fn script_ms(&self) -> f64 {
         match self {
-            Drawn::Tile(window) => window.stats("board").script_ms,
+            Drawn::Tile(window) => window.stats("kanban").script_ms,
             Drawn::Luau(_, script) => script.metrics().vm_time.as_secs_f64() * 1e3,
         }
     }
@@ -292,7 +292,7 @@ impl Drawn {
     fn stopped(&mut self) -> Option<String> {
         match self {
             Drawn::Tile(window) => {
-                let mut problem = window.stats("board").stopped;
+                let mut problem = window.stats("kanban").stopped;
                 window.update(|world| {
                     let reports = world.scripts.reports();
                     problem = problem
@@ -568,7 +568,7 @@ fn run(walk: &'static str, open: fn() -> Drawn, case: Case, reps: usize) -> Line
 pub fn surfaces(reps: usize) {
     let machine = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
     println!(
-        "\n## A surface of 4,000 nodes, drawn\n\n{machine}. {reps} reps a case. A board of {COLUMNS} columns marked `list` and {CARDS} cards, each a card, a check, a text, a badge and a date, and one md node, in a {} x {} window. Each sample is CPU time of the drawing thread in ms. Walk: applying the change to kept data plus the screen's script entries, which hold the walk (what the 1 ms limit for one changed node of a 4,000-node surface applies to). Frame: the whole step, the walk with Rune's commit, layout and paint lists of the rows in view. Layout nodes: what the last frame laid out.\n",
+        "\n## A surface of 4,000 nodes, drawn\n\n{machine}. {reps} reps a case. A board of {COLUMNS} columns marked `list` and {CARDS} cards, each a card, a check, a text, a badge and a date, and one md node, in a {} x {} window. Each sample is CPU time of the drawing thread in ms. Walk: applying the change to module data plus the screen's script entries, which hold the walk (what the 1 ms limit for one changed node of a 4,000-node surface applies to). Frame: the whole step, the walk with Rune's commit, layout and paint lists of the rows in view. Layout nodes: what the last frame laid out.\n",
         SIZE.0, SIZE.1
     );
     println!(

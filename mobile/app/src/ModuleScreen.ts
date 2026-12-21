@@ -81,6 +81,7 @@ export const ModuleScreen = Native.component({
               .key(`${shown.module.name}/${shown.module.version}/${shown.screen.name}`)
               .prop('testID', 'module-screen')
               .prop('instance', moduleInstance(pairingId))
+              .prop('moduleName', shown.module.name)
               .prop('moduleEntry', shown.screen.script)
               .prop('moduleFiles', JSON.stringify(shown.module.files))
               .style({ flex: 1 })

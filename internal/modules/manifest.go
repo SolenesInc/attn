@@ -68,9 +68,9 @@ type Screen struct {
 }
 
 type Data struct {
-	Name string
-	Keep bool
-	By   []Caller
+	Name  string
+	Saved bool
+	Allow []Caller
 }
 
 type Program struct {
@@ -84,7 +84,7 @@ type Program struct {
 type Command struct {
 	Name    string
 	Effect  Effect
-	By      []Caller
+	Allow   []Caller
 	Program string
 }
 
@@ -127,19 +127,19 @@ type rawScreen struct {
 }
 
 type rawData struct {
-	Keep bool     `toml:"keep"`
-	By   []string `toml:"by"`
+	Saved bool     `toml:"saved"`
+	Allow []string `toml:"allow"`
 }
 
 type rawProgram struct {
 	Run   []string `toml:"run"`
-	Start string   `toml:"start"`
+	When  string   `toml:"when"`
 	Every string   `toml:"every"`
 }
 
 type rawCommand struct {
 	Effect  string   `toml:"effect"`
-	By      []string `toml:"by"`
+	Allow   []string `toml:"allow"`
 	Program string   `toml:"program"`
 }
 
@@ -147,7 +147,7 @@ var namePattern = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompi
 
 func ValidName(name string) bool { return namePattern().MatchString(name) }
 
-// ReservedName is the root of attn's own data in every screen's kept data, beside each module's
+// ReservedName is the root of attn's own data in every screen's store, beside each module's
 // own data under the module's name, so no module takes it.
 const ReservedName = "attn"
 
@@ -220,10 +220,10 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 	for _, key := range sortedKeys(raw.Data) {
 		data, at := raw.Data[key], "data."+key
 		problems = append(problems, badKey(at, key)...)
-		parsed := Data{Name: key, Keep: data.Keep, By: []Caller{CallerPerson}}
-		if data.By != nil {
-			by, bad := parseCallers(at, data.By)
-			parsed.By, problems = by, append(problems, bad...)
+		parsed := Data{Name: key, Saved: data.Saved, Allow: []Caller{CallerPerson}}
+		if data.Allow != nil {
+			allow, bad := parseCallers(at, data.Allow)
+			parsed.Allow, problems = allow, append(problems, bad...)
 		}
 		m.Data = append(m.Data, parsed)
 	}
@@ -234,18 +234,18 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		if len(program.Run) == 0 || strings.TrimSpace(program.Run[0]) == "" {
 			problems = append(problems, at+": run is required, as the command and its arguments")
 		}
-		start, every := strings.TrimSpace(program.Start), strings.TrimSpace(program.Every)
+		when, every := strings.TrimSpace(program.When), strings.TrimSpace(program.Every)
 		switch {
-		case start != "" && every != "":
-			problems = append(problems, at+": give start or every, not both")
-		case start == "always":
+		case when != "" && every != "":
+			problems = append(problems, at+": give when or every, not both")
+		case when == "always":
 			parsed.Always = true
-		case start == "on-call":
+		case when == "on-call":
 			parsed.OnCall = true
-		case start != "":
-			problems = append(problems, fmt.Sprintf("%s: start %q is not always or on-call", at, program.Start))
+		case when != "":
+			problems = append(problems, fmt.Sprintf("%s: when %q is not always or on-call", at, program.When))
 		case every == "":
-			problems = append(problems, at+": give start = \"always\", start = \"on-call\" or every, such as every = \"1m\"")
+			problems = append(problems, at+": give when = \"always\", when = \"on-call\" or every, such as every = \"1m\"")
 		default:
 			interval, err := time.ParseDuration(every)
 			if err != nil || interval <= 0 {
@@ -264,11 +264,11 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		default:
 			problems = append(problems, fmt.Sprintf("%s: effect %q is not read, record or act", at, command.Effect))
 		}
-		if len(command.By) == 0 {
-			problems = append(problems, at+": by is required, such as by = [\"person\"]")
+		if len(command.Allow) == 0 {
+			problems = append(problems, at+": allow is required, such as allow = [\"person\"]")
 		}
-		by, bad := parseCallers(at, command.By)
-		parsed.By, problems = by, append(problems, bad...)
+		allow, bad := parseCallers(at, command.Allow)
+		parsed.Allow, problems = allow, append(problems, bad...)
 		if parsed.Program != "" && raw.Program[parsed.Program].Run == nil {
 			problems = append(problems, fmt.Sprintf("%s: program %q is not declared", at, parsed.Program))
 		}
@@ -281,12 +281,12 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 }
 
 func parseCallers(at string, raw []string) (callers []Caller, problems []string) {
-	for _, by := range raw {
-		switch caller := Caller(strings.TrimSpace(by)); caller {
+	for _, allow := range raw {
+		switch caller := Caller(strings.TrimSpace(allow)); caller {
 		case CallerPerson, CallerAgent:
 			callers = append(callers, caller)
 		default:
-			problems = append(problems, fmt.Sprintf("%s: by %q is not person or agent", at, by))
+			problems = append(problems, fmt.Sprintf("%s: allow %q is not person or agent", at, allow))
 		}
 	}
 	return callers, problems
@@ -323,7 +323,7 @@ func (m Manifest) refuseCallsToTimedPrograms() error {
 	var problems []string
 	for _, command := range m.Commands {
 		if program, ok := m.ProgramNamed(command.Program); ok && program.Every > 0 {
-			problems = append(problems, fmt.Sprintf("command.%s: program %q runs every %s and takes no calls; give it start = \"on-call\" to start it for each call, or start = \"always\"", command.Name, program.Name, program.Every))
+			problems = append(problems, fmt.Sprintf("command.%s: program %q runs every %s and takes no calls; give it when = \"on-call\" to start it for each call, or when = \"always\"", command.Name, program.Name, program.Every))
 		}
 	}
 	if len(problems) > 0 {

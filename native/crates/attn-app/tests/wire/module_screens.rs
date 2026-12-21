@@ -17,7 +17,7 @@ use super::sidebar::session;
 
 const NOTES: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local attn = require("@attn/attn")
 local menu_for: string? = nil
 local pasted = "nothing pasted"
@@ -33,7 +33,7 @@ local function onPaste(e)
 	local result = attn.run("attach", { src = e.src })
 	ran = result.outcome .. (if result.reason then " (" .. result.reason .. ")" else "")
 end
-local agents = kept.list("attn.sessions", {
+local agents = store.of("attn").list("sessions", {
 	order = function(s, read)
 		return { "all", s.id }
 	end,
@@ -1022,22 +1022,22 @@ fn a_field_that_lost_the_keyboard_as_it_left_the_screen_does_not_take_it_back_wh
 /// one its render reads after that list, and counts its draws.
 const WATCH: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
+local store = require("@attn/store")
 local draws = 0
-local items = kept.list("watch.items", {
+local items = store.list("items", {
 	order = function(item, read)
 		return { "all", item.name }
 	end,
 	row = function(item, read, at)
-		return ui.text(`{item.name} {read.value("watch", "status", "other") or ""}`, { key = "KEY.item." .. at.key, h = 20 })
+		return ui.text(`{item.name} {read.value("status", "other") or ""}`, { key = "KEY.item." .. at.key, h = 20 })
 	end,
 })
 return {
 	render = function()
 		draws += 1
-		local said = kept.read.value("watch", "status", "said") or "nothing"
+		local said = store.read.value("status", "said") or "nothing"
 		local list = ui.list({ key = "KEY.items", from = items, scrollY = false })
-		local mac = kept.read.value("watch", "mac")
+		local mac = store.read.value("mac")
 		local cpu = if mac then mac.cpu else "?"
 		return ui.col({ gap = 4 }, {
 			ui.text(`KEY {said} cpu {cpu}`, { key = "KEY.said" }),
@@ -1256,8 +1256,8 @@ fn a_module_command_s_outcome_names_its_run_whether_the_home_answered_or_the_con
 
 const PROGRAMS: &str = r#"
 local ui = require("@rune/ui")
-local kept = require("@attn/kept")
-local programs = kept.list("attn.programs", {
+local store = require("@attn/store")
+local programs = store.of("attn").list("programs", {
 	order = function(p, read)
 		return { "all", p.module, p.program }
 	end,

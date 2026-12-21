@@ -12,11 +12,11 @@ local BUILTIN_ROLE = { orchestrator = "orchestrators", builder = "builders", pat
 local LIVE = { launching = true, working = true, scheduled = true, recoverable = true }
 
 local function setting(read, name: string): boolean
-	return read.value("attn", "settings", name) == "true"
+	return read.value("settings", name) == "true"
 end
 
 local function offline(s, read): boolean
-	local machine = read.item("attn.machines", s.host or "local")
+	local machine = read.value("machines", s.host or "local")
 	return machine ~= nil and machine.reachable == false
 end
 
@@ -28,13 +28,13 @@ local function crew(s): boolean
 	return (s.crew_member or "") ~= ""
 end
 
-local function on_screen(s, read): boolean
-	local shown = read.item("attn.shown", s.id)
-	return shown ~= nil and shown.on_screen == true
+local function active(s, read): boolean
+	local shown = read.value("shown", s.id)
+	return shown ~= nil and shown.active == true
 end
 
 local function asks(s, read): number
-	local open = read.item("attn.asks", s.id)
+	local open = read.value("open_asks", s.id)
 	return if open then open.open else 0
 end
 
@@ -43,7 +43,7 @@ local function needs_you(s, read): boolean
 end
 
 local function band(s, read): string?
-	local here = read.item("attn.placements", s.id)
+	local here = read.value("placements", s.id)
 	if s.command_terminal or (s.bot or "") ~= "" or not (here or (s.hidden and setting(read, "queue_mode_enabled") and setting(read, "queue_show_hidden_sessions"))) then
 		return nil
 	end
@@ -51,7 +51,7 @@ local function band(s, read): string?
 	if crew(s) and not setting(read, "queue_crew_enabled") then
 		return if s.automations_queue then nil elseif resting then "snoozed" else "working"
 	end
-	local parent = here and s.parent_session_id and read.item("attn.placements", s.parent_session_id)
+	local parent = here and s.parent_session_id and read.value("placements", s.parent_session_id)
 	if parent and parent.desktop == here.desktop then
 		return nil
 	elseif s.automations_queue then
@@ -68,7 +68,7 @@ local function run_phase(s, read): number
 	if run_needs_you(s, read) or (not snoozed(s, read) and asks(s, read) > 0) then
 		return 0
 	end
-	return if LIVE[s.state] or (offline(s, read) and s.turn_owed) then 1 elseif on_screen(s, read) then 2 else 3
+	return if LIVE[s.state] or (offline(s, read) and s.turn_owed) then 1 elseif active(s, read) then 2 else 3
 end
 
 local function sort(s, read): { any }
@@ -84,8 +84,8 @@ local function sort(s, read): { any }
 		end)
 		return { phase, if phase == 0 then s.turn_opened_at or "~" elseif phase == 3 then newest_first else "", s.id }
 	end
-	local here = read.item("attn.placements", s.id)
-	local desktop = here and read.item("attn.desktops", here.desktop)
+	local here = read.value("placements", s.id)
+	local desktop = here and read.value("desktops", here.desktop)
 	return { 1, if desktop then desktop.order_key else "~", if here then here.order else 0, s.id }
 end
 
@@ -102,7 +102,7 @@ local function role(s): string
 end
 
 local function harness(s, read): string
-	local known = read.item("attn.harnesses", s.agent)
+	local known = read.value("harnesses", s.agent)
 	return if known then known.name else s.agent
 end
 
@@ -143,7 +143,7 @@ local function controls(s, read)
 end
 
 local function settling(s, read): string?
-	if read.item("attn.shown", s.id) then
+	if read.value("shown", s.id) then
 		return nil
 	elseif (s.auto_settle_fires_at or "") ~= "" then
 		return if offline(s, read) then "held" else "counting"
@@ -152,7 +152,7 @@ local function settling(s, read): string?
 end
 
 local function chief(read): string?
-	for member, it in read.value("attn", "crew") or {} do
+	for member, it in read.value("crew") or {} do
 		if it.chief then
 			return member
 		end
@@ -182,7 +182,7 @@ local function owed(turns: { any }, read): (number, number)
 end
 
 return {
-	ROLES = ROLES, setting = setting, offline = offline, on_screen = on_screen, asks = asks,
+	ROLES = ROLES, setting = setting, offline = offline, active = active, asks = asks,
 	needs_you = needs_you, band = band, sort = sort, finished = finished, run_needs_you = run_needs_you, role = role,
 	harness = harness, name_of = name_of, age = age, controls = controls, settling = settling, chief = chief,
 	member_of = member_of, bell = bell, owed = owed, party_dispatched = party_dispatched,

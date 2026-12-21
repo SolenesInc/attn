@@ -326,9 +326,10 @@ local said = "nothing run"
 local URL = "https://example.test/glance"
 local RUNS = {
 	{ "tile", { url = URL, where = "tile" } },
-	{ "default", { url = URL, where = "default" } },
+	{ "system", { url = URL, where = "system" } },
 	{ "usual", { url = URL } },
 	{ "script", { url = "javascript:alert(1)" } },
+	{ "retired", { url = URL, where = "default" } },
 	{ "nowhere", { url = URL, where = "window" } },
 }
 return {
@@ -368,7 +369,7 @@ fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_th
     assert_eq!(tiles[0]["tile_params"], URL);
     assert!(world.opened_links().is_empty());
 
-    assert_eq!(run(&mut world, "default"), "default: ok");
+    assert_eq!(run(&mut world, "system"), "system: ok");
     assert_eq!(world.opened_links(), [URL]);
 
     assert_eq!(run(&mut world, "usual"), "usual: ok");
@@ -399,7 +400,11 @@ fn a_screen_opens_a_web_address_in_the_browser_tile_the_default_browser_or_as_th
         "script: refused only http and https browser URLs are supported: javascript:alert(1)"
     );
     assert_eq!(
+        run(&mut world, "retired"),
+        "retired: refused where is tile or system, not default"
+    );
+    assert_eq!(
         run(&mut world, "nowhere"),
-        "nowhere: refused where is tile or default, not window"
+        "nowhere: refused where is tile or system, not window"
     );
 }

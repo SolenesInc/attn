@@ -6,7 +6,7 @@ use attn_protocol::{
     ChangeModuleDataMessage, ChangeModuleDataResultEvent, RunModuleCommandMessage,
     RunModuleCommandResultEvent, Session,
 };
-use attn_tile::kept::Change;
+use attn_tile::store::Change;
 use attn_tile::{Called, Data};
 use attn_ui::Tokens;
 use attn_ui::blocks::Reader;
@@ -107,13 +107,20 @@ impl Screen {
                     subject,
                     ..attn_tile::Given::default()
                 };
-                scripts.draw_screen(key, name, entry, &self.files, Some(&pictures), given)
+                scripts.draw_screen(
+                    key,
+                    name,
+                    &self.module,
+                    entry,
+                    &self.files,
+                    Some(&pictures),
+                    given,
+                )
             }
             Draws::Surface(data) => {
                 let pictures =
                     (state.pictures).of_module(&state.facts.profiles.selected, &self.module);
-                let from = format!("{}.{data}", self.module);
-                scripts.draw_surface_screen(key, name, &from, Some(&pictures), t.dark)
+                scripts.draw_surface_screen(key, name, &self.module, data, Some(&pictures), t.dark)
             }
         }
     }
@@ -760,7 +767,7 @@ impl Feed {
                     )
                 })
                 .collect();
-            self.slice("asks", asks, &mut changes);
+            self.slice("open_asks", asks, &mut changes);
         }
         if sessions_moved || at(&facts.garden) != self.garden_at {
             self.garden_at = at(&facts.garden);
@@ -1127,7 +1134,6 @@ fn until_of(until: &str, now_ms: i64) -> Option<String> {
     crate::calendar::ms_of_rfc3339(until).map(|_| until.to_owned())
 }
 
-use attn_tile::{DATA_PUT, DATA_REMOVE};
 const SHOW_SCREEN: &str = "module.showScreen";
 
 pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx) {
@@ -1139,16 +1145,17 @@ pub(crate) fn carry_out(state: &mut State, called: Called<TileKey>, tx: &mut Tx)
         owner,
         command,
         args,
+        write,
         outcome,
     } = called;
+    if let Some(change) = write {
+        return change_data(state, &tile, change, outcome, tx);
+    }
     if owner.as_deref() == Some(crate::surface::OWNER) {
         return crate::surface::act(state, command, &args, outcome, tx);
     }
     if let Some(module) = owner {
         return run_command(state, module, command, &args, outcome, tx);
-    }
-    if command == DATA_PUT || command == DATA_REMOVE {
-        return change_data(state, &tile, &command, &args, outcome, tx);
     }
     if command == SHOW_SCREEN {
         return show_screen(state, &tile, &args, outcome, tx);
@@ -1216,45 +1223,28 @@ fn show_screen(
     }
 }
 
-/// Puts a value into the screen's module's data, or removes one, at the home: `args.path` is the
-/// data's name and a key at each level, separated by slashes, as `attn module data put` takes it.
+/// Puts a value into the screen's module's data, or removes one, at the home.
 fn change_data(
     state: &mut State,
     key: &TileKey,
-    command: &str,
-    args: &Data,
+    change: Change,
     outcome: attn_tile::Outcome,
     tx: &mut Tx,
 ) {
     let Some(module) = module_of(&state.facts, key) else {
-        return outcome.refused(format!(
-            "attn.run(\"{command}\"): the screen's module is gone"
-        ));
+        let name = if change.value.is_some() {
+            "store.put"
+        } else {
+            "store.remove"
+        };
+        return outcome.refused(format!("{name}: the screen's module is gone"));
     };
-    let field = |name: &str| match args {
-        Data::Map(fields) => fields.get(name),
-        _ => None,
-    };
-    let Some(at) = field("path").and_then(Data::as_str) else {
-        return outcome.refused(format!(
-            "attn.run(\"{command}\") needs path, the data's name and a key at each level, such as todo/milk"
-        ));
-    };
-    let value = match (command, field("value")) {
-        (DATA_PUT, Some(value)) => Some(crate::view::value_of(value)),
-        (DATA_PUT, None) => {
-            return outcome.refused(format!(
-                "attn.run(\"{DATA_PUT}\") needs value; to clear a path, run {DATA_REMOVE}"
-            ));
-        }
-        _ => None,
-    };
-    let path = at.trim_matches('/').split('/').map(str::to_owned).collect();
+    let value = change.value.as_ref().map(crate::view::value_of);
     let profile_id = state.facts.profiles.selected.clone();
     state.ask(
         |request_id| ChangeModuleDataMessage {
             module,
-            path,
+            path: change.path,
             profile_id,
             value,
             request_id: Some(request_id),

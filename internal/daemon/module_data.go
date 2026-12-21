@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -44,7 +45,7 @@ func (d *Daemon) changeModuleData(profile string, manifest modules.Manifest, cha
 }
 
 // changeModuleDataWith is the one way a module's data changes. Under one lock it reads the
-// module's data, asks frame for the changes to make, applies them all or none, saves each kept
+// module's data, asks frame for the changes to make, applies them all or none, saves each saved
 // name it changed once, and sends what changed to the profile's apps as one event.
 func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest, frame func(modules.Tree) ([]modules.Change, error)) (bool, error) {
 	if err := d.requireActiveHomeModule(); err != nil {
@@ -60,20 +61,20 @@ func (d *Daemon) changeModuleDataWith(profile string, manifest modules.Manifest,
 	if err != nil {
 		return false, err
 	}
-	kept := map[string]bool{}
+	saved := map[string]bool{}
 	for _, change := range changes {
 		declared, err := manifest.CheckChange(change)
 		if err != nil {
 			return false, err
 		}
-		kept[declared.Name] = declared.Keep
+		saved[declared.Name] = declared.Saved
 	}
 	event := protocol.ModuleDataChangedEvent{Event: protocol.EventModuleDataChanged, ProfileID: profile, Module: manifest.Name}
 	saves := map[string]bool{}
 	for _, change := range changes {
 		if tree.Apply(change) {
 			event.Changes = append(event.Changes, protocol.ModuleDataChange{Path: change.Path, Value: change.Value})
-			saves[change.Path[0]] = kept[change.Path[0]]
+			saves[change.Path[0]] = saved[change.Path[0]]
 		}
 	}
 	if len(event.Changes) == 0 {
@@ -110,12 +111,26 @@ func (d *Daemon) sendModuleData(client *wsClient, profile string, manifest modul
 }
 
 // reconcileModuleData fits the data the home holds to a version that declares other names: a name
-// no longer declared goes, and a kept name newly declared comes back from its file.
+// no longer declared goes, and a saved name newly declared (or loaded for the first time after a
+// broken version is fixed) comes back from its file.
 func (d *Daemon) reconcileModuleData(profile string, manifest modules.Manifest) {
 	d.moduleData.mu.Lock()
 	defer d.moduleData.mu.Unlock()
 	tree, ok := d.moduleData.trees[moduleKey{profile, manifest.Name}]
 	if !ok {
+		loaded, err := d.moduleTreeLocked(profile, manifest)
+		if err != nil {
+			d.logf("module %s: reading its saved data: %v", manifest.Name, err)
+			return
+		}
+		if len(loaded) == 0 {
+			return
+		}
+		event := protocol.ModuleDataChangedEvent{Event: protocol.EventModuleDataChanged, ProfileID: profile, Module: manifest.Name}
+		for _, name := range slices.Sorted(maps.Keys(loaded)) {
+			event.Changes = append(event.Changes, protocol.ModuleDataChange{Path: []string{name}, Value: loaded[name]})
+		}
+		d.toProfileClients(profile, event)
 		return
 	}
 	saved, err := d.modules.LoadSaved(profile, manifest)
@@ -146,8 +161,32 @@ func (d *Daemon) forgetModuleData(profile, module string) {
 	delete(d.moduleData.trees, moduleKey{profile, module})
 }
 
-func dataPath(path string) []string {
-	return strings.Split(strings.Trim(path, "/"), "/")
+func parseDataPath(raw json.RawMessage) ([]string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, command.Refuse(modules.CodeBadPath, "the path must be a JSON list of text, such as [\"todo\",\"milk\"]")
+	}
+	var parts []json.RawMessage
+	if err := json.Unmarshal(trimmed, &parts); err != nil {
+		return nil, command.Refuse(modules.CodeBadPath, "the path must be a JSON list of text, such as [\"todo\",\"milk\"]")
+	}
+	if len(parts) == 0 {
+		return nil, command.Refuse(modules.CodeBadPath, "a path starts with one of the module's data names")
+	}
+	out := make([]string, len(parts))
+	for i, part := range parts {
+		p := bytes.TrimSpace(part)
+		if len(p) == 0 || p[0] != '"' {
+			return nil, command.Refuse(modules.CodeBadPath, "path element %d is not text", i+1)
+		}
+		if err := json.Unmarshal(p, &out[i]); err != nil {
+			return nil, command.Refuse(modules.CodeBadPath, "path element %d is not text", i+1)
+		}
+		if out[i] == "" {
+			return nil, command.Refuse(modules.CodeBadPath, "the path %s has an empty key", modules.FormatPath(out))
+		}
+	}
+	return out, nil
 }
 
 func (d *Daemon) moduleDataTarget(c command.Caller, module string, path []string) (string, modules.Manifest, modules.Change, modules.Data, error) {
@@ -177,7 +216,11 @@ func refuseSurfaceWrite(manifest modules.Manifest, path []string) error {
 }
 
 func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command.ModuleDataGetArgs) (any, error) {
-	profile, manifest, change, _, err := d.moduleDataTarget(c, a.Module, dataPath(a.Path))
+	path, err := parseDataPath(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	profile, manifest, change, _, err := d.moduleDataTarget(c, a.Module, path)
 	if err != nil {
 		return nil, err
 	}
@@ -199,15 +242,23 @@ func (d *Daemon) runModuleDataGet(_ context.Context, c command.Caller, a command
 }
 
 func (d *Daemon) runModuleDataPut(_ context.Context, c command.Caller, a command.ModuleDataPutArgs) (any, error) {
+	path, err := parseDataPath(a.Path)
+	if err != nil {
+		return nil, err
+	}
 	value, err := modules.DecodeValue([]byte(a.Value))
 	if err != nil {
 		return nil, refusedModule(err)
 	}
-	return d.writeModuleData(c, a.Module, dataPath(a.Path), value)
+	return d.writeModuleData(c, a.Module, path, value)
 }
 
 func (d *Daemon) runModuleDataRemove(_ context.Context, c command.Caller, a command.ModuleDataRemoveArgs) (any, error) {
-	return d.writeModuleData(c, a.Module, dataPath(a.Path), nil)
+	path, err := parseDataPath(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	return d.writeModuleData(c, a.Module, path, nil)
 }
 
 // handleChangeModuleData changes a module's data for the person pressing in an app, under the same
@@ -250,8 +301,8 @@ func (d *Daemon) writeModuleData(c command.Caller, module string, path []string,
 	if err := refuseSurfaceWrite(manifest, path); err != nil {
 		return nil, err
 	}
-	if caller := callerKind(c); !slices.Contains(declared.By, caller) {
-		return nil, command.Refuse(modules.CodeNotAllowed, "%s's data %s may be written by %s, and this caller is the %s", module, declared.Name, joinCallers(declared.By), caller)
+	if caller := callerKind(c); !slices.Contains(declared.Allow, caller) {
+		return nil, command.Refuse(modules.CodeNotAllowed, "%s's data %s may be written by %s, and this caller is the %s", module, declared.Name, joinCallers(declared.Allow), caller)
 	}
 	change.Value = value
 	changed, err := d.changeModuleData(profile, manifest, change)

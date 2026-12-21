@@ -10,9 +10,9 @@ use crate::doors::SharedDoors;
 use crate::host;
 use crate::screen::Screen;
 
-/// The problems in the module at `folder` whose screens start from `screens`, paths relative
-/// to the folder: none when every script compiles and every screen starts.
-pub fn check(folder: &Path, screens: &[String]) -> Vec<String> {
+/// The problems in the module named `module` at `folder` whose screens start from `screens`, paths
+/// relative to the folder: none when every script compiles and every screen starts.
+pub fn check(folder: &Path, module: &str, screens: &[String]) -> Vec<String> {
     let sources = match Sources::from_dir(folder) {
         Ok(sources) => sources,
         Err(error) => return vec![format!("reading {}: {error}", folder.display())],
@@ -29,14 +29,14 @@ pub fn check(folder: &Path, screens: &[String]) -> Vec<String> {
     }
     screens
         .iter()
-        .filter_map(|screen| start(&sources, screen).err())
+        .filter_map(|screen| start(&sources, module, screen).err())
         .collect()
 }
 
-fn start(sources: &Sources, screen: &str) -> Result<(), String> {
+fn start(sources: &Sources, module: &str, screen: &str) -> Result<(), String> {
     let doors = SharedDoors::default();
-    let kept = Screen::new(Rc::default(), doors.clone());
-    let options = host::options::<()>(screen, &doors, Some(&kept), None, None);
+    let bound = Screen::new(Rc::default(), doors.clone(), module.to_owned());
+    let options = host::options::<()>(screen, &doors, Some(&bound), None, None);
     let script = Script::with_options(screen, sources.clone().entry(screen), options);
     match script.error() {
         Some(error) => Err(format!("{screen}: {}", host::failed_start(error.summary()))),
