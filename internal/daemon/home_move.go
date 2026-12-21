@@ -36,6 +36,7 @@ import (
 	"github.com/victorarias/attn/internal/outpostssh"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
 )
 
@@ -664,6 +665,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 	if err != nil {
 		return fail(err)
 	}
+	disabledPlugins := d.store.GetSetting(setting.DisabledPlugins.Key)
 	if err := store.BuildMovedOutpost(ctx, snapshot, homemove.StagedMirror(d.dataRoot, id), status.HomeID, from.ID); err != nil {
 		return fail(fmt.Errorf("build this machine's mirror database as an outpost: %w", err))
 	}
@@ -672,7 +674,7 @@ func (d *Daemon) runHomeMove(ctx context.Context, id string, plan homeMovePlan, 
 		return fail(err)
 	}
 	stage := homeMoveStage{
-		Record: homemove.Record{ID: id, Side: homemove.SideTo, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots, Files: files, StoppedRuns: record.StoppedRuns, ClosedChiefs: record.ClosedChiefs,
+		Record: homemove.Record{ID: id, Side: homemove.SideTo, HomeID: status.HomeID, From: from, To: to, Step: homemove.StepStaged, Roots: roots, Files: files, DisabledPlugins: disabledPlugins, StoppedRuns: record.StoppedRuns, ClosedChiefs: record.ClosedChiefs,
 			Enrollment: enrollment.Record{Role: enrollment.RoleHome, HomeID: status.HomeID, HomeDaemonID: peer.DaemonID, MachineID: to.ID}},
 		Home: store.MovedHome{Home: from.ID, Target: to.ID, HomeTransport: plan.transport, HomeHostKey: hostKey, HomeDaemonID: from.DaemonID, Remaps: plan.remaps, HomeDir: self.Home},
 	}

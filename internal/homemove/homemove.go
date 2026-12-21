@@ -18,6 +18,7 @@ import (
 	"github.com/victorarias/attn/internal/crashpoint"
 	"github.com/victorarias/attn/internal/enrollment"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 const DirName = "home-move"
@@ -61,25 +62,27 @@ type File struct {
 }
 
 type Record struct {
-	ID             string              `json:"id"`
-	Side           Side                `json:"side"`
-	HomeID         string              `json:"home_id"`
-	From           Machine             `json:"from"`
-	To             Machine             `json:"to"`
-	Step           Step                `json:"step"`
-	Enrollment     enrollment.Record   `json:"enrollment"`
-	Roots          []string            `json:"roots,omitempty"`
-	Files          []File              `json:"files,omitempty"`
-	Displaced      []string            `json:"displaced"`
-	Notebook       []Remap             `json:"notebook,omitempty"`
-	Paths          []protocol.HomePath `json:"paths,omitempty"`
-	TargetReturned bool                `json:"target_returned,omitempty"`
-	StoppedRuns    []StoppedRun        `json:"stopped_runs,omitempty"`
-	ClosedChiefs   []string            `json:"closed_chiefs,omitempty"`
-	Settled        bool                `json:"settled,omitempty"`
-	Error          string              `json:"error,omitempty"`
-	StartedAt      string              `json:"started_at"`
-	UpdatedAt      string              `json:"updated_at"`
+	ID                       string              `json:"id"`
+	Side                     Side                `json:"side"`
+	HomeID                   string              `json:"home_id"`
+	From                     Machine             `json:"from"`
+	To                       Machine             `json:"to"`
+	Step                     Step                `json:"step"`
+	Enrollment               enrollment.Record   `json:"enrollment"`
+	Roots                    []string            `json:"roots,omitempty"`
+	Files                    []File              `json:"files,omitempty"`
+	Displaced                []string            `json:"displaced"`
+	DisabledPlugins          string              `json:"disabled_plugins,omitempty"`
+	DisplacedDisabledPlugins *string             `json:"displaced_disabled_plugins,omitempty"`
+	Notebook                 []Remap             `json:"notebook,omitempty"`
+	Paths                    []protocol.HomePath `json:"paths,omitempty"`
+	TargetReturned           bool                `json:"target_returned,omitempty"`
+	StoppedRuns              []StoppedRun        `json:"stopped_runs,omitempty"`
+	ClosedChiefs             []string            `json:"closed_chiefs,omitempty"`
+	Settled                  bool                `json:"settled,omitempty"`
+	Error                    string              `json:"error,omitempty"`
+	StartedAt                string              `json:"started_at"`
+	UpdatedAt                string              `json:"updated_at"`
 }
 
 type Remap struct {
@@ -96,8 +99,9 @@ type StoppedRun struct {
 }
 
 const (
-	homeDBName   = "home.db"
-	mirrorDBName = "mirror.db"
+	homeDBName    = "home.db"
+	machineDBName = "machine.db"
+	mirrorDBName  = "mirror.db"
 )
 
 func Dir(dataRoot, id string) string { return filepath.Join(dataRoot, DirName, id) }
@@ -331,6 +335,9 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 		return record, false, err
 	}
 	crashpoint.At("home-move-apply-enrollment")
+	machinePath := machineBeside(dbPath)
+	movesPlugins := slices.Contains(record.Roots, "plugins") && exists(machinePath)
+	recordChanged := false
 	if record.Displaced == nil {
 		record.Displaced = []string{}
 		for _, root := range record.Roots {
@@ -338,6 +345,17 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 				record.Displaced = append(record.Displaced, root)
 			}
 		}
+		recordChanged = true
+	}
+	if movesPlugins && record.DisplacedDisabledPlugins == nil {
+		previous, err := readMachineSetting(machinePath, setting.DisabledPlugins.Key)
+		if err != nil {
+			return record, false, err
+		}
+		record.DisplacedDisabledPlugins = &previous
+		recordChanged = true
+	}
+	if recordChanged {
 		if err := Write(dataRoot, record); err != nil {
 			return record, false, err
 		}
@@ -355,6 +373,15 @@ func Apply(dataRoot, dbPath string, hooks ApplyHooks) (Record, bool, error) {
 			if err := moveInto(incoming, live); err != nil {
 				return record, false, err
 			}
+		}
+	}
+	if movesPlugins {
+		next := ""
+		if record.Side == SideTo {
+			next = record.DisabledPlugins
+		}
+		if err := writeMachineSetting(machinePath, setting.DisabledPlugins.Key, next); err != nil {
+			return record, false, err
 		}
 	}
 	crashpoint.At("home-move-apply-roots")
@@ -452,6 +479,13 @@ func Rollback(dataRoot, dbPath, id string) (Record, error) {
 			}
 		}
 	}
+	if record.DisplacedDisabledPlugins != nil {
+		if machinePath := machineBeside(dbPath); exists(machinePath) {
+			if err := writeMachineSetting(machinePath, setting.DisabledPlugins.Key, *record.DisplacedDisabledPlugins); err != nil {
+				return record, err
+			}
+		}
+	}
 	if err := removeSnapshots(dataRoot, id); err != nil {
 		return record, err
 	}
@@ -488,6 +522,44 @@ func chatLogBeside(dbPath string) string {
 
 func mirrorBeside(dbPath string) string {
 	return filepath.Join(filepath.Dir(dbPath), mirrorDBName)
+}
+
+func machineBeside(dbPath string) string {
+	return filepath.Join(filepath.Dir(dbPath), machineDBName)
+}
+
+func readMachineSetting(path, key string) (string, error) {
+	db, err := sql.Open("sqlite3", "file:"+path+"?_busy_timeout=5000")
+	if err != nil {
+		return "", err
+	}
+	defer db.Close()
+	var value sql.NullString
+	err = db.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read %s from %s: %w", key, path, err)
+	}
+	return value.String, nil
+}
+
+func writeMachineSetting(path, key, value string) error {
+	db, err := sql.Open("sqlite3", "file:"+path+"?_busy_timeout=5000")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if value == "" {
+		_, err = db.Exec(`DELETE FROM machine_settings WHERE key = ?`, key)
+	} else {
+		_, err = db.Exec(`INSERT OR REPLACE INTO machine_settings (key, value) VALUES (?, ?)`, key, value)
+	}
+	if err != nil {
+		return fmt.Errorf("write %s to %s: %w", key, path, err)
+	}
+	return nil
 }
 
 func swapDatabase(live, incoming, keep string) error {
