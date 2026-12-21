@@ -5,6 +5,11 @@ title = "Sessions"
 script = "sessions.luau"
 place  = "sidebar"
 
+[data.view]
+keep = true
+
+[data.filter]
+
 [screen.bar]
 script = "bar.luau"
 place  = "title-bar"

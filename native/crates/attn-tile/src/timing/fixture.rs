@@ -26,6 +26,17 @@ const STATES: [&str; 6] = [
 ];
 const AGENTS: [&str; 5] = ["alpha1", "beta2", "shell", "alpha1", "beta2"];
 const ROLES: [&str; 4] = ["builder", "orchestrator", "pathfinder", "prototyper"];
+const ROLE_GROUPS: [&str; 7] = [
+    "crew",
+    "orchestrators",
+    "builders",
+    "pathfinders",
+    "prototypers",
+    "other-roles",
+    "sessions",
+];
+/// Tiles on the desktop in view: six agents side by side.
+const TILES: usize = 6;
 
 pub fn session_id(i: usize) -> String {
     format!(
@@ -91,6 +102,17 @@ fn host(i: usize) -> Option<&'static str> {
     }
 }
 
+fn delegation_role(i: usize) -> Value {
+    match i % (ROLES.len() + 2) {
+        4 => json!({ "icon": "diamond", "name": "Release captain" }),
+        5 => Value::Null,
+        r => {
+            let role = ROLES[r];
+            json!({ "builtin": role, "icon": "hammer", "name": format!("{}{}", role[..1].to_uppercase(), &role[1..]) })
+        }
+    }
+}
+
 /// Session `i` in its `version`th state: each version moves its state and its turn.
 pub fn session(i: usize, version: usize) -> Session {
     let id = session_id(i);
@@ -100,7 +122,6 @@ pub fn session(i: usize, version: usize) -> Session {
     let owed = (i + version).is_multiple_of(7);
     let snoozed = i.is_multiple_of(11);
     let crew = i % 80 == 3;
-    let role = ROLES[i % ROLES.len()];
     let model = if AGENTS[i % 5] == "beta2" {
         "model-b-large"
     } else {
@@ -157,7 +178,7 @@ pub fn session(i: usize, version: usize) -> Session {
         "context_window_cap": 1_000_000,
         "conversation_started": true,
         "delegated_from_chief": i.is_multiple_of(6),
-        "delegation_role": { "builtin": role, "icon": "hammer", "name": format!("{}{}", role[..1].to_uppercase(), &role[1..]) },
+        "delegation_role": delegation_role(i),
         "directory": directory,
         "id": id,
         "is_worktree": true,
@@ -280,16 +301,51 @@ fn map(fields: impl IntoIterator<Item = (&'static str, Data)>) -> Data {
     )
 }
 
-/// Everything the sessions screen reads, as attn's module feed would put it, one item at a time.
+/// Everything the timing child's sessions screen reads, as attn's module feed would put it, one
+/// item at a time.
 pub fn sessions_load() -> Vec<Change> {
-    let mut changes = vec![Change::put(
-        path(&["attn", "settings"]),
-        map([
-            ("queue_mode_enabled", Data::Bool(true)),
-            ("queue_crew_enabled", Data::Bool(false)),
-            ("queue_show_hidden_sessions", Data::Bool(true)),
-        ]),
-    )];
+    load(map([
+        ("queue_mode_enabled", Data::Bool(true)),
+        ("queue_crew_enabled", Data::Bool(false)),
+        ("queue_show_hidden_sessions", Data::Bool(true)),
+    ]))
+}
+
+/// Everything the shipped Sessions list reads: settings as attn feeds them, as strings, the
+/// harnesses attn knows, the keys of the actions its heads name, and the tiles in view.
+pub fn shipped_load() -> Vec<Change> {
+    let on = |on: bool| Data::String(on.to_string());
+    let mut changes = load(map([
+        ("queue_mode_enabled", on(true)),
+        ("queue_crew_enabled", on(false)),
+        ("queue_show_hidden_sessions", on(true)),
+        ("sidebar_harness_logos_enabled", on(true)),
+    ]));
+    for (id, name) in [("alpha1", "Alpha"), ("beta2", "Beta"), ("shell", "Shell")] {
+        changes.push(Change::put(
+            path(&["attn", "harnesses", id]),
+            map([("name", Data::String(name.into()))]),
+        ));
+    }
+    for (action, keys) in [("session.jumpToWaiting", "⌘J"), ("session.nextRun", "⌘⇧J")] {
+        changes.push(Change::put(
+            path(&["attn", "keys", action]),
+            Data::String(keys.into()),
+        ));
+    }
+    let tiles =
+        (0..SESSIONS).filter(|i| placed(*i).is_some_and(|(d, order)| d == 0 && order < TILES));
+    for (at, i) in tiles.enumerate() {
+        changes.push(Change::put(
+            vec!["attn".into(), "shown".into(), session_id(i)],
+            map([("on_screen", Data::Bool(at == 0))]),
+        ));
+    }
+    changes
+}
+
+fn load(settings: Data) -> Vec<Change> {
+    let mut changes = vec![Change::put(path(&["attn", "settings"]), settings)];
     for (name, reachable) in [("local", true), ("ai-sandbox", true), ("attn-linux", false)] {
         changes.push(Change::put(
             path(&["attn", "machines", name]),
@@ -354,6 +410,17 @@ pub fn every_item_reads(rep: usize) -> Change {
         path(&["attn", "settings", "queue_crew_enabled"]),
         Data::Bool(rep.is_multiple_of(2)),
     )
+}
+
+/// The `rep`th case-2 change of the shipped list: choosing every role in its view and clearing
+/// the choice again, which every item's order reads.
+pub fn view_roles(rep: usize) -> Change {
+    let roles = path(&["sessions", "view", "roles"]);
+    if rep.is_multiple_of(2) {
+        Change::put(roles, map(ROLE_GROUPS.map(|role| (role, Data::Bool(true)))))
+    } else {
+        Change::remove(roles)
+    }
 }
 
 fn chat_id(c: usize) -> String {
