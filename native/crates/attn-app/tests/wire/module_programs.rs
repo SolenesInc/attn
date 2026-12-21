@@ -286,6 +286,13 @@ fn a_changed_program_s_notice_starts_every_program_on_its_press_and_shows_the_ho
     world.settle_until("a change of state replaces the reason", |world| {
         notice(world).as_deref() == Some("feed stopped")
     });
+    world
+        .daemon
+        .emit(programs(&[("feed", "crashed"), ("actions", "started")]));
+    world.settle_until(
+        "the states the start was refused at, back again, do not bring the reason back",
+        |world| notice(world).as_deref() == Some("feed crashed"),
+    );
 }
 
 #[test]

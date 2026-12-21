@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/command"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/testworld"
@@ -70,10 +69,7 @@ func TestModuleFilesNamesTheFolderAProgramFindsAlsoBeforeItExistsAndRefusesAnUnk
 		t.Fatalf("the program found ATTN_MODULE_FILES = %q, want what module files printed, %q", found, files)
 	}
 
-	var out protocol.ModuleFilesResult
-	err := cli.RunCommand("module files", "", command.ModuleFilesArgs{Module: "nope"}, &out)
-	var refusal *client.DaemonError
-	if !errors.As(err, &refusal) || refusal.Code != "not_found" {
-		t.Fatalf("module files nope = %v, want a not_found refusal", err)
+	if code, message := refusedModule(t, cli, "module files", command.ModuleFilesArgs{Module: "nope"}); code != "not_found" {
+		t.Fatalf("module files nope was refused with %s (%s), want not_found", code, message)
 	}
 }

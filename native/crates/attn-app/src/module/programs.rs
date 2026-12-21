@@ -26,6 +26,15 @@ impl Refusals {
         }
         self.revision += 1;
     }
+
+    /// Drops each refusal whose module's programs changed state since, so it never shows again.
+    pub(crate) fn forget_moved(&mut self, programs: &BTreeMap<String, BTreeMap<String, String>>) {
+        let before = self.by_module.len();
+        (self.by_module).retain(|module, refused| programs.get(module) == Some(&refused.states));
+        if self.by_module.len() != before {
+            self.revision += 1;
+        }
+    }
 }
 
 /// What a tile's notice reads, for a host that keeps the tiles' elements between builds.

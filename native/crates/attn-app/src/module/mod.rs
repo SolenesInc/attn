@@ -877,6 +877,9 @@ pub(crate) fn feed(state: &mut State, tx: &Tx) {
     };
     (state.views.scripts).show_surfaces(setting::on(&state.facts.settings, SURFACES));
     let changes = state.modules.feed(&state.facts, seen);
+    state
+        .module_starts
+        .forget_moved(&state.facts.module_programs);
     if state.facts.phones.is_none()
         && !state.modules.phones_asked
         && crate::setting::on(&state.facts.settings, "phone_access_enabled")
