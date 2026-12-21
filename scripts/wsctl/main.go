@@ -23,6 +23,8 @@ import (
 
 const defaultWSURL = "ws://localhost:29849/ws"
 
+var clientProfile = os.Getenv("WSCTL_PROFILE")
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -86,6 +88,7 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `wsctl — dev helper for driving the attn daemon over WebSocket.
 
 URL: %s (ATTN_WS_URL > ATTN_INSTANCE-derived port > dev; prod needs an explicit ATTN_WS_URL)
+Profile: the most recently used one, unless WSCTL_PROFILE names another by id. The daemon refuses a command on another profile's sessions.
 
 Commands:
   add-session --cwd D [--host OUTPOST] [--profile P] [--place | --ask A [--ask-command N]] [--agent claude] [--model M] [--effort E] [--label L] [--initial-prompt-file P] [--typed T] [--yolo] [--id I] [--cols 80] [--rows 24] [--watch-launch]
@@ -151,7 +154,7 @@ func printLaunch(ev map[string]any, sessionID string) {
 
 func addSession(args []string) error {
 	fs := flag.NewFlagSet("add-session", flag.ExitOnError)
-	profile := fs.String("profile", "", "owning profile id (defaults to the daemon's selected profile)")
+	fs.StringVar(&clientProfile, "profile", clientProfile, "owning profile id (defaults to WSCTL_PROFILE, then the daemon's selected profile)")
 	place := fs.Bool("place", false, "place the session on the profile's current desktop beside its active pane")
 	ask := fs.String("ask", "", "the ask that holds the terminal, as an ask's Run places it")
 	askCommand := fs.Int("ask-command", 0, "the block of --ask to run, numbered from 1, as its Run sends it (the home places it, so --cwd is not sent)")
@@ -187,7 +190,7 @@ func addSession(args []string) error {
 		"cmd":        "spawn_session",
 		"id":         sessID,
 		"cwd":        abs,
-		"profile_id": *profile,
+		"profile_id": clientProfile,
 		"agent":      *agent,
 		"cols":       *cols,
 		"rows":       *rows,
@@ -236,7 +239,7 @@ func addSession(args []string) error {
 		observe = func(ev map[string]any) { printLaunch(ev, sessID) }
 	}
 	resp, err := sendAndWatch(func(initial []byte) (map[string]any, error) {
-		if *profile != "" {
+		if clientProfile != "" {
 			return msg, nil
 		}
 		var state struct {
@@ -685,13 +688,17 @@ func sendAndWatch(build command, expectedEvent string, match func(map[string]any
 }
 
 func hello(ctx context.Context, conn *websocket.Conn) ([]byte, error) {
-	body, err := json.Marshal(map[string]any{
+	greeting := map[string]any{
 		"cmd":          "client_hello",
 		"client_kind":  "wsctl",
 		"version":      "protocol-" + protocol.ProtocolVersion,
 		"capabilities": []string{},
 		"client_token": config.ClientToken(),
-	})
+	}
+	if clientProfile != "" {
+		greeting["profile_id"] = clientProfile
+	}
+	body, err := json.Marshal(greeting)
 	if err != nil {
 		return nil, err
 	}
@@ -704,12 +711,16 @@ func hello(ctx context.Context, conn *websocket.Conn) ([]byte, error) {
 			return nil, fmt.Errorf("read initial_state: %w", err)
 		}
 		var event struct {
-			Event string `json:"event"`
+			Event             string `json:"event"`
+			SelectedProfileID string `json:"selected_profile_id"`
 		}
 		if err := json.Unmarshal(data, &event); err != nil {
 			return nil, fmt.Errorf("decode: %w", err)
 		}
 		if event.Event == protocol.EventInitialState {
+			if clientProfile != "" && event.SelectedProfileID != clientProfile {
+				return nil, fmt.Errorf("the daemon has no profile with id %q", clientProfile)
+			}
 			return data, nil
 		}
 	}

@@ -243,8 +243,11 @@ const codexRetryWaitMs = (conversation: string, from: number) =>
   )
 
 const wsctlBinary = join(out, "wsctl")
-function wsctl(args: string[], timeoutMs?: number) {
-  const r = run(wsctlBinary, args, daemonEnv, { timeoutMs })
+type WsctlOptions = { profile?: string; timeoutMs?: number }
+const runWsctl = (args: string[], { profile, timeoutMs }: WsctlOptions = {}) =>
+  run(wsctlBinary, args, profile ? { ...daemonEnv, WSCTL_PROFILE: profile } : daemonEnv, { timeoutMs })
+function wsctl(args: string[], options?: WsctlOptions) {
+  const r = runWsctl(args, options)
   if (r.status !== 0) throw new Error(`wsctl ${args.join(" ")}: ${r.stderr.trim().slice(-400)}`)
   return r.stdout
 }
@@ -257,7 +260,7 @@ async function startDaemon(codeMode: boolean) {
   attnRaw(["daemon", "ensure"])
   if (!started && outposts.length > 0) {
     for (const o of outposts) {
-      const added = json(wsctl(["outposts", "--add", o.name, "--destination", o.ssh, "--until", "connected"], OUTPOST_ADD_MS).trim().split("\n").at(-1)!)
+      const added = json(wsctl(["outposts", "--add", o.name, "--destination", o.ssh, "--until", "connected"], { timeoutMs: OUTPOST_ADD_MS }).trim().split("\n").at(-1)!)
       addedOutposts.push(added.outposts.find((row: { name: string }) => row.name === o.name).id)
     }
     if (outpostToolHome) {
@@ -300,7 +303,7 @@ async function outpostsConnected() {
 const REMOVE_WAIT_MS = 30_000
 function connectBeforeRemoving() {
   for (const deadline = Date.now() + REMOVE_WAIT_MS; Date.now() < deadline; Bun.sleepSync(POLL_MS)) {
-    const r = run(wsctlBinary, ["outposts"], daemonEnv)
+    const r = runWsctl(["outposts"])
     if (r.status === 0 && allConnected(json(r.stdout.trim().split("\n").at(-1)!).outposts)) return
   }
   console.error(`the outposts did not connect before their removal: their daemons may keep running`)
@@ -317,15 +320,15 @@ const screen = (session: string) => run(attnBinary, ["agent", "peek", session], 
 
 /** Waits for a new session to reach its prompt, answering a trust screen for the bench's own folder. Claude Code's drops the
  * keys it gets before it is ready, so each poll presses what the screen shows is next. */
-async function atPrompt(session: string) {
+async function atPrompt(session: string, profile: string) {
   const deadline = Date.now() + LAUNCH_DEADLINE_MS
   let trusted = false
   while (Date.now() < deadline) {
     const shown = screen(session)
-    if (/❯ No, exit\s+Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--text", "\x1b[B"])
-    else if (/❯ Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--enter"])
+    if (/❯ No, exit\s+Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--text", "\x1b[B"], { profile })
+    else if (/❯ Yes, I trust this folder/.test(shown)) wsctl(["input", "--id", session, "--enter"], { profile })
     else if (!trusted && /Trust this folder\?|Do you trust the files in this folder\?/.test(shown)) {
-      wsctl(["input", "--id", session, "--enter"])
+      wsctl(["input", "--id", session, "--enter"], { profile })
       trusted = true
     } else {
       const me = agents().find((a) => a.id === session)
@@ -340,11 +343,11 @@ async function atPrompt(session: string) {
 /** When a turn ends, Claude Code may show a dialog, such as its offer to set up auto mode, over an idle composer or above
  * one. It takes the prompt's Enter as its choice. Esc declines it. */
 const DIALOG = /· Esc to cancel\s*$/m
-async function declineDialogs(session: string) {
+async function declineDialogs(session: string, profile: string) {
   const deadline = Date.now() + LAUNCH_DEADLINE_MS
   for (let shown = screen(session); DIALOG.test(shown); shown = screen(session)) {
     if (Date.now() > deadline) throw new Error(`a dialog stays over the composer: ${shown.slice(-400)}`)
-    wsctl(["input", "--id", session, "--text", "\x1b"])
+    wsctl(["input", "--id", session, "--text", "\x1b"], { profile })
     await wait(POLL_MS)
   }
 }
@@ -648,17 +651,17 @@ const askJudge: Judge = async ({ picture, prompt, profile }) => {
   const session = crypto.randomUUID()
   try {
     wsctl(["add-session", "--cwd", dir, "--agent", "claude", "--profile", profile, "--label", "judge", "--id", session])
-    await atPrompt(session)
-    await declineDialogs(session)
-    wsctl(["input", "--id", session, "--text", "Read ./judge.md and do what it says."])
+    await atPrompt(session, profile)
+    await declineDialogs(session, profile)
+    wsctl(["input", "--id", session, "--text", "Read ./judge.md and do what it says."], { profile })
     await wait(500)
-    wsctl(["input", "--id", session, "--enter"])
+    wsctl(["input", "--id", session, "--enter"], { profile })
     await settled(session, 0, JUDGE_LIMITS, () => readUsage(session).cost)
     const text = String(transcript(session).findLast((e) => e.role === "assistant")?.text ?? "")
     const used = await steadyUsage(session)
     return { text, cost: used.cost, models: used.models }
   } finally {
-    run(wsctlBinary, ["rm-session", "--id", session], daemonEnv)
+    runWsctl(["rm-session", "--id", session], { profile })
     if (current) harnessSettings(current)
   }
 }
@@ -709,6 +712,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
   const dir = remote ?? folder
   const profileName = `bench ${++profiles} ${task.id} ${cell.id}`
   const mine = () => agents().filter((a) => a.profile === profileName)
+  let profile = ""
   let session = ""
   let directory = dir
   let ended = ""
@@ -718,7 +722,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
   try {
     const created = json(wsctl(["request", "--json", JSON.stringify({ cmd: "profile_create", request_id: crypto.randomUUID(), name: profileName }), "--event", "profile_action_result"]))
     if (!created.success) throw new Error(`profile_create ${profileName}: ${created.error}`)
-    const profile = created.profile.id
+    profile = created.profile.id
     const notebook = join(workRoot, `notebook-${profiles}`)
     mkdirSync(notebook, { recursive: true })
     attnRaw(["settings", "set", "notebook.root", notebook, "--profile", profile])
@@ -736,7 +740,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       if (remote) await afterFirstSync(() => wsctl(spawned))
       else wsctl(spawned)
     }
-    await atPrompt(session)
+    await atPrompt(session, profile)
     const terminals: string[] = json(attnRaw(["terminal", "ls", "--all", "--session", session, "--json"])).filter((t: any) => t.session_id === session).map((t: any) => t.terminal_id)
     if (task.launch === "chief") await settled(session, 0)
     const scoped = (args: string[], who?: string) => [...args, ...(who ? ["--session", who] : takesProfile(args) ? ["--profile", profile] : [])]
@@ -783,17 +787,17 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
     const toolLog = () => toolOutcomes(readFileSync(join(dataDir, "daemon.log"), "utf8"), session)
     const loggedBefore = remote ? 0 : toolLog().length
     if (before > 0) baseline = await steadyUsage(session)
-    await declineDialogs(session)
-    wsctl(["input", "--id", session, "--text", prompt])
+    await declineDialogs(session, profile)
+    wsctl(["input", "--id", session, "--text", prompt], { profile })
     await wait(500)
     turn = { at: Date.now(), launchMs: Date.now() - started, turnMs: 0 }
-    wsctl(["input", "--id", session, "--enter"])
+    wsctl(["input", "--id", session, "--enter"], { profile })
     let stopped = ""
     try {
       ended = await settled(session, before, task.limits, () => since(readUsage(session), baseline).cost)
     } catch (error) {
       stopped = ended = (error as Error).message
-      if (task.limits) wsctl(["input", "--id", session, "--text", "\x1b"])
+      if (task.limits) wsctl(["input", "--id", session, "--text", "\x1b"], { profile })
     }
     turn.turnMs = Date.now() - turn.at
     events = transcript(session).slice(before)
@@ -853,7 +857,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
       writeFileSync(join(evidence, "screen.txt"), screen(session))
       writeFileSync(join(evidence, "transcript.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n")
     }
-    for (const a of mine()) run(wsctlBinary, ["rm-session", "--id", a.id], daemonEnv)
+    for (const a of mine()) runWsctl(["rm-session", "--id", a.id], { profile })
     const left = stopLeftovers(remote || local, cell.place.ssh)
     if (left.length > 0) {
       writeFileSync(join(evidence, "left-running.txt"), left.join("\n") + "\n")
@@ -970,7 +974,7 @@ function cleanUp() {
   if (keep) return
   if (addedOutposts.length > 0) connectBeforeRemoving()
   for (const id of addedOutposts) {
-    const r = run(wsctlBinary, ["outposts", "--remove", id], daemonEnv)
+    const r = runWsctl(["outposts", "--remove", id])
     if (r.status !== 0) console.error(`wsctl outposts --remove ${id}: ${r.stderr.trim()}`)
   }
   for (const o of outposts) run("ssh", [o.ssh, `rm -rf '/tmp/attn-agent-bench/${stamp}'`], process.env)
