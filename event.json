@@ -1,0 +1,7 @@
+{
+  "kind": "repair",
+  "state": "pass",
+  "title": "Fixed: TestAnOutpostKeepsItsAskHeldShellsThroughItsRestartAndTheHomeEndsEachOnceItsAskIsAnswered never reaches ask-terminals-settled",
+  "at": "2026-12-21T23:07:09.125Z",
+  "fixesBug": "5abd0462b8fb88a90d62fb0fee43432b40f8afb4"
+}
