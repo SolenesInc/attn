@@ -224,8 +224,8 @@ func TestAGitHubEnterpriseHostStaysGitHubAfterSigningOutWhileOtherHostsKeepOrigi
 
 func signOutOfGitHub(t *testing.T) {
 	t.Helper()
-	t.Setenv("GH_CONFIG_DIR", t.TempDir())
-	for _, key := range []string{"ATTN_MOCK_GH_URL", "ATTN_MOCK_GH_TOKEN", "ATTN_MOCK_GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"} {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, key := range []string{"GH_CONFIG_DIR", "ATTN_MOCK_GH_URL", "ATTN_MOCK_GH_TOKEN", "ATTN_MOCK_GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"} {
 		t.Setenv(key, "")
 	}
 }
