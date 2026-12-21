@@ -47,6 +47,17 @@ const (
 	CallerAgent  Caller = "agent"
 )
 
+// When is when a program runs: kept running, for each call of its commands, or, for a program that
+// runs every so often, only while a screen of its module is shown. It is empty for a program that
+// gives every alone.
+type When string
+
+const (
+	WhenAlways When = "always"
+	WhenOnCall When = "on-call"
+	WhenShown  When = "shown"
+)
+
 type Manifest struct {
 	Name     string
 	Title    string
@@ -74,11 +85,10 @@ type Data struct {
 }
 
 type Program struct {
-	Name   string
-	Run    []string
-	Always bool
-	OnCall bool
-	Every  time.Duration
+	Name  string
+	Run   []string
+	When  When
+	Every time.Duration
 }
 
 type Command struct {
@@ -234,24 +244,26 @@ func ParseManifest(name string, files Files) (Manifest, error) {
 		if len(program.Run) == 0 || strings.TrimSpace(program.Run[0]) == "" {
 			problems = append(problems, at+": run is required, as the command and its arguments")
 		}
-		when, every := strings.TrimSpace(program.When), strings.TrimSpace(program.Every)
-		switch {
-		case when != "" && every != "":
-			problems = append(problems, at+": give when or every, not both")
-		case when == "always":
-			parsed.Always = true
-		case when == "on-call":
-			parsed.OnCall = true
-		case when != "":
-			problems = append(problems, fmt.Sprintf("%s: when %q is not always or on-call", at, program.When))
-		case every == "":
-			problems = append(problems, at+": give when = \"always\", when = \"on-call\" or every, such as every = \"1m\"")
+		when, every := When(strings.TrimSpace(program.When)), strings.TrimSpace(program.Every)
+		switch when {
+		case "", WhenAlways, WhenOnCall, WhenShown:
+			parsed.When = when
 		default:
+			problems = append(problems, fmt.Sprintf("%s: when %q is not always, on-call or shown", at, program.When))
+		}
+		switch {
+		case every != "" && (when == WhenAlways || when == WhenOnCall):
+			problems = append(problems, fmt.Sprintf("%s: give when = %q or every, not both", at, when))
+		case every != "":
 			interval, err := time.ParseDuration(every)
 			if err != nil || interval <= 0 {
 				problems = append(problems, fmt.Sprintf("%s: every %q is not a duration such as 1m", at, program.Every))
 			}
 			parsed.Every = interval
+		case when == "":
+			problems = append(problems, at+": give when = \"always\", when = \"on-call\" or every, such as every = \"1m\"")
+		case when == WhenShown:
+			problems = append(problems, at+": when = \"shown\" needs every, such as every = \"1m\"")
 		}
 		m.Programs = append(m.Programs, parsed)
 	}

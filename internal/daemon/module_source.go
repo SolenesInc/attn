@@ -146,7 +146,10 @@ func (d *Daemon) runModuleShow(_ context.Context, c command.Caller, a command.Mo
 		result.Data = append(result.Data, shown)
 	}
 	for _, program := range source.Manifest.Programs {
-		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.Always, OnCall: program.OnCall}
+		shown := protocol.ModuleProgram{Name: program.Name, Run: program.Run, Always: program.When == modules.WhenAlways, OnCall: program.When == modules.WhenOnCall}
+		if program.When != "" {
+			shown.When = protocol.Ptr(protocol.ModuleProgramWhen(program.When))
+		}
 		if program.Every > 0 {
 			shown.Every = protocol.Ptr(program.Every.String())
 		}

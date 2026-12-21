@@ -38,6 +38,11 @@ when = "always"
 run = ["./poll.sh", "--quiet"]
 every = "5m"
 
+[program.watch]
+run = ["./watch.sh"]
+every = "10s"
+when = "shown"
+
 [program.send]
 run = ["./send.sh"]
 when = "on-call"
@@ -63,9 +68,10 @@ program = "send"
 		{"a screen's script is missing or not Luau", head + "[screen.a]\nscript = \"gone.luau\"\nplace = \"tile\"\n[screen.b]\nscript = \"b.lua\"\nplace = \"tile\"\n", []string{
 			`screen.a: script "gone.luau" is not in the module's folder`, `screen.b: script "b.lua" is not a .luau file`}},
 		{"a name that is not lowercase", head + "[data.Cards]\n", []string{`data.Cards: "Cards" is not a name of lowercase letters, digits and dashes`}},
-		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"always\"\nevery = \"1m\"\n", []string{"program.sync: give when or every, not both"}},
+		{"a program both always and periodic", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"always\"\nevery = \"1m\"\n", []string{`program.sync: give when = "always" or every, not both`}},
+		{"a program shown without every", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"shown\"\n", []string{`program.sync: when = "shown" needs every, such as every = "1m"`}},
 		{"a program with neither when nor every", head + "[program.sync]\nrun = [\"x\"]\n", []string{"program.sync: give when = \"always\", when = \"on-call\" or every"}},
-		{"a when that is neither always nor on-call", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"lazy\"\n", []string{`program.sync: when "lazy" is not always or on-call`}},
+		{"an unknown when", head + "[program.sync]\nrun = [\"x\"]\nwhen = \"lazy\"\n", []string{`program.sync: when "lazy" is not always, on-call or shown`}},
 		{"a program with no run and a bad every", head + "[program.sync]\nevery = \"often\"\n", []string{
 			"program.sync: run is required", `program.sync: every "often" is not a duration such as 1m`}},
 		{"a command with a bad effect, caller and program", head + "[command.go]\neffect = \"write\"\nallow = [\"robot\"]\nprogram = \"none\"\n", []string{

@@ -134,11 +134,11 @@ impl Family for Module {
     }
 }
 
-fn schedule(program: &ModuleProgramListing) -> String {
-    match (&program.every, program.on_call) {
-        (Some(every), _) => format!("every {every}"),
-        (None, true) => "on-call".to_string(),
-        (None, false) => "always".to_string(),
+fn schedule(every: Option<&str>, when: Option<&str>) -> String {
+    match (every, when) {
+        (Some(every), Some(when)) => format!("every {every} while {when}"),
+        (Some(every), None) => format!("every {every}"),
+        (None, when) => when.unwrap_or_default().to_string(),
     }
 }
 
@@ -162,7 +162,7 @@ fn programs(listed: &[ModuleProgramListing]) -> String {
             [
                 program.module.clone(),
                 program.program.clone(),
-                schedule(program),
+                schedule(program.every.as_deref(), program.when.as_deref()),
                 program.state.clone(),
                 program.pid.map_or_default(|pid| pid.to_string()),
                 program.restarts.to_string(),
@@ -276,11 +276,7 @@ fn shown_module(shown: &ModuleShowResult) -> String {
     if !shown.programs.is_empty() {
         out.push_str("\nprograms:\n");
         for program in &shown.programs {
-            let when = match (&program.every, program.on_call) {
-                (Some(every), _) => format!("every {every}"),
-                (None, true) => "on-call".to_string(),
-                (None, false) => "always".to_string(),
-            };
+            let when = schedule(program.every.as_deref(), program.when.as_deref());
             let _ = writeln!(
                 out,
                 "  {}: {} ({when})",

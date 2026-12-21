@@ -11760,6 +11760,9 @@ type ModuleProgram struct {
 
 	// Run corresponds to the JSON schema field "run".
 	Run []string `json:"run"`
+
+	// When corresponds to the JSON schema field "when".
+	When *ModuleProgramWhen `json:"when,omitempty,omitzero"`
 }
 
 type ModuleProgramListing struct {
@@ -11798,6 +11801,9 @@ type ModuleProgramListing struct {
 
 	// State corresponds to the JSON schema field "state".
 	State ModuleProgramState `json:"state"`
+
+	// When corresponds to the JSON schema field "when".
+	When *ModuleProgramWhen `json:"when,omitempty,omitzero"`
 }
 
 type ModuleProgramSetMessage struct {
@@ -11850,6 +11856,12 @@ const ModuleProgramStatusChanged ModuleProgramStatus = "changed"
 const ModuleProgramStatusCrashed ModuleProgramStatus = "crashed"
 const ModuleProgramStatusStarted ModuleProgramStatus = "started"
 const ModuleProgramStatusStopped ModuleProgramStatus = "stopped"
+
+type ModuleProgramWhen string
+
+const ModuleProgramWhenAlways ModuleProgramWhen = "always"
+const ModuleProgramWhenOnCall ModuleProgramWhen = "on-call"
+const ModuleProgramWhenShown ModuleProgramWhen = "shown"
 
 type ModuleProgramsEvent struct {
 	// Event corresponds to the JSON schema field "event".

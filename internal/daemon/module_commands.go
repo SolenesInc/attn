@@ -133,7 +133,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 		return awaitCommandRun(ctx, run)
 	}
 	unhanded := errCallProgramStopped
-	if decl.OnCall {
+	if decl.When == modules.WhenOnCall {
 		unhanded = d.callProcess(ctx, program, run)
 	} else {
 		ps.mu.Lock()
@@ -153,7 +153,7 @@ func (d *Daemon) runModuleCommand(ctx context.Context, c command.Caller, profile
 }
 
 func (d *Daemon) takesCalls(key programKey, program modules.Program) bool {
-	if !program.OnCall {
+	if program.When != modules.WhenOnCall {
 		return d.runningProgram(key) != nil
 	}
 	ps := d.modulePrograms()

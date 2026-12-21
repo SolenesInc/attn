@@ -73,6 +73,7 @@ type everyProgram struct {
 	source   modules.Source
 	program  modules.Program
 	stopped  bool
+	starting bool
 	process  *programProcess
 	timer    stepclock.Timer
 	next     time.Time
@@ -416,7 +417,7 @@ func (d *Daemon) runProgram(key programKey, source modules.Source, program modul
 		d.runEvery(key, source, program)
 		return
 	}
-	if program.OnCall {
+	if program.When == modules.WhenOnCall {
 		d.runOnCall(key, source, program)
 		return
 	}
@@ -441,12 +442,25 @@ func (d *Daemon) runEvery(key programKey, source modules.Source, program modules
 		ps.every[key] = e
 	}
 	e.source, e.program = source, program
-	busy := ps.closing || e.stopped || e.process != nil || e.timer != nil
 	ps.mu.Unlock()
-	if busy {
-		return
-	}
 	d.everyRun(key, e)
+}
+
+// moduleShows starts a run of each timed program of the module that was due while no screen of the
+// module was shown.
+func (d *Daemon) moduleShows(profile, module string) {
+	ps := d.modulePrograms()
+	ps.mu.Lock()
+	timed := map[programKey]*everyProgram{}
+	for key, e := range ps.every {
+		if key.profile == profile && key.module == module {
+			timed[key] = e
+		}
+	}
+	ps.mu.Unlock()
+	for key, e := range timed {
+		d.everyRun(key, e)
+	}
 }
 
 func (d *Daemon) runOnCall(key programKey, source modules.Source, program modules.Program) {
@@ -541,19 +555,24 @@ func (d *Daemon) endIdleCallProcess(p *programProcess) {
 	}
 }
 
+// everyRun starts a run of a timed program unless one is going or its timer is set. A program that
+// runs only while its module is shown stays due, with neither, until moduleShows.
 func (d *Daemon) everyRun(key programKey, e *everyProgram) {
 	ps := d.modulePrograms()
 	ps.mu.Lock()
-	gone := e.stopped || ps.closing
 	source, program := e.source, e.program
-	ps.mu.Unlock()
-	if gone {
+	busy := e.starting || e.process != nil || e.timer != nil
+	unseen := program.When == modules.WhenShown && !d.home.scriptReports.showsModule(key.profile, key.module)
+	if e.stopped || ps.closing || busy || unseen {
+		ps.mu.Unlock()
 		return
 	}
+	e.starting = true
+	ps.mu.Unlock()
 	p, err := d.launchProgram(key, source, program)
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	e.timer = nil
+	e.starting = false
 	if err != nil {
 		d.logf("module %s program %s: %v", key.module, key.program, err)
 		e.lastExit = &supervise.Exit{At: d.clock.Now(), Error: err.Error()}
@@ -580,7 +599,13 @@ func (d *Daemon) everyRun(key programKey, e *everyProgram) {
 
 func (d *Daemon) scheduleEveryLocked(key programKey, e *everyProgram) {
 	e.next = d.clock.Now().Add(e.program.Every)
-	e.timer = d.clock.AfterFunc(moduleProgramEveryTimer, e.program.Every, func() { d.everyRun(key, e) })
+	e.timer = d.clock.AfterFunc(moduleProgramEveryTimer, e.program.Every, func() {
+		ps := d.modulePrograms()
+		ps.mu.Lock()
+		e.timer, e.next = nil, time.Time{}
+		ps.mu.Unlock()
+		d.everyRun(key, e)
+	})
 }
 
 func (d *Daemon) stopProgram(key programKey) {
@@ -861,11 +886,14 @@ func (d *Daemon) runModuleFiles(_ context.Context, c command.Caller, a command.M
 func (d *Daemon) programListing(profile string, source modules.Source, program modules.Program, started string) protocol.ModuleProgramListing {
 	key := programKey{profile, source.Name, program.Name}
 	listing := protocol.ModuleProgramListing{
-		Module: key.module, Program: key.program, Run: program.Run, OnCall: program.OnCall, State: protocol.ModuleProgramStateStopped,
+		Module: key.module, Program: key.program, Run: program.Run, OnCall: program.When == modules.WhenOnCall, State: protocol.ModuleProgramStateStopped,
 		Log: programLogPath(d.home.modules, key),
 	}
 	if program.Every > 0 {
 		listing.Every = protocol.Ptr(program.Every.String())
+	}
+	if program.When != "" {
+		listing.When = protocol.Ptr(protocol.ModuleProgramWhen(program.When))
 	}
 	ps := d.modulePrograms()
 	ps.mu.Lock()
@@ -880,7 +908,7 @@ func (d *Daemon) programListing(profile string, source modules.Source, program m
 	case started == "":
 	case started != source.ProgramHash(program):
 		listing.State = protocol.ModuleProgramStateChanged
-	case program.OnCall:
+	case program.When == modules.WhenOnCall:
 		listing.State = protocol.ModuleProgramStateWaiting
 		if o := ps.onCall[key]; o != nil && o.process != nil && ps.processes[key] == o.process {
 			listing.State = protocol.ModuleProgramStateRunning

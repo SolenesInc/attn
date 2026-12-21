@@ -5088,12 +5088,17 @@ model ModuleData {
   allow: ModuleCaller[]; // The callers that may write it from the command line or a screen
 }
 
+// When a module's program runs. shown goes with every: runs start only while a tile or the sidebar shows a screen of the
+// module.
+enum ModuleProgramWhen { always, on_call: "on-call", shown }
+
 model ModuleProgram {
   name: string;
   run: string[];
   always: boolean; // Started with the home and kept running
   on_call: boolean; // Runs a process only while a call for one of its commands is open
   every?: string; // Run this often, as a Go duration such as 1m0s
+  when?: ModuleProgramWhen; // As module.toml gives it; absent for a program that gives every alone
 }
 
 model ModuleCommand {
@@ -5250,11 +5255,12 @@ model ModuleProgramListing {
   run: string[];
   every?: string; // Run this often, as a Go duration such as 1m0s; absent for a program kept running
   on_call: boolean; // Runs a process only while a call for one of its commands is open
+  when?: ModuleProgramWhen; // As module.toml gives it; absent for a program that gives every alone
   state: ModuleProgramState;
   pid?: int32; // While a process of it runs
   started_at?: string; // RFC3339: when the process that runs started
   restarts: int32; // Restarts since it last stayed up
-  next_start_at?: string; // RFC3339: the next restart or run
+  next_start_at?: string; // RFC3339: the next restart or run; absent for a program that waits for its module to be shown
   last_exit?: string; // How the last process ended
   log: string; // The file that holds its standard error, on the home's machine
 }

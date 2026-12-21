@@ -45,6 +45,24 @@ func (r *scriptReports) forget(client *wsClient, place desktopTileKey) {
 	r.mu.Unlock()
 }
 
+// moduleTitleBar is the desktop_id of a report for a module's screen in the title bar.
+const moduleTitleBar = "module.title-bar"
+
+// showsModule says whether an app shows a screen of the module in a tile or in the sidebar. A title
+// bar's screen shows whenever its window does, so it does not count.
+func (r *scriptReports) showsModule(profileID, module string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, places := range r.byClient {
+		for place, report := range places {
+			if place.desktopID != moduleTitleBar && report.profile == profileID && report.screen.module == module {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (r *scriptReports) problems(profileID string, matches func(scriptReport) bool, fix string) (runs bool, problems []protocol.ViewProblem) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -93,6 +111,7 @@ func (d *Daemon) handleModuleScreenReport(client *wsClient, msg *protocol.Module
 	}
 	run := moduleScreenRun{module: msg.Module, screen: msg.Screen, version: msg.Version}
 	d.home.scriptReports.keep(client, place, scriptReport{profile: profile, screen: run, problem: protocol.Deref(msg.Problem), line: protocol.Deref(msg.Line)})
+	d.moduleShows(profile, msg.Module)
 }
 
 func (d *Daemon) forgetScriptReports(client *wsClient) {

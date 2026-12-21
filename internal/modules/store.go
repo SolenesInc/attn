@@ -842,7 +842,10 @@ func (s Source) ProgramHash(program Program) string {
 	for _, arg := range program.Run {
 		field(arg)
 	}
-	field(fmt.Sprintf("always=%t every=%s", program.Always, program.Every))
+	field(fmt.Sprintf("always=%t every=%s", program.When == WhenAlways, program.Every))
+	if program.When == WhenShown {
+		field("when=shown")
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.Files)) {
 		screen := (strings.HasSuffix(name, ".luau") || strings.HasSuffix(name, ".luaurc")) && !named[name]
 		if name == ManifestName || screen {
