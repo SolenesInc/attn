@@ -226,7 +226,7 @@ function column(path: string, sql: string, ...values: (string | number)[]): stri
 }
 
 /** The harness's own id for the conversation a session holds, which its shells carry when one server runs them all. */
-const conversationOf = (session: string) => column(join(dataDir, "attn.db"), "SELECT resume_session_id FROM sessions WHERE id = ?", session)[0] ?? ""
+const conversationOf = (session: string) => column(join(dataDir, "home.db"), "SELECT resume_session_id FROM sessions WHERE id = ?", session)[0] ?? ""
 
 const codexHome = toolHome ? join(toolHome, ".codex") : join(homedir(), ".codex")
 const found = (folder: string, name: string, ...options: string[]) => spawnSync("find", [folder, ...options, "-name", name], { encoding: "utf8" }).stdout.split("\n").filter(Boolean)
@@ -766,7 +766,7 @@ async function runOnce(cell: Cell, task: Task, n: number, again = false): Promis
         if (remote) outpostShell({ name: cell.place.name, ssh: cell.place.ssh! }, `cat >> '${outpostToolHome}/.codex/config.toml'`, entry)
         else appendFileSync(join(codexHome, "config.toml"), entry)
       },
-      opened: () => column(join(dataDir, "attn.db"), "SELECT path FROM file_activity WHERE source = 'opened' AND session_id = ? ORDER BY last_at DESC", session),
+      opened: () => column(join(dataDir, "home.db"), "SELECT path FROM file_activity WHERE source = 'opened' AND session_id = ? ORDER BY last_at DESC", session),
       delegated: async (folder, calls) => {
         const deadline = Date.now() + DELEGATE_DEADLINE_MS
         const there = () => mine().filter((a) => a.directory === folder && a.id !== session)

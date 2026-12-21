@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 
 	"github.com/victorarias/attn/internal/protocol"
@@ -18,7 +19,7 @@ func MirrorDBPath(homePath string) string {
 	return filepath.Join(filepath.Dir(homePath), MirrorDBFileName)
 }
 
-const mirrorSchemaSQL = `
+const mirrorSchemaV1SQL = `
 CREATE TABLE IF NOT EXISTS mirror_meta (
 	singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
 	home_id TEXT NOT NULL DEFAULT ''
@@ -123,7 +124,39 @@ CREATE INDEX IF NOT EXISTS approval_rules_by_session ON approval_rules(made_in) 
 CREATE UNIQUE INDEX IF NOT EXISTS approval_rules_once ON approval_rules(profile_id, scope, CASE scope WHEN 'session' THEN made_in ELSE '' END, tool, pattern);
 `
 
+var errMirrorSchemaMismatch = errors.New("mirror.db schema mismatch")
+
+var mirrorMigrations = []auxMigration{
+	{
+		version: 1,
+		desc:    "initial mirror schema",
+		apply: func(tx *sql.Tx) error {
+			if _, err := tx.Exec(mirrorSchemaV1SQL); err != nil {
+				return fmt.Errorf("init mirror.db schema: %w", err)
+			}
+			if _, err := tx.Exec(`DROP VIEW IF EXISTS sessions_with_runtime`); err != nil {
+				return fmt.Errorf("init mirror.db view: %w", err)
+			}
+			if _, err := tx.Exec(sessionsWithRuntimeViewSQL); err != nil {
+				return fmt.Errorf("init mirror.db view: %w", err)
+			}
+			return nil
+		},
+	},
+}
+
+func LatestMirrorSchemaVersion() int {
+	if len(mirrorMigrations) == 0 {
+		return 0
+	}
+	return mirrorMigrations[len(mirrorMigrations)-1].version
+}
+
 func openMirrorDB(dbPath string, writes *tableWrites) (*sql.DB, error) {
+	return openMirrorDBWithMigrations(dbPath, writes, mirrorMigrations)
+}
+
+func openMirrorDBWithMigrations(dbPath string, writes *tableWrites, migs []auxMigration) (*sql.DB, error) {
 	var onUpdate func(op int, database, table string)
 	if writes != nil {
 		onUpdate = func(_ int, _, table string) {
@@ -136,29 +169,46 @@ func openMirrorDB(dbPath string, writes *tableWrites) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := initMirrorSchema(db); err != nil {
+	if err := migrateMirrorDB(db, dbPath, migs); err != nil {
 		_ = db.Close()
-		return nil, err
+		if dbPath == ":memory:" || !errors.Is(err, errMirrorSchemaMismatch) {
+			return nil, err
+		}
+		log.Printf("[store] rebuilding ephemeral mirror.db at %s after schema mismatch: %v", dbPath, err)
+		removeSQLiteFiles(dbPath)
+		db, err = connectAuxSQLite(dbPath, onUpdate)
+		if err != nil {
+			return nil, err
+		}
+		if err := migrateMirrorDB(db, dbPath, migs); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
 	}
 	return db, nil
 }
 
-func initMirrorSchema(db *sql.DB) error {
-	tx, err := db.Begin()
+func migrateMirrorDB(db *sql.DB, dbPath string, migs []auxMigration) error {
+	hasMigrations, err := dbTableExists(db, "schema_migrations")
 	if err != nil {
-		return err
+		return fmt.Errorf("inspect mirror.db schema: %w", err)
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(mirrorSchemaSQL); err != nil {
-		return fmt.Errorf("init mirror.db schema: %w", err)
+	if !hasMigrations {
+		var objects int
+		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'`).Scan(&objects); err != nil {
+			return fmt.Errorf("inspect mirror.db objects: %w", err)
+		}
+		if objects > 0 {
+			return fmt.Errorf("%w: mirror.db at %s has unversioned schema", errMirrorSchemaMismatch, dbPath)
+		}
 	}
-	if _, err := tx.Exec(`DROP VIEW IF EXISTS sessions_with_runtime`); err != nil {
-		return fmt.Errorf("init mirror.db view: %w", err)
+	if err := runAuxMigrations(db, dbPath, MirrorDBFileName, migs); err != nil {
+		if errors.Is(err, errAuxSchemaUnsupported) {
+			return fmt.Errorf("%w: %v", errMirrorSchemaMismatch, err)
+		}
+		return fmt.Errorf("%w: %v", errMirrorSchemaMismatch, err)
 	}
-	if _, err := tx.Exec(sessionsWithRuntimeViewSQL); err != nil {
-		return fmt.Errorf("init mirror.db view: %w", err)
-	}
-	return tx.Commit()
+	return nil
 }
 
 func hasLegacyMirrorRows(homeDB *sql.DB) (bool, error) {

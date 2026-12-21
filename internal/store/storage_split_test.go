@@ -131,6 +131,14 @@ func TestLegacySingleAttnDBMigratesLosslesslyIntoHomeMachineAndMirrorDB(t *testi
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.ProjectsDirectory.Key).Scan(&homeProjCount); err != nil || homeProjCount != 0 {
 		t.Errorf("home.db:settings holds machine setting projects_directory (count=%d, err=%v)", homeProjCount, err)
 	}
+	var homeDisabledCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeDisabledCount); err != nil || homeDisabledCount != 0 {
+		t.Errorf("home.db:settings holds machine setting disabled_plugins (count=%d, err=%v)", homeDisabledCount, err)
+	}
+	var machineDisabled string
+	if err := s.machineDB.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineDisabled); err != nil || machineDisabled != `["plugin-a"]` {
+		t.Errorf("machine.db:machine_settings disabled_plugins = (%q, %v), want [\"plugin-a\"]", machineDisabled, err)
+	}
 
 	lift := s.Fence()
 	if err := s.SetSettingChecked("theme", "light"); err == nil {
@@ -141,6 +149,9 @@ func TestLegacySingleAttnDBMigratesLosslesslyIntoHomeMachineAndMirrorDB(t *testi
 	}
 	if err := s.SetSettingChecked(setting.ProjectsDirectory.Key, "~/other"); err != nil {
 		t.Errorf("machine setting write should succeed while home is fenced: %v", err)
+	}
+	if err := s.SetSettingChecked(setting.DisabledPlugins.Key, `["plugin-b"]`); err != nil {
+		t.Errorf("disabled_plugins machine setting write should succeed while home is fenced: %v", err)
 	}
 	if err := s.SaveAdapterTerminal("term-2", "claude"); err != nil {
 		t.Errorf("machine table write should succeed while home is fenced: %v", err)
@@ -403,4 +414,187 @@ func TestMirroredSessionsAppearInLedgerAndDirectoryUses(t *testing.T) {
 	if !dirs["/srv/repo-a"] || !dirs["/srv/repo-b"] {
 		t.Fatalf("SessionDirectoryUses = %+v, want /srv/repo-a and /srv/repo-b", uses)
 	}
+}
+
+func TestDisabledPluginsMigratesFromSplitHomeDBIntoMachineDB(t *testing.T) {
+	dir := t.TempDir()
+	homePath := filepath.Join(dir, "home.db")
+
+	old, err := newStoreAtVersion(homePath, moveDisabledPluginsMigrationVersion-1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.db.Exec(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`, setting.DisabledPlugins.Key, `["legacy-plugin"]`); err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s, _, err := Open(homePath)
+	if err != nil {
+		t.Fatalf("Open(home.db) upgrading disabled_plugins: %v", err)
+	}
+	defer s.Close()
+
+	if got := s.GetSetting(setting.DisabledPlugins.Key); got != `["legacy-plugin"]` {
+		t.Fatalf("GetSetting(disabled_plugins) = %q, want [\"legacy-plugin\"]", got)
+	}
+	var homeCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&homeCount); err != nil || homeCount != 0 {
+		t.Fatalf("home.db still has disabled_plugins (count=%d, err=%v)", homeCount, err)
+	}
+	var machineVal string
+	if err := s.machineDB.QueryRow(`SELECT value FROM machine_settings WHERE key = ?`, setting.DisabledPlugins.Key).Scan(&machineVal); err != nil || machineVal != `["legacy-plugin"]` {
+		t.Fatalf("machine.db disabled_plugins = (%q, %v), want [\"legacy-plugin\"]", machineVal, err)
+	}
+}
+
+func TestMachineDBVersionedMigrationsUpgradeAndRefuseFutureVersion(t *testing.T) {
+	dir := t.TempDir()
+	machinePath := filepath.Join(dir, MachineDBFileName)
+
+	db, err := openMachineDBWithMigrations(machinePath, machineMigrations)
+	if err != nil {
+		t.Fatalf("open v1 machine.db: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO machine_settings (key, value) VALUES ('k', 'v1')`); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	v2Migs := append(append([]auxMigration(nil), machineMigrations...), auxMigration{
+		version: 2,
+		desc:    "add test marker column",
+		sql:     `CREATE TABLE machine_v2_marker (id INTEGER PRIMARY KEY); INSERT INTO machine_v2_marker (id) VALUES (1);`,
+	})
+	db2, err := openMachineDBWithMigrations(machinePath, v2Migs)
+	if err != nil {
+		t.Fatalf("upgrade machine.db v1 -> v2: %v", err)
+	}
+	var marker int
+	if err := db2.QueryRow(`SELECT COUNT(*) FROM machine_v2_marker`).Scan(&marker); err != nil || marker != 1 {
+		db2.Close()
+		t.Fatalf("machine.db v2 migration did not run: count=%d err=%v", marker, err)
+	}
+	var val string
+	if err := db2.QueryRow(`SELECT value FROM machine_settings WHERE key = 'k'`).Scan(&val); err != nil || val != "v1" {
+		db2.Close()
+		t.Fatalf("machine.db v1 data lost across upgrade: val=%q err=%v", val, err)
+	}
+	if err := db2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := openMachineDB(machinePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), "2") {
+		t.Fatalf("openMachineDB on future v2 = %v, want unsupported version 2 error", err)
+	}
+	homePath := filepath.Join(dir, HomeDBFileName)
+	if err := CheckSchema(homePath); err == nil || !errors.Is(err, errAuxSchemaUnsupported) || !strings.Contains(err.Error(), "2") {
+		t.Fatalf("CheckSchema on future v2 machine.db = %v, want unsupported version 2 error", err)
+	}
+}
+
+func TestMirrorDBVersionedMigrationsUpgradeAndRebuildOnSchemaMismatch(t *testing.T) {
+	t.Run("ordered-upgrade", func(t *testing.T) {
+		mirrorPath := filepath.Join(t.TempDir(), MirrorDBFileName)
+		db, err := openMirrorDBWithMigrations(mirrorPath, nil, mirrorMigrations)
+		if err != nil {
+			t.Fatalf("open v1 mirror.db: %v", err)
+		}
+		if _, err := db.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'home-a')`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		v2Migs := append(append([]auxMigration(nil), mirrorMigrations...), auxMigration{
+			version: 2,
+			desc:    "add mirror v2 table",
+			sql:     `CREATE TABLE mirror_v2_marker (id INTEGER PRIMARY KEY); INSERT INTO mirror_v2_marker (id) VALUES (1);`,
+		})
+		db2, err := openMirrorDBWithMigrations(mirrorPath, nil, v2Migs)
+		if err != nil {
+			t.Fatalf("upgrade mirror.db v1 -> v2: %v", err)
+		}
+		defer db2.Close()
+		var homeID string
+		if err := db2.QueryRow(`SELECT home_id FROM mirror_meta WHERE singleton = 1`).Scan(&homeID); err != nil || homeID != "home-a" {
+			t.Fatalf("mirror_meta lost across ordered upgrade: home_id=%q err=%v", homeID, err)
+		}
+		var marker int
+		if err := db2.QueryRow(`SELECT COUNT(*) FROM mirror_v2_marker`).Scan(&marker); err != nil || marker != 1 {
+			t.Fatalf("mirror.db v2 migration did not run: count=%d err=%v", marker, err)
+		}
+	})
+
+	t.Run("rebuilds-on-future-version", func(t *testing.T) {
+		mirrorPath := filepath.Join(t.TempDir(), MirrorDBFileName)
+		db, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'stale-home')`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (999, datetime('now'))`); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		rebuilt, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatalf("openMirrorDB on future version should rebuild cleanly, got: %v", err)
+		}
+		defer rebuilt.Close()
+
+		var maxVersion int
+		if err := rebuilt.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != LatestMirrorSchemaVersion() {
+			t.Fatalf("rebuilt mirror.db schema version = (%d, %v), want %d", maxVersion, err, LatestMirrorSchemaVersion())
+		}
+		var rows int
+		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("rebuilt mirror.db still had stale rows: count=%d err=%v", rows, err)
+		}
+	})
+
+	t.Run("rebuilds-on-unversioned-legacy-mirror", func(t *testing.T) {
+		mirrorPath := filepath.Join(t.TempDir(), MirrorDBFileName)
+		raw, err := connectAuxSQLite(mirrorPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec(mirrorSchemaV1SQL + `; INSERT INTO mirror_meta (singleton, home_id) VALUES (1, 'unversioned-home')`); err != nil {
+			raw.Close()
+			t.Fatal(err)
+		}
+		if err := raw.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		rebuilt, err := openMirrorDB(mirrorPath, nil)
+		if err != nil {
+			t.Fatalf("openMirrorDB on unversioned mirror.db should rebuild cleanly, got: %v", err)
+		}
+		defer rebuilt.Close()
+
+		var maxVersion int
+		if err := rebuilt.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&maxVersion); err != nil || maxVersion != LatestMirrorSchemaVersion() {
+			t.Fatalf("rebuilt mirror.db schema version = (%d, %v), want %d", maxVersion, err, LatestMirrorSchemaVersion())
+		}
+		var rows int
+		if err := rebuilt.QueryRow(`SELECT COUNT(*) FROM mirror_meta`).Scan(&rows); err != nil || rows != 0 {
+			t.Fatalf("rebuilt mirror.db kept unversioned rows: count=%d err=%v", rows, err)
+		}
+	})
 }

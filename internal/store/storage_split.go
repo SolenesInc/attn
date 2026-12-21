@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	HomeDBFileName       = "home.db"
-	legacyAttnDBFileName = "attn.db"
+	HomeDBFileName                      = "home.db"
+	legacyAttnDBFileName                = "attn.db"
+	moveDisabledPluginsMigrationVersion = 1797856073771225
 )
 
 func hasSplitMigration() bool {
@@ -175,7 +176,15 @@ func upgradeSchemaWithSplit(db *sql.DB, dbPath string, machineDB *sql.DB, getMir
 	needsSplit := slices.ContainsFunc(pending, func(m migration) bool {
 		return m.version == splitStorageMigrationVersion
 	})
+	needsDisabledPluginsMove := slices.ContainsFunc(pending, func(m migration) bool {
+		return m.version == moveDisabledPluginsMigrationVersion
+	})
 	if !needsSplit || machineDB == nil {
+		if needsDisabledPluginsMove && machineDB != nil {
+			if err := exportDisabledPluginsToMachine(db, machineDB); err != nil {
+				return upgrade, fmt.Errorf("exporting disabled_plugins to machine.db: %w", err)
+			}
+		}
 		if err := applyPendingMigrations(db, history, upgrade.To); err != nil {
 			return upgrade, err
 		}
@@ -194,6 +203,11 @@ func upgradeSchemaWithSplit(db *sql.DB, dbPath string, machineDB *sql.DB, getMir
 
 	if err := exportMachineDataFromLegacy(db, machineDB); err != nil {
 		return upgrade, fmt.Errorf("exporting machine.db during storage split: %w", err)
+	}
+	if needsDisabledPluginsMove {
+		if err := exportDisabledPluginsToMachine(db, machineDB); err != nil {
+			return upgrade, fmt.Errorf("exporting disabled_plugins to machine.db: %w", err)
+		}
 	}
 
 	hasMirror, err := hasLegacyMirrorRows(db)

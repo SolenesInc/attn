@@ -225,7 +225,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--go", required=True, help="attnd built from the commit before the port")
     parser.add_argument("--rust", required=True, help="the Rust attn, with its attnd beside it")
-    parser.add_argument("--source-db", default=str(Path.home() / ".attn" / "attn.db"), help="garden to copy, read-only")
+    parser.add_argument("--source-db", default=str(Path.home() / ".attn" / "home.db"), help="garden to copy, read-only")
     parser.add_argument("--group", action="append", help="argv file stem to run; repeats; default every file")
     args = parser.parse_args()
     args.run_started = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
@@ -243,7 +243,7 @@ def main():
         go_name, rust_name = f"cpg{suffix}", f"cpr{suffix}"
         instances = [go_name, rust_name]
         go_instance = copy_garden(args.go, go_name, args.source_db, cwd)
-        rust_instance = copy_garden(args.go, rust_name, str(Path(go_instance.data_dir) / "attn.db"), cwd)
+        rust_instance = copy_garden(args.go, rust_name, str(Path(go_instance.data_dir) / "home.db"), cwd)
         checked(args.go, ["daemon", "ensure"], go_name, cwd)
         checked(args.go, ["daemon", "ensure"], rust_name, cwd)
         ready = checked(args.go, ["seed", "ready"], go_name, cwd)

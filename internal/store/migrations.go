@@ -151,8 +151,11 @@ func CheckSchema(dbPath string) error {
 		return nil
 	}
 	resolved, ok, err := checkSchemaPath(dbPath)
-	if err != nil || !ok {
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return checkMachineSchema(MachineDBPath(dbPath))
 	}
 	dbPath = resolved
 	absolute, err := filepath.Abs(dbPath)
@@ -186,6 +189,9 @@ func CheckSchema(dbPath string) error {
 	}
 	if unsupported != 0 {
 		return fmt.Errorf("the database at %s contains migration %d, which this attn build does not support (newest database schema version: %d; newest build schema version: %d); install an attn build supporting this database's migrations, or restore a backup taken before the upgrade (`attn db restore`)", dbPath, unsupported, history.recorded, latest)
+	}
+	if err := checkMachineSchema(MachineDBPath(dbPath)); err != nil {
+		return err
 	}
 	return nil
 }

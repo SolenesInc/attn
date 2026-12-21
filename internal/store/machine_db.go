@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,15 +24,19 @@ func MachineDBPath(homePath string) string {
 }
 
 func isMachineSetting(key string) bool {
-	return setting.ClassOf(key) == setting.Machine && key != setting.DisabledPlugins.Key
+	return setting.ClassOf(key) == setting.Machine
 }
 
-const machineSchemaSQL = `
-CREATE TABLE IF NOT EXISTS schema_migrations (
-	version INTEGER PRIMARY KEY,
-	applied_at TEXT NOT NULL
-);
+type auxMigration struct {
+	version int
+	desc    string
+	sql     string
+	apply   func(*sql.Tx) error
+}
 
+var errAuxSchemaUnsupported = errors.New("unsupported schema version")
+
+const machineSchemaV1SQL = `
 CREATE TABLE IF NOT EXISTS machine_identity (
 	singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
 	id TEXT NOT NULL,
@@ -179,31 +184,168 @@ func connectAuxSQLite(dbPath string, onUpdate func(op int, database, table strin
 	return db, nil
 }
 
+var machineMigrations = []auxMigration{
+	{
+		version: 1,
+		desc:    "initial machine schema",
+		sql:     machineSchemaV1SQL,
+	},
+}
+
+func LatestMachineSchemaVersion() int {
+	if len(machineMigrations) == 0 {
+		return 0
+	}
+	return machineMigrations[len(machineMigrations)-1].version
+}
+
+func checkAuxSchemaVersions(db *sql.DB, dbPath, label string, migs []auxMigration) (map[int]bool, error) {
+	applied := make(map[int]bool)
+	hasTable, err := dbTableExists(db, "schema_migrations")
+	if err != nil {
+		return nil, fmt.Errorf("reading %s schema version of %s: %w", label, dbPath, err)
+	}
+	if !hasTable {
+		return applied, nil
+	}
+	rows, err := db.Query(`SELECT version FROM schema_migrations`)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s schema version of %s: %w", label, dbPath, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var version int
+		if err := rows.Scan(&version); err != nil {
+			return nil, fmt.Errorf("reading %s schema version of %s: %w", label, dbPath, err)
+		}
+		applied[version] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading %s schema version of %s: %w", label, dbPath, err)
+	}
+	known := make(map[int]bool, len(migs))
+	latest := 0
+	for _, m := range migs {
+		known[m.version] = true
+		latest = max(latest, m.version)
+	}
+	var unsupported, recorded int
+	for version := range applied {
+		recorded = max(recorded, version)
+		if version > latest || !known[version] {
+			unsupported = max(unsupported, version)
+		}
+	}
+	if unsupported != 0 {
+		return nil, fmt.Errorf("%w: the %s database at %s contains migration %d, which this attn build does not support (newest database schema version: %d; newest build schema version: %d); install an attn build supporting this database's migrations",
+			errAuxSchemaUnsupported, label, dbPath, unsupported, recorded, latest)
+	}
+	return applied, nil
+}
+
+func runAuxMigrations(db *sql.DB, dbPath, label string, migs []auxMigration) error {
+	applied, err := checkAuxSchemaVersions(db, dbPath, label, migs)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		return fmt.Errorf("init %s schema_migrations: %w", label, err)
+	}
+	for _, m := range migs {
+		if applied[m.version] {
+			continue
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if m.apply != nil {
+			err = m.apply(tx)
+		} else {
+			_, err = tx.Exec(m.sql)
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("%s migration %d (%s): %w", label, m.version, m.desc, err)
+		}
+		if _, err := tx.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (?, datetime('now'))`, m.version); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("record %s migration %d: %w", label, m.version, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkMachineSchema(machinePath string) error {
+	if machinePath == "" || machinePath == ":memory:" {
+		return nil
+	}
+	if _, err := os.Stat(machinePath); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("checking machine.db at %s: %w", machinePath, err)
+	}
+	absolute, err := filepath.Abs(machinePath)
+	if err != nil {
+		return err
+	}
+	u := &url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro"}
+	db, err := sql.Open("sqlite3", u.String())
+	if err != nil {
+		return err
+	}
+	_, err = checkAuxSchemaVersions(db, machinePath, MachineDBFileName, machineMigrations)
+	_ = db.Close()
+	return err
+}
+
 func openMachineDB(dbPath string) (*sql.DB, error) {
+	return openMachineDBWithMigrations(dbPath, machineMigrations)
+}
+
+func openMachineDBWithMigrations(dbPath string, migs []auxMigration) (*sql.DB, error) {
 	db, err := connectAuxSQLite(dbPath, nil)
 	if err != nil {
 		return nil, err
 	}
-	if err := initMachineSchema(db); err != nil {
+	if err := runAuxMigrations(db, dbPath, MachineDBFileName, migs); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return db, nil
 }
 
-func initMachineSchema(db *sql.DB) error {
-	tx, err := db.Begin()
+func exportDisabledPluginsToMachine(homeDB, machineDB *sql.DB) error {
+	if homeDB == nil || machineDB == nil {
+		return nil
+	}
+	exists, err := dbTableExists(homeDB, "settings")
+	if err != nil || !exists {
+		return err
+	}
+	hasCopiedFrom, err := dbColumnExists(homeDB, "settings", "copied_from")
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(machineSchemaSQL); err != nil {
-		return fmt.Errorf("init machine.db schema: %w", err)
+	query := `SELECT value FROM settings WHERE key = ?`
+	if hasCopiedFrom {
+		query += ` AND copied_from = ''`
 	}
-	if _, err := tx.Exec(`INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (1, datetime('now'))`); err != nil {
-		return fmt.Errorf("record machine.db schema version: %w", err)
+	var value sql.NullString
+	err = homeDB.QueryRow(query, setting.DisabledPlugins.Key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
 	}
-	return tx.Commit()
+	if err != nil {
+		return fmt.Errorf("read %s from home.db: %w", setting.DisabledPlugins.Key, err)
+	}
+	if _, err := machineDB.Exec(`INSERT OR IGNORE INTO machine_settings (key, value) VALUES (?, ?)`, setting.DisabledPlugins.Key, value); err != nil {
+		return fmt.Errorf("copy %s into machine.db: %w", setting.DisabledPlugins.Key, err)
+	}
+	return nil
 }
 
 type machineIdentity struct {
