@@ -284,7 +284,6 @@ func (d *Daemon) acceptOutpostBridge(run *outpostListener, conn *bridge.Conn) {
 				d.clearHomeUpdateNotice()
 				d.queueAnalyticsForward()
 				d.retryPendingAdoptions()
-				pausepoint.At(pausepoint.OutpostBridgeConnected)
 			case bridge.StateStalled:
 				if !session.Active() {
 					continue

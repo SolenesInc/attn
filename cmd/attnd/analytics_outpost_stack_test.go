@@ -53,14 +53,12 @@ func TestAnOutpostSendsNothingWhileAnalyticsIsOff(t *testing.T) {
 func TestAnOutpostsAnalyticsReachTheHomeAndClearWithIt(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+	outpost.AskAtEveryPoint()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
-	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	home.Start()
 	outpost.Start()
 	remote := outpost.App()
 	pair.Connect()
-	<-connected
 	secretArrived := remote.EventCount()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 	testworld.AwaitSince(remote, secretArrived, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
@@ -69,10 +67,16 @@ func TestAnOutpostsAnalyticsReachTheHomeAndClearWithIt(t *testing.T) {
 		}
 		return protocol.Deref(m.ChangedKey) == "analytics.subject_secret"
 	})
+	testworld.AwaitSince(remote, secretArrived, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+		return m.Settings["analytics.enabled"] == "true"
+	})
+	lostMark := remote.EventCount()
+	home.Stop()
+	awaitOutpostDisconnected(remote, outpost, lostMark)
 	for len(analyticsRows(t, remote)) == 0 {
 		requireStdout(t, outpost.Attn("settings", "get", "theme"))
 	}
-	home.Stop()
+	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
 	home.Start()
 	forwarded.Await()
 	forwarded.Release()
@@ -133,11 +137,8 @@ func TestAForgottenInstallSendsNothingHashedWithItsOldSecret(t *testing.T) {
 	}
 }
 
-// enableAnalyticsOnPair turns analytics on once the outpost has acted on its bridge connecting, so the forward it
-// queues on connecting is decided with analytics off and every forward a test awaits is one the test caused.
-func enableAnalyticsOnPair(t *testing.T, home *testworld.Stack, remote *testworld.Peer, outpostConnected <-chan struct{}) {
+func enableAnalyticsOnPair(t *testing.T, home *testworld.Stack, remote *testworld.Peer) {
 	t.Helper()
-	<-outpostConnected
 	mark := remote.EventCount()
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 	testworld.AwaitSince(remote, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
@@ -148,10 +149,28 @@ func enableAnalyticsOnPair(t *testing.T, home *testworld.Stack, remote *testworl
 	})
 }
 
+func awaitOutpostDisconnected(remote *testworld.Peer, outpost *testworld.Stack, mark int) {
+	probe := outpost.App()
+	stillConnected := probe.Initial.Settings["outpost_state"] != "off"
+	probe.Close()
+	if stillConnected {
+		testworld.AwaitSince(remote, mark, protocol.EventSettingsUpdated, func(m protocol.SettingsUpdatedMessage) bool {
+			return m.Settings["outpost_state"] == "off"
+		})
+	}
+	outpost.AwaitJobsSettled()
+}
+
 func disconnectOutpost(pair *testworld.OutpostPair) {
 	mark := pair.App.EventCount()
 	pair.Disconnect()
 	outpostStateSince(pair.App, "outpost", protocol.OutpostStateLost, mark)
+}
+
+func disconnectAndSettleOutpost(pair *testworld.OutpostPair, remote *testworld.Peer) {
+	lostMark := remote.EventCount()
+	disconnectOutpost(pair)
+	awaitOutpostDisconnected(remote, pair.Outpost, lostMark)
 }
 
 func recordOnOutpost(t *testing.T, outpost *testworld.Stack, remote *testworld.Peer) analytics.Record {
@@ -201,18 +220,18 @@ func forgetInstallAt(t *testing.T, app *testworld.Peer) {
 func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+	outpost.AskAtEveryPoint()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	forwarded := outpost.PauseEvery(pausepoint.AnalyticsForwarded)
-	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote, connected)
-	disconnectOutpost(pair)
+	enableAnalyticsOnPair(t, home, remote)
+	disconnectAndSettleOutpost(pair, remote)
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "false"), "false")
 	offInterval := recordOnOutpost(t, outpost, remote)
 	requireStdout(t, home.Attn("settings", "set", "analytics.enabled", "true"), "true")
 
 	mark := remote.EventCount()
+	forwarded := outpost.PauseEvery(pausepoint.AnalyticsForwarded)
 	pair.Reconnect()
 	stopRetries := home.FireTimers(bridge.RetryTimer)
 	defer stopRetries()
@@ -227,7 +246,7 @@ func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T)
 	}
 
 	next := recordOnOutpost(t, outpost, remote)
-	disconnectOutpost(pair)
+	disconnectAndSettleOutpost(pair, remote)
 	pair.Reconnect()
 	forwarded.Await()
 	forwarded.Release()
@@ -239,19 +258,19 @@ func TestWhatAnOfflineOutpostRecordedWhileTheHomeWasOffIsNeverSent(t *testing.T)
 func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+	outpost.AskAtEveryPoint()
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
-	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
-	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote, connected)
+	enableAnalyticsOnPair(t, home, remote)
 	home.Spawn(pair.App, fakeagent.Harness(protocol.SessionAgentShell), outpost.Path("shell"), func(m *protocol.SpawnSessionMessage) { m.Host = &pair.Host })
-	disconnectOutpost(pair)
+	disconnectAndSettleOutpost(pair, remote)
 	held := recordOnOutpost(t, outpost, remote)
 	clearAnalyticsAt(t, pair.App)
 
 	home.Stop()
 	copyRead := home.PauseAt(pausepoint.OutboxSessionRead)
+	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
 	mark := remote.EventCount()
 	pair.Reconnect()
 	home.Start()
@@ -274,15 +293,15 @@ func TestAClearAtTheHomeRemovesWhatAnOfflineOutpostHolds(t *testing.T) {
 func TestAForwardInFlightDuringAClearLeavesNothingAtTheHome(t *testing.T) {
 	t.Parallel()
 	home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+	outpost.AskAtEveryPoint()
 	importing := home.PauseAt(pausepoint.AnalyticsForwardImporting)
-	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
-	connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 	pair := testworld.PrepareOutpostPair(t, home, outpost)
 	pair.Start()
 	remote := outpost.App()
-	enableAnalyticsOnPair(t, home, remote, connected)
-	disconnectOutpost(pair)
+	enableAnalyticsOnPair(t, home, remote)
+	disconnectAndSettleOutpost(pair, remote)
 	held := recordOnOutpost(t, outpost, remote)
+	forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
 	pair.Reconnect()
 	stopRetries := home.FireTimers(bridge.RetryTimer)
 	defer stopRetries()
@@ -303,19 +322,16 @@ func TestAForgottenInstallNeverUploadsAForwardCaughtInTheMiddle(t *testing.T) {
 			ingest := testworld.StartFakeIngest(t)
 			link := ingest.Link(t)
 			home, outpost := testworld.NewStack(t, testworld.WithoutAgentKit()), testworld.NewStack(t, testworld.WithoutAgentKit())
+			outpost.AskAtEveryPoint()
 			home.Vars = append(home.Vars, "ATTN_ANALYTICS_INGEST_URL="+link.URL)
 			var caught *testworld.Pause
 			if side == "home importing" {
 				caught = home.PauseAt(pausepoint.AnalyticsForwardImporting)
-			} else {
-				caught = outpost.PauseAt(pausepoint.AnalyticsForwardRead)
 			}
-			forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
-			connected := outpost.PassesOf(pausepoint.OutpostBridgeConnected)
 			pair := testworld.PrepareOutpostPair(t, home, outpost)
 			pair.Start()
 			remote := outpost.App()
-			enableAnalyticsOnPair(t, home, remote, connected)
+			enableAnalyticsOnPair(t, home, remote)
 
 			stored, release := link.HoldNextEventsReply()
 			defer release()
@@ -326,8 +342,12 @@ func TestAForgottenInstallNeverUploadsAForwardCaughtInTheMiddle(t *testing.T) {
 			home.AwaitJobsSettled()
 			requireStdout(t, home.Attn("settings", "set", "analytics.sharing_enabled", "false"), "false")
 
-			disconnectOutpost(pair)
+			disconnectAndSettleOutpost(pair, remote)
 			held := recordOnOutpost(t, outpost, remote)
+			if side == "outpost sending" {
+				caught = outpost.PauseAt(pausepoint.AnalyticsForwardRead)
+			}
+			forwarded := outpost.PauseAt(pausepoint.AnalyticsForwarded)
 			pair.Reconnect()
 			stopRetries := home.FireTimers(bridge.RetryTimer)
 			defer stopRetries()

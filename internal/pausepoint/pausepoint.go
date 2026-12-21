@@ -151,7 +151,6 @@ const (
 	RepositoryCloneStarting        = "repository-clone-starting"
 	OutpostBridgeAccept            = "outpost-bridge-accept"
 	OutpostBridgeLost              = "outpost-bridge-lost"
-	OutpostBridgeConnected         = "outpost-bridge-connected"
 	OutpostRemoveClosingSession    = "outpost-remove-closing-session"
 	HomeMoveFinished               = "home-move-finished"
 	HomeMoveChecking               = "home-move-checking"
