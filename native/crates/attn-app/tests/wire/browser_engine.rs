@@ -93,6 +93,7 @@ fn start_in(
             framework: folder.path().join(FRAMEWORK),
             profiles: profiles.path().to_path_buf(),
             guard: guard.clone(),
+            chrome: None,
             start: Box::new({
                 let (chromium, started, refusal): (Engine, Rc<Cell<u32>>, _) =
                     (chromium.clone(), Rc::clone(&started), Rc::clone(&refusal));

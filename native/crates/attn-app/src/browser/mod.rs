@@ -1,3 +1,4 @@
+pub mod chrome;
 pub mod engine;
 pub mod extensions;
 mod host;
@@ -644,6 +645,18 @@ fn heard(state: &mut State, tx: &mut Tx) -> bool {
                     host::extensions_changed(&profile);
                 }
                 crate::settings::extension_added(state, &profile, result);
+                changed = true;
+            }
+            Heard::ChromeSites {
+                profile,
+                from,
+                result,
+            } => {
+                crate::settings::chrome_sites_read(state, &profile, &from, result);
+                changed = true;
+            }
+            Heard::ChromeImported { profile, result } => {
+                crate::settings::chrome_imported(state, &profile, result);
                 changed = true;
             }
         }

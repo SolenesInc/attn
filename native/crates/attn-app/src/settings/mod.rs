@@ -8,6 +8,7 @@ mod brout;
 mod bus;
 mod catalogs;
 pub(crate) mod chat;
+mod chrome;
 mod costs;
 mod delegation;
 mod desktop;
@@ -167,6 +168,7 @@ pub(crate) struct Dialog {
     bus: bus::Bus,
     plugins: plugins::Plugins,
     extensions: extensions::Extensions,
+    imports: chrome::Imports,
     hygiene: hygiene::Hygiene,
     background: background::Background,
     agents: agents::Agents,
@@ -341,6 +343,8 @@ pub(crate) fn extension_added(
 ) {
     extensions::added(state, profile, result);
 }
+
+pub(crate) use chrome::{imported as chrome_imported, sites_read as chrome_sites_read};
 
 pub(crate) fn close(state: &mut State, tx: &mut Tx) {
     leave(state, Leave::Close, tx);

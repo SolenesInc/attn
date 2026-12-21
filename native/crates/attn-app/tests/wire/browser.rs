@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+use attn_app::browser::chrome::SiteCookies;
 use attn_app::browser::{
     self, Alert, AlertKind, BrowserHost, Control, Heard, LinkOpens, PageId, PickLayer, Placement,
     Tab,
@@ -50,6 +51,9 @@ pub(super) enum Asked {
     DevTools,
 }
 
+/// Cookies the window gave the web engine, each batch with its attn profile.
+type GivenCookies = Vec<(String, Vec<SiteCookies>)>;
+
 /// What the window asked of the web engine, by page, in order.
 #[derive(Clone, Default)]
 pub(super) struct Engine {
@@ -57,12 +61,18 @@ pub(super) struct Engine {
     refuse_tile_place: Rc<Cell<bool>>,
     tabs_open: Rc<RefCell<HashMap<PageId, usize>>>,
     extensions_changed: Rc<RefCell<Vec<String>>>,
+    cookies: Rc<RefCell<GivenCookies>>,
 }
 
 impl Engine {
     /// The profiles whose extensions the window asked the engine to write, in order.
     pub(super) fn extensions_changed(&self) -> Vec<String> {
         self.extensions_changed.borrow().clone()
+    }
+
+    /// The cookies the window gave the engine since the last call, each with its attn profile.
+    pub(super) fn take_cookies(&self) -> GivenCookies {
+        self.cookies.take()
     }
 
     /// What the window asked of the browser tile's page since the last call.
@@ -200,6 +210,13 @@ impl BrowserHost for Scripted {
             .extensions_changed
             .borrow_mut()
             .push(profile.to_owned());
+    }
+    fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
+        self.0
+            .cookies
+            .borrow_mut()
+            .push((profile.to_owned(), sites));
+        true
     }
 }
 

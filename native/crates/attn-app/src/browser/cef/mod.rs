@@ -1,6 +1,7 @@
 mod agent;
 mod app;
 mod client;
+mod cookies;
 mod extensions;
 mod input;
 mod library;
@@ -20,6 +21,7 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::NSView;
 
+use super::chrome::{Chrome, Source};
 use super::{BrowserHost, Chromium, engine};
 
 const LOG: &str = "chromium.log";
@@ -42,6 +44,7 @@ const SWITCHES: [&str; 3] = [
 pub struct Dirs {
     pub frameworks: PathBuf,
     pub profiles: PathBuf,
+    pub chrome: Option<Source>,
 }
 
 pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
@@ -49,6 +52,7 @@ pub(super) fn chromium(content: Retained<NSView>, dirs: Dirs) -> Chromium {
         framework: dirs.frameworks.join(engine::FRAMEWORK),
         profiles: dirs.profiles.clone(),
         guard: dirs.profiles.join(GUARD),
+        chrome: dirs.chrome.clone().map(Chrome::at),
         start: Box::new(move || start(content, dirs)),
     }
 }

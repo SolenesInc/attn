@@ -6,6 +6,7 @@ use attn_client::TileKey;
 use rune::{Chord, Key, KeyEvent, KeyPlatform};
 use serde_json::{Map, Value};
 
+use super::chrome::{Chrome, Copied, Site, SiteCookies};
 use super::extensions::{Added, ExtensionId};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -40,6 +41,12 @@ pub trait BrowserHost {
     }
     fn extensions_changed(&mut self, profile: &str) {
         let _ = profile;
+    }
+    /// Puts cookies copied from Chrome into `profile`'s Chromium profile, and tells the app how
+    /// each site's fared. False when no Chromium takes them.
+    fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
+        let _ = (profile, sites);
+        false
     }
     fn quit(&mut self) {}
 }
@@ -124,6 +131,15 @@ pub enum Heard {
         profile: String,
         result: Result<Added, String>,
     },
+    ChromeSites {
+        profile: String,
+        from: String,
+        result: Result<Vec<Site>, String>,
+    },
+    ChromeImported {
+        profile: String,
+        result: Result<Vec<Copied>, String>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -201,11 +217,13 @@ struct Acting {
 /// The Chromium engine browser tiles can run on. The app chooses it as it starts, and it starts
 /// with the first browser tile's page or the first change to a profile's extensions. `guard`
 /// names the file that stands from then until its host clears it, so finding it at launch means
-/// Chromium stopped attn the last time.
+/// Chromium stopped attn the last time. `chrome` is the Google Chrome a person can import
+/// logins from, where this app may read one.
 pub struct Chromium {
     pub framework: PathBuf,
     pub profiles: PathBuf,
     pub guard: PathBuf,
+    pub chrome: Option<Chrome>,
     pub start: Box<dyn FnOnce() -> Result<Box<dyn BrowserHost>, String>>,
 }
 
@@ -221,6 +239,7 @@ pub enum TileEngine {
 struct Hosts {
     webkit: Box<dyn BrowserHost>,
     profiles: Option<PathBuf>,
+    chrome: Option<Chrome>,
     chromium: Option<Chromium>,
     chosen: Option<Chromium>,
     tiles: Option<Box<dyn BrowserHost>>,
@@ -360,6 +379,10 @@ impl BrowserHost for Hosts {
             tiles.extensions_changed(profile);
         }
     }
+    fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
+        self.tiles_started()
+            && (self.tiles.as_mut()).is_some_and(|tiles| tiles.add_cookies(profile, sites))
+    }
     fn quit(&mut self) {
         self.webkit.quit();
         if let Some(tiles) = &mut self.tiles {
@@ -401,6 +424,9 @@ pub fn use_hosts(webkit: Box<dyn BrowserHost>, chromium: Option<Chromium>) {
         *slot = Some(Hosts {
             webkit,
             profiles: chromium.as_ref().map(|chromium| chromium.profiles.clone()),
+            chrome: chromium
+                .as_ref()
+                .and_then(|chromium| chromium.chrome.clone()),
             chromium,
             chosen: None,
             tiles: None,
@@ -453,6 +479,11 @@ pub(super) fn on_chromium(page: &PageId) -> bool {
 pub fn chromium_profile(profile: &str) -> Option<PathBuf> {
     let root = HOST.with_borrow(|slot| slot.as_ref()?.profiles.clone())?;
     super::extensions::profile_folder(&root, profile)
+}
+
+/// The Google Chrome this app may import logins from.
+pub(super) fn chrome() -> Option<Chrome> {
+    HOST.with_borrow(|slot| slot.as_ref()?.chrome.clone())
 }
 
 /// Starts Chromium, when browser tiles run on it, and writes `profile`'s extensions into its

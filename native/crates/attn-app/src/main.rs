@@ -74,6 +74,7 @@ fn main() -> ExitCode {
             .ok()
             .and_then(|exe| attn_app::browser::engine::frameworks(&exe));
         let profiles = attn_app::instance::chromium_profiles(&launch.instance.bundle_id);
+        let chrome = launch.instance.chrome(automation);
         move |window| {
             let pages = pages.clone();
             let chromium =
@@ -83,6 +84,7 @@ fn main() -> ExitCode {
                     .map(|(profiles, frameworks)| attn_app::browser::cef::Dirs {
                         frameworks,
                         profiles,
+                        chrome: chrome.clone(),
                     });
             attn_app::browser::mac::install(
                 window,

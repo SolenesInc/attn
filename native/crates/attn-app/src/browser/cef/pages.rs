@@ -25,6 +25,7 @@ use objc2_foundation::{
     NSSize,
 };
 
+use super::super::chrome::SiteCookies;
 use super::super::extensions::profile_folder;
 use super::super::host::{forget, set_shown_tab};
 use super::super::mac::{PageClip, key_event, next_zoom, reply, same, tell, tile_window, wake};
@@ -33,7 +34,7 @@ use super::super::{
     chromium_claims_key, forget_tab, is_tracked_url, is_web_url, page_alert_in_tab, page_edit,
 };
 use super::session::{self, Kept};
-use super::{agent, client, extensions, run};
+use super::{agent, client, cookies, extensions, run};
 use crate::keymap::Zoom;
 
 /// The longest a quit without Chromium's shutdown waits for Chromium to write the profiles'
@@ -1280,6 +1281,21 @@ impl BrowserHost for ChromiumHost {
                 run::settled();
             }
         });
+    }
+
+    fn add_cookies(&mut self, profile: &str, sites: Vec<SiteCookies>) -> bool {
+        let (contexts, profile) = (self.contexts.clone(), profile.to_owned());
+        let no_page = self.pages.borrow().is_empty();
+        run::when_ready(move || {
+            let store = contexts
+                .of(&profile)
+                .and_then(|context| context.cookie_manager(None));
+            cookies::add(store, profile, sites);
+            if no_page {
+                run::settled();
+            }
+        });
+        true
     }
 
     fn control(&mut self, page: &PageId, request: Control) {

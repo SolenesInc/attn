@@ -71,6 +71,24 @@ impl Instance {
         })
     }
 
+    /// The Google Chrome this app may import logins from. A person's own only where nothing but
+    /// a person can press the button: a named instance, which agents drive, reads a made-up
+    /// Chrome in its data folder, and the default one reads none while automation is on.
+    pub fn chrome(&self, automation: bool) -> Option<crate::browser::chrome::Source> {
+        use crate::browser::chrome::Source;
+        if !self.name.is_empty() {
+            return Some(Source {
+                folder: self.data_dir.join("test-chrome"),
+                keychain_service: format!("attn-{} Test Chrome", self.name),
+            });
+        }
+        let home = env::home_dir().filter(|_| !automation)?;
+        Some(Source {
+            folder: home.join("Library/Application Support/Google/Chrome"),
+            keychain_service: "Chrome Safe Storage".into(),
+        })
+    }
+
     pub fn label(&self) -> &str {
         &self.label
     }
