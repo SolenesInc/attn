@@ -405,6 +405,64 @@ fn copied(world: &mut World) -> Option<String> {
     world.clipboard.text().map(|t| t.to_string())
 }
 
+fn headings_in(world: &World, key: &str) -> Vec<String> {
+    world
+        .screen()
+        .descendants(Target::key(key))
+        .into_iter()
+        .filter(|n| n.role == "heading")
+        .filter_map(|n| n.name)
+        .collect()
+}
+
+#[test]
+fn an_ask_has_one_title_in_the_sheet_and_on_the_clipboard() {
+    for (subject, body, headings, copied_body) in [
+        ("Cache", "# Cache", vec!["Cache"], "# Cache"),
+        (
+            "Cache",
+            "# Cache storage\n\n## Options",
+            vec!["Cache storage", "Options"],
+            "# Cache storage\n\n## Options",
+        ),
+        (
+            "[Cache](plan.md)",
+            "# Cache\n\n## Options",
+            vec!["Cache", "Options"],
+            "# [Cache](plan.md)\n\n## Options",
+        ),
+        (
+            "[Cache](plan.md)",
+            "# [Cache](plan.md)",
+            vec!["Cache"],
+            "# [Cache](plan.md)",
+        ),
+        (
+            "Cache",
+            "## Options",
+            vec!["Cache", "Options"],
+            "# Cache\n\n## Options",
+        ),
+    ] {
+        let mut world = start(
+            vec![ask("a-cache", "api", subject, 1, vec![prose(body)])],
+            vec![api_working()],
+        );
+        open_sheet(&mut world);
+        assert_eq!(headings_in(&world, "asks.ask"), headings);
+        if subject == "[Cache](plan.md)" {
+            assert_eq!(seed_links(&world), [("Cache".into(), "plan.md".into())]);
+        }
+        click(&mut world, "asks.part.0");
+        letter(&mut world, "c");
+        assert_eq!(
+            world.clipboard.text().unwrap().to_string(),
+            format!("{copied_body}\n\nAsk a-cache from api\n")
+        );
+        rest_but_for_ages(&mut world);
+    }
+}
+
 #[test]
 fn a_drag_selects_the_subject_a_part_and_a_choice_and_the_copy_key_copies_it() {
     let mut world = start(vec![cache_store()], vec![api_working()]);
@@ -1253,7 +1311,7 @@ fn the_seeds_an_ask_names_by_id_or_slug_open_from_its_words_and_code_and_unknown
         30,
         vec![
             prose(
-                "Blocked on cache-migration and s-zzzzzz; run `attn seed show s-cache1`.\n\n\
+                "# Cache plan\n\nBlocked on cache-migration and s-zzzzzz; run `attn seed show s-cache1`.\n\n\
                  ```\ns-cache1\n```",
             ),
             question("q1", "text", "Is cache-migration done?", &[]),
@@ -1806,13 +1864,7 @@ pub(super) fn reads_documents(world: &World) {
 }
 
 fn panel_reads(world: &World) -> Vec<String> {
-    world
-        .screen()
-        .descendants(Target::key("asks.panel.document"))
-        .into_iter()
-        .filter(|n| n.role == "heading")
-        .filter_map(|n| n.name)
-        .collect()
+    headings_in(world, "asks.panel.document")
 }
 
 fn close_tab(world: &mut World) {

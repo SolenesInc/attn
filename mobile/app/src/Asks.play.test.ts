@@ -86,7 +86,7 @@ const attachedTerminals = (w: World) =>
 const diagram = 'graph TD\n  A-->B'
 const storeAsk = ask('a-store', 5, [
   {
-    markdown: `Deploys empty the cache.\n\n![the board](shots/board.png)\n\n\`\`\`mermaid\n${diagram}\n\`\`\``,
+    markdown: `# Cache storage\n\nDeploys empty the cache.\n\n![the board](shots/board.png)\n\n\`\`\`mermaid\n${diagram}\n\`\`\``,
     question: null,
   },
   { markdown: null, question: choiceQuestion },
@@ -208,10 +208,15 @@ describe('asks on the phone', () => {
       Effect.gen(function* () {
         yield* w.home(personal).welcome(9)
         yield* w.online(personal)
-        const linked = ask('a-linked', 1, [
-          { markdown: 'Read old-work and `old-work`.', question: null },
-          { markdown: null, question: choiceQuestion },
-        ])
+        const linked = ask(
+          'a-linked',
+          1,
+          [
+            { markdown: '# Cache plan\n\nRead `old-work`.', question: null },
+            { markdown: null, question: choiceQuestion },
+          ],
+          'Review old-work',
+        )
         const mentions = [{ text: 'old-work', seed_id: 's-abcdef' }]
         const mentioned = (found: typeof mentions) =>
           w.replyTo(
@@ -221,6 +226,7 @@ describe('asks on the phone', () => {
         yield* arrive(w, personal, [linked])
         yield* openFirstAsk(w)
         yield* mentioned(mentions)
+        yield* w.expect(Locator.inside(testId('ask-screen'), role('header'))).toHaveCount(1)
         yield* w.type(textbox('Note'), 'Keep my draft')
         yield* w.press(role('button', 'old-work'))
         yield* w.replyTo(
@@ -497,19 +503,22 @@ describe('asks on the phone', () => {
     onPhone((w) =>
       Effect.gen(function* () {
         const planned = {
-          ...ask('a-plan', 1, [
-            {
-              markdown: 'Read [the plan](notes/plan.md) first, then [the guide](https://example.com/guide).',
-              question: null,
-            },
-            { markdown: null, question: choiceQuestion },
-          ]),
+          ...ask(
+            'a-plan',
+            1,
+            [
+              { markdown: '# Cache plan\n\nRead [the guide](https://example.com/guide).', question: null },
+              { markdown: null, question: choiceQuestion },
+            ],
+            '[Cache plan](notes/plan.md)',
+          ),
           files: [{ text: 'notes/plan.md', machine: 'far', path: '/far/shop/notes/plan.md', view: false }],
         }
         yield* arrive(w, personal, [planned])
         yield* openFirstAsk(w)
-        yield* w.expect(testId('ask-file')).toHaveText('the plan far · /far/shop/notes/plan.md')
-        yield* w.expect(role('link', 'the plan')).toBeAbsent()
+        yield* w.expect(testId('ask-file')).toHaveText('Cache plan far · /far/shop/notes/plan.md')
+        yield* w.expect(role('link', 'Cache plan')).toBeAbsent()
+        yield* w.expect(Locator.inside(testId('ask-screen'), role('header'))).toHaveCount(1)
         assert.strictEqual(
           yield* w.prop(role('link', 'the guide'), 'accessibilityHint'),
           'https://example.com/guide',
@@ -668,6 +677,9 @@ describe('asks on the phone', () => {
           yield* arrive(w, personal, [storeAsk])
           yield* loadStoreVisuals(w)
           yield* openFirstAsk(w)
+          assert.deepStrictEqual(yield* w.texts(Locator.inside(testId('ask-screen'), role('header'))), [
+            'Cache storage',
+          ])
           yield* w.expect(Locator.text('Deploys empty the cache.')).toExist()
           assert.strictEqual(yield* imageSource(w, 'the board'), board)
           yield* w.expect(Locator.text('recommended')).toExist()
