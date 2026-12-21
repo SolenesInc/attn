@@ -14,15 +14,15 @@ local BAN = "\u{f05e}"
 local CLOCK = "\u{f017}"
 
 local CI_COLOR: { [string]: string } = {
-	success = "good",
-	failure = "bad",
-	pending = "warn",
+	success = "success",
+	failure = "error",
+	pending = "warning",
 }
 
 local QUEUE_COLOR: { [string]: string } = {
-	MERGEABLE = "good",
-	UNMERGEABLE = "bad",
-	LOCKED = "warn",
+	MERGEABLE = "success",
+	UNMERGEABLE = "error",
+	LOCKED = "warning",
 }
 
 local prs = kept.list("attn.pull_requests", {
@@ -34,6 +34,7 @@ local prs = kept.list("attn.pull_requests", {
 
 local folded: { [string]: boolean } = {}
 local active_key: string? = nil
+local last_idx: number = 1
 local busy: { [string]: boolean } = {}
 local notice: string? = nil
 
@@ -142,7 +143,7 @@ local function build_pr_row(pr, indented: boolean, selected: boolean)
 		ui.text(pr.heading, { key = row_key .. ".heading", size = 13, color = "text-3" }),
 	}
 	if pr.host and pr.host ~= "" then
-		table.insert(title_parts, tag(row_key .. ".host", string.lower(pr.host), "surface-2", "text-3", nil))
+		table.insert(title_parts, tag(row_key .. ".host", string.lower(pr.host), "elevated", "text-3", nil))
 	end
 	table.insert(title_parts, ui.text(pr.title, {
 		key = row_key .. ".title",
@@ -185,13 +186,13 @@ local function build_pr_row(pr, indented: boolean, selected: boolean)
 
 	local asides = {}
 	if pr.updated then
-		table.insert(asides, tag(row_key .. ".updated", "Updated", "accent-soft", "accent", "New commits/comments since your last visit"))
+		table.insert(asides, tag(row_key .. ".updated", "Updated", "selected", "accent", "New commits/comments since your last visit"))
 	end
 	if pr.approved then
 		table.insert(asides, ui.text("✓", {
 			key = row_key .. ".approved",
 			size = 12,
-			color = "good",
+			color = "success",
 			role = "status",
 			label = "Approved",
 			help = "You approved this PR",
@@ -199,7 +200,7 @@ local function build_pr_row(pr, indented: boolean, selected: boolean)
 	end
 	if pr.queue_said and pr.queue_said ~= "" then
 		local q_color = (pr.queue_state and QUEUE_COLOR[pr.queue_state]) or "text-2"
-		table.insert(asides, tag(row_key .. ".queue", pr.queue_said, "surface-2", q_color, nil))
+		table.insert(asides, tag(row_key .. ".queue", pr.queue_said, "elevated", q_color, nil))
 	end
 	if pr.ci and pr.ci ~= "" then
 		local dot_color = CI_COLOR[pr.ci] or "text-3"
@@ -215,7 +216,7 @@ local function build_pr_row(pr, indented: boolean, selected: boolean)
 		}))
 	end
 	if pr.reason and pr.reason ~= "" then
-		table.insert(asides, tag(row_key .. ".reason", pr.reason, "surface-2", "text-2", nil))
+		table.insert(asides, tag(row_key .. ".reason", pr.reason, "elevated", "text-2", nil))
 	end
 
 	local parts = {
@@ -277,7 +278,7 @@ local function build_repo_head(repo: string, name: string, count: number, is_fol
 	}, {
 		ui.text(if is_folded then CARET_RIGHT else CARET_DOWN, { size = 11, color = "text-3" }),
 		ui.text(name, { key = head_key .. ".name", size = 13, weight = "semibold", color = "text", grow = 1, shrink = true, truncate = true }),
-		ui.row({ key = head_key .. ".count", px = 6, py = 1, radius = 4, fill = "surface-2" }, {
+		ui.row({ key = head_key .. ".count", px = 6, py = 1, radius = 4, fill = "elevated" }, {
 			ui.text(tostring(count) .. " review", { size = 11, color = "text-2", tabular = true }),
 		}),
 		control_button(mute_key, "Mute all PRs from this repo", "Mute all PRs from this repo  P", BAN, function()
@@ -335,9 +336,12 @@ return {
 
 		local stops = collect_stops(yours, repo_order, repo_groups)
 		local at = find_stop(stops, active_key)
-		if active_key and not at then
-			active_key = if #stops > 0 then stops[1].key else nil
-			at = if active_key then 1 else nil
+		if at then
+			last_idx = at
+		elseif active_key then
+			local clamped = math.min(last_idx, #stops)
+			active_key = if clamped >= 1 then stops[clamped].key else nil
+			at = if active_key then clamped else nil
 		end
 
 		local header_parts = {
@@ -350,7 +354,7 @@ return {
 				py = 3,
 				gap = 6,
 				radius = 6,
-				fill = "accent-soft",
+				fill = "selected",
 				align = "center",
 				role = "status",
 				label = "GitHub rate limited",
@@ -378,12 +382,12 @@ return {
 				py = 6,
 				gap = 8,
 				radius = 6,
-				fill = "surface-2",
+				fill = "elevated",
 				align = "center",
 				role = "status",
 				label = notice,
 			}, {
-				ui.text(notice, { key = "prs.notice.text", size = 12, color = "bad", grow = 1, shrink = true }),
+				ui.text(notice, { key = "prs.notice.text", size = 12, color = "error", grow = 1, shrink = true }),
 				ui.row({
 					key = "prs.notice.dismiss",
 					w = 20,

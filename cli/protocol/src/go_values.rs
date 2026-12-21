@@ -269,6 +269,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting { key: "db.last_backup_at", machine: true, default_on: false },
     Setting { key: "headless_tasks.enabled.stored", machine: false, default_on: false },
     Setting { key: "headless_tasks.enabled.override", machine: false, default_on: false },
+    Setting { key: "whats_new.dismissed", machine: false, default_on: false },
 ];
 
 pub const FEATURES: &[Feature] = &[

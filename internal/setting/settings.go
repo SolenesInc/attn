@@ -335,6 +335,6 @@ var (
 	DisabledPlugins              = add(&Setting{Key: "disabled_plugins", Class: Machine, Kind: Free, Internal: true})
 	AnalyticsSubjectSecret       = add(&Setting{Key: "analytics.subject_secret", Class: Home, Kind: Free, Internal: true})
 	AnalyticsClearedAt           = add(&Setting{Key: "analytics.cleared_at", Class: Home, Kind: Free, Internal: true})
-	WhatsNewDismissed            = add(&Setting{Key: "whats_new.dismissed", Class: Home, Kind: Free, Internal: true})
+	WhatsNewDismissed            = add(&Setting{Key: "whats_new.dismissed", Class: Home, Kind: Free, Description: "Release whose What's new banner was dismissed."})
 	HomeFixSeed                  = add(&Setting{Key: "home_paths.fix_seed", Class: Home, Kind: Free, Scope: PerProfile, Internal: true})
 )

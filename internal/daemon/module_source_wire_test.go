@@ -529,6 +529,11 @@ func TestSurfaceBuiltInModulesAppearOnlyWhileSurfacesAreOn(t *testing.T) {
 			t.Fatalf("about logo.png read = %+v, want PNG data URI", pic)
 		}
 
+		setSetting(t, app, "whats_new.dismissed", "2026-12")
+		if got := w.App().Initial.Settings["whats_new.dismissed"]; got != "2026-12" {
+			t.Fatalf("whats_new.dismissed = %v, want 2026-12", got)
+		}
+
 		mark = len(app.Log())
 		setSetting(t, app, "surfaces_enabled", "false")
 		testworld.AwaitSince(app, mark, protocol.EventModuleRemoved, func(m protocol.ModuleRemovedEvent) bool {
