@@ -2,15 +2,18 @@ package daemon_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/ptyhost"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -475,4 +478,47 @@ func TestARestartNamesEachSessionOnceByWhatMostNeedsTheUser(t *testing.T) {
 		return restartState(s, "0.162.1", "0.163.0", protocol.SharedCodexRestartPending) &&
 			slices.Equal(s.Blockers, blockedBy(session, protocol.SharedCodexBlockerReasonQuestion))
 	})
+}
+
+func TestSharedCodexRestartsOnceQuietWhenPersistedConfigHashDrifts(t *testing.T) {
+	t.Setenv("ATTN_PTY_HOST_BINARY", testworld.SharedHostBinary(t))
+	w, app, session, codex := sharedCodexOn(t, "0.162.1")
+	t.Cleanup(func() { ptyhost.ReapDataDir(w.Dir) })
+	app.TypeLine(session, "work on config drift")
+	codex.Prompted()
+	old := w.CodexServer()
+
+	matches, err := filepath.Glob(filepath.Join(codexshared.SocketDir(w.Dir), "*.config"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("persisted codex config hash files = %v (%v), want 1", matches, err)
+	}
+	configFile := matches[0]
+	originalHash, err := os.ReadFile(configFile)
+	if err != nil || len(strings.TrimSpace(string(originalHash))) == 0 {
+		t.Fatalf("read persisted config hash %s: %q (%v)", configFile, string(originalHash), err)
+	}
+	if err := os.WriteFile(configFile, []byte("stale-config-hash"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	w.restart()
+	app = w.App()
+	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
+		return restartState(s, "0.162.1", "0.162.1", protocol.SharedCodexRestartPending) &&
+			slices.Equal(s.Blockers, blockedBy(session, protocol.SharedCodexBlockerReasonTurn))
+	})
+
+	old.Reply(codex.ConversationID, "Done. <!-- attn:state=idle -->")
+	awaitSharedCodex(app, func(s *protocol.SharedCodexState) bool {
+		return restartState(s, "0.162.1", "0.162.1", protocol.SharedCodexRestartNone) && len(s.Blockers) == 0
+	})
+	old.AwaitStopped()
+
+	refreshed, err := os.ReadFile(configFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(refreshed)); got != strings.TrimSpace(string(originalHash)) {
+		t.Fatalf("refreshed config hash = %q, want %q", got, strings.TrimSpace(string(originalHash)))
+	}
 }

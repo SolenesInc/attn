@@ -17,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/victorarias/attn/internal/fakeagent"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessioncost"
 	"github.com/victorarias/attn/internal/setting"
@@ -173,11 +175,12 @@ func (s *testSessions) LaunchInfo(id harness.SessionID, _ harness.ID) harness.Se
 
 type testTerminals struct {
 	harness.HostTerminals
-	mu      sync.Mutex
-	live    map[harness.TerminalID]bool
-	removed []harness.TerminalID
-	started []harness.TerminalSpec
-	onStart func(harness.TerminalSpec) error
+	mu        sync.Mutex
+	live      map[harness.TerminalID]bool
+	removed   []harness.TerminalID
+	removedCh chan harness.TerminalID
+	started   []harness.TerminalSpec
+	onStart   func(harness.TerminalSpec) error
 }
 
 func (t *testTerminals) Live(context.Context) map[harness.TerminalID]struct{} {
@@ -200,9 +203,16 @@ func (t *testTerminals) Info(_ context.Context, id harness.TerminalID) (harness.
 
 func (t *testTerminals) Remove(_ context.Context, id harness.TerminalID) error {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	delete(t.live, id)
 	t.removed = append(t.removed, id)
+	ch := t.removedCh
+	t.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- id:
+		default:
+		}
+	}
 	return nil
 }
 
@@ -222,15 +232,16 @@ func (t *testTerminals) Adopt(context.Context, harness.TerminalID) {}
 
 type testHost struct {
 	harness.Host
-	dataDir   string
-	life      *testLife
-	events    *testEvents
-	sessions  *testSessions
-	terminals *testTerminals
-	enabled   bool
-	binary    string
-	mu        sync.Mutex
-	logs      []string
+	dataDir    string
+	life       *testLife
+	events     *testEvents
+	sessions   *testSessions
+	terminals  *testTerminals
+	enabled    bool
+	binary     string
+	mu         sync.Mutex
+	mcpServers []harness.MCPServer
+	logs       []string
 }
 
 func newTestHost(t *testing.T) (*testHost, adapter) {
@@ -251,8 +262,11 @@ func newTestHost(t *testing.T) (*testHost, adapter) {
 			remote:        map[harness.SessionID]bool{},
 			unprompted:    map[harness.SessionID]bool{},
 		},
-		terminals: &testTerminals{live: map[harness.TerminalID]bool{}},
-		enabled:   true,
+		terminals: &testTerminals{
+			live:      map[harness.TerminalID]bool{},
+			removedCh: make(chan harness.TerminalID, 8),
+		},
+		enabled: true,
 	}
 	a := New(func(string) harness.Host { return h }).(adapter)
 	return h, a
@@ -265,7 +279,9 @@ func (h *testHost) Terminals() harness.HostTerminals { return h.terminals }
 func (h *testHost) DataDir() string                  { return h.dataDir }
 func (h *testHost) LoginEnv() []string               { return nil }
 func (h *testHost) PluginMCPServers() []harness.MCPServer {
-	return nil
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.mcpServers)
 }
 func (h *testHost) ServerTools(string) (harness.AgentTools, bool) {
 	return harness.AgentTools{}, false
@@ -291,7 +307,7 @@ func (h *testHost) Logf(format string, args ...any) {
 	h.mu.Unlock()
 }
 
-func attachTestServer(t *testing.T, h *testHost, a adapter, profile string, srv *httptest.Server, binary string) *server {
+func attachTestServer(t *testing.T, h *testHost, a adapter, profile string, srv *httptest.Server, binary string) *serverEntry {
 	t.Helper()
 	s := a.r.server(profile)
 	h.terminals.mu.Lock()
@@ -301,9 +317,10 @@ func attachTestServer(t *testing.T, h *testHost, a adapter, profile string, srv 
 		URL:      srv.URL,
 		Password: "secret",
 		Binary:   binary,
-		Config:   digest(a.r.serverEnv(s)),
+		Config:   server.Digest(a.r.serverEnv(s)...),
 	}
 	s.set(at)
+	s.inst.Connect(nil, server.Spec{Binary: at.Binary, ConfigHash: at.Config})
 	return s
 }
 
@@ -747,7 +764,7 @@ func TestStaleFollowerGenerationDoesNotClobberRestartedServerTurn(t *testing.T) 
 	at1 := endpoint{URL: srv1.URL, Password: "p1"}
 	a.r.connected(s, at1)
 	<-stream1Opened
-	gen1 := s.gen
+	gen1 := s.inst.Gen()
 
 	staleFollower := &follower{
 		r:       a.r,
@@ -776,7 +793,7 @@ func TestStaleFollowerGenerationDoesNotClobberRestartedServerTurn(t *testing.T) 
 		r:       a.r,
 		s:       s,
 		at:      at2,
-		gen:     s.gen,
+		gen:     s.inst.Gen(),
 		parents: map[string]string{"ses_root": ""},
 		turns:   map[string]*turn{"ses_root": {running: true, asks: map[string]string{}, forms: map[string]string{}}},
 		queued:  map[string]queuedItem{},
@@ -884,12 +901,11 @@ func TestFollowerTrailingReplyDoesNotReviveAndSettleHandlesInterruptedAndCutShor
 	defer srv.Close()
 
 	s := attachTestServer(t, h, a, "prof1", srv, "opencode")
-	s.gen = 1
 	f := &follower{
 		r:       a.r,
 		s:       s,
 		at:      endpoint{URL: srv.URL, Password: "secret"},
-		gen:     1,
+		gen:     s.inst.Gen(),
 		parents: map[string]string{},
 		turns:   map[string]*turn{},
 		queued:  map[string]queuedItem{},
@@ -1027,14 +1043,13 @@ func TestReconcileQueriesSubagentFormsBoundsParentsAndSettlesCompactions(t *test
 	defer srv.Close()
 
 	s := attachTestServer(t, h, a, "prof1", srv, "opencode")
-	s.gen = 1
 	a.r.compacting("ses_other", pendingCompaction{profile: "prof1", session: "sess_other", input: "cmp_1"})
 
 	f := &follower{
 		r:       a.r,
 		s:       s,
 		at:      endpoint{URL: srv.URL, Password: "secret"},
-		gen:     1,
+		gen:     s.inst.Gen(),
 		parents: map[string]string{},
 		turns:   map[string]*turn{},
 		queued: map[string]queuedItem{
@@ -1239,7 +1254,6 @@ func TestReconcileDoesNotFailCompactionStartedByCompactionReady(t *testing.T) {
 	defer srv.Close()
 
 	s := attachTestServer(t, h, a, "prof1", srv, "opencode")
-	s.gen = 1
 
 	h.events.onCompaction = func(_ harness.SessionID, c harness.Compaction) {
 		if c.Result == harness.CompactionReady {
@@ -1251,7 +1265,7 @@ func TestReconcileDoesNotFailCompactionStartedByCompactionReady(t *testing.T) {
 		r:       a.r,
 		s:       s,
 		at:      endpoint{URL: srv.URL, Password: "secret"},
-		gen:     1,
+		gen:     s.inst.Gen(),
 		parents: map[string]string{},
 		turns:   map[string]*turn{},
 		queued:  map[string]queuedItem{},
@@ -1360,10 +1374,10 @@ func TestHistoryStartsColdServerAndOnlyModelsWarmsEachGeneration(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path == "/api/model" {
 			if polls.Add(1) == 1 {
-				if !s.ensureMu.TryLock() {
+				if !s.inst.EnsureMu.TryLock() {
 					t.Error("model warm-up held the startup lock")
 				} else {
-					s.ensureMu.Unlock()
+					s.inst.EnsureMu.Unlock()
 				}
 			}
 			fmt.Fprint(w, `{"data":[{"id":"model","providerID":"provider"}]}`)
@@ -1404,5 +1418,63 @@ func TestHistoryStartsColdServerAndOnlyModelsWarmsEachGeneration(t *testing.T) {
 		if got := polls.Load() - before; got != 1 {
 			t.Fatalf("second Models made %d requests, want only listing", got)
 		}
+	}
+}
+
+func TestSettingChangedDrainsDriftedServerOnlyOnceQuiet(t *testing.T) {
+	h, a := newTestHost(t)
+	h.binary = "/bin/opencode"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"data":[]}`)
+	}))
+	defer srv.Close()
+
+	s := attachTestServer(t, h, a, "prof1", srv, "/bin/opencode")
+	release := a.r.acquireHold(s)
+
+	h.mu.Lock()
+	h.mcpServers = []harness.MCPServer{{Name: "acme", URL: "https://mcp.acme.example/v1"}}
+	h.mu.Unlock()
+	a.SettingChanged(harness.PluginConfigChangedKey)
+
+	if !a.r.sup.DriftPending("prof1") {
+		t.Fatal("expected config drift to be pending while lease is held")
+	}
+	h.terminals.mu.Lock()
+	stillLive := h.terminals.live[s.terminal]
+	h.terminals.mu.Unlock()
+	if !stillLive {
+		t.Fatal("drifted server stopped while lease was held")
+	}
+
+	release()
+	select {
+	case got := <-h.terminals.removedCh:
+		if got != s.terminal {
+			t.Fatalf("removed terminal %s, want %s", got, s.terminal)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("drifted server did not drain after lease released")
+	}
+	a.r.host.Life().Do("wait", func() {})
+	s.inst.EnsureMu.Lock()
+	connected := s.inst.Connected()
+	s.inst.EnsureMu.Unlock()
+	if connected {
+		t.Fatal("drifted server remained connected after draining")
+	}
+
+	s2 := attachTestServer(t, h, a, "prof2", srv, "/bin/opencode")
+	h.mu.Lock()
+	h.mcpServers = nil
+	h.mu.Unlock()
+	a.SettingChanged(harness.PluginConfigChangedKey)
+	select {
+	case got := <-h.terminals.removedCh:
+		if got != s2.terminal {
+			t.Fatalf("removed idle drifted terminal %s, want %s", got, s2.terminal)
+		}
+	case <-time.After(fakeagent.HangGuard):
+		t.Fatal("idle drifted server did not drain on SettingChanged")
 	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/protocol"
 )
@@ -30,56 +31,22 @@ const (
 
 var codexServerAgentEnv = []string{"ATTN_TERMINAL_ID=", "ATTN_SESSION_ID=", "ATTN_AGENT="}
 
-type codexRestart struct {
-	requested bool
-	swapping  bool
-	forceAt   time.Time
-	refusal   string
-	refusedOn string
-}
-
 type codexStarting struct {
 	terminal harness.TerminalID
 	session  protocol.SessionID
 }
 
-type codexStartFailure struct {
-	at  time.Time
-	err error
-}
-
 func (s *codexServer) cooledDown() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.failed.err == nil || time.Since(s.failed.at) >= codexStartCooldown {
+	elapsed, err := s.inst.CooledDown(codexStartCooldown, time.Now())
+	if err == nil {
 		return nil
 	}
 	return fmt.Errorf("the shared Codex app-server of profile %s exited before answering %s ago, and attn starts it again %s after that: %w",
-		s.profile, time.Since(s.failed.at).Round(time.Second), codexStartCooldown, s.failed.err)
+		s.profile, elapsed.Round(time.Second), codexStartCooldown, err)
 }
 
 func (s *codexServer) startFailed(err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.failed = codexStartFailure{at: time.Now(), err: err}
-}
-
-func (s *codexServer) exitSignal() <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.exited == nil {
-		s.exited = make(chan struct{})
-	}
-	return s.exited
-}
-
-func (s *codexServer) markExited() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.exited != nil {
-		close(s.exited)
-		s.exited = nil
-	}
+	s.inst.RecordStartFailure(time.Now(), err)
 }
 
 func (r *codexShared) forget(s *codexServer) {
@@ -87,8 +54,8 @@ func (r *codexShared) forget(s *codexServer) {
 	gone := s.hold(nil)
 	client := s.control
 	s.control = nil
-	s.running, s.binary = "", ""
 	s.mu.Unlock()
+	s.inst.Clear(nil)
 	if client != nil {
 		client.Close()
 	}
@@ -98,53 +65,28 @@ func (r *codexShared) forget(s *codexServer) {
 }
 
 func (r *codexShared) stop(s *codexServer, grace time.Duration) {
-	defer r.forget(s)
-	exited := s.exitSignal()
-	ctx := context.Background()
-	info, supported, err := r.terminals.Info(ctx, s.terminal)
-	if !supported {
-		r.host.Logf("shared Codex: the PTY backend reports no process ids; killing the app-server of profile %s", s.profile)
-		r.kill(ctx, s)
-		return
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		r.host.Logf("shared Codex: reading the process of the app-server of profile %s: %v; killing it", s.profile, err)
-		r.kill(ctx, s)
-		return
-	}
-	if err != nil || !info.Running || info.PID <= 0 {
-		return
-	}
-	if err := syscall.Kill(info.PID, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
-		r.host.Logf("shared Codex: signalling the app-server of profile %s (pid %d): %v", s.profile, info.PID, err)
-	}
-	timer := time.NewTimer(grace)
-	defer timer.Stop()
-	select {
-	case <-exited:
-		return
-	case <-timer.C:
-		r.host.Logf("shared Codex: the app-server of profile %s still ran %s after SIGTERM; killing it", s.profile, grace)
-	case <-r.host.Life().Context().Done():
-		r.host.Logf("shared Codex: attn is stopping while the app-server of profile %s drains; killing it", s.profile)
-	}
-	r.kill(ctx, s)
+	r.sup.StopProcess(s.inst, grace, func() { r.forget(s) })
 }
 
-func (r *codexShared) kill(ctx context.Context, s *codexServer) {
-	if err := r.terminals.Kill(ctx, s.terminal, syscall.SIGKILL); err != nil && !errors.Is(err, os.ErrNotExist) {
-		r.host.Logf("shared Codex: killing the app-server of profile %s: %v", s.profile, err)
-	}
+func (r *codexShared) desiredSpec(profile string) (server.Spec, bool) {
+	r.mu.Lock()
+	installed := r.installed
+	r.mu.Unlock()
+	return server.Spec{Version: installed, ConfigHash: r.configHash(profile)}, true
 }
 
-func (s *codexServer) restartDueLocked(installed string) bool {
-	if s.control == nil || !s.control.Connected() || s.running == "" || s.restart.swapping {
+func (r *codexShared) refusalKey(desired server.Spec) string {
+	return desired.Version + "|" + desired.ConfigHash
+}
+
+func (r *codexShared) shouldRestart(inst *server.Instance, applied, desired server.Spec, restart server.RestartState) bool {
+	s := r.server(inst.Profile)
+	if s.client() == nil || applied.Version == "" || restart.Swapping {
 		return false
 	}
-	if s.restart.refusal != "" && s.restart.refusedOn == installed {
-		return false
-	}
-	return s.restart.requested || (codexReleaseVersion(installed) && installed != s.running)
+	versionDrift := codexReleaseVersion(desired.Version) && desired.Version != applied.Version
+	configDrift := desired.ConfigHash != "" && applied.ConfigHash != "" && desired.ConfigHash != applied.ConfigHash
+	return restart.Requested || versionDrift || configDrift
 }
 
 func (r *codexShared) waitingOn(s *codexServer) (blockers []protocol.SharedCodexBlocker, quiet bool) {
@@ -195,35 +137,13 @@ var blockerReasonsByUrgency = []protocol.SharedCodexBlockerReason{
 	protocol.SharedCodexBlockerReasonTurn,
 }
 
-func (r *codexShared) restartWhenQuiet(s *codexServer) {
-	if _, quiet := r.waitingOn(s); !quiet {
-		return
-	}
-	r.mu.Lock()
-	installed := r.installed
-	r.mu.Unlock()
-	s.mu.Lock()
-	due := s.restartDueLocked(installed)
-	if due {
-		s.restart.swapping = true
-	}
-	s.mu.Unlock()
-	if due {
-		r.beginRestart(s, false)
-	}
-}
-
 func (r *codexShared) blockersChanged(s *codexServer) {
-	r.mu.Lock()
-	installed := r.installed
-	r.mu.Unlock()
-	s.mu.Lock()
-	shown := s.restart.swapping || s.restart.requested || (s.running != "" && codexReleaseVersion(installed) && installed != s.running)
-	s.mu.Unlock()
+	restart := s.inst.Restart()
+	shown := restart.Swapping || restart.Requested || r.sup.DriftPending(s.profile)
 	if shown {
 		r.versionsChanged(s.profile)
 	}
-	r.restartWhenQuiet(s)
+	r.sup.ReconcileWhenQuiet(s.profile)
 }
 
 func (r *codexShared) viewsChanged(profile string) {
@@ -235,32 +155,8 @@ func (r *codexShared) viewsChanged(profile string) {
 	}
 }
 
-func (r *codexShared) restartAllWhenQuiet() {
-	r.mu.Lock()
-	servers := make([]*codexServer, 0, len(r.servers))
-	for _, s := range r.servers {
-		servers = append(servers, s)
-	}
-	r.mu.Unlock()
-	for _, s := range servers {
-		r.restartWhenQuiet(s)
-	}
-}
-
-func (r *codexShared) beginRestart(s *codexServer, now bool) {
-	r.versionsChanged(s.profile)
-	if !r.host.Life().Go("codexRestart", func() { r.restart(s, now) }) {
-		s.mu.Lock()
-		s.restart.swapping = false
-		s.mu.Unlock()
-	}
-}
-
-func (r *codexShared) restart(s *codexServer, now bool) {
-	r.mu.Lock()
-	installed := r.installed
-	r.mu.Unlock()
-	defer r.restarted(s, installed)
+func (r *codexShared) swapServer(inst *server.Instance, desired server.Spec, now bool) error {
+	s := r.server(inst.Profile)
 	binary, err := r.binary("")
 	if err == nil {
 		err = r.terminals.RequireStartable(r.host.Life().Context())
@@ -269,92 +165,65 @@ func (r *codexShared) restart(s *codexServer, now bool) {
 	if err == nil {
 		version, err = r.preflight(s, binary)
 	}
-	if err == nil && codexReleaseVersion(installed) && version != installed {
-		err = fmt.Errorf("it starts as Codex %s, not the installed %s", version, installed)
+	if err == nil && codexReleaseVersion(desired.Version) && version != desired.Version {
+		err = fmt.Errorf("it starts as Codex %s, not the installed %s", version, desired.Version)
 	}
 	if err != nil {
-		r.host.Logf("shared Codex: the app-server of profile %s keeps running %s: %s at %s refused to start: %v", s.profile, s.versionRunning(), installed, binary, err)
-		r.refused(s, installed, err)
-		return
+		r.host.Logf("shared Codex: the app-server of profile %s keeps running %s: %s at %s refused to start: %v", s.profile, s.versionRunning(), desired.Version, binary, err)
+		return err
 	}
-	for _, starting := range r.swap(s, binary, installed, now) {
-		r.relaunchStarting(starting)
+	starting, swapErr := r.swap(s, binary, now)
+	for _, st := range starting {
+		r.relaunchStarting(st)
 	}
-}
-
-func (r *codexShared) restarted(s *codexServer, target string) {
-	s.mu.Lock()
-	s.restart.swapping, s.restart.forceAt = false, time.Time{}
-	s.mu.Unlock()
-	r.versionsChanged(s.profile)
-	r.mu.Lock()
-	superseded := r.installed != target
-	r.mu.Unlock()
-	if superseded {
-		r.restartWhenQuiet(s)
-	}
-}
-
-func (r *codexShared) refused(s *codexServer, installed string, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.restart.refusal, s.restart.refusedOn, s.restart.requested = refusalLine(err), installed, false
+	return swapErr
 }
 
 func (s *codexServer) versionRunning() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.running
+	return s.inst.Applied().Version
 }
 
-func (r *codexShared) swap(s *codexServer, binary, installed string, now bool) (relaunch []codexStarting) {
-	s.ensureMu.Lock()
-	defer s.ensureMu.Unlock()
+func (r *codexShared) swap(s *codexServer, binary string, now bool) (relaunch []codexStarting, err error) {
+	s.inst.EnsureMu.Lock()
+	defer s.inst.EnsureMu.Unlock()
 	client := s.client()
 	if client == nil {
 		r.host.Logf("shared Codex: the app-server of profile %s went away before its restart; the next connection starts the installed Codex", s.profile)
-		s.mu.Lock()
-		s.restart.requested = false
-		s.mu.Unlock()
-		return nil
+		s.inst.ClearRequested()
+		return nil, nil
 	}
 	if blockers, quiet := r.waitingOn(s); !now && !quiet {
 		r.host.Logf("shared Codex: the restart of the app-server of profile %s waits on %v", s.profile, blockers)
-		return nil
+		return nil, nil
 	}
 	starting := r.startingViews(s.profile)
 	r.dropViews(s.profile, starting)
 	ctx := r.host.Life().Context()
 	if now {
 		r.interruptWaiting(ctx, s, client)
-		s.mu.Lock()
-		s.restart.forceAt = time.Now().Add(codexRestartGrace)
-		s.mu.Unlock()
+		s.inst.SetForceAt(time.Now().Add(codexRestartGrace))
 		r.versionsChanged(s.profile)
 	} else if busy := r.busy(ctx, s, client); busy != "" {
 		r.host.Logf("shared Codex: the restart of the app-server of profile %s waits: %s", s.profile, busy)
-		return nil
+		return nil, nil
 	}
 	previous := s.versionRunning()
 	r.stop(s, codexRestartGrace)
 	if r.host.Life().Context().Err() != nil {
-		return nil
+		return nil, nil
 	}
-	err := r.startServer(ctx, s, binary)
+	err = r.startServer(ctx, s, binary)
 	if err == nil {
 		err = r.connect(ctx, s)
 	}
-	s.mu.Lock()
-	s.restart.requested = false
-	s.mu.Unlock()
+	s.inst.ClearRequested()
 	if err != nil {
 		r.host.Logf("shared Codex: restarting the app-server of profile %s on %s: %v", s.profile, binary, err)
 		s.startFailed(err)
-		r.refused(s, installed, err)
-		return starting
+		return starting, err
 	}
 	r.host.Logf("shared Codex: restarted the app-server of profile %s from %s on %s", s.profile, previous, s.versionRunning())
-	return starting
+	return starting, nil
 }
 
 func (r *codexShared) relaunchStarting(starting codexStarting) {
@@ -502,7 +371,7 @@ func (r *codexShared) preflight(s *codexServer, binary string) (string, error) {
 	if err := r.ensureDir(); err != nil {
 		return "", err
 	}
-	socket := filepath.Join(r.dir(), codexProfileKey(s.profile)+"-preflight.sock")
+	socket := filepath.Join(r.dir(), server.ProfileKey(s.profile)+"-preflight.sock")
 	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
@@ -535,7 +404,7 @@ func (r *codexShared) preflight(s *codexServer, binary string) (string, error) {
 		}
 		select {
 		case waited := <-exited:
-			if line := lastLine(refusal.String()); line != "" {
+			if line := server.LastLine(refusal.String()); line != "" {
 				return "", errors.New(line)
 			}
 			return "", fmt.Errorf("it exited before answering: %v", waited)
@@ -554,15 +423,6 @@ func (r *codexShared) preflight(s *codexServer, binary string) (string, error) {
 		<-exited
 	}
 	return version, nil
-}
-
-func refusalLine(err error) string {
-	return lastLine(err.Error())
-}
-
-func lastLine(text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 type tailBuffer struct {
@@ -605,18 +465,8 @@ func (r *codexShared) requestRestart(profile string, now bool) error {
 		return fmt.Errorf("no shared Codex app-server runs in profile %s; the next shared Codex terminal starts one on the installed Codex", profile)
 	}
 	r.refreshInstalled()
-	s.mu.Lock()
-	s.restart.requested, s.restart.refusal, s.restart.refusedOn = true, "", ""
-	begin := now && !s.restart.swapping
-	if begin {
-		s.restart.swapping = true
+	if !r.sup.RequestRestart(profile, now) {
+		return fmt.Errorf("no shared Codex app-server runs in profile %s; the next shared Codex terminal starts one on the installed Codex", profile)
 	}
-	s.mu.Unlock()
-	if begin {
-		r.beginRestart(s, true)
-		return nil
-	}
-	r.versionsChanged(profile)
-	r.restartWhenQuiet(s)
 	return nil
 }

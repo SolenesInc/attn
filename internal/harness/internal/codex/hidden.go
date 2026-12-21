@@ -417,15 +417,9 @@ func (r *codexShared) archiveConversation(profile string, closed protocol.Sessio
 }
 
 func (r *codexShared) sessionClosed(sessionID protocol.SessionID, profile, released string) {
-	r.mu.Lock()
-	r.archivingAfterClose[profile]++
-	r.mu.Unlock()
+	release := r.sup.Instance(profile).AcquireLease(nil)
 	defer func() {
-		r.mu.Lock()
-		if r.archivingAfterClose[profile]--; r.archivingAfterClose[profile] == 0 {
-			delete(r.archivingAfterClose, profile)
-		}
-		r.mu.Unlock()
+		release()
 		r.profileReleased(profile)
 	}()
 	if released != "" {
@@ -518,8 +512,8 @@ func (r *codexShared) profileReleased(profile string) {
 	if s == nil {
 		return
 	}
-	s.ensureMu.Lock()
-	defer s.ensureMu.Unlock()
+	s.inst.EnsureMu.Lock()
+	defer s.inst.EnsureMu.Unlock()
 	if r.needed(profile) || !r.serverRunning(context.Background(), s.terminal) {
 		return
 	}
@@ -528,11 +522,10 @@ func (r *codexShared) profileReleased(profile string) {
 }
 
 func (r *codexShared) needed(profile string) bool {
-	r.mu.Lock()
-	if r.archivingAfterClose[profile] > 0 {
-		r.mu.Unlock()
+	if inst := r.sup.Get(profile); inst != nil && inst.HasLeases() {
 		return true
 	}
+	r.mu.Lock()
 	for _, v := range r.views {
 		if v.profile == profile {
 			r.mu.Unlock()

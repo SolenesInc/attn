@@ -5,10 +5,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"embed"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +21,7 @@ import (
 	"time"
 
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/launchenv"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/unixsock"
@@ -53,13 +52,8 @@ exec "$@" > "$address"
 //go:embed observer
 var observer embed.FS
 
-func profileKey(profile string) string {
-	sum := sha256.Sum256([]byte(profile))
-	return hex.EncodeToString(sum[:4])
-}
-
 func serverTerminal(profile string) harness.TerminalID {
-	return harness.TerminalID(serverTerminalPrefix + profileKey(profile))
+	return server.TerminalID(serverTerminalPrefix, profile)
 }
 
 func runsServer(t harness.TerminalID) bool {
@@ -71,114 +65,137 @@ var (
 	errServerReplaced = errors.New("server replaced")
 )
 
-type server struct {
+type serverEntry struct {
+	inst     *server.Instance
 	profile  string
 	terminal harness.TerminalID
-	ensureMu sync.Mutex
 	mu       sync.Mutex
 	at       endpoint
-	gen      uint64
 	warmed   chan struct{}
-	unfollow context.CancelCauseFunc
-	calls    int
 }
 
-func (r *runtime) acquireHold(s *server) func() {
-	s.mu.Lock()
-	s.calls++
-	s.mu.Unlock()
-	return sync.OnceFunc(func() {
-		s.mu.Lock()
-		s.calls--
-		s.mu.Unlock()
+func (r *runtime) acquireHold(s *serverEntry) func() {
+	return s.inst.AcquireLease(func() {
 		r.idleSoon(s.profile)
+		r.sup.ReconcileWhenQuiet(s.profile)
 	})
 }
 
-func (s *server) held() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.calls > 0
-}
+func (s *serverEntry) held() bool { return s.inst.HasLeases() }
 
-func (s *server) endpoint() (endpoint, bool) {
+func (s *serverEntry) endpoint() (endpoint, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.at, s.at.URL != ""
 }
 
-func (s *server) set(at endpoint) {
+func (s *serverEntry) set(at endpoint) {
 	s.mu.Lock()
 	s.at = at
 	s.mu.Unlock()
+	s.inst.UpdateApplied(func(sp *server.Spec) {
+		sp.Binary = at.Binary
+		sp.ConfigHash = at.Config
+	})
 }
 
-func (s *server) servesGen(gen uint64, at endpoint) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.gen == gen && s.at.URL != "" && s.at.URL == at.URL && s.at.Password == at.Password
-}
-
-func (s *server) isCurrentGen(gen uint64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.gen == gen
-}
-
-func (s *server) resetGenerationLocked(cause error) {
-	s.warmed = nil
-	if s.unfollow != nil {
-		s.unfollow(cause)
-		s.unfollow = nil
+func (s *serverEntry) servesGen(gen uint64, at endpoint) bool {
+	if !s.inst.IsGen(gen) {
+		return false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.at.URL != "" && s.at.URL == at.URL && s.at.Password == at.Password
 }
 
-func (s *server) clear(cause error) {
+func (s *serverEntry) isCurrentGen(gen uint64) bool { return s.inst.IsGen(gen) }
+
+func (s *serverEntry) clear(cause error) {
 	s.mu.Lock()
 	s.at = endpoint{}
-	s.resetGenerationLocked(cause)
+	s.warmed = nil
 	s.mu.Unlock()
+	s.inst.Clear(cause)
 }
 
-func (r *runtime) connected(s *server, at endpoint) {
+func (r *runtime) connected(s *serverEntry, at endpoint) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.resetGenerationLocked(errServerReplaced)
-	s.gen++
-	gen := s.gen
+	s.warmed = nil
 	s.at = at
+	s.mu.Unlock()
+	applied := server.Spec{Binary: at.Binary, ConfigHash: at.Config}
 	if s.profile == machineScope {
+		s.inst.Connect(errServerReplaced, applied)
+		s.inst.ClearRefusal(r.sup.RefusalKey(applied))
 		return
 	}
-	ctx, cancel := context.WithCancelCause(r.host.Life().Context())
-	s.unfollow = cancel
+	gen, ctx := s.inst.Advance(r.host.Life().Context(), errServerReplaced, applied)
+	s.inst.ClearRefusal(r.sup.RefusalKey(applied))
 	if !r.host.Life().Go("opencodeServerEvents", func() { r.follow(ctx, s, at, gen) }) {
-		cancel(errStopping)
-		s.unfollow = nil
+		s.inst.CancelGeneration(errStopping)
 	}
 }
 
-func (s *server) released() {
+func (s *serverEntry) released() {
 	s.clear(errServerReplaced)
 }
 
 func (r *runtime) dir() string { return filepath.Join(r.host.DataDir(), "opencode") }
 
 func (r *runtime) profileDir(profile string) string {
-	return filepath.Join(r.dir(), profileKey(profile))
+	return filepath.Join(r.dir(), server.ProfileKey(profile))
 }
 
 func (r *runtime) observerDir() string { return filepath.Join(r.dir(), "observer") }
 
-func (r *runtime) server(profile string) *server {
+func (r *runtime) server(profile string) *serverEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.servers[profile]
 	if s == nil {
-		s = &server{profile: profile, terminal: serverTerminal(profile)}
+		inst := r.sup.Instance(profile)
+		s = &serverEntry{inst: inst, profile: profile, terminal: inst.Terminal}
 		r.servers[profile] = s
 	}
 	return s
+}
+
+func (r *runtime) desiredSpec(profile string) (server.Spec, bool) {
+	binary, err := r.binary("")
+	if err != nil {
+		return server.Spec{}, false
+	}
+	s := r.server(profile)
+	return server.Spec{Binary: binary, ConfigHash: server.Digest(r.serverEnv(s)...)}, true
+}
+
+func (r *runtime) swapDrifted(inst *server.Instance, desired server.Spec, now bool) error {
+	s := r.server(inst.Profile)
+	inst.EnsureMu.Lock()
+	defer inst.EnsureMu.Unlock()
+	if !now && (inst.HasLeases() || r.hasSession(inst.Profile)) {
+		return nil
+	}
+	if !now && !inst.Drifted(desired) && !inst.Restart().Requested {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), serverCallLimit)
+	defer cancel()
+	if !r.sup.Running(ctx, inst.Terminal) {
+		s.clear(errServerReplaced)
+		inst.ClearRequested()
+		return nil
+	}
+	for _, t := range r.viewsOf(inst.Profile) {
+		r.closeView(t)
+	}
+	if err := r.terminals.Remove(ctx, inst.Terminal); err != nil {
+		return err
+	}
+	s.clear(errServerReplaced)
+	inst.ClearRequested()
+	r.host.Logf("opencode: stopped the drifted server of profile %s once quiet; the next session starts %s with attn's current configuration", profileLabel(inst.Profile), desired.Binary)
+	return nil
 }
 
 func (r *runtime) ensure(ctx context.Context, profile, configured string, user harness.SessionID) (endpoint, error) {
@@ -195,13 +212,13 @@ func (r *runtime) reachHeld(ctx context.Context, profile string) (endpoint, func
 		return endpoint{}, func() {}, errNoProfile
 	}
 	s := r.server(profile)
-	s.ensureMu.Lock()
+	s.inst.EnsureMu.Lock()
 	if at, ok := s.endpoint(); ok && r.running(ctx, s.terminal) {
 		release := r.acquireHold(s)
-		s.ensureMu.Unlock()
+		s.inst.EnsureMu.Unlock()
 		return at, release, nil
 	}
-	s.ensureMu.Unlock()
+	s.inst.EnsureMu.Unlock()
 	return r.ensureHeld(ctx, profile, "", "")
 }
 
@@ -217,8 +234,8 @@ func (r *runtime) ensureLocked(ctx context.Context, profile, configured string, 
 		return endpoint{}, func() {}, err
 	}
 	s := r.server(profile)
-	s.ensureMu.Lock()
-	defer s.ensureMu.Unlock()
+	s.inst.EnsureMu.Lock()
+	defer s.inst.EnsureMu.Unlock()
 	at, live, err := r.live(ctx, s)
 	if err != nil {
 		return endpoint{}, func() {}, err
@@ -227,8 +244,8 @@ func (r *runtime) ensureLocked(ctx context.Context, profile, configured string, 
 		at.Binary = binary
 		s.set(at)
 	}
-	config := digest(r.serverEnv(s))
-	if live && (at.Binary != binary || at.Config != config) {
+	desired := server.Spec{Binary: binary, ConfigHash: server.Digest(r.serverEnv(s)...)}
+	if live && (at.Binary != desired.Binary || at.Config != desired.ConfigHash) {
 		if r.usedBesides(s, user) {
 			r.host.Logf("opencode: the server of profile %s keeps %s and its configuration until no other session uses it; %s waits", profileLabel(profile), at.Binary, binary)
 			if hold {
@@ -256,7 +273,7 @@ func (r *runtime) ensureLocked(ctx context.Context, profile, configured string, 
 	return at, func() {}, nil
 }
 
-func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
+func (r *runtime) live(ctx context.Context, s *serverEntry) (endpoint, bool, error) {
 	if !r.running(ctx, s.terminal) {
 		return endpoint{}, false, nil
 	}
@@ -277,7 +294,7 @@ func (r *runtime) live(ctx context.Context, s *server) (endpoint, bool, error) {
 	return at, true, nil
 }
 
-func (r *runtime) usedBesides(s *server, user harness.SessionID) bool {
+func (r *runtime) usedBesides(s *serverEntry, user harness.SessionID) bool {
 	if s.held() {
 		return true
 	}
@@ -290,13 +307,7 @@ func (r *runtime) usedBesides(s *server, user harness.SessionID) bool {
 }
 
 func (r *runtime) running(ctx context.Context, t harness.TerminalID) bool {
-	if _, live := r.terminals.Live(ctx)[t]; !live {
-		return false
-	}
-	if info, supported, err := r.terminals.Info(ctx, t); supported {
-		return err == nil && info.Running
-	}
-	return true
+	return r.sup.Running(ctx, t)
 }
 
 func verify(ctx context.Context, at endpoint) error {
@@ -319,8 +330,8 @@ func (r *runtime) readEndpoint(profile string) (endpoint, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return endpoint{}, err
 	}
-	config, err := os.ReadFile(filepath.Join(dir, "config"))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	config, err := server.ReadConfigHash(filepath.Join(dir, "config"))
+	if err != nil {
 		return endpoint{}, err
 	}
 	var address struct {
@@ -329,10 +340,10 @@ func (r *runtime) readEndpoint(profile string) (endpoint, error) {
 	if err := json.Unmarshal(data, &address); err != nil || address.URL == "" {
 		return endpoint{}, fmt.Errorf("read the server's address: %q", strings.TrimSpace(string(data)))
 	}
-	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password)), Binary: string(binary), Config: string(config)}, nil
+	return endpoint{URL: address.URL, Password: strings.TrimSpace(string(password)), Binary: string(binary), Config: config}, nil
 }
 
-func (r *runtime) start(ctx context.Context, s *server, binary string) error {
+func (r *runtime) start(ctx context.Context, s *serverEntry, binary string) error {
 	if err := r.terminals.Remove(ctx, s.terminal); err != nil {
 		return fmt.Errorf("clear the previous OpenCode server: %w", err)
 	}
@@ -362,7 +373,7 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 		return err
 	}
 	env := r.serverEnv(s)
-	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(digest(env)), 0o600); err != nil {
+	if err := server.WriteConfigHash(filepath.Join(dir, "config"), server.Digest(env...)); err != nil {
 		return err
 	}
 	argv := []string{"/bin/sh", "-c", serverLaunchScript, "attn-opencode-server", filepath.Join(dir, "password"), filepath.Join(dir, "address.json"),
@@ -382,7 +393,7 @@ func (r *runtime) start(ctx context.Context, s *server, binary string) error {
 	return nil
 }
 
-func (r *runtime) serverEnv(s *server) []string {
+func (r *runtime) serverEnv(s *serverEntry) []string {
 	config, env := map[string]any{"plugins": []string{r.observerDir()}}, []string{"OPENCODE_DB=" + filepath.Join(r.profileDir(s.profile), "opencode.db")}
 	if s.profile != machineScope {
 		config["mcp"] = map[string]any{"servers": r.mcpServers(s.profile)}
@@ -390,11 +401,6 @@ func (r *runtime) serverEnv(s *server) []string {
 	}
 	content, _ := json.Marshal(config)
 	return append(env, "OPENCODE_CONFIG_CONTENT="+string(content))
-}
-
-func digest(env []string) string {
-	sum := sha256.Sum256([]byte(strings.Join(env, "\x00")))
-	return hex.EncodeToString(sum[:])
 }
 
 type userEnv map[string]string
@@ -477,7 +483,7 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 	for answered := false; !answered; {
 		select {
 		case err := <-exited:
-			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", err, lastLine(refusal.String()))
+			return fmt.Errorf("OpenCode exited before it opened its database (%v): %s", err, server.LastLine(refusal.String()))
 		case <-ctx.Done():
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			<-exited
@@ -491,7 +497,7 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 	select {
 	case err := <-exited:
 		if err != nil {
-			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", err, lastLine(refusal.String()))
+			return fmt.Errorf("OpenCode did not close its database cleanly (%v): %s", err, server.LastLine(refusal.String()))
 		}
 	case <-ctx.Done():
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -509,12 +515,7 @@ func (r *runtime) bootstrap(ctx context.Context, dir, binary string) error {
 	return nil
 }
 
-func lastLine(text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
-}
-
-func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
+func (r *runtime) await(ctx context.Context, s *serverEntry) (endpoint, error) {
 	deadline := time.Now().Add(serverStartLimit)
 	for {
 		at, err := r.readEndpoint(s.profile)
@@ -542,7 +543,7 @@ func (r *runtime) await(ctx context.Context, s *server) (endpoint, error) {
 	}
 }
 
-func (r *runtime) sweep(ctx context.Context, s *server, at endpoint) {
+func (r *runtime) sweep(ctx context.Context, s *serverEntry, at endpoint) {
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
 	if err := sweepCalls(ctx, at); err != nil {
@@ -550,7 +551,7 @@ func (r *runtime) sweep(ctx context.Context, s *server, at endpoint) {
 	}
 }
 
-func (r *runtime) warm(ctx context.Context, s *server, at endpoint) {
+func (r *runtime) warm(ctx context.Context, s *serverEntry, at endpoint) {
 	s.mu.Lock()
 	if s.at != at {
 		s.mu.Unlock()
@@ -620,8 +621,8 @@ func (r *runtime) release(profile string) {
 	if s == nil {
 		return
 	}
-	s.ensureMu.Lock()
-	defer s.ensureMu.Unlock()
+	s.inst.EnsureMu.Lock()
+	defer s.inst.EnsureMu.Unlock()
 	if r.hasSession(profile) {
 		return
 	}
@@ -676,18 +677,16 @@ func (r *runtime) launched(id harness.SessionID) bool {
 }
 
 func (r *runtime) serverExited(t harness.TerminalID, e harness.Exited) {
-	r.mu.Lock()
-	var exited *server
-	for _, s := range r.servers {
-		if s.terminal == t {
-			exited = s
-		}
+	inst := r.sup.ByTerminal(t)
+	var exited *serverEntry
+	if inst != nil {
+		inst.MarkExited()
+		exited = r.server(inst.Profile)
 	}
-	r.mu.Unlock()
 	answered := false
 	if exited != nil {
-		exited.ensureMu.Lock()
-		defer exited.ensureMu.Unlock()
+		exited.inst.EnsureMu.Lock()
+		defer exited.inst.EnsureMu.Unlock()
 		_, answered = exited.endpoint()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

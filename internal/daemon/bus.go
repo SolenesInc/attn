@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 	"github.com/victorarias/attn/internal/store"
@@ -362,6 +363,9 @@ func buildWireProjections() []projection {
 			apply: func(d *Daemon, _ bus.Event) {
 				d.projectPluginsUpdated()
 				d.syncAllChatsDesired()
+				for _, a := range d.adapters() {
+					a.SettingChanged(harness.PluginConfigChangedKey)
+				}
 			},
 		},
 		{

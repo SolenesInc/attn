@@ -13,6 +13,7 @@ import (
 
 	"github.com/victorarias/attn/internal/codexshared"
 	"github.com/victorarias/attn/internal/harness"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
 )
@@ -67,10 +68,7 @@ func resolvedBinary(path string) string {
 }
 
 func (r *codexShared) recallBinary(ctx context.Context, s *codexServer) {
-	s.mu.Lock()
-	known := s.binary != ""
-	s.mu.Unlock()
-	if known {
+	if s.inst.Applied().Binary != "" {
 		return
 	}
 	info, supported, err := r.terminals.Info(ctx, s.terminal)
@@ -84,9 +82,7 @@ func (r *codexShared) recallBinary(ctx context.Context, s *codexServer) {
 	if info.Executable == "" {
 		return
 	}
-	s.mu.Lock()
-	s.binary = info.Executable
-	s.mu.Unlock()
+	s.inst.UpdateApplied(func(sp *server.Spec) { sp.Binary = info.Executable })
 }
 
 func (r *codexShared) terminalBinary(profile, installed string) string {
@@ -96,9 +92,8 @@ func (r *codexShared) terminalBinary(profile, installed string) string {
 	if s == nil {
 		return installed
 	}
-	s.mu.Lock()
-	binary, running := s.binary, s.running
-	s.mu.Unlock()
+	applied := s.inst.Applied()
+	binary, running := applied.Binary, applied.Version
 	if binary == "" || running == "" || binary == resolvedBinary(installed) {
 		return installed
 	}
@@ -169,7 +164,7 @@ func (r *codexShared) learn(installed, latest *string) {
 		r.versionsChanged()
 	}
 	if moved {
-		r.restartAllWhenQuiet()
+		r.sup.ReconcileAllWhenQuiet()
 	}
 }
 
@@ -213,7 +208,8 @@ func (r *codexShared) versionsChanged(profiles ...string) {
 }
 
 func (r *codexShared) settingChanged(key string) {
-	if key == setting.CodexTerminalExecutable.Key {
+	switch key {
+	case setting.CodexTerminalExecutable.Key:
 		r.refreshInstalledSoon()
 		r.mu.Lock()
 		enqueue := r.enqueueUpdateCheck
@@ -221,6 +217,8 @@ func (r *codexShared) settingChanged(key string) {
 		if enqueue != nil {
 			enqueue()
 		}
+	case harness.PluginConfigChangedKey:
+		r.sup.ReconcileAllWhenQuiet()
 	}
 }
 
@@ -245,12 +243,13 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		}
 	}
 	r.mu.Unlock()
-	running, restart := "", codexRestart{}
+	running, restart := "", server.RestartState{}
 	if s != nil {
-		s.mu.Lock()
-		running, restart = s.running, s.restart
-		s.mu.Unlock()
+		running = s.inst.Applied().Version
+		restart = s.inst.Restart()
 	}
+	desired, _ := r.desiredSpec(profile)
+	refusedKey := r.sup.RefusalKey(desired)
 	state := &protocol.SharedCodexState{
 		RunningVersion:   optionalVersion(running),
 		InstalledVersion: optionalVersion(installed),
@@ -258,18 +257,18 @@ func (r *codexShared) wireState(profile string) *protocol.SharedCodexState {
 		Restart:          protocol.SharedCodexRestartNone,
 	}
 	switch {
-	case restart.swapping:
+	case restart.Swapping:
 		state.Restart = protocol.SharedCodexRestartRestarting
-	case restart.refusal != "" && restart.refusedOn == installed:
-		state.Restart, state.Error = protocol.SharedCodexRestartFailed, &restart.refusal
-	case running != "" && (restart.requested || (installed != "" && running != installed)):
+	case restart.Refusal != "" && restart.RefusedOn == refusedKey:
+		state.Restart, state.Error = protocol.SharedCodexRestartFailed, &restart.Refusal
+	case running != "" && (restart.Requested || (installed != "" && running != installed) || r.sup.DriftPending(profile)):
 		state.Restart = protocol.SharedCodexRestartPending
 	}
 	if state.Restart == protocol.SharedCodexRestartPending || state.Restart == protocol.SharedCodexRestartRestarting {
 		state.Blockers, _ = r.waitingOn(s)
 	}
-	if !restart.forceAt.IsZero() {
-		state.ForceAt = protocol.Ptr(restart.forceAt.UTC().Format(time.RFC3339Nano))
+	if !restart.ForceAt.IsZero() {
+		state.ForceAt = protocol.Ptr(restart.ForceAt.UTC().Format(time.RFC3339Nano))
 	}
 	for terminal, version := range tuis {
 		if !codexOlder(version, running) {

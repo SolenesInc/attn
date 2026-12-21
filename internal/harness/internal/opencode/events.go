@@ -28,7 +28,7 @@ const (
 
 type follower struct {
 	r   *runtime
-	s   *server
+	s   *serverEntry
 	at  endpoint
 	gen uint64
 
@@ -88,7 +88,7 @@ type eventData struct {
 	} `json:"form"`
 }
 
-func (r *runtime) follow(ctx context.Context, s *server, at endpoint, gen uint64) {
+func (r *runtime) follow(ctx context.Context, s *serverEntry, at endpoint, gen uint64) {
 	f := &follower{r: r, s: s, at: at, gen: gen, parents: map[string]string{}, turns: map[string]*turn{}, queued: map[string]queuedItem{}, calls: map[string]trackedCall{}}
 	for {
 		err := f.stream(ctx)

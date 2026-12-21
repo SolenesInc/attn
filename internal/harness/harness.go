@@ -69,6 +69,8 @@ func (h Harness) Adapters() iter.Seq2[Kind, Adapter] {
 }
 
 // Adapter runs one harness in one kind of session: everything attn asks of it there.
+const PluginConfigChangedKey = "plugins.mcp"
+
 type Adapter interface {
 	Facts() AdapterFacts
 	Health(ctx context.Context) Health

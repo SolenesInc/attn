@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/victorarias/attn/internal/harness"
-	recovery "github.com/victorarias/attn/internal/harness/internal/server"
+	"github.com/victorarias/attn/internal/harness/internal/server"
 	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/setting"
@@ -33,10 +33,11 @@ var (
 type runtime struct {
 	host      harness.Host
 	terminals harness.HostTerminals
+	sup       *server.Supervisor
 
 	mu       sync.Mutex
 	viewMu   sync.Mutex
-	servers  map[string]*server
+	servers  map[string]*serverEntry
 	views    map[harness.TerminalID]*view
 	compacts map[string]pendingCompaction
 }
@@ -45,7 +46,24 @@ type adapter struct{ r *runtime }
 
 func New(host func(owner string) harness.Host) harness.Adapter {
 	h := host(serverAgent)
-	return adapter{r: &runtime{host: h, terminals: h.Terminals(), servers: map[string]*server{}, views: map[harness.TerminalID]*view{}, compacts: map[string]pendingCompaction{}}}
+	r := &runtime{
+		host:      h,
+		terminals: h.Terminals(),
+		servers:   map[string]*serverEntry{},
+		views:     map[harness.TerminalID]*view{},
+		compacts:  map[string]pendingCompaction{},
+	}
+	r.sup = server.NewSupervisor(server.SupervisorConfig{
+		Name:           "opencode",
+		TerminalPrefix: serverTerminalPrefix,
+		Host:           h,
+		Terminals:      h.Terminals(),
+		StopGrace:      serverCallLimit,
+		Desired:        r.desiredSpec,
+		IsQuiet:        func(inst *server.Instance) bool { return !r.hasSession(inst.Profile) },
+		Swap:           r.swapDrifted,
+	})
+	return adapter{r: r}
 }
 
 func profileLabel(profile string) string {
@@ -209,7 +227,7 @@ func (r *runtime) root(ctx context.Context, at endpoint, req harness.LaunchReque
 		return "", fmt.Errorf("OpenCode conversation %s already belongs to another launch", id)
 	}
 	_, served := r.host.ServerTools(toolSubject(req.Profile))
-	req.Guidance.AgentTools = served && at.Config == digest(r.serverEnv(r.server(req.Profile)))
+	req.Guidance.AgentTools = served && at.Config == server.Digest(r.serverEnv(r.server(req.Profile))...)
 	if instructions := req.Guidance.Instructions(); instructions != "" {
 		if err := at.synthetic(ctx, id, message{ID: instructionsID(id), Text: instructions}); err != nil {
 			return "", fmt.Errorf("give the OpenCode conversation attn's instructions: %w", err)
@@ -260,7 +278,7 @@ func (adapter) Start(context.Context) error { return nil }
 func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 	switch point {
 	case harness.RecoverProcesses:
-		recovery.RecoverProcesses(ctx, a.r.host, "opencode", serverTerminal, a.r.launched,
+		server.RecoverProcesses(ctx, a.r.host, "opencode", serverTerminal, a.r.launched,
 			func(ctx context.Context, profile string) error {
 				ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 				defer cancel()
@@ -272,7 +290,7 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			},
 			func(profile string) { a.r.serverMissing(ctx, profile) })
 	case harness.RecoverViews:
-		recovery.RecoverViews(ctx, a.r.host, "opencode", linkKind, func(v harness.TerminalView) error {
+		server.RecoverViews(ctx, a.r.host, "opencode", linkKind, func(v harness.TerminalView) error {
 			conversation := ""
 			if session, ok := a.r.host.Sessions().Showing(v.Terminal); ok {
 				conversation = a.r.host.Sessions().Conversation(session)
@@ -281,19 +299,18 @@ func (a adapter) Recover(ctx context.Context, point harness.RecoverPoint) {
 			return err
 		})
 		a.r.relaunchOrphans(ctx)
-		a.r.mu.Lock()
-		profiles := make([]string, 0, len(a.r.servers))
-		for profile := range a.r.servers {
-			profiles = append(profiles, profile)
-		}
-		a.r.mu.Unlock()
-		for _, profile := range profiles {
+		for _, profile := range a.r.sup.Profiles() {
 			a.r.idleSoon(profile)
 		}
 	}
 }
 
-func (adapter) SettingChanged(string) {}
+func (a adapter) SettingChanged(key string) {
+	switch key {
+	case setting.TerminalExecutable.For(ID).Key, setting.OpenCodeTerminalEnabled.Key, harness.PluginConfigChangedKey:
+		a.r.sup.ReconcileAllWhenQuiet()
+	}
+}
 
 func (a adapter) Released(profile string) { a.r.release(profile) }
 
@@ -356,14 +373,14 @@ func (a adapter) lookup(ctx context.Context, ref harness.ConversationRef) error 
 		return errNoProfile
 	}
 	s := a.r.server(profile)
-	s.ensureMu.Lock()
+	s.inst.EnsureMu.Lock()
 	at, up := s.endpoint()
 	if !up || !a.r.running(ctx, s.terminal) {
-		s.ensureMu.Unlock()
+		s.inst.EnsureMu.Unlock()
 		return nil
 	}
 	release := a.r.acquireHold(s)
-	s.ensureMu.Unlock()
+	s.inst.EnsureMu.Unlock()
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, serverCallLimit)
 	defer cancel()
