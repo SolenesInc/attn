@@ -67,9 +67,7 @@ func (d *Daemon) terminalOwner(ctx context.Context, terminal harness.TerminalID,
 	id := d.terminals().owner(terminal)
 	if id == "" {
 		if profileID != "" {
-			if _, ownerProfile := d.terminalIdentity(protocol.TerminalID(terminal)); ownerProfile != "" && ownerProfile != profileID {
-				return fallback
-			}
+			return fallback
 		}
 		name := string(terminal)
 		if info, ok := d.ptyBackend.(ptybackend.SessionInfoProvider); ok {
@@ -255,12 +253,12 @@ func (d *Daemon) isForeignProcessOwner(owner *protocol.MachineProcessOwner, prof
 		sid := protocol.SessionID(protocol.Deref(owner.ID))
 		return sid == "" || d.sessionProfileOwner(sid) != profileID
 	case protocol.MachineProcessOwnerKindTerminal:
-		if tid := protocol.TerminalID(protocol.Deref(owner.ID)); tid != "" {
-			if sid, ownerProfile := d.terminalIdentity(tid); (sid != "" || ownerProfile != "") && ownerProfile != profileID {
-				return true
-			}
+		tid := harness.TerminalID(protocol.Deref(owner.ID))
+		if tid == "" {
+			return true
 		}
-		return false
+		sid := d.terminals().owner(tid)
+		return sid == "" || d.sessionProfileOwner(sid) != profileID
 	default:
 		return true
 	}

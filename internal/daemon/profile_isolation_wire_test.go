@@ -1813,16 +1813,65 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		}
 	})
 
-	t.Run("remote outpost machine_processes strips filter over bridge and fails closed without filter oracle", func(t *testing.T) {
-		w := newWorld(t, fakeagent.Claude)
+	t.Run("local and remote outpost machine_processes fail closed on terminal owners and strip filter over bridge", func(t *testing.T) {
+		w := newWorld(t, fakeagent.Claude, fakeagent.Codex)
+		endEachWindow(w, machinevitals.ProcessWindowTimer)
 		appA := w.TrustedApp()
 		side := createProfile(appA, "Side")
 		appB := w.TrustedApp(side.ID)
 
 		sessA := w.Spawn(appA, fakeagent.Claude, w.Path("r2-outpost-home"))
 		w.Launched(sessA)
+		termA := appA.Terminal(sessA)
 		sessB := w.Spawn(appB, fakeagent.Claude, w.Path("r2-outpost-side"))
 		w.Launched(sessB)
+		codexSideDir := w.Path("r2-codex-side")
+		if err := os.MkdirAll(codexSideDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		w.SetCodexFolderTrust(codexSideDir, "trusted")
+		codexB := w.Spawn(appB, fakeagent.Codex, codexSideDir)
+		w.Launched(codexB)
+
+		setSetting(t, appA, "machines_enabled", "true")
+		localAll := testworld.Request(appA, protocol.MachineProcessesMessage{
+			Cmd:       protocol.CmdMachineProcesses,
+			RequestID: protocol.Ptr("local-all-a"),
+			Host:      "",
+			Sort:      protocol.MachineProcessSortMemory,
+			Limit:     100000,
+		}, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool {
+			return m.RequestID == "local-all-a"
+		})
+		if !localAll.Success || localAll.Processes == nil {
+			t.Fatalf("local machine_processes failed: %+v", localAll)
+		}
+		for _, g := range localAll.Processes.Groups {
+			if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindTerminal {
+				t.Errorf("local Profile A machine_processes leaked unowned/adapter terminal owner: %+v", g.Owner)
+			}
+			if g.Owner != nil && (protocol.Deref(g.Owner.ID) == string(sessB) || protocol.Deref(g.Owner.ID) == string(codexB) || strings.Contains(g.Owner.Name, "codex-server")) {
+				t.Errorf("local Profile A machine_processes leaked Profile B owner: %+v", g.Owner)
+			}
+		}
+		localOracle := testworld.Request(appA, protocol.MachineProcessesMessage{
+			Cmd:       protocol.CmdMachineProcesses,
+			RequestID: protocol.Ptr("local-codex-oracle"),
+			Host:      "",
+			Filter:    protocol.Ptr("codex-server-"),
+			Sort:      protocol.MachineProcessSortMemory,
+			Limit:     100,
+		}, protocol.EventMachineProcessesResult, func(m protocol.MachineProcessesResultMessage) bool {
+			return m.RequestID == "local-codex-oracle"
+		})
+		if !localOracle.Success || localOracle.Processes == nil {
+			t.Fatalf("local filtered machine_processes failed: %+v", localOracle)
+		}
+		for _, g := range localOracle.Processes.Groups {
+			if g.Owner != nil && g.Owner.Kind == protocol.MachineProcessOwnerKindTerminal {
+				t.Errorf("local Profile A filter leaked adapter terminal owner: %+v", g.Owner)
+			}
+		}
 
 		var (
 			seenMu   sync.Mutex
@@ -1850,7 +1899,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 					seenMu.Unlock()
 					return protocol.MachineProcesses{
 						CpuWindowMs: 500,
-						Total:       6,
+						Total:       10,
 						Groups: []protocol.MachineProcessGroup{
 							{
 								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, ID: protocol.Ptr(string(sessB)), Name: "SecretSideLabel"},
@@ -1858,6 +1907,14 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 								Memory: 4000,
 								Processes: []protocol.MachineProcess{
 									{Pid: 2001, StartedAt: startedAt, Name: "sleep", Command: "sleep 88881", User: "u", Memory: protocol.Ptr(4000), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, ID: protocol.Ptr("codex-server-foreign"), Name: "ForeignAdapterTitle"},
+								Count:  1,
+								Memory: 3500,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2007, StartedAt: startedAt, Name: "codex", Command: "codex app-server", User: "u", Memory: protocol.Ptr(3500), CpuCores: protocol.Ptr(0.1)},
 								},
 							},
 							{
@@ -1869,6 +1926,14 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 								},
 							},
 							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, Name: "EmptyIDTerminalTitle"},
+								Count:  1,
+								Memory: 2500,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2008, StartedAt: startedAt, Name: "sh", Command: "sh -c empty", User: "u", Memory: protocol.Ptr(2500), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
 								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindSession, Name: "EmptyIDSessionLabel"},
 								Count:  1,
 								Memory: 2000,
@@ -1877,11 +1942,27 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 								},
 							},
 							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, ID: protocol.Ptr("term-orphaned-side"), Name: "OrphanedTerminalTitle"},
+								Count:  1,
+								Memory: 1750,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2009, StartedAt: startedAt, Name: "zsh", Command: "zsh orphaned", User: "u", Memory: protocol.Ptr(1750), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
 								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindProgram, ID: protocol.Ptr("mod/prog"), Name: "SecretProgram"},
 								Count:  1,
 								Memory: 1500,
 								Processes: []protocol.MachineProcess{
 									{Pid: 2004, StartedAt: startedAt, Name: "worker", Command: "prog-worker", User: "u", Memory: protocol.Ptr(1500), CpuCores: protocol.Ptr(0.1)},
+								},
+							},
+							{
+								Owner:  &protocol.MachineProcessOwner{Kind: protocol.MachineProcessOwnerKindTerminal, ID: protocol.Ptr(string(termA)), Name: "HomeOwnTerminal"},
+								Count:  1,
+								Memory: 1250,
+								Processes: []protocol.MachineProcess{
+									{Pid: 2010, StartedAt: startedAt, Name: "sleep", Command: "sleep 88885", User: "u", Memory: protocol.Ptr(1250), CpuCores: protocol.Ptr(0.1)},
 								},
 							},
 							{
@@ -1906,7 +1987,6 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 			},
 		})
 
-		setSetting(t, appA, "machines_enabled", "true")
 		appA.Send(protocol.AddOutpostMessage{Cmd: protocol.CmdAddOutpost, Name: "far", Destination: farDestination})
 		far := testworld.Await(appA, protocol.EventOutpostsUpdated, func(m protocol.OutpostsUpdatedMessage) bool {
 			return len(m.Outposts) == 1 && m.Outposts[0].State == protocol.OutpostStateConnected
@@ -1928,7 +2008,7 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 			})
 		}
 
-		for _, forbidden := range []string{"SecretSideLabel", "GhostSessionLabel", "EmptyIDSessionLabel", "SecretProgram"} {
+		for _, forbidden := range []string{"SecretSideLabel", "ForeignAdapterTitle", "GhostSessionLabel", "EmptyIDTerminalTitle", "EmptyIDSessionLabel", "OrphanedTerminalTitle", "SecretProgram"} {
 			res := query("oracle-"+forbidden, forbidden, 10)
 			if !res.Success || res.Processes == nil {
 				t.Fatalf("filtered query %q failed: %+v", forbidden, res)
@@ -1954,6 +2034,11 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 			t.Fatalf("own session label query = %+v; want sessA", own)
 		}
 
+		ownTerm := query("own-term", "HomeOwnTerminal", 10)
+		if !ownTerm.Success || ownTerm.Processes == nil || ownTerm.Processes.Total != 1 || len(ownTerm.Processes.Groups) != 1 || ownTerm.Processes.Groups[0].Owner == nil || protocol.Deref(ownTerm.Processes.Groups[0].Owner.ID) != string(termA) {
+			t.Fatalf("own terminal label query = %+v; want termA", ownTerm)
+		}
+
 		byCmd := query("foreign-cmd", "88881", 10)
 		if !byCmd.Success || byCmd.Processes == nil || byCmd.Processes.Total != 1 || len(byCmd.Processes.Groups) != 1 {
 			t.Fatalf("foreign command query = %+v; want 1 redacted process", byCmd)
@@ -1963,22 +2048,25 @@ func TestR2RegressionCallerProfileAndOutpostProcessRedaction(t *testing.T) {
 		}
 
 		cappedAttn := query("attn-limit", "attn", 2)
-		if !cappedAttn.Success || cappedAttn.Processes == nil || cappedAttn.Processes.Total != 5 || len(cappedAttn.Processes.Groups) != 1 {
-			t.Fatalf("attn limited query = %+v; want total=5 in 1 attn group", cappedAttn)
+		if !cappedAttn.Success || cappedAttn.Processes == nil || cappedAttn.Processes.Total != 8 || len(cappedAttn.Processes.Groups) != 1 {
+			t.Fatalf("attn limited query = %+v; want total=8 in 1 attn group", cappedAttn)
 		}
-		if cappedAttn.Processes.Groups[0].Count != 5 || len(cappedAttn.Processes.Groups[0].Processes) != 2 || cappedAttn.Processes.Groups[0].Processes[0].Pid != 2001 || cappedAttn.Processes.Groups[0].Processes[1].Pid != 2002 {
-			t.Errorf("attn limited group = %+v; want count=5 and top 2 pids [2001, 2002]", cappedAttn.Processes.Groups[0])
+		if cappedAttn.Processes.Groups[0].Count != 8 || len(cappedAttn.Processes.Groups[0].Processes) != 2 || cappedAttn.Processes.Groups[0].Processes[0].Pid != 2001 || cappedAttn.Processes.Groups[0].Processes[1].Pid != 2007 {
+			t.Errorf("attn limited group = %+v; want count=8 and top 2 pids [2001, 2007]", cappedAttn.Processes.Groups[0])
 		}
 
 		all := query("unfiltered", "", 100)
-		if !all.Success || all.Processes == nil || len(all.Processes.Groups) != 2 {
-			t.Fatalf("unfiltered remote query = %+v; want 2 groups (merged attn + own sessA)", all)
+		if !all.Success || all.Processes == nil || len(all.Processes.Groups) != 3 {
+			t.Fatalf("unfiltered remote query = %+v; want 3 groups (merged attn + own termA + own sessA)", all)
 		}
-		if all.Processes.Groups[0].Owner == nil || all.Processes.Groups[0].Owner.Kind != protocol.MachineProcessOwnerKindAttn || all.Processes.Groups[0].Count != 5 || len(all.Processes.Groups[0].Processes) != 5 {
-			t.Errorf("merged attn group = %+v; want single attn group with 5 processes", all.Processes.Groups[0])
+		if all.Processes.Groups[0].Owner == nil || all.Processes.Groups[0].Owner.Kind != protocol.MachineProcessOwnerKindAttn || all.Processes.Groups[0].Count != 8 || len(all.Processes.Groups[0].Processes) != 8 {
+			t.Errorf("merged attn group = %+v; want single attn group with 8 processes", all.Processes.Groups[0])
 		}
-		if all.Processes.Groups[1].Owner == nil || protocol.Deref(all.Processes.Groups[1].Owner.ID) != string(sessA) {
-			t.Errorf("second group = %+v; want own sessA", all.Processes.Groups[1])
+		if all.Processes.Groups[1].Owner == nil || protocol.Deref(all.Processes.Groups[1].Owner.ID) != string(termA) {
+			t.Errorf("second group = %+v; want own termA", all.Processes.Groups[1])
+		}
+		if all.Processes.Groups[2].Owner == nil || protocol.Deref(all.Processes.Groups[2].Owner.ID) != string(sessA) {
+			t.Errorf("third group = %+v; want own sessA", all.Processes.Groups[2])
 		}
 	})
 }
