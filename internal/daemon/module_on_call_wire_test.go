@@ -32,8 +32,10 @@ while IFS= read -r line; do
   id=$(printf '%%s\n' "$line" | sed 's/.*"call":"\([^"]*\)".*/\1/')
   printf '{"done":"%%s","outcome":"ok"}\n' "$id"
 done
+linger=
+[ -e "$ctl/linger" ] && linger=1
 printf '{"put":["inbox","ending"],"value":%%s}\n' "$$"
-[ -e "$ctl/linger" ] && cat "$ctl/gate" > /dev/null
+[ -n "$linger" ] && cat "$ctl/gate" > /dev/null
 rm -f "$ctl/running"
 `
 
@@ -134,7 +136,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	mark = len(app.Log())
 	ranAs(t, runReply(app, profile, "r-2", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	ending := testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending"
+		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending" && pidOf(app, m.Changes[0].Value) != first[0]
 	})
 	second := pidOf(app, ending.Changes[0].Value)
 	awaits := w.PassesOf(pausepoint.ModuleCallAwaitsEnd)
@@ -148,14 +150,19 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	if err := os.Remove(filepath.Join(ctl, "linger")); err != nil {
 		t.Fatal(err)
 	}
+	secondEnded := w.PauseAt(pausepoint.ModuleProgramEnded)
 	opened, err := os.OpenFile(gate, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	opened.Close()
+	secondEnded.Await()
+	ended = w.PassesOf(pausepoint.ModuleProgramEnded)
+	secondEnded.Release()
 	ranAs(t, testworld.AwaitSince(app, mark, protocol.EventRunModuleCommandResult, func(m protocol.RunModuleCommandResultEvent) bool {
 		return protocol.Deref(m.RequestID) == requestID
 	}), protocol.ModuleCommandOutcomeOk, "")
+	<-ended
 	all := callPIDs(t, ctl)
 	if len(all) != 3 || slices.Contains(all[:2], all[2]) {
 		t.Fatalf("three calls ran in processes %v, want a new one for the call that came while the second ended", all)
@@ -170,7 +177,7 @@ func TestAProgramThatStartsOnACallRunsOneProcessOnlyWhileACallIsOpen(t *testing.
 	mark = len(app.Log())
 	ranAs(t, runReply(app, profile, "r-4", "hello"), protocol.ModuleCommandOutcomeOk, "")
 	testworld.AwaitSince(app, mark, protocol.EventModuleDataChanged, func(m protocol.ModuleDataChangedEvent) bool {
-		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending"
+		return m.Module == "desk" && len(m.Changes) == 1 && strings.Join(m.Changes[0].Path, "/") == "inbox/ending" && pidOf(app, m.Changes[0].Value) != all[2]
 	})
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module stop", command.ModuleStopArgs{Module: "desk", Program: "adapter"})
 	asPerson[protocol.ModuleProgramsResult](t, cli, "module start", command.ModuleStartArgs{Module: "desk", Program: "adapter"})
