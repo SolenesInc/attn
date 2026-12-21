@@ -14,7 +14,7 @@ use cef::{
     JsdialogCallback, RequestContext, RequestContextSettings, RuntimeStyle, WindowInfo,
     WindowOpenDisposition, WrapCompletionCallback, wrap_completion_callback,
 };
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak as WeakView};
 use objc2::runtime::{AnyObject, NSObjectProtocol, ProtocolObject};
 use objc2::{MainThreadMarker, msg_send, sel};
 use objc2_app_kit::{
@@ -174,6 +174,12 @@ struct Made {
 impl Made {
     fn hide(&self, hidden: bool) {
         self.view.setHidden(hidden && self.drawing.get() == 0);
+    }
+
+    /// Whether the tile's own background still shows in place of the page. Chromium's view is
+    /// white until its page first paints.
+    fn awaits_paint(&self) -> bool {
+        self.view.alphaValue() == 0.0
     }
 
     fn focus(&self) {
@@ -772,6 +778,32 @@ impl Owner {
         });
     }
 
+    /// Shows a new tab's view once its page has painted. A page that has `loaded` shows even when
+    /// it cannot say whether it painted. A tab closed before it was ever shown never answers, so
+    /// the wait keeps no hold on its view.
+    pub(super) fn show_once_painted(&self, loaded: bool) {
+        let waiting = self.page.upgrade().and_then(|shared| {
+            let page = shared.try_borrow().ok()?;
+            let made = page.tabs[page.index_of(self.acting_id)?].made.as_ref()?;
+            made.awaits_paint().then(|| {
+                (
+                    made.tools.clone(),
+                    made.browser.clone(),
+                    WeakView::from_retained(&made.view),
+                )
+            })
+        });
+        if let Some((tools, browser, view)) = waiting {
+            agent::once_painted(&tools, &browser, move |painted| {
+                if (loaded || painted.is_ok())
+                    && let Some(view) = view.load()
+                {
+                    view.setAlphaValue(1.0);
+                }
+            });
+        }
+    }
+
     /// Loads a restored tab's address, unless the tab has left its blank start.
     fn load_restored(&self) {
         self.with(|page, index| {
@@ -798,6 +830,7 @@ impl Owner {
             eprintln!("attn-app: Chromium's page has no view");
             return;
         };
+        view.setAlphaValue(0.0);
         let made = Made {
             browser,
             view,

@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { PNG } from 'pngjs';
 import { launchFreshAppAndConnect, parseCommonArgs, queueDaemonSettingRestore, writeDaemonSettings } from './common.mjs';
 import { DaemonObserver } from './daemonObserver.mjs';
 import { currentHarnessInstance, instanceCliEnv } from './harnessInstance.mjs';
@@ -35,6 +36,7 @@ const pages = {
   page: '<title>page</title><h1 id="page">page</h1><input id="field" aria-label="Field" autofocus><input id="when" type="date"><button id="go" onclick="document.querySelector(\'h1\').textContent=\'Clicked \'+document.querySelector(\'input\').value">Go</button><button id="ask" onclick="document.querySelector(\'h1\').textContent=\'Asked \'+prompt(\'Your name?\',\'Ada\')">Ask</button><a id="next" href="/other">Other</a><script>document.cookie="drive=1; path=/"</script>',
   other: '<title>other</title><h1 id="other">Other heading</h1><input id="kept" autofocus oninput="if (this.value === \'kept\') document.querySelector(\'h1\').textContent=\'Typed kept\'">',
   popped: '<title>popped</title><h1 id="popped">popped</h1>',
+  unpainted: '<title>unpainted</title><link rel="stylesheet" href="/held.css"><h1 id="unpainted">unpainted</h1>',
   'popup-frame': '<script>const click = () => { const a = document.createElement("a"); a.href = "/popped"; a.target = "_blank"; a.click() }; click(); parent.postMessage("tried", "*"); addEventListener("message", (event) => { if (event.data === "link") click(); else window.open("/popped"); parent.postMessage(event.data, "*") })</script>',
 };
 const framed = (port) => `<title>framed</title><a id="blank" href="/other" target="_blank">Other</a><button id="press-link" onclick="document.querySelector('iframe').contentWindow.postMessage('link', '*')">Press the frame for its link</button><button id="press-window" onclick="document.querySelector('iframe').contentWindow.postMessage('window', '*')">Press the frame for a window</button><iframe sandbox="allow-scripts allow-popups" src="http://localhost:${port}/popup-frame"></iframe><script>addEventListener("message", (event) => document.body.insertAdjacentHTML("beforeend", "<p id=" + event.data + ">" + event.data + "</p>"))</script>`;
@@ -42,8 +44,11 @@ const KEPT_TAKES_KEYS = 'const done = arguments[arguments.length - 1]; const rea
 const TYPING_STATE = 'const kept = document.querySelector("#kept"); return { hasFocus: document.hasFocus(), active: document.activeElement?.id || document.activeElement?.tagName || null, kept: kept?.value ?? null, heading: document.querySelector("h1")?.textContent ?? null, visibility: document.visibilityState }';
 const PASTEBOARD_BEFORE_TYPING = 'pasteboard-before-typing';
 const requested = [];
+let heldStylesheetAsked;
+const heldStylesheet = new Promise((resolve) => { heldStylesheetAsked = resolve; });
 const server = http.createServer((request, response) => {
   requested.push(request.url);
+  if (request.url === '/held.css') return heldStylesheetAsked(response);
   response.setHeader('content-type', 'text/html');
   const page = request.url.slice(1);
   response.end((page === 'framed' ? framed(server.address().port) : pages[page]) ?? '<title>missing</title>');
@@ -248,6 +253,34 @@ try {
     await observer.waitFor(() => !leafOf(observer.desktop(desktop.id), TILE), 'the browser tile closed');
     runner.assert(leafOf(observer.desktop(desktop.id), shell.pane), 'the shell beside it stays');
     await driver.waitFor({ key: `tile.${TILE}` }, { gone: true });
+  });
+
+  await runner.step('a_new_tile_shows_attns_background_until_its_page_paints', async () => {
+    const colorAtPageCenter = async (name) => {
+      const { rect: [x, y, w, h] } = await driver.waitFor({ key: `tile.${TILE}.page.${desktop.id}` });
+      const file = path.join(runner.runDir, `${name}.png`);
+      await driver.screenshot(file);
+      const image = PNG.sync.read(fs.readFileSync(file));
+      const scale = image.width / (await driver.find({ key: 'window' })).rect[2];
+      const center = (Math.round((y + h / 2) * scale) * image.width + Math.round((x + w / 2) * scale)) * 4;
+      return [...image.data.subarray(center, center + 3)];
+    };
+    const white = (color) => color.every((channel) => channel >= 250);
+    const opening = browser('open', at('unpainted'));
+    const stylesheet = await heldStylesheet;
+    const before = await colorAtPageCenter('page-before-its-paint');
+    stylesheet.setHeader('content-type', 'text/css');
+    stylesheet.end('');
+    await opening;
+    await waitFor('#unpainted');
+    await browser('screenshot', path.join(runner.sessionDir, 'drawn-in-the-tile.png'));
+    const after = await colorAtPageCenter('page-after-its-paint');
+    runner.assert(!white(before), 'the tile is not white while its page has painted nothing', { before });
+    runner.assert(white(after), 'a page with no background is white once painted', { after });
+    await driver.click({ key: `tile.${TILE}.page.${desktop.id}` });
+    await observer.waitFor(() => observer.desktop(desktop.id)?.active_pane_id === TILE, 'the browser tile is active');
+    await driver.pressKey(process.platform === 'darwin' ? 'mod+w' : 'mod+shift+w');
+    await observer.waitFor(() => !leafOf(observer.desktop(desktop.id), TILE), 'the browser tile closed');
   });
 
   const frontmostAfter = await driver.frontmostBundleId();

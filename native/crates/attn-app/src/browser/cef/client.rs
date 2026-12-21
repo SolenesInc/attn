@@ -5,6 +5,7 @@ use objc2_app_kit::NSEvent;
 
 use super::super::AlertKind;
 use super::pages::{Owner, pre_key};
+use super::session::BLANK;
 
 pub(super) fn new(owner: Owner) -> Client {
     TabClient::new(owner)
@@ -148,7 +149,9 @@ wrap_load_handler! {
             _transition_type: TransitionType,
         ) {
             if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
-                self.owner.loading(&CefString::from(&frame.url()).to_string());
+                let url = CefString::from(&frame.url()).to_string();
+                self.owner.loading(&url);
+                self.owner.show_once_painted(false);
             }
         }
 
@@ -158,7 +161,9 @@ wrap_load_handler! {
             frame: Option<&mut Frame>,
             _http_status_code: c_int,
         ) {
-            if frame.is_some_and(|f| f.is_main() == 1) {
+            if let Some(frame) = frame.filter(|f| f.is_main() == 1) {
+                let blank = CefString::from(&frame.url()).to_string() == BLANK;
+                self.owner.show_once_painted(!blank);
                 super::run::settled();
             }
         }

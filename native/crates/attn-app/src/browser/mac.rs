@@ -357,6 +357,7 @@ impl WebKitHost {
                 page: dialogs.ivars().clone(),
                 tab,
                 commenting: Cell::new(false),
+                painted_hidden: Cell::new(false),
                 committing: RefCell::new(None),
             },
             none,
@@ -1330,6 +1331,7 @@ struct PageTab {
     page: PageId,
     tab: u64,
     commenting: Cell<bool>,
+    painted_hidden: Cell<bool>,
     committing: RefCell<Option<Committing>>,
 }
 
@@ -1344,6 +1346,14 @@ define_class!(
         #[unsafe(method(acceptsFirstMouse:))]
         fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
             true
+        }
+
+        #[unsafe(method(viewDidUnhide))]
+        fn view_did_unhide(&self) {
+            let _: () = unsafe { msg_send![super(self), viewDidUnhide] };
+            if self.ivars().painted_hidden.take() {
+                show_once_presented(self);
+            }
         }
 
         #[unsafe(method(acceptsFirstResponder))]
@@ -1564,6 +1574,26 @@ impl LocationWatch {
     }
 }
 
+/// Shows a new tab's web view once what its page drew is on screen. WebKit reports a paint before
+/// that: a view shown at the report was white for one frame, about 30 ms, in 3 of 3 opens on macvm.
+/// A hidden view presents nothing, so one that paints there waits until it is unhidden.
+fn show_once_presented(web: &WKWebView) {
+    if web.alphaValue() == 1.0 {
+        return;
+    }
+    if !web.respondsToSelector(objc2::sel!(_doAfterNextPresentationUpdate:)) {
+        return web.setAlphaValue(1.0);
+    }
+    if web.isHiddenOrHasHiddenAncestor()
+        && let Some(view) = web.downcast_ref::<PageView>()
+    {
+        return view.ivars().painted_hidden.set(true);
+    }
+    let shown = web.retain();
+    let show = RcBlock::new(move || shown.setAlphaValue(1.0));
+    let _: () = unsafe { msg_send![web, _doAfterNextPresentationUpdate: &*show] };
+}
+
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
@@ -1574,7 +1604,7 @@ define_class!(
     impl PageDialogs {
         #[unsafe(method(_webView:renderingProgressDidChange:))]
         fn rendering_progress(&self, web: &WKWebView, _events: usize) {
-            web.setAlphaValue(1.0);
+            show_once_presented(web);
         }
     }
 
@@ -1758,7 +1788,7 @@ define_class!(
             webview: &WKWebView,
             _navigation: Option<&WKNavigation>,
         ) {
-            webview.setAlphaValue(1.0);
+            show_once_presented(webview);
         }
 
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]

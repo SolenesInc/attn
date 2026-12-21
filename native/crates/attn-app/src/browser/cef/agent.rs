@@ -29,6 +29,16 @@ type Drew = Box<dyn FnOnce(Result<(), String>)>;
 const TWO_FRAMES: &str =
     "new Promise(drew => requestAnimationFrame(() => requestAnimationFrame(() => drew(true))))";
 
+/// Settles once the page has painted, or has loaded with nothing to paint, and has drawn it. An
+/// empty `about:blank` is where a restored tab or a popup starts, so only its paint counts.
+const PAINTED: &str = "new Promise(drew => {
+    const draw = () => requestAnimationFrame(() => requestAnimationFrame(() => drew(true)));
+    new PerformanceObserver(draw).observe({ type: 'paint', buffered: true });
+    if (location.href === 'about:blank') return;
+    if (document.readyState === 'complete') draw();
+    else addEventListener('load', draw, { once: true });
+})";
+
 /// How long a page may take to draw two frames before an agent's input or capture. A page never
 /// on screen drew them, and its screenshot, in 0.37 s; a page in a window macOS hides, in 1.0 s,
 /// because Chromium waits 1 s before it draws there.
@@ -42,7 +52,7 @@ thread_local! {
     static NEXT: Cell<i64> = const { Cell::new(1) };
 }
 
-/// A page's line to Chrome's DevTools protocol, opened at its first agent verb.
+/// A page's line to Chrome's DevTools protocol, opened at its first call.
 #[derive(Clone, Default)]
 pub(super) struct Tools(Rc<RefCell<Option<Registration>>>);
 
@@ -146,6 +156,17 @@ pub(super) fn run(tools: &Tools, browser: &Browser, request: Control, drawn: Opt
     });
 }
 
+/// Answers once the page's first paint is drawn, or with an error when the page goes first.
+pub(super) fn once_painted(
+    tools: &Tools,
+    browser: &Browser,
+    done: impl FnOnce(Result<(), String>) + 'static,
+) {
+    evaluate(tools, browser, PAINTED.into(), false, move |painted| {
+        done(painted.map(drop));
+    });
+}
+
 /// Answers once the page has drawn two frames, or with an error when it draws none in time;
 /// frames that come after the error change nothing.
 fn once_drawn(tools: &Tools, browser: &Browser, done: impl FnOnce(Result<(), String>) + 'static) {
@@ -201,12 +222,23 @@ fn act(
     }
 }
 
-/// Runs `expression` in the page's isolated world, where the page's own script cannot reach,
-/// and answers with its value once any promise it gives settles.
+/// Runs an agent's `expression` as if the person had pressed something in the page.
 pub(super) fn in_world(
     tools: &Tools,
     browser: &Browser,
     expression: String,
+    done: impl FnOnce(Result<Value, String>) + 'static,
+) {
+    evaluate(tools, browser, expression, true, done);
+}
+
+/// Runs `expression` in the page's isolated world, where the page's own script cannot reach,
+/// and answers with its value once any promise it gives settles.
+fn evaluate(
+    tools: &Tools,
+    browser: &Browser,
+    expression: String,
+    user_gesture: bool,
     done: impl FnOnce(Result<Value, String>) + 'static,
 ) {
     let (tools_, browser_) = (tools.clone(), browser.clone());
@@ -235,7 +267,7 @@ pub(super) fn in_world(
                 "contextId": context,
                 "awaitPromise": true,
                 "returnByValue": true,
-                "userGesture": true,
+                "userGesture": user_gesture,
             });
             tools.call(&browser, "Runtime.evaluate", evaluate, move |evaluated| {
                 done(evaluated.and_then(|evaluated| {
