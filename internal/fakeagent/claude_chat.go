@@ -22,7 +22,14 @@ import (
 // interrupted one (attn-chat/interrupt-during-tool), an error_during_execution result. Each frame carries its own
 // uuid, as the CLI's do.
 func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []byte) int {
-	c := &chatClaude{cfg: cfg, model: args.value("--model"), effort: args.value("--effort"), session: args.value("--resume")}
+	control, err := dialControl(cfg, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake claude: %v\n", err)
+		return 1
+	}
+	defer control.close()
+	control.start()
+	c := &chatClaude{control: control, model: args.value("--model"), effort: args.value("--effort"), session: args.value("--resume")}
 	if c.session == "" {
 		c.session = "fake-claude-" + strconv.Itoa(os.Getpid())
 	}
@@ -89,7 +96,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 }
 
 type chatClaude struct {
-	cfg          config
+	control      *rpcPeer
 	session      string
 	instructions string
 	snapshot     *bool
@@ -172,15 +179,9 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 	init := map[string]any{"type": "system", "subtype": "init", "session_id": c.session, "model": cmp.Or(model, ClaudeDefaultModel), "tools": []string{}, "mcp_servers": []string{}}
 	c.write(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running", "sdk_host_only": true}, init)
 	go func() {
-		control, err := dialControl(c.cfg, nil)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "fake claude:", err)
-			return
-		}
-		defer control.close()
 		dir, _ := os.Getwd()
 		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Composed: composed, Priority: priority, Steered: steered, Instructions: c.instructions, Snapshot: c.snapshot, MCPServers: c.mcpServers, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
-		answer, err := c.headless(control.start(), asked)
+		answer, err := c.headless(asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)
 			return
@@ -202,7 +203,7 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 		c.answered(turn, model, answer)
 		if answer.Idle {
 			asked.Prompt = IdlePrompt
-			if _, err := c.headless(control, asked); err != nil {
+			if _, err := c.headless(asked); err != nil {
 				fmt.Fprintln(os.Stderr, "fake claude:", err)
 			}
 		}
@@ -211,10 +212,10 @@ func (c *chatClaude) turn(prompt string, composed bool, priority string, steered
 
 // headless runs asked and the headless tasks its answers lead to, writing the frames each asks for, and returns the
 // answer that ends them.
-func (c *chatClaude) headless(control *rpcPeer, asked headlessTask) (headlessAnswer, error) {
+func (c *chatClaude) headless(asked headlessTask) (headlessAnswer, error) {
 	for {
 		var answer headlessAnswer
-		if err := control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
+		if err := c.control.call(context.Background(), methodHeadless, asked, &answer); err != nil {
 			return answer, err
 		}
 		switch {
@@ -286,13 +287,8 @@ func (c *chatClaude) answeredAsk(line []byte) {
 		return
 	}
 	go func() {
-		control, err := dialControl(c.cfg, nil)
-		if err != nil {
-			return
-		}
-		defer control.close()
 		var answer headlessAnswer
-		_ = control.start().call(context.Background(), methodHeadless, headlessTask{Harness: Claude, Chat: true, Prompt: "a second " + PermissionPrompt + string(frame.Response.Response), Session: c.session}, &answer)
+		_ = c.control.call(context.Background(), methodHeadless, headlessTask{Harness: Claude, Chat: true, Prompt: "a second " + PermissionPrompt + string(frame.Response.Response), Session: c.session}, &answer)
 	}()
 }
 

@@ -229,6 +229,7 @@ func (c *Chat) run(agent Agent) {
 		if c.wasWorking() {
 			c.report(head.Position, false, true, false)
 		}
+		c.syncCompactTimer(ctx)
 	}
 }
 
