@@ -282,9 +282,6 @@ func (c *Conn) Run(ctx context.Context) error {
 			}
 		}
 		if ended {
-			if err := os.RemoveAll(c.agent.dir()); err != nil {
-				return err
-			}
 			return ErrEnded
 		}
 		if sent, err = c.send(ctx, sent); err != nil {
@@ -400,6 +397,11 @@ func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bo
 	}
 	pausepoint.At(committed)
 	crashpoint.At(committed)
+	if ended {
+		if err := os.RemoveAll(c.agent.dir()); err != nil {
+			return false, err
+		}
+	}
 	if c.chat != nil {
 		switch {
 		case step.startRefusal != "":
