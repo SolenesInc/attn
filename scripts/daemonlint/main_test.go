@@ -11,15 +11,51 @@ func TestDaemonLintEnforcesGlobalBroadcastAllowanceAndProjectionScope(t *testing
 	dir := t.TempDir()
 	src := `package daemon
 
+type wsClient struct{}
 type hub struct{}
 func (*hub) PublishGlobal(any) {}
 func (*hub) PublishToProfile(string, any) {}
+func (*hub) PublishToMatching(func(*wsClient) bool, any) {}
 func (*hub) PublishPerProfile(func(string) (any, bool)) {}
+func (*hub) ForEachClient(func(*wsClient)) {}
 
 type Daemon struct{ wsHub *hub }
+func (*Daemon) sendToClient(*wsClient, any) bool { return true }
+func (*Daemon) sendOutbound(*wsClient, any) bool { return true }
+func (*Daemon) pushOne(*wsClient) {}
 
 func (d *Daemon) projectUnapprovedGlobal() {
 	d.wsHub.PublishGlobal("leak")
+}
+
+func (d *Daemon) projectUnapprovedMatching() {
+	d.wsHub.PublishToMatching(func(*wsClient) bool { return true }, "leak")
+}
+
+func (d *Daemon) projectUnapprovedClientLoopSend() {
+	d.wsHub.ForEachClient(func(c *wsClient) {
+		d.sendToClient(c, "leak")
+	})
+}
+
+func (d *Daemon) projectUnapprovedClientLoopCallback() {
+	d.wsHub.ForEachClient(d.pushOne)
+}
+
+func (d *Daemon) collectAndSendLater() {
+	var clients []*wsClient
+	d.wsHub.ForEachClient(func(c *wsClient) {
+		clients = append(clients, c)
+	})
+	for _, c := range clients {
+		d.sendOutbound(c, "leak")
+	}
+}
+
+func (d *Daemon) readOnlyForEachClient() int {
+	n := 0
+	d.wsHub.ForEachClient(func(*wsClient) { n++ })
+	return n
 }
 
 func (d *Daemon) handleOutsideProjection() {
@@ -39,8 +75,12 @@ func (d *Daemon) projectProfileScoped() {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"(*Daemon).projectUnapprovedGlobal": "uses wsHub.PublishGlobal without an explicit home/machine-global allowance",
-		"(*Daemon).handleOutsideProjection": "broadcasts wire traffic outside a project* function",
+		"(*Daemon).projectUnapprovedGlobal":             "uses wsHub.PublishGlobal without an explicit home/machine-global allowance",
+		"(*Daemon).projectUnapprovedMatching":           "uses wsHub.PublishToMatching without an explicit profile-isolation allowance",
+		"(*Daemon).projectUnapprovedClientLoopSend":     "sends wire messages inside or from a wsHub.ForEachClient loop without an explicit profile-isolation allowance",
+		"(*Daemon).projectUnapprovedClientLoopCallback": "sends wire messages inside or from a wsHub.ForEachClient loop without an explicit profile-isolation allowance",
+		"(*Daemon).collectAndSendLater":                 "sends wire messages inside or from a wsHub.ForEachClient loop without an explicit profile-isolation allowance",
+		"(*Daemon).handleOutsideProjection":             "broadcasts wire traffic outside a project* function",
 	}
 	for fn, rule := range want {
 		found := false
@@ -55,5 +95,67 @@ func (d *Daemon) projectProfileScoped() {
 	}
 	if len(violations) != len(want) {
 		t.Errorf("got %d violations, want %d:\n%s", len(violations), len(want), strings.Join(violations, "\n"))
+	}
+}
+
+func TestDaemonLintEnforcesProfileStoreBoundaryInHandlers(t *testing.T) {
+	dir := t.TempDir()
+	src := `package daemon
+
+import "net"
+
+type wsClient struct{}
+type profileStore struct{}
+func (profileStore) GetSession(string) any { return nil }
+func (profileStore) ListSessions(string) any { return nil }
+
+type rawStore struct{}
+func (*rawStore) Get(string) any { return nil }
+func (*rawStore) List(string) any { return nil }
+func (*rawStore) GetDesktop(string) any { return nil }
+
+type Daemon struct{ store *rawStore }
+func (d *Daemon) clientStore(*wsClient) profileStore { return profileStore{} }
+
+func (d *Daemon) handleWSRawGet(c *wsClient) {
+	_ = d.store.Get("s1")
+	_ = d.store.GetDesktop("d1")
+}
+
+func (d *Daemon) handleSocketRawList(conn net.Conn) {
+	_ = d.store.List("")
+}
+
+func (d *Daemon) handleWSScoped(c *wsClient) {
+	_ = d.clientStore(c).GetSession("s1")
+	_ = d.clientStore(c).ListSessions("")
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "handlers.go"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	violations, err := daemonViolations(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSubstrings := []string{
+		"in (*Daemon).handleWSRawGet: calls raw d.store.Get in a WS/socket handler",
+		"in (*Daemon).handleWSRawGet: calls raw d.store.GetDesktop in a WS/socket handler",
+		"in (*Daemon).handleSocketRawList: calls raw d.store.List in a WS/socket handler",
+	}
+	for _, want := range wantSubstrings {
+		found := false
+		for _, v := range violations {
+			if strings.Contains(v, want) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("missing violation %q; got:\n%s", want, strings.Join(violations, "\n"))
+		}
+	}
+	if len(violations) != len(wantSubstrings) {
+		t.Errorf("got %d violations, want %d:\n%s", len(violations), len(wantSubstrings), strings.Join(violations, "\n"))
 	}
 }
