@@ -9,6 +9,7 @@ import (
 	"github.com/victorarias/attn/internal/harness"
 	"github.com/victorarias/attn/internal/harness/internal/chat"
 	"github.com/victorarias/attn/internal/protocol"
+	"github.com/victorarias/attn/internal/setting"
 )
 
 type Decision interface{ decision() }
@@ -29,6 +30,10 @@ type Port interface {
 }
 
 func Ask(st *chat.Step, host harness.Host, session harness.SessionID, call string, subject *approvaljudge.Call, reason string, request json.RawMessage, port Port) {
+	if setting.ParseBool(host.Setting(setting.ChatAutoApproveEnabled)) {
+		port.Answer(request, AllowOnce{})
+		return
+	}
 	waiting := chatlog.Approval{State: chatlog.ApprovalWaiting, Reason: reason}
 	if subject != nil {
 		waiting.Tool = subject.Tool

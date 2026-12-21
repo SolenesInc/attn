@@ -97,6 +97,7 @@ func heldChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (s
 // approvingChat is an idle chat, and a screen watching it.
 func approvingChat(t *testing.T, w *world, app *testworld.Peer, fake approvalFake) (string, *chatScreen) {
 	t.Helper()
+	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fake.harness, "")
 	testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
 	return session, watchChat(t, app, session, "screen-"+session, nil)
@@ -228,6 +229,7 @@ func TestRefusingAHeldCallTellsTheAgentWhoRefusedItAndTheirWords(t *testing.T) {
 func TestARefusalInAChatWhoseAgentStopsItsTurnForItReadsOnToTheRefusalsWordsWithNoFailedRun(t *testing.T) {
 	w := newWorld(t, fakeagent.OpenCode)
 	app := w.App()
+	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.OpenCode, "hello")
 	idleRows(t, app, session, 0)
 	screen := watchChat(t, app, session, "screen-"+session, nil)
@@ -275,6 +277,25 @@ func TestStoppingAChatAnswersItsHeldRequestAsCancelled(t *testing.T) {
 			}
 			if r := approve(t, app, session, call.ID, "approve-1", "now", ""); r.Success {
 				t.Fatal("allowing a call a stop cancelled succeeded, want it refused")
+			}
+		})
+	}
+}
+
+func TestAChatAllowsItsAgentsRequestAtOnceUnlessAutoApproveIsOff(t *testing.T) {
+	for _, fake := range approvalFakes() {
+		t.Run(fake.name, func(t *testing.T) {
+			w := newWorld(t, fake.harness)
+			app := w.App()
+			session := acpChat(t, w, app, fake.harness, "")
+			testworld.AwaitSession(app, session, func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle })
+			asking := len(app.Log())
+			fake.ask(t, w, app, session, "rm -rf build")
+			if got := fake.heard(t, w); !got.allowed {
+				t.Fatalf("the agent heard %+v, want its call allowed", got)
+			}
+			if ended := turnEnded(app, session, asking); ended.State != protocol.SessionStateIdle {
+				t.Fatalf("the chat ended its turn %s, want idle", ended.State)
 			}
 		})
 	}

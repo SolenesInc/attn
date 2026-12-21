@@ -375,6 +375,7 @@ func TestSlashCompactCompactsEveryChatWithNoUserRowAndShowsRunningThenDone(t *te
 				w.SignInToACP(tc.signIn)
 			}
 			app := w.App()
+			setSetting(t, app, "chat_auto_approve_enabled", "false")
 			session := acpChat(t, w, app, tc.agent, tc.firstPrompt)
 			w.AwaitACPRead(acpPrompt)
 			screen := watchChat(t, app, session, "screen-1", nil)
@@ -1006,6 +1007,7 @@ func TestAStoredInputWaitingApprovalOrBackgroundTaskKeepsAnIdleClaudeChatFromCom
 	t.Run("waiting_approval", func(t *testing.T) {
 		w := newWorld(t, fakeagent.Claude)
 		app := w.App()
+		setSetting(t, app, "chat_auto_approve_enabled", "false")
 		setSetting(t, app, "chat_idle_compaction_enabled", "true")
 		session := claudeChatFake().idle(t, w, app)
 		screen := watchChat(t, app, session, "screen-1", nil)

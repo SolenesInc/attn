@@ -22,6 +22,7 @@ func sendToChat(t *testing.T, app *testworld.Peer, session, request, text string
 func TestAnAgyChatStoppedWhileItsCommandRunsTakesTheNextWords(t *testing.T) {
 	w := newWorld(t, fakeagent.Agy)
 	app := w.App()
+	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.Agy, "Reply with exactly one word: hello")
 	opened := w.AwaitACPRead(acpNew)
 	attnServerOf(t, opened)

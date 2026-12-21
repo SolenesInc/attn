@@ -62,6 +62,7 @@ func rowTexts(rows []chatRow) []string {
 func TestAChatOverACPAnswersItsFirstPromptAndTheWordsSentToItInItsTimeline(t *testing.T) {
 	w := newWorld(t, fakeagent.Codex)
 	app := w.App()
+	setSetting(t, app, "chat_auto_approve_enabled", "false")
 	session := acpChat(t, w, app, fakeagent.Codex, "find the flaky test")
 	if pane := app.Pane(session); pane.Kind != protocol.LayoutPaneKindChat || pane.RuntimeID != "" {
 		t.Fatalf("the session shows in pane %+v, want a chat pane with no terminal", pane)
