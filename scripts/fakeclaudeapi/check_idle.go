@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -15,36 +17,22 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/victorarias/attn/internal/claudesdk"
+	"github.com/victorarias/attn/internal/claudesdk/query"
 	"github.com/victorarias/attn/internal/fakeclaudeapi"
 )
 
 const (
-	hookCommand     = "record-hook"
-	idleCheckAfter  = 54 * time.Minute
-	idleCheckSlack  = 5 * time.Second
-	skippedAfter    = idleCheckAfter + 2*time.Minute
-	largeContext    = 245000
-	smallContext    = 168000
-	bootDeadline    = 60 * time.Second
-	turnDeadline    = 60 * time.Second
-	compactDeadline = 60 * time.Second
+	hookCommand = "record-hook"
+	// Claude Code 2.1.318-319 fired idle auto-compaction 54 min after the last main-thread request;
+	// wait 2 min past that mark to confirm 2.1.353 does not compact while idle.
+	idleCheckAfter = 54 * time.Minute
+	skippedAfter   = idleCheckAfter + 2*time.Minute
+	// Above Claude Code's 200,000-token idle-compaction minimum (docs/internal/harnesses/claude.md).
+	largeContext = 245000
+	bootDeadline = 60 * time.Second
+	turnDeadline = 60 * time.Second
 )
-
-type scenario struct {
-	name     string
-	context  int
-	cache1h  bool
-	broken   bool
-	compacts bool
-	hooks    []string
-}
-
-var scenarios = []scenario{
-	{name: "compacts", context: largeContext, cache1h: true, compacts: true, hooks: []string{"PreCompact:auto", "SessionStart:compact", "PostCompact:auto"}},
-	{name: "under the threshold", context: smallContext, cache1h: true},
-	{name: "5-minute cache", context: largeContext},
-	{name: "failed compact", context: largeContext, cache1h: true, broken: true, compacts: true, hooks: []string{"PreCompact:auto"}},
-}
 
 type hookEntry struct {
 	Event   string          `json:"event"`
@@ -97,16 +85,9 @@ func readHooks(path string) []string {
 	return hooks
 }
 
-type run struct {
-	scenario
-	model *fakeclaudeapi.Model
-	hooks string
-	input *os.File
-}
-
-func (r *run) count(event string) int {
+func hookCount(path, event string) int {
 	n := 0
-	for _, hook := range readHooks(r.hooks) {
+	for _, hook := range readHooks(path) {
 		if strings.HasPrefix(hook, event) {
 			n++
 		}
@@ -114,25 +95,96 @@ func (r *run) count(event string) int {
 	return n
 }
 
-func (r *run) await(event string, want int, deadline time.Duration) error {
+func awaitHook(path, event string, want int, deadline time.Duration) error {
 	limit := time.Now().Add(deadline)
-	for r.count(event) < want {
+	for hookCount(path, event) < want {
 		if time.Now().After(limit) {
-			return fmt.Errorf("no %s within %s; hooks: %v", event, deadline, readHooks(r.hooks))
+			return fmt.Errorf("no %s within %s; hooks: %v", event, deadline, readHooks(path))
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	return nil
 }
 
-func (r *run) prompt(text string) error {
-	submitted := r.count("UserPromptSubmit")
+func nonNotificationHooks(hooks []string) []string {
+	var out []string
+	for _, hook := range hooks {
+		if !strings.HasPrefix(hook, "Notification") {
+			out = append(out, hook)
+		}
+	}
+	return out
+}
+
+func encodeHookSettings(self, hooksPath string) ([]byte, error) {
+	hookSettings := map[string]any{}
+	for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "PreCompact", "PostCompact"} {
+		hookSettings[event] = []any{map[string]any{"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": fmt.Sprintf("%q %s %s %q", self, hookCommand, event, hooksPath),
+		}}}}
+	}
+	return json.Marshal(map[string]any{"hooks": hookSettings})
+}
+
+func startRefusingProxy() (*httptest.Server, []string) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "egress refused", http.StatusForbidden)
+	}))
+	env := []string{
+		"HTTPS_PROXY=" + proxy.URL, "HTTP_PROXY=" + proxy.URL,
+		"https_proxy=" + proxy.URL, "http_proxy=" + proxy.URL,
+		"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost",
+	}
+	return proxy, env
+}
+
+func baseEnv(config, modelURL string, proxyEnv []string) []string {
+	env := []string{
+		"HOME=" + os.Getenv("HOME"), "USER=" + os.Getenv("USER"), "LOGNAME=" + os.Getenv("USER"),
+		"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/sh", "TERM=xterm-256color", "LANG=en_US.UTF-8",
+		"CLAUDE_CONFIG_DIR=" + config, "ANTHROPIC_BASE_URL=" + modelURL, "ANTHROPIC_API_KEY=" + fakeclaudeapi.APIKey,
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1", "ENABLE_PROMPT_CACHING_1H=1",
+	}
+	return append(env, proxyEnv...)
+}
+
+func confirmOneHourCache(model *fakeclaudeapi.Model) error {
+	for _, raw := range model.Requests(nil) {
+		var req struct {
+			Path    string `json:"path"`
+			Headers struct {
+				Beta []string `json:"anthropic-beta"`
+			} `json:"headers"`
+			Body json.RawMessage `json:"body"`
+		}
+		if json.Unmarshal(raw, &req) != nil {
+			continue
+		}
+		if !strings.HasSuffix(req.Path, "/v1/messages") {
+			continue
+		}
+		if slices.Contains(req.Headers.Beta, "extended-cache-ttl-2025-04-11") && strings.Contains(string(req.Body), `"ttl":"1h"`) {
+			return nil
+		}
+	}
+	return fmt.Errorf("no /v1/messages request asked for a 1h cache (extended-cache-ttl-2025-04-11 and ttl: 1h)")
+}
+
+type terminalRun struct {
+	model *fakeclaudeapi.Model
+	hooks string
+	input *os.File
+}
+
+func (r *terminalRun) prompt(text string) error {
+	submitted := hookCount(r.hooks, "UserPromptSubmit")
 	if _, err := r.input.WriteString(text); err != nil {
 		return err
 	}
 	time.Sleep(500 * time.Millisecond)
 	limit := time.Now().Add(turnDeadline)
-	for r.count("UserPromptSubmit") == submitted {
+	for hookCount(r.hooks, "UserPromptSubmit") == submitted {
 		if time.Now().After(limit) {
 			return fmt.Errorf("the prompt was not submitted within %s", turnDeadline)
 		}
@@ -141,103 +193,284 @@ func (r *run) prompt(text string) error {
 		}
 		time.Sleep(3 * time.Second)
 	}
-	return r.await("Stop", r.count("UserPromptSubmit"), turnDeadline)
+	return awaitHook(r.hooks, "Stop", hookCount(r.hooks, "UserPromptSubmit"), turnDeadline)
 }
 
-func (r *run) check() error {
-	if err := r.await("SessionStart:startup", 1, bootDeadline); err != nil {
+func checkTerminal(root, claude, self string) error {
+	dir := filepath.Join(root, "terminal")
+	work, config := filepath.Join(dir, "work"), filepath.Join(dir, "config")
+	if err := fakeclaudeapi.WriteClaudeConfig(claude, config, work); err != nil {
+		return err
+	}
+	proxy, proxyEnv := startRefusingProxy()
+	defer proxy.Close()
+	model := fakeclaudeapi.New()
+	model.Server = httptest.NewServer(model)
+	defer model.Close()
+	model.SetContextTokens(largeContext)
+	model.RecordRequests()
+
+	hooks := filepath.Join(dir, "hooks.jsonl")
+	encoded, err := encodeHookSettings(self, hooks)
+	if err != nil {
+		return err
+	}
+	command := exec.Command(claude, "--setting-sources", "project,local", "--settings", string(encoded), "--model", "opus", "--effort", "low")
+	command.Dir = work
+	command.Env = baseEnv(config, model.URL, proxyEnv)
+	terminal, err := pty.StartWithSize(command, &pty.Winsize{Rows: 40, Cols: 120})
+	if err != nil {
+		return err
+	}
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	defer func() {
+		_ = command.Process.Kill()
+		_, _ = command.Process.Wait()
+		_ = terminal.Close()
+	}()
+
+	r := &terminalRun{model: model, hooks: hooks, input: terminal}
+	if err := awaitHook(r.hooks, "SessionStart:startup", 1, bootDeadline); err != nil {
 		return err
 	}
 	time.Sleep(3 * time.Second)
 	if err := r.prompt("say hello"); err != nil {
 		return err
 	}
-	lastRequest := r.model.LastRequestAt()
+	if err := confirmOneHourCache(model); err != nil {
+		return err
+	}
+	lastRequest := model.LastRequestAt()
 	before := len(readHooks(r.hooks))
-	due := lastRequest.Add(idleCheckAfter)
-	if r.compacts {
-		if err := r.await("PreCompact", 1, time.Until(due)+compactDeadline); err != nil {
-			return err
-		}
-		fired := time.Now()
-		if fired.Before(due.Add(-idleCheckSlack)) || fired.After(due.Add(idleCheckSlack)) {
-			return fmt.Errorf("the compact started %s after the last request; want %s", fired.Sub(lastRequest).Round(time.Second), idleCheckAfter)
-		}
-		time.Sleep(compactDeadline)
-	} else {
-		time.Sleep(time.Until(lastRequest.Add(skippedAfter)))
+	wait := time.Until(lastRequest.Add(skippedAfter))
+	fmt.Printf("terminal: turn 1 done (1h cache confirmed); waiting %s\n", wait.Round(time.Second))
+	time.Sleep(wait)
+
+	if got := nonNotificationHooks(readHooks(r.hooks)[before:]); len(got) > 0 {
+		return fmt.Errorf("hooks after the turn were %v; want none", got)
 	}
-	got := []string{}
-	for _, hook := range readHooks(r.hooks)[before:] {
-		if !strings.HasPrefix(hook, "Notification") {
-			got = append(got, hook)
-		}
+	if count := model.CompactCount(); count != 0 {
+		return fmt.Errorf("the model saw %d compact requests; want 0", count)
 	}
-	if !slices.Equal(got, r.scenario.hooks) && !(len(got) == 0 && len(r.scenario.hooks) == 0) {
-		return fmt.Errorf("hooks after the turn were %v; want %v", got, r.scenario.hooks)
-	}
-	wantCompacts := 0
-	if r.compacts {
-		wantCompacts = 1
-	}
-	if count := r.model.CompactCount(); count != wantCompacts {
-		return fmt.Errorf("the model saw %d compact requests; want %d", count, wantCompacts)
-	}
-	mark := r.model.Mark()
+	mark := model.Mark()
 	if err := r.prompt("say hello again"); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(r.model.Prompts()[mark:], func(prompt string) bool { return strings.Contains(prompt, "say hello again") }) {
+	if !slices.ContainsFunc(model.Prompts()[mark:], func(prompt string) bool { return strings.Contains(prompt, "say hello again") }) {
 		return fmt.Errorf("the model did not see the prompt after the idle wait")
 	}
 	return nil
 }
 
-func start(s scenario, root, claude, self string) (*run, func(), error) {
-	dir := filepath.Join(root, strings.ReplaceAll(s.name, " ", "-"))
+type streamCollector struct {
+	mu      sync.Mutex
+	kinds   []string
+	results int
+	err     error
+	changed chan struct{}
+}
+
+func newStreamCollector() *streamCollector {
+	return &streamCollector{changed: make(chan struct{})}
+}
+
+func (c *streamCollector) record(kind string) {
+	c.mu.Lock()
+	c.kinds = append(c.kinds, kind)
+	if kind == "result" {
+		c.results++
+	}
+	close(c.changed)
+	c.changed = make(chan struct{})
+	c.mu.Unlock()
+}
+
+func (c *streamCollector) finish(err error) {
+	c.mu.Lock()
+	c.err = err
+	close(c.changed)
+	c.changed = make(chan struct{})
+	c.mu.Unlock()
+}
+
+func (c *streamCollector) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.kinds)
+}
+
+func (c *streamCollector) since(n int) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n >= len(c.kinds) {
+		return nil
+	}
+	return append([]string(nil), c.kinds[n:]...)
+}
+
+func (c *streamCollector) awaitResult(want int, done <-chan struct{}, deadline time.Duration) error {
+	timer := time.NewTimer(deadline)
+	defer timer.Stop()
+	for {
+		c.mu.Lock()
+		got, err, ch := c.results, c.err, c.changed
+		c.mu.Unlock()
+		if got >= want {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ch:
+		case <-done:
+			c.mu.Lock()
+			err = c.err
+			c.mu.Unlock()
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("stream ended before result %d", want)
+		case <-timer.C:
+			return fmt.Errorf("no result %d within %s", want, deadline)
+		}
+	}
+}
+
+func messageKind(m claudesdk.Message) (string, bool) {
+	var head struct {
+		Type      string `json:"type"`
+		Subtype   string `json:"subtype"`
+		HookEvent string `json:"hook_event"`
+	}
+	if json.Unmarshal(m.Raw, &head) != nil {
+		return "unknown", true
+	}
+	if head.Type == "system" && (head.Subtype == "hook_started" || head.Subtype == "hook_response") && head.HookEvent == "Notification" {
+		return "", false
+	}
+	if head.Subtype != "" && head.Type != "result" {
+		return head.Type + "/" + head.Subtype, true
+	}
+	return head.Type, true
+}
+
+func checkStreamJSON(root, claude, self string) error {
+	dir := filepath.Join(root, "stream-json")
 	work, config := filepath.Join(dir, "work"), filepath.Join(dir, "config")
 	if err := fakeclaudeapi.WriteClaudeConfig(claude, config, work); err != nil {
-		return nil, nil, err
+		return err
 	}
+	proxy, proxyEnv := startRefusingProxy()
+	defer proxy.Close()
 	model := fakeclaudeapi.New()
 	model.Server = httptest.NewServer(model)
-	model.SetContextTokens(s.context)
-	model.BreakCompacts(s.broken)
+	defer model.Close()
+	model.SetContextTokens(largeContext)
+	model.RecordRequests()
+
 	hooks := filepath.Join(dir, "hooks.jsonl")
-	settings := map[string]any{}
-	hookSettings := map[string]any{}
-	for _, event := range []string{"SessionStart", "UserPromptSubmit", "Stop", "StopFailure", "Notification", "PreCompact", "PostCompact"} {
-		hookSettings[event] = []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": fmt.Sprintf("%q %s %s %q", self, hookCommand, event, hooks)}}}}
-	}
-	settings["hooks"] = hookSettings
-	encoded, err := json.Marshal(settings)
+	encoded, err := encodeHookSettings(self, hooks)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	command := exec.Command(claude, "--setting-sources", "project,local", "--settings", string(encoded), "--model", "opus", "--effort", "low")
-	command.Dir = work
-	command.Env = []string{
-		"HOME=" + os.Getenv("HOME"), "USER=" + os.Getenv("USER"), "LOGNAME=" + os.Getenv("USER"),
-		"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/sh", "TERM=xterm-256color", "LANG=en_US.UTF-8",
-		"CLAUDE_CONFIG_DIR=" + config, "ANTHROPIC_BASE_URL=" + model.URL, "ANTHROPIC_API_KEY=" + fakeclaudeapi.APIKey,
-		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1",
-	}
-	if s.cache1h {
-		command.Env = append(command.Env, "ENABLE_PROMPT_CACHING_1H=1")
-	}
-	terminal, err := pty.StartWithSize(command, &pty.Winsize{Rows: 40, Cols: 120})
+	env := append(baseEnv(config, model.URL, proxyEnv),
+		"CLAUDE_CODE_ENTRYPOINT=attn",
+		"CLAUDE_CODE_ARTIFACT=0",
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	warm, err := query.Startup(ctx, query.StartupParams{
+		Options: claudesdk.Options{
+			PathToClaudeCodeExecutable: claudesdk.Value(claude),
+			Cwd:                        claudesdk.Value(work),
+			Env:                        env,
+			Model:                      claudesdk.Value("opus"),
+			Effort:                     claudesdk.Value("low"),
+			IncludePartialMessages:     claudesdk.Value(true),
+			SettingSources:             claudesdk.Value([]claudesdk.SettingSource{claudesdk.SettingSourceProject, claudesdk.SettingSourceLocal}),
+			Settings:                   claudesdk.Value(claudesdk.SettingsOption(encoded)),
+		},
+		InitializeTimeout: bootDeadline,
+	})
 	if err != nil {
-		model.Close()
-		return nil, nil, err
+		return fmt.Errorf("startup: %w", err)
 	}
-	go func() { _, _ = io.Copy(io.Discard, terminal) }()
-	stop := func() {
-		_ = command.Process.Kill()
-		_, _ = command.Process.Wait()
-		_ = terminal.Close()
-		model.Close()
+	prompts := make(chan claudesdk.UserMessage, 2)
+	q := warm.Query(query.Messages(prompts))
+	defer func() {
+		q.Close()
+		<-q.Done()
+	}()
+
+	collector := newStreamCollector()
+	go func() {
+		var readErr error
+		for msg, err := range q.Messages() {
+			if err != nil {
+				readErr = err
+				break
+			}
+			if kind, keep := messageKind(msg); keep {
+				collector.record(kind)
+			}
+		}
+		collector.finish(readErr)
+	}()
+
+	prompts <- claudesdk.StringPrompt("say hello")
+	if err := collector.awaitResult(1, q.Done(), turnDeadline); err != nil {
+		return fmt.Errorf("turn 1: %w", err)
 	}
-	return &run{scenario: s, model: model, hooks: hooks, input: terminal}, stop, nil
+	if err := awaitHook(hooks, "Stop", 1, turnDeadline); err != nil {
+		return err
+	}
+	if err := confirmOneHourCache(model); err != nil {
+		return err
+	}
+	lastRequest := model.LastRequestAt()
+	beforeHooks := len(readHooks(hooks))
+	beforeMsgs := collector.count()
+	wait := time.Until(lastRequest.Add(skippedAfter))
+	fmt.Printf("stream-json: turn 1 done (1h cache confirmed); waiting %s\n", wait.Round(time.Second))
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-q.Done():
+		return fmt.Errorf("stream-json process exited while idle: %v", q.Err())
+	case <-timer.C:
+	}
+
+	if got := nonNotificationHooks(readHooks(hooks)[beforeHooks:]); len(got) > 0 {
+		return fmt.Errorf("hooks after the turn were %v; want none", got)
+	}
+	if got := collector.since(beforeMsgs); len(got) > 0 {
+		return fmt.Errorf("stdout frames while idle were %v; want none", got)
+	}
+	if count := model.CompactCount(); count != 0 {
+		return fmt.Errorf("the model saw %d compact requests; want 0", count)
+	}
+	mark := model.Mark()
+	prompts <- claudesdk.StringPrompt("say hello again")
+	if err := collector.awaitResult(2, q.Done(), turnDeadline); err != nil {
+		return fmt.Errorf("turn 2: %w", err)
+	}
+	if !slices.ContainsFunc(model.Prompts()[mark:], func(prompt string) bool { return strings.Contains(prompt, "say hello again") }) {
+		return fmt.Errorf("the model did not see the prompt after the idle wait")
+	}
+	close(prompts)
+	return nil
+}
+
+type idleCheck struct {
+	name string
+	run  func(root, claude, self string) error
+}
+
+var idleChecks = []idleCheck{
+	{name: "terminal", run: checkTerminal},
+	{name: "stream-json", run: checkStreamJSON},
 }
 
 func checkIdle() {
@@ -259,30 +492,24 @@ func checkIdle() {
 	}
 	defer os.RemoveAll(root)
 	fmt.Printf("claude %s: checking idle compaction; this takes about %s\n", strings.TrimSpace(string(version)), skippedAfter+2*time.Minute)
-	results := make([]error, len(scenarios))
+	results := make([]error, len(idleChecks))
 	var wg sync.WaitGroup
-	for i, s := range scenarios {
+	for i, c := range idleChecks {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r, stop, err := start(s, root, claude, self)
-			if err != nil {
-				results[i] = err
-				return
-			}
-			defer stop()
-			results[i] = r.check()
+			results[i] = c.run(root, claude, self)
 		}()
 	}
 	wg.Wait()
 	failed := false
-	for i, s := range scenarios {
+	for i, c := range idleChecks {
 		if results[i] != nil {
 			failed = true
-			fmt.Printf("FAIL %s: %v\n", s.name, results[i])
+			fmt.Printf("FAIL %s: %v\n", c.name, results[i])
 			continue
 		}
-		fmt.Printf("ok   %s\n", s.name)
+		fmt.Printf("ok   %s\n", c.name)
 	}
 	if failed {
 		fmt.Println("Real Claude no longer matches docs/internal/harnesses/claude.md. Update the doc, the fake API and attn's handling together.")

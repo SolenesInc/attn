@@ -147,24 +147,60 @@ the vision check and the model call spare. Rules for adding claims:
 
 ### Idle auto-compaction
 
-`[2.1.318–319]`
+`[2.1.353, measured on 2026-12-20 against attn's fake API, seed s-0yca5z]`
 
-- Fires 54 min after the last main-thread request (6 min before 1h cache
-  expiry); Stop and unsent drafts do not reset it.
-- Skips silently (no hooks) if auto-compact/`idleCompaction` is off, prefix
-  changed, cache is not 1h or expired, timer >60 s late, context <
-  `max(100000, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS ?? 200000)`, newer request
-  exists, or rate-limit status is not `allowed` (e.g. `allowed_warning` from
-  `anthropic-ratelimit-unified-*-surpassed-threshold` or pacing table).
-- Hooks on success: PreCompact `auto`, SessionStart `compact`, PostCompact
-  `auto` (~6.5 s, carrying last turn's `prompt_id`), no UserPromptSubmit/Stop.
-  On failure: PreCompact only, no screen error. OSC 7501 transitions `working`
-  → `done` either way (so `done` without PostCompact = failed compact). Unsent
-  composer drafts survive.
-- Local verification: `go run ./scripts/fakeclaudeapi check-idle` (~58 min real
-  timer; requires `ENABLE_PROMPT_CACHING_1H=1` for API-key sessions, which
-  ignore rate-limit headers). Re-run after Claude updates and update this doc,
-  the fake API and attn together on failure.
+- **Does not fire against the fake API in a terminal or in stream-json:**
+  with an API key, `ENABLE_PROMPT_CACHING_1H=1`,
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, a 245,000-token context
+  (40,000 read and 205,000 written as `ephemeral_1h_input_tokens`), and
+  `autoCompactEnabled` and `idleCompaction` at their defaults, main
+  `/v1/messages` requests sent `cache_control: {"type":"ephemeral","ttl":"1h"}`
+  with beta `extended-cache-ttl-2025-04-11`, and Claude Code did not compact
+  while idle.
+  - **Terminal:** no compaction in 54m57s idle (0 compact requests; hooks
+    were `SessionStart:startup`, `UserPromptSubmit`, `Stop`, and
+    `Notification`, with no `PreCompact`, `SessionStart:compact`, or
+    `PostCompact`).
+  - **Stream-json:** launched with stream-json flags,
+    `CLAUDE_CODE_ENTRYPOINT=attn`, and `idleCompaction` at its default
+    (without `idleCompaction: false`), no compaction in 56 minutes idle (0
+    compact requests, no hooks or stdout frames after
+    `session_state_changed: idle`, process stayed alive).
+  - **Resume after cache expiry (stream-json):** resuming 6 minutes after a
+    5-minute cache (with or without declaring `supportedDialogKinds:
+    ["resume_return"]`) or 62 minutes after a 1-hour cache (declaring
+    `resume_return`) sent no dialog and no compaction. The binary omits the
+    price behind its "Resume this conversation?" dialog without a
+    subscription plan, so an API-key fake cannot exercise that dialog.
+- **Setting and remote flags:** SDK 0.3.353's `Settings.idleCompaction`
+  defaults to `true` and stops Claude Code from compacting an idle session
+  or on resume when set to `false`. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`
+  turns remote flags off. Subscription sessions against the real Anthropic
+  API were not re-measured on `2.1.353`.
+- **Disabled in attn chats:** attn starts every chat's Claude Code with
+  `--settings '{"idleCompaction":false}'`
+  ([Start](../sdk-contract/attn-chat.md#start)), so only attn compacts an
+  idle chat even when Anthropic turns idle compaction on for an account.
+- **Earlier behavior `[2.1.318–319]`:** in a terminal, idle auto-compaction
+  fired 54 minutes after the last main-thread request (6 minutes before
+  1-hour cache expiry), skipping silently when auto-compact or
+  `idleCompaction` was off, the prefix changed, the cache was not 1-hour or
+  had expired, the timer was more than 60 s late, context was below
+  `max(100000, CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS ?? 200000)`, a newer
+  request existed, or rate-limit status was not `allowed`. On success it ran
+  `PreCompact` (`auto`), `SessionStart` (`compact`), and `PostCompact`
+  (`auto`, ~6.5 s, carrying the last turn's `prompt_id`), with no
+  `UserPromptSubmit` or `Stop`, and kept unsent composer drafts. On failure
+  it ran `PreCompact` only, with no screen error. OSC 7501 transitioned
+  `working` to `done` in both cases.
+- **Local verification:** `go run ./scripts/fakeclaudeapi check-idle`
+  (~58 min real timer, against the fake API with no real Anthropic API call).
+  It runs both a terminal session and a stream-json session at 245,000
+  tokens with `ENABLE_PROMPT_CACHING_1H=1`, confirms each sends
+  `cache_control` `ttl: "1h"`, waits 56 minutes past the last request,
+  checks that neither compacts, and sends a follow-up prompt. Re-run after
+  Claude updates and update this doc, the fake API, and attn together on
+  failure.
 
 ### Agent view (background daemon)
 
@@ -473,6 +509,10 @@ recording or contract page it names.
   stdin ends ([Compaction and interrupt](../sdk-contract/attn-chat.md#compaction-and-interrupt))
   `[2.1.353]`. attn ends a run it stopped as interrupted when the reason
   starts with `aborted_`, and does not read that exit as a failure.
+- **Idle compaction:** attn starts every chat's Claude Code with
+  `--settings '{"idleCompaction":false}'`
+  ([Start](../sdk-contract/attn-chat.md#start)), so only attn compacts an
+  idle chat (see [Idle auto-compaction](#idle-auto-compaction)).
 
 ### Usage and calls
 
