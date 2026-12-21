@@ -216,6 +216,7 @@ type Batch struct {
 	CancelHolds        bool
 	Released           []string
 	Desired            *Desired
+	DesiredExpectedGen *int64
 	Applied            *Applied
 	SettleModel        *SettleModel
 	StoppedAt          *int64
@@ -380,10 +381,15 @@ type writer struct {
 func (w *writer) apply(head *Head, b Batch) (bool, error) {
 	changed := false
 	w.touched = map[string]Data{}
-	if b.Desired != nil && *b.Desired != head.Desired {
-		head.Desired = *b.Desired
-		head.DesiredGen++
-		changed = true
+	if b.Desired != nil {
+		if b.DesiredExpectedGen != nil && head.DesiredGen != *b.DesiredExpectedGen {
+			return false, ErrConflict
+		}
+		if *b.Desired != head.Desired {
+			head.Desired = *b.Desired
+			head.DesiredGen++
+			changed = true
+		}
 	}
 	var settledGen int64
 	var settledHarness harness.ID
@@ -1040,16 +1046,52 @@ func (c *Chat) readEntries(ctx context.Context, query string, args ...any) (Read
 	return read, rows.Err()
 }
 
+type StepState struct {
+	Head    Head
+	Stored  []Input
+	Waiting []Wait
+	Held    []Hold
+}
+
+func (c *Chat) ReadStep(ctx context.Context) (StepState, error) {
+	tx, err := c.log.read.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return StepState{}, err
+	}
+	defer tx.Rollback()
+	head, err := readHead(ctx, tx, c.id)
+	if err != nil {
+		return StepState{}, err
+	}
+	stored, err := readInputsFrom(ctx, tx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	if err != nil {
+		return StepState{}, err
+	}
+	waiting, err := readWaitingFrom(ctx, tx, c.id)
+	if err != nil {
+		return StepState{}, err
+	}
+	held, err := readHeldFrom(ctx, tx, c.id)
+	if err != nil {
+		return StepState{}, err
+	}
+	return StepState{Head: head, Stored: stored, Waiting: waiting, Held: held}, nil
+}
+
 func (c *Chat) Stored(ctx context.Context) ([]Input, error) {
-	return c.readInputs(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND state = ? ORDER BY seq`, c.id, string(InputStored))
 }
 
 func (c *Chat) UnsettledRings(ctx context.Context) ([]Input, error) {
-	return c.readInputs(ctx, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
+	return readInputsFrom(ctx, c.log.read, `SELECT id, author_id, author_name, text, turn, state, ring, compact FROM input WHERE chat = ? AND ring != '' AND ring_settled = 0 AND state IN (?, ?) ORDER BY seq`, c.id, string(InputWithdrawn), string(InputUnsent))
 }
 
-func (c *Chat) readInputs(ctx context.Context, query string, args ...any) ([]Input, error) {
-	rows, err := c.log.read.QueryContext(ctx, query, args...)
+type queryRunner interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func readInputsFrom(ctx context.Context, q queryRunner, query string, args ...any) ([]Input, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1092,7 +1134,11 @@ func (c *Chat) Outbox(ctx context.Context) ([]Line, error) {
 }
 
 func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT rpc_id, method, input FROM waiting WHERE chat = ? ORDER BY rpc_id`, c.id)
+	return readWaitingFrom(ctx, c.log.read, c.id)
+}
+
+func readWaitingFrom(ctx context.Context, q queryRunner, chatID string) ([]Wait, error) {
+	rows, err := q.QueryContext(ctx, `SELECT rpc_id, method, input FROM waiting WHERE chat = ? ORDER BY rpc_id`, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -1109,7 +1155,11 @@ func (c *Chat) Waiting(ctx context.Context) ([]Wait, error) {
 }
 
 func (c *Chat) Held(ctx context.Context) ([]Hold, error) {
-	rows, err := c.log.read.QueryContext(ctx, `SELECT call, request, choice, words, rule FROM held WHERE chat = ? ORDER BY rowid`, c.id)
+	return readHeldFrom(ctx, c.log.read, c.id)
+}
+
+func readHeldFrom(ctx context.Context, q queryRunner, chatID string) ([]Hold, error) {
+	rows, err := q.QueryContext(ctx, `SELECT call, request, choice, words, rule FROM held WHERE chat = ? ORDER BY rowid`, chatID)
 	if err != nil {
 		return nil, err
 	}

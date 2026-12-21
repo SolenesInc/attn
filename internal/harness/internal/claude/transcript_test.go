@@ -19,6 +19,9 @@ func TestAStopIsClassifiedOnlyFromATurnWrittenBeforeTheClassificationBegan(t *te
 	later := `{"type":"user","timestamp":"` + stamp(100*time.Millisecond) + `","message":{"role":"user","content":"next"}}
 {"type":"assistant","uuid":"turn-2","timestamp":"` + stamp(200*time.Millisecond) + `","message":{"role":"assistant","content":[{"type":"text","text":"Released after mute expired."}]}}
 `
+	flushedLate := `{"type":"user","timestamp":"` + stamp(-100*time.Millisecond) + `","message":{"role":"user","content":"rename it"}}
+{"type":"assistant","uuid":"turn-3","timestamp":"` + stamp(50*time.Millisecond) + `","message":{"role":"assistant","content":[{"type":"text","text":"Keep the old import path?"}]}}
+`
 	for _, c := range []struct {
 		name       string
 		transcript string
@@ -27,6 +30,7 @@ func TestAStopIsClassifiedOnlyFromATurnWrittenBeforeTheClassificationBegan(t *te
 		wantErr    error
 	}{
 		{name: "the turn that ended before it began", transcript: earlier, want: "Should I land this?"},
+		{name: "a reply flushed after the stop hook for a turn started before it", transcript: flushedLate, want: "Keep the old import path?"},
 		{name: "a turn written after it began, the earlier one already classified", transcript: earlier + later, classified: "turn-1", wantErr: harness.ErrNoNewAssistantTurn},
 		{name: "a turn written after it began, the earlier one unclassified", transcript: earlier + later, wantErr: harness.ErrNoNewAssistantTurn},
 	} {

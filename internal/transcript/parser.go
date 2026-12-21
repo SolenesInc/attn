@@ -147,9 +147,10 @@ func extractLineUUID(line []byte) string {
 }
 
 type AssistantTurn struct {
-	Content   string
-	Timestamp time.Time
-	UUID      string
+	Content       string
+	Timestamp     time.Time
+	UserTimestamp time.Time
+	UUID          string
 }
 
 func ExtractLastAssistantMessage(path string, maxChars int) (string, error) {
@@ -205,14 +206,20 @@ func ExtractLastAssistantTurnAfterLastUserSince(path string, maxChars int, minAs
 	var turn AssistantTurn
 	if err := readJSONLFileReverse(path, func(line []byte) bool {
 		if isUserEntry(line) {
+			if turn.Content != "" {
+				turn.UserTimestamp = extractLineTimestamp(line)
+			}
 			return true
+		}
+		if turn.Content != "" {
+			return false
 		}
 		content := ExtractAssistantContent(line)
 		if content == "" {
 			return false
 		}
 		turn = AssistantTurn{Content: content, Timestamp: extractLineTimestamp(line), UUID: extractLineUUID(line)}
-		return true
+		return false
 	}); err != nil {
 		return AssistantTurn{}, err
 	}

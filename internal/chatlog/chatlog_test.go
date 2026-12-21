@@ -634,6 +634,22 @@ func TestSettleModelYieldsToADesiredChangeMadeAfterItsGeneration(t *testing.T) {
 	if afterFresh.Applied.DesiredGen != afterFresh.DesiredGen || !has("fresh") {
 		t.Fatalf("fresh settle did not align applied gen (%d vs %d) or write notice (%v)", afterFresh.Applied.DesiredGen, afterFresh.DesiredGen, has("fresh"))
 	}
+
+	staleGen := initial.DesiredGen
+	if _, err := chat.Commit(ctx, chatlog.Batch{
+		Desired:            &chatlog.Desired{Harness: "a", InstructionsVersion: 1, ToolsHash: "t1"},
+		DesiredExpectedGen: &staleGen,
+	}); !errors.Is(err, chatlog.ErrConflict) {
+		t.Fatalf("stale DesiredExpectedGen commit = %v, want ErrConflict", err)
+	}
+	freshGen := afterFresh.DesiredGen
+	bumped := commit(chatlog.Batch{
+		Desired:            &chatlog.Desired{Harness: "a", Model: "settled", InstructionsVersion: 3, ToolsHash: "t1"},
+		DesiredExpectedGen: &freshGen,
+	})
+	if bumped.Desired.InstructionsVersion != 3 || bumped.Desired.Model != "settled" || bumped.DesiredGen != afterFresh.DesiredGen+1 {
+		t.Fatalf("fresh DesiredExpectedGen commit produced head=%+v", bumped)
+	}
 }
 
 func TestAChatsStateLeavesWithTheHarnessThatWroteIt(t *testing.T) {

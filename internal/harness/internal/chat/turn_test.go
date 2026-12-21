@@ -200,7 +200,7 @@ func TestConnStepReportsPostCommitPosition(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := Agent{Host: hh, ID: "a-1"}
-	if _, err := c.conn(agent).step(ctx, headBefore, nil, false); err != nil {
+	if _, err := c.conn(agent).step(ctx, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	headAfter, err := c.log.Head(ctx)

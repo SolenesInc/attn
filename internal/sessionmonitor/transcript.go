@@ -113,7 +113,7 @@ func isDuplicateAssistantEvent(lastContent string, lastAt time.Time, content str
 }
 
 func (m *Monitor) transcriptPart(agent protocol.SessionAgent) (harness.Transcript, bool) {
-	return harness.As[harness.Transcript](m.registry.host.Adapter(m.session, agent))
+	return harness.As[harness.Transcript](m.registry.host.Adapter(m.Session(), agent))
 }
 
 func (w *transcriptWatcher) resolveExactPath() string {

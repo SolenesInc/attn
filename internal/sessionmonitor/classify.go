@@ -89,12 +89,12 @@ func (m *Monitor) ClassifyStop(transcriptPath string, stop StopClassification) {
 	label := m.Label()
 	m.logf("classifySessionState: starting for session=%s, transcript=%s", label, transcriptPath)
 	m.mu.Lock()
-	agent := m.agent
+	session, agent := m.session, m.agent
 	m.mu.Unlock()
 
 	m.recordClassifierStarted(classificationStartTime)
 
-	signals := m.registry.host.Adapter(m.session, agent).Facts().Signals
+	signals := m.registry.host.Adapter(session, agent).Facts().Signals
 	transcriptEnabled, classifierEnabled := signals.StopsReadable, signals.StopsClassified
 
 	decision := classifyPreTranscript(transcriptEnabled, classifierEnabled, stop)
@@ -149,10 +149,10 @@ func (m *Monitor) classifyLastMessage(classificationStartTime time.Time, lastMes
 	}
 
 	m.mu.Lock()
-	agent, directory, headlessTasks := m.agent, m.directory, m.policy.Headless
+	session, profile, agent, directory, headlessTasks := m.session, m.profile, m.agent, m.directory, m.policy.Headless
 	m.mu.Unlock()
 	m.logf("classifySessionState: calling classifier for session %s", label)
-	state, err := m.runClassifier(ClassifyRequest{Session: m.session, Agent: agent, Directory: directory, Text: classifierInput, Timeout: 30 * time.Second}, headlessTasks)
+	state, err := m.runClassifier(ClassifyRequest{Session: session, Profile: profile, Agent: agent, Directory: directory, Text: classifierInput, Timeout: 30 * time.Second}, headlessTasks)
 	if err != nil {
 		m.logf("classifySessionState: classifier error for %s: %v", label, err)
 	}

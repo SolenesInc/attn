@@ -44,6 +44,7 @@ type Chat struct {
 	store *chatlog.Log
 
 	mu           sync.Mutex
+	syncMu       sync.Mutex
 	agent        *Agent
 	ending       bool
 	again        bool
@@ -90,6 +91,11 @@ func (c *Chat) startBatch(ctx context.Context, dir string, extra chatlog.Batch) 
 		c.again = c.again || c.ending
 		if len(extra.Inputs) == 0 && !extra.CancelHolds && extra.StoppedAt == nil {
 			return nil
+		}
+		if len(extra.Inputs) > 0 {
+			if _, err := c.syncDesired(ctx); err != nil {
+				return err
+			}
 		}
 		_, err := c.log.Commit(ctx, extra)
 		return err

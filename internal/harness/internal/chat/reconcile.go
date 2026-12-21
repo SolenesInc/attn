@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -148,15 +149,27 @@ func (c *Chat) desiredFrom(head chatlog.Head) chatlog.Desired {
 }
 
 func (c *Chat) syncDesired(ctx context.Context) (chatlog.Head, error) {
-	head, err := c.log.Head(ctx)
-	if err != nil {
-		return chatlog.Head{}, err
+	c.syncMu.Lock()
+	defer c.syncMu.Unlock()
+	for {
+		head, err := c.log.Head(ctx)
+		if err != nil {
+			return chatlog.Head{}, err
+		}
+		d := c.desiredFrom(head)
+		if d == head.Desired {
+			return head, nil
+		}
+		expectedGen := head.DesiredGen
+		updated, err := c.log.Commit(ctx, chatlog.Batch{
+			Desired:            &d,
+			DesiredExpectedGen: &expectedGen,
+		})
+		if errors.Is(err, chatlog.ErrConflict) {
+			continue
+		}
+		return updated, err
 	}
-	d := c.desiredFrom(head)
-	if d == head.Desired {
-		return head, nil
-	}
-	return c.log.Commit(ctx, chatlog.Batch{Desired: &d})
 }
 
 func (h *Harness) Sync(ctx context.Context, s harness.SessionID) error {

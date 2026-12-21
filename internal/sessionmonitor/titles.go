@@ -133,7 +133,7 @@ func (m *Monitor) enqueueTitle(conversation string, source string) {
 func (m *Monitor) TitleTarget() (*protocol.Session, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return &protocol.Session{ID: m.session, Agent: m.agent, Directory: m.directory}, !m.stopped && m.policy.TitlesAllowed && m.policy.Headless
+	return &protocol.Session{ID: m.session, Agent: m.agent, Directory: m.directory, ProfileID: m.profile}, !m.stopped && m.policy.TitlesAllowed && m.policy.Headless
 }
 
 func (m *Monitor) TitleKey() string {

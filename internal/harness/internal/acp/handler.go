@@ -204,11 +204,7 @@ func (h *handler) Step(st *chat.Step) error {
 	if err := h.sync(ctx, st.Head.Position); err != nil {
 		return err
 	}
-	stored, err := h.c.Log().Stored(ctx)
-	if err != nil {
-		return err
-	}
-	s := newStep(st, stored)
+	s := newStep(st, st.Stored)
 	if !h.turn.Open && s.waiting(acpconn.MethodSessionPrompt) != nil && h.compaction != nil {
 		h.turn.Open = true
 		h.turn.Compact = cmp.Or(h.compaction.Of().Trigger, chatlog.CompactRequest)

@@ -54,6 +54,7 @@ type Host interface {
 
 type ClassifyRequest struct {
 	Session   protocol.SessionID
+	Profile   string
 	Agent     protocol.SessionAgent
 	Directory string
 	Text      string

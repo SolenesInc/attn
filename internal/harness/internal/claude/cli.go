@@ -401,7 +401,11 @@ func extractLastAssistantWithRetry(
 			minAssistantTimestamp,
 		)
 		if turnErr == nil && strings.TrimSpace(turn.Content) != "" {
-			if turn.Timestamp.After(classificationStart) {
+			started := turn.UserTimestamp
+			if started.IsZero() {
+				started = turn.Timestamp
+			}
+			if started.After(classificationStart) {
 				return "", "", harness.ErrNoNewAssistantTurn
 			}
 			turnUUID := strings.TrimSpace(turn.UUID)

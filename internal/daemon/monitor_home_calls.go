@@ -150,12 +150,18 @@ func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonito
 	return d.monitors().snapshot(session)
 }
 
-func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {
+func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, profile string, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {
 	id, own := d.classifierHarness(agent)
 	if !own {
 		directory = ""
 	}
-	call, err := d.headless(headless.TaskClassifier, id, session)
+	var call headlessCall
+	var err error
+	if session != "" {
+		call, err = d.headless(headless.TaskClassifier, id, session)
+	} else {
+		call, err = d.headlessForProfile(headless.TaskClassifier, id, profile)
+	}
 	if err != nil {
 		return protocol.StateUnknown, err
 	}
@@ -293,12 +299,13 @@ func (d *Daemon) classifyPluginStop(session *protocol.Session, text string) (str
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var id protocol.SessionID
+	var profile string
 	var agent protocol.SessionAgent
 	var directory string
 	if session != nil {
-		id, agent, directory = session.ID, session.Agent, session.Directory
+		id, profile, agent, directory = session.ID, session.ProfileID, session.Agent, session.Directory
 	}
-	return d.runClassifier(ctx, id, agent, directory, text, timeout)
+	return d.runClassifier(ctx, id, profile, agent, directory, text, timeout)
 }
 
 func (d *Daemon) quietNotifications() bool {

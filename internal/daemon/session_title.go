@@ -106,7 +106,7 @@ func (d *Daemon) execSessionTitle(ctx context.Context, session *protocol.Session
 	if providerAgent == "" {
 		return "", fmt.Errorf("no title provider available for agent %q", session.Agent)
 	}
-	return d.execSessionTitleHeadless(ctx, session.ID, providerAgent, d.sessionTitleModel(ctx, session.ProfileID, providerAgent), conversation)
+	return d.execSessionTitleHeadless(ctx, session.ID, session.ProfileID, providerAgent, d.sessionTitleModel(ctx, session.ProfileID, providerAgent), conversation)
 }
 
 func (d *Daemon) titleProviderAgent(sessionAgent string) string {
@@ -127,8 +127,14 @@ func (d *Daemon) titleProviderAgent(sessionAgent string) string {
 	return ""
 }
 
-func (d *Daemon) execSessionTitleHeadless(ctx context.Context, session protocol.SessionID, agent, model, conversation string) (string, error) {
-	call, err := d.headless(headless.TaskSessionTitle, agent, session)
+func (d *Daemon) execSessionTitleHeadless(ctx context.Context, session protocol.SessionID, profile, agent, model, conversation string) (string, error) {
+	var call headlessCall
+	var err error
+	if session != "" {
+		call, err = d.headless(headless.TaskSessionTitle, agent, session)
+	} else {
+		call, err = d.headlessForProfile(headless.TaskSessionTitle, agent, profile)
+	}
 	if err != nil {
 		return "", err
 	}

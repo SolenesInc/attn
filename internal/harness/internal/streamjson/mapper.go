@@ -54,10 +54,6 @@ type view struct {
 func (m *mapper) Step(st *chat.Step) error {
 	m.agent = st.Agent
 	ctx := m.h.host.Life().Context()
-	stored, err := m.c.Log().Stored(ctx)
-	if err != nil {
-		return err
-	}
 	if err := m.sync(ctx); err != nil {
 		return err
 	}
@@ -71,7 +67,7 @@ func (m *mapper) Step(st *chat.Step) error {
 		return nil
 	}
 	m.syncTurn(s)
-	fx := &effects{m: m, st: st, s: s, stored: stored}
+	fx := &effects{m: m, st: st, s: s, stored: st.Stored}
 	for _, got := range st.Got {
 		fx.got = got
 		switch {

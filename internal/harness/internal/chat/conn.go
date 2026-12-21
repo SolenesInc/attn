@@ -84,6 +84,7 @@ type Step struct {
 	Desired chatlog.Desired
 	Applied chatlog.Applied
 	Agent   Agent
+	Stored  []chatlog.Input
 	Waiting []chatlog.Wait
 	Held    []chatlog.Hold
 	Got     []Received
@@ -276,7 +277,7 @@ func (c *Conn) Run(ctx context.Context) error {
 		ended := false
 		if len(lines) > 0 || head.Position != seen || c.due() {
 			seen = head.Position
-			if ended, err = c.step(ctx, head, lines, hostGone); err != nil {
+			if ended, err = c.step(ctx, lines, hostGone); err != nil {
 				return err
 			}
 		}
@@ -337,22 +338,18 @@ func (c *Conn) wait(ctx context.Context, watch *harnesshost.Watch, seen int64) (
 	return watch, false, nil
 }
 
-func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine, hostGone bool) (bool, error) {
+func (c *Conn) step(ctx context.Context, lines []JournalLine, hostGone bool) (bool, error) {
 	if c.chat != nil {
-		var err error
-		if head, err = c.chat.syncDesired(ctx); err != nil {
+		if _, err := c.chat.syncDesired(ctx); err != nil {
 			return false, err
 		}
 	}
-	waiting, err := c.log.Waiting(ctx)
+	snap, err := c.log.ReadStep(ctx)
 	if err != nil {
 		return false, err
 	}
-	held, err := c.log.Held(ctx)
-	if err != nil {
-		return false, err
-	}
-	step := &Step{Head: head, Desired: head.Desired, Applied: head.Applied, Agent: c.agent, Waiting: waiting, Held: held, chat: c.chat, clock: c.clock}
+	head := snap.Head
+	step := &Step{Head: head, Desired: head.Desired, Applied: head.Applied, Agent: c.agent, Stored: snap.Stored, Waiting: snap.Waiting, Held: snap.Held, chat: c.chat, clock: c.clock}
 	if c.chat != nil {
 		step.stopping = c.chat.stopping()
 	}
@@ -388,7 +385,7 @@ func (c *Conn) step(ctx context.Context, head chatlog.Head, lines []JournalLine,
 	if ended {
 		batch.JournalEnded = c.agent.Journal()
 		batch.Passed = head.OutSeq + int64(len(batch.Out))
-		for _, w := range waiting {
+		for _, w := range snap.Waiting {
 			if !slices.Contains(step.answered, w.RPC) {
 				batch.Answered = append(batch.Answered, w.RPC)
 			}

@@ -474,15 +474,22 @@ impl Host {
                 format!("agent {} is stopping", agent.id),
             ));
         };
+        let mut line = params.line.clone().into_bytes();
+        line.push(b'\n');
+        if let Err(error) = stdin.write_all(&line) {
+            if error.kind() == std::io::ErrorKind::BrokenPipe {
+                input.stdin = None;
+                return Err((
+                    ERR_AGENT_STOPPING,
+                    format!("agent {} closed stdin: {error}", agent.id),
+                ));
+            }
+            return Err((ERR_IO, format!("write to agent {}: {error}", agent.id)));
+        }
         self.append(
             &agent,
             format!("> {} {} {}\n", now_ms(), params.seq, params.line).as_bytes(),
         );
-        let mut line = params.line.clone().into_bytes();
-        line.push(b'\n');
-        stdin
-            .write_all(&line)
-            .map_err(|error| (ERR_IO, format!("write to agent {}: {error}", agent.id)))?;
         input.passed = params.seq;
         Ok(json!({"passed": true}))
     }
