@@ -280,7 +280,7 @@ func TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread(t *t
 		session := claudeChatFake().idle(t, w, app)
 
 		broken := filepath.Join(t.TempDir(), "broken-claude")
-		if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		setSetting(t, app, "claude_chat_executable", broken)
@@ -294,9 +294,14 @@ func TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread(t *t
 			t.Fatalf("peer message after agent exited before init was still marked read: %+v", status)
 		}
 
-		setSetting(t, app, "claude_chat_executable", "")
+		if err := fakeagent.WriteExecutable(broken, []byte("#!/bin/sh\nexec \"$ATTN_CLAUDE_EXECUTABLE\" \"$@\"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		sendToChat(t, app, session, "words-1", "hello")
 		first := w.HeadlessTask()
+		if first.Prompt != "hello" {
+			t.Fatalf("first prompt after repair = %q, want hello", first.Prompt)
+		}
 		first.Answer("hi")
 		mail := w.HeadlessTask()
 		if !strings.Contains(mail.Prompt, "Audit the migration.") && !strings.Contains(mail.Prompt, "inbox") {
