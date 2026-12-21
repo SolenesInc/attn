@@ -202,8 +202,16 @@ func (h hostSessions) BeginLaunch(id harness.SessionID, owner, run, route string
 	h.d.sessionMonitor(id).BeginLaunch(owner, run, route)
 }
 
-func (h hostSessions) Get(id harness.SessionID) *protocol.Session { return h.d.store.Get(id) }
-func (h hostSessions) List() []*protocol.Session                  { return h.d.store.List("") }
+func (h hostSessions) Get(id harness.SessionID) *protocol.Session {
+	session := h.d.store.Get(id)
+	if session != nil {
+		if b, ok := h.d.botOfSession(session.ID); ok {
+			session.Bot = protocol.Ptr(b.ID)
+		}
+	}
+	return session
+}
+func (h hostSessions) List() []*protocol.Session { return h.d.store.List("") }
 func (h hostSessions) Holder(profile, conversation string) harness.SessionID {
 	return h.d.store.OpenSessionHolding(profile, conversation)
 }

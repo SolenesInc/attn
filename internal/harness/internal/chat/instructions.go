@@ -9,6 +9,19 @@ import (
 )
 
 func InstructionsOf(ctx context.Context, log *chatlog.Chat) (int, error) {
+	return lastGiven(ctx, log, InstructionsAfter)
+}
+
+func instructionsInSystem(ctx context.Context, log *chatlog.Chat) (int, error) {
+	return lastGiven(ctx, log, func(given int, n chatlog.Notice) int {
+		if n.Instructions != nil {
+			return *n.Instructions
+		}
+		return given
+	})
+}
+
+func lastGiven(ctx context.Context, log *chatlog.Chat, after func(int, chatlog.Notice) int) (int, error) {
 	marks, err := log.Marks(ctx, math.MaxInt64)
 	if err != nil {
 		return 0, err
@@ -16,7 +29,7 @@ func InstructionsOf(ctx context.Context, log *chatlog.Chat) (int, error) {
 	given := 0
 	for _, e := range marks.Entries {
 		if n, ok := e.Data.(chatlog.Notice); ok {
-			given = InstructionsAfter(given, n)
+			given = after(given, n)
 		}
 	}
 	return given, nil
@@ -39,6 +52,29 @@ func GaveInstructions(key string, version int, at int64) chatlog.Change {
 }
 
 func (c *Chat) InstructionsVersion() int { return c.h.host.Sessions().InstructionsVersion(c.id) }
+
+func (c *Chat) stopIfBehind(ctx context.Context) {
+	if !c.h.mapper(c).InstructionsInSystem() {
+		return
+	}
+	want := c.InstructionsVersion()
+	if want == 0 {
+		return
+	}
+	if given, err := instructionsInSystem(ctx, c.log); err != nil || given >= want {
+		return
+	}
+	if running, err := runOpen(ctx, c.log); err != nil || running {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.agent == nil || c.ending || c.closing {
+		return
+	}
+	c.stopLocked(*c.agent)
+	c.again = true
+}
 
 func lastRunFailed(ctx context.Context, log *chatlog.Chat) bool {
 	page, err := log.Page(ctx, 0, PageSize)

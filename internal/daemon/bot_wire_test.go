@@ -268,3 +268,28 @@ func TestABotChatClosesOnceBotsAreTurnedOffAndTakesItsBotWithIt(t *testing.T) {
 		t.Fatalf("the bot folder %s after its chat closed: %v, want it kept", made.Folder, err)
 	}
 }
+
+func TestOnlyABotsClaudeChatAsksClaudeToRenderItsSystemPromptFreshOnEveryRequest(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	turnBotsOn(t, app)
+	idle := func(s protocol.Session) bool { return s.State == protocol.SessionStateIdle }
+
+	plain := acpChat(t, w, app, fakeagent.Claude, "")
+	testworld.AwaitSession(app, plain, idle)
+	requireTalked(t, "a send to a chat", talkToChat(app, "plain-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "plain-1", SessionID: protocol.SessionID(plain), Text: "hello"}))
+	chat := w.HeadlessTask()
+	if chat.Snapshot != nil {
+		t.Errorf("a chat that is no bot's launched Claude asking for systemPromptSnapshot %v, want Claude's default", *chat.Snapshot)
+	}
+	chat.Answer("hi")
+
+	made := runBot[protocol.Bot](t, cli, "bot new", command.BotNewArgs{Name: "Ledger"})
+	testworld.AwaitSession(app, string(made.SessionID), idle)
+	requireTalked(t, "a send to the bot", talkToChat(app, "bot-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "bot-1", SessionID: made.SessionID, Text: "hello"}))
+	bot := w.HeadlessTask()
+	if bot.Snapshot == nil || *bot.Snapshot {
+		t.Errorf("a bot's chat launched Claude asking for systemPromptSnapshot %v, want it off", bot.Snapshot)
+	}
+	bot.Answer("hi")
+}

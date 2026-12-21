@@ -182,6 +182,8 @@ func (h *handler) Working(ctx context.Context) (bool, error) {
 	return slices.ContainsFunc(waiting, func(w chatlog.Wait) bool { return w.Method == acpconn.MethodSessionPrompt }), nil
 }
 
+func (h *handler) InstructionsInSystem() bool { return false }
+
 func (h *handler) Offered(agentConfig string) (string, []string) {
 	c := configOf(agentConfig)
 	models := c.option(acpconn.CategoryModel)

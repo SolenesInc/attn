@@ -40,6 +40,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 				Subtype      string `json:"subtype"`
 				Model        string `json:"model"`
 				Instructions string `json:"appendSystemPrompt"`
+				Snapshot     *bool  `json:"systemPromptSnapshot"`
 				Settings     struct {
 					Effort string `json:"effortLevel"`
 				} `json:"settings"`
@@ -57,7 +58,7 @@ func claudeChat(cfg config, args parsedArgs, input *bufio.Reader, initialize []b
 			answer := map[string]any{}
 			switch message.Request.Subtype {
 			case "initialize":
-				c.instructions = message.Request.Instructions
+				c.instructions, c.snapshot = message.Request.Instructions, message.Request.Snapshot
 				answer = map[string]any{"models": ClaudeModels, "claude_code_version": ClaudeVersion, "account": claudeAccount(cfg), "mcp_servers_applied": true}
 			case "set_model":
 				c.mu.Lock()
@@ -87,6 +88,7 @@ type chatClaude struct {
 	cfg          config
 	session      string
 	instructions string
+	snapshot     *bool
 	mu           sync.Mutex
 	model        string
 	effort       string
@@ -153,7 +155,7 @@ func (c *chatClaude) turn(prompt string) {
 		}
 		defer control.close()
 		dir, _ := os.Getwd()
-		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Instructions: c.instructions, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
+		asked := headlessTask{Harness: Claude, Chat: true, Prompt: prompt, Instructions: c.instructions, Snapshot: c.snapshot, Session: c.session, Model: model, Effort: effort, launchedAs: launchedAs{Argv: os.Args, Env: os.Environ(), Dir: dir}}
 		answer, err := c.headless(control.start(), asked)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fake claude:", err)

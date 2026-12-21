@@ -71,13 +71,14 @@ func (m *mapper) options(ctx context.Context, dir, session string) (claudesdk.Op
 		o.PermissionMode = claudesdk.Value(string(claudesdk.PermissionModeAuto))
 	}
 	prompt := claudesdk.SystemPrompt{Type: claudesdk.SystemPromptPreset, Preset: systemPromptPreset}
+	if session := m.h.host.Sessions().Get(m.c.ID()); session != nil && session.Bot != nil {
+		prompt.Snapshot = claudesdk.Value(false)
+	}
 	version := m.c.InstructionsVersion()
 	instructed := 0
 	if text := m.h.host.Sessions().Instructions(m.c.ID(), offered); text != "" {
 		prompt.Append = claudesdk.Value(text)
-		if session == "" {
-			instructed = version
-		}
+		instructed = version
 	}
 	o.SystemPrompt = claudesdk.Value(prompt)
 	if offered {

@@ -29,7 +29,7 @@ func resumes(task *fakeagent.HeadlessTask) bool {
 	return slices.ContainsFunc(task.Argv, func(arg string) bool { return strings.HasPrefix(arg, "--resume=fake-claude-") })
 }
 
-func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndAgainAfterACompactionAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
+func TestABotsAgentStartsWithItsInstructionsStartsAgainWithEachChangeKeepsThemThroughACompactionAndKeepsItsChatThroughAHomeRestart(t *testing.T) {
 	t.Parallel()
 	s := testworld.NewStack(t, testworld.WithAgents(fakeagent.Claude))
 	s.Start()
@@ -44,17 +44,18 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndAgai
 	screen := watchChat(t, app, session, "screen-1", nil)
 	requireTalked(t, "a send", talkToChat(app, "words-1", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-1", SessionID: protocol.SessionID(session), Text: "hello"}))
 	first := s.HeadlessTask()
-	if !strings.Contains(first.Instructions, "You are Ledger") || !strings.Contains(first.Prompt, "Answer in rhymes.") || !strings.HasSuffix(first.Prompt, "hello") {
-		t.Fatalf("the bot's agent started with %q and was prompted with %q, want its name, then its instructions before the first message", first.Instructions, first.Prompt)
+	if !strings.Contains(first.Instructions, "You are Ledger") || !strings.Contains(first.Instructions, "Answer in rhymes.") || first.Prompt != "hello" {
+		t.Fatalf("the bot's agent started with %q and was prompted with %q, want its name and its instructions, and the words alone", first.Instructions, first.Prompt)
 	}
 	first.Answer("hello, fellow")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "hello, fellow" })
 
 	botSetInstructions(t, s, "Ledger", "Answer in one word.")
 	requireTalked(t, "a send after the change", talkToChat(app, "words-2", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2", SessionID: protocol.SessionID(session), Text: "and now?"}))
+	first.AwaitExited()
 	second := s.HeadlessTask()
-	if !strings.Contains(second.Prompt, "Answer in one word.") || !strings.HasSuffix(second.Prompt, "and now?") {
-		t.Fatalf("after the change the bot's agent was prompted with %q, want the new instructions before the message", second.Prompt)
+	if !resumes(second) || !strings.Contains(second.Instructions, "Answer in one word.") || strings.Contains(second.Instructions, "Answer in rhymes.") || second.Prompt != "and now?" {
+		t.Fatalf("after the change the agent started as %q with %q and was prompted with %q, want it resuming the chat with the new instructions and the words alone", second.Argv, second.Instructions, second.Prompt)
 	}
 	second.Compacted(400_000, 30_000)
 	s.HeadlessTask().Answer("fine")
@@ -62,17 +63,18 @@ func TestABotsAgentStartsWithItsInstructionsGetsNewOnesWithTheNextMessageAndAgai
 
 	requireTalked(t, "a send after the compaction", talkToChat(app, "words-2a", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2a", SessionID: protocol.SessionID(session), Text: "still short?"}))
 	compacted := s.HeadlessTask()
-	if !strings.Contains(compacted.Prompt, "Answer in one word.") || !strings.HasSuffix(compacted.Prompt, "still short?") {
-		t.Fatalf("after Claude compacted the conversation the bot's agent was prompted with %q, want its current instructions again before the message", compacted.Prompt)
+	if !strings.Contains(compacted.Instructions, "Answer in one word.") || compacted.Prompt != "still short?" {
+		t.Fatalf("after Claude compacted the conversation the bot's agent ran with %q and was prompted with %q, want the current instructions and the words alone", compacted.Instructions, compacted.Prompt)
 	}
 	compacted.Answer("indeed")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "indeed" })
 
 	botSetInstructions(t, s, "Ledger", "")
 	requireTalked(t, "a send after the clear", talkToChat(app, "words-2b", protocol.ChatSendMessage{Cmd: protocol.CmdChatSend, RequestID: "words-2b", SessionID: protocol.SessionID(session), Text: "plainly now?"}))
+	second.AwaitExited()
 	cleared := s.HeadlessTask()
-	if !strings.Contains(cleared.Prompt, "cleared the instructions") || strings.Contains(cleared.Prompt, "Answer in one word.") || !strings.HasSuffix(cleared.Prompt, "plainly now?") {
-		t.Fatalf("after the instructions were cleared the bot's agent was prompted with %q, want word that they were cleared before the message", cleared.Prompt)
+	if !resumes(cleared) || !strings.Contains(cleared.Instructions, "cleared the instructions") || strings.Contains(cleared.Instructions, "Answer in one word.") || cleared.Prompt != "plainly now?" {
+		t.Fatalf("after the instructions were cleared the agent started as %q with %q and was prompted with %q, want it resuming with word that they were cleared and the words alone", cleared.Argv, cleared.Instructions, cleared.Prompt)
 	}
 	cleared.Answer("sure")
 	screen.awaitRow(func(r chatRow) bool { return r.Tag == "assistant" && r.Text == "sure" })
