@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "f43d21ef39cf4fa912b2f32dc572e34be9aee952",
+  "head": "00e3b1e3c3fc4318c97d5b4fc34c4b61bb1e1c70",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 234.842,
+    "ranOn": "00e3b1e3c3fc4318c97d5b4fc34c4b61bb1e1c70"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAnAuthorizationChangeNamesACallOnlyForAMemberWhoseSessionHasTheTools",
+    "owner": "s-vfp752"
+  },
+  "recordings": [
+    {
+      "sha256": "4c145d4be1b5d936ab51078d9847f04cb19ca097f44d780be617693db30b0721",
+      "ext": "png",
+      "bytes": 100629
+    },
+    {
+      "sha256": "8a7feac128f6ae18126dc10f36891602270630840a89a35dadbb7bcdf4d625e3",
+      "ext": "png",
+      "bytes": 151846
+    }
+  ]
+}
