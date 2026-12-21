@@ -1,0 +1,14 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "PlanDocDiff emits a full Replace for every unchanged block between two changed ones, overwriting concurrent edits inside them (internal/attndoc/agent_edit.go:1027)",
+  "at": "2026-12-21T23:50:33.771Z",
+  "detail": "# PlanDocDiff replaces untouched middle blocks\n\nCommit 50a93b5342fc4be011cc2325e12bc0ae100a4036 (Canonicalize .attndoc and Seed block documents ...), internal/attndoc/agent_edit.go:989-1038 and 1098-1112; callers internal/daemon/attndoc_ot.go:203 and garden_body.go:355. Found by unit E of Review main pass 179 (seed s-s29ee7), confirmed by an independent verifier at 5ba3604f2.\n\nTrigger: an external rewrite of an open .attndoc or a seed body rollback changes two non-adjacent top-level blocks. buildOps(true) emits OpReplace for every untouched block between them. Concurrent edits to nested children of those blocks are overwritten in the editor view (view and confirmed diverge for good), attribution spans are written for unchanged blocks, and large documents produce huge op rows.\n\nFix: skip canonically equal blocks in buildOps before plainTextSpliceOp; regression test: untouched middle blocks produce no ops and no attribution.",
+  "severity": "p1",
+  "source": "review",
+  "location": {
+    "path": "internal/attndoc/agent_edit.go",
+    "line": 1027
+  },
+  "culprit": "50a93b5342fc4be011cc2325e12bc0ae100a4036"
+}
