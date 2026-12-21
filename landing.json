@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "eb411378c2f1b3375c47c158a2cfe028428d7805",
+  "head": "bb7c17fd7deb37b0756c36339f822e0716cb5279",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 52.284,
+    "ranOn": "bb7c17fd7deb37b0756c36339f822e0716cb5279"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestAChatStopHoldSurvivesDaemonRestartAndUnsentStartKeepsItsRingUnread",
+    "owner": "s-28xvgm"
+  },
+  "fixesBugs": [
+    "a45ac8a"
+  ],
+  "recordings": []
+}
