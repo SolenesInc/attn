@@ -74,7 +74,7 @@ func (d *Daemon) actOnAttentionVerdict(verdict attention.LogEntry, facts attenti
 		d.closeFinishedDelegate(verdict.Session, facts.Stake)
 		return
 	}
-	if view, _ := d.monitorViewFor(verdict.Session); verdict.Checkpoint.Elapsed() && waitsOnBackground(view) && !onlyTheUserCanAct(verdict) {
+	if view, _ := d.committedSessionView(verdict.Session); verdict.Checkpoint.Elapsed() && waitsOnBackground(view) && !onlyTheUserCanAct(verdict) {
 		if verdict.Checkpoint != attention.CheckpointElapsed20m || verdict.Verdict == attention.Open {
 			d.checkOnWait(verdict, facts, view)
 		}
@@ -190,7 +190,7 @@ func (d *Daemon) armWaitDeadlineLocked(session protocol.SessionID, wait *supervi
 	silent, notice := wait.silent, wait.notice
 	wait.deadline = d.clock.AfterFuncAt(AttentionNoticeTimer, at, func() {
 		d.life.Do("attentionWaitNotice", func() {
-			if view, _ := d.monitorViewFor(session); view.LastModelRequestAt.V.Equal(silent) && d.endWait(session, wait) {
+			if view, _ := d.committedSessionView(session); view.LastModelRequestAt.V.Equal(silent) && d.endWait(session, wait) {
 				if d.store.Get(session) == nil || !d.on(setting.AttentionSupervisor) {
 					return
 				}
@@ -285,8 +285,8 @@ func (d *Daemon) askDispatcher(dispatcher protocol.SessionID, verdict attention.
 	if !reachable || !d.sendSupervisorNotice(protocol.SupervisorNoticeKindDelegateCheck, verdict, to, "delegate/"+string(delegate), text) {
 		return
 	}
-	asking, _ := d.monitorViewFor(dispatcher)
-	delegateView, _ := d.monitorViewFor(delegate)
+	asking, _ := d.committedSessionView(dispatcher)
+	delegateView, _ := d.committedSessionView(delegate)
 	notice := attention.LogEntry{Kind: attention.LogNotice, At: d.clock.Now(), Session: delegate, To: dispatcher, Checkpoint: verdict.Checkpoint,
 		Stop: delegateView.LastModelRequestAt.V, SilentSince: asking.LastModelRequestAt.V, VerdictAt: &verdict.At, Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason}
 	d.appendAttentionLog(notice)
@@ -319,9 +319,9 @@ func (d *Daemon) awaitDispatcher(notice attention.LogEntry) {
 			if !current {
 				return
 			}
-			view, bound := d.monitorViewFor(dispatcher)
+			view, bound := d.committedSessionView(dispatcher)
 			answered := bound && !view.LastModelRequestAt.V.Equal(silent)
-			delegateView, _ := d.monitorViewFor(delegate)
+			delegateView, _ := d.committedSessionView(delegate)
 			delegateMoved := !notice.Stop.IsZero() && !delegateView.LastModelRequestAt.V.Equal(notice.Stop)
 			switch {
 			case answered || delegateMoved || d.store.Get(delegate) == nil:

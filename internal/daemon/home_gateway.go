@@ -553,6 +553,9 @@ func (d *Daemon) homeGatewaySessions(phone HomeGatewayPhone, api int) homegatewa
 		if session.ProfileID != profileID || d.heldInPlaceOfPanes(session.ID) {
 			continue
 		}
+		if view, ok := d.committedSessionView(session.ID); ok {
+			applyCommittedViewToSession(session, view)
+		}
 		state := homeGatewayState(session.State)
 		out := homegateway.HomeGatewaySession{ID: string(session.ID), Title: d.phoneSessionTitle(session), Agent: string(session.Agent), State: state}
 		launch, launching := launches[session.ID]

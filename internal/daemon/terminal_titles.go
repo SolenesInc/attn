@@ -49,7 +49,7 @@ func (d *Daemon) decorateSessionWithTitle(session *protocol.Session) {
 }
 
 func (d *Daemon) sessionTerminalTitle(sessionID protocol.SessionID) string {
-	view, _ := d.monitorViewFor(sessionID)
+	view, _ := d.committedSessionView(sessionID)
 	return view.TerminalTitle.V
 }
 

@@ -104,7 +104,7 @@ func (d *Daemon) liveTerminals(ctx context.Context) map[harness.TerminalID]struc
 		if d.sessionHost(binding.SessionID) == "" {
 			continue
 		}
-		if view, ok := d.monitorViewFor(binding.SessionID); ok && view.Live.V {
+		if view, ok := d.committedSessionView(binding.SessionID); ok && view.Live.V {
 			live[binding.TerminalID] = struct{}{}
 		}
 	}

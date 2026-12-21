@@ -86,7 +86,7 @@ func (d *Daemon) sendOutpostViews(ctx context.Context, conn *bridge.Conn) {
 			if !r.copied(id) {
 				continue
 			}
-			view, applied := d.monitorViewFor(id)
+			view, applied := d.committedSessionView(id)
 			if !applied {
 				continue
 			}
@@ -192,7 +192,7 @@ func (d *Daemon) recoverSessionState(id protocol.SessionID) {
 		d.applyState(id, sessionmonitor.Change{State: string(protocol.SessionStateRecoverable), Cause: sessionmonitor.StartupRecovery{}})
 		return
 	}
-	view, ok := d.monitorViewFor(id)
+	view, ok := d.committedSessionView(id)
 	if !ok {
 		view = d.storedMonitorView(id)
 	}

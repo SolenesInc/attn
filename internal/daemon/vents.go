@@ -564,6 +564,6 @@ func (v storedVent) wire() protocol.Vent {
 }
 
 func (d *Daemon) monitorRun(session protocol.SessionID) uint64 {
-	view, _ := d.monitorViewFor(session)
+	view, _ := d.committedSessionView(session)
 	return view.Run.V
 }

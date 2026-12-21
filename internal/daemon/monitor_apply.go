@@ -130,6 +130,7 @@ func (h *monitorHome) apply(view sessionmonitor.View, save bool) (bool, func()) 
 type storeSaver struct{ daemon *Daemon }
 
 func (s storeSaver) SaveRuntime(session protocol.SessionID, saved, view sessionmonitor.View, cost *sessionmonitor.CostSave) error {
+	pausepoint.At(pausepoint.MonitorRuntimeSaving + ":" + string(view.State.V.State))
 	d := s.daemon
 	runtime := runtimeStateOf(view)
 	if d.store.Get(session) == nil {

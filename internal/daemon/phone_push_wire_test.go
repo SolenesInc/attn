@@ -401,13 +401,15 @@ func TestAnAskFromASnoozedAgentSendsThePhoneNothing(t *testing.T) {
 
 func TestAnOvertakingAskDeliversTheCommittedPhonePush(t *testing.T) {
 	for _, tc := range []struct {
-		state      protocol.SessionState
-		kind, text string
+		name, pause string
+		state       protocol.SessionState
+		kind, text  string
 	}{
-		{protocol.SessionStatePendingApproval, "needs_approval", ""},
-		{protocol.SessionStateWaitingInput, "waiting", "Ready to land?"},
+		{"needs_approval_applying", pausepoint.MonitorViewApplying, protocol.SessionStatePendingApproval, "needs_approval", ""},
+		{"waiting_applying", pausepoint.MonitorViewApplying, protocol.SessionStateWaitingInput, "waiting", "Ready to land?"},
+		{"waiting_saved", pausepoint.MonitorRuntimeSaved, protocol.SessionStateWaitingInput, "waiting", "Ready to land?"},
 	} {
-		t.Run(tc.kind, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			w, app, cli, phone := phonePushWorld(t, true, true)
 			setSetting(t, app, "asks_enabled", "true")
 			session, agent, owed := owingIdleAgent(t, w, app, cli)
@@ -420,14 +422,14 @@ func TestAnOvertakingAskDeliversTheCommittedPhonePush(t *testing.T) {
 				testworld.AwaitStateAfter(app, settled, func(s protocol.Session) bool { return s.State == protocol.SessionStateWorking })
 			}
 
-			applying := w.PauseAt(pausepoint.MonitorViewApplying + ":" + string(tc.state))
+			held := w.PauseAt(tc.pause + ":" + string(tc.state))
 			if tc.state == protocol.SessionStatePendingApproval {
 				agent.AskApproval()
 			} else {
 				agent.Reply(tc.text + " <!-- attn:state=waiting_input -->")
 			}
-			applying.Await()
-			defer applying.Release()
+			held.Await()
+			defer held.Release()
 			if _, err := cli.AskOpen("reviewer", "", ":::question\nShip the review?\n- [ ] Yes\n- [ ] No\n:::\n", "", w.Path("reviewer")); err != nil {
 				t.Fatal(err)
 			}

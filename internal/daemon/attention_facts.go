@@ -14,16 +14,25 @@ import (
 	"github.com/victorarias/attn/internal/who"
 )
 
-func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, now time.Time) attention.Facts {
-	view, _ := d.monitorViewFor(session.ID)
+func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, view sessionmonitor.View, hasView bool, now time.Time) attention.Facts {
+	state := session.State
 	since := protocol.Timestamp(session.StateSince).Time()
+	reason := protocol.Deref(session.StateReason)
 	turn := view.Turn.V
+	turnOwed := turn.OpenedAt.After(turn.SettledAt)
+	if hasView {
+		state = view.State.V.State
+		since = view.State.V.Since
+		reason = view.State.V.Reason
+	} else if session.TurnOpenedAt != nil {
+		turnOwed = true
+	}
 	facts := attention.Facts{
-		State:        session.State,
+		State:        state,
 		InStateFor:   attention.AgeOf(since, now),
 		RunStartedBy: attention.RunStartedByUser,
-		TurnOwed:     turn.OpenedAt.After(turn.SettledAt),
-		OpenTool:     openTool(session, since, now),
+		TurnOwed:     turnOwed,
+		OpenTool:     openTool(state, reason, since, now),
 		Background: attention.Background{
 			Reported: d.signalsOf(session.Agent, session.Kind).ReportsBackgroundTasks && view.BackgroundReported.V,
 			Tasks:    backgroundFacts(view.BackgroundTasks.V, now),
@@ -40,7 +49,7 @@ func (d *Daemon) attentionFacts(ctx context.Context, session *protocol.Session, 
 	}
 	focused := d.sessionFocusedAt(session.ID)
 	facts.ReportUnread = !turn.OpenedAt.IsZero() && turn.OpenedAt.After(focused)
-	facts.UserFocusedAfterStop = session.State != protocol.SessionStateWorking && focused.After(since)
+	facts.UserFocusedAfterStop = state != protocol.SessionStateWorking && focused.After(since)
 	if until := turn.SnoozedUntil; until.After(now) {
 		facts.Wakes = append(facts.Wakes, attention.Wake{Kind: attention.WakeSnooze, In: protocol.Ptr(attention.AgeOf(now, until))})
 	}
@@ -109,11 +118,11 @@ func (d *Daemon) automationOf(session protocol.SessionID, now time.Time) *attent
 	return &attention.Automation{Name: record.DefinitionName, NextRunIn: &nextRunIn}
 }
 
-func openTool(session *protocol.Session, since, now time.Time) *attention.Tool {
-	if session.State != protocol.SessionStatePendingApproval {
+func openTool(state protocol.SessionState, reason string, since, now time.Time) *attention.Tool {
+	if state != protocol.SessionStatePendingApproval {
 		return nil
 	}
-	return &attention.Tool{Reason: protocol.Deref(session.StateReason), OpenFor: attention.AgeOf(since, now)}
+	return &attention.Tool{Reason: reason, OpenFor: attention.AgeOf(since, now)}
 }
 
 func backgroundFacts(tasks []sessionmonitor.BackgroundTask, now time.Time) []attention.Task {
@@ -257,12 +266,18 @@ func (d *Daemon) attentionDelegates(ctx context.Context, session protocol.Sessio
 		if dispatcher != session || record == nil {
 			continue
 		}
-		view, _ := d.monitorViewFor(delegate)
+		view, hasView := d.committedSessionView(delegate)
+		state := record.State
+		owesTurn := record.TurnOpenedAt != nil
+		if hasView {
+			state = view.State.V.State
+			owesTurn = view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt)
+		}
 		entry := attention.Delegate{
 			Session:      delegate,
 			Live:         d.sessionLive(ctx, delegate),
-			State:        record.State,
-			OwesUserTurn: view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt),
+			State:        state,
+			OwesUserTurn: owesTurn,
 		}
 		if stake, ok := d.gardenDispatchCrown(delegate); ok {
 			entry.Stake = stake

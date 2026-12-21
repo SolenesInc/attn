@@ -207,6 +207,8 @@ func (m *Monitor) saveLocked(view View) bool {
 		m.traceApplied(view)
 		return true
 	}
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
 	m.mu.Lock()
 	saved, force, stopped := m.saved.view, m.saved.force, m.stopped
 	checkpoint := sessioncost.Checkpoint{Initialized: m.costInitialized, Sources: m.cost}
@@ -227,6 +229,9 @@ func (m *Monitor) saveLocked(view View) bool {
 		return true
 	}
 	err := saver.SaveRuntime(session, saved, view, cost)
+	if err == nil {
+		pausepoint.At(pausepoint.MonitorRuntimeSaved + ":" + string(view.State.V.State))
+	}
 	m.mu.Lock()
 	if err != nil {
 		m.retrySaveLocked()

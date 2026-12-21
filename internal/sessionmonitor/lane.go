@@ -210,6 +210,7 @@ type lane struct {
 
 var (
 	ErrBlockedByApproval       = errors.New("session input blocked by pending approval")
+	ErrTargetWorking           = errors.New("session input requires a prompt-ready session, got working")
 	ErrTurnUseNotTyped         = errors.New("the target takes input only through its terminal, and attn never types a steer or an interrupt, since typed text reads as the user")
 	ErrUserTyping              = errors.New("session input waits because the user typed in the session moments ago")
 	ErrLaneClosed              = errors.New("the session's input lane is closed")
@@ -537,12 +538,23 @@ func PromptReady(state protocol.SessionState, reason string) bool {
 	return false
 }
 
+func TargetWorking(err error) bool {
+	return errors.Is(err, ErrTargetWorking) || (err != nil && err.Error() == ErrTargetWorking.Error())
+}
+
+func TargetRunningTurn(err error) bool {
+	return TargetWorking(err) || errors.Is(err, ErrBlockedByApproval)
+}
+
 func allowedForPhase(placement Placement, state protocol.SessionState, reason string) error {
 	if state == protocol.SessionStatePendingApproval {
 		return ErrBlockedByApproval
 	}
 	promptReady := PromptReady(state, reason)
 	if placement == WhenPromptReady && !promptReady {
+		if state == protocol.SessionStateWorking {
+			return ErrTargetWorking
+		}
 		return fmt.Errorf("session input requires a prompt-ready session, got %s", state)
 	}
 	if placement == WhenWorkingOrPromptReady && !promptReady && state != protocol.SessionStateWorking {

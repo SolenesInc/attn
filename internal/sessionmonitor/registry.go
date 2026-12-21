@@ -73,6 +73,7 @@ type Monitor struct {
 	session              protocol.SessionID
 	stopped              bool
 	commitGate           chan struct{}
+	saveMu               sync.Mutex
 	saved                savedView
 	appliedRevision      uint64
 	completions          serverCompletions
@@ -312,6 +313,15 @@ func (m *Monitor) Snapshot() View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.snapshotLocked()
+}
+
+func (m *Monitor) LiveView(session protocol.SessionID) (View, bool) {
+	if m == nil {
+		return View{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.snapshotLocked(), m.session == session && !m.stopped
 }
 
 func (m *Monitor) TakeUserSubmit(previous *Monitor) {

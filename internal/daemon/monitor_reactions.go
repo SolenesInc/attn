@@ -5,6 +5,7 @@ import (
 
 	"github.com/victorarias/attn/internal/attention"
 	"github.com/victorarias/attn/internal/bus"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/sessionmonitor"
 	"github.com/victorarias/attn/internal/store"
@@ -55,6 +56,7 @@ func hasCommittedFact(names []string, name string) bool {
 }
 
 func (d *Daemon) reactMonitorView(session protocol.SessionID, previous, view sessionmonitor.View, committed []string, linked, usageChanged bool) func() {
+	pausepoint.At(pausepoint.MonitorViewReacting + ":" + string(view.State.V.State))
 	if previous.Branch.V != view.Branch.V {
 		d.logf("Branch changed: session=%s branch=%s isWorktree=%v", session, view.Branch.V.Branch, view.Branch.V.IsWorktree)
 	}

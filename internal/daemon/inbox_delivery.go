@@ -83,6 +83,7 @@ type inboxRing struct {
 	Resumes            bool                         `json:"resumes,omitempty"`
 	HeldUntil          time.Time                    `json:"held_until"`
 	At                 time.Time                    `json:"at"`
+	LapsedTurns        []string                     `json:"lapsed_turns,omitempty"`
 }
 
 func (r *inboxRing) opened() (who.Address, error) {
@@ -513,77 +514,109 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 			return receipt, err
 		}
 	}
-	pending := bell.pending
-	fresh := pending == nil
-	if pending == nil {
-		holderState, holderReason := d.stateWithReason(holder)
-		bellWaitsForPrompt := attempt.Typed > 0 && !sessionmonitor.PromptReady(holderState, holderReason)
-		paste, err := d.inboxPaste(addresses, holder.ProfileID, bellHeldUntil.IsZero() && !bellWaitsForPrompt, sessionmonitor.RunsIn(holderState), d.sessionCarriesAgentTools(session))
-		if err != nil {
-			return receipt, err
-		}
-		if paste.text == "" {
-			if !bellHeldUntil.IsZero() {
-				d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
-				receipt.Outstanding = outstanding
-				receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+	holderState, holderReason := d.liveStateWithReason(holder)
+	working := sessionmonitor.RunsIn(holderState)
+	var (
+		pending        *inboxRing
+		fresh          bool
+		ring           *protocol.InboxRingRecord
+		ringAddresses  []who.Address
+		opened         who.Address
+		placement      sessionmonitor.Attempt
+		ringHeldUntil  time.Time
+		waitsForPrompt bool
+	)
+	for retried := false; ; retried = true {
+		pending = bell.pending
+		fresh = pending == nil
+		if pending == nil {
+			bellWaitsForPrompt := attempt.Typed > 0 && (retried || !sessionmonitor.PromptReady(holderState, holderReason))
+			paste, err := d.inboxPaste(addresses, holder.ProfileID, bellHeldUntil.IsZero() && !bellWaitsForPrompt, working, d.sessionCarriesAgentTools(session))
+			if err != nil {
+				return receipt, err
+			}
+			if paste.text == "" {
+				if len(paste.lapsedTurns) > 0 {
+					if err := d.store.DropPeerTurn(paste.lapsedTurns, ""); err != nil {
+						return receipt, err
+					}
+				}
+				if !bellHeldUntil.IsZero() {
+					d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
+					receipt.Outstanding = outstanding
+					receipt.Detail = agentMessageQueuedDetail(errInboxDoorbellOutstanding)
+					return receipt, nil
+				}
+				receipt.Detail = queuedNotTakingInput
+				if finishingStart && opening != nil && opening.memberID != "" {
+					receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
+				}
 				return receipt, nil
 			}
-			receipt.Detail = queuedNotTakingInput
-			if finishingStart && opening != nil && opening.memberID != "" {
-				receipt.Detail = d.memberStartQueuedDetail(opening.memberID, session)
+			openedAddress := ""
+			if finishingStart {
+				paste.notice = nil
+				openedAddress = opening.address.String()
+				if opening.tenderResume != nil {
+					if len(paste.typed) > 0 {
+						paste = inboxPaste{text: d.tenderResumeText(opening.tenderResume), promptReady: true, lapsedTurns: paste.lapsedTurns}
+					} else {
+						paste.text = d.tenderResumeText(opening.tenderResume) + "\n\n" + paste.text
+					}
+				}
 			}
-			return receipt, nil
+			input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
+			input.BypassInitialGate = !finishingStart || opening.memberID == ""
+			input.Turn = sessionmonitor.TurnUse(paste.turn)
+			at := time.Now()
+			input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
+			run := d.store.GetAgentDriverRun(session)
+			if run.Route == "direct" && run.RunID != "" {
+				input.ExpectedDriverRun = run.RunID
+				input.ExpectedConversation = d.store.GetSessionConversation(session).NativeID
+			}
+			pending = &inboxRing{Message: input.Message(session), FinishingStart: finishingStart, Opened: openedAddress, BellWaitsForPrompt: bellWaitsForPrompt, Resumes: finishingStart && opening.tenderResume != nil, HeldUntil: bellHeldUntil, At: at, LapsedTurns: paste.lapsedTurns}
+			if input.ExpectedDriverRun != "" {
+				if err := d.savePendingDoorbell(session, pending); err != nil {
+					return receipt, err
+				}
+			}
+			bell.pending = pending
 		}
-		opened := ""
-		if finishingStart {
-			paste.notice = nil
-			opened = opening.address.String()
-			if opening.tenderResume != nil {
-				if len(paste.typed) > 0 {
-					paste = inboxPaste{text: d.tenderResumeText(opening.tenderResume), promptReady: true}
-				} else {
-					paste.text = d.tenderResumeText(opening.tenderResume) + "\n\n" + paste.text
+		if protocol.Deref(pending.Message.ExpectedDriverRun) != "" && protocol.Deref(pending.Message.ExpectedConversation) == "" {
+			if native := d.store.GetSessionConversation(session).NativeID; native != "" {
+				pending.Message.ExpectedConversation = protocol.Ptr(native)
+				if err := d.savePendingDoorbell(session, pending); err != nil {
+					return receipt, err
 				}
 			}
 		}
-		input := sessionmonitor.InboxRingInput(uuid.NewString(), paste.text, paste.when(), paste.voice())
-		input.BypassInitialGate = !finishingStart || opening.memberID == ""
-		input.Turn = sessionmonitor.TurnUse(paste.turn)
-		at := time.Now()
-		input.Ring = &protocol.InboxRingRecord{Address: who.ToSession(session).String(), Addresses: inboxAddressStrings(addresses), SessionID: protocol.Ptr(session), ProfileID: holder.ProfileID, Stamp: store.InboxRingStamp(at), Typed: paste.typed, Notified: paste.notified, Captures: paste.captures, AuthorizedSeeds: paste.authorizedSeeds, Turn: paste.turn, Notice: paste.notice}
-		run := d.store.GetAgentDriverRun(session)
-		if run.Route == "direct" && run.RunID != "" {
-			input.ExpectedDriverRun = run.RunID
-			input.ExpectedConversation = d.store.GetSessionConversation(session).NativeID
+		ring = pending.Message.Ring
+		ringAddresses, err = d.heldRingAddresses(*ring)
+		if err != nil {
+			return receipt, err
 		}
-		pending = &inboxRing{Message: input.Message(session), FinishingStart: finishingStart, Opened: opened, BellWaitsForPrompt: bellWaitsForPrompt, Resumes: finishingStart && opening.tenderResume != nil, HeldUntil: bellHeldUntil, At: at}
-		if input.ExpectedDriverRun != "" {
-			if err := d.savePendingDoorbell(session, pending); err != nil {
+		opened, err = pending.opened()
+		if err != nil {
+			return receipt, err
+		}
+		finishingStart, waitsForPrompt, ringHeldUntil = pending.FinishingStart, pending.BellWaitsForPrompt, pending.HeldUntil
+		placement = d.placeDelivery(context.Background(), session, sessionmonitor.DeliveryFromMessage(pending.Message))
+		if !retried && len(pending.LapsedTurns) > 0 && placement.Stage == sessionmonitor.Deferred && sessionmonitor.TargetRunningTurn(placement.Err) {
+			if err := d.clearPendingDoorbell(session, bell); err != nil {
 				return receipt, err
 			}
+			working = true
+			continue
 		}
-		bell.pending = pending
+		break
 	}
-	if protocol.Deref(pending.Message.ExpectedDriverRun) != "" && protocol.Deref(pending.Message.ExpectedConversation) == "" {
-		if native := d.store.GetSessionConversation(session).NativeID; native != "" {
-			pending.Message.ExpectedConversation = protocol.Ptr(native)
-			if err := d.savePendingDoorbell(session, pending); err != nil {
-				return receipt, err
-			}
+	var callError *placementCallError
+	if len(pending.LapsedTurns) > 0 && !placement.Uncertain && !errors.As(placement.Err, &callError) && !sessionmonitor.TargetRunningTurn(placement.Err) {
+		if err := d.store.DropPeerTurn(pending.LapsedTurns, ""); err != nil {
+			return receipt, err
 		}
 	}
-	ring := pending.Message.Ring
-	ringAddresses, err := d.heldRingAddresses(*ring)
-	if err != nil {
-		return receipt, err
-	}
-	opened, err := pending.opened()
-	if err != nil {
-		return receipt, err
-	}
-	finishingStart, bellWaitsForPrompt, bellHeldUntil := pending.FinishingStart, pending.BellWaitsForPrompt, pending.HeldUntil
-	placement := d.placeDelivery(context.Background(), session, sessionmonitor.DeliveryFromMessage(pending.Message))
 	if placement.Stage == sessionmonitor.Placed {
 		readAt, err := d.store.RingSession(session, ringAddresses, opened, ring.Typed, placement.Held, ring.Notified, pending.At)
 		pausepoint.Done(pausepoint.InboxRingRecorded, err)
@@ -614,7 +647,7 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		if !placement.Held && len(ring.Typed) > 0 {
 			d.endWaitsOnReadItems(ring.Typed)
 		}
-		if !bellWaitsForPrompt {
+		if !waitsForPrompt {
 			bell.opening = nil
 		}
 		if !finishingStart {
@@ -622,8 +655,8 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		}
 		if ring.Notified {
 			d.armDoorbellLocked(session, bell, inbox.AttemptDelay)
-		} else if !bellHeldUntil.IsZero() {
-			d.armDoorbellLocked(session, bell, time.Until(bellHeldUntil))
+		} else if !ringHeldUntil.IsZero() {
+			d.armDoorbellLocked(session, bell, time.Until(ringHeldUntil))
 		}
 		if remaining, err := d.store.SessionInbox(session, addresses); err == nil && remaining.Typed > 0 {
 			d.kickDoorbell(session)
@@ -652,7 +685,6 @@ func (d *Daemon) ringSessionLocked(session protocol.SessionID, bell *doorbell, o
 		d.kickDoorbell(session)
 		return receipt, nil
 	}
-	var callError *placementCallError
 	if placement.Stage == sessionmonitor.Failed || (!errors.As(placement.Err, &callError) && !placement.Uncertain && (fresh || protocol.Deref(pending.Message.ExpectedDriverRun) == "")) {
 		if err := d.clearPendingDoorbell(session, bell); err != nil {
 			return receipt, err
@@ -808,6 +840,7 @@ type inboxPaste struct {
 	typed           []string
 	captures        []string
 	authorizedSeeds []string
+	lapsedTurns     []string
 	notified        bool
 	promptReady     bool
 	userWords       bool
@@ -845,12 +878,8 @@ func (d *Daemon) inboxPaste(addresses []who.Address, profileID string, bell, wor
 			lapsed = append(lapsed, delivery.Item.ID)
 		}
 	}
-	if len(lapsed) > 0 {
-		if err := d.store.DropPeerTurn(lapsed, ""); err != nil {
-			return inboxPaste{}, err
-		}
-	}
 	var paste inboxPaste
+	paste.lapsedTurns = lapsed
 	var texts []string
 	untyped := false
 	for _, delivery := range deliveries {

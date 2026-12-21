@@ -17,7 +17,7 @@ const exitScreenMaxBytes = 256 * 1024
 const exitScreenSnapshotTimeout = 3 * time.Second
 
 func (d *Daemon) sessionExit(session protocol.SessionID) *protocol.TerminalExit {
-	if view, ok := d.monitorViewFor(session); ok {
+	if view, ok := d.committedSessionView(session); ok {
 		if exit := view.Exit.V; exit != nil {
 			result := &protocol.TerminalExit{Code: exit.Code, At: string(protocol.NewTimestamp(exit.At))}
 			if exit.Signal != "" {

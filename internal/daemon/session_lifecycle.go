@@ -388,7 +388,7 @@ func (d *Daemon) sessionLivenessFacts(ctx context.Context, session *protocol.Ses
 		return facts
 	}
 	if facts.Host != "" {
-		if view, ok := d.monitorViewFor(session.ID); ok {
+		if view, ok := d.committedSessionView(session.ID); ok {
 			facts.HasView = true
 			facts.ViewLive = view.Live.V
 		} else {

@@ -15,8 +15,10 @@ import (
 	"github.com/victorarias/attn/internal/client"
 	"github.com/victorarias/attn/internal/daemon"
 	"github.com/victorarias/attn/internal/fakeagent"
+	"github.com/victorarias/attn/internal/pausepoint"
 	"github.com/victorarias/attn/internal/protocol"
 	"github.com/victorarias/attn/internal/pty"
+	"github.com/victorarias/attn/internal/sessionstate"
 	"github.com/victorarias/attn/internal/testworld"
 )
 
@@ -507,4 +509,82 @@ func TestTheSupervisorJudgesWithTheStandardTierWhileTheTurnClassifierKeepsLight(
 	if len(classified) == 0 || slices.ContainsFunc(classified, func(model string) bool { return model != "claude-haiku-fake" }) {
 		t.Errorf("the turn classifier asked for %q, want only the light tier's claude-haiku-fake", classified)
 	}
+}
+
+func TestConcurrentWorkingAndIdleTransitionsDoNotCancelTheAttentionStopTimer(t *testing.T) {
+	inProcess(t, needsBubble)
+	inBubbleWithAgents(t, func(t *testing.T, w *world) {
+		w.finishStartupWork()
+		app, cli := w.App(), w.Client()
+		driver := connectDriver(t, w, "snipe-plugin", "snipe", map[string]bool{"state_reporting": true})
+		awaitDriverAvailable(app, "snipe")
+		session, run := spawnDriven(w, app, driver, w.Path("s1"))
+		terminal := protocol.TerminalID(w.Terminal(session))
+
+		if err := driver.state(run, 1, protocol.StateIdle); err != nil {
+			t.Fatal(err)
+		}
+		owed := testworld.AwaitSession(app, session, func(s protocol.Session) bool {
+			return s.State == protocol.SessionStateIdle && protocol.Deref(s.TurnOwed)
+		})
+		settleFromApp(app, owed)
+		w.advance(0)
+
+		reactingWorking := w.PauseAt(pausepoint.MonitorViewReacting + ":" + string(protocol.SessionStateWorking))
+		workingErr := make(chan error, 1)
+		go func() {
+			workingErr <- cli.RecordCompaction(terminal, true, "auto")
+		}()
+		reactingWorking.Await()
+
+		idleErr := make(chan error, 1)
+		go func() {
+			idleErr <- cli.RecordCompaction(terminal, false, "auto")
+		}()
+		w.advance(0)
+
+		reactingWorking.Release()
+		if err := <-workingErr; err != nil {
+			t.Fatalf("working transition: %v", err)
+		}
+		if err := <-idleErr; err != nil {
+			t.Fatalf("idle transition: %v", err)
+		}
+		w.advance(0)
+
+		w.advance(attentionStopWait)
+		logged := decisionLog(t, w, session)
+		if len(logged) != 1 || logged[0].Checkpoint != attention.CheckpointStop {
+			t.Fatalf("15 minutes after overlapping working/idle transitions decision log = %+v, want one stop checkpoint", logged)
+		}
+	})
+}
+
+func TestAttentionFactsCarryOpenToolReasonAndConsistentTurnFromCanonicalSnapshot(t *testing.T) {
+	inProcess(t, needsTrace)
+	inBubble(t, func(t *testing.T, w *world) {
+		cli := w.Client()
+		registerSessions(t, w, cli, "s1")
+		terminal := protocol.TerminalID(w.Terminal("s1"))
+
+		if err := cli.UpdateStateFromHookEvidence(terminal, protocol.StateWorking, "", "user_prompt_submit", "run the migration"); err != nil {
+			t.Fatal(err)
+		}
+		w.advance(0)
+
+		applying := w.PauseAt(pausepoint.MonitorViewApplying + ":" + string(protocol.SessionStatePendingApproval))
+		if err := cli.RecordNotification(terminal, protocol.HookTurnApproval, "permission_prompt"); err != nil {
+			t.Fatal(err)
+		}
+		applying.Await()
+		defer applying.Release()
+
+		facts, raw := attentionFactsOf(t, cli, "s1")
+		if facts.State != string(protocol.SessionStatePendingApproval) || !facts.TurnOwed {
+			t.Fatalf("facts while applying pending_approval = %s, want state=pending_approval and turn_owed=true", raw)
+		}
+		if facts.OpenTool == nil || facts.OpenTool.Reason != string(sessionstate.ReasonApprovalOpen) {
+			t.Fatalf("open_tool = %+v (raw=%s), want reason=%q", facts.OpenTool, raw, sessionstate.ReasonApprovalOpen)
+		}
+	})
 }

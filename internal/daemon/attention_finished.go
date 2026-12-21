@@ -50,7 +50,7 @@ func (d *Daemon) checkFinished(verdict attention.LogEntry) {
 	if !d.sendSupervisorNotice(protocol.SupervisorNoticeKindFinishedCheck, verdict, who.ToSession(session), finishedNoticeKey, text) {
 		return
 	}
-	view, _ := d.monitorViewFor(session)
+	view, _ := d.committedSessionView(session)
 	agent := &finishedAgent{verdict: verdict, noticedAt: d.clock.Now(), silent: view.LastModelRequestAt.V}
 	d.appendAttentionLog(attention.LogEntry{Kind: attention.LogNotice, At: agent.noticedAt, Session: session, To: session, Checkpoint: verdict.Checkpoint,
 		VerdictAt: &verdict.At, Verdict: verdict.Verdict, Decider: verdict.Decider, Label: verdict.Label, Reason: verdict.Reason, SilentSince: agent.silent})
@@ -73,7 +73,7 @@ func (d *Daemon) armFinishedDeadlineLocked(session protocol.SessionID, agent *fi
 			a.mu.Lock()
 			current := a.finished[session] == agent && agent.mark == nil
 			a.mu.Unlock()
-			if view, _ := d.monitorViewFor(session); current && view.LastModelRequestAt.V.Equal(agent.silent) {
+			if view, _ := d.committedSessionView(session); current && view.LastModelRequestAt.V.Equal(agent.silent) {
 				d.markFinished(agent.verdict)
 			}
 		})
@@ -89,7 +89,7 @@ func (d *Daemon) markFinished(verdict attention.LogEntry) {
 	if d.store.Get(session) == nil {
 		return
 	}
-	view, _ := d.monitorViewFor(session)
+	view, _ := d.committedSessionView(session)
 	if !restingAt(view.State.V.State) {
 		return
 	}
@@ -192,7 +192,7 @@ func (d *Daemon) settleClosesFinished(session protocol.SessionID) (bool, error) 
 	if d.finishedMark(session) == nil {
 		return false, nil
 	}
-	if view, _ := d.monitorViewFor(session); view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt) {
+	if view, _ := d.committedSessionView(session); view.Turn.V.OpenedAt.After(view.Turn.V.SettledAt) {
 		return false, nil
 	}
 	return true, d.closeBySupervisor(session, settledWhenFinished)

@@ -752,9 +752,7 @@ func (d *Daemon) phonePushSession(id protocol.SessionID) (*protocol.Session, ses
 	}
 	view, ok := d.committedSessionView(id)
 	if ok {
-		session.State = view.State.V.State
-		session.StateSince = string(protocol.NewTimestamp(view.State.V.Since))
-		store.ApplyTurnStamps(session, storeTurnStamps(view.Turn.V))
+		applyCommittedViewToSession(session, view)
 	}
 	d.decorateSessionWithTurn(session)
 	session.AutomationsQueue = automationsQueueField(d.inAutomationsQueue(id))

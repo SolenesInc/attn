@@ -94,30 +94,35 @@ func (d *Daemon) armAutoSettleForRunningSessions() {
 	}
 }
 
-func (d *Daemon) stateWithReason(session *protocol.Session) (protocol.SessionState, string) {
+func (d *Daemon) liveStateWithReason(session *protocol.Session) (protocol.SessionState, string) {
+	if m := d.sessionMonitor(session.ID); m != nil {
+		if view, ok := m.LiveView(session.ID); ok {
+			return view.State.V.State, view.State.V.Reason
+		}
+	}
 	if view, ok := d.committedSessionView(session.ID); ok {
 		return view.State.V.State, view.State.V.Reason
 	}
 	return session.State, ""
 }
 
-func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
-	view, ok := d.committedSessionView(session.ID)
-	session.StateReason = nil
-	session.AutoSettleDismissArmed = nil
-	session.AutoSettleHeld = nil
-	session.AutoSettleFiresAt = nil
-	if !ok {
-		return
-	}
+func applyCommittedViewToSession(session *protocol.Session, view sessionmonitor.View) {
 	state := view.State.V
 	session.State = state.State
 	session.StateSince = string(protocol.NewTimestamp(state.Since))
 	session.StateUpdatedAt = string(protocol.NewTimestamp(state.Updated))
+	session.StateReason = nil
 	if sessionmonitor.ResolverOwnedStates[state.State] && state.Reason != "" {
 		session.StateReason = protocol.Ptr(state.Reason)
 	}
+	store.ApplyTurnStamps(session, storeTurnStamps(view.Turn.V))
+	if !view.LastModelRequestAt.V.IsZero() {
+		session.LastModelRequestAt = protocol.Ptr(string(protocol.NewTimestamp(view.LastModelRequestAt.V)))
+	}
 	auto := view.AutoSettle.V
+	session.AutoSettleDismissArmed = nil
+	session.AutoSettleHeld = nil
+	session.AutoSettleFiresAt = nil
 	if auto.DismissArmed {
 		session.AutoSettleDismissArmed = protocol.Ptr(true)
 	}
@@ -129,12 +134,20 @@ func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
 	}
 }
 
-func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonitor.View, bool) {
-	return d.monitors().snapshot(session)
+func (d *Daemon) decorateSessionWithMonitorState(session *protocol.Session) {
+	view, ok := d.committedSessionView(session.ID)
+	if !ok {
+		session.StateReason = nil
+		session.AutoSettleDismissArmed = nil
+		session.AutoSettleHeld = nil
+		session.AutoSettleFiresAt = nil
+		return
+	}
+	applyCommittedViewToSession(session, view)
 }
 
-func (d *Daemon) monitorViewFor(session protocol.SessionID) (sessionmonitor.View, bool) {
-	return d.committedSessionView(session)
+func (d *Daemon) committedSessionView(session protocol.SessionID) (sessionmonitor.View, bool) {
+	return d.monitors().snapshot(session)
 }
 
 func (d *Daemon) runClassifier(ctx context.Context, session protocol.SessionID, agent protocol.SessionAgent, directory, text string, timeout time.Duration) (string, error) {

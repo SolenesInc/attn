@@ -101,6 +101,37 @@ func TestASteerReachesAWorkingModdedClaudeAtItsNextToolCallWithoutStoppingTheTur
 	})
 }
 
+func TestASteerToAFreshlyWorkingSessionIsNeverDowngradedBeforeItsStateCommits(t *testing.T) {
+	w := newWorld(t, fakeagent.Claude)
+	app, cli := w.App(), w.Client()
+	registerSessions(t, w, cli, "lead")
+	session, run := moddedClaude(t, w, app)
+
+	saving := w.PauseAt(pausepoint.MonitorRuntimeSaving + ":" + string(protocol.SessionStateWorking))
+	app.TypeLine(session, "refactor the cache")
+	saving.Await()
+
+	enqueuing := w.PauseAt(pausepoint.ClaudeModEnqueuing)
+	sent := make(chan *protocol.AgentMsgResult, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		result, err := peerMessage(cli, "lead", session, "New code logs through slog, not log.Printf.", "steer")
+		if err != nil {
+			t.Errorf("lead's steer: %v", err)
+		}
+		sent <- result
+	}()
+	enqueued := enqueuing.AwaitBefore(done)
+	enqueuing.Release()
+	saving.Release()
+	got := <-sent
+	if !enqueued || got.Status != protocol.AgentMsgStatusSteered {
+		t.Fatalf("steer while working commit was in flight = %+v (enqueued=%t), want steered", got, enqueued)
+	}
+	modEvent(t, run, fakeagent.ModEventHeld, "slog")
+}
+
 func TestAnInterruptStopsAWorkingModdedClaudeAndStartsItsNextTurn(t *testing.T) {
 	t.Run("modded_claude", func(t *testing.T) {
 		w, app, cli, session, run := leadAndWorkingClaude(t)

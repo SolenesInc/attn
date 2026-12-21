@@ -243,9 +243,13 @@ func answerTheFarHome(_ *bridge.Conn, incoming bridge.NewChannel) {
 }
 
 type attentionFacts struct {
-	State                string `json:"state"`
-	RunStartedBy         string `json:"run_started_by"`
-	TurnOwed             bool   `json:"turn_owed"`
+	State        string `json:"state"`
+	RunStartedBy string `json:"run_started_by"`
+	TurnOwed     bool   `json:"turn_owed"`
+	OpenTool     *struct {
+		Reason  string `json:"reason"`
+		OpenFor string `json:"open_for"`
+	} `json:"open_tool"`
 	ReportUnread         bool   `json:"report_unread"`
 	UserFocusedAfterStop bool   `json:"user_focused_after_stop"`
 	Launch               string `json:"launch"`

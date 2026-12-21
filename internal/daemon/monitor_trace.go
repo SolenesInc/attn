@@ -91,20 +91,33 @@ func (d *Daemon) stateExplainResult(ctx context.Context, session *protocol.Sessi
 		}
 		observations = append(observations, entry)
 	}
+	view, hasView := d.committedSessionView(session.ID)
+	state := session.State
+	stateSince := strings.TrimSpace(session.StateSince)
+	lastModelRequestAt := strings.TrimSpace(protocol.Deref(session.LastModelRequestAt))
+	if hasView {
+		state = view.State.V.State
+		if !view.State.V.Since.IsZero() {
+			stateSince = string(protocol.NewTimestamp(view.State.V.Since))
+		}
+		if !view.LastModelRequestAt.V.IsZero() {
+			lastModelRequestAt = string(protocol.NewTimestamp(view.LastModelRequestAt.V))
+		}
+	}
 	result := &protocol.StateExplainResult{
 		SessionID:    session.ID,
 		Agent:        session.Agent,
-		State:        string(session.State),
+		State:        string(state),
 		Observations: observations,
 		Capacity:     statetrace.DefaultCapacity,
 	}
-	if strings.TrimSpace(session.StateSince) != "" {
-		result.StateSince = protocol.Ptr(session.StateSince)
+	if stateSince != "" {
+		result.StateSince = protocol.Ptr(stateSince)
 	}
-	if strings.TrimSpace(protocol.Deref(session.LastModelRequestAt)) != "" {
-		result.LastModelRequestAt = protocol.Ptr(protocol.Deref(session.LastModelRequestAt))
+	if lastModelRequestAt != "" {
+		result.LastModelRequestAt = protocol.Ptr(lastModelRequestAt)
 	}
-	result.Facts = d.attentionFacts(ctx, session, d.clock.Now())
+	result.Facts = d.attentionFacts(ctx, session, view, hasView, d.clock.Now())
 	result.Verdict = d.latestAttentionVerdict(session.ID)
 	return result, nil
 }
