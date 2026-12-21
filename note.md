@@ -1,0 +1,1 @@
+Disarm the idle-compaction timer without reading the chat log on busy journal batches (`*step.idle == false`) and short-circuit `readIdleFacts` when a running agent is not idle, eliminating per-batch SQLite reads during active turns.
