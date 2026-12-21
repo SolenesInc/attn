@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "Post-rekey outpost bridge checks analyticsEnabled() asynchronously and fires a stray connect-time forward",
+  "at": "2026-12-21T15:16:20.970Z",
+  "severity": "p1",
+  "source": "agent",
+  "location": {
+    "path": "internal/daemon/bridge_socket.go",
+    "line": 285
+  },
+  "culprit": "2ffe2a551654b5a5206e1dd4cce71c3fe1c12d73"
+}
