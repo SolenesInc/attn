@@ -1,0 +1,13 @@
+{
+  "kind": "bug",
+  "state": "fail",
+  "title": "bridgeSession watches conn.Context() via async AfterFunc, leaving Active() true after conn closes",
+  "at": "2026-12-21T14:43:31.250Z",
+  "severity": "p1",
+  "source": "ci",
+  "location": {
+    "path": "internal/daemon/bridge_session.go",
+    "line": 32
+  },
+  "culprit": "09961d8a1217a970a3c0f709599e66a14c6c0fd0"
+}
