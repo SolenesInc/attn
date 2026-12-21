@@ -547,10 +547,8 @@ fn field<S: 'static>(
         let on_focus = args.press_later("onFocus");
         let unprompted = doors.clone();
         input = each!(input, e => e.on_focus_change(move |s: &mut S, focused: bool, tx: &mut Tx| {
-            if let Some(fields) = fields
-                && !focused
-            {
-                fields(s).edit(&focus_of.0, &focus_of.1).focused = false;
+            if let Some(fields) = fields {
+                fields(s).edit(&focus_of.0, &focus_of.1).focused = focused;
             }
             if let Some(p) = &on_focus {
                 unprompted.borrow_mut().passive = true;

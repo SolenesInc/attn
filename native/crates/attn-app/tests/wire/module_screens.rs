@@ -185,6 +185,37 @@ return {
 }
 "#;
 
+const PASTE_REPLY: &str = r#"
+local ui = require("@rune/ui")
+local attn = require("@attn/attn")
+local replying = false
+local mode = "browsing"
+local picture: string? = nil
+local pinned = 0
+return {
+	render = function()
+		local children = { ui.text(`{mode}, pinned {pinned}`, { key = "paste.said" }) }
+		if replying then
+			local field = ui.field({ key = "paste.field", label = "Reply",
+				onPaste = function(e) picture = e.src end,
+				onFocus = function(e) mode = if e.focused then "replying" else "browsing" end })
+			if picture then
+				field = ui.col({}, { ui.image({ key = "paste.picture", src = picture, w = 40, h = 30, alt = "Pasted picture" }), field })
+			end
+			table.insert(children, field)
+		end
+		return ui.keys({ key = "paste.chats", keys = { { "Enter", "reply" }, { "p", "pin" } }, autofocus = true, onKey = function(e)
+			if e.name == "Enter" then
+				replying = true
+				attn.focus("paste.field")
+			else
+				pinned += 1
+			end
+		end }, { ui.col({ grow = 1, minH = 0 }, children) })
+	end,
+}
+"#;
+
 fn the_reply_module() -> ModuleSourceEvent {
     ModuleSourceEvent {
         module: "reply".into(),
@@ -630,6 +661,48 @@ fn answer_put(world: &World, put: &serde_json::Value, error: Option<&str>) {
         }),
         ..AttachmentResultMessage::new()
     });
+}
+
+#[test]
+fn typing_after_a_picture_is_pasted_into_a_module_screens_field_goes_on_into_the_field() {
+    let module = ModuleSourceEvent {
+        module: "paste".into(),
+        title: "Paste".into(),
+        profile_id: "work".into(),
+        files: BTreeMap::from([("paste.luau".to_owned(), PASTE_REPLY.to_owned())]),
+        screens: vec![ModuleScreen {
+            name: "paste".into(),
+            place: "tile".into(),
+            script: Some("paste.luau".into()),
+            surface: None,
+            ..ModuleScreen::default()
+        }],
+        ..ModuleSourceEvent::new()
+    };
+    let mut world = in_a_tile_beside_an_agent(module);
+    world.daemon.on("attachment_put", |_| Vec::new());
+    world.settle_until("the screen draws in its tile", |world| {
+        says(world, "paste.said").as_deref() == Some("browsing, pinned 0")
+    });
+    press(&mut world, Action::TerminalFocusRight);
+    world.settle();
+    world.gesture(|app| app.press("enter"));
+    world.settle_until("Enter hands the field the keyboard", |world| {
+        says(world, "paste.said").as_deref() == Some("replying, pinned 0")
+    });
+
+    paste_red(&mut world);
+    world.pixels_when("paste.picture", |pixels| {
+        (pixels.rgba().as_chunks::<4>().0.iter())
+            .any(|[r, g, b, a]| *r > 200 && *g < 60 && *b < 60 && *a > 200)
+    });
+    world.gesture(|app| app.type_text("p"));
+    world.settle();
+    assert_eq!(
+        says(&world, "paste.said").as_deref(),
+        Some("replying, pinned 0"),
+        "the p went to the screen's keys, not the field"
+    );
 }
 
 #[test]
