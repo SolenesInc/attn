@@ -1250,6 +1250,13 @@ impl<S: 'static, K: Ord + Hash + Clone + 'static> Scripts<S, K> {
         }
     }
 
+    /// Reports `tile` again, as to a home that could not take its last report.
+    pub fn report_tile_again(&mut self, tile: &K) {
+        if let Some(tile) = self.tiles.borrow().get(tile) {
+            *tile.reported.borrow_mut() = None;
+        }
+    }
+
     /// What changed in each tile's script since the last call: a tile that started, failed, was
     /// stopped or runs again, a tile no window shows any more or shows again, and a forgotten tile.
     pub fn reports(&mut self) -> Vec<Report<K>> {

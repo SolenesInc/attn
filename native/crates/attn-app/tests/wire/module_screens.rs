@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use attn_app::Action;
 use attn_protocol::{
     AttachmentPutResult, AttachmentResult, AttachmentResultMessage, ModuleCommandRunResult,
     ModuleDataChange, ModuleDataChangedEvent, ModuleProgramsEvent, ModuleRemovedEvent,
-    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, RunModuleCommandResultEvent,
+    ModuleScreen, ModuleScreenProgram, ModuleSourceEvent, ProfileArrangementChangedMessage,
+    RunModuleCommandResultEvent,
 };
 use attn_testkit::tree::{pane, row};
 use attn_testkit::{Daemon, Node, Target, World, message};
@@ -937,6 +938,49 @@ fn the_home_hears_a_module_screen_s_handler_error_with_its_line_and_each_version
         "the home hears the next version runs, though nothing else changed",
         |world| side_reports(world).last() == Some(&(3, true, None, None)),
     );
+}
+
+/// The module tiles the home holds as shown, as it keeps them from the requests after `since`: a
+/// view's report that a module's tile runs names no view, so the home keeps nothing for it.
+fn tiles_the_home_holds(world: &World, since: usize) -> BTreeSet<String> {
+    let mut held = BTreeSet::new();
+    for report in world.daemon.sent().into_iter().skip(since) {
+        let tile = report["tile_id"].as_str().unwrap_or_default().to_owned();
+        match (report["cmd"].as_str(), report["runs"] == true) {
+            (Some("module_screen_report"), true) => held.insert(tile),
+            (Some("module_screen_report" | "view_script_report"), false) => held.remove(&tile),
+            _ => continue,
+        };
+    }
+    held
+}
+
+#[test]
+fn a_home_that_restarted_hears_again_which_module_tile_shows_and_that_it_closed() {
+    let mut world = in_a_tile_beside_an_agent(the_chats_module());
+    let shown = BTreeSet::from(["module-tile".to_owned()]);
+    world.settle_until("the home hears the tile shows its screen", |world| {
+        tiles_the_home_holds(world, 0) == shown
+    });
+
+    let restarted = world.daemon.sent().len();
+    world.reconnect();
+    world.settle();
+    world.daemon.emit(the_chats_module());
+    world.settle_until(
+        "the restarted home hears the tile shows its screen",
+        |world| tiles_the_home_holds(world, restarted) == shown,
+    );
+
+    let mut arrangement = one_desktop(vec![session("a1", "working")]);
+    world.daemon.emit(ProfileArrangementChangedMessage {
+        profile: arrangement.profiles.as_mut().expect("profiles").remove(0),
+        desktops: arrangement.desktops.expect("desktops"),
+        ..ProfileArrangementChangedMessage::new()
+    });
+    world.settle_until("the home holds no report once the tile closed", |world| {
+        tiles_the_home_holds(world, restarted).is_empty()
+    });
 }
 
 /// Chats, each with its own reply field: Enter in the chats hands the keyboard to the chat's

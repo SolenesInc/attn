@@ -366,6 +366,10 @@ pub(crate) fn follow(
                 ..ModuleScreenReportMessage::new()
             }),
             None if crate::surface::has_tile(state, &report.tile) => Ok(()),
+            None if report.runs && crate::module::is_tile(&state.facts, &report.tile) => {
+                state.views.scripts.report_tile_again(&report.tile);
+                Ok(())
+            }
             None => state.daemon.send(&ViewScriptReportMessage {
                 desktop_id: report.tile.desktop,
                 tile_id: report.tile.tile,
