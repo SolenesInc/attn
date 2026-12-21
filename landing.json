@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "land": "0.14.1",
+  "base": "40c51b50fabb00f1a5dd979209be8b5c85a31d2c",
+  "head": "4986c49a4e3ca6f23c03b6ef111c7c3e3c2e716a",
+  "gate": {
+    "command": "scripts/land-gate.sh",
+    "seconds": 143.731,
+    "ranOn": "f746a45205d0784365ffa441675594cb97a63313"
+  },
+  "acknowledgedFlake": {
+    "test": "go ./internal/daemon TestPhonePushSentLedgerSurvivesRestart",
+    "owner": "e736f9347"
+  },
+  "noMediaReason": "test driver change, nothing visible",
+  "recordings": []
+}
