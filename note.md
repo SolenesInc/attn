@@ -1,0 +1,1 @@
+Fix three P1 bugs from the module surfaces rollout: update the two manifest screen tests for `surface =`, settle submitted surface fields and forget removed ones while scoping Kanban details field IDs per card, and cap surface nesting depth at 64 in Go frame validation and Rust drawing.
